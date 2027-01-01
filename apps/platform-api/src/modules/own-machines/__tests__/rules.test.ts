@@ -10,7 +10,7 @@ const pool = (name: string, rule: { usedBy?: PoolRule['usedBy']; onlyHere?: bool
   repositoryIds: new Set(rule.repositories),
   userIds: new Set(rule.people),
 })
-const work = (repositoryIds: string[] = [], userId: string | null = 'eddie'): Work => ({ repositoryIds, userId })
+const work = (repositoryIds: string[] = [], userId: string | null = 'eddie', system: Work['system'] = 'linux'): Work => ({ repositoryIds, userId, system })
 const seen = (rules: PoolRule[], w: Work) => {
   const p = placesFor(rules, w)
   return { rule: p.rule, conflict: p.conflict?.map((x) => x.name) ?? null, cloud: p.cloud, loose: p.loose, pools: p.pools.map((x) => x.name), usual: p.usual?.name ?? null }
@@ -83,6 +83,13 @@ describe('whether one that is there may start there', () => {
     expect(may([one], work(['payments']))).toEqual([false, false, true, false])
     expect(may([one, pool('Two', { repositories: ['payments'], onlyHere: true })], work(['payments']))).toEqual([false, false, true, true])
     expect(may([one, pool('Two', { repositories: ['ledger'], onlyHere: true })], work(['payments', 'ledger']))).toEqual([false, false, false, false])
+  })
+  test('for Windows or macOS: everywhere but in our cloud, also where no pool says anything', () => {
+    for (const system of ['windows', 'macos'] as const) {
+      expect(seen([pool('Any')], work(['shop'], 'eddie', system))).toEqual({ ...everywhere, cloud: false, pools: ['Any'] })
+      expect(may([], work(['shop'], 'eddie', system))).toEqual([false, true, true, true])
+      expect(may([pool('One', { repositories: ['shop'], onlyHere: true })], work(['shop'], 'eddie', system))).toEqual([false, false, true, false])
+    }
   })
   test('on each machine of the organisation, when our cloud is closed for all', () => {
     expect(may([pool('One', { usedBy: 'all', onlyHere: true })], work([], null))).toEqual([false, true, true, true])

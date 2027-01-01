@@ -225,7 +225,8 @@ test('an operator starts one now, pauses it, and lets it go on with the last sta
   await dialog(page).getByRole('radio', { name: /^Also start one run now/ }).check()
   await settled(page)
   await dialog(page).getByRole('button', { name: 'Go on', exact: true }).click()
-  await hears(page, '“Every night” goes on. It starts next on')
+  // by the clock of the schedule, as its row says it, wherever the person sits
+  await hears(page, /“Every night” goes on\. It starts next on \d+ \w+ \d{4} at 02:30, [^.]+\./)
   await hears(page, 'The last missed start is made up for.')
   await expect(its.getByText('On', { exact: true })).toBeVisible()
   expect((await api('GET', `schedules/${NIGHTLY}/starts`)).body.starts.filter(({ outcome }: { outcome: string }) => outcome === 'started')).toHaveLength(2)
@@ -460,7 +461,7 @@ test('an area in which the clock starts nothing says what to do first', async ({
   await expectAccessible(page)
 })
 
-test('a thousand schedules: each page is there within a second, and one is found by its title and by its state', async ({ context, bench }) => {
+test('a thousand schedules: each page is there within a second, and one is found by its title and by its state', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await release(bench, 'almucantar')
   const { page, api } = await open(bench, context, 'almucantar')

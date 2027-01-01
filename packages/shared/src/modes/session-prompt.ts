@@ -11,16 +11,17 @@ import { getProjectSpecsDir, resolveNexgileProjectRoot } from '../nexgile-projec
 import { getBrowserSettings, isBrowserToolAvailable } from '../config/storage/browser-settings.ts';
 import { getBugfixAgentPrompt, getQuickSpecAgentPrompt } from '@nexgile/spec-model/spec-agent-prompt';
 import { ours } from '../message-rules/own-texts.ts';
-import { COORDINATOR_MODE_SLUG, DEFAULT_MODES, getAllModes, isPlanningModeSlug, modesWith, resolveSessionMode } from './builtin.ts';
+import { COORDINATOR_MODE_SLUG, DATA_MODE_SLUG, DEFAULT_MODES, getAllModes, isPlanningModeSlug, modesWith, resolveSessionMode } from './builtin.ts';
 import { loadGlobalModeInstructions, loadSessionModes } from './custom-modes-store.ts';
 import { readModeRules } from './mode-sources.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
-import { areDatabasesOffered } from '../databases/offered.ts';
+import { areDatabasesOffered, isCompanyMapOffered } from '../databases/offered.ts';
 import { getModePromptSection, getModeSwitchNotice, getModesListSection, getThreadModesSection, type ModePromptExtras } from './prompt.ts';
 import { isToolOfferedInMode } from './tool-groups.ts';
 import { resolvePromptPlaceholders } from './prompt-placeholders.ts';
 import { browserCheckFor, getBrowserCheckSection } from './prompts/browser-check.ts';
+import { DATA_MAP_NOTE } from './prompts/data-prompt.ts';
 import { modeHasGroup, type ModeConfig } from './types.ts';
 import { getPreloadedSkillsSection, type PreloadedSkill } from './delegated-agent.ts';
 import { loadAllSkills } from '../skills/storage.ts';
@@ -158,6 +159,7 @@ export function modePromptExtras(mode: ModeConfig, ctx: ModePromptContext): Mode
     });
     if (check) notes.push(getBrowserCheckSection(check));
   }
+  if (mode.slug === DATA_MODE_SLUG && isCompanyMapOffered()) notes.push(DATA_MAP_NOTE);
   for (const note of notes) ours(resolvePromptPlaceholders(note));
   const designSystem = designSystemNote(mode, ctx);
   if (designSystem) notes.push(designSystem);

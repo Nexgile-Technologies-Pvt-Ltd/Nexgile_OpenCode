@@ -4,12 +4,12 @@
  * shows what single people do. What one row can do (role, rights, last day, pass on, take out) is the page's own, as it is without the switch.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, SearchX } from 'lucide-react'
 import { memberAllows, PEOPLE_LIMITS, PEOPLE_USUAL_COLUMNS, type Member, type MemberStanding, type OrgRole, type PeopleColumn, type PersonLine } from '@nexgile/platform-client'
 import { formatDate, formatDay } from '../../../format'
 import { Notice } from '../../../pages/page-parts'
 import { statusOf } from '../../../shell/errors'
+import { useOwnTranslation } from '../../../shell/own-installation'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ColumnsButton } from '../../../studio/report/ColumnsButton'
 import { ListEmpty } from '../../components/SettingsList'
@@ -68,7 +68,7 @@ const WORDS: ReadonlySet<PeopleColumn> = new Set(['looks_after', 'way', 'invited
 const OF_NUMBERS: ReadonlySet<PeopleColumn> = new Set(['projects', 'tries', 'releases', 'answers', 'tokens', 'cost', 'tasks', 'runs'])
 
 export function PeopleList({ orgId, orgName, path, changed, viewer, roleLabel, lastDays, roleOf, aboutOf, actionsOf, onShown }: PeopleListProps) {
-  const { t } = useTranslation()
+  const { t } = useOwnTranslation()
   const search = useShellSearch()
   const asked = useMemo(() => askedOf(search), [search])
   const [kept, setKept] = useState(keptColumns)

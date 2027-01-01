@@ -22,6 +22,7 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
+import { ownSystem } from './own-system.ts';
 
 /** What sandboxed commands may reach on the network. */
 export type SandboxNetworkMode = 'blocked' | 'limited' | 'open';
@@ -249,8 +250,11 @@ export function isSandboxForced(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /** The values forced mode fixes, or null when nothing is forced (the desktop). */
-export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
-  return isSandboxForced(env) ? { enabled: true, requireSandbox: true, mcpServers: true } : null;
+export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
+  if (!isSandboxForced(env)) return null;
+  // Windows has none for its own programs (MCH-11): there the agent's account and the system's firewall hold them, and only trusted people get such a machine
+  const has = ownSystem(env, platform) !== 'windows';
+  return { enabled: has, requireSandbox: has, mcpServers: has };
 }
 
 /** `NEXGILE_EGRESS_ALLOWED_DOMAINS` as host patterns, or null when it is not set. */

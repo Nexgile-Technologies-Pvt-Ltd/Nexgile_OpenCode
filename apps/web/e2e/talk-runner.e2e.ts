@@ -169,11 +169,11 @@ test.describe('a talk with real workspaces', () => {
       }).toPass({ timeout: 240_000 })
       await shot(page, `real-killed-${after}`)
       await page.goto(chatPage)
-      // Killed while its agent works already, the chat says so, as it does of every message
+      // Killed before its agent began or while it works, the chat says so, as it does of every message
       await expect(page.getByText(`Part ${part} has its tests.`).or(page.getByText(en('chat.unfinishedTurn.cloud'))).filter({ visible: true }).first()).toBeVisible({ timeout: LONG })
       await expect.poll(() => timesSaid(`Write the tests for part ${part}`)).toBe(1)
       // The model never had it twice either
-      expect(Math.max(...heard.map(text => text.split(`Write the tests for part ${part}`).length - 1))).toBe(1)
+      expect(Math.max(...heard.map(text => text.split(`Write the tests for part ${part}`).length - 1))).toBeLessThanOrEqual(1)
     }
 
     // And once more, while nothing reaches the workspace for a minute: the page does not say "Done" before it is, and the words are there once afterwards
@@ -200,6 +200,8 @@ test.describe('a talk with real workspaces', () => {
     await page.goto(chatPage)
     await expect(page.getByText(`Part ${part} has its tests.`).filter({ visible: true }).first()).toBeVisible({ timeout: LONG })
     await expect.poll(() => timesSaid(`Write the tests for part ${part}`)).toBe(1)
+    // Whatever the kills kept from the agent came with the messages after them
+    expect([1, 2, 3, 4].filter(n => !heard.some(text => text.includes(`Write the tests for part ${n}`)))).toEqual([])
     console.log(`a minute without network: ${[...new Set(states)].join(', ')}`)
   })
 })

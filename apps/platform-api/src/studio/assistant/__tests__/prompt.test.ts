@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { STUDIO_ASSISTANT_LIMITS as L, STUDIO_FORMAT_PARTS, STUDIO_GAPS_GROUPS, type StudioGapsGroup } from '@nexgile/platform-client'
+import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
+import { STUDIO_ASSISTANT_LIMITS as L, STUDIO_FORMAT_PARTS, STUDIO_GAPS_GROUPS } from '@nexgile/platform-client'
 import { SPECS_MCP_STUDIO_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { SPECS_STUDIO_TOOLS } from '../../../mcp/client-tools.ts'
 import { formatHelp } from '../format-help.ts'
 import { assistantPrompt, nextMessage, noteText, type PromptMessage, type PromptProject } from '../prompt.ts'
 
-const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, on: new Set(STUDIO_GAPS_GROUPS) }
-const without = (...groups: StudioGapsGroup[]): PromptProject => ({ ...PROJECT, on: new Set(STUDIO_GAPS_GROUPS.filter((group) => !groups.includes(group))) })
+const ALL: readonly NewPartsGroup[] = [...STUDIO_GAPS_GROUPS, 'map']
+const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, on: new Set(ALL) }
+const without = (...groups: NewPartsGroup[]): PromptProject => ({ ...PROJECT, on: new Set(ALL.filter((group) => !groups.includes(group))) })
 const person = (text: string): PromptMessage => ({ role: 'person', text, questions: null, note: null })
 const assistant = (text: string, questions: PromptMessage['questions'] = null): PromptMessage => ({ role: 'assistant', text, questions, note: null })
 const note = (kind: 'accepted' | 'refused' | 'outdated', files: string[]): PromptMessage => ({ role: 'note', text: '', questions: null, note: kind === 'accepted' ? { kind, version: 4, files } : { kind, files } })
@@ -140,6 +142,13 @@ describe('what a new session of the assistant is told', () => {
     // a project that has judges and tables goes on with them
     const has = assistantPrompt({ ...PROJECT, on: new Set(), files: [...PROJECT.files, 'judges/polite.yaml', 'tables/targets.csv'] }, [person('Hi')])
     for (const words of ['  - questions: ', '  - judges: ', '# When agents shall answer questions out of a table']) expect([words, has.includes(words)]).toEqual([words, true])
+  })
+
+  test('one thing in several systems and the words of the company are written only where the company map is offered, or where the package has some (CMP-2)', () => {
+    const [on, off] = [PROJECT, without('map')].map((project) => assistantPrompt(project, [person('The customer of the CRM is the one of the ERP.')])) as [string, string]
+    for (const words of ['  - things: ', 'it is one thing: a file in ontology/things/', 'never make up a rule for a key']) expect([words, on.includes(words), off.includes(words)]).toEqual([words, true, false])
+    expect(off).toContain('files in ontology/things/ and ontology/words/, the field "thing" of a link and of a number, and "key_rule" of a link. propose_package_change does not take a file that has one.\n')
+    expect(assistantPrompt({ ...without('map'), files: [...PROJECT.files, 'ontology/things/customer.yaml'] }, [person('Hi')])).toContain('  - things: ')
   })
 
   test('what it showed on a card stands in the conversation, so that "the first one" means something', () => {

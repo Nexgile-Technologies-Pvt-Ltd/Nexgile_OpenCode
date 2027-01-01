@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
+import { DbDeadlockError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
 import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
 
 const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
@@ -57,6 +57,12 @@ describe('database errors', () => {
       expect(lacksSharedMemory(small)).toBe(true)
     }
     expect([full, pgError('53100'), lost, null].map(lacksSharedMemory)).toEqual([false, false, false, false])
+    // the other change went on, and this one wrote nothing: who looks at the SQLSTATE still finds it
+    const waited = mapDbError(Object.assign(pgError('40P01'), { where: 'while locking tuple (0,3) in relation "work_items"\nSQL statement "SELECT 1"' }), 'q')
+    expect(waited).toBeInstanceOf(DbDeadlockError)
+    expect(waited).toMatchObject({ reason: 'deadlock', queryName: 'q', maybeDone: false, waitedAt: 'while locking tuple (0,3) in relation "work_items"' })
+    expect([isDbUnavailable(waited), sqlState(waited)]).toEqual([true, '40P01'])
+    expect((mapDbError(pgError('40P01'), 'q') as DbDeadlockError).waitedAt).toBeUndefined()
     const unique = pgError('23505')
     expect(mapDbError(unique, 'q')).toBe(unique)
     // the copy of another server: whoever asks again finds the new one

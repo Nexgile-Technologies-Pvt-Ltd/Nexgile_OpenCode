@@ -78,16 +78,13 @@ test.describe('the website around it', () => {
     await expect(inWindow(page).locator('.said')).toHaveText(['You: Remember this', 'You: And that'])
   })
 
-  test('its language is that of the website, or the one of the line of script', async ({ page, bench, quiet }) => {
+  test('its language is that of the website, or the one of the line of script', async ({ page, bench }) => {
     await page.goto(`${bench.shop}/lampen?lang=de-AT`)
     await opener(page, 'Hilfe im Laden').click()
     const talk = inWindow(page, 'Hilfe im Laden')
     await expect(talk.getByText('Ein Programm antwortet.')).toBeVisible()
     await expect(talk.locator('html')).toHaveAttribute('lang', 'de')
-    // axe asks the frame, which is of another host, and WebKit and Firefox say that it may not
-    quiet.allows = /^Unable to post message to http:\/\/localhost:\d+\. Recipient has origin http:\/\/127\.0\.0\.1:\d+\.$|‘postMessage’ on ‘DOMWindow’: The target origin provided \(‘http:\/\/localhost:\d+’\) does not match the recipient window’s origin \(‘http:\/\/127\.0\.0\.1:\d+’\)/m
     await expectAccessible(page)
-    quiet.allows = null
     // a language that the package does not have: the first one that the browser wants
     await page.goto(`${bench.shop}/lamps?lang=ar&attributes=left`)
     const box = await opener(page).boundingBox()
@@ -213,7 +210,7 @@ test.describe('the visitor', () => {
   })
 })
 
-test('a talk of 200 messages: the last messages are there at once, earlier ones when they are wanted, and at its end a new one begins', async ({ page, bench }) => {
+test('a talk of 200 messages: the last messages are there at once, earlier ones when they are wanted, and at its end a new one begins', { tag: '@speed' }, async ({ page, bench }) => {
   test.setTimeout(180_000)
   await bench.open({ agent: 'bulbs' })
   await page.goto(`${bench.address}/talk/finance/bulbs`)

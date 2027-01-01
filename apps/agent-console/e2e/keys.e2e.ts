@@ -176,8 +176,13 @@ test('the half for a partner is copied and saved, the steps that use the key sta
   // on a phone too, where the page stands in another order
   const wide = page.viewportSize()!
   await page.setViewportSize({ width: 320, height: 700 })
-  if (!(await card.getByRole('button', { name: 'Copy' }).isVisible())) await card.getByText('The public half, for partners').click()
-  await expect(card.getByRole('button', { name: 'Copy' })).toBeVisible()
+  // the other order comes a moment after the width, and the half is closed then
+  const copy = card.getByRole('button', { name: 'Copy' })
+  await expect(async () => {
+    if (!(await copy.isVisible())) await card.getByText('The public half, for partners').click()
+    await page.waitForTimeout(200)
+    await expect(copy).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 10_000 })
   await fits(page)
   await expectAccessible(page)
   await page.setViewportSize(wide)

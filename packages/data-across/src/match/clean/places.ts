@@ -11,6 +11,8 @@ const KINDS: Readonly<Record<string, string>> = {
   street: 'st', road: 'rd', rd: 'rd', lane: 'ln', ln: 'ln', drive: 'dr', dr: 'dr', court: 'ct', ct: 'ct', highway: 'hwy', hwy: 'hwy', parkway: 'pkwy', pkwy: 'pkwy', terrace: 'ter', ter: 'ter', crescent: 'cres', cres: 'cres', gardens: 'gdns', gdns: 'gdns', close: 'cl', cl: 'cl', grove: 'gr', circle: 'cir', cir: 'cir', trail: 'trl', trl: 'trl', turnpike: 'tpke',
   north: 'n', south: 's', east: 'e', west: 'w', osiedle: 'os', os: 'os', saint: 'st', sainte: 'ste', sankt: 'st', generala: 'gen', gen: 'gen', general: 'gen', swietego: 'sw', sw: 'sw', doktor: 'dr', professor: 'prof', buergermeister: 'bgm', bgm: 'bgm',
 }
+/** "strasse" is "str", alone and at the end of a word. Everything else stays. */
+export const shortKind = (word: string): string => (Object.hasOwn(KINDS, word) ? KINDS[word]! : word.replace(/(?<=..)strasse$/, 'str').replace(/(?<=...)platz$/, 'pl'))
 const DROPPED: ReadonlySet<string> = new Set(['ul', 'ulica', 'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'the', 'of', 'bis', 'im', 'nr', 'no', 'num', 'numero', 'hnr'])
 /** From here on it is a flat, a floor or a room. */
 const INSIDE = /(?:,|\s)\s*(?:suite|ste\.?\s*\d+|apt|apartment|unit|flat|room|rm|floor|fl\.|#|bldg|building|lok\.?|lokal|m\.\s*\d+|m\s+\d+|mieszkania?|\d+\.?\s*(?:etage|og|eg|ug|stock|floor|st\.)|etage|og|eg|hinterhaus|hh|vorderhaus|aufgang|treppe|escalier|esc|bat|batiment|bât|appt|appartement|c\/o|z\.?\s?hd)\b.*$/u
@@ -55,7 +57,7 @@ export function cleanStreet(text: string): CleanStreet | null {
   if (!found && (found = /(?<=\p{L}\.?)(\d{1,5})\s?([a-z])?$/u.exec(said))) rest = said.slice(0, found.index)
   const words = rest.replace(/['’`´]/gu, ' ').split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean).map((word) => wordOf(word).written)
   const kept = words.filter((word) => !DROPPED.has(word))
-  const street = (kept.length > 0 ? kept : words).map((word) => KINDS[word] ?? word.replace(/(?<=..)strasse$/, 'str').replace(/(?<=...)platz$/, 'pl')).join('')
+  const street = (kept.length > 0 ? kept : words).map(shortKind).join('')
   if (street === '') return null
   return { street, house: found ? found[1]!.replace(/^0+(?=\d)/, '') : null, letter: found?.[2] ?? null }
 }

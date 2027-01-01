@@ -211,7 +211,9 @@ export default function WelcomePage() {
         </div>
       )}
 
-      {(step === 'where' || step === 'spaces') && mayStart === false && <Notice tone="info">{t('web.company.only.line')}</Notice>}
+      {(step === 'where' || (step === 'spaces' && !session?.isSingleOrg)) && mayStart === false && (
+        <Notice tone="info">{t(session?.isSingleOrg ? 'web.oneOrg.line' : 'web.company.only.line')}</Notice>
+      )}
       {(step === 'where' || step === 'spaces') && mayStart && (
         <div className="flex flex-col gap-3" data-welcome-step={step}>
           {step === 'spaces' && <h2 className="text-label-lg font-semibold">{t('web.welcome.addSpace')}</h2>}

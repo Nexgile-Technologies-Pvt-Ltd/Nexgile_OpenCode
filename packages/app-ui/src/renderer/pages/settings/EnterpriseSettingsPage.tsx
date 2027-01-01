@@ -31,6 +31,7 @@ import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSe
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { permittedPermissionMode, shownEntry } from '@nexgile/shared/managed-settings/match'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { useHostCapabilities, useProviderHost } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
 
@@ -288,7 +289,7 @@ export default function EnterpriseSettingsPage() {
         includeContent: auditContent,
         includeArchived: auditArchived,
         workspaceIds: auditScope === 'current' && activeWorkspaceId ? [activeWorkspaceId] : undefined,
-        from: auditRange === 'all' ? undefined : Date.now() - Number(auditRange) * DAY_MS,
+        from: auditRange === 'all' ? undefined : hostNow() - Number(auditRange) * DAY_MS,
       })
       if (!result.canceled) setAuditResult(result)
     } catch (error) {

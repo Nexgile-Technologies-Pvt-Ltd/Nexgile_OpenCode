@@ -1,6 +1,7 @@
 /**
  * CLI-5 (#2374) and CLI-6 (#2375) with the real app and the local cloud stack in provider mode: a chat of this computer goes on in a
- * workspace that sleeps, the agent answers there, and from a window of that workspace the chat goes on in its first one here. The made-up
+ * workspace that sleeps, the agent answers there, and from a window of that workspace the chat goes on in its first one here. It is the walk of
+ * the epic #2302 as well: the chat begins in the program for the terminal, and is answered in the cloud from a phone. The made-up
  * clouds are in `chat-to-cloud.e2e.ts` and `chat-from-cloud.e2e.ts`; what arrives in the workspace's folder is checked in
  * `apps/web/e2e/chat-moves.e2e.ts`, and three times out and back in `apps/web/e2e/chat-to-computer.e2e.ts`.
  *
@@ -23,6 +24,7 @@ import { sendPrompt, startNewSession, transcriptMessage } from './support/chat'
 import { hasCloudStack, OWNER_EMAIL, ownerSession, runnerCall, STACK, trustedCheckout } from './support/cloud-stack'
 import { startFakeLlmServer } from './support/fake-llm-server'
 import { expect, test } from './support/fixtures'
+import { nexgile } from './support/terminal-program'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { stagingBrowser } from './support/staging-browser'
@@ -34,7 +36,7 @@ const REPO_ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../.
 
 const git = (folder: string, ...args: string[]): string => execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', ...args], { cwd: folder, encoding: 'utf8' })
 
-test('a chat of this computer goes on in a workspace of the real stack, the agent answers there, and it comes back into the first one', async ({ launch, profile }) => {
+test('a chat that began in the terminal goes on in a workspace of the real stack, is answered from a phone, and comes back into the first one', async ({ launch, profile }) => {
   test.skip(!hasCloudStack, 'needs the local cloud stack in provider mode and NEXGILE_DEV_STACK_TESTS=1 (NEXGILE_DEV_RUNNERS=provider bun run cloud:dev)')
   test.setTimeout(600_000)
   const picture = async (page: { screenshot(options: { path: string }): Promise<unknown> }, name: string) => {
@@ -103,7 +105,10 @@ test('a chat of this computer goes on in a workspace of the real stack, the agen
     await startNewSession(window)
     const banner = window.getByTestId('folder-trust-banner')
     if (await banner.isVisible()) await banner.getByRole('button', { name: 'Trust folder' }).click()
-    await sendPrompt(window, 'Why is the total wrong with a voucher?')
+    expect(await nexgile(profile, ['-p', 'Why is the total wrong with a voucher?'], {}, folder)).toMatchObject({ code: 0, out: 'The voucher is subtracted twice.\n' })
+    // It is in the app's list at once, under the title that the model gave it
+    await window.getByRole('button', { name: 'The voucher is subtracted twice.', exact: true }).click()
+    await expect(transcriptMessage(window, 'Why is the total wrong with a voucher?')).toBeVisible()
     await expect(transcriptMessage(window, 'The voucher is subtracted twice.')).toBeVisible({ timeout: 60_000 })
 
     await window.getByTestId('chat-to-cloud-button').click()
@@ -123,13 +128,14 @@ test('a chat of this computer goes on in a workspace of the real stack, the agen
     await panel.getByRole('button', { name: 'Open there' }).click()
     const opened = () => readFileSync(browser.openedLog, 'utf8').split('\n').filter(line => line.includes(`/agents/w/${workspaceId}`)).at(-1)
     await expect.poll(opened).toBeTruthy()
-    await page.goto(opened()!)
-    await expect(page.getByText('The voucher is subtracted twice.').filter({ visible: true }).first()).toBeVisible({ timeout: 90_000 })
-    await expect(page.getByTestId('chat-move')).toContainText('Came from a computer')
-    await page.locator('[contenteditable="true"], textarea').filter({ visible: true }).last().fill('Repair it.')
-    await page.keyboard.press('Enter')
-    await expect(page.getByText('I go on from here, in the cloud.').filter({ visible: true }).first()).toBeVisible({ timeout: 90_000 })
-    await picture(page, 'web')
+    const phone = await (await web.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await page.context().storageState() })).newPage()
+    await phone.goto(opened()!)
+    await expect(phone.getByText('The voucher is subtracted twice.').filter({ visible: true }).first()).toBeVisible({ timeout: 90_000 })
+    await expect(phone.getByTestId('chat-move')).toContainText('Came from a computer')
+    await phone.locator('[contenteditable="true"], textarea').filter({ visible: true }).last().fill('Repair it.')
+    await phone.getByRole('button', { name: 'Send message' }).tap()
+    await expect(phone.getByText('I go on from here, in the cloud.').filter({ visible: true }).first()).toBeVisible({ timeout: 90_000 })
+    await picture(phone, 'phone')
     const asked = there.requests.map(request => JSON.stringify(request.body ?? ''))
     expect(asked.some(body => body.includes('The voucher is subtracted twice.') && body.includes('<chat_moved>'))).toBe(true)
     expect(asked.join('\n')).not.toContain(profile.home)

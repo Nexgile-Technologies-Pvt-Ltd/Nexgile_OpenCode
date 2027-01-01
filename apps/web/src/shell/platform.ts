@@ -117,6 +117,8 @@ export interface WebPlatformClientOptions {
   onLegalNotAccepted?(): void
   /** Called on every 403 `address_refused` (CTL-4) with what it says and the address that was asked. */
   onAddressRefused?(details: unknown, url: string): void
+  /** Called on every 403 `own_key_refused` (CTL-9): the organisation's own key was taken away or does not answer. */
+  onOwnKeyRefused?(details: unknown, url: string): void
   /** Whether a fresh CSRF token is that of the person whose page this is; by default nobody asks. */
   isSamePerson?(me: unknown): boolean
   /** Tests pass their own. */
@@ -127,13 +129,29 @@ export interface WebPlatformClientOptions {
 
 /** What a page needs without the rest: the schemas of all routes take a browser nearly half a second. The bell is on every page. */
 const studioRoutes = async () => (await import('@nexgile/platform-client/studio-routes')).STUDIO_AREA_ROUTES
+const mapRoutes = async () => (await import('@nexgile/platform-client/company-map-routes')).COMPANY_MAP_AREA_ROUTES
+const sourceRoutes = async () => (await import('@nexgile/platform-client/schemas/company-map-sources')).COMPANY_SOURCE_ROUTES
+/** The sources of Settings, Data and what hangs on them: the map's page of one source asks for them. */
+const dataRoutes = async () => {
+  const [connections, notes, pages, rows, across] = await Promise.all([
+    import('@nexgile/platform-client/schemas/data-connections'), import('@nexgile/platform-client/schemas/data-notes'),
+    import('@nexgile/platform-client/schemas/data-pages'), import('@nexgile/platform-client/schemas/data-rows'), import('@nexgile/platform-client/schemas/data-across'),
+  ])
+  return { ...connections.DATA_CONNECTION_ROUTES, ...notes.DATA_NOTE_ROUTES, ...pages.DATA_PAGE_ROUTES, ...rows.DATA_ROWS_ROUTES, ...across.DATA_ACROSS_ROUTES }
+}
 const notificationRoutes = async () => (await import('@nexgile/platform-client/schemas/notifications')).NOTIFICATION_ROUTES
+const skillRoutes = async () => (await import('@nexgile/platform-client/skills-library')).SKILLS_LIBRARY_ROUTES
 const guestRoutes = async () => (await import('@nexgile/platform-client/schemas/guests')).GUEST_ROUTES
-const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, 'me.notification': notificationRoutes }
+const ROUTES_OF: Record<string, () => Promise<Partial<Routes>>> = { 'guest.': guestRoutes, 'studio.': studioRoutes, 'studioLink.': studioRoutes, companyMap: mapRoutes, 'companySources.': sourceRoutes, 'data.': dataRoutes, 'me.notification': notificationRoutes, 'skills.library.': skillRoutes }
 
-/** An area says where its routes are as its code comes (`specs/route-parts.ts`); until then a call of one loads the whole table. */
+/**
+ * An area says where its routes are as its code comes (`specs/route-parts.ts`, `studio/route-parts.ts`); until then a call of one loads the
+ * whole table. They stand before what is there: the client takes the first beginning that fits, and `studio.` fits every route of Studio.
+ */
 export function addRouteParts(parts: Readonly<Record<string, () => Promise<Partial<Routes>>>>): void {
-  Object.assign(ROUTES_OF, parts)
+  const before = { ...ROUTES_OF }
+  for (const start of Object.keys(before)) delete ROUTES_OF[start]
+  Object.assign(ROUTES_OF, parts, { ...before, ...parts })
 }
 
 /** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
@@ -166,11 +184,12 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
         // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)
         if (reauth !== null) noteRefused(init.method, url)
       }
-      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted || options.onAddressRefused)) {
+      else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted || options.onAddressRefused || options.onOwnKeyRefused)) {
         const error = await errorOf(res)
         if (error?.code === 'org_suspended') options.onOrgSuspended?.()
         else if (error?.code === 'legal_not_accepted') options.onLegalNotAccepted?.()
         else if (error?.code === 'address_refused') options.onAddressRefused?.(error.details, url)
+        else if (error?.code === 'own_key_refused') options.onOwnKeyRefused?.(error.details, url)
         else if (error?.code === 'sso_required') {
           const url = ssoSignInUrl(error.details)
           if (url) options.onSsoRequired?.(url)
@@ -191,6 +210,7 @@ let orgSuspendedHandler: () => void = () => {}
 let ssoRequiredHandler: (signInUrl: string) => void = () => {}
 let legalNotAcceptedHandler: () => void = () => {}
 let addressRefusedHandler: (details: unknown, url: string) => void = () => {}
+let ownKeyRefusedHandler: (details: unknown, url: string) => void = () => {}
 let samePersonHandler: (me: unknown) => boolean = () => true
 
 /** `session.ts` installs what a 401 does (one handler for the tab). */
@@ -218,6 +238,11 @@ export function setAddressRefusedHandler(handler: (details: unknown, url: string
   addressRefusedHandler = handler
 }
 
+/** `session.ts` installs what a 403 `own_key_refused` does (CTL-9). */
+export function setOwnKeyRefusedHandler(handler: (details: unknown, url: string) => void): void {
+  ownKeyRefusedHandler = handler
+}
+
 /** `session.ts` installs whose page this is. */
 export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
   samePersonHandler = handler
@@ -231,6 +256,7 @@ const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformCli
   onSsoRequired: url => ssoRequiredHandler(url),
   onLegalNotAccepted: () => legalNotAcceptedHandler(),
   onAddressRefused: (details, url) => addressRefusedHandler(details, url),
+  onOwnKeyRefused: (details, url) => ownKeyRefusedHandler(details, url),
   isSamePerson,
 }))))
 let tabToken: string | null = null

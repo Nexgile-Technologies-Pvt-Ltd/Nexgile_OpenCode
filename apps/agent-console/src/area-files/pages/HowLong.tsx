@@ -6,7 +6,7 @@ import { SaveDraft, useSettingDraft, WaitingChange } from '../../pages/SettingDr
 import { type Shown, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { Failed, KnownPart } from '../../ui/Page.tsx'
 import { dateIn } from '../../ui/time.ts'
 import type { Space } from '../look.ts'
 
@@ -70,7 +70,7 @@ function Choice({ area, me, now, refresh }: Pick<HowLongProps, 'area' | 'me' | '
     return (
       <>
         <p className="text-label font-medium">{daysText(texts, now)}</p>
-        {isLocked ? <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}
+        {isLocked ? <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}
       </>
     )
   }

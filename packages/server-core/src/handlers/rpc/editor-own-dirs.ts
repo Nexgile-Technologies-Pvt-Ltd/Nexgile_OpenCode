@@ -7,6 +7,7 @@
 
 import { join } from 'node:path'
 import { resolveConfigDir } from '@nexgile/shared/config/paths'
+import { ORG_PLUGINS_DIR } from '@nexgile/shared/plugins/paths'
 import { builtinSkillsDir, globalNexgileSkillsDir, orgSkillsRoot, withModeSkillsDirs } from '@nexgile/shared/skills'
 import { globalCommandsDir } from '@nexgile/shared/slash-commands/commands'
 
@@ -18,5 +19,5 @@ export function globalEditorDirs(): string[] {
 /** Skills that ship with Nexgile or come from the organisation: opened to read, never to write */
 export function readOnlyEditorDirs(): string[] {
   const builtin = builtinSkillsDir()
-  return [orgSkillsRoot(), ...(builtin ? [builtin] : [])]
+  return [orgSkillsRoot(), join(resolveConfigDir(), ORG_PLUGINS_DIR), ...(builtin ? [builtin] : [])]
 }

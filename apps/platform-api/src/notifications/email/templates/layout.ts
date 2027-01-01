@@ -4,13 +4,16 @@
  * for a type that is not mandatory, an unsubscribe link (M3). Strings come from en.json under
  * `web.notifications.email.*`, or from the file of the reader's language (EVR-5); the HTML part translates with `tHtml` (every value escaped) and the text part with
  * `t`. No remote images, no tracking pixel, no rewritten links: every link goes through `link()`, which keeps it on
- * `PLATFORM_PUBLIC_URL`.
+ * `PLATFORM_PUBLIC_URL`. A mail program makes a link of everything that looks like an address, so a name with one in it
+ * ("Claim at shop.example") is written so that it makes none (`asRead`).
  *
  * An email about a person's personal space (ADR 0014) does not call it an organisation or show its stored name: a
  * sentence that names the space has a second wording in en.json, `<key>_personalSpace`, which `inSpaceWording` asks
  * for on every lookup. The same way an email of an organisation that uses no AI (docs/cloud/organisation-ai.md) offers
  * nobody an agent: there a sentence reads its `<key>_noAi` where it has one.
  */
+import { withoutLinks } from '@nexgile/agent-spec/mails'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { AppLanguageCode } from '@nexgile/platform-client'
 import { NO_AI_CONTEXT, PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
@@ -33,6 +36,8 @@ export interface RenderContext {
   publicUrl: string
   orgName: string
   orgSlug: string
+  /** CTL-10: the company runs the installation itself (`PLATFORM_SINGLE_ORG`): who suspends and who is asked is somebody of theirs. */
+  isSingleOrg?: boolean
   /** The organisation is a person's personal space (`organizations.personal`): its emails say so (`inSpaceWording`). */
   personal: boolean
   /** False where the organisation uses no AI (`org_ai_policies.uses_ai`): its emails offer no agent (`inSpaceWording`). */
@@ -111,13 +116,31 @@ export function inSpaceWording(ctx: RenderContext): RenderContext {
   return { ...ctx, t }
 }
 
+/** Values that are an address, and that somebody may want to copy out of the email. */
+const ADDRESSES: ReadonlySet<string> = new Set(['domain', 'host'])
+
+/**
+ * The values of a sentence, as they are read: everybody can give an organisation or themselves a name and invite a stranger, and the
+ * stranger trusts an email of ours. So a name leads nowhere, and holds no sign that turns the direction of the text.
+ */
+function asRead(params: Record<string, unknown> = {}, isLine = false): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(params).map(([name, value]) => {
+    if (typeof value !== 'string') return [name, value]
+    const plain = withoutStrange(value)
+    return [name, isLine || ADDRESSES.has(name) ? plain : withoutLinks(plain)]
+  }))
+}
+
 function htmlOf(ctx: RenderContext, m: Msg): SafeHtml {
-  return safe(tHtml(ctx.t, m.key, m.params ?? {}))
+  return safe(tHtml(ctx.t, m.key, asRead(m.params)))
 }
 
 function textOf(ctx: RenderContext, m: Msg): string {
-  return textLine(String(ctx.t(m.key, m.params ?? {})))
+  return textLine(String(ctx.t(m.key, asRead(m.params))))
 }
+
+/** For the head of the email: no mail program makes a link there. */
+const lineOf = (ctx: RenderContext, m: Msg): string => String(ctx.t(m.key, asRead(m.params, true)))
 
 const STYLE = {
   body: 'margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#18181b;',
@@ -138,7 +161,7 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
   const preferences = ctx.preferencesPath === null ? null : link(ctx.publicUrl, ctx.preferencesPath)
   const unsubscribe = ctx.unsubscribeUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeUrl)
   const unsubscribeAll = ctx.unsubscribeAllUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeAllUrl)
-  const subject = subjectLine(String(ctx.t(body.subject.key, body.subject.params ?? {})))
+  const subject = subjectLine(lineOf(ctx, body.subject))
   const stop = body.stop ?? UNSUBSCRIBE
 
   const footerLinks = [
@@ -182,5 +205,5 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     '',
   ].join('\n')
 
-  return { subject, text, html: page.value, ...(body.from ? { from: textOf(ctx, body.from) } : {}) }
+  return { subject, text, html: page.value, ...(body.from ? { from: textLine(lineOf(ctx, body.from)) } : {}) }
 }

@@ -182,7 +182,7 @@ function SeenDialog({ orgId, look, what, onClose, onSaved, onChanged }: { orgId:
       <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-note`} className="text-label-sm font-medium">{t(`${KEY}.look.dialog.note`)}</label>
         <textarea
-          id={`${id}-note`} autoFocus dir="auto" rows={3} value={note} maxLength={AUDIT_OVERVIEW_LIMITS.note} aria-invalid={isMissing || undefined} aria-describedby={`${isMissing ? `${id}-missing ` : ''}${id}-hint`} data-look-note=""
+          id={`${id}-note`} autoFocus dir="auto" rows={3} value={note} readOnly={busy} maxLength={AUDIT_OVERVIEW_LIMITS.note} aria-invalid={isMissing || undefined} aria-describedby={`${isMissing ? `${id}-missing ` : ''}${id}-hint`} data-look-note=""
           onChange={(event) => { setNote(event.target.value); setMissing(false) }}
           className="min-w-0 rounded-md border border-border bg-background px-2 py-1.5 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />

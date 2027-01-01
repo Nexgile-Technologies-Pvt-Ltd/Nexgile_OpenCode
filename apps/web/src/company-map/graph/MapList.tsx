@@ -7,17 +7,19 @@ import { collator, formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { SecondaryButton } from '../../pages/page-parts'
 import { Sentence, State } from './Beside'
-import { groupWord, KIND_ICON, kindWord, nameOf, type People } from './words'
+import type { MoreFound } from './use-more-found'
+import { groupWord, KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
 
 export interface MapListProps {
   graph: Graph
   folded: Folded
   by: GroupBy | null
   words: string
+  more: MoreFound
   /** All entries that the person may see. */
   all: number
   chosen: string | null
-  people: People | undefined
+  names: Names | undefined
   hrefOf(key: string): string
   onGroup(key: string): void
   nothing: ReactNode
@@ -37,11 +39,11 @@ interface Row {
   about: readonly GraphLine[]
 }
 
-export function MapList({ graph, folded, by, words, all, chosen, people, hrefOf, onGroup, nothing }: MapListProps) {
+export function MapList({ graph, folded, by, words, more, all, chosen, names, hrefOf, onGroup, nothing }: MapListProps) {
   const { t } = useTranslation()
   const [most, setMost] = useState(PAGE)
   const boxes = useMemo(() => new Map(graph.boxes.map((box) => [box.key, box])), [graph])
-  const fits = useMemo(() => (words.trim() === '' ? null : new Set(findIn(graph, words).map(({ entry }) => graphKey(entry)))), [graph, words])
+  const fits = useMemo(() => (words.trim() === '' ? null : new Set(findIn(graph, words, more.keys).map(({ entry }) => graphKey(entry)))), [graph, words, more.keys])
   const rows = useMemo(() => {
     const { compare } = collator(undefined, { numeric: true, sensitivity: 'base' })
     const about = Map.groupBy(graph.lines.filter(({ entry }) => !entry), ({ from }) => from)
@@ -56,8 +58,8 @@ export function MapList({ graph, folded, by, words, all, chosen, people, hrefOf,
     // a link stands in the group of what it goes out from
     const home = new Map(folded.groups.flatMap(({ key, boxes: inside }) => inside.map((box) => [box.key, key] as const)))
     const links = Map.groupBy(graph.lines, ({ from }) => home.get(from) ?? '')
-    return folded.groups.map(({ key, name, isFolded, boxes: inside }) => ({ key, title: groupWord(t, by, name, people), isFolded: isFolded && fits === null, rows: [...[...inside].sort(byName).flatMap(ofBox), ...ofLines(links.get(key) ?? [])].filter(isLeft) })).filter(({ rows: own }) => own.length > 0)
-  }, [graph, folded, by, fits, t, people])
+    return folded.groups.map(({ key, name, isFolded, boxes: inside }) => ({ key, title: groupWord(t, by, name, names), isFolded: isFolded && fits === null, rows: [...[...inside].sort(byName).flatMap(ofBox), ...ofLines(links.get(key) ?? [])].filter(isLeft) })).filter(({ rows: own }) => own.length > 0)
+  }, [graph, folded, by, fits, t, names])
   const shown = rows.reduce((sum, { rows: own }) => sum + own.length, 0)
   // a row that is open stands there, however far below it is
   const place = useMemo(() => rows.flatMap(({ rows: own, isFolded }) => (isFolded ? [] : own)).findIndex(({ key }) => key === chosen), [rows, chosen])
@@ -68,7 +70,7 @@ export function MapList({ graph, folded, by, words, all, chosen, people, hrefOf,
   let rest = 0
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-raised" data-map-list={shown}>
-      <p role="status" className="border-b border-border px-4 pt-14 pb-2 text-label-sm text-secondary">{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}</p>
+      <p role="status" className="border-b border-border px-4 pt-14 pb-2 text-label-sm text-secondary">{t('companyMap.graph.list.count', { shown: formatNumber(shown), all: formatNumber(all) })}{more.state !== 'done' && `. ${t(more.state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly')}`}</p>
       <div className="min-h-0 flex-1 overflow-y-auto" data-keeps-place="map-list">
         {shown === 0 && nothing}
         {rows.map(({ key, title, isFolded, rows: own }) => {
@@ -87,7 +89,7 @@ export function MapList({ graph, folded, by, words, all, chosen, people, hrefOf,
                   </button>
                 </h2>
               )}
-              {some.length > 0 && <ul role="list" className="divide-y divide-border">{some.map((row) => <ListRow key={row.key} row={row} isOpen={row.key === chosen} boxes={boxes} hrefOf={hrefOf} />)}</ul>}
+              {some.length > 0 && <ul role="list" className="divide-y divide-border">{some.map((row) => <ListRow key={row.key} row={row} isOpen={row.key === chosen} boxes={boxes} names={names} hrefOf={hrefOf} />)}</ul>}
             </section>
           )
         })}
@@ -97,7 +99,7 @@ export function MapList({ graph, folded, by, words, all, chosen, people, hrefOf,
   )
 }
 
-function ListRow({ row: { key, entry, line, isPart, sources, about }, isOpen, boxes, hrefOf }: { row: Row; isOpen: boolean; boxes: ReadonlyMap<string, GraphBox>; hrefOf(key: string): string }) {
+function ListRow({ row: { key, entry, line, isPart, sources, about }, isOpen, boxes, names, hrefOf }: { row: Row; isOpen: boolean; boxes: ReadonlyMap<string, GraphBox>; names: Names | undefined; hrefOf(key: string): string }) {
   const { t } = useTranslation()
   const Icon = KIND_ICON[entry.kind]
   const end = (of: string): { key: string; title: string; state: GraphEntry['state'] } => ({ key: of, title: nameOf(boxes.get(of)!.entry), state: boxes.get(of)!.state })
@@ -106,11 +108,11 @@ function ListRow({ row: { key, entry, line, isPart, sources, about }, isOpen, bo
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
         <ShellLink dir="auto" href={hrefOf(key)} aria-current={isOpen ? 'true' : undefined} className="text-label font-medium hover:text-accent wrap-anywhere">{nameOf(entry)}</ShellLink>
-        <p className="text-label-sm text-secondary wrap-anywhere">{[kindWord(t, entry.kind), ...sources.map((source) => nameOf({ title: source, id: source }))].join(', ')}</p>
+        <p className="text-label-sm text-secondary wrap-anywhere">{[kindWord(t, entry.kind), ...sources.map((source) => sourceWord(source, names))].join(', ')}</p>
         {line && <p className="text-label-sm"><Sentence line={{ ...line, entry: undefined }} from={end(line.from)} to={end(line.to)} at={null} hrefOf={hrefOf} /></p>}
         {about.map((one) => <p key={one.key} className="text-label-sm"><Sentence line={one} from={{ ...end(one.from), key }} to={end(one.to)} at={key} hrefOf={hrefOf} /></p>)}
       </div>
-      <span className="shrink-0 text-label-sm"><State state={entry.state} /></span>
+      <span className="shrink-0 text-label-sm"><State entry={entry} /></span>
     </li>
   )
 }

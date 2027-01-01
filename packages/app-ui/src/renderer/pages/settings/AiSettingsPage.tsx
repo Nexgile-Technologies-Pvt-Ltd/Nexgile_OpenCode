@@ -83,6 +83,7 @@ import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useHostCapabilities, 
 import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
 import { compatibleLabel, connectionKindLabel, shownWorkspaceOverrides } from './compatible-label'
+import { unlessTypedOn, useUnchangedSince } from '@/hooks/useTypedOn'
 
 /** Checks with an outcome after which a feature that changed nothing is pointed out. */
 const DECISION_NO_CHANGE_MIN_CHECKS = 30
@@ -860,8 +861,8 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
     const prompt = promptDraft.trim()
     if (!label || !prompt) return
     if (await saveStarters([...starters, { label, prompt }])) {
-      setLabelDraft('')
-      setPromptDraft('')
+      setLabelDraft(unlessTypedOn(labelDraft, ''))
+      setPromptDraft(unlessTypedOn(promptDraft, ''))
     }
   }, [labelDraft, promptDraft, starters, saveStarters])
 
@@ -1216,8 +1217,10 @@ export default function AiSettingsPage() {
     })
   }, [])
 
+  const nameSince = useUnchangedSince(renameValue)
   const handleRenameSubmit = useCallback(async () => {
     if (!renamingConnection || !window.electronAPI) return
+    const isNameOfThen = nameSince()
     const trimmedName = renameValue.trim()
     if (trimmedName === renamingConnection.name) {
       setRenameDialogOpen(false)
@@ -1250,10 +1253,11 @@ export default function AiSettingsPage() {
     } catch (error) {
       console.error('Failed to rename connection:', error)
     }
+    if (!isNameOfThen()) return
     setRenameDialogOpen(false)
     setRenamingConnection(null)
     setRenameValue('')
-  }, [renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage, providerHost, t])
+  }, [nameSince, renamingConnection, renameValue, refreshLlmConnections, llmConnections, profileErrorMessage, providerHost, t])
 
   const handleAddProfileClick = useCallback((connection: LlmConnectionWithStatus) => {
     setAddProfileSource(connection.slug)
@@ -1279,7 +1283,7 @@ export default function AiSettingsPage() {
         return
       }
       refreshLlmConnections?.()
-      setAddProfileSource(null)
+      setAddProfileSource(source => (source === addProfileSource ? null : source))
     } catch (error) {
       console.error('Failed to add profile:', error)
       setAddProfileError(t("settings.ai.profiles.addFailed"))
@@ -1814,7 +1818,7 @@ export default function AiSettingsPage() {
     if (!decisionStatus || !decisionKeyDraft.trim()) return
     try {
       await window.electronAPI.setDecisionApiKey(decisionStatus.settings.provider, decisionKeyDraft.trim())
-      setDecisionKeyDraft('')
+      setDecisionKeyDraft(unlessTypedOn(decisionKeyDraft, ''))
       // what the last test said is about the key before this one
       setDecisionTestResult(null)
       toast.success(t("settings.ai.decisions.keySaved"))

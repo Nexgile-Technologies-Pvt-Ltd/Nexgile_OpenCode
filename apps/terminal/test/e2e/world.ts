@@ -34,7 +34,7 @@ const worlds: World[] = []
 
 export const bash = (command: string, before?: () => Promise<void>): ScriptedToolCall => ({ toolPattern: /^bash$/i, arguments: { command, description: 'For the work' }, ...(before ? { before } : {}) })
 export const edit = (path: string, from: string, to: string): ScriptedToolCall => ({ toolPattern: /^edit$/i, arguments: { path, file_path: path, oldText: from, newText: to, old_string: from, new_string: to } })
-export const reply = (text: string): ScriptedToolCall => ({ reply: text })
+export const reply = (text: string, wordEvery?: number): ScriptedToolCall => ({ reply: text, ...(wordEvery === undefined ? {} : { wordEvery }) })
 
 /** An address where nothing answers */
 const NOWHERE = 'http://127.0.0.1:9'

@@ -6,7 +6,7 @@ import { useId, useRef, useState } from 'react'
 import type { AreaOfMe } from '../pages/index.ts'
 import type { Times } from '../runs/times.ts'
 import { areaPath } from '../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../state/console.tsx'
 import { FIELD } from '../ui/field.ts'
 import { visible } from '../ui/outside.ts'
 import { KnownPart } from '../ui/Page.tsx'
@@ -134,7 +134,8 @@ function AboutField({ id, files, about, onChoose }: { id: string; files: RunClas
 
 function Raise({ area, run, data, at, refresh, heading }: ChangeProps) {
   const { t } = useTexts()
-  const { client, address, voice } = useConsole()
+  const { client, voice } = useConsole()
+  const leadOn = useWayOn()
   const [about, setAbout] = useState<About>(null)
   const [to, setTo] = useState('')
   const [isMissing, setMissing] = useState(false)
@@ -178,7 +179,7 @@ function Raise({ area, run, data, at, refresh, heading }: ChangeProps) {
       said={() => (isGone.current ? null : t('classes.raised', { class: chosen?.name ?? '' }))}
       onDone={() => {
         if (!isGone.current) return refresh()
-        address.go(areaPath(area, 'runs'))
+        leadOn(areaPath(area, 'runs'))
         voice.say(t('classes.raised.gone', { class: chosen?.name ?? '' }))
       }}
       goesAway={heading}

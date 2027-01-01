@@ -18,6 +18,7 @@ import { editionViteDefine } from '../../scripts/build/edition'
 import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
 import { TESTS_DIST, TESTS_MODE, webBuildGuards } from './build/guards'
+import { testFileNames, testModules } from './build/test-modules'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { ICON_GROUPS, namedChunks } from './build/icon-chunks'
 import { noEvalChunk } from './build/no-eval-chunk'
@@ -33,6 +34,7 @@ import { webGuides } from './build/guides'
 import { webServiceWorker } from './build/service-worker'
 import { webLegalDocuments } from './build/legal-documents'
 import { webSecurityTxtPlugin } from './build/security-txt'
+import { webInstallationVersions } from './build/installation-versions'
 
 const ROOT = resolve(__dirname, '../..')
 // FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it. WEB-12: the build
@@ -46,6 +48,7 @@ export default defineConfig(({ command, mode }): UserConfig => ({
   plugins: [
     // First: it takes en.json from Vite's JSON plugin
     webLocaleSplit(),
+    testModules(),
     // PRF: a page of Specs loads the schemas of the routes it calls, not of all
     webRouteParts(),
     watchPackages(ROOT),
@@ -89,6 +92,8 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     webGuides(),
     // OPS-05: /.well-known/security.txt (RFC 9116), SECURITY.md's address, renewed by every build
     webSecurityTxtPlugin(),
+    // CTL-10: /installation-versions.json, which an installation for one customer reads
+    webInstallationVersions(),
   ],
   // As modules, because a worker may load a part of itself later: the check of a package takes 4 MB of Cedar only when there is a policy (STU-6)
   worker: { format: 'es', plugins: () => [notices.workerPlugin()] },
@@ -113,9 +118,7 @@ export default defineConfig(({ command, mode }): UserConfig => ({
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      // What a test puts into the page itself: Vite's server gives it by its path, a build needs it as a file (specs-side-sheet.e2e.ts)
-      ...(mode === TESTS_MODE && { input: { index: resolve(__dirname, 'src/index.html'), 'sheet-with-text': resolve(__dirname, 'e2e/specs/support/sheet-with-text.tsx') }, preserveEntrySignatures: 'allow-extension' as const }),
-      output: { ...(mode === TESTS_MODE && { entryFileNames: (chunk: { name: string }) => (chunk.name === 'index' ? 'assets/[name]-[hash].js' : 'tests/[name].js') }), codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), SHELL_SCHEMAS_GROUP, ...ICON_GROUPS] } },
+      output: { ...(mode === TESTS_MODE && { chunkFileNames: testFileNames }), codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), SHELL_SCHEMAS_GROUP, ...ICON_GROUPS] } },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)

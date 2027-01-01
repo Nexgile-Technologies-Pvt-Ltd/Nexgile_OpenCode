@@ -3,7 +3,7 @@ title: Number of orders
 description: "How many orders customers placed, without cancelled ones and without those of our test accounts."
 thing: order
 formula: count()
-where: state != "X"
+where: state != "X" and not customer.is_test
 unit: orders
 day: ordered_on
 known: { from: 2026-12-01, to: 2026-12-31, is: "43361" }

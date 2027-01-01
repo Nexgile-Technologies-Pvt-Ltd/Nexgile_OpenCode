@@ -12,6 +12,7 @@
 import type { MarkedToken, Tokens } from 'marked'
 import { fieldId } from '../calls.ts'
 import type { AskCard, Button, CardField, Message } from '../channel.ts'
+import { type Chart, drawable } from '../chart.ts'
 import { addressIn, linesOf, namedIn, piecesOf, readable, type Run, tokensOf, wordsOf } from '../markdown.ts'
 
 export type CardElement = { type: string } & Record<string, unknown>
@@ -30,6 +31,8 @@ const MOST_COLUMNS = 6
 /** Teams shows no more of them. */
 const MOST_BUTTONS = 6
 const DEEPEST_LIST = 4
+/** So many columns have room for their numbers above them. */
+const FEW_COLUMNS = 8
 
 const inline = ({ text, bold, italic, struck, code, link }: Run, more: Record<string, unknown>): object => ({
   type: 'TextRun', text, ...(bold && { weight: 'Bolder' }), ...(italic && { italic: true }), ...(struck && { strikethrough: true }), ...(code && { fontType: 'Monospace' }),
@@ -163,6 +166,20 @@ function askBody({ title, asked, text, rows, notes, problem, fields }: AskCard):
 }
 
 /**
+ * Teams draws it (https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/charts-in-adaptive-cards, read on 1 January 2027), and a client that does not know the
+ * element leaves it out. Always columns, also for a time: its lines do not draw names below them on every phone.
+ */
+function chartOf(chart: Chart): CardElement[] {
+  const drawn = drawable(chart)
+  if (!drawn) return []
+  const { title, labels, series } = drawn
+  return [{
+    type: 'Chart.VerticalBar.Grouped', title, spacing: 'Medium', fallback: 'drop', ...(labels.length * series.length <= FEW_COLUMNS && { showBarValues: true }),
+    data: series.map(({ name, values }) => ({ legend: name, values: labels.map((x, i) => ({ x, y: values[i]! })) })),
+  }]
+}
+
+/**
  * The card of a bot that works on tasks (Cowork, DOR-6). It says the same as the message of Slack, in the same order, and has all of its buttons: Teams
  * shows six in the row below a card, so more of them stand in rows within it. `key`: the message is found again by it.
  */
@@ -174,10 +191,10 @@ export function workCard(message: Message, key: string): Card {
   return { ...card, body: [{ ...first, ...(key !== '' && { id: key }) }, ...rest, ...(rows.length > 1 ? rows.map((actions) => ({ type: 'ActionSet', actions })) : [])], ...(rows.length === 1 && { actions: rows[0] }) }
 }
 
-export function cardOf({ text, agent, sources = [], buttons = [], card }: Message): Card {
+export function cardOf({ text, agent, sources = [], buttons = [], card, chart }: Message): Card {
   if (card) return { type: 'AdaptiveCard', version: '1.5', body: askBody(card), ...(buttons.length > 0 && { actions: buttons.slice(0, MOST_BUTTONS).map(action) }) }
   const tokens = tokensOf(text)
-  const body = [...(agent === undefined ? [] : heading([[{ text: agent }]], 2)), ...elementsOf(tokens, sources), ...listed(text, sources)]
+  const body = [...(agent === undefined ? [] : heading([[{ text: agent }]], 2)), ...elementsOf(tokens, sources), ...(chart ? chartOf(chart) : []), ...listed(text, sources)]
   const isWide = tokens.some(({ type }) => type === 'table' || type === 'code')
   return { type: 'AdaptiveCard', version: '1.5', body, ...(buttons.length > 0 && { actions: buttons.slice(0, MOST_BUTTONS).map(action) }), ...(isWide && { msteams: { width: 'Full' } }) }
 }

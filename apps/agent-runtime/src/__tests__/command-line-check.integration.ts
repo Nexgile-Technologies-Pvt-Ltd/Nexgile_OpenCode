@@ -164,7 +164,7 @@ test('rules are tried on past cases, in the same call or alone', async () => {
   expect(stateOf('ontology/rules/small.yaml')).toBe('tested')
 
   // a database says nothing about a rule
-  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects, links and numbers, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
+  expect(await check(...STOCKLY, '--entry', 'object/product', '--entry', 'rule/small')).toEqual({ exit: 2, out: '', error: 'rule/small cannot be checked with this: a database is for objects, links, numbers and things, --cases is for rules, and reads and actions are checked in a Runtime.\n' })
 
   rule('smaller', '200')
   const both = await check('--cases', cases, ...STOCKLY)
@@ -295,6 +295,11 @@ valid: { from: 2027-01-01, until: null }
     const part = await look(...all.slice(0, 4))
     expect([part.exit, state()]).toEqual([0, 'draft'])
     expect(part.out).toContain('"support": Nobody said where its database is.')
+    // or it does not answer: the others are looked at all the same, and the command says why nobody looked at this one
+    const away = await map.call(['map', 'check', map.folder, ...all, '--entry', 'thing/customer'], { ...env, SUPPORT: 'postgres://nobody@127.0.0.1:1/none' })
+    expect([away.exit, state()]).toEqual([0, 'draft'])
+    expect(away.out).toContain('10 of 100 keys (10%) of "erp" are not in "crm"')
+    expect(away.error).toMatch(/support: Cannot reach the database: .+ \(ECONNREFUSED\)\./)
   } finally {
     map.remove()
     await Promise.all(Object.values(databases).map((one) => one!.drop()))

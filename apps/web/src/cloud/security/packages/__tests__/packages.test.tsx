@@ -13,7 +13,7 @@ import { Question } from '../Question'
 import { Repositories } from '../Repositories'
 import type { SecurityClient } from '../../use-findings'
 import type { ReadAnswer } from '../use-packages'
-import { ageWords, answerWords, besideWords, FILE_PROBLEMS, hitName, ofSystem, ownersWords, placeWords, PLACE_PROBLEMS, problemWords, sinceWords, throughWords, typeWord, versionWords, whenWithin, whenWords } from '../words'
+import { ageWords, answerWords, besideWords, FILE_PROBLEMS, hitName, namesOf, ofSystem, ownersWords, placeWords, PLACE_PROBLEMS, problemWords, sinceWords, throughWords, typeWord, versionWords, whenWithin, whenWords } from '../words'
 
 const t = i18n.t.bind(i18n)
 setupI18n()
@@ -97,6 +97,12 @@ describe('the words', () => {
     expect(hitName(t, hit({ place: { id: id(12), kind: 'marked', type: 'tag', name: 'v1.4' } }))).toBe('shop-demo, Tag v1.4')
     expect(placeWords(t, { type: 'commit', name: 'a'.repeat(40) })).toBe(`Commit ${'a'.repeat(12)}`)
   })
+  test('of repositories: two that have the same short name are told apart', () => {
+    const nameOf = namesOf([{ id: id(1), fullName: 'acme/web' }, { id: id(2), fullName: 'labs/web' }, { id: id(3), fullName: 'acme/shop-demo' }, { id: id(3), fullName: 'acme/shop-demo' }])
+    expect(['acme/web', 'labs/web', 'acme/shop-demo', 'acme/other'].map(nameOf)).toEqual(['acme/web', 'labs/web', 'shop-demo', 'other'])
+    const tag = { id: id(12), kind: 'marked', type: 'tag', name: 'v1.4' } as const
+    expect([hitName(t, hit({ repository: { id: id(2), fullName: 'labs/web' } }), nameOf), hitName(t, hit({ repository: { id: id(2), fullName: 'labs/web' }, place: tag }), nameOf)]).toEqual(['labs/web', 'labs/web, Tag v1.4'])
+  })
   test('of every problem, and of the age of the open database', () => {
     for (const problem of [...PACKAGE_PLACE_PROBLEMS, ...PACKAGE_FILE_PROBLEMS]) expect(isSentence(problemWords(t, problem))).toBe(true)
     expect(Object.keys(PLACE_PROBLEMS).sort()).toEqual([...PACKAGE_PLACE_PROBLEMS].sort())
@@ -151,6 +157,14 @@ describe('the answer', () => {
     expect(page(answer(), {}, overview({ unread: { files: 2, repositories: 0, named: [] } }))).toContain('data-unread-all')
     expect(page(answer({ others: 0 }))).not.toContain('data-others')
     expect(page(answer())).not.toContain('data-others')
+  })
+  test('names two repositories with the same short name in full: in the rows, at the buttons, below the answer and at the lists', () => {
+    const two = answer({ items: [hit({ repository: { id: id(1), fullName: 'acme/web' } }), hit({ place: { ...hit().place, id: id(12) }, repository: { id: id(2), fullName: 'acme/warehouse' } })] })
+    const beside = overview({ unread: { files: 1, repositories: 0, named: [{ repository: { id: id(5), fullName: 'labs/web' }, path: 'yarn.lock', problem: 'not_readable' }] } })
+    const html = page(two, {}, beside)
+    for (const part of ['>acme/web<', '>labs/web<', 'aria-label="Repair: acme/web"', '>warehouse<', 'aria-label="Repair: warehouse"']) expect(html).toContain(part)
+    const lists = shown(<Lists client={{} as SecurityClient} orgId={id(7)} answer={answer({ items: [hit({ repository: { id: id(1), fullName: 'acme/web' } }), hit({ place: { ...hit().place, id: id(12) }, repository: { id: id(2), fullName: 'labs/web' } })] })} overview={overview()} rows={[]} onSaid={() => {}} />)
+    expect(plain(lists)).toContain('acme/web, main labs/web, main')
   })
   test('waits, fails and asks for more', () => {
     expect(page(null)).toContain('Looking')

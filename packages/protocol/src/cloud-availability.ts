@@ -535,6 +535,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'plugins:checkUpdates': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'plugins:update': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: SAME },
   'plugins:approveReview': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings', 'cowork.approve'], kind: 'invoke', note: 'Approves a plugin\'s commands for every member.' },
+  'plugins:listOfOrganization': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'What the organisation allows of plugins, and its list.' },
+  'plugins:installFromOrganization': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'Installs a plugin of the organisation\'s list for every member.' },
   'plugins:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // claudeCodeSync (6): Sync with the person's ~/.claude.
@@ -1262,6 +1264,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:rememberInsights': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:prAction': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
   'threads:setPrSwitch': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: SAME },
+  'threads:stackAction': { host: 'runner', status: 'available', minRole: 'editor', rights: ['cowork.threads.start'], kind: 'invoke', note: 'A stack of pull requests (PRQ-10, `cloud.stacked_prs`): Merge stack from below needs the right to merge; the other actions need the right to start work.' },
   'threads:getPrJobLog': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The lines around the failure of a failed job that a pull request card names, read from the Git host with the workspace\'s connection, secrets hidden (PRQ-8).' },
   'threads:getPrText': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The description of a pull request on a card, read from the Git host with the workspace\'s connection, and the template that it follows (PRQ-11).' },
   'threads:getWakeLink': { host: 'none', status: 'available', kind: 'invoke', note: 'A nexgilecode:// wake link only the desktop app opens, for scripts on the person\'s computer; a hosted wake address is not planned.' },
@@ -1423,6 +1426,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloudAccount:signIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s own sign-in to Nexgile Cloud before it opens a cloud workspace (HND-05); the web app is already signed in.' },
   'cloudAccount:signInWithCode': { host: 'none', status: 'available', kind: 'invoke', note: 'The sign-in to Nexgile Cloud of a computer without a browser (CLI-1): the person types its code at /oauth/device; the web app is already signed in.' },
   'cloudAccount:waitForCode': { host: 'none', status: 'available', kind: 'invoke', note: 'How the sign-in with a code of this computer stands (CLI-1); the web app is already signed in.' },
+  'cloudAccount:openTunnel': { host: 'none', status: 'available', kind: 'invoke', note: 'The nexgile program of a computer reaches a cloud workspace with SSH, or one of its ports, as the person who is signed in there (CLI-4); a page of the browser cannot do SSH.' },
   'cloudAccount:addWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Adds a cloud workspace to the desktop app\'s own workspace list (HND-05); the web app lists the organisation\'s workspaces itself.' },
   'cloudAccount:getGatewayToken': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s token for its connection to a cloud workspace (HND-05); the web app connects with its session.' },
 

@@ -1,4 +1,5 @@
 /** What the page of a comparison shows (STU-7), without React: its address, its parts, the files, and the words on the steps of the picture. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioChange, type StudioComparison, type StudioFileInfo } from '@nexgile/platform-client'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
@@ -6,7 +7,6 @@ import { walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
 import { diffLines, type DiffLine } from '@nexgile/shared/artifacts/version-diff'
 import type { PictureStep } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
-import { lowerCase } from '../../format'
 import { isId, studioProjectPath } from '../paths'
 import type { StepTitles } from '../words'
 import { placesOf } from './places'
@@ -105,14 +105,13 @@ export function sectionsOf({ changes, total }: Pick<StudioComparison, 'changes' 
   return sections.map((section) => ({ ...section, groups: [...section.groups.values()] }))
 }
 
-const plainText = (text: string) => lowerCase(text.normalize('NFKC'))
 /** Every word must be there: in the sentence, in what stands below it, in its place or in the names of those who made it. */
 export function filterSections(sections: readonly Section[], query: string, makers: (change: StudioChange) => string): Section[] {
-  const words = plainText(query).split(/\s+/).filter(Boolean)
+  const words = lookedFor(query).split(/\s+/).filter(Boolean)
   if (words.length === 0) return [...sections]
   const fits = (group: Group, { change, sentence, inside }: Entry) => {
     const { below } = sentence
-    const text = plainText([group.title, group.file, ...inside, textOf(sentence), below?.before, below?.after, ...(below?.words ?? []).map((piece) => piece.text), makers(change)].join(' '))
+    const text = lookedFor([group.title, group.file, ...inside, textOf(sentence), below?.before, below?.after, ...(below?.words ?? []).map((piece) => piece.text), makers(change)].join(' '))
     return words.every((word) => text.includes(word))
   }
   return sections.map((section) => {

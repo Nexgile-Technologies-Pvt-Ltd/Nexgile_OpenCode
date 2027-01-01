@@ -92,7 +92,8 @@ API tokens have their own limits on top:
 
 ## Idempotency
 
-A `POST` that creates (201 or 202) takes `Idempotency-Key: <1 to 255 visible characters>` (PLT-13). The same key
+A `POST` that creates (201 or 202) takes `Idempotency-Key: <1 to 255 visible characters>` (PLT-13), and so does
+`PATCH /test-executions/:executionId`, which can file a bug with the result. The same key
 with the same body answers the first answer again, with `Idempotent-Replayed: true`. The same key with another body
 answers 409 (`idempotency_key_reused`). The same key while the first request still runs answers 409
 (`idempotency_in_progress`).
@@ -101,6 +102,10 @@ After a 5xx, or when no answer came, send the request again with the same key. W
 did not hear so, you get its first answer and nothing is done twice. A few routes also ask other systems (GitHub, a
 ticket system, a runner). There a request whose answer got lost inside the service answers 409
 (`idempotency_in_progress`) for a minute, and after that it runs again: look first whether the thing is there.
+
+A route with `x-repeatable: true` in the OpenAPI file needs no key for that: the same request again, at once and from the same
+caller, changes nothing more and gets the same answer. A `DELETE` of this kind answers 404 (`not_found`) the second time, which
+then means that the first one was done.
 
 Keys belong to the caller: a person (`user:<id>`) or a token (`token:<id>`), never shared between them. They are kept
 24 hours.

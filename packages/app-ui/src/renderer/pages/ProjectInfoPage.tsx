@@ -21,7 +21,7 @@ import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Plus, Target, Trash2
 import { toast } from 'sonner'
 import { useActiveWorkspace, useAppShellContext } from '@/context/AppShellContext'
 import { showChatNotStarted } from '@/lib/chat-not-started'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes, stillHere } from '@/lib/navigate'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import {
   Info_Alert,
@@ -63,6 +63,7 @@ import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { ProjectWorkspace } from '@/components/projects/workspace/ProjectWorkspace'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { THREADS_PROJECT_TABS, projectPageOpenTabsAtom, projectPageTabRequestAtom, type ProjectPageTab } from '@/atoms/project-page'
+import { useInOrder } from '@/hooks/useInOrder'
 
 interface ProjectInfoPageProps {
   projectSlug: string
@@ -116,6 +117,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
   // after a save (any projects:changed broadcast) refreshes in place, so the page keeps its
   // scroll position and the section being edited stays mounted (THR-21).
   const shownSlug = useRef<string | null>(null)
+  const begin = useInOrder(`${workspaceId}/${projectSlug}`)
   const loadProject = useCallback(async () => {
     if (!workspaceId) return
     if (shownSlug.current !== projectSlug) {
@@ -123,8 +125,11 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       setLoading(true)
     }
     setError(null)
+    const isHere = stillHere()
+    const isToShow = begin()
     try {
       const result = await window.electronAPI.getProject(workspaceId, projectSlug)
+      if (!isToShow()) return
       if (!result) {
         setError(t('projectInfo.notFound'))
         setProject(null)
@@ -135,18 +140,18 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       if (loaded.config.slug !== projectSlug) {
         // Opened by the project's id, as the link of a cloud run does: go on under the project's own address, which the
         // side bar, the open tab and Threads know it by.
-        navigate(routes.view.projects(loaded.config.slug), { replace: true })
+        if (isHere()) navigate(routes.view.projects(loaded.config.slug), { replace: true })
         return
       }
       setProject(loaded)
       shownSlug.current = projectSlug
     } catch (err) {
       console.error('[ProjectInfoPage] Failed to load project:', err)
-      setError(err instanceof Error ? err.message : String(err))
+      if (isToShow()) setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setLoading(false)
+      if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, projectSlug, t])
+  }, [workspaceId, projectSlug, begin, t])
 
   useEffect(() => {
     loadProject()
@@ -170,10 +175,11 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
 
   const handleStartSession = useCallback(async () => {
     if (!workspaceId || !project) return
+    const goFromHere = navigateFromHere()
     try {
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
       if (session?.id) {
-        navigate(routes.view.allSessions(session.id))
+        goFromHere(routes.view.allSessions(session.id))
       }
     } catch (err) {
       showChatNotStarted(t, err)
@@ -196,7 +202,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
 
   // Archive / Unarchive / Delete (PRJ-04). Delete is offered only while not archived.
   const projectActions = useProjectActions(workspaceId, {
-    onDeleted: () => navigate(routes.view.projects()),
+    onDeleted: (_, goFromHere) => goFromHere(routes.view.projects()),
   })
   const archived = project ? isProjectArchived(project) : false
 

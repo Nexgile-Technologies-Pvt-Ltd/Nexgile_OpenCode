@@ -21,6 +21,8 @@ it (`handoff.dispatch`): it wakes the workspace's runner when it is stopped and 
 `finished`, `failed`, `stopped`) and the item (In progress, Blocked, In review with the pull request linked). The runner
 reports Finished first and the branch's pull request a few seconds later, so a run that finished without one waits a
 minute for it before the item says "The cloud run finished without a pull request: …" (`handoff.resync` with `noPr`).
+A pull request of the run's branch that the Git host reported by then, and the runner did not, is the run's too, and the
+item says nothing.
 The item reaches Done only when a person merges the pull request (SPC-12).
 
 A run stays `running` while its AI model does not answer: its thread asks again by itself, for about a day when the

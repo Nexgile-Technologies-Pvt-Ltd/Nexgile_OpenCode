@@ -82,7 +82,7 @@ function answered(name: string, res: { status: number; headers: Headers }, text:
   if (res.status === 200) return 'yes'
   const no = refusalOf(res.status, res.headers, text)
   if (no === 'ended' || no === 'sso') throw new AccessRefused(no)
-  // Azure DevOps leads to its sign-in page
+  // only Azure DevOps is asked for its redirects (azureAsker)
   if (res.status === 302) throw new AccessRefused('ended')
   if (no) return null
   throw new HostAway(`${name} did not say what the person may read (${res.status}).`)
@@ -186,7 +186,9 @@ export function gitLabAsker(rules: FetchRules): Asker {
 
 // ── Azure DevOps ─────────────────────────────────────────────────────────────
 
-export function azureAsker(rules: FetchRules): Asker {
+export function azureAsker(fetchRules: FetchRules): Asker {
+  // where it takes an access no more it leads to its sign-in page, which is an answer and nothing to follow
+  const rules: FetchRules = { ...fetchRules, answerRedirect: true }
   const version = `api-version=${AZURE_API_VERSION}`
   const name = 'Azure DevOps'
   return {

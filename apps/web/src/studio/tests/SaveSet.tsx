@@ -6,7 +6,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { platform } from '../../shell/platform'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { useStep } from '../release/parts'
 import { testsProblem } from './problems'
 

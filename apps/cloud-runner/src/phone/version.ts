@@ -2,7 +2,7 @@
  * The Android tools that a workspace fetches for its phones (MCH-8), as Google gives them out for everybody to download, under its licence for the Android SDK
  * (https://developer.android.com/studio/terms), which a person of the organisation accepts first. docs/cloud/phone-apps.md says how to go to other versions.
  */
-import type { PhoneSystem } from '@nexgile/shared/protocol'
+import type { AndroidSystem } from '@nexgile/shared/protocol'
 import type { LayerArchive, LayerDescription } from '../layers/layer.ts'
 
 const PLACE = 'https://dl.google.com/android/repository'
@@ -32,7 +32,7 @@ const PLATFORM_TOOLS_LAYER: LayerDescription = {
 }
 
 /** The systems without Google's own apps: those come under other terms. */
-const SYSTEM_LAYERS: Readonly<Record<PhoneSystem, LayerDescription>> = {
+const SYSTEM_LAYERS: Readonly<Record<AndroidSystem, LayerDescription>> = {
   'android-15': {
     name: 'android-15',
     version: 'r2',
@@ -52,6 +52,6 @@ const SYSTEM_LAYERS: Readonly<Record<PhoneSystem, LayerDescription>> = {
 export interface AndroidTools {
   emulator: LayerDescription
   platformTools: LayerDescription
-  systems: Readonly<Record<PhoneSystem, LayerDescription>>
+  systems: Readonly<Record<AndroidSystem, LayerDescription>>
 }
 export const ANDROID_TOOLS: AndroidTools = { emulator: EMULATOR_LAYER, platformTools: PLATFORM_TOOLS_LAYER, systems: SYSTEM_LAYERS }

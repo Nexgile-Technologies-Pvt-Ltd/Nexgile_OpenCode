@@ -1,30 +1,23 @@
 /**
  * What was found about the keys of two sources, in sentences for a person who has never seen a query. Of a key only the texts of a rule stand in them (`C-`), and what somebody made up.
  */
+import { sayKeyReading } from '@nexgile/agent-spec/key-rules'
 import { WHY_NOT } from '../checks/look.ts'
 import { count, percent } from '../checks/say.ts'
 import { LONGEST_KEY } from './keys.ts'
 import type { Meeting, NotHeard, Proof, SideCount } from './meet.ts'
-import type { KeyRule, KeyStep } from './rule.ts'
+import { readingOf, type SideRule } from './rule.ts'
 
 /** A sign that nobody can see is called by its number. */
 const seen = (text: string): string => text.replace(/[^\S ]|[\p{C}\u3164]/gu, (sign) => `U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`)
-const SAYS: Record<KeyStep['do'], (text: string) => string> = {
-  capitals: () => 'in capitals',
-  digits: () => 'only digits',
-  letters_and_digits: () => 'only letters and digits',
-  zeros_off: () => 'no zeros in front',
-  start_off: (text) => `take "${text}" off`,
-  end_off: (text) => `take "${text}" off at the end`,
-  before: (text) => `only what stands before "${text}"`,
-  after: (text) => `only what stands after "${text}"`,
-}
 /** `take "C-" off, no zeros in front`. `columns`: the names of the columns of a key that is made of several. */
-export function sayRule({ columns: used, between, steps }: KeyRule, columns: readonly string[] = []): string {
-  const names = (used ?? columns.map((_, at) => at)).map((at) => columns[at] ?? `column ${at + 1}`)
-  const join = columns.length < 2 ? [] : names.length === 1 ? [`only "${names[0]}"`] : [`${names.map((name) => `"${name}"`).join(' and ')} together${between ? `, with "${seen(between)}" between them` : ''}`]
-  const all = [...join, ...steps.map((step) => SAYS[step.do]('text' in step ? seen(step.text) : ''))]
-  return all.length === 0 ? 'as it stands' : all.join(', ')
+export function sayRule(rule: SideRule, columns: readonly string[] = []): string {
+  const used = rule.columns ?? columns.map((_, at) => at)
+  const all = Array.from({ length: Math.max(columns.length, ...used.map((at) => at + 1)) }, (_, at) => columns[at] ?? `column ${at + 1}`)
+  const names = used.map((at) => all[at]!)
+  const said = sayKeyReading(names, readingOf(rule, all).reading)
+  if (names.length > 1) return seen(rule.by_field ? said : `${names.join(' and ')}: ${said}`)
+  return seen(all.length > 1 ? `only "${names[0]}"${said === 'as it is' ? '' : `, ${said}`}` : said)
 }
 
 const keysOf = ({ source, looked }: SideCount): string => `${count(looked, 'key')} of ${source}`
@@ -42,7 +35,7 @@ const without = ({ lead, other }: Proof): string[] => [lead, other].flatMap(({ s
   ...(long > 0 ? [`${source}: ${count(long, 'row')} of ${rows.toLocaleString('en-US')} ${long === 1 ? 'has' : 'have'} a text of more than ${LONGEST_KEY} letters there, which is no key.`] : []),
 ])
 
-const WHY: Record<NotHeard, string> = { ...WHY_NOT, lost: 'The database does not answer any more.', no_login: 'The database does not let its account in any more, so somebody has to enter the password anew.' }
+export const WHY_NOT_HEARD: Record<NotHeard, string> = { ...WHY_NOT, lost: 'The database does not answer any more.', no_login: 'The database does not let its account in any more, so somebody has to enter the password anew.' }
 
 /** From this share on, made-up keys meet so often that a meeting says little. */
 export const BY_CHANCE = 0.5
@@ -59,13 +52,14 @@ export function sayMeeting(meeting: Meeting, names: { lead: string; other: strin
     case 'joins': {
       const [side] = [meeting.proof!.lead, meeting.proof!.other].filter(({ same }) => same > 0).sort((left, right) => right.same - left.same)
       const rule = side!.source === meeting.proof!.lead.source ? meeting.pair.lead.rule : meeting.pair.other.rule
-      return [`The rule that fits best (${sayRule(rule)}) is refused: it makes ${count(side!.same, 'key')} of ${side!.source} the same as another one, of ${side!.looked.toLocaleString('en-US')}. They would become one.`, ...samples(meeting.proof!), ...parts(meeting.proof!)]
+      return [`The rule that fits best (${sayRule(rule)}) is refused: it makes ${count(side!.same, 'key')} of ${side!.source} the same as another one, of ${side!.sameOf.toLocaleString('en-US')}. They would become one.`, ...samples(meeting.proof!), ...parts(meeting.proof!)]
     }
+    case 'few_partners': return [...bothWays(meeting.proof!), ...samples(meeting.proof!), ...parts(meeting.proof!), ...without(meeting.proof!), 'A rule is wrong, or these are not the same things.', ...split]
     case 'check_digit': return [`The keys of ${names[meeting.side]} have one more digit at their end, which is worked out of the others. No key rule takes it off.`]
     case 'few_keys': return ['There are too few keys to see a rule in them.']
     case 'no_keys': return [`In ${meeting.source} there is no key: the table has no rows, or the column is empty in all of them.`]
     case 'no_ends': return ['The tables are large, and their keys have nothing at their end that tells them apart. So no part could be taken that is the same on both sides.']
-    case 'not_asked': return [`${meeting.source} could not be looked at. ${WHY[meeting.because]}`]
+    case 'not_asked': return [`${meeting.source} could not be looked at. ${WHY_NOT_HEARD[meeting.because]}`]
     default: return [`No key rule makes the keys of ${names.lead} and ${names.other} meet.`, ...split]
   }
 }

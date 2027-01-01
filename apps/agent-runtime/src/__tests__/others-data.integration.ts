@@ -227,6 +227,48 @@ const answered = (requestKey: string, receipt: string, text: string): RunEvent =
 const failed = (requestKey: string, text: string, { type = 'action.refused' as 'action.refused' | 'action.failed' | 'action.unknown', ...problem }: { type?: 'action.refused' | 'action.failed' | 'action.unknown'; code?: string; details?: JsonObject } = {}): RunEvent =>
   ({ type, v: 2, requestKey, ...(type !== 'action.refused' && { attemptId: `try-${requestKey}` }), ...(type === 'action.failed' && { saw: text }), problem: { code: 'server_error', by: 'system', message: text, details: { said: text }, ...problem }, allowedBy: [] }) as Refused
 
+describe('what a rule in words quotes', () => {
+  type Checked = Extract<RunEvent, { type: 'content.checked' }>
+  const checked = (at: Pick<Checked, 'step' | 'requestKey' | 'place'>, sentence: string | null): RunEvent => ({
+    type: 'content.checked', v: 2, ...at, verdict: 'ask', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['/text'] }],
+    ...(sentence !== null && { checks: [{ check: 'Discounts, large ones', says: 'ask' as const, reason: `It says: ${sentence}`, judged: { question: null, rule: 'No discount over 20 percent.', sets: [], severity: 'high' as const, path: '/text', sentence, words: sentence } }] }),
+    marks: [], gaps: [], raisesApproval: true,
+  })
+  /** The letter, Ivan's mail, and steps before and after it. `v`: as an older version has written them. */
+  async function looked(v: 1 | 2): Promise<string> {
+    const run = await recordedRun(program, { release, isOver: false, events: [started] })
+    const scope = await scopeOf(program, run)
+    const asked = { step: null, requestKey: `read/mail-${run}`, place: 'from_outside' as const }
+    const write = (events: RunEvent[]) => addEvents(program, scope, events.map((event) => ({ ...event, ...(event.type === 'content.checked' && { v }) }) as RunEvent))
+    await write([checked({ step: null, requestKey: null, place: 'input' }, INVOICE), checked({ step: 'early', requestKey: null, place: 'from_outside' }, INVOICE), checked(asked, MAIL), checked(asked, null)])
+    const mail = await readBefore(program, run, { text: MAIL }, { tool: 'get-mail', input: { mailId: 'm-1' }, forPerson: who.ivan.id, receipt: `mail-${run}`, step: 'mail' })
+    await write([
+      rule('without', { invoice: INVOICE }), checked({ step: 'without', requestKey: null, place: 'from_outside' }, INVOICE), step('without', { allowed: true }, []),
+      checked({ step: 'with', requestKey: null, place: 'from_outside' }, MAIL), step('with', { text: MAIL }, [mail]), checked({ step: null, requestKey: 'send', place: 'to_system' }, MAIL),
+    ])
+    return run
+  }
+  const sentences = async (run: string, caller: TestCaller) => {
+    const { body } = await get(`/runs/${run}/events`, caller)
+    return body.events.filter(({ event }: { event: RunEvent }) => event.type === 'content.checked').map(({ event, values }: { event: Checked; values: string }) => `${values}: ${event.checks?.map(({ reason, judged }) => `${judged!.severity} ${[judged!.sentence, judged!.words, reason].join('|')}`).join() ?? 'none'}`)
+  }
+  const words = (text: string) => `shown: high ${text}|${text}|It says: ${text}`
+
+  test.each([1, 2] as const)('is for those alone who may read the value in which it stands, in the page of the run and in its file (version %i of the event)', async (v) => {
+    const run = await looked(v)
+    const all = [words(INVOICE), words(INVOICE), words(MAIL), 'shown: none', words(INVOICE), words(MAIL), words(MAIL)]
+    for (const name of ['auditor', 'ivan'] as const) expect([name, await sentences(run, who[name])]).toEqual([name, all])
+    const OTHER = 'other_person: high ||'
+    expect(await sentences(run, who.operator)).toEqual([words(INVOICE), words(INVOICE), OTHER, 'shown: none', words(INVOICE), OTHER, OTHER])
+    // which rule it was, how bad it is and what followed is for everybody who sees the run
+    expect(await sentences(run, who.builder)).toEqual([...Array<string>(3).fill('hidden: high ||'), 'shown: none', ...Array<string>(3).fill('hidden: high ||')])
+    for (const name of ['operator', 'builder'] as const) {
+      const said = await wholeOf([`/runs/${run}`, `/runs/${run}/events`, `/runs/${run}/export`, '/runs'], who[name])
+      expect([name, said.includes(MAIL), said.includes(INVOICE)]).toEqual([name, false, name === 'operator'])
+    }
+  })
+})
+
 describe('what is said about data that a run has read with the own access of a person', () => {
   /** What an operator may not see, while Ivan and an auditor see all of it. The text that is not for the operator is in no answer to them. */
   async function hidden(run: string): Promise<string[]> {

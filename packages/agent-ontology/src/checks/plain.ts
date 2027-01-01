@@ -5,7 +5,7 @@ import { ROWS } from '../from-sql/limits.ts'
 import { equalIn, inAnyOrder, largeOf, shownAs, tableIn, UNKNOWN_SORT, valueOrNull, type ColumnSort, type PartOfTable, type PlainSql } from '../from-sql/plain.ts'
 import { QUESTION_SQL } from '../questions/sql.ts'
 import { commonKeyQuestions } from './common-keys.ts'
-import { answered, EXAMPLES, numberFrom, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
+import { answered, EXAMPLES, linesFrom, numberFrom, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
 
 /** `mayRead`: the columns of a table that the account may read, by their names. A right can be for some columns only. */
 export function plainRows(connection: SqlConnection, sql: PlainSql, engine: SqlEngine, mayRead: (table: TableDescription) => Promise<ReadonlySet<string>>): RowQuestions {
@@ -28,6 +28,7 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, engine: SqlE
 
   return {
     number: numberFrom(connection, QUESTION_SQL[engine], whyOf),
+    lines: linesFrom(connection, QUESTION_SQL[engine], whyOf),
     keys: commonKeyQuestions(connection, engine),
     async fill({ table, columns, times, today }) {
       const allowed = await answered(() => mayRead(table), whyOf)

@@ -11,7 +11,7 @@ import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { bash, note, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type FakeGithubHelpers, type TestOrg } from './support/fixtures.ts'
-import { unlinkGithub } from './support/git-accounts.ts'
+import { GITHUB_ACCOUNTS, unlinkGithub } from './support/git-accounts.ts'
 import { linkMyGithub, letPeopleWriteAsThemselves } from './support/pull-requests.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { cardState, gate, threadCard } from './support/scripted.ts'
@@ -25,6 +25,8 @@ async function turnCommands(org: TestOrg, on: boolean): Promise<void> {
   await setFlag(FLAG, ...(on ? ['--enabled', 'true', '--allow-org', org.slug] : ['--remove-allow-org', org.slug]))
   await asOwner(org, (client) => expect.poll(async () => (await client.call('flags.org', { params: { orgId: org.id } })).flags[FLAG], { timeout: 30_000 }).toBe(on))
 }
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test('Settings, Git: each repository takes commands or not, with a budget and a person for people whom nobody knows', async ({ page, org, fakeGithub, addMember, signInAs, consoleGuard }) => {
   allowFakeGithubFavicon(consoleGuard)

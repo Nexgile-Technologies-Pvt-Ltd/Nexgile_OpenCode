@@ -20,8 +20,9 @@
  * proxy through a sandbox. The line `LIST\n` asks which ports a command listens on inside (SHW-2): the answer is
  * `PORTS <n> <n>…\n`, from 1024 up, without its own. Any other first line, a longer one or none in time closes the
  * connection without connecting. At most 64 connections are open at once (the
- * next is closed at once), and a piped one idle for 10 minutes is closed. The
- * variable is removed from the command's environment.
+ * next is closed at once), and a piped one idle for 10 minutes is closed. With `KEEP <n>\n` in place of `PORT <n>\n` it is
+ * a connection of a person's own computer (CLI-4): it may be silent for hours, and one side may end while the other one
+ * still speaks. The variable is removed from the command's environment.
  *
  * Variables set aside while the bridge's runtime started (`NEXGILE_SANDBOX_KEEP_<NAME>`, `EgressRoute.asideEnv`:
  * Node's `NODE_OPTIONS` and the like, when the cloud runner runs the bridge on Node.js) go back to their names
@@ -363,11 +364,11 @@ function startPorts(done) {
   setInterval(again, LOOK_AGAIN_MS).unref();
   readPorts(done);
 }
-function connectInside(target, done) {
+function connectInside(target, options, done) {
   const hosts = ['127.0.0.1', '::1'];
   const attempt = (i) => {
     if (i >= hosts.length) { done(null); return; }
-    const upstream = net.connect(target, hosts[i]);
+    const upstream = net.connect(Object.assign({ port: target, host: hosts[i] }, options));
     upstream.once('connect', () => { upstream.removeAllListeners('error'); done(upstream); });
     upstream.once('error', () => { upstream.destroy(); attempt(i + 1); });
   };
@@ -430,15 +431,20 @@ function startInbound(done) {
       client.removeListener('data', onData);
       const asked = buffered.subarray(0, end).toString('latin1');
       if (asked === 'LIST') { client.end(['PORTS'].concat(listeningPorts()).join(' ') + '\n'); return; }
-      const match = /^PORT (.*)$/.exec(asked);
+      const match = /^(PORT|KEEP) (.*)$/.exec(asked);
       if (!match) { client.destroy(); return; }
-      const target = /^[0-9]{1,5}$/.test(match[1]) ? Number(match[1]) : 0;
+      const isKept = match[1] === 'KEEP';
+      const target = /^[0-9]{1,5}$/.test(match[2]) ? Number(match[2]) : 0;
       if (target < 1 || target > 65535 || target === ownPort()) { client.end('ERR\n'); return; }
       const rest = buffered.subarray(end + 1);
-      connectInside(target, (upstream) => {
+      if (isKept) client.allowHalfOpen = true;
+      connectInside(target, { allowHalfOpen: isKept }, (upstream) => {
         if (!upstream) { client.end('ERR\n'); return; }
         if (client.destroyed) { upstream.destroy(); return; }
-        pipeInbound(client, upstream, rest);
+        if (!isKept) { pipeInbound(client, upstream, rest); return; }
+        client.write('OK\n');
+        if (rest.length) upstream.write(rest);
+        join(client, upstream);
       });
     };
     client.on('data', onData);

@@ -48,7 +48,7 @@ export function Overview({ area, me }: ConsolePageProps) {
       </section>
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
       {known.data?.features && <OpenPage page={NEW_PARTS} area={area} features={known.data.features} />}
-      {known.data?.features?.includes('organization_rules') && <OpenPage page={RULES} area={area.id} refresh={() => void known.refresh()} />}
+      {known.data?.features?.includes('organization_rules') && <OpenPage page={RULES} area={area.id} timeZone={known.data.timeZone} refresh={() => void known.refresh()} />}
       {known.data?.features?.includes('chat') && <OpenPage page={LOOK} area={area} me={me} />}
       {known.data && <ContentRules area={area} me={me} content={known.data.content} refresh={() => void known.refresh()} />}
     </Page>

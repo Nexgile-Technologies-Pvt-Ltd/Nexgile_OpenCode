@@ -254,7 +254,7 @@ describe('undo', () => {
     expect(second).not.toBe(first)
     expect(await asked()).toBe(second)
     expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: second, person: 'ben', answer: 'no', reason: 'The customer has the money.' })).kind).toBe('taken')
-    for (let time = 0; time < 2; time++) expect(await undo(receipt)).toMatchObject({ kind: 'refused', code: 'approval_refused', message: 'A person said no: "The customer has the money.".' })
+    for (let time = 0; time < 2; time++) expect(await undo(receipt)).toMatchObject({ kind: 'refused', code: 'approval_refused', message: 'A person said no: "The customer has the money.".', said: { by: 'person' } })
     expect(w.finance.writes).toHaveLength(1)
     await w.people.take('ben', 'operator')
   })
@@ -314,7 +314,7 @@ describe('reading', () => {
   })
 
   test('the system says no, does not answer, or answers in another shape', async () => {
-    expect(await w.gateway.act(read('inv-none'))).toEqual({ kind: 'refused', code: 'not_there', message: 'There is no invoice inv-none.' })
+    expect(await w.gateway.act(read('inv-none'))).toEqual({ kind: 'refused', code: 'not_there', message: 'There is no invoice inv-none.', said: { by: 'system', words: 'There is no invoice inv-none.' } })
     w.finance.invoices.set('inv-r2', { invoiceId: 'inv-r2', amount: 'a lot' })
     expect(codeOf(await w.gateway.act(read('inv-r2')))).toBe('failed wrong_shape')
     w.finance.readsFail = { kind: 'not_sent', code: 'no_connection', message: 'No connection.' }

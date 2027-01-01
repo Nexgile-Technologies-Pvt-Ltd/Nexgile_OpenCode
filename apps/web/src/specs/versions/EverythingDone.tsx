@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { ProgramWork, SpecActivityEntry } from '@nexgile/platform-client'
 import { CalendarDays, History } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { activityRows, activityWords, type ActivityLookup } from '../components/ActivityList'
 import { ActivityPlaceLine } from '../components/ActivityPlaceLine'
@@ -66,7 +67,7 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
 
   const [taking, setTaking] = useState<string | null>(null)
   const [taken, setTaken] = useState<ProgramWork | null>(null)
-  const pieces = useMemo(() => piecesOf(mayTakeBack ? list.items : [], Date.now()), [list.items, mayTakeBack])
+  const pieces = useMemo(() => piecesOf(mayTakeBack ? list.items : [], serverNow()), [list.items, mayTakeBack])
 
   const isSettled = useSettled(isNamed, list.status !== 'loading')
 
@@ -145,6 +146,10 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
           onTaken={(work) => {
             setTaking(null)
             setTaken(work)
+            void pages.refresh()
+          }}
+          onGone={() => {
+            setTaking(null)
             void pages.refresh()
           }}
         />

@@ -71,6 +71,8 @@ COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
 COPY packages/tunnel/package.json packages/tunnel/
 COPY packages/ui/package.json packages/ui/
+# The reader of old workbooks, which bun.lock names as a file (packages/server-core/vendor/README.md)
+COPY packages/server-core/vendor/ packages/server-core/vendor/
 
 # Production dependencies of platform-api only: no devDependencies, no optional native packages, no lifecycle scripts.
 RUN --mount=type=secret,id=extra_ca,required=false \

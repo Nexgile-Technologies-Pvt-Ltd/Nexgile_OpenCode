@@ -39,7 +39,7 @@ import { databasePassword } from '../packages/db/src/url.ts'
 import { evenPart, readPart } from './ci/even-parts.ts'
 
 /** Folders searched for `*.integration.ts`; later issues add theirs. */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/cowork', 'infra/load/specs', 'scripts/deploy']
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dev/company', 'infra/dev/company-network', 'infra/dr', 'infra/load/agents', 'infra/load/cowork', 'infra/load/specs', 'scripts/company-map', 'scripts/deploy'] // gitleaks:allow: names of folders; the generic rule takes what follows "api" for a key
 
 export const ROOT = resolve(import.meta.dir, '..')
 
@@ -79,6 +79,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/platform-api/test/tenant-isolation.integration.ts': 495,
   'apps/platform-api/src/studio/decision-tables/__tests__/tables-killed.integration.ts': 494,
   'apps/agent-runtime/src/__tests__/github-killed.integration.ts': 482,
+  'apps/agent-runtime/src/__tests__/every-route-away.integration.ts': 450,
   'apps/agent-runtime/src/__tests__/project-systems-killed.integration.ts': 434,
   'apps/agent-runtime/src/__tests__/confluence-killed.integration.ts': 400,
   'apps/agent-runtime/src/__tests__/repairs-killed.integration.ts': 392,
@@ -97,6 +98,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/studio-tests.integration.ts': 251,
   'apps/agent-runtime/src/__tests__/microsoft-killed.integration.ts': 248,
   'apps/agent-runtime/src/__tests__/case-sets-killed.integration.ts': 242,
+  'apps/agent-runtime/src/__tests__/quiet-work-killed.integration.ts': 240,
   'apps/agent-runtime/src/__tests__/customers-killed.integration.ts': 238,
   'apps/agent-runtime/src/__tests__/connection-checks-killed.integration.ts': 236,
   'apps/agent-runtime/src/__tests__/business-killed.integration.ts': 234,
@@ -105,6 +107,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/new-parts-killed.integration.ts': 220,
   'apps/agent-runtime/src/__tests__/google-docs-killed.integration.ts': 213,
   'packages/agent-runtime/src/connectors/sql/__tests__/snowflake.integration.ts': 213,
+  'apps/platform-api/test/wrong-requests.integration.ts': 213,
   'apps/agent-runtime/src/__tests__/changed-settings.integration.ts': 210,
   'packages/db/test/migrate.integration.ts': 210,
   'packages/agent-runtime/src/agent-memory/service/__tests__/clouds.integration.ts': 207,
@@ -176,6 +179,7 @@ export const LONG_FILES: Readonly<Record<string, number>> = {
   'apps/agent-runtime/src/__tests__/memory-of-me-killed.integration.ts': 102,
   'apps/agent-runtime/src/__tests__/proposed-memory-killed.integration.ts': 102,
   'apps/agent-runtime/security/console.integration.ts': 100,
+  'apps/agent-runtime/src/__tests__/every-route-stopped.integration.ts': 90,
   'infra/load/agents/files.integration.ts': 65,
 }
 /** The seconds of a file that is not one of them: 362 of the Runtime took 30 on average, 55 of platform-api 17. */

@@ -15,13 +15,14 @@ import { memberAllows, type Standing } from '../../authz/policy.ts'
 import { isApiError } from '../../http/errors.ts'
 import { isOwnBudget } from '../../modules/usage/budget-gate.ts'
 import type { RefusedAtDoor } from '../threads/refused.ts'
-import { checkedFiles, type DoorCaller, mayWork, type OutsideFileInput, refusedAtDoor, sendMessage, startThread, stopThread } from '../threads/service.ts'
+import { checkedFiles, type DoorCaller, mayWork, needsNewWorkspace, type OutsideFileInput, refusedAtDoor, sendMessage, startThread, stopThread } from '../threads/service.ts'
 import { hasEnded, readThreadRow, type ThreadRow } from '../threads/store.ts'
 import { nameOfOrg, offerLink, takeCode } from './accounts.ts'
 import { pressed, releasePress } from './asks.ts'
 import { channelOf, type ChatEnv } from './env.ts'
 import { showHome } from './home.ts'
 import { enqueueHear, enqueueSend, type PlaceOf } from './queue.ts'
+import { askedForNumber, withoutTaskSign } from './data/desk.ts'
 import { named, repositoriesFor, type WorkRepository } from './repositories.ts'
 import {
   type AccountRow, changeMessage, type ConversationRow, dropEvents, endEvent, EventLost, type EventRow, isHeardIn, keepEvent, laterWords, messagesOf, noteRights, openConversation, type ProgramRow, putOffEvent, readConversation, readProgram, reopenEvents,
@@ -258,6 +259,8 @@ async function words(d: Desk, linked: Linked): Promise<void> {
       if (!event.isAside) await say(tx, d, event.cannotTake === 'voice' ? WORDS.voice : event.cannotTake ? WORDS.other : WORDS.no_words)
       return endIn(tx, d, 'no_words').then(() => false)
     }
+    // USE-4: a question for a number of the organisation is answered at once, without a workspace
+    if (await askedForNumber(tx, d, linked, text)) return false
     if (!memberAllows(who, 'cowork.threads.start')) {
       await sayHourly(tx, d, 'viewer', WORDS.viewer)
       await noteRefused(tx, d, linked.account.userId, c?.threadId ? 'message' : 'start', 'rights')
@@ -266,8 +269,10 @@ async function words(d: Desk, linked: Linked): Promise<void> {
     return true
   })
   if (!goesOn) return
-  if (c?.threadId && (await passOn(d, linked, c, c.threadId, text))) return
-  await begin(d, linked, text)
+  // "task:" says that it is no question for a number, and is nothing that the agent has to read
+  const task = d.env.data.isOn(d.orgId) ? withoutTaskSign(text) : text
+  if (c?.threadId && (await passOn(d, linked, c, c.threadId, task))) return
+  await begin(d, linked, task)
 }
 
 // ── to a thread ──────────────────────────────────────────────────────────
@@ -311,7 +316,7 @@ export async function filesOf(d: Desk, all: readonly ReceivedFile[] = d.event.fi
 export const withoutWords = (files: readonly OutsideFileInput[]): string => (files.length === 1 ? 'See the attached file.' : 'See the attached files.')
 
 /** Says why the app did not take it, where that is a reason that a person can read. False: it is no such reason. */
-async function refused(d: Desk, error: unknown): Promise<boolean> {
+async function refused(d: Desk, error: unknown, asked: 'start' | 'message' | 'stop'): Promise<boolean> {
   if (!isApiError(error)) return false
   const reason = (error.details as { reason?: string } | undefined)?.reason
   const text =
@@ -319,7 +324,7 @@ async function refused(d: Desk, error: unknown): Promise<boolean> {
     : error.code === 'quota_exceeded' || error.code === 'rate_limited' ? WORDS.limits
     : reason === 'too_many_waiting' ? WORDS.too_many_waiting
     : error.code === 'validation_failed' ? WORDS.too_long
-    : error.code === 'forbidden' || error.code === 'not_found' ? WORDS.not_there
+    : error.code === 'forbidden' || error.code === 'not_found' || needsNewWorkspace(error) ? (asked === 'start' ? WORDS.no_workspace : WORDS.not_there)
     : WORDS.failed
   d.env.logger.info('A message from a chat was not taken', { event: 'cowork_chat.not_taken', org_id: d.orgId, program_id: d.program.id, code: error.code, reason })
   await inOrg(d, 'refused', async (tx) => {
@@ -366,7 +371,7 @@ async function passOn(d: Desk, { account, room }: Linked, c: ConversationRow, th
   } catch (error) {
     const reason = isApiError(error) ? (error.details as { reason?: string } | undefined)?.reason : undefined
     if (reason === 'never_started' || reason === 'access_lost') return false
-    if (await refused(d, error)) return true
+    if (await refused(d, error, 'message')) return true
     throw error
   }
 }
@@ -470,7 +475,7 @@ async function begin(d: Desk, linked: Linked, text: string): Promise<void> {
     })
     if (!created) await inOrg(d, 'again', (tx) => endIn(tx, d, 'started_before'))
   } catch (error) {
-    if (await refused(d, error)) return
+    if (await refused(d, error, 'start')) return
     throw error
   }
   await bringMissed(d)
@@ -512,7 +517,7 @@ async function commanded(d: Desk, linked: Linked, command: Command): Promise<voi
   const { account, room, conversation: c, who } = linked
   switch (command.name) {
     case 'help':
-      return answer(d, WORDS.help(room !== null, await onlyNamedIn(d.channel, event.place.id)))
+      return answer(d, WORDS.help(room !== null, await onlyNamedIn(d.channel, event.place.id), d.env.data.isOn(d.orgId)))
     case 'link':
       return inOrg(d, 'link', async (tx) => {
         await say(tx, d, WORDS.already_connected(...(await nameOfOrg(tx, account.userId))))
@@ -591,7 +596,7 @@ async function setDefault(d: Desk, { account, room, who }: Linked, name: string 
     }
     const repositoryId = found[0]?.id ?? null
     await saveRoom(tx, room!.id, { repositoryId }, account.userId, nowOf(d))
-    await d.env.audit.record({ action: 'cowork_chat.room_changed', orgId: d.orgId, actor: { type: 'user', id: account.userId }, target: { type: 'cowork_chat_room', id: room!.id }, outcome: 'success', details: { programId: d.program.id, kind: d.program.kind, repositoryId, who: room!.who, showsReports: room!.showsReports, showsCode: room!.showsCode, showsCost: room!.showsCost } }, tx)
+    await d.env.audit.record({ action: 'cowork_chat.room_changed', orgId: d.orgId, actor: { type: 'user', id: account.userId }, target: { type: 'cowork_chat_room', id: room!.id }, outcome: 'success', details: { programId: d.program.id, kind: d.program.kind, repositoryId, who: room!.who, showsReports: room!.showsReports, showsCode: room!.showsCode, showsCost: room!.showsCost, ...(d.env.data.isOn(d.orgId) && { showsData: room!.showsData }) } }, tx)
     await say(tx, d, found[0] ? WORDS.default_set(found[0].name) : WORDS.default_none)
     return endIn(tx, d, 'command')
   })
@@ -635,7 +640,7 @@ export async function stop(d: Desk, { account, room, conversation: c }: Linked):
   try {
     await stopThread(callerOf(d, account.userId, room), thread.id)
   } catch (error) {
-    if (await refused(d, error)) return
+    if (await refused(d, error, 'stop')) return
     throw error
   }
   // the message of its end says who stopped it

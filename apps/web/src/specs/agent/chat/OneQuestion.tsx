@@ -45,6 +45,8 @@ export interface OneQuestionProps {
   /** Null where nobody else can be asked. */
   ask: AskPeople | null
   onAnswer(answers: CardAnswers): void
+  /** What is chosen and typed by now: the card may be closed by another tab of the same person. */
+  onDraft?(draft: CourseDraft): void
 }
 
 /** Two presses within this time are one. */
@@ -70,6 +72,8 @@ export function OneQuestion(props: OneQuestionProps) {
     // of the question (WLK-1)
     if (document.activeElement?.closest('[data-chat-questions]:not([data-questions-state="open"])') || (hasFingers() && document.activeElement?.matches('[data-chat-question]:placeholder-shown'))) title.current?.focus({ preventScroll: true })
   }, [])
+  const { onDraft } = props
+  useEffect(() => onDraft?.(draft), [onDraft, draft])
   const at = Math.min(draft.at, questions.length - 1)
   const q = questions[at]!
   const pick = draft.picks[q.id] ?? NO_PICK
@@ -118,7 +122,12 @@ export function OneQuestion(props: OneQuestionProps) {
     goOn('take', { ...own, done: true })
   }
   const say = (as: 'unknown' | 'decide') => goOn(as, { ...pick, instead: { as }, done: true })
-  const skip = () => (withWays ? say('unknown') : send('unknown', { messageId, skipped: true }))
+  const skip = () => {
+    if (withWays) return say('unknown')
+    if (busy || isTooSoon()) return
+    change({ ...draft, picks: { ...draft.picks, [q.id]: { ...pick, instead: { as: 'unknown' } } } })
+    send('unknown', { messageId, skipped: true })
+  }
 
   const { n, more } = props.stand(at)
   return (

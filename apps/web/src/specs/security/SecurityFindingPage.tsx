@@ -36,12 +36,13 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { CommentMarkdown } from '../comments/markdown'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, personLabel } from '../org-people'
 import { WithProject } from '../pages/WithProject'
@@ -287,7 +288,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
           busy={busy}
           problem={problem}
           said={said}
-          onChange={change => void run(() => client.call('specs.findings.update', { params, body: { ...change, version: finding.version } }), t('specs.security.page.saved'))}
+          onChange={change => void run(() => sendUnlessSo(change, () => client.call('specs.findings.update', { params, body: { ...change, version: finding.version } }), () => client.call('specs.findings.get', { params })), t('specs.security.page.saved'))}
           onAdd={person => run(() => client.call('specs.findings.addPerson', { params: { ...params, userId: person.userId } }), t('specs.security.people.added', { name: person.name }))}
           onRemove={person => {
             if (person.userId === me) setLeaving(true)
@@ -319,8 +320,9 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
           describe={findingProblem}
           onClose={() => setLeaving(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await remove(me)
-            navigateShell(securityFindingsPath(org.slug, project.key), { isGone: true })
+            leadOn(securityFindingsPath(org.slug, project.key), { isGone: true })
             onAccessChanged()
           }}
         />

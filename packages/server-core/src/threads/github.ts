@@ -119,11 +119,12 @@ interface GhPr {
   isDraft?: boolean
   mergeable?: string
   author?: { is_bot?: boolean } | null
+  baseRefName?: string
   reviewDecision?: string | null
   statusCheckRollup?: Array<{ name?: string; workflowName?: string; status?: string | null; conclusion?: string | null; state?: string | null; detailsUrl?: string | null; startedAt?: string | null }> | null
 }
 
-const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup,author'
+const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup,author,baseRefName'
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 
@@ -156,6 +157,7 @@ export function threadPrOf(pr: GhPr, at: string): ThreadPr {
     review: review === 'APPROVED' ? 'approved' : review === 'CHANGES_REQUESTED' ? 'changes_requested' : review === 'REVIEW_REQUIRED' ? 'review_required' : 'none',
     mergeable: mergeable === 'CONFLICTING' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
     ...(checksOf(pr.statusCheckRollup) === 'failing' ? failingOf(pr) : {}),
+    ...(pr.baseRefName ? { into: pr.baseRefName } : {}),
     at,
     ...(pr.author?.is_bot ? { isBots: true as const } : {}),
   }
@@ -299,6 +301,19 @@ export class ThreadGitHub {
     const target = prTarget(pr)
     const result = await this.run(this.binary, ['pr', 'edit', String(pr.number), '-R', target.repo, '--body-file', '-'], { cwd, input: body, timeoutMs: CREATE_MS })
     if (result.code !== 0) throw failure(result, `Could not change the description of #${pr.number}`)
+  }
+
+  // ─── PRQ-10: where a part of a stack goes ───────────────────────────────
+
+  /** The branch that an open PR goes into (`gh pr edit <n> -R <repo> --base <branch>`). */
+  async prSetBase(cwd: string, pr: PrAddress, base: string): Promise<void> {
+    const result = await this.run(this.binary, ['pr', 'edit', String(pr.number), '-R', prTarget(pr).repo, '--base', branchArg(base)], { cwd, timeoutMs: CREATE_MS })
+    if (result.code !== 0) throw failure(result, `#${pr.number} could not be changed to go into ${base}`)
+  }
+
+  async prReopen(cwd: string, pr: PrAddress): Promise<void> {
+    const result = await this.run(this.binary, ['pr', 'reopen', String(pr.number), '-R', prTarget(pr).repo], { cwd, timeoutMs: CREATE_MS })
+    if (result.code !== 0) throw failure(result, `#${pr.number} could not be opened again`)
   }
 
   // ─── PRQ-11: the team's template ────────────────────────────────────────

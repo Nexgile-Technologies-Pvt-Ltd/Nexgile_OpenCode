@@ -1,13 +1,13 @@
 /** What a form knows about the ready connections (CNX-3) and about other projects (FLW-5), and what follows from a choice in it. */
 import { useMemo } from 'react'
-import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import { SYSTEMS } from '@nexgile/agent-connectors/systems'
 import { appOf, newestOf, type AppFacts, type KnownSystems } from '@nexgile/agent-spec/apps'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, QUESTION_INPUT, QUESTION_OUTPUT, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { choose, type Fields } from '../others/others'
 import { useApps } from '../project/apps'
 
-const ALL: NonNullable<KnownSystems['all']> = SUMMARIES.map(({ id, name, short }) => ({ name: id, title: name, about: short.en }))
+const ALL: NonNullable<KnownSystems['all']> = SYSTEMS.map(({ id, name, short }) => ({ name: id, title: name, about: short.en }))
 const NONE = {}
 
 /**

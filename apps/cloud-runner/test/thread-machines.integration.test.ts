@@ -3,7 +3,7 @@
  * through runs for both kinds of place, so nothing works for a thread in the workspace that does not work for one elsewhere. What is only
  * there with own machines (a machine that sleeps, stops or cannot be reached) is in `thread-machines-trouble.integration.test.ts`.
  */
-import { afterAll, beforeAll, describe, expect } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ThreadRecord } from '@nexgile/shared/threads'
@@ -15,6 +15,9 @@ if (threadMachinesSkip) console.log(`thread-machines.integration.test: skipped, 
 
 const reported = (summary: string) => (thread: ThreadRecord) => thread.lastReport?.report.summary === summary && !thread.running
 type Event = { type: string; sessionId?: string; requestId?: string; request?: { requestId: string; question?: string } }
+
+/** How often the normal way asked the model, for each kind of place. */
+const calls = new Map<boolean, number>()
 
 for (const own of [true, false]) {
   describe.skipIf(!!threadMachinesSkip)(own ? 'a thread on a machine of its own' : 'a thread on the machine of its workspace', () => {
@@ -47,6 +50,9 @@ for (const own of [true, false]) {
       expect(state.chat.filter(entry => entry.kind === 'thread_report').length).toBe(1)
       const pr = await world.until('One', th => !!th.pr, 'the pull request on its card')
       expect(pr.pr).toMatchObject({ number: world.gh.state.pullsOf(REPO)[0]!.number })
+      // Until the coordinator has read the report: nobody asks for two seconds
+      for (let asked = -1; asked !== world.llm.requests.length; await Bun.sleep(2_000)) asked = world.llm.requests.length
+      calls.set(own, world.llm.requests.length)
     }, 60_000)
 
     storyIt('takes a message, by its card and by its chat', async () => {
@@ -219,3 +225,7 @@ for (const own of [true, false]) {
   })
 }
 
+it.skipIf(!!threadMachinesSkip)('the normal way asks the model as often on a machine of its own as on the machine of the workspace', () => {
+  console.log(`[thread-machines] calls of the normal way: ${calls.get(true)} on a machine of its own, ${calls.get(false)} on the machine of the workspace`)
+  expect(calls.get(true)).toBe(calls.get(false)!)
+})

@@ -40,6 +40,19 @@ describe('the page', () => {
     expect(textOf(html)).toContain('Designs 0 0 results')
   })
 
+  test('before the first numbers each tab keeps the room of one, so that none moves away under the pointer; not without a question, and not for code', () => {
+    const rooms = (html: string) => html.split('data-search-tab-room').length - 1
+    const nothing: EverywhereState = { ...answered([]), page: null, items: [] }
+    const waiting = page({}, { ...nothing, status: 'loading' })
+    expect(rooms(waiting)).toBe(9)
+    expect(waiting.slice(waiting.indexOf('data-search-tab="code"'), waiting.indexOf('data-search-tab="skills"'))).not.toContain('data-search-tab-room')
+    // the first picture, before the page began to ask
+    expect(rooms(page({}, { ...nothing, status: 'idle' }))).toBe(9)
+    expect(rooms(page({ words: '' }, { ...nothing, status: 'idle' }))).toBe(0)
+    expect(rooms(page({}, { ...nothing, status: 'error' }))).toBe(0)
+    expect(rooms(page({}, answered(items)))).toBe(0)
+  })
+
   test('a place that this person has not got has no tab', () => {
     const state = answered(items)
     const html = page({}, { ...state, page: { ...state.page!, tabs: state.page!.tabs.filter(({ tab }) => tab !== 'tests' && tab !== 'knowledge') } }, { on: { tests: false, openPoints: true, code: false } })

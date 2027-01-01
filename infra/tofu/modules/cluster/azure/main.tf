@@ -199,7 +199,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   dns_prefix                = local.cluster_name
   node_resource_group       = "${local.rg}-aks-nodes"
   kubernetes_version        = var.kubernetes_version
-  sku_tier                  = var.env == "production" ? "Standard" : "Free"
+  sku_tier                  = (var.env == "production" || startswith(var.env, "cust")) ? "Standard" : "Free"
   automatic_upgrade_channel = "patch"
   # A network-isolated cluster takes NodeImage or None.
   node_os_upgrade_channel           = "NodeImage"
@@ -289,7 +289,7 @@ resource "azurerm_kubernetes_cluster" "this" {
     zones                        = local.zones
     only_critical_addons_enabled = true
     auto_scaling_enabled         = true
-    min_count                    = var.env == "production" ? 2 : 1
+    min_count                    = (var.env == "production" || startswith(var.env, "cust")) ? 2 : 1
     max_count                    = 4
     max_pods                     = 50
     temporary_name_for_rotation  = "systemtmp"

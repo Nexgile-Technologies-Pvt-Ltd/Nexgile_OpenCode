@@ -68,7 +68,7 @@ export async function connectTeams(page: Page, org: TestOrg, first?: (form: Loca
 
 /** Opens the link that the bot sent to somebody alone, and gives the number of the page to the bot: the account is theirs. */
 export async function linkTeamsAccount(page: Page, person: string): Promise<void> {
-  const offer = await teams.waitFor(person, null, 'Connect')
+  const offer = await teams.waitFor(person, null, /Connect|Open the link/)
   await page.goto(offer.buttons.find((one) => one.link)!.link!)
   await page.locator('[data-chat-claim]').click()
   const number = (await page.locator('main p.font-mono').innerText()).trim()

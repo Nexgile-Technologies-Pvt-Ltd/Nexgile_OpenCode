@@ -44,6 +44,8 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/lamp-help` | An agent for [people without an account](../../../docs/agents/public-agents.md): who asks about an order proves first that it is theirs, and who wants a person begins a case |
 | `v1/turnover` | An agent that puts [charts, tables and texts beside the chat](../../../docs/agents/sheets.md), and changes them when somebody asks for it |
 | `v1/everything` | Every field of the format at least once. Its content makes no sense as a process |
+| `v1/one-customer` | One customer that lies in three sources: [things](../../../docs/agents/package-format.md#things) with a rule for each key, links that go across sources, a number over a thing, and the words of the company |
+| `v1/client-by-name` | One customer in two sources that have no number in common, so that a [match](../../../docs/agents/matching.md) finds which client is which account |
 
 `test-reports` holds reports about a release (EVL-3), for pages and tests that need one. `*.json` is the file `.release/test-report.json` of a
 release, and `*.md` is what `explainReport` says about it. The results are made up. [The page about the report](../../../docs/agents/test-report.md)

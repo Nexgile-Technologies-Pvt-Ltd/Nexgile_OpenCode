@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { MapThingSchema } from '@nexgile/agent-spec/schema'
 import { fieldsIn, nameInThing, objectsOfThing, type Content } from '../read'
-import { sharedFields, withoutPart, withPart } from '../write/ThingFields'
+import { withoutParts, withPart } from '@nexgile/agent-ontology/edit'
+import { sharedFields, withKeysOfObjects } from '../write/ThingFields'
 
 const ACCOUNT = { title: 'Account', key: ['account_no'], fields: { account_no: { type: 'string', title: 'Number' }, account_name: { type: 'string', title: 'Name' }, country: { type: 'string', title: 'Country' } } }
 const DEBTOR = { title: 'Debtor', key: ['no'], fields: { no: { type: 'string' }, name: { type: 'string', title: 'Name in the ERP' }, country: { type: 'string', title: 'Land' }, limit: { type: 'string', title: 'Credit limit' } } }
@@ -23,6 +24,20 @@ describe('a part', () => {
     expect(Object.keys(withPart(twice, { id: 'contact', sources: ['database crm'] }).in as object)).toEqual(['crm', 'crm-2', 'crm-3'])
   })
 
+  test('that somebody has just added takes the key of its object as soon as it was read, and never another one', () => {
+    const made = withPart(withPart({}, { id: 'account', sources: ['database crm'] }), { id: 'visit', sources: ['database crm'] })
+    expect(withKeysOfObjects(made, new Set(['crm', 'crm-2']), new Map())).toBeNull()
+    const read = new Map<string, Content>([['object/account', ACCOUNT], ['object/visit', { key: ['day', 'number'] }]])
+    expect(withKeysOfObjects(made, new Set(['crm', 'crm-2']), read)).toEqual({
+      done: ['crm', 'crm-2'],
+      thing: { in: { crm: { object: 'account', key: 'account_no' }, 'crm-2': { source: 'crm', object: 'visit', key: ['day', 'number'], join: '-' } } },
+    })
+    // what a person chose stays, an object without a key proposes none, and a part that was taken out again is forgotten
+    const chosen = { in: { crm: { object: 'account', key: 'country' }, erp: { object: 'nothing', key: '' } } }
+    expect(withKeysOfObjects(chosen, new Set(['crm', 'erp', 'gone']), new Map<string, Content>([['object/account', ACCOUNT], ['object/nothing', {}]]))).toEqual({ done: ['crm', 'erp', 'gone'], thing: chosen })
+    expect(withKeysOfObjects(made, new Set(), read)).toBeNull()
+  })
+
   test('two of them, filled in, are a thing that the format takes', () => {
     const made = withPart(withPart({ id: 'customer', title: 'Customer' }, { id: 'account', sources: ['database crm'] }), { id: 'debtor', sources: ['database ERP Süd'] })
     const parts = Object.fromEntries(Object.entries(made.in as Record<string, object>).map(([name, part]) => [name, { ...part, key: 'no' }]))
@@ -30,9 +45,9 @@ describe('a part', () => {
   })
 
   test('takes what was said about it along when it goes', () => {
-    expect(withoutPart(CUSTOMER, 'crm')).toEqual({ in: { erp: CUSTOMER.in.erp }, leads: { country: 'erp' } })
-    expect(withoutPart(CUSTOMER, 'erp')).toEqual({ in: { crm: CUSTOMER.in.crm }, leading: 'crm', leads: { name: 'crm' } })
-    expect(withoutPart({ in: { crm: CUSTOMER.in.crm }, leads: { name: 'crm' } }, 'crm')).toEqual({ in: {} })
+    expect(withoutParts(CUSTOMER, ['crm'])).toEqual({ in: { erp: CUSTOMER.in.erp }, leads: { country: 'erp' } })
+    expect(withoutParts(CUSTOMER, ['erp'])).toEqual({ in: { crm: CUSTOMER.in.crm }, leading: 'crm', leads: { name: 'crm' } })
+    expect(withoutParts({ in: { crm: CUSTOMER.in.crm }, leads: { name: 'crm' } }, ['crm'])).toEqual({ in: {} })
   })
 })
 

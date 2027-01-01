@@ -15,10 +15,12 @@ import { ShellLink } from '../../shell/ShellLink'
 import { focusMenuButton, menuRow, SpecMenu } from '../../specs/components/SpecMenu'
 import { comparisonPath } from '../changes/comparison'
 import { LINK, SaidHere } from '../changes/parts'
+import { useFindInAddress } from '../find-in-address'
 import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { CARD, SUMMARY } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
+import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { bringPath } from '../promotions/words'
 import type { BranchAction } from './dialogs'
@@ -65,7 +67,7 @@ function Row({ branch, isHere, main, orgSlug, may, hasMany, into, onAction }: { 
         </span>
         {git && git.branch !== name && <span className="block text-label-sm text-secondary wrap-anywhere" data-called-in-git="">{t('studio.branches.git.called', { name: git.branch })}</span>}
       </th>
-      <td role="cell" dir="auto" className={`${CELL} @max-lg:col-start-1`} title={formatDateTime(lastChange.at)} data-last-change="">{lastChangeWords(t, lastChange)}</td>
+      <td role="cell" dir="auto" className={`${CELL} @max-lg:col-start-1`} title={formatDateTime(lastChange.at)} data-more-inside="" data-last-change="">{lastChangeWords(t, lastChange)}</td>
       <td role="cell" className={`${CELL} @max-lg:col-start-1 empty:@max-lg:hidden`} data-ahead={branch.ahead} data-behind={branch.behind}>{against !== null && <><span className="sr-only">{t('studio.branches.against', { name: main.name })}: </span>{branch.ahead + branch.behind === 0 ? against : <ShellLink href={comparisonPath(orgSlug, id, { of: main.id, from: main.version, to: branch.version })} className={LINK} title={t('studio.branches.compare.open')} data-compare-branch="">{against}</ShellLink>}</>}</td>
       <td role="cell" className="py-1.5 ps-2 text-end align-top @max-lg:col-start-2 @max-lg:row-span-3 @max-lg:row-start-1 @max-lg:py-0 @max-lg:ps-0">
         <span className="inline-flex max-w-full flex-wrap items-center justify-end gap-1.5">
@@ -93,13 +95,14 @@ function Deleted({ client, params, deleted, mayChange, onDone }: Pick<BranchesPr
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ id: string; error: unknown } | null>(null)
   const press = usePress(problemOf)
+  const once = useOnce()
   const bringBack = async ({ id, name }: StudioBranch) => {
     if (busy !== null) return
     const now = press()
     setBusy(id)
     setFailed(null)
     try {
-      await client.call('studio.branches.bringBack', { params: { ...params, branchId: id } })
+      await once(id, (idempotencyKey) => client.call('studio.branches.bringBack', { params: { ...params, branchId: id } }, { idempotencyKey }))
       onDone(t('studio.branches.done.back', { name }))
     } catch (error) {
       setFailed({ id, error })
@@ -136,7 +139,7 @@ export function Branches({ client, params, orgSlug, list, onAction, onDone, chil
   const main = branches[0]!
   const here = branches.find((branch) => branch.id === params.projectId) ?? main
   const into = list.next ? branches.find((branch) => branch.id === list.next) : here.isMain ? branches.find((branch) => branch.id !== here.id) : main
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('branch')
   const [most, setMost] = useState(LINES)
   const [body, goOn] = useFirstNew<HTMLTableSectionElement>()
   const found = useMemo(() => (words.trim() === '' ? branches : branches.filter(({ name }) => holdsWords(words, name))), [branches, words])
@@ -174,12 +177,12 @@ export function Branches({ client, params, orgSlug, list, onAction, onDone, chil
   )
 }
 
-/** The button of the page's head that begins a new one. */
-export function NewBranchButton({ onAction, isFull, limit }: Pick<BranchesProps, 'onAction'> & { isFull: boolean; limit: number }) {
+/** The button of the page's head that begins a new one. `why`: the id of the words that say why there can be no other one. */
+export function NewBranchButton({ onAction, why }: Pick<BranchesProps, 'onAction'> & { why?: string }) {
   const { t } = useTranslation()
   return (
     <button
-      type="button" onClick={() => onAction({ do: 'make' })} disabled={isFull} title={isFull ? t('studio.branches.errors.limit', { max: formatNumber(limit) }) : undefined}
+      type="button" onClick={() => onAction({ do: 'make' })} disabled={why !== undefined} aria-describedby={why}
       className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-accent-solid px-3 text-label-sm font-medium text-on-accent outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 disabled:opacity-60" data-new-branch=""
     >
       <Plus aria-hidden="true" className="size-4" />{t('studio.branches.new')}

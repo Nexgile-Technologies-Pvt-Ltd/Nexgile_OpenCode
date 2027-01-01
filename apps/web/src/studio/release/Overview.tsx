@@ -5,6 +5,7 @@ import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { useSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, MoreButton, Problem } from '../changes/parts'
 import { useOlder } from '../changes/use-pages'
@@ -14,7 +15,8 @@ import type { StudioClient } from '../home-store'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
-import { AskCard, AskForm } from './AskCard'
+import { keepUnsent } from '../unsent'
+import { arrivedOf, AskCard, AskForm, askPlace, type Unanswered } from './AskCard'
 import { HowBadOfProject } from '../judges/HowBad'
 import { queryOf } from '../tests/place'
 import { Beside } from './Beside'
@@ -131,6 +133,16 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
     onSay(t('studio.releases.done.allowed'))
     onChanged()
   }, [client, params, report, onSay, onChanged, t])
+  // The answer to a request got lost, and the request is there: it opens as if the answer had come
+  const me = useSession().session?.user.id ?? null
+  const [unanswered, setUnanswered] = useState<Unanswered | null>(null)
+  useEffect(() => {
+    const arrived = unanswered && arrivedOf(open, unanswered, me)
+    if (!arrived) return
+    setUnanswered(null)
+    keepUnsent(askPlace(params.projectId, unanswered.forTests), null)
+    onAsked(arrived, unanswered.focus)
+  }, [unanswered, open, me, params, onAsked])
   /** So often somebody pressed "Release all the same". */
   const [wish, setWish] = useState(0)
   const releaseHref = (release: string) => hrefOf({ release })
@@ -159,7 +171,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
             <Needs needs={needs} {...shared} places={isPersonal ? undefined : page.places} isOnlyForTests={page.tests.places.length > 0} offersTrial={offersTrial} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
           </section>
         </div>
-        <AskCard client={client} params={params} page={page} missing={missing.length} mayAsk={may.ask} isAsked={waits(false)} onAsked={onAsked} onChanged={onChanged} />
+        <AskCard client={client} params={params} page={page} missing={missing.length} mayAsk={may.ask} isAsked={waits(false)} onAsked={onAsked} onUnanswered={setUnanswered} onChanged={onChanged} />
       </div>
       <Part title={t('studio.releases.report.title')} name="report">
         <TestRuns client={client} params={params} orgSlug={orgSlug} page={page} mayRun={may.addReport} onSay={onSay} onChanged={onChanged} />
@@ -174,7 +186,7 @@ export function Overview({ client, params, orgSlug, isPersonal, isOfSome, headin
             <div className="mt-3 flex min-w-0 flex-col gap-3">
               <Needs needs={needsForTests} {...shared} />
               {missingForTests.length === 0
-                ? <AskForm client={client} params={params} page={page} forTests onAsked={onAsked} onChanged={onChanged} />
+                ? <AskForm client={client} params={params} page={page} forTests onAsked={onAsked} onUnanswered={setUnanswered} onChanged={onChanged} />
                 : <p>{t('studio.releases.ask.notYet', { count: missingForTests.length })}</p>}
             </div>
           </details>

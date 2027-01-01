@@ -70,6 +70,23 @@ describe('uuidV7Floor', () => {
   })
 })
 
+describe('somebody who leaves while their stream begins', () => {
+  test('keeps no place, neither of their own nor of this instance', async () => {
+    const w = world()
+    for (let i = 0; i < 12; i++) {
+      const gone = new AbortController()
+      const beginning = w.hub.stream(USER, null, gone.signal)
+      gone.abort()
+      expect(await new Response(await beginning).text()).toBe('')
+    }
+    expect(w.hub.size).toBe(0)
+    const s = await reader(await w.hub.stream(USER, null, new AbortController().signal))
+    expect(w.hub.size).toBe(1)
+    await s.cancel()
+    await w.hub.close()
+  })
+})
+
 describe('read on another device', () => {
   test('every open stream of the person is told the new count, and nothing else', async () => {
     const w = world({ isHeard: true })

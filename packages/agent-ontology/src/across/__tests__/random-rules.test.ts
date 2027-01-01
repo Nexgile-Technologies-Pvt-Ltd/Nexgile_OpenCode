@@ -1,7 +1,8 @@
 /** A thousand pairs of columns that are put together by chance. Each side writes the same numbers in a way of its own, so the right answer is known. */
 import { expect, test } from 'bun:test'
 import { findRule } from '../find-rule.ts'
-import { keyBy } from '../rule.ts'
+import { KeyReadingSchema } from '@nexgile/agent-spec/schema'
+import { keyBy, readingOf } from '../rule.ts'
 import { chance } from '../shape.ts'
 import type { RawKey } from '../tried.ts'
 import { numbers } from './pairs.ts'
@@ -34,6 +35,7 @@ test('the rule of a thousand pairs that are made by chance', () => {
     const found = findRule({ keys: lead, isKey: true }, { keys: other, isKey: true })
     const shown = () => ({ pair, lead: lead.at(-1)![0], other: right(all.at(-1)!), found })
     if (!found.ok) { refused++; wrong.push(shown()); continue }
+    for (const { rule } of [found.lead, found.other]) expect(KeyReadingSchema.safeParse(readingOf(rule, ['a']).reading).error?.issues).toBeUndefined()
     const there = new Map(other.map((key) => [keyBy(found.other.rule, key)!, key[0]!]))
     // each key finds the one of its own number, and those without a partner find none
     if (all.some((n, at) => there.get(keyBy(found.lead.rule, [left(n)])!) !== (at < without ? undefined : right(n)))) wrong.push(shown())

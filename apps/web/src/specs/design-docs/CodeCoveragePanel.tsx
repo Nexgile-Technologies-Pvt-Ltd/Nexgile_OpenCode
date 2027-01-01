@@ -29,6 +29,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { codeAreasPath, codeFoldersPath, projectSettingsPath, recoveryPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { START_TITLE } from '../recovery/start-words'
+import { NotRead } from '../components/choices'
 import { ReleaseCodeSelect } from '../releases/ReleaseCodeSelect'
 import { useReleasesWithCode } from '../releases/with-code'
 import { LeftOutFiles, ManyUnknownNote, type ReadLeftOutFiles } from './LeftOutFiles'
@@ -318,9 +319,10 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
         )}
       </header>
       <div className="border-t border-border p-4 sm:px-5">
-        {releases.status === 'ready' && releases.value.length > 0 && (
+        <div className="mb-4 max-w-md empty:hidden"><NotRead choices={releases} /></div>
+        {releases.items && releases.items.length > 0 && (
           <div className="mb-4 max-w-md" data-coverage-release={release ?? ''}>
-            <ReleaseCodeSelect label={t('specs.designDocs.coverage.release.label')} today={t('specs.designDocs.coverage.release.today')} value={release} releases={releases.value} onChange={setRelease} />
+            <ReleaseCodeSelect label={t('specs.designDocs.coverage.release.label')} today={t('specs.designDocs.coverage.release.today')} value={release} releases={releases.items} onChange={setRelease} />
           </div>
         )}
         {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.coverage.loading')} />}

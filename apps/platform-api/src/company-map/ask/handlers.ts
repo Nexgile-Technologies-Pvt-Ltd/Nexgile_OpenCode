@@ -24,8 +24,8 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 type Routes = typeof MAP_ASK_ROUTES
 
 const conflict = (message: string) => new ApiError('conflict', message, { details: { reason: 'id_taken' } })
-const encodeCursor = (at: Date, id: string): string => Buffer.from(JSON.stringify([at.toISOString(), id]), 'utf8').toString('base64url')
-function decodeCursor(cursor: string | undefined): { at: string; id: string } | undefined {
+export const encodeCursor = (at: Date, id: string): string => Buffer.from(JSON.stringify([at.toISOString(), id]), 'utf8').toString('base64url')
+export function decodeCursor(cursor: string | undefined): { at: string; id: string } | undefined {
   if (cursor === undefined) return undefined
   try {
     const [at, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]

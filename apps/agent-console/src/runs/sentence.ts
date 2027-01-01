@@ -161,9 +161,17 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.taken_away':
       return say('plain', sentence('runs.story.fileTakenAway', { connection: words.quoted(event.connection) }), fact('runs.fact.there', event.there || null))
     case 'database.asked': {
-      const { connection, system, person, sql, values, tables, limits, example, partly } = event
-      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.partly', partly ?? null), fact('runs.fact.example', example ?? null)]
+      const { connection, system, person, sql, values, tables, limits, example, partly, part } = event
+      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.partly', partly ?? null), fact('runs.fact.example', example ?? null), fact('runs.fact.sourcePart', part ?? null)]
       return say('plain', sentence(system === 'tables' ? 'runs.story.filesAsked' : 'runs.story.databaseAsked', { connection: words.quoted(connection), who: words.person(person) }), ...about, fact('runs.fact.mostRead', limits.bytes === null ? null : sizeOf(words.texts.language, limits.bytes)))
+    }
+    case 'database.put_together': {
+      const { sources, rows, ms } = event
+      const { language } = words.texts
+      const number = new Intl.NumberFormat(language)
+      const gave = sources.map(({ id, connection, title, rows: count, times, ms: own }) => (times === 0 ? words.t('runs.value.sourceNotAsked', { part: id, connection, title }) : words.t('runs.value.sourceGave', { part: id, connection, title, count, rows: number.format(count), time: lengthIn(language, own) })))
+      const values = { systems: words.list([...new Set(sources.map(({ connection }) => words.quoted(connection)))]), count: rows ?? 0, lines: number.format(rows ?? 0) }
+      return say(rows === null ? 'bad' : 'plain', sentence(rows === null ? 'runs.story.notPutTogether' : 'runs.story.putTogether', values), fact('runs.fact.sourcesGave', gave), fact('runs.fact.took', lengthIn(language, ms)))
     }
     case 'other_agent.told': {
       const values = { agent: words.quoted(event.agent), host: event.host, skill: words.quoted(event.skill) }
@@ -875,8 +883,9 @@ type CheckOfRule = NonNullable<EventOf<'content.checked'>['checks']>[number]
 /** `“Promises a return” (high)` */
 const ruleOf = ({ check, judged }: CheckOfRule, words: Words): string =>
   words.t('runs.content.rule', { rule: judged?.question && isQuestionId(judged.question) ? nameOfQuestion(judged.question, words.texts.language) : check, severity: words.t(`severity.${judged?.severity ?? 'high'}`) })
-/** Each sentence that is against a rule, and why a model says so. */
-function judgedFact(judged: readonly CheckOfRule[], words: Words): Fact | null {
+/** Each sentence that is against a rule, and why a model says so. None stands there for somebody who may not read it, or after it was deleted. */
+function judgedFact(all: readonly CheckOfRule[], words: Words): Fact | null {
+  const judged = all.filter((one) => one.judged!.sentence !== '')
   if (judged.length === 0) return null
   return { label: words.t('runs.fact.againstRules'), values: judged.map((one) => ({ name: ruleOf(one, words), value: `${words.quoted(one.judged!.sentence)}${one.reason === null ? '' : ` ${one.reason}`}` })) }
 }
@@ -892,7 +901,7 @@ function foundInMemory({ t }: Words, { found, only_words: why }: EventOf<'memory
   if (!found) return null
   const count = found.words + found.both
   if (why === undefined) return t('runs.memory.found', { meaning: found.meaning + found.both, words: count })
-  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'kept' || why === 'only_codes' || why === 'service_away' ? why : 'away'}`) })
+  return t('runs.memory.onlyWords', { words: count, why: t(`runs.memory.why.${why === 'no_model' || why === 'not_ready' || why === 'stopped' || why === 'kept' || why === 'only_codes' || why === 'service_away' ? why : 'away'}`) })
 }
 
 const PROPOSED_AS = { waits: 'runs.proposed.waits', kept: 'runs.proposed.kept', known: 'runs.proposed.known', waited: 'runs.proposed.waited', try: 'runs.proposed.try' } as const satisfies Record<Exclude<EventOf<'memory.proposed'>['facts'][number]['as'], 'left_out'>, TextKey>

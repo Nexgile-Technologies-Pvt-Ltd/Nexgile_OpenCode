@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { i18n } from '@nexgile/shared/i18n'
 import { ChevronDown, DatabaseZap, Folder, LoaderCircle, ShieldCheck, Terminal, X } from 'lucide-react'
 import { createIdempotencyKey, type CoworkCodePlace, type CoworkModels } from '@nexgile/platform-client'
 import { FreeFormInput } from '@/components/app-shell/input/FreeFormInput'
@@ -13,6 +14,7 @@ import { UnderRulesNote } from '@nexgile/ui/chat/under-rules-note'
 import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import { Notice } from '../../pages/page-parts'
 import { AnswerMarkdown } from '../../specs/agent/chat/AnswerMarkdown'
+import { withMapStrings } from '../../app-strings'
 import { platform } from '../../shell/platform'
 import { navigateShell, workspaceVisibility } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
@@ -42,12 +44,15 @@ import { DirectChatHeader } from './DirectChatHeader'
 import { useTalkSwitch } from '../../talk/host'
 import type { Props } from './DirectChatMenu'
 import type ConnectHere from './ConnectHere'
+import { NewInCowork } from '../tours'
 import { UseSign } from '../../budgets/OwnUse'
 import './home-chat.css'
 
+// USE-10: an answer of the company map, with its texts, for whoever asks for a number
+const AskedInChat = lazy(withMapStrings(i18n, () => import('../../company-map/ask/AskedInChat')))
 const suggestions = pickNewChatSuggestions([])
 
-export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayConnect }: Props) {
+export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, mayConnect }: Props) {
   const { t } = useTranslation()
   const { active, pending, error, asks, draft, repository, lost, look, storageFailed, retryExecution, modelId, selection } = useSyncExternalStore(book.subscribe, book.snapshot)
   const store = workspacesStoreFor(orgId)
@@ -262,11 +267,14 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
         onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
         {!thread && !busy && <div className="relative h-full min-h-52">
           <NewChatEmptyState>
-            <NewChatSuggestions suggestions={suggestions} onSelect={suggestion => {
-              edit(newChatSuggestionMessage(suggestion, (key, opts) => t(key, opts)))
-              if (!repository) setPanel('repository')
-              input.current?.focus()
-            }} />
+            <div className="flex flex-col items-center gap-4">
+              <NewChatSuggestions suggestions={suggestions} onSelect={suggestion => {
+                edit(newChatSuggestionMessage(suggestion, (key, opts) => t(key, opts)))
+                if (!repository) setPanel('repository')
+                input.current?.focus()
+              }} />
+              <NewInCowork org={org} userId={userId} onClosed={() => input.current?.focus()} />
+            </div>
           </NewChatEmptyState>
         </div>}
         {(thread || pending) && <div className="home-chat-turn">
@@ -278,6 +286,10 @@ export default function DirectChat({ book, orgId, userId, slug, mayCreate, mayCo
                 onOpen={place => setOpened({ place, from: document.activeElement as HTMLElement | null })} onGoOn={() => goOnInWorkspace(turn)} />
                 : <AnswerMarkdown text={turn.answer} citations={[]} place={null} />}
             </div>}
+            {turn.asked && <Suspense fallback={<LoaderCircle aria-hidden="true" className="size-4 text-accent motion-safe:animate-spin" />}>
+              <AskedInChat key={turn.asked.id} orgId={orgId} slug={slug} userId={userId} question={turn.question} asked={turn.asked} rules={thread.rules} isNew={book.isNewlyAsked(turn.asked.id)} isLast={turn === last}
+                onAsk={(question, follows) => void book.askMap(question, follows)} />
+            </Suspense>}
             {turn.cut && turn === last && !busy && <div className="flex flex-wrap items-center gap-3 text-label text-secondary">
               <p>{t('cloud.cowork.direct.cut')}</p>
               <button type="button" className="font-medium text-accent hover:underline" onClick={() => void book.ask({ text: t('cloud.cowork.direct.goOnMessage'), files: [] })}>{t('cloud.cowork.direct.goOn')}</button>

@@ -836,6 +836,7 @@ describe('odd cases', () => {
 
   test('a retired feature is still named, as retired; a deleted file keeps its name; a moved one is hidden from who may not read there', async () => {
     const s = await aShop()
+    await x.source(s.returns.requirements, '1.2', { kind: 'knowledge', fileId: s.meeting, quote: 'we take everything back' })
     await x.w.t.admin`update spec_documents set retired_at = now() where id = ${s.checkout.id}`
     expect(nodeOf(await x.connections(s.p, s.names.returns), s.names.checkout)).toMatchObject({ title: 'Checkout', state: 'retired' })
     // the file moves to a project that the viewer has no role on
@@ -845,10 +846,16 @@ describe('odd cases', () => {
     const moved = await x.connections(s.p, s.names['1.1'])
     expect(moved.nodes.filter((n) => 'hidden' in n)).toEqual([{ ref: 'hidden:1', kind: 'knowledge', hidden: true }])
     expect(nodeOf(await x.connections(s.p, s.names['1.1'], 1, P.owner), s.names.meeting).title).toBe('Moved.md')
-    // and is deleted
+    // and is deleted: it is one thing as before, whatever of it the criteria quote, and another file that is gone is another one
+    await x.w.t.admin`update requirement_sources set label = 'Minutes.md', file_id = null where file_id = ${s.minutes}`
     await x.w.t.admin`update requirement_sources set label = 'Meeting of 3 March.md', file_id = null where file_id = ${s.meeting}`
     const gone = (await x.connections(s.p, s.names['1.1'])).nodes.filter(isOpen).find((n) => n.kind === 'knowledge')!
     expect(gone).toMatchObject({ title: 'Meeting of 3 March.md', state: 'deleted' })
+    const ofSpec = await x.connections(s.p, s.names.returns)
+    const files = ofSpec.nodes.filter(isOpen).filter((n) => n.kind === 'knowledge' && n.state === 'deleted')
+    expect(files.map((n) => n.title).sort()).toEqual(['Meeting of 3 March.md', 'Minutes.md'])
+    const places = (title: string) => ofSpec.edges.filter((e) => [e.from, e.to].includes(files.find((n) => n.title === title)!.ref)).flatMap((e) => e.places ?? [])
+    expect(places('Meeting of 3 March.md')).toEqual(['1.1', '1.2'])
   })
 
   test('a file in the bin for 30 days: it is deleted at once and nothing that a person may not open; brought back, it is there again', async () => {

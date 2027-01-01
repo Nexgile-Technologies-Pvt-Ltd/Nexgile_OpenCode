@@ -3,7 +3,7 @@
  * over the text as it is typed (`model.ts`), and read again when the server tells of a change: of this text, of a case, or of the project's list.
  *
  * Nothing is asked while `specs.full_depth` is off, or for a page whose requirements go through no cases. When the numbers cannot be read there is
- * no line and no panel, and nothing red: the page is as useful as it was, and they come with the next change.
+ * no line and no panel, and nothing red: the page is as useful as it was. They are asked for again within seconds, and come with the next change.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
@@ -29,8 +29,10 @@ const READ_TEXT_AT_MOST_MS = 1_200
 const SETTLE_MS = 150
 /** While people type, the server tells of the text every few seconds. */
 const GAP_MS = 1_000
-/** A page whose project tells nothing, such as one that is only shared, and one whose numbers could not be read. */
+/** A page whose project tells nothing, such as one that is only shared. */
 const AGAIN_MS = 60_000
+/** Numbers that could not be read the first time: the panel is missing without a word until then. Each wait is four times the one before, a minute at most. */
+export const FIRST_AGAIN_MS = 3_000
 
 /** What is sent about a case: `state` null takes back what was said. */
 export type SaidOfCase = Pick<PutCaseStateBody, 'state' | 'reason' | 'threadId'>
@@ -97,15 +99,23 @@ function useSaidCases(client: CasesClient, page: { orgId: string; documentId: st
     let timer: ReturnType<typeof setTimeout> | null = null
     let lastAt = 0
     let isGone = false
+    let isKnown = false
+    let missed = 0
+    // beside `timer`: what happens meanwhile does not wait for it
+    let later: ReturnType<typeof setTimeout> | null = null
     const load = async () => {
       timer = null
+      if (later) clearTimeout(later)
+      later = null
       lastAt = Date.now()
       const mine = ++turn.current
       try {
         const states = await client.call('specs.caseStates.get', { params: { orgId, documentId } })
+        isKnown = true
         if (!isGone && mine === turn.current) setRead({ of: documentId, states })
       } catch {
         // what is known stays; the next change, or the next look at the page, asks again
+        if (!isGone && !isKnown) later ??= setTimeout(() => void load(), Math.min(AGAIN_MS, FIRST_AGAIN_MS * 4 ** missed++))
       }
     }
     const soon = () => {
@@ -129,6 +139,7 @@ function useSaidCases(client: CasesClient, page: { orgId: string; documentId: st
       stop?.()
       clearInterval(every)
       if (timer) clearTimeout(timer)
+      if (later) clearTimeout(later)
       document.removeEventListener('visibilitychange', look)
       wanted.current = () => {}
     }

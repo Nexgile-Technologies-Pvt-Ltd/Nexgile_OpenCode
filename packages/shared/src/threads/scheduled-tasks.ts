@@ -159,24 +159,26 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 /** A time in plain words for the coordinator, in `timeZone` or on this machine's clock: "Mon 16 Nov 2026, 09:00". */
 export function plainDateTime(ms: number, timeZone?: string): string {
-  const d = timeZone ? wallClock(ms, timeZone) : new Date(ms)
+  const d = wallClock(ms, timeZone)
   const pad = (n: number) => String(n).padStart(2, '0')
-  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]
-  return `${DAY_NAMES[d.getDay()]!.slice(0, 3)} ${d.getDate()} ${month} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]
+  return `${DAY_NAMES[d.getUTCDay()]!.slice(0, 3)} ${d.getUTCDate()} ${month} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
 
-/** A date whose local fields are what a clock in `timeZone` shows at `ms`; a name that is no zone is passed over. */
-function wallClock(ms: number, timeZone: string): Date {
+/**
+ * A date whose UTC fields are what a clock in `timeZone` shows at `ms`, or this machine's without one; a name that is
+ * no zone is passed over. Never its local fields: the hour that this machine leaves out in spring exists elsewhere.
+ */
+function wallClock(ms: number, timeZone?: string): Date {
+  const options = { hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' } as const
   let parts: Intl.DateTimeFormatPart[]
   try {
-    parts = new Intl.DateTimeFormat('en-US', {
-      timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
-    }).formatToParts(ms)
+    parts = new Intl.DateTimeFormat('en-US', { ...options, timeZone }).formatToParts(ms)
   } catch {
-    return new Date(ms)
+    parts = new Intl.DateTimeFormat('en-US', options).formatToParts(ms)
   }
   const at = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(part => part.type === type)?.value)
-  return new Date(at('year'), at('month') - 1, at('day'), at('hour'), at('minute'))
+  return new Date(Date.UTC(at('year'), at('month') - 1, at('day'), at('hour'), at('minute')))
 }
 
 /**

@@ -3,12 +3,12 @@
  * records there are before one of them is read, and a question that needs too many calls or records is not asked. What comes back lies in memory until the
  * engine has worked out the answer, and then it is gone.
  */
-import { type AskDocuments, type DocumentService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath } from '../driver.ts'
-import { noQueries, SqlFailure } from '../failure.ts'
+import { type AppService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath, Taken } from '../driver.ts'
+import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge } from '../guard.ts'
 import { ALWAYS, ANY_VALUE, type App, type AppField, type AppTable, both, type Cell, hasCellForm, NEVER, strangeCell, type Sums, type Test, type Wanted } from './app.ts'
-import { MOST_CALLS, tooManyCalls } from './client.ts'
+import { callsOf, MOST_CALLS, tooManyCalls } from './client.ts'
 import { fitting, isTooFine } from './conditions.ts'
 import { type EngineTable, engineType, sumType, type WorkOut } from './engine.ts'
 import { type Link, type Reading, readingOf, type Scan } from './reading.ts'
@@ -46,7 +46,7 @@ interface Step {
   /** Several with keys of another table, or one. */
   parts: Array<{ where: string | null; records: number | null }>
 }
-interface Planned { reading: Reading; steps: Step[]; links: Map<Scan, Link> }
+interface Planned { reading: Reading; steps: Step[]; links: Map<Scan, Link>; /** So many calls in all, with those that it took until now. */ needs: number }
 
 /** What the map calls each kind. */
 const KINDS_OF_A_MAP = { text: 'text', whole: 'integer', decimal: 'decimal', double: 'decimal', yes_no: 'boolean', day: 'date', clock: 'time', moment: 'moment', local: 'moment' } as const
@@ -74,12 +74,12 @@ export class AppSession implements Session {
 
   // --- a question ---
 
-  async read({ question, limit, person, timeoutMs }: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
+  async read({ question, limit, person, timeoutMs, taken, into }: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
     const { app, options: { workOut, zone, mostCalls = MOST_CALLS } } = this
     if (person?.hasRowRules) throw refused('no_row_rules', `${app.title} does not know for whom it is read, so its rules about rows cannot be used. Name the field with the person in the call ("person: { column: … }"), or connect it with each person's own sign-in.`)
     const begun = performance.now()
     return this.within(signal, timeoutMs, async (inTime) => {
-      app.client.begin(mostCalls)
+      app.client.begin(mostCalls, taken)
       const statement = await this.textOf(question, limit, inTime)
       await this.hasItsNames(statement, limit, inTime)
       let planned = await this.planned(statement, limit, inTime, true)
@@ -94,11 +94,12 @@ export class AppSession implements Session {
       const left = Math.max(1_000, timeoutMs - (performance.now() - begun))
       const { columns, rows, more } = await workOut({ sql: planned.reading.sql, tables, limit, zone, timeoutMs: left }, inTime)
       if (question.kind === 'query' && !question.isRead) checkNames(columns.map(({ name }) => name))
-      const given = new Rows(limit)
+      const given = new Rows(limit, into)
       for (const row of rows) given.add(row)
+      const answer = given.answer
       return {
         columns: question.kind === 'table' ? this.named(question, columns) : columns,
-        rows: given.answer.rows, more: more || given.answer.more, behindSeconds: null,
+        rows: answer.rows, more: more || answer.more, behindSeconds: null,
         notes: [`${app.title} was asked ${calls === 1 ? 'once' : `${number(calls)} times`} and gave ${records === 1 ? 'one row' : `${number(records)} rows`} for this answer.`, ...(app.client.notes ?? [])],
         used: { statedBytes: null, readBytes: bytes, ms: Math.round(performance.now() - begun), calls },
       }
@@ -106,13 +107,14 @@ export class AppSession implements Session {
   }
 
   /** What the question would read, by the number of records that the system counts for it. None of them is read. */
-  estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal): Promise<number | null> {
+  estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal, _person?: string, taken: Taken = { calls: 0, needs: null }): Promise<number | null> {
     const { app, options: { mostCalls = MOST_CALLS, readMs } } = this
     return this.within(signal, readMs, async (inTime) => {
-      app.client.begin(mostCalls)
+      app.client.begin(mostCalls, taken)
       // the number of rows that will be asked for is known only then, and it can only be smaller
       const most = this.mostRecords - 1
-      const { steps } = await this.planned(await this.textOf(question, most, inTime), most, inTime, true)
+      const { steps, needs } = await this.planned(await this.textOf(question, most, inTime), most, inTime, true)
+      taken.needs = needs
       const sizes = steps.map(({ scan, parts }) => (parts.some(({ records }) => records === null) ? null : parts.reduce((sum, { records }) => sum + records! * bytesOf(scan), 0)))
       return sizes.some((size) => size === null) ? null : sizes.reduce<number>((sum, size) => sum + size!, 0)
     })
@@ -186,7 +188,7 @@ export class AppSession implements Session {
     })
     const links = new Map<Scan, Link>()
     const needed = app.client.calls + steps.reduce((sum, step) => sum + this.callsOf(step), 0)
-    if (needed <= this.mostCalls && recordsIn(steps) <= this.mostRecords) return { reading, steps, links }
+    if (needed <= this.mostCalls && recordsIn(steps) <= this.mostRecords) return { reading, steps, links, needs: needed }
     // a large table beside a small one: the keys of the small one say which of its records are of use
     for (const step of [...steps].sort((a, b) => recordsIn([b]) - recordsIn([a]))) {
       const link = reading.links.find(({ from, to }) => to.scan === step.scan && !to.scan.top && !to.scan.sums && !links.has(from.scan) && recordsIn(steps.filter(({ scan }) => scan === from.scan)) * 10 < recordsIn([step]))
@@ -195,7 +197,8 @@ export class AppSession implements Session {
     const others = steps.filter(({ scan }) => !links.has(scan))
     const calls = app.client.calls + others.reduce((sum, step) => sum + this.callsOf(step), 0)
     if (calls + links.size > this.mostCalls || recordsIn(others) > this.mostRecords) throw this.tooMuch(calls, others)
-    return { reading, steps, links }
+    // how many keys the small ones have is known only when they are there
+    return { reading, steps, links, needs: this.mostCalls }
   }
 
   private get mostCalls(): number {
@@ -211,7 +214,7 @@ export class AppSession implements Session {
     const orSum = this.app.sums ? ', or ask for a sum in place of each record' : ''
     const largest = [...steps].sort((a, b) => recordsIn([b]) - recordsIn([a]))[0]
     const of = largest ? ` of "${largest.scan.table.name}"` : ''
-    if (calls > this.mostCalls) return tooManyCalls(title, this.mostCalls, `This question needs ${number(calls)} calls to ${title}, for ${number(recordsIn(steps))} records, most of them${of}. It was not asked.`)
+    if (calls > this.mostCalls) return tooManyCalls(title, this.mostCalls, `This question needs ${callsOf(calls)} to ${title}, for ${number(recordsIn(steps))} records, most of them${of}. It was not asked.`)
     return refused('needs_calls', `This question needs ${number(recordsIn(steps))} records of ${title}, most of them${of}, and the connection allows ${number(this.mostRecords)} for one question. It was not asked. Say more in WHERE, such as a shorter time${orSum}.`)
   }
 
@@ -348,6 +351,13 @@ export class AppSession implements Session {
     return this.within(signal, this.options.readMs, (inTime) => { this.app.client.begin(); return this.app.account(inTime, isThorough) })
   }
 
+  /** For the person whose sign-in it is. An answer that is none is no reason to refuse them. */
+  async whoAmI(signal: AbortSignal): Promise<string | null> {
+    const { app, options: { readMs } } = this
+    const name = await this.within(signal, readMs, (inTime) => { app.client.begin(); return app.whoAmI?.(inTime) ?? Promise.resolve(null) }).catch((error: unknown) => { signal.throwIfAborted(); if (error instanceof SqlFailure) return null; throw error })
+    return name?.trim().slice(0, 300) || null
+  }
+
   /** Nothing here can write, so nothing is tried. What the account may do is said by the system (`account`). */
   tryToWrite(): Promise<boolean> {
     return Promise.resolve(false)
@@ -357,27 +367,37 @@ export class AppSession implements Session {
     return Promise.reject(refused('read_only', `Nothing is ever changed in ${this.app.title} over this connection.`))
   }
 
-  catalog(): Promise<never> {
-    return Promise.reject(new SqlFailed('no_queries', noQueries(this.app.title).message))
+  /** A number of the checks of the map, in the SQL of `QUESTION_SQL`. */
+  async catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = this.options.readMs): Promise<Array<Record<string, unknown>>> {
+    // every second part is the number of a place
+    const parts = text.split(/\$(\d+)/).map((part, at) => (at % 2 === 0 ? part : { parameter: part }))
+    const question: Question = { kind: 'query', parts, values: new Map(values.map((value, at) => [String(at + 1), value])) }
+    try {
+      const { columns, rows } = await this.read({ question, person: null, limit: MOST_RECORDS, timeoutMs, withinMs: timeoutMs, label: { area: '', agent: null, run: null } }, signal)
+      return rows.map((row) => Object.fromEntries(columns.map(({ name }, at) => [name, row[at] ?? null])))
+    } catch (error) {
+      throw error instanceof SqlFailure ? new SqlFailed(error.code, error.message) : error
+    }
   }
 
   readonly service: NonNullable<Session['service']> = {
     place: () => ({ database: this.app.title, schema: this.app.schema }),
     ask: ({ path, body = {} }, signal) => {
-      const answer = this.answers[path as keyof DocumentService] as ((sent: object, signal: AbortSignal) => Promise<unknown>) | undefined
+      const answer = this.answers[path as keyof AppService] as ((sent: object, signal: AbortSignal) => Promise<unknown>) | undefined
       if (!answer) return Promise.reject(new Error(`Nothing of ${this.app.title} is at "${path}".`))
       return this.within(signal, 60_000, (inTime) => { this.app.client.begin(); return answer(body, inTime) }).catch((error: unknown) => { throw error instanceof SqlFailure ? new SqlFailed(error.code, error.message) : error })
     },
   }
 
   /** For the reader of the map and its checks (`from-sql/documents.ts`). */
-  private readonly answers: { [Path in keyof DocumentService]: (sent: DocumentService[Path]['sent'], signal: AbortSignal) => ReturnType<AskDocuments> & Promise<DocumentService[Path]['answer']> } = {
+  private readonly answers: { [Path in keyof AppService]: (sent: AppService[Path]['sent'], signal: AbortSignal) => Promise<AppService[Path]['answer']> } = {
     '/account': async (_, signal) => {
       const { version, refusal, canChange } = await this.app.account(signal, false)
       return { name: version, tooMuch: [refusal, canChange === null ? null : `The account can change something (${canChange}).`].filter((one) => one !== null) }
     },
-    '/tables': async (_, signal) => ({ tables: (await this.app.objects(signal)).map(({ schema, name }) => ({ schema, name, kind: 'table' as const })) }),
+    '/tables': async (_, signal) => ({ tables: (await this.app.objects(signal)).map(({ schema, name, about }) => ({ schema, name, kind: 'table' as const, ...(about !== null && { comment: about }) })) }),
     '/table': async ({ table }, signal) => { const found = await this.table(table, signal); return found && this.described(found) },
+    '/described': async ({ tables }, signal) => ({ tables: (await (this.app.several?.(tables, signal) ?? eachOf(tables, (table) => this.app.object(table, signal)))).filter((table) => table !== null).map((table) => this.described(table)) }),
     '/find': async ({ names }, signal) => ({
       found: await eachOf(names, async (parts) => {
         const [name, schema = null] = [...parts].reverse() as [string, string?]

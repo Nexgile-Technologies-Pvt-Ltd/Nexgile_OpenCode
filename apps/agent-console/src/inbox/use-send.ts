@@ -2,15 +2,11 @@
  * Sends what a person decided, once. A second click changes nothing while the first is on its way, nor until the page shows what holds then. When the connection breaks, nobody knows
  * whether it arrived: then the page asks what holds, and lets nobody send again before it knows.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client.ts'
 import { isHeard } from '../state/lost.ts'
-
-/**
- * A click so soon after the page came is the second one of a double click on the page before, where the button stood in the same place. Nobody
- * has read this page yet.
- */
-const TOO_SOON_MS = 700
+import { isTooSoon } from '../ui/too-soon.ts'
 
 export type Sending =
   | { kind: 'idle' | 'sends' }
@@ -34,7 +30,7 @@ export function useSend(refresh: () => Promise<void>): Send {
   }, [])
   const send = useCallback(
     async <T>(ask: () => Promise<T>, done: (answer: T) => Promise<void> | void): Promise<void> => {
-      if (isBusy.current || performance.now() - cameAt.current < TOO_SOON_MS) return
+      if (isBusy.current || isTooSoon(cameAt.current)) return
       isBusy.current = true
       setState({ kind: 'sends' })
       let answer: T
@@ -42,7 +38,7 @@ export function useSend(refresh: () => Promise<void>): Send {
         answer = await ask()
       } catch (error) {
         isBusy.current = false
-        setState(error instanceof ApiError ? { kind: 'error', error } : { kind: 'unsure', since: Date.now() })
+        setState(error instanceof ApiError ? { kind: 'error', error } : { kind: 'unsure', since: serverNow() })
         void refresh()
         return
       }

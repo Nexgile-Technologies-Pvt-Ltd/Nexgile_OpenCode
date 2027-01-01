@@ -251,7 +251,7 @@ test('a limit that is reached stands above the report, and one that is not below
   await expect(main(page).getByRole('button', { name: 'Area Shilling', exact: true })).toHaveAttribute('aria-expanded', 'true')
 })
 
-test('a thousand people are there in less than a second, and one of them is found; a name is shown as somebody typed it', async ({ context, bench }) => {
+test('a thousand people are there in less than a second, and one of them is found; a name is shown as somebody typed it', { tag: '@speed' }, async ({ context, bench }) => {
   const area = 'crown'
   await bench.tell('crowd', { area, people: 1_000 })
   const strange = [`${'Ünal-Straße '.repeat(16)}Ende`.slice(0, 200), 'שלום עולם', '<b>Zoë</b> 👩‍🚀']

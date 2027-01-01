@@ -104,6 +104,8 @@ export interface WebCrashReporter extends CrashReporter {
   /** Settles once Sentry has started (at once when there is no DSN). */
   readonly ready: Promise<void>
   readonly enabled: boolean
+  /** From now on nothing is reported, whatever the person said: an installation of its own sends nothing home from a browser (CTL-10). */
+  forbid(): void
   /**
    * The answer changed (Settings > App or the first-run question): starts Sentry on a yes. The
    * answer given here holds for this page even when the browser refused to store it.
@@ -141,7 +143,8 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
   const routes = options.routes ?? SHELL_ROUTES
   const stored = options.consent ?? (() => readCrashConsent())
   let answered: CrashConsent | null = null
-  const consent = () => answered ?? stored()
+  let isForbidden = false
+  const consent = () => (isForbidden ? 'denied' : answered ?? stored())
   let initCalled = false
 
   let appFilter: ((event: unknown) => unknown | null) | null = null
@@ -187,7 +190,12 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
 
   return {
     ready,
-    enabled: Boolean(dsn),
+    get enabled() { return Boolean(dsn) && !isForbidden },
+    forbid() {
+      isForbidden = true
+      queued.length = 0
+      queuedCrumbs.length = 0
+    },
     init({ beforeSend } = {}) {
       // `mountApp` calls this again after the shell did: keep one Sentry, use the newest filter
       if (beforeSend) appFilter = beforeSend

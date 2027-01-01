@@ -245,6 +245,9 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
       values (${orgId}, ${finding}, ${repository}, 'security', 'sql_injection', 'high', 'sure', 'A query is put together out of texts', 'own_scan:own_scan', 'security:sql_injection', ${state}, now(), ${me}, now(), now(), now(), ${state === 'repaired' ? new Date() : null}, now())`
     if (state === 'confirmed' && removedAt === null) add('code_finding', finding)
   }
+  const source = id()
+  await sql`insert into company_sources (org_id, id, name, system, root_id, owner_id, created_by, created_at, updated_at) values (${orgId}, ${source}, ${`ERP ${++n}`}, 'sqlserver', ${source}, ${me}, ${me}, now(), now())`
+  add('company_source', source)
   // where the platform keeps imported databases: nobody has to look after it
   await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, installed_by) values (${id()}, ${orgId}, 'import', ${`import-${++n}`}, 'imports', 'Organization', ${me})`
 

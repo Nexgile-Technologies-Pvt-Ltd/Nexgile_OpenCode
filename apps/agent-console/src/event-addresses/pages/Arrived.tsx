@@ -115,7 +115,7 @@ function OneArrival({ area, address, arrival, asked, isOpen, mayAct, onTaken }: 
         <time dateTime={at}>{time}</time>
       </RowName>
       <Cell of="event">
-        <Link to={look} title={words} aria-current={isOpen ? 'true' : undefined} className={`wrap-anywhere underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : ''}`}>
+        <Link to={look} title={words} data-more-inside aria-current={isOpen ? 'true' : undefined} className={`wrap-anywhere underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : ''}`}>
           {shortEvent(texts, arrival)}
         </Link>
         {by && <span className="block text-secondary">{t(isExample ? 'addresses.event.example' : 'addresses.event.again', { who: by.name === null ? t('shell.somebody') : visible(by.name) })}</span>}

@@ -2,7 +2,7 @@
  * The runs that were found, as a table with the columns that somebody has chosen (SEE-2, #2195). A conversation or a case is one row with its sums, and opens in
  * its place. Where there is no room for columns, such as on a phone, the rows stand below each other. The roles say that it is a table all the same.
  */
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CallInput } from '../../api/client.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
@@ -114,7 +114,7 @@ export function RunTable(props: RunTableProps) {
                 const name = nameOfColumn(texts, id, arranged.rows)
                 return (
                   <th
-                    key={id} role="columnheader" scope="col" aria-sort={by === null ? undefined : isBy ? (order === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    key={id} role="columnheader" scope="col" aria-label={name} aria-sort={by === null ? undefined : isBy ? (order === 'asc' ? 'ascending' : 'descending') : 'none'}
                     className={`relative border-0 px-2 py-2 text-start align-bottom font-normal first:ps-4 last:pe-4 ${isWider && index === 0 ? 'sticky start-0 z-[2] bg-(--surface-sunken) print:static' : ''}`}
                   >
                     {by === null || !hasColumns ? (
@@ -216,6 +216,7 @@ interface OneRowProps extends SharedProps {
 
 function OneRow({ row, by, isInner = false, inner, columns, hasColumns, isWider, others, times, open, onOpen, ...rest }: OneRowProps) {
   const texts = useTexts()
+  const head = useId()
   const isBeside = open === row.run.id && !inner?.isOpen
   const press = ({ target }: MouseEvent): void => {
     // whoever marks a text to copy it does not want to see the run
@@ -244,9 +245,9 @@ function OneRow({ row, by, isInner = false, inner, columns, hasColumns, isWider,
             </td>
           )
         }
-        const lead = <Lead {...rest} row={row} by={by} isInner={isInner} inner={inner} times={times} others={others} isBeside={isBeside} onOpen={onOpen} isName={id === 'name'}>{cell}</Lead>
+        const lead = <Lead {...rest} head={head} row={row} by={by} isInner={isInner} inner={inner} times={times} others={others} isBeside={isBeside} onOpen={onOpen} isName={id === 'name'}>{cell}</Lead>
         return (
-          <th key={id} role="rowheader" scope="row" className={`border-0 text-start font-normal ${hasColumns ? `py-2.5 pe-2 break-words ${isInner ? 'ps-9' : 'ps-4'} ${isWider ? `sticky start-0 z-[1] print:static ${isOpen || 'bg-paper group-hover/row:bg-[image:linear-gradient(var(--fill-hover),var(--fill-hover))]'}` : ''}` : 'block p-0'}`}>
+          <th key={id} role="rowheader" scope="row" aria-labelledby={head} className={`border-0 text-start font-normal ${hasColumns ? `py-2.5 pe-2 break-words ${isInner ? 'ps-9' : 'ps-4'} ${isWider ? `sticky start-0 z-[1] print:static ${isOpen || 'bg-paper group-hover/row:bg-[image:linear-gradient(var(--fill-hover),var(--fill-hover))]'}` : ''}` : 'block p-0'}`}>
             {lead}
           </th>
         )
@@ -256,6 +257,8 @@ function OneRow({ row, by, isInner = false, inner, columns, hasColumns, isWider,
 }
 
 interface LeadProps extends Pick<OneRowProps, 'area' | 'row' | 'by' | 'isInner' | 'inner' | 'times' | 'others' | 'compared' | 'onCompared' | 'onOpen'> {
+  /** What a screen reader says as the head of the row: its words, without the names of its buttons. */
+  head: string
   isBeside: boolean
   /** The first column is the one with the name. Somebody can put another one there. */
   isName: boolean
@@ -263,16 +266,19 @@ interface LeadProps extends Pick<OneRowProps, 'area' | 'row' | 'by' | 'isInner' 
 }
 
 /** The first cell of a row: what one can do with it, and its first column. */
-function Lead({ area, row, by, isInner, inner, times, others, compared, onCompared, isBeside, onOpen, isName, children }: LeadProps) {
+function Lead({ head, area, row, by, isInner, inner, times, others, compared, onCompared, isBeside, onOpen, isName, children }: LeadProps) {
   const { t } = useTexts()
   const { run } = row
   // the answers of one conversation all have the name of its case, so each goes by its time
   const name = isInner && run.subject === null ? times.moment(run.createdAt) : visible(by === 'run' ? nameOfRun(run) : nameOfRow(row, by))
+  const about = [!isInner && run.subject !== null && t('runs.partOf', { case: visible(run.caseKey) }), run.isTest && t('runs.test'), run.door && t(run.door.namedCase ? 'runs.door' : 'runs.door.noCase')].filter(Boolean).join(' · ')
   const more = !isName ? null : by === 'run' ? (
     <>
-      <p className="text-secondary wrap-anywhere empty:hidden">
-        <bdi>{[!isInner && run.subject !== null && t('runs.partOf', { case: visible(run.caseKey) }), run.isTest && t('runs.test'), run.door && t(run.door.namedCase ? 'runs.door' : 'runs.door.noCase')].filter(Boolean).join(' · ')}</bdi>
-      </p>
+      {about && (
+        <p className="text-secondary wrap-anywhere">
+          <bdi>{about}</bdi>
+        </p>
+      )}
       {!others.has('tags') && row.tags.length > 0 && (
         <ul aria-label={t('runs.tags')} className="mt-1 flex flex-wrap gap-1">
           {row.tags.map((tag) => (
@@ -303,7 +309,7 @@ function Lead({ area, row, by, isInner, inner, times, others, compared, onCompar
           <input type="checkbox" className="size-4 shrink-0" checked={compared.has(run.id)} aria-label={t('runs.find.choose', { run: name })} onChange={(event) => onCompared(run.id, event.target.checked)} />
         </label>
       )}
-      <div className="min-w-0 flex-1">
+      <div id={head} className="min-w-0 flex-1">
         {isName ? (
           by === 'run' ? (
             <Link to={areaPath(area, 'runs', run.id)} className="font-medium wrap-anywhere underline-offset-2 hover:underline">

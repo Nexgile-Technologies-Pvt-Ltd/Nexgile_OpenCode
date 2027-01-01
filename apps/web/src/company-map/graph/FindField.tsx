@@ -1,25 +1,32 @@
 /** Finds an entry of the map (GRF-1): what fits comes while somebody types, and a press leads to it. In the list the same words say which rows are left. */
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Search, X } from 'lucide-react'
 import { findIn, type Found, type Graph, type GraphEntry, graphKey } from '@nexgile/agent-ontology/graph'
 import { useTypedSearch } from '../../shell/use-typed-search'
-import { KIND_ICON, kindWord, nameOf } from './words'
+import type { MoreFound } from './use-more-found'
+import { KIND_ICON, kindWord, nameOf, type Names, sourceWord } from './words'
 
 export interface FindFieldProps {
   /** Everything that the person may see, whatever the filters leave. */
   all: Graph
   /** Keys of what the filters leave. */
   shown: ReadonlySet<string>
+  names: Names | undefined
   words: string
+  /** What fits beside the names, and whether somebody still looks. */
+  more: MoreFound
   onWords(words: string): void
   /** Null in the list: there the words are a filter, and nothing opens below the field. */
   onFound: ((entry: GraphEntry) => void) | null
   className?: string
 }
 const MOST = 8
+/** When nothing is found: that nothing is there is only said when everything was looked through. */
+const say = (t: TFunction, words: string, { state }: MoreFound): string => (state === 'done' ? t('companyMap.graph.find.nothing', { words: words.trim() }) : t(state === 'asking' ? 'companyMap.graph.find.asking' : 'companyMap.graph.find.partly'))
 
-export function FindField({ all, shown, words: asked, onWords, onFound, className = '' }: FindFieldProps) {
+export function FindField({ all, shown, names, words: asked, more, onWords, onFound, className = '' }: FindFieldProps) {
   const { t } = useTranslation()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
@@ -29,10 +36,10 @@ export function FindField({ all, shown, words: asked, onWords, onFound, classNam
   const found = useMemo(() => {
     if (!onFound || words.trim() === '') return []
     const isLeft = ({ entry, key }: Found): boolean => shown.has(key) || shown.has(graphKey(entry))
-    const fits = findIn(all, words)
+    const fits = findIn(all, words, more.keys)
     // what is in the picture comes first
     return [...fits.filter(isLeft), ...fits.filter((one) => !isLeft(one))].map((one) => ({ ...one, isHidden: !isLeft(one) }))
-  }, [all, shown, words, onFound])
+  }, [all, shown, words, more.keys, onFound])
   const first = found.slice(0, MOST)
   const hasList = isOpen && onFound !== null && words.trim() !== ''
   const active = hasList ? first[Math.min(at, first.length - 1)] : undefined
@@ -95,7 +102,7 @@ export function FindField({ all, shown, words: asked, onWords, onFound, classNam
                 <span className="min-w-0 flex-1">
                   <span dir="auto" className="line-clamp-2 font-medium wrap-anywhere">{nameOf(entry)}</span>
                   <span className="text-secondary wrap-anywhere">
-                    {box ? t('companyMap.graph.find.partOf', { kind: kindWord(t, entry.kind), thing: nameOf(box.entry) }) : [kindWord(t, entry.kind), ...entry.sources].join(', ')}
+                    {box ? t('companyMap.graph.find.partOf', { kind: kindWord(t, entry.kind), thing: nameOf(box.entry) }) : [kindWord(t, entry.kind), ...entry.sources.map((source) => sourceWord(source, names))].join(', ')}
                     {isHidden && `, ${t('companyMap.graph.find.hidden')}`}
                   </span>
                 </span>
@@ -104,8 +111,8 @@ export function FindField({ all, shown, words: asked, onWords, onFound, classNam
           })}
         </ul>
       )}
-      {hasList && first.length === 0 && <p className="absolute inset-x-0 top-full z-20 mt-1 rounded-xl border border-border bg-popover p-3 text-label-sm text-secondary shadow-elev-2 wrap-anywhere" data-map-found="">{t('companyMap.graph.find.nothing', { words: words.trim() })}</p>}
-      <p role="status" className="sr-only">{hasList && (first.length === 0 ? t('companyMap.graph.find.nothing', { words: words.trim() }) : t('companyMap.graph.find.found', { count: found.length }))}</p>
+      {hasList && first.length === 0 && <p className="absolute inset-x-0 top-full z-20 mt-1 rounded-xl border border-border bg-popover p-3 text-label-sm text-secondary shadow-elev-2 wrap-anywhere" data-map-found="">{say(t, words, more)}</p>}
+      <p role="status" className="sr-only">{hasList && (first.length === 0 ? say(t, words, more) : t('companyMap.graph.find.found', { count: found.length }))}</p>
     </div>
   )
 }

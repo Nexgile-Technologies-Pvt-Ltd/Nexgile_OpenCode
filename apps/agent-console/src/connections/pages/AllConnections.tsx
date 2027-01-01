@@ -49,8 +49,11 @@ export function AllConnections({ area, me, name, lists }: AllConnectionsProps) {
   const open = mayOpen ? name : null
 
   const [find, setFind] = useState(() => address.query().get('find') ?? '')
-  // the button "back", or the link to this page in the navigation
-  useEffect(() => setFind(address.query().get('find') ?? ''), [address, place])
+  // the button "back", or the link to this page in the navigation. The address knows no space at the end, so whoever pauses between two words keeps theirs
+  useEffect(() => {
+    const there = address.query().get('find') ?? ''
+    setFind((now) => (now.trim() === there ? now : there))
+  }, [address, place])
   const path = name === null ? connectionsPath(area.id, find.trim()) : onePath(area.id, name, find.trim(), cameFrom(area.id, address.query())?.back)
   useEffect(() => {
     const timer = setTimeout(() => `/${path}` !== address.here() && address.go(path, { replace: true }), WRITTEN_MS)

@@ -36,7 +36,7 @@ function runtime({ look, storage }: { look?: () => Promise<never>; storage?: Kep
     atOnce: 0,
     most: 0,
     back: new Set<() => void>(),
-    state: { awaySince: null as number | null, signedOut: false, isOldPage: false },
+    state: { awaySince: null as number | null, signedOut: false, isBetween: false, isOldPage: false },
     waits: [] as number[],
     /** So long takes each piece, by the clock of the page. */
     pieceMs: 0,
@@ -45,7 +45,7 @@ function runtime({ look, storage }: { look?: () => Promise<never>; storage?: Kep
     holds: {} as Record<string, Promise<unknown>>,
     asked: [] as object[],
     come() {
-      made.state = { awaySince: null, signedOut: false, isOldPage: false }
+      made.state = { awaySince: null, signedOut: false, isBetween: false, isOldPage: false }
       for (const listener of made.back) listener()
     },
     received: (id: string) => there.get(id)!.pieces.reduce((sum, { length }) => sum + length, 0),
@@ -314,7 +314,7 @@ describe('a file on its way', () => {
       const it = runtime()
       it.before = ({ id }, number) => {
         if (id !== 'files.go_on' || number > 2) return null
-        it.state = { ...state, isOldPage: false }
+        it.state = { ...state, isBetween: false, isOldPage: false }
         return state.signedOut ? no(401, 'not_signed_in') : new Unreachable(true)
       }
       const key = it.files.add(pdf(MB), LIMITS)
@@ -347,12 +347,12 @@ describe('a file on its way', () => {
     expect(it.waits).toEqual([500, 1000, 2000, 4000])
   })
 
-  test('goes on by itself however long the disk of the Runtime is full, and says that this is why it waits', async () => {
+  test.each([['disk_full', true], ['no_changes', false]])('goes on by itself however long the Runtime can keep nothing, %s, and says when it is for want of room', async (reason, isNoRoom) => {
     const it = runtime()
-    it.before = ({ id }) => (id === 'files.go_on' ? no(503, 'unavailable', 'disk_full') : null)
+    it.before = ({ id }) => (id === 'files.go_on' ? no(503, 'unavailable', reason) : null)
     it.files.add(pdf(100), LIMITS)
     await until(() => it.waits.length >= 12)
-    expect(one(it.files)).toMatchObject({ isNoRoom: true, problem: null })
+    expect(one(it.files)).toMatchObject({ isNoRoom, problem: null })
     expect(isOnItsWay(one(it.files))).toBe(true)
     it.before = () => null
     await ended(it.files)

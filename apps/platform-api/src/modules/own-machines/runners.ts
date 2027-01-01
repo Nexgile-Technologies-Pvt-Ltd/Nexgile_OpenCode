@@ -4,7 +4,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { memberMay } from '../../authz/own-roles.ts'
-import { isWaitedFor, type ResourceClassName } from '@nexgile/platform-client'
+import { isWaitedFor, type MachineSystem, type ResourceClassName } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { InOrg, LeftThere, LineOnMachines, MachineOf, MachinePresence, MachineRunners, StartingWorkspace } from '../runners/machines.ts'
@@ -18,6 +18,7 @@ import { AWAY_MS, doneWith, isConnected, leave, leftoversOf, machineOf, machines
 
 /** What a person hears whose workspace cannot start on its machine. The name of the machine is not theirs to know. */
 const WORDS: Record<RunProblem, string> = {
+  other_system: 'The machine of this workspace was set up again with another system. The workspace cannot start there any more; what was pushed is safe.',
   removed: 'The machine of this workspace was removed from the organisation. The workspace cannot start any more; what was pushed is safe.',
   away: 'The machine of this workspace is away. The workspace can start when it is back.',
   emptied: 'An administrator emptied the machine of this workspace. The workspace can start when the machine takes work again.',
@@ -44,6 +45,7 @@ export interface OwnRunnersDeps extends Omit<OwnMachineProviderDeps, 'hub'> {
 interface Starting {
   id: string
   size: ResourceClassName
+  system: MachineSystem
   userId: string
   isAdmin: boolean
   trusted: ReadonlySet<string>
@@ -82,7 +84,7 @@ export class OwnMachineRunners implements MachineRunners {
     const m = await machineOf(tx, machineId, { removed: true })
     const use = (await useOf(tx, [machineId], ws.id)).get(machineId)!
     const of = await this.forStart(tx, ws.id)
-    const what = m ? problemToRun(m, use, { size: ws.resourceClass, isTrusted: of.isAdmin || of.trusted.has(machineId), now: this.o.now() }) : 'removed'
+    const what = m ? problemToRun(m, use, { system: of.system, size: ws.resourceClass, isTrusted: of.isAdmin || of.trusted.has(machineId), now: this.o.now() }) : 'removed'
     return what && { what, waits: what === 'full' && m?.poolId != null }
   }
 
@@ -91,8 +93,8 @@ export class OwnMachineRunners implements MachineRunners {
   }
 
   private async starting(tx: OrgTx, workspaceIds: readonly string[]): Promise<Map<string, Starting>> {
-    const rows = await tx.named('machines.starting')<{ id: string; size: ResourceClassName; userId: string; isAdmin: boolean; trusted: string[] }>`
-      select w.id, w.resource_class as size, w.owner_user_id as "userId",
+    const rows = await tx.named('machines.starting')<{ id: string; size: ResourceClassName; system: MachineSystem; userId: string; isAdmin: boolean; trusted: string[] }>`
+      select w.id, w.resource_class as size, coalesce(w.system, 'linux') as system, w.owner_user_id as "userId",
         exists (select 1 from memberships s where s.org_id = w.org_id and s.user_id = w.owner_user_id and ${memberMay(tx, 'machine.manage', tx.fragment`s`)}) as "isAdmin",
         array(select p.machine_id::text from own_machine_people p where p.org_id = w.org_id and p.user_id = w.owner_user_id) as trusted
       from workspaces w where w.org_id = ${tx.orgId} and w.id = any(${[...workspaceIds]}::uuid[])`
@@ -136,20 +138,20 @@ export class OwnMachineRunners implements MachineRunners {
     if (rules.length === 0) return true
     const [ws] = await placedWorkspaces(tx, [workspaceId])
     if (!ws) return true
-    const work = { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null }
+    const work = { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null, system: ws.system }
     const places = placesFor(rules, work)
     if (places.conflict) throw onlyOnMachines(places)
     return ws.place === null || mayStayAt(rules, work, ws.place)
   }
 
   async mayRepositoriesLieInCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<void> {
-    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null })
+    const places = placesFor(await rulesOf(tx), { repositoryIds: repositoryIds.map((r) => r.toLowerCase()), userId: null, system: 'linux' })
     if (!places.cloud) throw onlyOnMachines(places)
   }
 
   async keptOutOfCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<ReadonlySet<string>> {
     const rules = await rulesOf(tx)
-    return new Set(rules.length === 0 ? [] : repositoryIds.filter((id) => !placesFor(rules, { repositoryIds: [id.toLowerCase()], userId: null }).cloud))
+    return new Set(rules.length === 0 ? [] : repositoryIds.filter((id) => !placesFor(rules, { repositoryIds: [id.toLowerCase()], userId: null, system: 'linux' }).cloud))
   }
 
   async mayLieInCloud(tx: OrgTx, ws: Pick<WorkspaceRow, 'id'>): Promise<void> {
@@ -210,7 +212,7 @@ export class OwnMachineRunners implements MachineRunners {
         const isHeld = (place: string) => held.has(place) || (of.size === 'gpu' && held.has(place + CARD))
         const hold = (place: string, forCard: boolean) => void held.add(forCard ? place + CARD : place)
         const isTrusted = (machineId: string) => of.isAdmin || of.trusted.has(machineId)
-        const looked = { size: of.size, now }
+        const looked = { size: of.size, system: of.system, now }
         if ('machineId' in need) {
           const m = machines.find((x) => x.id === need.machineId)
           const room = left.get(need.machineId)

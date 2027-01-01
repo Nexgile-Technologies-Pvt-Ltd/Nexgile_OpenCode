@@ -224,6 +224,24 @@ describe('in the checks', () => {
     })
   }
 
+  test('the letters that were drawn for a case decide nothing: in every case the small models read the same ones', async () => {
+    const policy = parseContentPolicy({ places: { input: { name: 'hide', town: 'hide' }, to_model: { name: 'hide', address: 'hide', town: 'hide' } } })
+    const value = 'El doctor Hugo Zubiri examinó a Ainhoa Moreno en Bilbao. Die Annahme und die Evaluation sind offen, sagt Ernst Klein.'
+    const answers: Array<{ asked: string[]; input: Json; toModel: Json }> = []
+    for (const tag of ['bcdfg', 'zzzzz', 'kfzqt', 'mnstr']) {
+      const asked: string[] = []
+      const listens = { ...finder, find: (...of: Parameters<typeof finder.find>) => (asked.push(...of[0]), finder.find(...of)), places: (...of: Parameters<typeof finder.places>) => (asked.push(...of[0]), finder.places(...of)) }
+      const checks = createContentChecks({ values: new MemoryHiddenValues(() => tag), policyOf: () => policy, meanings: listens })
+      const input = (await checks.check({ areaId: 'a', caseId: 'c', place: 'input', value })).value
+      expect(input).toContain(`[person 1 ${tag}]`)
+      const toModel = (await checks.check({ areaId: 'a', caseId: 'c', place: 'to_model', value: input })).value
+      const same = (of: Json): Json => String(of).replaceAll(tag, '·····')
+      answers.push({ asked, input: same(input), toModel: same(toModel) })
+    }
+    expect(answers[0]!.asked.some((text) => text.includes('[person 1 '))).toBe(true)
+    for (const answer of answers.slice(1)) expect(answer).toEqual(answers[0]!)
+  })
+
   test('an area that asks for none of the new kinds: no process starts, and everything is as before', async () => {
     const started: number[] = []
     const mine = processMeaningFinder({ onStart: (pid) => started.push(pid) })

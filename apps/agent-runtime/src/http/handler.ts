@@ -2,7 +2,7 @@
 import { withTextsOf } from '@nexgile/agent-runtime/classes'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
-import { asViewer, getArea, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
+import { asViewer, getArea, hasLeft, noteRefusedRequest, unsaveableIn, type Viewer } from '@nexgile/agent-runtime/store'
 import type { z } from 'zod'
 import type { ConsoleFiles } from '../console.ts'
 import { hasFeature } from '../features.ts'
@@ -10,8 +10,10 @@ import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 import { MAX_BODY, type Places, readFile, readJson, readPieces } from './body.ts'
 import { authorize, type Caller, hiddenFrom, noSuchArea, notedCaller, onCaller } from './caller.ts'
+import { hearsBreaks } from './downloads.ts'
 import { errorPage, isOpenedByPerson } from './error-page.ts'
 import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
+import { isDescribed } from './openapi.ts'
 import { featuresOf, type Route, type RouteTable } from './routes.ts'
 
 /** Says who calls. Throws `not_signed_in` for an access key that does not hold; a session that is over is `nobody`. */
@@ -130,7 +132,10 @@ async function admitted(route: Route, runtime: Runtime, caller: Caller, area: st
   if (!isOn() && runtime.settings.areas.some(({ id }) => id === area)) await runtime.areaSettings.look().catch(() => {})
   if (isOn()) {
     authorize(route, caller, area)
-    if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    if (route.who.kind !== 'own') return
+    if (!runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
+    // somebody whose role has ended still reads what is theirs. Somebody of whom an administrator has said that they have left does not
+    if (caller.kind === 'person' && !caller.areas.has(area) && (await runtime.store.asAdministrator((tx) => hasLeft(tx, area, caller.id), 'request.has_left'))) throw noSuchArea()
     return
   }
   authorize(route.who.kind === 'memory' && caller.kind === 'access_key' ? route : { ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }), ...('guardKey' in route.who && { guardKey: route.who.guardKey }), ...('programKey' in route.who && { programKey: route.who.programKey }) } }, caller, area)
@@ -152,6 +157,8 @@ async function countRefusal({ store, clock, settings, log }: Runtime, caller: Ca
 }
 /** The page looks at the last quarter, beside the four weeks before it. */
 const KEPT_REFUSALS_DAYS = 400
+/** What the log says of an answer that the description of the API does not have. */
+export const NOT_DESCRIBED = 'answer_not_described'
 const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }
 
 async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
@@ -223,7 +230,9 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       viewer.hidden = hiddenFrom(runtime, caller)
       onCaller(request, (who) => void (viewer.hidden = hiddenFrom(runtime, who)))
       assertSamePerson(request, route, caller)
-      response = await asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url))
+      // whoever leaves in the middle breaks it off too, and nobody has to hear of that
+      const told = (err: unknown): void => void (request.signal.aborted || runtime.log.error('answer_broke_off', { request: requestId, route: route.id, ...errorWords(err) }))
+      response = await hearsBreaks(told, () => asViewer(viewer, () => answerRoute(route, request, runtime, requestId, caller, params, url)))
       if (route.answer === null || !('own' in route.answer)) viewer.isOver = true
     } catch (err) {
       const error = httpError(err)
@@ -231,6 +240,8 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
       else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)
     }
+    // a defect of ours: the route lacks an error in `errors`. In the tests it is a mistake
+    if (asked !== null && !isDescribed(asked, response.status)) runtime.log.warn(NOT_DESCRIBED, { request: requestId, route: routeId, status: response.status })
     // a health check comes every few seconds, and says itself when it is bad
     if (!routeId.startsWith('health.')) {
       const who = notedCaller(request) ?? caller

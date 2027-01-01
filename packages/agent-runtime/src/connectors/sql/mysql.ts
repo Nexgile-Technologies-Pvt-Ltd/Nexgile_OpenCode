@@ -11,7 +11,7 @@ import type { Connection, ConnectionOptions, FieldPacket } from 'mysql2'
 import { MAX_CHANGE_MS, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
 import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
-import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
+import { connectionLost, guarded, openedInTime, Rows, tooSlow, untilRoom } from './guard.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type Place, type TableColumn } from './plain.ts'
 import type { DatabaseSecret } from './secret.ts'
 import type { SettingsOf } from './settings.ts'
@@ -184,7 +184,7 @@ class MysqlSession implements Session {
       const { made, columns: described } = question.kind === 'table' ? await this.tableRead(question, limit) : { made: queryText(mysqlDialect, question), columns: null }
       const stated = request.allowed ? await this.statedBytes(made, request.allowed) : null
       const began = performance.now()
-      const rows = new Rows(limit)
+      const rows = new Rows(limit, request.into)
       let columns = described
       await this.stream(made, (fields) => {
         if (columns === null) {
@@ -194,7 +194,11 @@ class MysqlSession implements Session {
         // the catalogue of MariaDB calls JSON a text, and the answer says what it is
         else columns = columns.map((column, index) => (columnFrom(fields[index]!).kind === 'json' ? { name: column.name, kind: 'json' } : column))
         const read = fields.map((field, index) => cellOf(field, columns![index]!.kind as SimpleKind))
-        return (row) => rows.add(row.map((cell, index) => read[index]!(cell)))
+        return (row) => {
+          const isMore = rows.add(row.map((cell, index) => read[index]!(cell)))
+          untilRoom(rows, this.connection)
+          return isMore
+        }
       })
       const ms = Math.round(performance.now() - began)
       if (question.kind === 'query' && made.values.length > 0) await this.checkCasts()

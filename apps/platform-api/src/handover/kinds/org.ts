@@ -291,4 +291,17 @@ const codeFinding = columnKind({
   },
 })
 
-export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, codeFinding, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]
+/** Who is responsible for a source of the company map (CMP-3), also for one that is a part of another now: it has its person again when the two are taken apart. */
+const companySource = columnKind({
+  kind: 'company_source',
+  covers: 'company_sources.owner_id',
+  needs: { may: 'data.ask' },
+  orgWide: true,
+  table: (tx) => tx.fragment`company_sources`,
+  owner: (tx) => tx.fragment`owner_id`,
+  open: (tx) => tx.fragment`true`,
+  title: (tx) => tx.fragment`x.name`,
+  set: (tx, g) => tx.fragment`version = version + 1, updated_at = greatest(${g.at}::timestamptz, updated_at)`,
+})
+
+export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, codeFinding, companySource, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]

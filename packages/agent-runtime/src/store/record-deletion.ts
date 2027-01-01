@@ -12,7 +12,8 @@ import { forgetAsked } from './asked-back.ts'
 import { forgetEventMessages } from './event-addresses.ts'
 import { forgetConnectionWaits } from './connection-tests.ts'
 import { forgetPageWaits } from './page-waits.ts'
-import { forgetTurns, holdConversationOfCase } from './conversations.ts'
+import { forgetTurns } from './conversations.ts'
+import { holdWorkOfCase } from './inbox.ts'
 import { isCaseHeld } from './area-files.ts'
 import { deleteSetRuns, forgetSetRuns } from './case-sets.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
@@ -51,17 +52,33 @@ export async function getRecordTime(tx: AreaTx, at: Date): Promise<{ days: numbe
   )
 }
 
-/** Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them; those that another one holds are left out. */
+/**
+ * Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them with their
+ * cases and the conversations of those. It waits for nobody: what another one holds at this moment is left out, and the next look finds it.
+ */
 export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
   if (await keepsAllAfterRestore(tx)) return []
-  return all(
-    await sqlOf(tx)<RecordListRun>`
+  const sql = sqlOf(tx)
+  const runs = all(
+    await sql<RecordListRun>`
       select r.id as "runId", r.event_count as number, coalesce(r.event_digest, '') as digest from runs r
       where r.area_id = ${tx.area} and r.ended_at < ${before} and r.record_deleted_by is null and r.listed_count >= r.event_count
         and not exists (select 1 from action_attempts a where a.area_id = r.area_id and a.run_id = r.id and a.ended_at is null)
         and record_may_go(r.area_id, r.id, ${before})
       order by r.ended_at, r.id limit ${pageSize(limit, 1000, 1000)} for update of r skip locked`,
   )
+  if (runs.length === 0) return runs
+  // others have the conversation before its runs, and can have a case when they come to name one of its runs
+  const free = all(
+    await sql<{ id: string }>`
+      with mine as materialized (select id, case_id from runs where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(runs.map(({ runId }) => runId))}::text::jsonb))),
+        held as materialized (select id from cases where area_id = ${tx.area} and id in (select case_id from mine) for update skip locked),
+        talks as materialized (select case_id from conversations where area_id = ${tx.area} and case_id in (select case_id from mine) for update skip locked)
+      select m.id from mine m where m.case_id in (select id from held)
+        and (m.case_id in (select case_id from talks) or not exists (select 1 from conversations c where c.area_id = ${tx.area} and c.case_id = m.case_id))`,
+  )
+  const ids = new Set(free.map(({ id }) => id))
+  return runs.filter(({ runId }) => ids.has(runId))
 }
 
 /** Deletes the records of these runs. The database refuses it before the time that the area says. */
@@ -121,10 +138,7 @@ export async function forgetCase(tx: AreaTx, caseId: string, { erase = null, at 
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean; key: string }>`select data_key_destroyed_at is not null as was, key from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
-  await holdConversationOfCase(tx, caseId)
-  // the actions before their runs, as in the ledger: something can still be found out about one of them after the end of its run
-  await sql`
-    select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  if (!(await holdWorkOfCase(tx, caseId))) return (await isCaseHeld(tx, caseId)) ? 'held' : 'open'
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
   // what went to a worker and came back from it stays there for an hour
   if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`

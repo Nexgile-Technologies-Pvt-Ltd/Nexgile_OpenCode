@@ -12,7 +12,7 @@ import { FIELD } from '../parts'
 import { securityProblem } from '../problems'
 import { Frame } from '../SayDialogs'
 import type { SecurityClient } from '../use-findings'
-import { hitName } from './words'
+import { hitName, namesOf } from './words'
 
 export function RepairPackages({ client, orgId, question, answer, hits, onClose, onStarted, onOld }: {
   client: SecurityClient
@@ -49,7 +49,7 @@ export function RepairPackages({ client, orgId, question, answer, hits, onClose,
   return (
     <Frame
       name="repair-packages" busy={busy} error={error} onClose={onClose} onSave={start} save={t('web.security.repair.start')}
-      title={hits?.length === 1 ? t('web.security.repair.ofRow', { title: hitName(t, hits[0]!) }) : t('web.security.packages.repair.title', { count, number: formatNumber(count) })}
+      title={hits?.length === 1 ? t('web.security.repair.ofRow', { title: hitName(t, hits[0]!, namesOf(answer.items.map(({ repository }) => repository))) }) : t('web.security.packages.repair.title', { count, number: formatNumber(count) })}
       about={t('web.security.packages.repair.about', { count, number: formatNumber(count) })}
     >
       {raised.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere" data-raised-to="">{t('web.security.packages.repair.raised', { packages: raised.slice(0, 5).join(', ') })}</p>}

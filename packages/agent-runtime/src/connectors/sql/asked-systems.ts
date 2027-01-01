@@ -3,9 +3,11 @@
  * others are not (`alone/`). `systems.ts` has all of them.
  */
 import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
-import { bigqueryRows, databricksRows, postgresRows, redshiftRows, snowflakeRows, sqlServerRows } from '@nexgile/agent-ontology/checks'
-import { bigqueryReader, databricksReader, postgresReader, redshiftReader, snowflakeReader, sqlServerReader } from '@nexgile/agent-ontology/from-sql'
+import { appRows, bigqueryRows, databricksRows, postgresRows, redshiftRows, snowflakeRows, sqlServerRows } from '@nexgile/agent-ontology/checks'
+import { appsReader, bigqueryReader, databricksReader, postgresReader, redshiftReader, snowflakeReader, sqlServerReader } from '@nexgile/agent-ontology/from-sql'
+import { openDynamics, openSalesforce, openSap, openServiceNow } from './apps/open.ts'
 import { openPostgres } from './postgres.ts'
+import type { AppSystem } from './settings.ts'
 import { openSqlServer } from './sqlserver.ts'
 import { addressOf, type DatabaseSystem, inCloud, NEW_ACCOUNT, NO_TRANSACTION, PASSWORD } from './system.ts'
 import { accountForBigQuery, openBigQuery } from './warehouse/bigquery.ts'
@@ -13,9 +15,22 @@ import { openDatabricks } from './warehouse/databricks.ts'
 import { accountForRedshift, openRedshift } from './warehouse/redshift.ts'
 import { openSnowflake } from './warehouse/snowflake.ts'
 
-export type AskedSystemName = 'postgresql' | 'sqlserver' | 'snowflake' | 'databricks' | 'bigquery' | 'redshift'
+export type AskedSystemName = 'postgresql' | 'sqlserver' | 'snowflake' | 'databricks' | 'bigquery' | 'redshift' | AppSystem
 
 const NEW_WAREHOUSE = 'nexgile_wh'
+
+/** What the systems that are no database have in common (apps/). */
+const app = <System extends AppSystem>(name: System, about: Pick<DatabaseSystem<System>, 'title' | 'open' | 'accountForReading'>): DatabaseSystem<System> => ({
+  ...about,
+  portOf: (settings) => (settings as { port?: number }).port ?? 443,
+  addressOf: (settings) => addressOf(settings as never),
+  inCloud: inCloud as never,
+  reader: (connection, own) => appsReader(connection, own, name),
+  rows: appRows(name),
+  whyOnlyReading: 'Nexgile only ever reads there, and an account that can do no more is the second lock.',
+  // how an account is made there stands in words, because no statement makes one
+  hasNoStatement: true,
+})
 
 export const ASKED_SYSTEMS: { readonly [Name in AskedSystemName]: DatabaseSystem<Name> } = {
   postgresql: {
@@ -91,6 +106,10 @@ export const ASKED_SYSTEMS: { readonly [Name in AskedSystemName]: DatabaseSystem
     whyOnlyReading: 'A statement such as "truncate" ends a transaction of Redshift, also one that may only read, so the account must have no right to change.',
     accountForReading: accountForRedshift,
   },
+  salesforce: app('salesforce', { title: 'Salesforce', open: openSalesforce, accountForReading: () => `a user with a permission set that has "API Enabled" and, for each object that may be seen, "Read" and "View All" and nothing else. In the app that you make for Nexgile (Setup, External Client App Manager), turn on the client credentials flow and choose this user as "Run As"` }),
+  sap: app('sap', { title: 'SAP', open: openSap, accountForReading: () => 'a technical user of the type "System" or "Communications Data", with a role that holds only the authorization "S_SERVICE" for the services that may be seen and display rights (activity 03) for what is behind them' }),
+  servicenow: app('servicenow', { title: 'ServiceNow', open: openServiceNow, accountForReading: () => 'a user with "Web service access only", the role "snc_read_only", and the roles that read the tables that may be seen and "sys_db_object" and "sys_dictionary"' }),
+  dynamics: app('dynamics', { title: 'Dynamics 365', open: openDynamics, accountForReading: () => 'an application user for your app registration (Power Platform admin center, Environments, Settings, Application users), with a security role that has only the privilege "Read" on the tables that may be seen' }),
 }
 
 const quotedIn = (name: string): string => (/^[A-Z_][A-Z0-9_$]*$/.test(name) ? name : `"${name.replaceAll('"', '""')}"`)

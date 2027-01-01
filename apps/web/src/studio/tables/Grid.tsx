@@ -304,7 +304,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
       aria-label={t('studio.tables.grid.cell', { column: columnName, row: nameOf(active.row) })} aria-describedby={props.describedBy} aria-invalid={isWrong || undefined}
       onInput={onInput}
       className={`${TEXT} ${isActiveOwn && mode === 'ready' ? 'font-semibold' : ''} ${mode === 'ready' ? 'h-full cursor-cell overflow-hidden py-2 caret-transparent selection:bg-transparent selection:text-inherit' : 'max-h-48 overflow-y-auto py-2 shadow-elev-2'}`}
-      data-active-cell={`${active.row}:${active.column}`} data-mode={mode}
+      data-active-cell={`${active.row}:${active.column}`} data-mode={mode} data-is-stored={mode === 'ready' ? '' : undefined}
     />
   )
   return (

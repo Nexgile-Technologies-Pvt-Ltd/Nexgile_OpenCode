@@ -68,6 +68,8 @@ import { hostOwnUse } from '../../budgets/OwnUse'
 import { answerHandoffs } from './answer-handoffs'
 import { threadMachines } from '../threads/ThreadMachine'
 import { hostAllWork } from '../all-work/waiting'
+import { CoworkTours } from '../tours'
+import { hostOverviews } from './cowork-places'
 import { hostTalk, useMayTalk } from '../../talk/host'
 import { hostDatabases } from '../data/host-databases'
 import { hostComputers } from '../computers/host-computers'
@@ -79,6 +81,8 @@ import { workspacePreviews } from '../previews/ShareApp'
 import { hostPublishing } from '../published/host-publishing'
 import { BesideEditor } from '../web-editor/BesideEditor'
 import { mayHaveEditor, workspaceWebEditor } from '../web-editor/web-editor'
+import { workspaceComputerEditor } from '../tunnels/computer-editor'
+import { OnYourComputerQuestion } from '../tunnels/OnYourComputerQuestion'
 import { agentsGonePath, agentsPath, mayInWorkspace, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -424,6 +428,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const rules = useMemo(() => hostRules({ orgId: org.orgId, orgName: org.name, workspaceId }), [org.orgId, org.name, workspaceId])
   // CLI-8: the list of all chats and threads
   const allWork = useMemo(() => hostAllWork(org.orgId, org.slug), [org.orgId, org.slug])
+  // LST-6: the pages that go over all workspaces
+  const overviews = useMemo(() => hostOverviews(org), [org])
   // EVR-4: a talk about one of its chats
   const mayTalk = useMayTalk()
   const talk = useMemo(() => hostTalk(org.slug, workspaceId, mayTalk), [org.slug, workspaceId, mayTalk])
@@ -442,6 +448,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   // SHW-6: the editor in the browser
   const mayEdit = mayHaveEditor(access, knownWorkspace?.myRights)
   const webEditor = useMemo(() => workspaceWebEditor({ client: platform, orgId: org.orgId, workspaceId, isAllowed: mayEdit }), [org.orgId, workspaceId, mayEdit])
+  // CLI-4: the editor on the person's own computer
+  const computerEditor = useMemo(() => workspaceComputerEditor({ client: platform, orgId: org.orgId, isAllowed: mayEdit }), [org.orgId, mayEdit])
   const openApp = useCallback(() => {
     // Whoever opens the workspace here stays in it: a reload does not send them back
     if (backTo) forgetTrustReturn()
@@ -552,11 +560,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         computer={computer}
         browserSignIns={browserSignIns}
         webEditor={creation ? undefined : webEditor.host}
+        computerEditor={creation ? undefined : computerEditor.host}
         sourceSignIns={sourceSignIns}
         databases={databases}
         chatShares={chatShares}
         rules={rules}
         allWork={allWork}
+        overviews={overviews}
         talk={talk}
         ownComputers={ownComputers}
       />
@@ -573,7 +583,9 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
           </AppBox>
           {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}
         </div>
+        {knownWorkspace && !creation && <OnYourComputerQuestion editor={computerEditor} workspace={knownWorkspace} />}
         {overlay}
+        {memberId && !creation && !overlay && !pending && <CoworkTours orgId={org.orgId} userId={memberId} />}
       </div>
     )
   }

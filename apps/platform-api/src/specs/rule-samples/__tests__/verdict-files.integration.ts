@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FeatureRuleList, OldSystemView, OpenPointList, RuleSample, RuleSampleNext, RuleSampleRules, RuleSampleView, VerdictFile, VerdictFileHeads, VerdictFileView, type GradeRuleBody, type RuleGrade, type VerdictFileRow } from '@nexgile/platform-client'
+import { oneAfterTheOther, whileHeld } from '../../../../test/helpers/at-once.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -526,6 +527,25 @@ describe('taking it back', () => {
     expect(await confirmed(s)).toEqual([])
   })
 
+  test('two files of one expert at once: who takes the second one over, or back, has no answer of the first one while it waits for another', async () => {
+    const s = await aSystem(6)
+    const { id } = await drawn(s)
+    await there(s, id, RIGHT, { name: 'one.xlsx' })
+    const second = await brought(s, id, saveExcel(fillIn(await sent(s, id), () => ({ verdict: 'I do not know' }))), { name: 'two.xlsx' })
+    const meets = (start: () => Promise<Told>) =>
+      oneAfterTheOther(
+        w,
+        // as the verdicts of a file are written at the rules of one feature: one answer after the other, in this order
+        (tx) => tx`select 1 from rule_sample_grades where sample_id = ${id} order by id limit 1 for no key update`,
+        start,
+        (tx) => tx`select 1 from rule_sample_grades where sample_id = ${id} order by id for no key update`,
+      )
+    expect((await meets(() => take(s, id, second.file))).status).toBe(200)
+    expect((await gradesNow(id)).map((g) => g.answer)).toEqual(Array(6).fill('unknown'))
+    expect((await meets(() => w.call(P.editor, 'POST', `${base(s)}/${id}/files/${second.file.id}/back`))).status).toBe(200)
+    expect((await gradesNow(id)).map((g) => g.answer)).toEqual(Array(6).fill('right'))
+  })
+
   test('what somebody decided since stays, and is counted', async () => {
     const s = await aSystem(5)
     const { id } = await drawn(s)
@@ -554,6 +574,18 @@ describe('taking it back', () => {
     expect((await pointsOf(s)).map((p) => p.state)).toEqual(['open'])
     await takenBack(s, id, lou.id)
     expect((await confirmed(s)).map(([, e]) => e)).toEqual(['Kim', 'Kim', 'Kim'])
+    expect((await pointsOf(s)).map((p) => p.state)).toEqual(['dismissed'])
+  })
+
+  test('taken back while somebody writes the page and then its rule and the point of it: both are done', async () => {
+    const s = await aSystem(1)
+    const { id } = await drawn(s)
+    const file = await there(s, id, () => ({ verdict: 'The handbook is right', right: `The ${SECRET} goes by letter.` }))
+    expect((await pointsOf(s)).map((p) => p.state)).toEqual(['open'])
+    await whileHeld(w, s.features[0]!.id, () => takenBack(s, id, file.id), async (theirs) => {
+      await theirs`update feature_rules set text = text where document_id = ${s.features[0]!.id}`
+      await theirs`update open_points set rule_text = rule_text where project_id = ${s.id}`
+    })
     expect((await pointsOf(s)).map((p) => p.state)).toEqual(['dismissed'])
   })
 })

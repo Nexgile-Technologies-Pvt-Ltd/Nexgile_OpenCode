@@ -37,7 +37,7 @@ When an agent works as the [helper](teams.md) of another one, the checks 1, 3, 4
 
 A read goes through 1 to 6, without the writer. What it saw is kept as an [observation](observations.md), and its number is the receipt. When it cannot be kept, nobody gets it.
 
-When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. The full reason is in the run record, in `action.refused`.
+When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. Where the business system refuses, or a person has said no, the sentence holds their words: these are marked as data (`said` of the result), as an answer is. The full reason is in the run record, in `action.refused`.
 
 When it could not be made because the object store, the database or a key service is away, or because the settings of the area do not have the connection or have it as another kind, the run waits: the step of a workflow and the call of an agent are tried again after longer and longer pauses, up to half a minute, until it is back or the time of the run is over. When an agent has waited for more than an hour, a pause is a twentieth of the time so far, up to half an hour. That uses up no attempt of the step, no person is asked for an approval in the meantime, and no agent hears of it. In a [test](tests.md) a missing connection is a failure at once (`no_connection`), because somebody waits for the result. For another reason, such as a mistake in the Runtime, a step fails after five more tries, and an agent reads that the check could not be made.
 
@@ -61,7 +61,7 @@ A request that is sent again after a restart, with the same `requestKey`, gets w
 
 ### Notes
 
-A connector can say something about its answer: a limit cut it, the account may not read a field, a rule of the system changed a value that was written. These words are in `notes` of the result and in the event `action.done`. An agent reads them behind the answer, under "About this answer:", outside of what is marked as data, because they are ours: they name a field when that helps, and never quote a value or a text of the system. At most 50 are kept, each with at most 1,000 characters.
+A connector can say something about its answer: a limit cut it, the account may not read a field, a rule of the system changed a value that was written. These words are in `notes` of the result and in the event `action.done`. An agent reads them behind the answer, under "About this answer". The sentences are ours, and a name in them is not: a sheet, a label or a folder is called what somebody has written. So all of them are marked as data, apart from the answer itself, and the agent is told to take them into account. At most 50 are kept, each with at most 1,000 characters.
 
 The steps of a workflow do not read notes. A read whose list is only right as a whole says `needs_all: true`: when a limit would cut it, the read is refused with the code `not_all`, and the part is neither given nor kept.
 

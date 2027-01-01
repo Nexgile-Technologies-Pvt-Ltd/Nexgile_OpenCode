@@ -215,6 +215,7 @@ describe('readGlobalTables', () => {
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',
+      'first_owner_links',
       'idempotency_keys',
       'identity_keys',
       'legal_acceptances',

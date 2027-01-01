@@ -1,5 +1,5 @@
 /** packages/agent-spec/fixtures/v1/one-customer in TypeScript: a customer that lies in three systems, with the rule for each key, and the words of the company. */
-import { agentPackage, boolean, date, decimal, integer, link, number, object, person, role, text, thing, word } from '@nexgile/adk'
+import { agentPackage, askTables, boolean, date, decimal, integer, link, number, object, person, role, text, thing, word } from '@nexgile/adk'
 
 const SALES = role('sales-head')
 const LIVE = { state: 'approved', owner: SALES, valid: { from: '2027-01-01', until: null } } as const
@@ -73,9 +73,9 @@ const parcel = object('parcel', {
   title: 'Parcels', description: 'One row for each line of an order that the freight company brings to the customer.', table: 'parcels', key: ['ref'],
   fields: {
     ref: text({ title: 'Line of the order', description: 'Typed by hand, such as de/45000123-10 (urgent).' }), country, depot: text({ title: 'Depot', description: 'The depot from which it is sent, with its country, such as Depot DE/Hamburg (hall 3)*. The star means by night.' }),
-    sent_on: date({ title: 'Sent on' }),
+    cost: decimal({ currencyField: 'currency', title: 'Cost', description: 'What the freight company gets for it.' }), currency: text({ oneOf: ['EUR', 'CHF'], title: 'Currency' }), sent_on: date({ title: 'Sent on' }),
   },
-  questions: { connection: 'freight', rows: ROWS, columns: { ref: { agentsMay: join_ }, country: { agentsMay: group }, depot: { agentsMay: ['show', 'group', 'join'] }, sent_on: { agentsMay: group } } },
+  questions: { connection: 'freight', rows: ROWS, columns: { ref: { agentsMay: join_ }, country: { agentsMay: group }, depot: { agentsMay: ['show', 'group', 'join'] }, cost: { agentsMay: addUp }, currency: { agentsMay: group }, sent_on: { agentsMay: group } } },
   ...from('freight', 'parcels'),
 })
 const depot = object('depot', {
@@ -90,6 +90,17 @@ const plantOfErp = object('plant', {
   columns: { werks: 'WERKS', name: 'NAME1', country: 'LAND1' },
   questions: { connection: 'erp', rows: ROWS, columns: { werks: { agentsMay: join_ }, name: { agentsMay: group }, country: { agentsMay: group } } },
   ...from('erp', 'dbo.T001W'),
+})
+
+const rate = object('rate', {
+  title: 'Rates of currencies', description: 'How much one of a currency is worth in euros, from a day on.', table: 'dbo.TCURR', key: ['valid_from', 'currency', 'kind'],
+  fields: {
+    valid_from: date({ title: 'Valid from' }), currency: text({ title: 'Currency' }), rate: decimal({ title: 'Rate' }), kind: text({ oneOf: ['M', 'B'], title: 'Kind', description: 'M is the rate in the middle, and B the one of the bank.' }),
+  },
+  columns: { valid_from: 'GDATU', currency: 'FCURR', rate: 'UKURS', kind: 'KURST' },
+  rates: { currency: 'currency', since: 'valid_from', rate: 'rate', into: 'EUR', where: ({ row }) => row.kind.is('M') },
+  questions: { connection: 'erp', rows: [{ who: role('sales-de'), all: true }, { who: role('finance-lead'), all: true }], columns: { valid_from: { agentsMay: show }, currency: { agentsMay: show }, rate: { agentsMay: show }, kind: { agentsMay: show } } },
+  ...from('erp', 'dbo.TCURR'),
 })
 
 const TOWNS = { capitals: true, only: 'letters_and_digits', values: [{ from: 'HAMBURG', to: '1000' }, { from: 'LINZ', to: '2000' }] } as const
@@ -127,6 +138,16 @@ const turnover = number('turnover', {
   object: invoice, formula: ({ row, sum }) => sum(row.net_amount), where: ({ row }) => row.state.isNot('cancelled'), unit: 'EUR', day: 'day',
   known: { from: '2026-10-01', to: '2026-12-31', is: '1240000.00' }, ...said('The head of finance'), owner: role('finance-head'),
 })
+const freightCost = number('freight-cost', {
+  description: 'What the freight company gets for our parcels. An amount in francs is changed with the rate of the day on which the parcel was sent.',
+  thing: lineOfOrder, formula: ({ row, sum }) => sum(row.cost), unit: 'EUR', rates: { object: rate, day: 'sent_on' }, day: 'sent_on',
+  known: { from: '2026-10-01', to: '2026-12-31', is: '31000.00' }, ...said('The head of the warehouse'), owner: role('finance-head'),
+})
+const freightShare = number('freight-share', {
+  title: 'Share of the freight', description: 'Freight cost out of the turnover. Each of the two is worked out in its own system first.',
+  thing: customer, formula: ({ of }) => of(freightCost).times('100').dividedBy(of(turnover)), unit: '%', also: ['freight ratio'],
+  known: { from: '2026-10-01', to: '2026-12-31', is: '2.5' }, ...said('The head of finance'), owner: role('finance-head'),
+})
 
 export default agentPackage({
   name: 'one-customer', version: '1.0.0', title: 'One customer in three systems', description: 'How the numbers of three systems become one customer, which system counts for which field, and the words that the company uses.', owner: SALES,
@@ -135,10 +156,14 @@ export default agentPackage({
     freight: { kind: 'sql', title: 'The system of the freight company', access: 'itself' },
   },
   contents: [
-    customer, lineOfOrder, plant, turnover,
+    customer, lineOfOrder, plant, turnover, freightShare,
     number('credit-given', {
       description: 'The credit limits of all customers that the sales people talk with.', thing: customer, formula: ({ row, sum }) => sum(row.credit_limit), where: ({ row }) => row.key_account.is(true), unit: 'EUR',
       known: { is: '3600000.00' }, ...said('The head of finance'), owner: role('finance-head'),
+    }),
+    askTables('ask-company', {
+      title: 'Ask about customers and their invoices', description: 'Answers one question out of the CRM, the ERP and the support. The freight company is not asked.',
+      connection: 'crm', about: [invoice], things: [customer], across: ['erp', 'support'], limit: 200, ...said('The head of sales'),
     }),
     link('customer-plant', { title: 'gets its goods from', from: { thing: customer, fields: ['delivering_plant'], keyRule: { zeros: 4 } }, to: { thing: plant }, many: 'from', ...WAREHOUSE }),
     link('invoice-customer', {

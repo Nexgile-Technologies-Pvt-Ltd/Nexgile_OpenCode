@@ -14,7 +14,7 @@ import { describedBy, Field } from '../../parity/parts'
 import { amountOf, usd } from '../../recovery/model'
 import { FeatureOptions, featureValue } from './FeatureCell'
 import { budgetOffered, pastWorkProblem, seenOf, type Correction, type PastProblem } from './model'
-import type { FeatureChoice, PastParams, Send } from './use-past-work'
+import type { PastFeatures, PastParams, Send } from './use-past-work'
 
 const L = PAST_WORK_LIMITS
 const NEW = 'new'
@@ -296,7 +296,7 @@ export function JoinPhasesDialog({ phase, phases, ...rest }: DialogProps & { pha
 
 // ---- another feature ----
 
-export function FeatureDialog({ items, features, onAsk, ...rest }: DialogProps & { items: readonly PastWorkItem[]; features: readonly FeatureChoice[] | null; onAsk(): void }) {
+export function FeatureDialog({ items, features, onAsk, ...rest }: DialogProps & { items: readonly PastWorkItem[]; features: PastFeatures; onAsk(): void }) {
   const { t } = useTranslation()
   const id = useId()
   useEffect(onAsk, [onAsk])
@@ -330,6 +330,7 @@ export function FeatureDialog({ items, features, onAsk, ...rest }: DialogProps &
           <option value={NEW}>{t('specs.pastWork.feature.other')}</option>
         </select>
       </Field>
+      {features === 'notRead' && <SpecsProblemNotice problem={{ key: 'specs.project.notRead.features', retryable: true }} onRetry={onAsk} />}
       {to === NEW && <NameField id={`${id}-name`} label={t('specs.pastWork.feature.otherName')} hint={t('specs.pastWork.feature.otherHint')} value={name} max={L.featureChars} busy={busy} isMissing={touched && typed === ''} onChange={setName} />}
     </Ask>
   )

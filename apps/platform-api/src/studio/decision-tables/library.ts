@@ -18,6 +18,7 @@ import {
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { holdProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
@@ -181,9 +182,11 @@ export async function writeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: stri
 
 // ── who answers for it, and its end ──────────────────────────────────────────
 
-export async function changeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: string, { owner }: z.output<typeof StudioDecisionTableChange>): Promise<StudioDecisionTable> {
+export async function changeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: string, { owner, was }: z.output<typeof StudioDecisionTableChange>): Promise<StudioDecisionTable> {
   const row = await db.lockTable(tx, id, 'change')
   if (!row) throw noTable()
+  const now = row.ownerId !== null ? { personId: row.ownerId } : row.ownerRole !== null ? { role: row.ownerRole } : null
+  refuseOverwriting<{ owner: typeof owner }>({ owner: now }, { owner }, was)
   const next = await ownerFrom(tx, owner)
   if (next.id === row.ownerId && next.role === row.ownerRole) return getTable(tx, by, id)
   await db.setOwner(tx, id, next)

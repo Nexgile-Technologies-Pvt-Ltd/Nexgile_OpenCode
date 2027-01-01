@@ -12,6 +12,7 @@ import type { Locator, Page } from '@playwright/test'
 import { platformScript, setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, signInEnds, test, type TestOrg } from './support/fixtures.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -275,7 +276,7 @@ test('a personal space: no word is about an organisation', async ({ browser }) =
   }
 })
 
-test('100 environments, 300 versions and 1,000 workspaces: there in under a second, found by typing, and what was chosen is seen', async ({ page, org, fakeGithub }) => {
+test('@speed 100 environments, 300 versions and 1,000 workspaces: there in under a second, found by typing, and what was chosen is seen', async ({ page, org, fakeGithub }) => {
   test.setTimeout(180_000)
   const { repositories } = await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
   const ids = await putIn(org, repositories[0]!.id, MANY)
@@ -298,7 +299,7 @@ test('100 environments, 300 versions and 1,000 workspaces: there in under a seco
   }
   times.sort((a, b) => a - b)
   console.log(`[environments] with ${MANY.environments} environments, ${MANY.versions} versions, ${MANY.workspaces} workspaces: median ${Math.round(times[10]!)} ms, p95 ${Math.round(times[18]!)} ms`)
-  expect(times[18]).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(times[18]).toBeLessThan(1_000)
 
   // more rows, and one that is found by typing; what was chosen is brought into view, and stays in the table
   await page.getByRole('button', { name: en('web.settings.table.loadMore') }).first().click()

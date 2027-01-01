@@ -2,12 +2,13 @@
  * What the Runtime answered last, by route and input. A page shows it at once when somebody comes back to it, and goes on to show it while
  * the Runtime does not answer, with its age.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { ApiError, newsIn, type Answer, type CallInput, type CallOptions, type Client } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
 
 export interface Known<T> {
   data: T | undefined
-  /** When `data` came, in the time of the browser. */
+  /** When `data` came, by the clock of the Runtime. */
   at: number | null
   /** When the Runtime last answered this question, also with a no. */
   heardAt: number | null
@@ -25,8 +26,12 @@ interface Entry extends Known<unknown> {
   open: number
   /** When the last one was asked, in the time of the browser, as long as it has no answer. */
   askedAt: number
+  /** How long the last one waits for its answer, for one that takes longer than others. */
+  timeoutMs: number | undefined
   /** Ends when the last question has its answer, or none comes. */
   last: Promise<void>
+  /** Asks the same once more. */
+  again(): Promise<void>
   shown: Known<unknown>
 }
 
@@ -38,11 +43,17 @@ const NOTHING: Known<unknown> = { data: undefined, at: null, heardAt: null, erro
 
 export class Answers {
   private readonly entries = new Map<string, Entry>()
+  /** How many sentences about it stand on the page. */
+  private readonly said = new Map<unknown, number>()
+  private readonly saidForAll = new Map<unknown, number>()
+  private readonly watchers = new Set<() => void>()
   private changedAt = -Infinity
+  /** How often somebody has pressed "Try again". */
+  private presses = 0
 
   constructor(
     private readonly client: Client,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = serverNow,
     /** Nobody asks to sign in again here, so a page hears that its session is over, and keeps its data for the time after the next one. */
     private readonly saysItIsOver = false,
     /** Answers with what says that the page shows it now (`Voice.hold`). */
@@ -81,11 +92,11 @@ export class Answers {
 
   /**
    * The answer is on its way, and nothing was changed here since somebody asked: another part of the same page waits for that one and does not ask again. `withinMs`: asked no longer
-   * ago than that.
+   * ago than that. `timeoutMs`: of an answer that takes longer than others. One that gives up sooner does not do for it.
    */
-  isComing(key: string, withinMs = Infinity): boolean {
-    const askedAt = this.entries.get(key)?.askedAt ?? -Infinity
-    return askedAt > this.changedAt && this.now() - askedAt <= withinMs
+  isComing(key: string, withinMs = Infinity, timeoutMs = 0): boolean {
+    const { askedAt = -Infinity, timeoutMs: waits = 0 } = this.entries.get(key) ?? {}
+    return askedAt > this.changedAt && this.now() - askedAt <= withinMs && waits >= timeoutMs
   }
 
   /**
@@ -96,14 +107,52 @@ export class Answers {
     const entry = this.entry(Answers.key(id, input))
     // The page asks what holds after a press, and draws it anew: the keyboard may go to another place then, and what is read out before that is cut off
     const isThere = timeoutMs === undefined && this.now() - this.changedAt <= AFTER_MS ? this.comes() : null
+    entry.again = () => this.ask(id, input, timeoutMs)
     entry.last = this.askOnce(entry, id, input, timeoutMs).finally(() => isThere?.())
     return entry.last
   }
 
+  /** What is on the page and ended with a mistake of the Runtime. */
+  private failed(): Entry[] {
+    return [...this.entries.values()].filter(({ listeners, error }) => listeners.size > 0 && (error?.status ?? 0) >= 500)
+  }
+
+  /** So "Try again" beside one part brings back the others too, also those whose mistake comes only after the press: they are asked once more then. */
+  async askFailed(): Promise<void> {
+    this.presses++
+    await Promise.all(this.failed().map((one) => one.open === 0 && one.again()))
+  }
+
+  /** A sentence about this mistake stands on the page. `isPage`: where the whole page would be. Gives what takes it back. */
+  says(error: unknown, isPage = false): () => void {
+    const count = (by: number): void => {
+      for (const said of isPage ? [this.said, this.saidForAll] : [this.said]) {
+        said.set(error, (said.get(error) ?? 0) + by)
+        if (said.get(error) === 0) said.delete(error)
+      }
+      for (const watcher of this.watchers) watcher()
+    }
+    count(1)
+    return () => count(-1)
+  }
+
+  /** The first mistake that the page does not speak about: a part of it is away without a word. None while the page says it of itself as a whole. */
+  unsaid = (): ApiError | null => {
+    const failed = this.failed()
+    return failed.some(({ error }) => this.saidForAll.has(error)) ? null : (failed.find(({ error }) => !this.said.has(error))?.error ?? null)
+  }
+
+  watch = (watcher: () => void): (() => void) => {
+    this.watchers.add(watcher)
+    return () => this.watchers.delete(watcher)
+  }
+
   private async askOnce<Id extends RouteId>(entry: Entry, id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const question = ++entry.question
+    const { presses } = this
     entry.open++
     entry.askedAt = this.now()
+    entry.timeoutMs = timeoutMs
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
       const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
@@ -111,6 +160,8 @@ export class Answers {
       this.heard(entry, data, null)
     } catch (err) {
       if (question !== entry.question) return entry.last
+      // It was asked before the person pressed "Try again", and they pressed for the whole page
+      if (presses < this.presses && err instanceof ApiError && err.status >= 500 && entry.listeners.size > 0) return entry.again()
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
       if (err instanceof ApiError && err.status !== 401) this.heard(entry, undefined, newsIn(entry.error, err))
       else this.show(entry, { isLoading: false, isLost: !(err instanceof ApiError), ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })
@@ -127,7 +178,7 @@ export class Answers {
       if (this.entries.size < KEPT) break
       if (listeners.size === 0) this.entries.delete(old)
     }
-    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, askedAt: -Infinity, last: Promise.resolve(), shown: NOTHING }
+    entry = { ...NOTHING, listeners: new Set(), question: 0, open: 0, askedAt: -Infinity, timeoutMs: undefined, last: Promise.resolve(), again: () => Promise.resolve(), shown: NOTHING }
     this.entries.set(key, entry)
     return entry
   }
@@ -142,5 +193,6 @@ export class Answers {
     Object.assign(entry, change)
     entry.shown = { data: entry.data, at: entry.at, heardAt: entry.heardAt, error: entry.error, isLoading: entry.isLoading, isLost: entry.isLost }
     for (const listener of entry.listeners) listener()
+    if ('error' in change) for (const watcher of this.watchers) watcher()
   }
 }

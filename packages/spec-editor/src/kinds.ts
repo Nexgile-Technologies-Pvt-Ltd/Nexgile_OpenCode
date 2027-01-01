@@ -3,6 +3,9 @@
  */
 import { MAX_CONTRACT_BYTES } from '@nexgile/spec-model/contracts/files'
 import { MAX_PROJECT_DOC_BYTES } from '@nexgile/spec-model/project-docs'
+import { utf8Length } from './utf8-length.ts'
+
+export { utf8Length } from './utf8-length.ts'
 
 /**
  * Every document the Specs product edits: the three spec documents (requirements or bugfix, design, tasks), steering
@@ -86,24 +89,6 @@ export class SpecDocTooLarge extends Error {
     super(`The document is ${bytes} bytes; the limit is ${limit} bytes.`)
     this.name = 'SpecDocTooLarge'
   }
-}
-
-/** UTF-8 length of a string without allocating its bytes. */
-export function utf8Length(text: string): number {
-  let bytes = 0
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i)
-    if (code < 0x80) bytes += 1
-    else if (code < 0x800) bytes += 2
-    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1)
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4
-        i++
-      } else bytes += 3
-    } else bytes += 3
-  }
-  return bytes
 }
 
 /** Throws {@link SpecDocTooLarge} when the text is over the limit. */

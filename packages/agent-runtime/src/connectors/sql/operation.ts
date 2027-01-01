@@ -5,6 +5,7 @@
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { Columns } from '@nexgile/agent-spec/meanings'
+import type { KeyReading } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { PlaceOfTable } from '../../own-tables/index.ts'
 
@@ -24,6 +25,17 @@ export interface AskedTable {
   given?: PlaceOfTable
 }
 
+/**
+ * This is one part of a question over several sources (docs/agents/questions-across.md). Its rows go to whoever takes them (`ToolCall.rowsInto`), and somebody puts them together with those of
+ * the others. So it gives all of its rows or none.
+ */
+export interface AskedPart {
+  /** Only the rows that belong to these keys, which another source has given. Null: each row. */
+  among: { columns: readonly string[]; rule: KeyReading | null; keys: readonly string[] } | null
+  /** Only its first rows were asked for, so there may be more of them. */
+  isFirstRows: boolean
+}
+
 /** The `operation` of the call. */
 export interface AskedOperation {
   asks: CheckedQuestion
@@ -33,8 +45,12 @@ export interface AskedOperation {
   asker: { id: string; email: string | null }
   /** As the package says it for this read. */
   limit: number
+  part?: AskedPart
   person?: 'row_rules'
   behind?: string
 }
+
+/** What the record says in the place of the keys. They are what stands in the rows of another source, so nobody keeps them. */
+export const keysInWords = ({ columns, keys }: NonNullable<AskedPart['among']>): string => `/* only what belongs to one of ${keys.length.toLocaleString('en-US')} ${keys.length === 1 ? 'key' : 'keys'} in ${columns.join(', ')} */`
 
 export const isAskedOperation = (operation: JsonObject): boolean => 'asks' in operation

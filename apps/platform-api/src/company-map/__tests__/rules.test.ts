@@ -4,7 +4,8 @@
  */
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
-import { COMPANY_MAP_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_MAP_FILE_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES, COMPANY_MODEL_ROUTES, COMPANY_NOTE_ROUTES } from '@nexgile/platform-client'
+import { SignedIn } from '../people.ts'
 
 const SRC = join(import.meta.dir, '..', '..')
 const files = new Map(
@@ -21,9 +22,11 @@ const bodyOf = (path: string, name: string): string => {
 }
 
 test('the tables of the map are written in one file, and read by few', () => {
-  expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/store.ts'])
-  // whoever deletes, exports or removes what an organisation has names them too
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/privacy.ts', 'company-map/store.ts'])
+  // a document that was deleted takes its sentences out of every text, and changes nothing else (DRF-3)
+  expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/papers/forget.ts', 'company-map/store.ts'])
+  expect(code.get('company-map/papers/forget.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(|\bstate\s*=|insert into company_map_(?:entries|texts|decisions)/)
+  // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, and a run of the drafting agent shows how the entries stand that it wrote
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
 
@@ -36,9 +39,22 @@ test('the one function that makes a text count is called from one place, which n
   expect([calls, bodyOf('company-map/service.ts', 'settle').includes('put('), bodyOf('company-map/service.ts', 'outdate').includes('put(')]).toEqual([2, true, true])
   // a program writes no text of its own: what it gives on is the text that counted, as outdated
   expect([...bodyOf('company-map/service.ts', 'outdate').matchAll(/outcomes\.push\((.*)/g)].map(([, what]) => what!.startsWith('await outdated('))).toEqual([true])
-  expect(bodyOf('company-map/service.ts', 'settle')).toMatch(/^async function settle\(person: SignedIn,/)
+  expect(bodyOf('company-map/service.ts', 'settle')).toMatch(/^export async function settle\(person: SignedIn,/)
+  expect(having(/\bsettle\(act\.person\b/, /^company-map\//)).toEqual(['company-map/service.ts', 'company-map/versions/back.ts'])
   expect(having(/new SignedIn\(/)).toEqual(['company-map/people.ts'])
-  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/routes.ts'])
+  // the tours keep which step of them a person has seen, and the picture tells who looks at it: they decide nothing in the map
+  expect(having(/SignedIn\.of\(/)).toEqual(['company-map/graph/handlers.ts', 'company-map/quality/handlers.ts', 'company-map/routes.ts', 'company-map/tours.ts'])
+  expect(code.get('company-map/tours.ts')!).not.toMatch(/\bsettle\(|\bput\(|from '\.\/(?:service|store)/)
+  expect(code.get('company-map/graph/handlers.ts')!).not.toMatch(/\bsettle\(|\bcountFrom\(/)
+  // the second one says yes to a version that was approved already, and that came out worse (PRV-2)
+  expect(bodyOf('company-map/quality/gate.ts', 'letCount')).toMatch(/^export async function letCount\(person: SignedIn,[\s\S]*?!mayApprove\(looking\.viewer\)\) throw/)
+})
+
+test('only a person with a session of their own is somebody who decides', () => {
+  const act = (principal: unknown) => () => SignedIn.of({ principal } as Parameters<typeof SignedIn.of>[0])
+  expect(act({ kind: 'user', userId: 'u' })().userId).toBe('u')
+  // whoever they work for: a program with a token, a service, a job
+  for (const kind of ['token', 'service', 'system', 'guest', undefined]) expect(act({ kind, userId: 'u' })).toThrow('Only a person who is signed in')
 })
 
 test('every route that decides is for a person with a session, and a new one that is not says why', () => {
@@ -55,9 +71,90 @@ test('every route that decides is for a person with a session, and a new one tha
   }
 })
 
+test('a model of another program comes in by a person who is signed in and may write, and nothing of it is a decision', () => {
+  const text = code.get('company-map/models/handlers.ts')!
+  for (const { id, auth } of Object.values(COMPANY_MODEL_ROUTES)) {
+    expect([id, auth]).toEqual([id, 'session'])
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapModels\./)[0]!
+    expect([id, /authz: WRITE(?:_BY_ITSELF)?,/.test(handler), /\b(?:viewerOf|deciderOf)\(ctx\)/.test(handler)]).toEqual([id, true, true])
+  }
+  expect(having(/\bsettle\(|\bdecision: 'approve'/, /^company-map\/models\//)).toEqual([])
+})
+
+test('a note or a term beside the map: a person with a session decides, with the right to approve, and what comes of it is a draft', () => {
+  const text = code.get('company-map/notes/handlers.ts')!
+  for (const { id, auth, method } of Object.values(COMPANY_NOTE_ROUTES)) {
+    expect([id, auth]).toEqual([id, 'session'])
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapNotes\./)[0]!
+    expect([id, new RegExp(method === 'GET' ? /\bviewerOf\(ctx\)/ : /\bdeciderOf\(ctx\)/).test(handler)]).toEqual([id, true])
+  }
+  const decides = bodyOf('company-map/notes/decide.ts', 'decideNote')
+  expect(decides.indexOf("if (!mayApprove(viewer)) throw new AuthzRefusal('company_map.approve'")).toBeGreaterThan(-1)
+  expect(decides.indexOf('mayApprove(viewer)')).toBeLessThan(decides.indexOf('held('))
+  expect(bodyOf('company-map/notes/decide.ts', 'askWriter')).toContain("if (!mayApprove(viewer) && !mayWrite(viewer)) throw new AuthzRefusal('company_map.write'")
+  expect(having(/\bsettle\(|\bcountFrom\(|\bdecision: 'approve'/, /^company-map\/notes\//)).toEqual([])
+  // whatever somebody gets of an entry comes through the function that asks what they may see
+  expect(having(/\breadEntr(?:y|ies)\(/, /^company-map\/notes\//)).toEqual(['company-map/notes/decide.ts', 'company-map/notes/read.ts'])
+})
+
+test('PRV-2: an answer comes out of what counts, and a measurement of a new version out of that one', () => {
+  // `countingEntries` knows which version counts. Whoever reads the texts or the newest version by another way would answer out of one that nobody has measured
+  expect(having(/\b(?:readHead|readTexts|readEntries)\(/, /^(?:company-map\/ask|data-connections)\//)).toEqual([])
+  // and each of these readers in Ask hands on which version the question is asked with
+  const answer = code.get('company-map/ask/answer.ts')!
+  for (const [called, ...passes] of answer.matchAll(/\b(?:sourcesFor|mapFor|countingEntries)\((?:[^()]|\([^()]*\))*\)/g)) expect([called, called.includes('q.mapAt'), passes]).toEqual([called, true, []])
+  expect([...answer.matchAll(/\bsourcesFor\(/g)].length).toBeGreaterThan(0)
+  expect(having(/\b(?:mapFor|countingEntries)\(/, /^company-map\/ask\//)).toEqual(['company-map/ask/sources.ts'])
+  expect(code.get('company-map/ask/sources.ts')!).toContain('mapFor(tx, true, asker.userId, at, asker.readers, mapAt)')
+})
+
+test('the versions: nobody goes back without the right to approve and a session, and going back takes the way of every decision', () => {
+  const routes = Object.values(COMPANY_MAP_VERSION_ROUTES)
+  expect(routes.filter(({ method }) => method !== 'GET').map(({ id, auth }) => [id, auth])).toEqual([['companyMapVersions.back', 'session']])
+  const text = code.get('company-map/versions/routes.ts')!
+  expect(text).toMatch(/'companyMapVersions\.back': \{\s*authz: APPROVE,[\s\S]*?goBack\(env, orgScope\(ctx\)\.tx, deciderOf\(ctx\), body\)/)
+  for (const { id, method } of routes) if (method === 'GET') expect([id, new RegExp(`'${id.replaceAll('.', '\\.')}': \\{ authz: READ,.*viewerOf\\(ctx\\)`).test(text)]).toEqual([id, true])
+  const back = bodyOf('company-map/versions/back.ts', 'goBack')
+  expect(back).toContain("needs(now, 'company_map.approve')")
+  expect(back.indexOf("needs(now, 'company_map.approve')")).toBeLessThan(back.indexOf('settle('))
+  expect(back).toContain('settle(act.person, now,')
+})
+
 test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'idsOf', 'insertDecisions', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'touch', 'writeAbout', 'writeEntries'])
+  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'headThatCounts', 'idsOf', 'insertDecisions', 'knownContents', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'tellUpTo', 'touch', 'wordsOf', 'writeAbout', 'writeEntries'])
+  // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
+  const versions = code.get('company-map/versions/store.ts')!
+  const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
+  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeUse'])
+})
+
+test('files come in as drafts by whoever may write, and nothing in them is a decision', () => {
+  const text = code.get('company-map/files/routes.ts')!
+  for (const { id, method } of Object.values(COMPANY_MAP_FILE_ROUTES)) {
+    const handler = text.slice(text.indexOf(`'${id}':`)).split(/\n {4}'companyMapFiles\./)[0]!
+    expect([id, new RegExp(`authz: ${method === 'GET' ? 'READ' : 'WRITE'}(?:_ONE)?,`).test(handler)]).toEqual([id, true])
+  }
+  expect(having(/\b(?:settle|countFrom|lockMapFor)\(|\bdecision: 'approve'|SignedIn/, /^company-map\/files\//)).toEqual([])
+  // and whoever sends them is asked for their rights once more when it is written
+  expect(bodyOf('company-map/files/bring-in.ts', 'put')).toMatch(/^async function put\([\s\S]*?\{\n {2}const viewer = await by\.viewerNow\(tx\)/)
+})
+
+/** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
+const READERS: Record<string, string> = {
+  'company-map/across/map.ts': 'no place: a question of a chat, and the entries of its answer stand in its own record',
+  'company-map/notes/decide.ts': 'no place: the decision about a note names an entry, which tells its own writers',
+  'company-map/notes/meanings.ts': 'answer',
+  'company-map/notes/shown.ts': 'no place: a term of Specs is one from the moment that it belongs to the entry (notes/term-uses.ts)',
+  'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
+  'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
+  'cowork/chat/data/env.ts': 'no place: the names of numbers say whether a message in Slack or Teams asks for one, and are forgotten with it',
+}
+test('every part that works with entries of the map says so, and is in the list "Who uses it"', () => {
+  const readers = having(/\b(?:countingEntries|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
+  // a new one: call `reportUse` of company-map/versions/uses.ts where its place is made, and write here which part it is, or why it is no place that stays
+  expect(readers).toEqual(Object.keys(READERS).sort())
+  for (const [path, part] of Object.entries(READERS)) if (!part.startsWith('no place: ')) expect([path, new RegExp(`reportUse\\([\\s\\S]*?part: '${part}'`).test(code.get(path)!)]).toEqual([path, true])
 })

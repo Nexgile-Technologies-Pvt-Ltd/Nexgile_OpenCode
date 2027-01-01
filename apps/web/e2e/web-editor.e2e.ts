@@ -239,7 +239,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await expect(pane(page).getByRole('alert')).toContainText(w('over.text'), { timeout: 60_000 })
     await expect(line).toContainText('// too late')
     await shot(page, '2-too-late')
-    expect(await textOf(page, 'cart/total.go')).not.toContain('too late')
+    // The app's own line to the runner was cut too, and comes back a moment later
+    await expect.poll(() => textOf(page, 'cart/total.go').catch(() => 'not read yet, and not too late'), { timeout: 30_000 }).not.toContain('too late')
     await pane(page).getByRole('button', { name: w('over.again') }).click()
     await untilOpen(page, guards)
     await expect(pane(page).getByRole('alert')).toHaveCount(0)
@@ -249,7 +250,10 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     await line.click()
     await page.keyboard.press('End')
     await page.keyboard.type(' // is saved')
+    const typedAt = Date.now()
     await expect.poll(() => textOf(page, 'cart/total.go'), { timeout: 15_000 }).toContain('voucher // is saved\n')
+    // A page whose line goes within two seconds of a key may hold something that is not saved: it stays, as above
+    await expect.poll(() => Date.now() - typedAt, { timeout: 15_000 }).toBeGreaterThan(2_500)
     const before = await pane(page).locator('iframe').getAttribute('src')
     await killAndStart(org, workspace.id)
     await expect(pane(page).locator('iframe')).not.toHaveAttribute('src', before!, { timeout: 60_000 })
@@ -296,8 +300,8 @@ test.describe('VS Code in the browser (SHW-6)', () => {
     expect(seen.user).toBe('10001')
     expect(seen.files[`${project}/go.mod`]).toMatch(/^read \d+$/)
     for (const file of secrets) expect.soft(seen.files[file], file).toMatch(/^(?:refused: E(?:NOENT|ACCES|PERM)|folder: )$/)
-    // Of the folder of the runner it has what every terminal has: the hooks that Git runs, the guides and the skills of the organisation
-    expect(seen.files['/data/config']!.split(' ').filter((name) => !['folder:', 'docs', 'org-skills', 'thread-hooks'].includes(name))).toEqual([])
+    // Of the folder of the runner it has what every terminal has: the hooks that Git runs, the guides, and the skills and plugins of the organisation
+    expect(seen.files['/data/config']!.split(' ').filter((name) => !['folder:', 'docs', 'org-plugins', 'org-skills', 'thread-hooks'].includes(name))).toEqual([])
     expect(seen.hosts).toEqual({ [asks.hosts[0]!]: 'answered 200', [asks.hosts[1]!]: expect.stringMatching(/^(?:refused|answered 403)/), [asks.hosts[2]!]: expect.stringMatching(/^(?:refused|answered 403)/) })
     for (const [name, answer] of Object.entries(seen.ports)) expect.soft(answer, name).toMatch(/^refused/)
     // Its own editor and nothing of the runner, and no key of anybody in its variables

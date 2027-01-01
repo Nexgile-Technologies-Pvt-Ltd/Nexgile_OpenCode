@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { ClassifyStep } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_CLASS_LIMITS as L, type StudioClassCasesNew } from '@nexgile/platform-client'
+import { fetchCode } from '@nexgile/ui/lazy-part'
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -56,7 +57,7 @@ export function AddCases({ client, params, step, room, onAdded, onClose }: AddCa
   const missing = isSent && way === 'write' && text.trim() === '' ? t('studio.classes.add.textMissing') : undefined
 
   const choose = (file: File) => run('read', async () => {
-    const reader = await import('./case-file')
+    const reader = await fetchCode(() => import('./case-file'))
     // the size is looked at first: a film is not read whole
     const table = file.size > MOST_TABLE_BYTES ? 'too_large' : reader.tableIn(file.name, new Uint8Array(await file.arrayBuffer()))
     if (typeof table === 'string') {

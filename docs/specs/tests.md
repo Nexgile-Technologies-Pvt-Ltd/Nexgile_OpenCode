@@ -412,7 +412,7 @@ counts, results and field names, never a name, a step or a comment's text).
 | `GET /test-runs/:runId/cases.csv` | `tests.read` | The cases of the run as a table for a script; 10 a minute per person |
 | `POST /test-runs/:runId/results` | `tests.write` | What a script found, as a CSV file or an Excel workbook (`text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, at most 2 MB and 1,000 rows): answers `recorded`, `unchanged`, `refusedRows` and `refused` (the row, its case and the reason) |
 | `GET /test-executions/:executionId` | `tests.read` | An execution with the case's copy, its comment, `mayRecord`, `mayAssign` and `nextUntestedId` (the next Untested execution of the same tester in the run, by case number, after this one and then from the start) |
-| `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result |
+| `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result. Takes an `Idempotency-Key`: sent again after a lost answer, the result counts once and its `fileBug` files one bug |
 | `GET /test-executions/:executionId/attachments` | `tests.read` | The execution's evidence files that passed their checks, oldest first (upload and delete through [the attachments routes](attachments.md#evidence-on-test-results), target `test_execution`) |
 | `GET /test-cases/:caseId/executions` | `tests.read` | The case in every run, newest run first (the case page's execution history) |
 

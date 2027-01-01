@@ -216,7 +216,7 @@ describe('an answer', () => {
 })
 
 describe('a message of somebody who talks with the agent (EVR-4)', () => {
-  const message: AllWorkRunnerTell = { kind: 'thread', id: 't1', key: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a11', text: 'only new ones', name: 'Eddie Editor' }
+  const message: AllWorkRunnerTell = { kind: 'thread', id: 't1', key: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a11', text: 'only new ones', name: 'Eddie Editor' } // gitleaks:allow: a test value, not a secret (OPS-05)
 
   test('reaches the chat or thread in the name of the person, and what became of it goes back', async () => {
     const call = handler(teller(), 'allWork:tell')

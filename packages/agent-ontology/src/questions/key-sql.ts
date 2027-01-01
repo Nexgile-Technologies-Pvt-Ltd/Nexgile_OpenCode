@@ -14,11 +14,11 @@
  */
 import { BLANKS, CAPITAL_LETTERS, LONGEST_KEY, OTHER_DIGITS, ruleOfField, SIGNS, SMALL_LETTERS, UNSEEN, type KeyReading, type KeyRule } from '@nexgile/agent-spec/key-rules'
 import type { ColumnSort } from '../from-sql/plain.ts'
-import type { ColumnKind, SqlEngine } from '../from-sql/describe.ts'
+import type { AskedEngine, ColumnKind } from '../from-sql/describe.ts'
 import { QUESTION_SQL } from './sql.ts'
 
-/** DuckDB is the closed process that puts the parts of a question together (`@nexgile/data-across`). */
-export type KeyEngine = SqlEngine | 'duckdb'
+/** DuckDB is the closed process that puts the parts of a question together (`@nexgile/data-across`), and that works out what a system says that is no database. */
+export type KeyEngine = AskedEngine | 'duckdb'
 
 export interface KeyColumn {
   /** How the map calls the field. `by_field` of a rule speaks of it. */
@@ -31,7 +31,7 @@ export interface KeyColumn {
 /** What can be a key. A time, a yes or no and a document are none, and a number with a floating point only where it is a whole one. */
 const KEY_KINDS: ReadonlySet<ColumnKind> = new Set(['text', 'integer', 'decimal', 'uuid', 'date'])
 /** Oracle has no type for a day alone: a `DATE` has a time too, which is midnight when somebody meant a day. */
-const isDayOfOracle = ({ kind, type }: ColumnSort): boolean => kind === 'moment' && type.toUpperCase() === 'DATE'
+export const isDayOfOracle = ({ kind, type }: ColumnSort): boolean => kind === 'moment' && type.toUpperCase() === 'DATE'
 export const canBeKey = (sort: ColumnSort): boolean => KEY_KINDS.has(sort.kind) || isDayOfOracle(sort)
 
 /** A column that is no key. The check of the map says so before a question does. */
@@ -162,11 +162,13 @@ const mysql: KeyDialect = {
 }
 
 /** Counts a sign outside of the first 65,536 as one, and not as two. */
-const lengthOnSqlServer = (text: string): string => `len(convert(nvarchar(max), ${text}) collate Latin1_General_100_CI_AS_SC)`
+const lengthOnSqlServer = (text: string): string => `len((${text}) collate Latin1_General_100_CI_AS_SC)`
 const unicode = (signs: string): string => `concat(${[...signs].map((sign) => `nchar(${sign.charCodeAt(0)})`).join(', ')})`
 const sqlserver: KeyDialect = {
-  column: (name, { kind, type }) => {
-    const wide = (what: string, rest = '') => `convert(nvarchar(max), ${what}${rest}) collate Latin1_General_100_BIN2`
+  column: (name, { kind, type, maxLength }) => {
+    // a text without a limit is handled as a document there, which takes longer
+    const length = kind === 'text' && !(maxLength !== undefined && maxLength > 0 && maxLength <= 4000) ? 'max' : 4000
+    const wide = (what: string, rest = '') => `convert(nvarchar(${length}), ${what}${rest}) collate Latin1_General_100_BIN2`
     if (kind === 'date') return wide(name, ', 23')
     if (kind !== 'decimal') return wide(name)
     if (isFloat(type)) return wholeOnly(name, wide(`cast(${name} as bigint)`))
@@ -189,10 +191,15 @@ const sqlserver: KeyDialect = {
     return sqlserver.without(`translate(${one}, ${others}, replicate(nchar(1), len(${one} + N'.') - 1))`, sqlserver.mark)
   },
   noSigns: (one, put) => sqlserver.without(`translate(${one}, ${put(SIGNS)}, replicate(nchar(1), ${SIGNS.length}))`, sqlserver.mark),
-  noZeros: (one) => `case when ${one} <> N'' then isnull(nullif(substring(${one}, patindex(N'%[^0]%', ${one} + N'.'), 4000), N''), N'0') end`,
-  withZeros: (one, zeros) => `substring(N${zeros}, ${lengthOnSqlServer(one)} + 1, 40) + nullif(${one}, N'')`,
+  // zeros and blanks change places for a moment, because only blanks can be taken off in front. Where nothing is left, a zero stands between two marks
+  noZeros: (one) => {
+    const rest = `ltrim(translate(${sqlserver.filled(one)}, N'0 ', N' ' + nchar(1)))`
+    return `translate(replace(replace(nchar(2) + ${rest} + nchar(2), nchar(2) + nchar(2), N'0'), nchar(2), N''), N' ' + nchar(1), N'0 ')`
+  },
+  withZeros: (one, zeros) => `substring(N${zeros}, ${lengthOnSqlServer(one)} + 1, 40) + ${sqlserver.filled(one)}`,
   value: (place) => place,
-  filled: (one) => `nullif(${one}, N'')`,
+  // a text that has no first letter is null for "stuff". With "nullif" the whole key would be worked out twice
+  filled: (one) => `stuff(${one}, 1, 0, N'')`,
   together: (parts, join) => parts.join(` + ${join} + `),
   once: (one, then) => `(select ${then('k.x')} from (select ${one} as x) as k)`,
 }
@@ -260,14 +267,20 @@ const redshift = usual({
   number: (name, { kind, type }) => `collate(${kind === 'integer' ? `${name}::varchar` : isFloat(type) ? wholeOnly(name, `${name}::bigint::varchar`) : withoutZeros(name, `${name}::decimal(38, 0)::varchar`, `${name}::varchar`)}, 'cs')`,
   length: 'len', trim: 'btrim',
 })
-const duckdb = usual({
+const inDuckdb = usual({
   // a column for which capitals do not count says so to each step that reads it
   text: (name, { kind }) => (kind === 'date' ? `strftime(${name}, '%Y-%m-%d')` : `(cast(${name} as varchar) collate "binary")`),
   number: (name, { kind, type }) => (kind === 'integer' ? `cast(${name} as varchar)` : isFloat(type) ? wholeOnly(name, `cast(cast(${name} as bigint) as varchar)`) : withoutZeros(name, `cast(cast(${name} as decimal(38, 0)) as varchar)`, `cast(${name} as varchar)`)),
   digits: "'', 'g'", withNothing: true,
 })
+const duckdb: KeyDialect = {
+  ...inDuckdb,
+  // `translate` reads its two lists anew for each row. Nearly each key is made of the signs of a keyboard, and for them there is nothing to do
+  read: (one, capitals, put) => inDuckdb.trim(`case when regexp_full_match(${one}, '[ -~]*') then ${capitals ? `upper(${one})` : one} else ${inDuckdb.read(one, capitals, put)} end`),
+  noZeros: (one) => `regexp_replace(${one}, '^0+(.)', '\\1')`,
+}
 
-const DIALECTS: Readonly<Record<KeyEngine, KeyDialect>> = { postgresql, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, duckdb }
+const DIALECTS: Readonly<Record<KeyEngine, KeyDialect>> = { postgresql, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, duckdb, salesforce: duckdb, sap: duckdb, servicenow: duckdb, dynamics: duckdb }
 
 /** One field of the key by its rule. Not one letter of a rule is in it. */
 function fieldSql(engine: KeyEngine, { field, name, sort }: KeyColumn, rule: KeyRule, put: Text): string {

@@ -64,6 +64,7 @@ export function settingsProblem(error: unknown): SettingsProblem {
   if (code === 'validation_failed') return { key: 'web.settings.invalid', fields: invalidFields(error) }
   if (code === 'feature_disabled') return { key: 'web.flags.disabled' }
   if (code === 'address_refused') return { key: 'cloud.errors.addressRefused' }
+  if (code === 'own_key_refused') return { key: 'cloud.errors.ownKeyRefused' }
   const rules = ruleSetWords(error)
   if (rules) return rules
   if (status === 403 || code === 'forbidden') return { key: 'web.settings.notAllowed', notAllowed: true }

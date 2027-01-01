@@ -436,6 +436,7 @@ export const knowledgeSourceRoutes = [
     params: SourcePath,
     query: z.object({ documents: z.enum(['go', 'stay']) }),
     answer: z.object({ /** The one that takes the documents out. Null: there were none, or they stay. */ change: z.int().nullable() }),
+    errors: ['conflict'],
     handle: (ctx) => asked(ctx.runtime.sourcesOfBases.remove(...ofSource(ctx), ctx.query.documents)),
   }),
   route({

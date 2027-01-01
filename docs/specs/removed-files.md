@@ -78,6 +78,7 @@ With the rule and with a legal deletion the same goes, in the database and in th
 - **the words that were quoted from it**, with the headings above them: in the sources of requirements, in the two sides of an
   open point and in the history entries of documents. The source, the point and the entry stay and say "The passage was
   removed on" and the day, so everybody sees that a requirement once rested on a file. Older versions of a document show it so too;
+- its sentences in the [company map](../cloud/company-map-drafts.md#documents), in the history of the map and in the drafts of its agent. The entry stays and says that its document is gone;
 - what a [long recovery run](recovery-runs.md#what-a-run-reads) found only in this file and in no code, and that the run read it.
 
 ## What stays, and how to find it

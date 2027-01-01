@@ -126,7 +126,7 @@ async function placeOf(db: Db, to: string, domain: string): Promise<Place | null
     (tx) => tx.named('feedback.mail.route')<Place>`
       select a.org_id as "orgId", a.project_id as "projectId" from feedback_mail_addresses a
         join organizations o on o.id = a.org_id join spec_projects p on p.org_id = a.org_id and p.id = a.project_id
-      where a.local_part = ${localPart} and o.deleted_at is null and o.suspended_at is null and p.archived_at is null`,
+      where a.local_part = ${localPart} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.archived_at is null`,
     { name: 'feedback.mail' },
   )
   return row ?? null

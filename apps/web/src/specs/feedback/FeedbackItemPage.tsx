@@ -33,7 +33,9 @@ import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { PageBar } from '../components/PageBar'
-import { ShellLink, SkeletonRows } from '../components/parts'
+import { notRead } from '../components/choices'
+import type { SpecsProblem } from '../specs-errors'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION } from '../components/specs-styles'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
@@ -45,7 +47,7 @@ import { feedbackItemPath, feedbackPath, themePath, themesPath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { ForgetSender } from './ForgetSender'
-import { findItemByKey } from './lookups'
+import { changeItem, findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { FeedbackFiles } from './FeedbackFiles'
@@ -69,6 +71,8 @@ export interface FeedbackItemViewProps {
   projectKey: string
   item: FeedbackItem
   themes: readonly Theme[]
+  /** Says that the themes could not be read, with Retry. */
+  themesUnread?: ReactNode
   canTriage: boolean
   now: number
   busy?: boolean
@@ -267,6 +271,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
                   <ThemeOptions themes={shownThemes} />
                 </LabelledSelect>
               </div>
+              {props.themesUnread}
               {item.status !== 'duplicate' && <DuplicateForm key={item.id} itemId={item.id} busy={Boolean(props.busy)} onDuplicate={props.onDuplicate} />}
               {props.opensNext}
             </Section>
@@ -316,6 +321,8 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const me = useSession().session?.user.id ?? ''
   const [load, setLoad] = useState<Load>(first ? { status: 'ready', item: first } : { status: 'loading' })
   const [themes, setThemes] = useState<readonly Theme[]>(firstThemes ?? [])
+  const [themesUnread, setThemesUnread] = useState<SpecsProblem | null>(null)
+  const [themesRound, setThemesRound] = useState(0)
   const [busy, setBusy] = useState(false)
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
@@ -384,9 +391,13 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const itsTheme = load.status === 'ready' ? load.item.theme : null
   useEffect(() => {
     let isOver = false
-    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => { if (!isOver) setThemes(answer.items) }, () => {})
+    void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => {
+      if (isOver) return
+      setThemes(answer.items)
+      setThemesUnread(null)
+    }, (error: unknown) => { if (!isOver) setThemesUnread(notRead('themes', error)) })
     return () => { isOver = true }
-  }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title])
+  }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title, themesRound])
   // the agent drawer reads this item first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
 
@@ -400,7 +411,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     setProblem(null)
     setConflict(false)
     try {
-      const answer = await client.call('specs.feedback.update', { params: { orgId: org.orgId, itemId: item.id }, body: { ...body, updatedAt: item.updatedAt } })
+      const answer = await changeItem(client, org.orgId, item, body)
       order.changed()
       setLoad({ status: 'ready', item: answer.item })
       if (body.duplicateOf) keepUnsent(unsentDuplicate(item.id), null)
@@ -495,6 +506,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         projectKey={project.key}
         item={item}
         themes={themes}
+        themesUnread={<SpecsProblemNotice problem={themesUnread} onRetry={() => setThemesRound((n) => n + 1)} />}
         canTriage={canTriage}
         now={now}
         busy={busy}

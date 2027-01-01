@@ -15,6 +15,7 @@ const LIMITS: Readonly<Record<string, string>> = { studio_mail_designs: 'studio.
 
 export function designProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
   const code = codeOf(error)
+  if (reasonOf(error) === 'no_mail') return { text: t('studio.mailDesigns.refused.noMail') }
   if (code === 'conflict' && !lockedOf(error)) return { text: t(REFUSED[StudioMailDesignConflict.safeParse(detailsOf(error)).data?.reason ?? 'changed']) }
   const { limit, max } = detailsOf(error)
   if (code === 'limit_reached' && typeof limit === 'string' && LIMITS[limit]) return { text: t(LIMITS[limit], { most: String(max) }) }

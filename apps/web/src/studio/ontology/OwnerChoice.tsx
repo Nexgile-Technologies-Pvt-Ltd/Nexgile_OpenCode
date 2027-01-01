@@ -1,5 +1,6 @@
 /** Who is responsible for an entry, or for all drafts of a file (ONT-6): a role, or one person who may approve. */
 import { useEffect, useId, useState, type RefObject } from 'react'
+import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { isText, isTyped } from '../unsent'
@@ -96,6 +97,7 @@ export function OwnerChoice({ legend, value, onChange, problem, client, orgId, r
             <option value="">{people === null ? t('studio.map.loading') : t('studio.map.give.choose')}</option>
             {people?.filter(({ ref }) => `person:${ref}` !== except).map(({ ref, email, name }) => <option key={ref} value={ref}>{name && email ? t('studio.map.give.personOption', { name, email }) : (name ?? email ?? t('studio.map.somebody'))}</option>)}
           </select>
+          {people !== null && people.length >= MOST && <p className="text-label-sm text-secondary" data-more-people="">{t('studio.map.give.morePeople', { number: formatNumber(people.length) })}</p>}
         </div>
       )}
       {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}

@@ -184,6 +184,7 @@ test('a thousand events over every trigger, each told three times, with servers 
     answered(status, body)
   }
   const pulls: number[] = []
+  const isSeen = async (number: number) => (await w.t.admin`select 1 from cowork_repository_looks where repository_id = ${repo.id} and part = 'pulls' and seen ? ${String(number)}`).length > 0
   for (let round = 0; round < ROUNDS; round++) {
     const happened = (id: string): number => {
       count.set(id, count.get(id)! + 1)
@@ -257,6 +258,13 @@ test('a thousand events over every trigger, each told three times, with servers 
     await sweepLooks(newsEnv)
     await sweepTaskStarts(T.env)
     await work(true)
+    // what comes next is about a pull request that somebody saw: until then its new commits are a part of its opening
+    for (let i = 0; !(await isSeen(pulls[round]!)); i++) {
+      if (i > 50) throw new Error('nobody ever sees it')
+      T.later(6 * MINUTE)
+      await sweepLooks(newsEnv)
+      await work(true)
+    }
   }
   for (let i = 0; i < 4; i++) {
     T.later(HOUR)

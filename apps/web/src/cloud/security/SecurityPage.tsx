@@ -41,6 +41,7 @@ import { RepairInGroups } from './RepairInGroups'
 import { SayAccepted, SayAssignee, SayNoProblem, SaySeverity, type Said } from './SayDialogs'
 import { ScannersPage } from './ScannersPage'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { useFinding, useFindingList, useGroups, useNumbers, type SecurityClient } from './use-findings'
 import { isAnyOpen, useRepairGroups } from './use-groups'
 import { areaWord, foundByWord, kindWord, severityWord, stateWord, untilRepairedWords, weekWords } from './words'
@@ -391,6 +392,7 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
           )}
         </>
       )}
+      <WeakCodeGuide part="findings" />
       {dialog?.kind === 'take' && <TakeFile client={client} orgId={orgId} repositoryId={asked.repository} onClose={() => setDialog(null)} onTaken={() => { read.again(true); numbersAgain(); detailAgain(); groupsAgain() }} />}
       {dialog?.kind === 'write' && list && <WriteFile client={client} orgId={orgId} asked={asked} total={list.total} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'settings' && <FindingSettings client={client} orgId={orgId} isPersonal={personal} onClose={() => setDialog(null)} onSaved={() => { numbersAgain(); setSaid(t('web.security.settings.saved')) }} />}

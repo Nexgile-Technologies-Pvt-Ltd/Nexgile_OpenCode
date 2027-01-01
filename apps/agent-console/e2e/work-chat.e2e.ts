@@ -1,7 +1,9 @@
 /** The page for employees (#1986): an agent to choose, a conversation with its sources and files, and the own conversations, with the real Runtime. */
+import { writeFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { later } from './support/clock.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 import { atWork, fits, heightOf, leadsOnlyToWork, PHOTO, WIDTHS } from './support/work.ts'
@@ -228,6 +230,29 @@ test('files dropped and pasted go along, a table of a spreadsheet stays a text, 
   expect((await field(page).inputValue()).length).toBe(100_001)
 })
 
+test('a file that is dragged from another program: it goes along wherever it falls on the chat, and beside a form it does nothing', async ({ bench, context, browserName }, info) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test drag a file as another program does')
+  const { page } = await atWork(bench, context, { area: 'desk-two' })
+  const file = info.outputPath('outside.png')
+  writeFileSync(file, PHOTO)
+  const system = await context.newCDPSession(page)
+  const letGo = async (where: Locator) => {
+    const place = (await where.boundingBox())!
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await system.send('Input.dispatchDragEvent', { type, x: place.x + 10, y: place.y + 8, data: { items: [], files: [file], dragOperationsMask: 1 } })
+  }
+  await expect(field(page)).toBeFocused()
+  await letGo(page.getByRole('heading', { level: 1 }))
+  await expect(main(page)).toContainText('outside.png')
+  await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled()
+  // where nothing takes a file, the browser would open it: in a new tab, or in the place of the page with what was written there
+  await page.goto(`${bench.address}/work/desk-two/about-me`)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toBeVisible()
+  await letGo(heading)
+  await expect(heading).toBeVisible()
+  expect(context.pages()).toHaveLength(1)
+})
+
 test('the own conversations: found by what was said in them, with another name, saved, and deleted, and they are nobody else\'s', async ({ bench, context, browser }) => {
   const { page, get } = await atWork(bench, context, { area: 'desk-four' })
   await say(page, 'Where does the green parcel stand?')
@@ -303,7 +328,7 @@ test('a conversation says from which day its messages are, as soon as that is no
   await expect(day).toHaveCount(0)
   const today = await page.evaluate(() => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(Date.now()))
   // the same window on the next morning
-  await page.clock.setSystemTime(Date.now() + 86_400_000)
+  await later(page, 86_400_000)
   await page.reload()
   await expect(day).toHaveText([today])
   await expect(messages(page).getByRole('listitem').first()).toContainText(new RegExp(`^${today}Where does the green parcel stand`))
@@ -332,6 +357,31 @@ test('a conversation in two windows: what one says the other shows, and what is 
   await field(page).press('Enter')
   await expect(messages(page).getByText(ENDS)).toBeVisible()
   await other.close()
+})
+
+test('a conversation in seven tabs: the seventh opens too, over the six lines that a browser has to a server, and each one in front shows what has come', async ({ bench, context }) => {
+  // in a test, every tab is in front. So each one is told that another one is now
+  await context.addInitScript(() => {
+    let isSeen = true
+    Object.defineProperty(document, 'visibilityState', { get: () => (isSeen ? 'visible' : 'hidden') })
+    Object.assign(window, { look: (to: boolean) => ((isSeen = to), document.dispatchEvent(new Event('visibilitychange'))) })
+  })
+  const look = (tab: Page, to: boolean) => tab.evaluate((to) => (window as unknown as { look(to: boolean): void }).look(to), to)
+  const { page } = await atWork(bench, context, { area: 'desk-four' })
+  await say(page, 'Where does the red parcel stand?')
+  await expect(messages(page).getByText(ENDS)).toBeVisible()
+  let last = page
+  for (let tab = 2; tab <= 7; tab++) {
+    await look(last, false)
+    last = await context.newPage()
+    await last.goto(page.url())
+    await expect(messages(last).getByText('Where does the red parcel stand?')).toBeVisible()
+  }
+  await say(last, 'And the blue one?')
+  await expect(messages(last).getByText(ENDS)).toHaveCount(2)
+  await look(last, false)
+  await look(page, true)
+  await expect(messages(page).getByText('And the blue one?')).toBeVisible()
 })
 
 test('what a model says is a text and nothing else: no script, no picture of another address, and no link', async ({ bench, context }) => {
@@ -484,7 +534,7 @@ test('on a phone nothing that the keyboard is on lies behind the field, which gr
   expect(await page.evaluate(() => window.scrollY)).toBe(top)
 })
 
-test('the first word on a slow phone network is there within a second and a half', async ({ bench, browser, browserName }) => {
+test('the first word on a slow phone network is there within a second and a half', { tag: '@speed' }, async ({ bench, browser, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' })
   const { page } = await atWork(bench, context, { area: 'desk-two' })
@@ -504,7 +554,7 @@ test('the first word on a slow phone network is there within a second and a half
   await context.close()
 })
 
-test('a thousand conversations: the page is there within a second, and older ones come when they are wanted', async ({ bench, context }) => {
+test('a thousand conversations: the page is there within a second, and older ones come when they are wanted', { tag: '@speed' }, async ({ bench, context }) => {
   const { page } = await atWork(bench, context, { area: 'desk-six' })
   await say(page, 'The newest one')
   await expect(messages(page).getByText(ENDS)).toBeVisible()

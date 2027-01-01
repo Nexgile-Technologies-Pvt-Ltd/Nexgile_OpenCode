@@ -26,6 +26,7 @@ import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useStillHere } from '../../shell/use-still-here'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -302,6 +303,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   const write = useWrite()
   const [confirm, setConfirm] = useState<'disable' | 'remove' | null>(null)
   const [newMetadata, setNewMetadata] = useState(false)
+  const stillHere = useStillHere()
   const params = { orgId: org.orgId, providerId: provider.id }
   const actions = providerActions(provider, otherActive).filter(action => !org.handedStep || action === 'test')
 
@@ -310,7 +312,11 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
     if (action === 'metadata') return setNewMetadata(true)
     if (action === 'test') {
       // the provider's sign-in page in this tab; it comes back to this page with the result
-      return void write.run(async () => window.location.assign((await platform.call('sso.providers.test', { params })).url), () => {}, testStartProblem)
+      const isHere = stillHere()
+      return void write.run(async () => {
+        const { url } = await platform.call('sso.providers.test', { params })
+        if (isHere()) window.location.assign(url)
+      }, () => {}, testStartProblem)
     }
     void write.run(() => platform.call('sso.providers.activate', { params }), onChange)
   }

@@ -14,10 +14,11 @@
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
 import type { Conflict, TextFiles } from '@nexgile/agent-spec/merge'
-import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioProjectAccessKind, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioProjectAccessKind, type StudioProjectUpdate, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
 import { STUDIO_WRITERS_MAX, type AuditAction, type AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { insertEntry, newProjectsAre } from '../access/store.ts'
 import { refuseChange, refuseProtected } from '../branches/check.ts'
 import { listBranches, markAllDeleted } from '../branches/store.ts'
@@ -142,7 +143,7 @@ export async function createProject(
   return projectJson((await findProject(tx, id))!)
 }
 
-export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, to: { title?: string; description?: string }): Promise<StudioProject> {
+export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, to: StudioProjectUpdate): Promise<StudioProject> {
   const { branchOf } = await openProject(tx, projectId)
   // all branches have the title of their project
   if (branchOf) {
@@ -151,6 +152,7 @@ export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
   }
   const project = await holdProject(tx, projectId)
   await refuseChange(env, tx, actor, projectId, 'project')
+  refuseOverwriting({ title: project.title, description: project.description }, to, to.was)
   const next = { title: to.title ?? project.title, description: to.description ?? project.description }
   const changed = (['title', 'description'] as const).filter((field) => next[field] !== project[field])
   if (changed.length > 0) {

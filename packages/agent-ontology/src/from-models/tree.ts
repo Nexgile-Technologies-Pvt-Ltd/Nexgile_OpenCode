@@ -2,7 +2,7 @@
  * Formulas and conditions of the map as trees: made, joined, and written as text. A column is named by its table and its field, so that a formula over
  * two tables is noticed. `write` leaves the table out.
  */
-import { isKeptWord, type CompareOp, type Expr } from '@nexgile/agent-spec/expr'
+import { isKeptWord, parseExpression, type CompareOp, type Expr } from '@nexgile/agent-spec/expr'
 import { Untold } from './why.ts'
 
 const NOWHERE = { from: 0, to: 0 }
@@ -201,6 +201,13 @@ export function bare(expr: Expr): string {
   const said = `${expr.kind}${JSON.stringify(own)}(${insideOf(expr).map(bare).join(',')})`
   bares.set(expr, said)
   return said
+}
+
+/** Whether two formulas over the rows of one table say the same, however they are written. */
+export function sameFormula(one: string | undefined, other: string | undefined): boolean {
+  if (one === other) return true
+  const [left, right] = [one, other].map((text) => (text === undefined ? null : parseExpression(text, { inRows: true })))
+  return Boolean(left?.ok && right?.ok && same(left.expr, right.expr))
 }
 
 const quoted = (value: string): string => `"${value.replace(/[\\"]/g, '\\$&').replaceAll('\n', '\\n').replaceAll('\t', '\\t').replaceAll('\r', '\\r')}"`

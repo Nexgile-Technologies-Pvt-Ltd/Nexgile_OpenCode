@@ -16,16 +16,18 @@
 import type { RefusedByRules, RuleApproval } from '@nexgile/platform-client'
 import { matchesGlob, mcpServerEntryMatches, type McpServerIdentity } from '../../managed-settings/match.ts'
 import { isProductMcpServer } from '../../managed-settings/own-servers.ts'
-import { hostAllowedByRules, rulesOfSession, saidBySets } from '../../rule-sets/in-force.ts'
+import { forChat, hostAllowedByRules, rulesOfSession, saidBySets } from '../../rule-sets/in-force.ts'
 import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
 import { mcpSourceIdentity } from '../../sources/managed-mcp.ts'
 import type { FolderSourceConfig } from '../../sources/types.ts'
 import { isBrowserToolNameOrAlias } from '../browser-tool-names.ts'
+import { isPluginOutOfChat } from '../../plugins/roots.ts'
+import { isOfOwnPlugin } from '../claude-agent/own-plugins.ts'
 import { READ_ONLY_COMMANDS } from './always-ask.ts'
 import { mergesChange, MERGE_TOOL } from './person-rights.ts'
 import { collectShellCommands, commandBaseName, unwrapCommand } from './shell-commands.ts'
 
-type SourceOf = { config: Pick<FolderSourceConfig, 'slug' | 'name' | 'type' | 'mcp' | 'api' | 'local'> }
+type SourceOf = { config: Pick<FolderSourceConfig, 'slug' | 'name' | 'type' | 'mcp' | 'api' | 'local' | 'plugin'> }
 
 /** What a source is called and where it is, for the entries of a rule. */
 function identityOf({ config }: SourceOf): McpServerIdentity {
@@ -33,16 +35,18 @@ function identityOf({ config }: SourceOf): McpServerIdentity {
 }
 
 /** The sources that chats were offered: a turn asks for each before it starts, so a call later in it is judged as the source was. */
-const seen = new Map<string, McpServerIdentity | 'ours'>()
+const seen = new Map<string, { identity: McpServerIdentity | 'ours'; plugin?: string }>()
 const keyOf = (workspaceRootPath: string, slug: string) => `${workspaceRootPath}\n${slug}`
 
 /** Whether the rules of this chat let it use a source. The product's own source of a chat or a job (Specs) is none that people add. */
 export function sourceAllowedByRules(sessionId: string | undefined, workspaceRootPath: string, source: SourceOf): boolean {
   const { slug, mcp } = source.config
   const identity = isProductMcpServer(workspaceRootPath, slug, mcp?.url) ? 'ours' : identityOf(source)
-  seen.set(keyOf(workspaceRootPath, slug), identity)
-  return allows(sessionId, identity)
+  const { plugin } = source.config
+  seen.set(keyOf(workspaceRootPath, slug), { identity, ...(plugin && { plugin }) })
+  return allows(sessionId, identity) && !(plugin && isPluginOut(sessionId, workspaceRootPath, plugin))
 }
+const isPluginOut = (sessionId: string | undefined, workspaceRootPath: string, plugin: string): boolean => forChat(sessionId, () => isPluginOutOfChat(workspaceRootPath, plugin))
 const allows = (sessionId: string | undefined, identity: McpServerIdentity | 'ours'): boolean => {
   const { sources } = rulesOfSession(sessionId)
   return !sources || identity === 'ours' || sources.some((entry) => mcpServerEntryMatches(entry, identity))
@@ -65,6 +69,10 @@ export interface RuledCall {
   source?: { slug: string; tool: string }
 }
 
+const AGENT_TOOLS: ReadonlySet<string> = new Set(['Task', 'Agent'])
+/** `{plugin}:{agent}` (plugins/agents.ts) */
+const pluginOfAgent = ({ subagent_type: type }: Record<string, unknown>): string | undefined => (typeof type === 'string' ? /^([a-z0-9][a-z0-9-]*):/.exec(type)?.[1] : undefined)
+
 /** Why this call does not run at all, or undefined. */
 export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, source }: RuledCall): string | undefined {
   const rules = rulesOfSession(sessionId)
@@ -72,8 +80,15 @@ export function refusedByRules({ toolName, input, sessionId, workspaceRootPath, 
     noteRefusedWork({ by: 'rules', what, sessionId, host })
     return words
   }
+  const from = source && seen.get(keyOf(workspaceRootPath, source.slug))
+  const agentOf = AGENT_TOOLS.has(toolName) ? pluginOfAgent(input) : undefined
+  const plugin = from?.plugin ?? agentOf
+  // Its sources and agents were given to the agent when its turn began (CTL-14)
+  if (plugin && isPluginOut(sessionId, workspaceRootPath, plugin)) return refused('plugins', `The plugin "${plugin}" may not be used in this chat${saidBySets(sessionId, 'plugins')}. Do the work without it, or tell the person which plugin is missing.`)
+  // A plugin of the Claude program itself, which started before somebody said which ones may be used
+  if (forChat(sessionId, () => isOfOwnPlugin(workspaceRootPath, toolName, agentOf))) return refused('plugins', `Only plugins that came in through the app may be used in this chat${saidBySets(sessionId, 'plugins')}. Do the work without "${agentOf ?? toolName}", or tell the person which plugin is missing.`)
   if (source && rules.sources) {
-    const identity = seen.get(keyOf(workspaceRootPath, source.slug)) ?? { slug: source.slug }
+    const identity = from?.identity ?? { slug: source.slug }
     if (!allows(sessionId, identity)) return refused('sources', `The rules of this chat do not allow the source "${(identity !== 'ours' && identity.name) || source.slug}"${saidBySets(sessionId, 'sources')}. Do the work without it, or tell the person which source is missing.`)
   }
   if (rules.network && toolName === 'WebSearch') return refused('network', `The rules of this chat do not allow a web search: they name the addresses that it may reach${saidBySets(sessionId, 'network')}. Do the work without it, or tell the person what you need to know.`)

@@ -106,6 +106,16 @@ async function accessibility(page: Page, axe: string): Promise<string[]> {
   return page.evaluate<string[]>(LOOK)
 }
 
+/** What is wrong with the headings by which somebody who listens goes through a page: it has one of the first level, and none stands two levels below the one before it. */
+export function wrongHeadings(heard: string): string[] {
+  const levels = [...heard.matchAll(/^\s*- '?heading (".*") \[level=(\d)\]/gm)].map(([, name, level]) => ({ name, level: Number(level) }))
+  const first = levels.filter(({ level }) => level === 1).length
+  return [
+    ...(first === 1 ? [] : [`it has ${first} headings of the first level`]),
+    ...levels.flatMap(({ name, level }, index) => (index > 0 && level > levels[index - 1]!.level + 1 ? [`the heading ${name} of level ${level} comes after one of level ${levels[index - 1]!.level}`] : [])),
+  ]
+}
+
 const addressOf = (step: Step) => `${step.who === 'olga' ? consoleAt : studioAt}${step.path}`
 const textOf = async (page: Page) => (await page.locator('main').allInnerTexts()).join(' ').replace(/\s+/g, ' ')
 let isWarm = false
@@ -148,11 +158,13 @@ export async function walk(steps: readonly Step[]): Promise<string[]> {
       const wider = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth')
       if (wider > 0) say(`it is ${wider} pixels wider than the window`)
       for (const one of await accessibility(page, axe)) say(one)
+      const heard = await page.locator('main').first().ariaSnapshot()
+      for (const one of wrongHeadings(heard)) say(one)
       if (!process.env.TWO_WEEKS_PICTURES) continue
       // the picture, and in words what a screen reader finds there, in its order
       const file = join(process.env.TWO_WEEKS_PICTURES, `${step.name}.${window}`.replaceAll(/[^\w.]+/g, '-'))
       await page.screenshot({ path: `${file}.png`, fullPage: true })
-      await Bun.write(`${file}.txt`, await page.locator('main').first().ariaSnapshot())
+      await Bun.write(`${file}.txt`, heard)
     }
     await context.close()
   }

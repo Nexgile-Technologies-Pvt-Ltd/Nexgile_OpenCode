@@ -57,13 +57,16 @@ export interface FoundLinesProps {
   sizeBytes: number
   notices: readonly StudioSkillNotice[]
   pathOf?: (file: string, line: number | undefined) => string
+  /** The name of the skill, where several stand on one page. */
+  of?: string
   /** The marked kinds that the person has confirmed. Without it, nothing is to be confirmed here. */
   seen?: { codes: ReadonlySet<NoticeCode>; onSee(code: NoticeCode, isSeen: boolean): void; disabled: boolean }
 }
 
 /** The lines of the look: how much it is, what is fine, what stands out, and what its programs do. */
-export function FoundLines({ list, count = list.length, sizeBytes, notices, pathOf, seen }: FoundLinesProps) {
+export function FoundLines({ list, count = list.length, sizeBytes, notices, pathOf, of, seen }: FoundLinesProps) {
   const { t } = useTranslation()
+  const id = useId()
   const groups = noticeGroups(notices)
   const codes = new Set(notices.map(({ code }) => code))
   const programs = list.filter(({ runsIn }) => runsIn !== null)
@@ -71,7 +74,7 @@ export function FoundLines({ list, count = list.length, sizeBytes, notices, path
   // The kinds that name a name can stand in several lines, and are confirmed once
   const asked = new Set<NoticeCode>()
   return (
-    <ul role="list" className="flex min-w-0 flex-col gap-2.5" data-skill-look={groups.length}>
+    <ul role="list" aria-label={of} className="flex min-w-0 flex-col gap-2.5" data-skill-look={groups.length}>
       {size !== null && <Line icon={Check} look={GOOD}>{codes.has('program_elsewhere') ? size : t('studio.skills.look.noneElsewhere', { size })}</Line>}
       {![...HIDES].some((code) => codes.has(code)) && <Line icon={Check} look={GOOD} data-look-clean="">{t('studio.skills.look.clean')}</Line>}
       {groups.map((group, index) => {
@@ -80,11 +83,11 @@ export function FoundLines({ list, count = list.length, sizeBytes, notices, path
         asked.add(code)
         return (
           <Line key={index} icon={isMarked ? ShieldAlert : Info} look={isMarked ? 'text-destructive' : 'text-accent'} data-notice={code} data-notice-marked={isMarked || undefined}>
-            <span className={isMarked ? 'font-medium' : ''}>{isMarked && <span className="text-destructive">{t('studio.skills.look.marked')} </span>}{noticeWords(t, group)}</span>
+            <span id={`${id}-${index}`} className={isMarked ? 'font-medium' : ''}>{isMarked && <span className="text-destructive">{t('studio.skills.look.marked')} </span>}{noticeWords(t, group)}</span>
             <Places places={places} pathOf={pathOf ?? null} />
             {asks && (
               <label className="mt-1 inline-flex min-h-7 items-center gap-2 text-label-sm">
-                <input type="checkbox" checked={seen.codes.has(code)} disabled={seen.disabled} onChange={({ target }) => seen.onSee(code, target.checked)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-notice-seen={code} />{t('studio.skills.look.seen')}
+                <input type="checkbox" aria-describedby={`${id}-${index}`} checked={seen.codes.has(code)} disabled={seen.disabled} onChange={({ target }) => seen.onSee(code, target.checked)} className="size-4 shrink-0 accent-[var(--accent-solid)]" data-notice-seen={code} />{t('studio.skills.look.seen')}
               </label>
             )}
           </Line>

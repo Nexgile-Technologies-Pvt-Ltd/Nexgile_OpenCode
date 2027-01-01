@@ -177,16 +177,18 @@ export function OrgSwitcher() {
               {t('web.orgs.switcher.settings')}
             </StyledDropdownMenuItem>
           )}
-          {!personal && (
+          {!personal && !snap.session.isSingleOrg && (
             <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/welcome', { byLink: true })} data-start-personal="">
               <UserRoundPlus aria-hidden="true" />
               {t('web.orgs.switcher.startPersonal')}
             </StyledDropdownMenuItem>
           )}
-          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/orgs/new', { byLink: true })}>
-            <Plus aria-hidden="true" />
-            {t('web.orgs.switcher.create')}
-          </StyledDropdownMenuItem>
+          {!snap.session.isSingleOrg && (
+            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/orgs/new', { byLink: true })}>
+              <Plus aria-hidden="true" />
+              {t('web.orgs.switcher.create')}
+            </StyledDropdownMenuItem>
+          )}
           {/* SWI-2: for the people who run the product, whom the settings of the installation name */}
           {snap.session.operates && (
             <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/operate/connections', { byLink: true })} data-operate-connections="">

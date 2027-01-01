@@ -1,4 +1,4 @@
-/** A phone as the panel (`phone.ts`) and the agents' tool (`tool.ts`) use it, whoever made it: here the Android emulator; an iOS simulator on a Mac (MCH-11) is another one. */
+/** A phone as the panel (`phone.ts`) and the agents' tool (`tool.ts`) use it, whoever made it: the Android emulator (`android.ts`), or Xcode's simulator on a Mac (`ios/`, MCH-11). */
 import type { PhoneAction } from '@nexgile/shared/protocol'
 import type { ScreenPixels } from '../screen/picture.ts'
 import type { SurfaceDriver } from '../screen/surface.ts'
@@ -12,6 +12,8 @@ export interface InstalledApp {
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 export interface PhoneDevice extends SurfaceDriver {
+  /** What an app for it is: how its file or folder ends, and what an agent hears that names another. */
+  readonly installs: { ending: RegExp; hint: string }
   /** As it is held now. */
   readonly size: { width: number; height: number }
   settings(): Promise<{ isDark: boolean; hasNetwork: boolean; language: string; app?: string }>

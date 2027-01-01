@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { pressUntilFocused } from '../support/keys.ts'
+import { pressUntilFocused, tabRound } from '../support/keys.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, gate, startThreadsWithoutAsking } from '../support/scripted.ts'
 import { sideways } from '../support/sideways.ts'
@@ -90,7 +90,7 @@ async function tabTo(page: Page, control: Locator): Promise<void> {
   await expect(control).toBeVisible()
   for (let i = 0; i < 150; i++) {
     if (await control.evaluate((el) => el === document.activeElement)) return
-    await page.keyboard.press('Tab')
+    await tabRound(page)
   }
   throw new Error(`${String(control)} was not reached with Tab`)
 }

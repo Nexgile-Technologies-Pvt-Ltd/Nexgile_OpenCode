@@ -7,7 +7,7 @@ import { formatNumber, formatRelative } from '../../format'
 import { holdsWords } from '../../shell/find-words'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
-import { FIELD } from '../ontology/parts'
+import { FILTER_FIELD } from '../layout'
 import { studioProjectPath } from '../paths'
 import { UnitMark } from '../units/parts'
 
@@ -36,7 +36,7 @@ export function ProjectList({ projects, orgSlug, search, onSearch, units }: Proj
       {(projects.length >= FEW || isSearching || words !== '' || units) && (
         <div role="search" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-sunken p-3">
           <label htmlFor={id} className="text-label-sm font-medium">{t('studio.projects.find')}</label>
-          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-find-project="" />
+          <input id={id} type="search" dir="auto" maxLength={200} value={words} onChange={(event) => setWords(event.target.value)} className={`${FILTER_FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} data-find-project="" />
           {units}
           <p role="status" className="text-label-sm text-secondary" data-found={isSearching ? found.length : undefined}>
             {isSearching ? t('studio.projects.found', { count: found.length, number: formatNumber(found.length), all: formatNumber(projects.length) }) : t('studio.projects.count', { count: projects.length, number: formatNumber(projects.length) })}

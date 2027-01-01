@@ -430,6 +430,8 @@ test('two people and two tabs at the hours: the second one is told, what they ty
     await adams.locator('[data-benefit-time]').selectOption(time)
     await expect(adams.locator('[data-benefit]')).toHaveAttribute('aria-busy', 'false')
   }
+  // nor is it one to load the page again, or to come back from a time in which nothing happened and the card was away
+  await adams.reload()
   await expect(adams.locator('[data-benefit-calculation]')).toContainText('1.5 h')
   await expect(field(adams, 'request')).toHaveValue('4')
   await save(adams).click()
@@ -511,8 +513,12 @@ test('an answer that fails or is slow says so; a line that is cut and a sign-in 
   await expect(page.locator('[data-benefit]')).toHaveAttribute('aria-busy', 'true')
   await expect(value(page, 'merged')).toHaveText(String(SHOP.merged))
   await expect(page.locator('[data-benefit]')).toHaveAttribute('aria-busy', 'false', { timeout: 20_000 })
-  await expect(value(page, 'merged')).not.toHaveText(String(SHOP.merged))
+  // on the first day of a month nothing of it is known yet, and the page says so in place of the numbers
+  await expect(value(page, 'merged').or(page.locator('[data-benefit-empty]'))).not.toHaveText(String(SHOP.merged))
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+  // the file is of the time that is chosen: of one in which something is known, also on the first day of a month
+  await page.locator('[data-benefit-time]').selectOption('3m')
+  await expect(value(page, 'merged')).toHaveText(String(SHOP.merged), { timeout: 20_000 })
 
   // the file does not come
   await page.route(csv, (r) => r.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Not now.', requestId: 'r-2' } } }))
@@ -621,7 +627,7 @@ async function pressed(page: Page, org: TestOrg, shown: string, count: number): 
   return times
 }
 
-test('1,000 repositories can be searched, and open in under a second', async ({ page, org }) => {
+test('@speed 1,000 repositories can be searched, and open in under a second', async ({ page, org }) => {
   test.setTimeout(200_000)
   await benefitOn(org)
   await seedPast(org, manyPast(1_000))
@@ -647,7 +653,7 @@ test('1,000 repositories can be searched, and open in under a second', async ({ 
   if (await budgetCounts(page)) expect(percentile(many, 0.95)).toBeLessThan(1_000)
 })
 
-test('a year of 300 people opens in under a second and a half', async ({ page, org }) => {
+test('@speed a year of 300 people opens in under a second and a half', async ({ page, org }) => {
   test.setTimeout(200_000)
   await benefitOn(org)
   await seedPast(org, yearPast(300))

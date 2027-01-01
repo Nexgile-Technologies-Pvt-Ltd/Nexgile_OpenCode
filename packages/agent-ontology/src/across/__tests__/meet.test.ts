@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import type { NoAnswer } from '../../checks/rows.ts'
 import { SqlFailed } from '../../from-sql/connection.ts'
-import { ConnectionLost } from '../../from-sql/describe.ts'
+import { ConnectionLost, type ColumnKind } from '../../from-sql/describe.ts'
 import type { KeyEnds, KeyPlace } from '../keys.ts'
 import { findKeyRule, findKeyRules, type KeyEnd } from '../meet.ts'
+import { keyBy, type SideRule } from '../rule.ts'
 import { sayMeeting, sayRule } from '../say.ts'
 import { endsFor, waysOf } from '../slice.ts'
 import type { RawKey } from '../tried.ts'
@@ -12,16 +13,21 @@ const numbers = (from: number, to: number, write: (number: number) => string): R
 const padded = (length: number) => (number: number) => String(number).padStart(length, '0')
 const isFilled = (key: RawKey) => key.every((text) => text !== null && text.trim() !== '')
 
+/** A connection that gives at most so many rows gives none when more are asked for. */
+const within = (asked: number, most: number | undefined) => (most !== undefined && asked > most ? Promise.resolve({ ok: false as const, why: 'too_large' as const }) : undefined)
+
 /** A source that holds its keys in memory. Its keys have gaps, as those of a real one have. */
-function end(source: string, keys: readonly RawKey[], more: { isKey?: boolean; days?: readonly string[]; fails?: NoAnswer | Error; stops?: Error; believed?: number } = {}): KeyEnd {
+function end(source: string, keys: readonly RawKey[], more: { isKey?: boolean; days?: readonly string[]; fails?: NoAnswer | Error; stops?: Error; believed?: number; noWhole?: boolean; most?: number; kinds?: readonly ColumnKind[] } = {}): KeyEnd {
   const filled = keys.map((key, at) => ({ key, rows: 1, day: more.days?.[at] ?? null })).filter(({ key }) => isFilled(key))
   const answer = async <T>(value: T, isLater = true) => { if (more.fails instanceof Error) throw more.fails; if (isLater && more.stops) throw more.stops; return (more.fails ? { ok: false as const, why: more.fails } : { ok: true as const, value }) }
   return {
-    source, table: { name: source, rows: { count: more.believed ?? keys.length, how: 'statistics' } }, columns: keys[0]!.map((_, at) => `col${at}`), ...(more.days ? { day: 'since' } : {}),
+    source, table: { name: source, columns: keys[0]!.map((_, at) => ({ name: `col${at}`, kind: more.kinds?.[at] ?? 'text' })), rows: { count: more.believed ?? keys.length, how: 'statistics' } }, columns: keys[0]!.map((_, at) => `col${at}`), ...(more.days ? { day: 'since' } : {}),
     ask: {
+      ...(more.most === undefined ? {} : { most: more.most }),
       count: () => answer({ rows: keys.length, empty: keys.length - filled.length, long: 0, keys: filled.length, isKey: more.isKey ?? true }, false),
-      look: (_: KeyPlace, most: number) => answer(filled.slice(0, most).map(({ key }) => key)),
-      keys: (_: KeyPlace, most: number, ends?: KeyEnds) => { const found = ends ? filled.filter(({ key }) => ends.in.some((one) => key[ends.column]!.toUpperCase().endsWith(one))) : filled; return answer({ all: !ends && found.length <= most, keys: found.slice(0, most) }) },
+      look: (_: KeyPlace, most: number) => within(most, more.most) ?? answer(filled.slice(0, most).map(({ key }) => key)),
+      joined: (_: KeyPlace, rule: SideRule) => { if (more.noWhole) return Promise.resolve({ ok: false as const, why: 'too_slow' as const }); const all = filled.flatMap(({ key }) => keyBy(rule, key) ?? []); return answer({ rows: all.length, same: all.length - new Set(all).size }) },
+      keys: (_: KeyPlace, most: number, ends?: KeyEnds) => { const over = within(most + 1, more.most); if (over) return over; const found = ends ? filled.filter(({ key }) => ends.in.some((one) => key[ends.column]!.toUpperCase().endsWith(one))) : filled; return answer({ all: !ends && found.length <= most, keys: found.slice(0, most) }) },
     },
   } as unknown as KeyEnd
 }
@@ -69,6 +75,25 @@ describe('two sources', () => {
     if (!other.ok) throw new Error(other.why)
     expect(other.examples.length).toBeGreaterThan(0)
     for (const { lead } of other.examples) expect(lead[0]).toMatch(/^[0-9A-F]{16}$/)
+  })
+
+  test('a number that a database writes as 4711.00 is 4711, and the same text in a column of texts is not', async () => {
+    const amounts = withGaps(numbers(1100, 3100, (number) => `${number}.00`), 7)
+    const met = await findKeyRule(end('CRM', CRM), end('ERP', amounts, { kinds: ['decimal'] }))
+    if (!met.ok) throw new Error(met.why)
+    expect([sayRule(met.lead), sayRule(met.other)]).toEqual(['take "C-" off, no zeros in front', 'as it is'])
+    const texts = await findKeyRule(end('CRM', CRM), end('ERP', amounts))
+    if (!texts.ok) throw new Error(texts.why)
+    expect(sayRule(texts.other)).toBe('take ".00" off the end')
+  })
+
+  test('a key of two columns with a rule for one of them, and with zeros up to the length of the other side', async () => {
+    const company = (number: number) => String(1000 * (1 + (number % 3)))
+    const two = (write: (number: number) => string): RawKey[] => CRM.map(([key]) => Number(key!.slice(2))).map((number) => [company(number), write(number)])
+    const one = (write: (number: number) => string): RawKey[] => ERP.map(([key]) => Number(key)).map((number) => [`${company(number)}-${write(number)}`])
+    const said = async (lead: RawKey[], other: RawKey[]) => { const met = await findKeyRule(end('CRM', lead), end('ERP', other)); if (!met.ok) throw new Error(met.why); expect(met.proof.lead.one).toBeGreaterThan(1_000); return [sayRule(met.lead, ['bukrs', 'kunnr']), sayRule(met.other)] }
+    expect(await said(two(padded(10)), one(String))).toEqual(['bukrs: as it is; kunnr: no zeros in front; put together with "-"', 'as it is'])
+    expect(await said(two(String), one(padded(10)))).toEqual(['bukrs: as it is; kunnr: zeros in front up to 10 characters; put together with "-"', 'as it is'])
   })
 
   test('rows without a key are counted and said, and are no reason to refuse', async () => {
@@ -180,6 +205,24 @@ describe('the same part of two large tables', () => {
     expect(met.proof.lead.looked).toBeGreaterThan(1_000)
     expect(met.proof.lead.one / met.proof.lead.looked).toBeGreaterThan(0.75)
     expect(sayMeeting(met, names)).toContainEqual(expect.stringMatching(/^Not every key was compared, but the same part on both sides: \d,\d{3} of 80,000 keys of CRM and \d,\d{3} of 81,\d{3} keys of ERP\.$/))
+  })
+
+  test.each([1_000, 50])('a source that gives %i rows in one answer is asked for no more, and the proof says how many keys that are', async (most) => {
+    const met = await findKeyRule(end('CRM', CRM), end('ERP', ERP, { most }))
+    if (!met.ok) throw new Error(met.why)
+    expect([sayRule(met.lead), sayRule(met.other)]).toEqual(['take "C-" off, no zeros in front', 'no zeros in front'])
+    expect(met.proof).toMatchObject({ all: false, lead: { keys: CRM.length, same: 0, sameOf: CRM.length } })
+    for (const side of [met.proof.lead, met.proof.other]) { expect(side.looked).toBeLessThan(most); expect(side.looked).toBeGreaterThan(most / 10) }
+  })
+
+  test('two keys outside of that part that the rule makes one are counted by the source, and refuse the rule', async () => {
+    const [lead, other] = [withGaps(numbers(10_000, 100_000, (number) => `C-${padded(6)(number)}`), 9), [...withGaps(numbers(20_000, 110_000, padded(10)), 11), ['8100'], ['0000008100']]]
+    const met = await findKeyRule(end('CRM', lead), end('ERP', other), { most: 4_000 })
+    expect(met).toMatchObject({ ok: false, why: 'joins', proof: { lead: { same: 0 }, other: { same: 1, sameOf: other.length } } })
+    // a source that has no time for that question still has what was compared
+    const less = await findKeyRule(end('CRM', lead), end('ERP', other, { noWhole: true }), { most: 4_000 })
+    if (!less.ok) throw new Error(less.why)
+    expect(less.proof.other).toMatchObject({ same: 0, sameOf: less.proof.other.looked })
   })
 
   test('the ends of a number are not taken from what stands behind it', () => {

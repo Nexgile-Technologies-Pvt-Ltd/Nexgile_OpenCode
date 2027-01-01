@@ -3,6 +3,8 @@ import { MAP_MATCH_FIELDS, type MapMatchField } from '@nexgile/platform-client'
 import { fieldsOf, itemsOf, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
 import type { Content } from '../read'
 
+/** As in packages/data-across/src/match/decide.ts: measured with made-up and public lists (docs/agents/matching.md). */
+export const USUAL = { sure: 0.92, look: 0.6 } as const
 export const SIDES = ['from', 'to'] as const
 export type Side = (typeof SIDES)[number]
 export interface ComparedField { as: MapMatchField; from: string[]; to: string[] }

@@ -10,7 +10,7 @@ import { withoutValues } from '../src/docker.ts'
 import { dockerInfo, Load, memoryUsed, processorTimes, type DockerInfo } from '../src/facts.ts'
 import { variablesFor } from '../src/machine.ts'
 import { RunnerCertificates } from '../src/tls.ts'
-import { factsOf } from '../src/worker.ts'
+import { factsOf } from '../src/linux.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'machine-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))

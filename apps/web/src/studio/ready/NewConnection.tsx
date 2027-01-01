@@ -4,7 +4,7 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import { SYSTEMS } from '@nexgile/agent-connectors/systems'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { ID_PATTERN, type Json } from '@nexgile/agent-spec/schema'
 import { TextField } from '../../pages/page-parts'
@@ -45,7 +45,7 @@ export function NewConnection({ files, problem, kind, hasBases, onMake, onClose 
   const [app, setApp] = useState('')
   const [base, setBase] = useState('')
   const [access, setAccess] = useState<'itself' | 'person'>('itself')
-  const system = SUMMARIES.find((one) => one.id === app)
+  const system = SYSTEMS.find((one) => one.id === app)
   const hasPersons = system?.signIn.includes('person') === true
   const way = hasPersons ? access : 'itself'
   const isBase = kind === 'knowledge' || app === BASE
@@ -67,7 +67,7 @@ export function NewConnection({ files, problem, kind, hasBases, onMake, onClose 
                 <select id={`${id}-app`} value={app} onChange={({ target }) => setApp(target.value)} aria-describedby={`${id}-app-hint`} aria-invalid={(isAsked && lacksSystem) || undefined} className={`${CONTROL} h-9`} data-new-connection-app="">
                   {kind === 'app' ? <option value="" disabled>{t('studio.form.choose')}</option> : <option value="">{t('studio.ready.system.own')}</option>}
                   {kind === undefined && hasBases && <option value={BASE}>{t('studio.store.connection.knowledge')}</option>}
-                  {SUMMARIES.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+                  {SYSTEMS.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
                 </select>
                 <p id={`${id}-app-hint`} className="text-label-sm text-secondary">{t('studio.ready.system.hint')}</p>
                 {lacksSystem && isAsked && <p role="alert" className="text-label-sm text-destructive">{t('studio.ready.system.missing')}</p>}

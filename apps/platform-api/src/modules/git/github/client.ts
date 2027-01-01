@@ -12,6 +12,7 @@
  */
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { HttpMetrics } from '../../../observability/metrics.ts'
+import { fetchOut } from '../../installation/gate.ts'
 
 /** The REST API version every call pins (GitHub Docs, "API Versions": 2026-03-10 is the latest). */
 export const GITHUB_API_VERSION = '2026-03-10'
@@ -167,7 +168,7 @@ export class GitHubClient {
     this.webUrl = options.webUrl.replace(/\/+$/, '')
     this.now = options.now ?? Date.now
     this.timeoutMs = options.timeoutMs ?? GITHUB_TIMEOUT_MS
-    this.fetchImpl = options.fetch ?? fetch
+    this.fetchImpl = options.fetch ?? fetchOut('git_host')
   }
 
   async request<T>(req: GitHubRequest): Promise<GitHubResponse<T>> {

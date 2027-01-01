@@ -52,7 +52,7 @@ export interface ChannelWorkstreamsDeps {
   root(workspaceId: string): string
   threadsOn(): boolean
   switchedOff(): boolean
-  coordinator(): Pick<ProjectCoordinator, 'postMessage' | 'cardAction'>
+  coordinator(): Pick<ProjectCoordinator, 'postMessage' | 'press'>
   runner(): Pick<ThreadRunner, 'sendFromPerson'>
   pause(workspaceId: string, projectId: string): Promise<void>
   resume(workspaceId: string, projectId: string): Promise<void>
@@ -179,7 +179,7 @@ export class ChannelWorkstreams {
         if (!card || !action) return this.refuse('over', 'Nothing waits there any more.')
         const shown = workstreamCard(card, cardDecisions(readProjectChat(root, project.config.slug)).get(card.id) ?? [])
         if (!shown || shown.done) return this.refuse('over', 'Somebody answered this already.')
-        this.deps.coordinator().cardAction(workspaceId, id, card.id, action, from)
+        await this.deps.coordinator().press(workspaceId, id, card.id, action, from)
         return { ok: true, do: 'card' }
       }
       case 'pause': {

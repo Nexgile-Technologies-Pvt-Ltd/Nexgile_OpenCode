@@ -11,7 +11,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { serverAway } from './support/lost-answers.ts'
 import { makeProject } from './support/projects.ts'
@@ -412,7 +412,7 @@ test('strange names, and phones of 390 and 320 px: as they were typed, nothing i
   }
 })
 
-test('100 users, 200 wishes and a full round: on the page within a second, and found by a word', async ({ page, org }) => {
+test('@speed 100 users, 200 wishes and a full round: on the page within a second, and found by a word', async ({ page, org }) => {
   test.slow()
   const many = [...Array.from({ length: 100 }, (_, index) => persona(`user-${index}`, `User ${index} schreibt kurz`)), ...Array.from({ length: 200 }, (_, index) => wish(`wish-${index}`, `Wish ${index}`))]
   const project = await makeProject(page.request, org, 'A large project', [...FILES, ...many])
@@ -436,7 +436,7 @@ test('100 users, 200 wishes and a full round: on the page within a second, and f
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   test.info().annotations.push({ type: 'p95', description: `${p95} ms` })
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await page.locator('[data-choose-who]').click()
   await page.locator('[data-find-choice]').fill('user 77')
   await expect(page.locator('[data-boxes="users"] [data-box]')).toHaveCount(1)

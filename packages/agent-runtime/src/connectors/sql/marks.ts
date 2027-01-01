@@ -19,7 +19,7 @@ export interface SourceMarks {
 /** `sure`: the same name in full. `maybe`: a short name that fits the long one, or an address that each network has for itself. */
 export type SameSource = 'sure' | 'maybe'
 
-const PORTS: Readonly<Record<SqlSettings['system'], number>> = { postgresql: 5432, redshift: 5439, sqlserver: 1433, oracle: 1521, mysql: 3306, mariadb: 3306, mongodb: 27017, snowflake: 443, databricks: 443, bigquery: 443, dynamodb: 443 }
+const PORTS: Readonly<Record<SqlSettings['system'], number>> = { postgresql: 5432, redshift: 5439, sqlserver: 1433, oracle: 1521, mysql: 3306, mariadb: 3306, mongodb: 27017, snowflake: 443, databricks: 443, bigquery: 443, dynamodb: 443, salesforce: 443, sap: 443, servicenow: 443, dynamics: 443 }
 /** A program for the one is a program for the other, and people mix up the two words. */
 const FAMILY: Readonly<Partial<Record<SqlSettings['system'], string>>> = { mariadb: 'mysql' }
 
@@ -50,6 +50,9 @@ function placeOf(settings: SqlSettings, hosts: readonly string[]): { hosts: stri
       const account = /^arn:[\w-]+:iam::(\d{12}):/.exec(settings.role ?? '')?.[1]
       return account === undefined ? null : { hosts: [`dynamodb.${settings.region.toLowerCase()}`], rest: [account] }
     }
+    // the address is the one of the company alone
+    case 'salesforce': case 'servicenow': case 'dynamics': return at([])
+    case 'sap': return at([settings.port ?? PORTS.sap, settings.client ?? ''])
     // these two do not look at capitals here, and the others do
     case 'sqlserver': case 'redshift': case 'oracle': return at([settings.port ?? PORTS[settings.system], settings.database.toLowerCase()])
     default: return at([settings.port ?? PORTS[settings.system], settings.database])

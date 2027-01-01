@@ -52,11 +52,13 @@ function Card({ area, systems, connected, example: Example, first }: { area: Are
           <div key={app.id} className="space-y-3">
             {systems.length > 1 && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h3 className="text-label font-semibold">{app.name}</h3>
+                <h3 id={`${id}-${app.id}`} className="text-label font-semibold">
+                  {app.name}
+                </h3>
                 {!isSame && <StatePill state={systemState(connections)} isFree={app.sign_in.none !== undefined} />}
               </div>
             )}
-            <ActionChips area={area.id} app={app} actions={actions} without={connections.length > 0 ? first : undefined} />
+            <ActionChips area={area.id} app={app} actions={actions} without={connections.length > 0 ? first : undefined} of={systems.length > 1 ? `${id}-${app.id}` : id} />
             <div className="flex flex-wrap gap-2 empty:hidden">
               {connections.length === 0
                 ? mayConnect(area) && (app.sign_in.none ? <ConnectNow area={area.id} app={app} onDone={() => title.current?.focus()} /> : <LinkButton to={addPath(area.id, { kind: 'app', app: app.id })} aria-label={t('connect.app.here.of', { system: app.name })}>{t('connect.app.here')}</LinkButton>)

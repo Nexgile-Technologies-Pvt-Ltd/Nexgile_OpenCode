@@ -6,7 +6,10 @@
  * something to build or change ("customers should …", "I want the same basket on every device") is Specs', and so is an old system of which somebody wants to know what
  * it does (`isAboutOldSystem`): its code is read there. Everything else is a question or a task for now.
  */
+import { hits, plain } from '@nexgile/shared/databases/asks-numbers'
 import type { ProductArea } from '../shell/product-area'
+
+export { isAboutCode, isAboutNumbers } from '@nexgile/shared/databases/asks-numbers'
 
 export type HomeProduct = Exclude<ProductArea, 'home' | 'map'>
 
@@ -51,12 +54,6 @@ const WISHED = [
   `(?:${PEOPLE}|they)(?: (?:still|often|sometimes|then))? (?:can|cannot|can't|can not|could|could not|couldn't|do not|don't|never)${SOMETIMES}`,
 ].map(words => new RegExp(`(?<![\\p{L}\\p{N}])(${words}) \\p{L}+(?: up)?`, 'gu'))
 
-/** Work on code: the chat asks where it is. Words that are said of other things too ("test", "react") are left out. */
-const CODE = [
-  'bugs?', 'fix(?:es|ed)?', 'debug', 'code(?:base)?', 'repo(?:sitor(?:y|ies))?', 'pull requests?', 'merge requests?', 'commits?', 'refactor(?:ing)?', 'unit tests?', 'failing tests?', 'test suite',
-  'stack ?trace', 'compil(?:e|es|er)', 'end ?points?', 'api', 'typescript', 'javascript', 'python', 'java', 'kotlin', 'golang', 'rust', 'c#', '\\.net', 'sql', 'dockerfile',
-]
-
 const SYSTEM = '(?:systems?|software|applications?|programs?|solutions?)'
 const OLD_SYSTEM = [
   `(?:old|legacy|inherited|undocumented|outdated) (?:[\\p{L}\\p{N}/-]+ ){0,3}${SYSTEM}`, 'mainframes?',
@@ -64,14 +61,6 @@ const OLD_SYSTEM = [
 ]
 /** One mistake in it is work on code, not the question what all of it does. */
 const REPAIR = ['bugs?', 'fix(?:es|ed)?', 'debug', 'crash(?:es|ed)?', 'pull requests?', 'merge requests?']
-
-const hits = (text: string, words: readonly string[]): number =>
-  words.reduce((sum, word) => sum + (new RegExp(/^\^|\$$/.test(word) ? word : `(?<![\\p{L}\\p{N}])(?:${word})(?![\\p{L}\\p{N}])`, 'u').test(text) ? 1 : 0), 0)
-
-const plain = (typed: string): string => typed.toLowerCase().replace(/\u2019/g, "'").replace(/\s+/g, ' ').trim().slice(0, 4000)
-
-/** Whether the words are about work on code. */
-export const isAboutCode = (typed: string): boolean => hits(plain(typed), CODE) > 0
 
 /** Whether the words are about a system that is there and that nobody knows well enough: Specs reads its code and writes down what it does. */
 export function isAboutOldSystem(typed: string): boolean {

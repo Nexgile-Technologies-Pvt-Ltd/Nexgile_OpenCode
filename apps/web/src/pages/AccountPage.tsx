@@ -8,7 +8,6 @@
  */
 import { dateTimeFormat } from '../format'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { SessionListItem } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { Check, LogOut, Monitor, MonitorSmartphone, UserRound } from 'lucide-react'
@@ -16,6 +15,7 @@ import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { nameProps } from '../shell/display'
 import { isHandledBySession, requestIdOf } from '../shell/errors'
+import { useOwnTranslation } from '../shell/own-installation'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { sessionStore, useSession } from '../shell/session'
@@ -35,7 +35,7 @@ export interface AccountPageProps {
 }
 
 export default function AccountPage({ embedded = false }: AccountPageProps) {
-  const { t, i18n } = useTranslation()
+  const { t, i18n } = useOwnTranslation()
   const heading = usePageHeadingFocus()
   const { session } = useSession()
   const [sessions, setSessions] = useState<SessionsState>({ status: 'loading' })

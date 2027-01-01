@@ -239,7 +239,7 @@ export const encodeActivityCursor = (id: string) => Buffer.from(`a.${id}`, 'utf8
 export function decodeActivityCursor(cursor: string | undefined): string | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,40}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^a\.([1-9][0-9]{0,18})$/.exec(text)
+  const m = /^a\.([1-9][0-9]{0,17})$/.exec(text)
   if (!m) throw badCursor()
   return m[1] as string
 }

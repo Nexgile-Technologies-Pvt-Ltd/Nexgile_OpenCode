@@ -61,6 +61,10 @@ describe('the comments of a round', () => {
       expect(all[0]).toContain(words)
       expect(all[0]).toContain('is in the branch `nexgile/x`')
     }
+    // nobody stopped it: the person lost the right, or the money is used up
+    for (const [errorCode, words] of [['access_lost', 'I stopped: the person who asked for it may no longer work in the workspace.'], ['budget_reached', 'I stopped: the money for this work is used up.']] as const) {
+      expect(text(shown({ state: 'stopped', errorCode }))[0]).toContain(words)
+    }
     for (const errorCode of ['quota_exceeded', 'cost_limit', 'daily_cap', 'budget_reached', 'paused', 'person_gone', 'access_lost', 'repository_gone', 'workspace_gone', 'workspace_unavailable', 'runner_unavailable', 'silent', 'thread_failed', 'something_new'] as never[]) {
       const [status, report] = text(shown({ state: 'failed', errorCode }))
       expect(status).toContain('[Failed]')

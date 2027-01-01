@@ -103,7 +103,7 @@ export interface RunRow {
 }
 
 export async function runOf(tx: OrgTx, trackerId: string, specId: string, opts: { lock?: boolean } = {}): Promise<RunRow | null> {
-  if (opts.lock) await tx.named('trackers.levels.run_lock')`select 1 from plan_ticket_runs where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} for update`
+  if (opts.lock) await tx.named('trackers.levels.run_lock')`select 1 from plan_ticket_runs where org_id = ${tx.orgId} and tracker_id = ${trackerId} and spec_id = ${specId} for no key update`
   const [row] = await tx.named('trackers.levels.run')<RunRow>`
     select r.types, r.fields, r.state, r.asked_by as "askedBy", left(u.display_name, 200) as "askedByName", r.asked_at as "askedAt", r.made, r.refused, r.problem, r.turn_by as "turnBy", r.next_at as "nextAt"
     from plan_ticket_runs r left join users u on u.id = r.asked_by where r.org_id = ${tx.orgId} and r.tracker_id = ${trackerId} and r.spec_id = ${specId}`

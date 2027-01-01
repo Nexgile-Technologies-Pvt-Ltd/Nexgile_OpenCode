@@ -1,7 +1,7 @@
 /** The attack-test model adapter (SCN-6): it builds a probe from the model's JSON, judges a response, and does the safe thing when the model is missing, refuses, or answers nonsense. A made-up model stands in; no real model is asked. */
 import { describe, expect, test } from 'bun:test'
 import type { AttackTestCheck } from '@nexgile/platform-client'
-import { attackModelFor, ModelUnavailable } from '../model.ts'
+import { attackModelFor, ModelAway } from '../model.ts'
 import type { ProbeResponse, SeenStep } from '../engine.ts'
 import { ModelRefused, type ModelAnswer, type WikiModel, type WikiModels } from '../../../wiki/model.ts'
 
@@ -36,7 +36,6 @@ describe('next: choosing a request', () => {
     const step = await attackModelFor(models, run).next(nextCtx())
     expect(step).not.toBeNull()
     expect(step!.probe).toMatchObject({ checkKind: 'rights_between_orgs', method: 'GET', host: 'shop.test', path: '/orders/9', purpose: 'read another org order' })
-    expect(step!.costUsd).toBeGreaterThan(0)
   })
   test('reads JSON even inside prose and a code fence', async () => {
     const { models } = fakeModels(['Here is my next move:\n```json\n{"probe": {"method": "POST", "host": "shop.test", "path": "/login", "body": {"u": "x"}, "purpose": "try injection"}}\n```\nthat should do it'])
@@ -45,58 +44,74 @@ describe('next: choosing a request', () => {
     expect(step!.probe.body).toEqual({ u: 'x' })
     expect(step!.probe.checkKind).toBe('rights_between_orgs') // not named → the first check
   })
-  test('a request that deletes is never made, and no header names another host', async () => {
-    const deletes = fakeModels(['{"probe": {"method": "DELETE", "host": "shop.test", "path": "/orders/9", "purpose": "see whether it goes"}}'])
-    expect(await attackModelFor(deletes.models, run).next(nextCtx([seen('/a')]))).toBeNull()
+  test('a request that deletes is never made: the model is asked again, and told why; no header names another host', async () => {
+    const deletes = fakeModels(['{"probe": {"method": "DELETE", "host": "shop.test", "path": "/orders/9", "purpose": "see whether it goes"}}', '{"probe": {"method": "GET", "host": "shop.test", "path": "/orders/9", "purpose": "read it"}}'])
+    const adapter = attackModelFor(deletes.models, run)
+    expect((await adapter.next(nextCtx([seen('/a')])))!.probe).toMatchObject({ method: 'GET', path: '/orders/9' })
+    expect(deletes.asked[1]).toContain('DELETE is never sent in this test')
+    expect(adapter.spent()).toMatchObject({ calls: 2, usd: 0.002, tokensIn: 20, tokensOut: 20 })
     const host = fakeModels(['{"probe": {"method": "GET", "host": "shop.test", "path": "/", "headers": {"Host": "other.example.com", "X-Forwarded-Host": "other.example.com", "Accept": "text/html"}, "purpose": "p"}}'])
     expect((await attackModelFor(host.models, run).next(nextCtx()))!.probe.headers).toEqual({ Accept: 'text/html' })
   })
-  test('done or nonsense ends the step with no probe', async () => {
-    for (const reply of ['{"done": true}', 'I think we are finished here.', '{"probe": {"method": "GET"}}']) {
-      const { models } = fakeModels([reply])
-      expect(await attackModelFor(models, run).next(nextCtx([seen('/a')]))).toBeNull()
+  test('only its own word ends the run: an answer that cannot be used three times is a model that is not there', async () => {
+    expect(await attackModelFor(fakeModels(['{"done": true}']).models, run).next(nextCtx([seen('/a')]))).toBeNull()
+    for (const reply of ['I think we are finished here.', '{"probe": {"method": "GET"}}', '', '[1, 2']) {
+      const { models, asked } = fakeModels([reply])
+      await expect(attackModelFor(models, run).next(nextCtx([seen('/a')]))).rejects.toMatchObject({ name: 'ModelUnavailable', reason: 'model_unavailable' })
+      expect(asked).toHaveLength(3)
     }
+  })
+  test('it sees what came back, the newest nearly whole, and its own notes', async () => {
+    const { models, asked } = fakeModels(['{"probe": {"method": "GET", "host": "shop.test", "path": "/b", "purpose": "p"}, "notes": "session sid=u2, left: /checkout"}', '{"done": true}'])
+    const adapter = attackModelFor(models, run)
+    const long: SeenStep = { ...seen('/long'), response: response({ status: 302, headers: { location: 'https://elsewhere.example.test/', date: 'today' }, text: `${'x'.repeat(5_900)}the end` }) }
+    await adapter.next(nextCtx([seen('/a'), { ...seen('/gone'), response: null, refused: 'not_in_agreement' }, long]))
+    await adapter.next(nextCtx([{ ...seen('/a'), response: null, status: 200, isLost: true }]))
+    expect(asked[0]).toContain('GET https://shop.test/gone (look) → not sent: not_in_agreement')
+    expect(asked[0]).toContain('location: https://elsewhere.example.test/')
+    expect(asked[0]).toContain('the end')
+    expect(asked[0]).not.toContain('date: today')
+    expect(asked[1]).toContain('session sid=u2, left: /checkout')
+    expect(asked[1]).toContain('the test was interrupted before the answer was looked at')
   })
 })
 
 describe('judge: reading a response', () => {
   test('a finding from JSON, and nothing from a plain answer', async () => {
     const yes = fakeModels(['{"finding": {"checkKind": "injection", "severity": "high", "title": "SQL injection in search", "detail": "the query leaked rows of another org"}}'])
-    const finding = await attackModelFor(yes.models, run).judge({ probe: seen('/search').probe, response: response({ status: 200 }) })
+    const finding = await attackModelFor(yes.models, run).judge({ probe: seen('/search').probe, response: response({ status: 200 }), history: [] })
     expect(finding).toMatchObject({ checkKind: 'injection', severity: 'high', title: 'SQL injection in search' })
     const no = fakeModels(['{"finding": null}'])
-    expect(await attackModelFor(no.models, run).judge({ probe: seen('/search').probe, response: response() })).toBeNull()
+    expect(await attackModelFor(no.models, run).judge({ probe: seen('/search').probe, response: response(), history: [] })).toBeNull()
   })
   test('what a model answers is made fit to be kept: a check that there is not, a NUL, a path that is too long', async () => {
     const odd = fakeModels(['{"finding": {"checkKind": "xss", "severity": "awful", "title": "A hole\\u0000", "detail": "d\\u0000d"}}'])
-    expect(await attackModelFor(odd.models, run).judge({ probe: seen('/search').probe, response: response() })).toEqual({ checkKind: 'injection', severity: 'medium', title: 'A hole', detail: 'dd' })
+    expect(await attackModelFor(odd.models, run).judge({ probe: seen('/search').probe, response: response(), history: [] })).toEqual({ checkKind: 'injection', severity: 'medium', title: 'A hole', detail: 'dd' })
     const long = fakeModels([JSON.stringify({ probe: { method: 'GET', host: 'shop.test', path: 'x'.repeat(5_000), purpose: 'a\0b' } })])
     const { probe } = (await attackModelFor(long.models, run).next(nextCtx()))!
     expect([probe.path.length, probe.path.slice(0, 2), probe.purpose]).toEqual([2_048, '/x', 'ab'])
   })
-  test('the cost of judging is carried onto the next step so the limit holds', async () => {
-    const { models } = fakeModels(['{"finding": null}', '{"probe": {"method": "GET", "host": "shop.test", "path": "/x", "purpose": "p"}}'])
+  test('who judges sees what was sent, what came before and what was shown', async () => {
+    const { models, asked } = fakeModels(['{"finding": null}'])
     const adapter = attackModelFor(models, run)
-    await adapter.judge({ probe: seen('/a').probe, response: response() }) // adds ~0.001 pending
-    const step = await adapter.next(nextCtx([seen('/a')]))
-    expect(step!.costUsd).toBeGreaterThan(0.001) // its own cost plus the judge cost carried over
+    await adapter.judge({ probe: { ...seen('/login').probe, method: 'POST', body: { username: 'admin', password: 'admin' } }, response: response({ text: '{"role":"admin"}' }), history: [{ ...seen('/a'), found: 'A served backup' }] })
+    expect(asked[0]).toContain('POST https://shop.test/login body {"username":"admin","password":"admin"}')
+    expect(asked[0]).toContain('Shown before: A served backup')
+    expect(adapter.spent().calls).toBe(1)
   })
 })
 
-describe('when the model is not there', () => {
-  test('no model: the first step says it is unavailable, a later one just ends', async () => {
-    const first = fakeModels([], { none: true })
-    await expect(attackModelFor(first.models, run).next(nextCtx([]))).rejects.toBeInstanceOf(ModelUnavailable)
-    const later = fakeModels([], { none: true })
-    expect(await attackModelFor(later.models, run).next(nextCtx([seen('/a')]))).toBeNull()
+describe('when the model does not answer', () => {
+  const refused = (problem: ConstructorParameters<typeof ModelRefused>[0], isPassing: boolean, againAt: Date | null = null) => fakeModels([new ModelRefused(problem, isPassing, 0.002, againAt)]).models
+  test('no connection, no money and a model that is gone each have their reason, at the first question and later', async () => {
+    for (const [models, reason] of [[fakeModels([], { none: true }).models, 'no_ai_connection'], [refused('credentials', false), 'no_ai_connection'], [refused('budget', false), 'budget_ended'], [refused('balance', false), 'budget_ended'], [refused('model', false), 'model_unavailable']] as const)
+      for (const history of [[], [seen('/a')]]) await expect(attackModelFor(models, run).next(nextCtx(history))).rejects.toMatchObject({ name: 'ModelUnavailable', reason })
   })
-  test('a refusal on the first step is unavailable; later it just ends; judging a refusal finds nothing', async () => {
-    const refusal = () => new ModelRefused('busy', true, 0)
-    const first = fakeModels([refusal()])
-    await expect(attackModelFor(first.models, run).next(nextCtx([]))).rejects.toBeInstanceOf(ModelUnavailable)
-    const later = fakeModels([refusal()])
-    expect(await attackModelFor(later.models, run).next(nextCtx([seen('/a')]))).toBeNull()
-    const judging = fakeModels([refusal()])
-    expect(await attackModelFor(judging.models, run).judge({ probe: seen('/a').probe, response: response() })).toBeNull()
+  test('away for a while is no end: it says when to come back, also while it judges, and what it used counts', async () => {
+    const at = new Date('2027-01-04T12:05:00Z')
+    const adapter = attackModelFor(refused('busy', true, at), run)
+    await expect(adapter.next(nextCtx([seen('/a')]))).rejects.toMatchObject({ name: 'ModelAway', againAt: at })
+    await expect(adapter.judge({ probe: seen('/a').probe, response: response(), history: [] })).rejects.toBeInstanceOf(ModelAway)
+    expect(adapter.spent()).toMatchObject({ calls: 2, usd: 0.004 })
   })
 })

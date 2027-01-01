@@ -1,4 +1,5 @@
 /** The addresses that the area calls, and how the last call to each went. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -23,7 +24,7 @@ export function HookCard({ area, hooks, known, mayChange, mayTest }: HooksPart &
   const search = address.query().get('search')?.trim() ?? ''
   const all = hooks.webhooks
   const isLong = useIsLong(search !== '' || all.length > FEW)
-  const found = all.filter((one) => [one.address, ...one.events, ...(one.workflows ?? [])].some((text) => text.toLowerCase().includes(search.toLowerCase())))
+  const found = all.filter((one) => [one.address, ...one.events, ...(one.workflows ?? [])].some((text) => lookedFor(text).includes(lookedFor(search))))
   const [made, setMade] = useState<Made | null>(null)
   const [tested, setTested] = useState<TestAnswer | null>(null)
   const part = { area, hooks, known }

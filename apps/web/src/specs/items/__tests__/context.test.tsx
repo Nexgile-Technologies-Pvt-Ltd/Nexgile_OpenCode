@@ -236,4 +236,15 @@ describe('the views filter by the Context', () => {
     expect(textOf(bar({ statusId: [ID(3)] }))).toContain('Status: No longer there')
     expect(textOf(bar({}))).toContain('Status: Any')
   })
+
+  test('while the people or the phases are not there, or cannot be read, nobody is called gone', () => {
+    const props = { onChange: noop, columns: [], choices: [], onToggleColumn: noop, myWork: false, state: { ...EMPTY_VIEW_STATE, filters: { phase: [ID(2)], assignee: [ID(9)] } } }
+    const unread = textOf(render(createElement(FiltersBar, { ...props, people: [], phases: [], phasesUnread: true })))
+    expect(unread).not.toContain('No longer there')
+    expect(unread).toContain('Phase: Not read yet')
+    expect(unread).toContain('Assignee: Not read yet')
+    const read = textOf(render(createElement(FiltersBar, { ...props, people: [{ userId: ID(1), displayName: 'Olivia' }], phases: [] })))
+    expect(read).toContain('Phase: No longer there')
+    expect(read).toContain('Assignee: No longer there')
+  })
 })

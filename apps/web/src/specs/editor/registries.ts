@@ -29,6 +29,9 @@ import type { LucideIcon } from 'lucide-react'
 
 export type SpecEditorMode = 'editing' | 'suggesting' | 'viewing'
 
+/** The document in a sentence or a heading of its own: its spec and its title. */
+export const nameOfDocument = ({ kind, title, specTitle }: Pick<SpecDocumentContext, 'kind' | 'title' | 'specTitle'>): string => (title && specTitle ? `${specTitle}: ${title}` : (title ?? specTitle ?? kind))
+
 /** What a panel's `visible` and an action's `visible` and `run` are given. */
 export interface SpecDocumentContext {
   orgId: string

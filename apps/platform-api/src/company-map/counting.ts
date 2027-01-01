@@ -3,6 +3,7 @@
  * would show somebody what they may not see, or answer out of a draft.
  *
  * - `countingEntries`: what counts today, for an answer, a chat, an agent, a page, a document. Never a draft, never an outdated text. Everything that gives an answer takes this one.
+ * - `stoppedEntries`: what was approved and gives no answer now, with the reason, so that whoever asks for it hears that and no number that was worked out in another way.
  * - `seenEntries`, `seenEntry`: what somebody may see on a page of the map, as the list and the page of an entry show it: for people who write and approve also drafts. Each says its state.
  *
  * Both go by the rights of whoever asks (`Viewer`), at the moment of the call, and cut a thing down to the parts that they may see.
@@ -11,10 +12,11 @@ import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
-import { DATABASE, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
-import { asNodes, nameOf, namesIn } from './needs.ts'
+import { DATABASE, EVERYTHING, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
+import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
-import { readEntries, readHead, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
+import { versionAt } from './versions/store.ts'
+import { countsNow, headThatCounts, readEntries, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
 
 /** A text that counts. */
 export interface CountingEntry extends CompanyMapKey {
@@ -24,8 +26,12 @@ export interface CountingEntry extends CompanyMapKey {
   digest: string
   approvedAt: string
   area: string | null
+  /** The sources that it rests on, also over what it names, by their keys, without those that this person may not ask. None: it is about no source, such as a word of the whole company. */
+  sources: string[]
   /** A part of it is missing here, because this person may not see it. Say it only to people who may write in the map. */
   more: boolean
+  /** Of a thing: fields for which a part counts that is missing here. Whoever gives their value says whose it is (ONE-5). */
+  elsewhere?: string[]
   /** What it names and what does not count today, such as the table of a number that is outdated, or the other end of a link that was taken out. Nothing is answered out of an entry with one. */
   missing: CompanyMapKey[]
 }
@@ -36,40 +42,98 @@ export interface Counting {
   entries: CountingEntry[]
 }
 
+const sourcesIn = (open: OpenSources, needs: readonly string[]): string[] => [...new Set(needs.flatMap((condition) => condition.split('|')))].filter((key) => open.all || open.keys.has(key))
+
 /** The day on which an entry has to hold: today by the clock of our servers. */
 const dayOf = (at: number | Date): string => new Date(at).toISOString().slice(0, 10)
 
 /**
  * What counts for this person today. `keys`: only these, `kinds`: only those kinds. An entry that is not there counts for nobody, or is not for them: which of the two is not said, and no
  * caller says it either.
+ *
+ * A version that waits to be measured, or came out worse, does not count yet (PRV-2, quality/gate.ts). A measurement asks for it by its moment (`at`).
+ *
+ * `at`: the moment of an earlier version, as an answer of then has it. It gives what counted then, so that the answer can be worked out again with the same words, for whoever may see all of
+ * it today. `now` is the time of that answer then. Null: on whichever day it holds, for whoever compares two texts.
  */
-export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, ...which }: { now: number | Date; keys?: readonly CompanyMapKey[]; kinds?: readonly CompanyMapKind[] }): Promise<Counting> {
+export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: { now: number | Date | null; at?: string; keys?: readonly CompanyMapKey[]; kinds?: readonly CompanyMapKind[] }): Promise<Counting> {
   const open = await openSources(tx, viewer)
-  const head = await readHead(tx)
-  const at = { today: dayOf(now), version: head.version }
-  const rows = await readTexts(tx, open, { ...which, ...at })
+  const head = await headAt(tx, moment)
+  if (!head) return { version: null, entries: [] }
+  const at = { ...(now !== null && { today: dayOf(now) }), version: head.version, stillCounts: head.waits }
+  const rows = await approvedTexts(tx, open, { ...which, ...at })
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
   const missing = await missingIn(tx, open, at, rows.map(({ kind }, index) => ({ kind, content: cut[index]!.content })), which.keys === undefined && which.kinds === undefined)
   return {
     version: await seenVersion(tx, open, head),
-    entries: rows.map(({ kind, digest, approved, area }, index) => {
-      const { content, more } = cut[index]!
-      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, more, missing: missing[index]! }
+    entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
+      const { content, more, elsewhere } = cut[index]!
+      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
     }),
   }
 }
 
+/** An entry that was approved and gives no answer now. */
+export interface StoppedEntry extends CountingEntry {
+  /** In sentences for people. Empty where they can be about something that this person may not see. */
+  why: string
+}
+/**
+ * What gives no answer now although it was approved, as far as this person sees it: its source changed (watch), somebody stopped it, or something that it names is one of these. `counting`: what counts
+ * for them, as `countingEntries` has just given it. A caller says it where somebody asks for one of them, and never works it out in another way.
+ */
+export async function stoppedEntries(tx: OrgTx, viewer: Viewer, counting: readonly CountingEntry[], kinds: readonly CompanyMapKind[]): Promise<StoppedEntry[]> {
+  const open = await openSources(tx, viewer)
+  const rows = await readTexts(tx, open, { state: 'outdated' })
+  if (rows.length === 0) return []
+  const cut = await withoutClosedParts(tx, open, 'texts', rows)
+  const stopped = new Map(rows.map(({ kind, digest, approved, area, needs, outdated }, index): [string, StoppedEntry] => {
+    const { content, more } = cut[index]!
+    return [nameOf({ kind, id: content.id }), { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, missing: [], why: more ? '' : (outdated?.reason ?? '') }]
+  }))
+  // a number of a table, a thing of several tables, a number over that thing
+  for (let isMore = true; isMore;) {
+    isMore = false
+    for (const entry of counting) {
+      const because = stopped.has(nameOf(entry)) ? undefined : entry.missing.map((key) => stopped.get(nameOf(key))).find((one) => one !== undefined)
+      if (because) { stopped.set(nameOf(entry), { ...entry, missing: [], why: because.why }); isMore = true }
+    }
+  }
+  return [...stopped.values()].filter(({ kind }) => kinds.includes(kind))
+}
+
+/** The map as it counts now, or as it stood then. Null: nothing had counted yet. */
+async function headAt(tx: OrgTx, moment: string | undefined): Promise<Awaited<ReturnType<typeof headThatCounts>> | null> {
+  if (moment === undefined) return headThatCounts(tx)
+  const then = await versionAt(tx, moment)
+  return then && { version: then.version, versionAt: then.at, waits: false }
+}
+
+/** One that is outdated is no text of any day. */
+const approvedTexts = async (...which: Parameters<typeof readTexts>): Promise<TextRow[]> => (await readTexts(...which)).filter(({ state }) => state === 'approved')
+
 /** What each of these names and what does not count. `isAll`: these are all that count. */
-async function missingIn(tx: OrgTx, open: OpenSources, at: { today: string; version: number }, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>, isAll: boolean): Promise<CompanyMapKey[][]> {
+async function missingIn(tx: OrgTx, open: OpenSources, at: { today?: string; version: number; stillCounts: boolean }, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>, isAll: boolean): Promise<CompanyMapKey[][]> {
   const counted = asNodes(entries)
   const notHere = (keys: readonly CompanyMapKey[]) => [...new Map(keys.filter((key) => !counted.has(nameOf(key))).map((key) => [nameOf(key), key])).values()]
-  const others = isAll ? [] : await readTexts(tx, open, { keys: notHere(entries.flatMap(({ kind, content }) => namesIn(kind, content))), ...at })
+  const others = isAll ? [] : await approvedTexts(tx, open, { keys: notHere(entries.flatMap(({ kind, content }) => namesIn(kind, content))), ...at })
   for (const [name, node] of asNodes(others)) counted.set(name, node)
+  // the columns of a thing are those of its objects
+  const parts = entries.flatMap(({ kind, content }) => (kind === 'example' ? partsBehind(kind, content, counted).map(keyOfName) : []))
+  for (const [name, node] of asNodes(isAll ? [] : await approvedTexts(tx, open, { keys: notHere(parts), ...at }))) counted.set(name, node)
   const named = entries.map(({ kind, content }) => notHere(namesIn(kind, content, counted)))
   // where the table of a query does not count, nobody knows its columns: a word of the query is a number when the map has one with this name
   const words = notHere(named.flatMap((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind }) => kind === 'number') : [])))
   const numbers = new Set((await readEntries(tx, words)).map(({ entry }) => entry.content.id))
-  return named.map((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : keys))
+  // a table in a formula or a query is the thing of this name, when the map has one that does not count
+  const isOfThings = (index: number): boolean => entries[index]!.kind === 'number' || entries[index]!.kind === 'example'
+  const tables = named.flatMap((keys, index) => (isOfThings(index) ? keys.filter(({ kind }) => kind === 'object') : []))
+  const inMap = new Set((await readEntries(tx, tables.flatMap(({ id }) => [{ kind: 'thing', id }, { kind: 'object', id }] as const))).map(({ entry: { kind, content } }) => nameOf({ kind, id: content.id })))
+  return named.map((keys, index) => {
+    const isExample = entries[index]!.kind === 'example'
+    const meant = isOfThings(index) ? keys.map((key) => (key.kind === 'object' && inMap.has(`thing/${key.id}`) && !(isExample && inMap.has(nameOf(key))) ? { kind: 'thing' as const, id: key.id } : key)) : keys
+    return isExample ? meant.filter(({ kind, id }) => kind !== 'number' || numbers.has(id)) : meant
+  })
 }
 
 /** An entry as somebody sees it on a page of the map. `content` is without what they may not see. */
@@ -80,12 +144,16 @@ export interface SeenEntry extends CompanyMapKey {
   /** An approved text of it is in use, whatever the state is. */
   counts: boolean
   area: string | null
+  /** `database crm`, `document prices.pdf`: where it comes from, and every source that is asked for it, without those that this person may not ask. */
+  sources: string[]
   revision: number
   more: boolean
+  /** It counts, and somebody wants it out. */
+  leaving: boolean
 }
 
-const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: !row.removed && (row.entry.state === 'approved' || row.entry.inUse !== undefined), area: row.area, revision: row.revision })
-const ofText = ({ kind, content, state, area, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, revision })
+const ofRow = (row: MapRow) => ({ kind: row.entry.kind, content: row.entry.content, state: stateOf(row), counts: countsNow(row), area: row.area, sources: row.sources, revision: row.revision, leaving: row.leaving !== undefined && countsNow(row) })
+const ofText = ({ kind, content, state, area, sources, revision }: TextRow) => ({ kind, content, state, counts: state === 'approved', area, sources, revision, leaving: false })
 
 /** The rows that somebody sees: as they are written now, or the texts that count. Entries that somebody took out only when they are asked for. */
 export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, keys: readonly CompanyMapKey[] | null): Promise<{ written: MapRow[]; texts: TextRow[] }> {
@@ -101,7 +169,7 @@ export async function seenEntries(tx: OrgTx, viewer: Viewer, keys: readonly Comp
   const { written, texts } = await seenRows(tx, viewer, open, keys)
   const here = written.filter(({ removed }) => !removed).map(ofRow)
   const cut = [...(await withoutClosedParts(tx, open, 'entries', here)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
-  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
+  return [...here, ...texts.map(ofText)].map((row, index) => ({ ...row, ...cut[index]!, id: row.content.id, title: titleOf(row.content), sources: row.sources.filter((name) => isOpenName(open, name)) })).sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1))
 }
 
 /** One of them, or null: it is not there, or not for this person, which is the same for them. */
@@ -109,7 +177,7 @@ export const seenEntry = async (tx: OrgTx, viewer: Viewer, key: CompanyMapKey): 
 
 /** How many entries rest on each of these sources, as far as this person sees them in the lists of the map. `viewer` null: all there are. */
 export async function entriesPerSource(tx: OrgTx, keys: readonly string[], viewer: Viewer | null): Promise<Map<string, number>> {
-  const open = viewer ? await openSources(tx, viewer) : { all: true, keys: new Set<string>() }
+  const open = viewer ? await openSources(tx, viewer) : EVERYTHING
   const isWritten = viewer === null || seesDrafts(viewer)
   const rows = keys.length === 0 ? [] : await tx.named('company_map.per_source')<{ key: string; n: number }>`
     select substr(source, ${DATABASE.length + 1}) as key, count(*)::int as n

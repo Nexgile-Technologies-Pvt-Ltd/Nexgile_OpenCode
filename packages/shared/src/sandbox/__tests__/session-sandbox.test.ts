@@ -267,10 +267,11 @@ describe.skipIf(process.platform === 'win32')('the process cap in front of bubbl
     const sandbox = stand(() => cap)
     const wrapped = await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())
     expect(wrapped.file).toBe(prlimit!)
-    expect(wrapped.args.slice(0, 2)).toEqual(['--nproc=1792:1792', 'bwrap'])
+    // the command goes before the agent that runs it when the memory is used up
+    expect(wrapped.args.slice(0, 6)).toEqual(['--nproc=1792:1792', '/bin/sh', '-c', 'echo 1000 > /proc/self/oom_score_adj || exit 125; exec "$@"', 'first-to-go', 'bwrap'])
     expect(wrapped.args.slice(-3)).toEqual(['bash', '-c', 'true'])
     expect(wrapped.sandboxed).toBe(true)
-    expect((await sandbox.wrapShellCommand('echo hi', tmpdir())).command).toStartWith(`exec ${prlimit} --nproc=1792:1792 bwrap `)
+    expect((await sandbox.wrapShellCommand('echo hi', tmpdir())).command).toStartWith(`exec ${prlimit} --nproc=1792:1792 /bin/sh -c `)
     cap = undefined
     expect((await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).file).toBe('bwrap')
     for (const bad of [0, -1, 1.5, Number.NaN]) {
@@ -391,6 +392,22 @@ linux('Linux sandbox (bubblewrap)', () => {
     for (const said of ['ran-global', 'ran-debug', 'ran-org', 'Read-only file system', 'rest-hidden']) expect(out).toContain(said)
     for (const secret of ['REPOSITORY-LIST', 'SYNC-STATE', 'CREDENTIALS']) expect(out).not.toContain(secret)
     expect(sandbox.pathPolicy(cwd).readable).toEqual([join(config, 'skills'), join(config, 'skills-debug'), join(org, 'checkouts')])
+    await sandbox.dispose()
+    // the home is shared with the tests after this one
+    for (const dir of ['skills', 'skills-debug', 'org-skills']) rmSync(join(config, dir), { recursive: true, force: true })
+  })
+
+  it('runs a script of a plugin that the organisation gives out, and lets nobody change it (CTL-14)', async () => {
+    const plugins = join(home, '.nexgile', 'org-plugins')
+    const script = join(plugins, 'org-1', 'abc', 'depot', 'run.sh')
+    mkdirSync(join(script, '..'), { recursive: true })
+    writeFileSync(script, 'echo ran-plugin')
+    settings = normalizeSandboxSettings({ enabled: true, network: 'open' })
+    const sandbox = sandboxFor('org-plugins')
+    const { out } = await sh(sandbox, `sh ${script}; echo x >> ${script} 2>&1 || true; rm -rf ${plugins}/org-1 2>&1 || true; mkdir ${plugins}/org-2 2>&1 || true`)
+    expect(out).toContain('ran-plugin')
+    expect(out.match(/Read-only file system/g)?.length).toBeGreaterThanOrEqual(3)
+    expect([readFileSync(script, 'utf8'), existsSync(join(plugins, 'org-2')), sandbox.pathPolicy(cwd).readable, sandbox.pathPolicy(cwd).writable.includes(plugins)]).toEqual(['echo ran-plugin', false, [plugins], false])
     await sandbox.dispose()
   })
 

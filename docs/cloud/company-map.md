@@ -2,9 +2,9 @@
 
 What the data of an organisation means, once for all of it: which table holds the customers, how an order belongs to one, what "turnover" counts and in which currency, and what people also say for it. People approve each entry, and every answer rests on approved entries only. The words of this page stand in [the words of the company map](company-map-words.md), and how two sources agree on a number in [keys and key rules](company-map-keys.md).
 
-The switch is `cloud.company_map`. It is off until the owner of the installation turns it on ([kill switches](../runbooks/kill-switches.md#cloudcompany_map)).
+The switch is `cloud.company_map`. It is off until the owner of the installation turns it on: [the switches, for whom, and what to watch](company-map-run.md). Whoever begins reads [from nothing to the first answer](company-map-begin.md).
 
-> The map is being built (plan #2424). What this page describes is there. The page **Map** with its lists comes with #2436, the comparison of versions with #2439, and the map as files with #2473.
+> The map is being built (plan #2424). What this page describes is there. [Versions](company-map-versions.md) can be read, compared and brought back through the API; their page follows with #2439. How right the answers are is measured on the page [Quality](company-map-quality.md), and the map as files [is there](company-map-as-code.md#the-map-as-files).
 
 ## What is in it
 
@@ -24,19 +24,22 @@ An area such as Sales or Finance groups entries. It is no part of what an entry 
 
 An organisation can put both rights into roles of its own ([roles](roles.md)).
 
-**Nobody sees more of a source here than they may ask.** An entry about a source that somebody may not ask is not there for them: not in the list, not in a count, a search, a filter, the history or the live changes, and asking for it by its name gives the same answer as for an entry that nobody has. A thing in three sources is cut down to the parts that they may see. Only people who write are told that there is more, and they cannot change such an entry, because they would change what they do not see. Who may ask which source is said under **Settings**, **Databases** ([databases](data-connections.md)).
+**Nobody sees more of a source here than they may ask.** An entry about a source that somebody may not ask is not there for them: not in the list, not in a count, a search, a filter, the history or the live changes, and asking for it by its name gives the same answer as for an entry that nobody has. A thing in three sources is cut down to the parts that they may see, and what people wrote when they decided about it, or why it was stopped, is left out, because it can be about the other parts. Only people who write are told that there is more, and they cannot change such an entry, because they would change what they do not see. Who may ask which source is said under **Settings**, **Databases** ([databases](data-connections.md)).
 
 ## The life of an entry
 
 1. **Draft.** Somebody writes it, or a program finds it. It counts for nobody. People who only read do not know that it is there.
 2. **Tested.** Its checks ran: are its table and its fields in the list that was read from the source, is the right answer of an example still right?
 3. **Approved.** A person who did not write it has said that it is right. From this moment it counts for everybody who may see it, and the map has a new version. A version is named by the moment in which it was made, which is the same for everybody. Its number is there only for people who may ask every source, because to anybody else the gaps would say how often something was approved that is not for them.
-4. **Outdated.** Somebody stopped it, or the daily look at the sources found that a table or a field is not there any more. Nobody gets an answer out of it until somebody approves it again. It stays readable, with the reason.
+4. **Outdated.** Somebody stopped it, or the daily look at the sources found that a table or a field is not there any more. Nobody gets an answer out of it until somebody approves it again, or says that [the change of the source](company-map-changes.md) is put right. It stays readable, with the reason.
 5. **Taken out.** It is gone for everybody who reads. People who write can bring it back, as a draft. An entry that names it, such as a link with this table at one end, says so, gives no answer, and cannot be approved again before the other one is back or the entry names something else.
+
+**Taking out** what counts is a decision about what counts, so it needs the right to approve. Whoever only writes proposes it, with a reason: the entry stands under *To decide* with who wants it
+out, and counts as before until somebody takes it out or keeps it. What nobody has approved yet is taken out by whoever writes.
 
 What is approved stays in use while somebody writes a change: the change waits beside it as a draft, and only its approval puts it in the place of the old text.
 
-**Whoever wrote something does not approve it**, not even a part of it, and not when it came in through a file or a token of theirs. The one exception is an organisation with one person. An action that cannot be taken back needs two people, or as many as the setting says (one to three). An approval names exactly the text that was on the screen: when somebody changed it in the same second, nothing is approved, and the page shows what is there now.
+**Whoever wrote something does not approve it**, not even a part of it, and not when it came in through a file, a token of theirs or a token of a service that they made. The one exception is an organisation with one person. An action that cannot be taken back needs two people, or as many as the setting says (one to three). An approval names exactly the text that was on the screen: when somebody changed it in the same second, nothing is approved, and the page shows what is there now.
 
 Up to 50 entries can be decided together: all of them or none, in one version. Actions, numbers and rules about money, guesses, and everything with a high risk are decided one by one.
 
@@ -45,12 +48,17 @@ Up to 50 entries can be decided together: all of them or none, in one version. A
 They put in drafts, and nothing else. A file that says "approved" gives a draft.
 
 - New finds become drafts.
+- An agent [drafts the map over several sources](company-map-drafts.md), with the rights of the person who starts it. It asks what it cannot find out.
+- What several systems know, such as the customer of the CRM and of the ERP, is proposed [as one thing](company-map-same-things.md), with the rights of one person.
+- What dbt, Power BI, Snowflake or Databricks know already [comes in as drafts](company-map-models.md), out of the files of that model.
+- The map itself [goes out as files and comes in again](company-map-as-code.md#the-map-as-files), to keep it in Git or to change many entries at once.
+- What people wrote in notes on databases and in terms of Specs [becomes drafts](company-map-notes.md), and two that say something else about one word are shown.
 - The same find again changes nothing. A draft that nobody touched takes the newer words.
 - What a person wrote or approved stays. The find waits beside it as a proposal, and a person takes it over or turns it down. What was turned down does not come again.
 - What somebody took out stays out. The entry says that it was found again.
-- Without a source, with values that no entry can have, or about a source that the sender may not ask: it is not taken, and the answer says how many and why.
+- Without a source, with values that no entry can have, or about a source that the sender may not ask, and everything that names such a find: it is not taken, and the answer says how many and why.
 
-The daily look at the sources can stop an entry. It can approve none.
+The [daily look at the sources](company-map-changes.md) can stop an entry. It can approve none.
 
 ## Through the API
 
@@ -58,7 +66,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 
 | Route | What it does | Right | Token |
 | --- | --- | --- | --- |
-| `GET /` | the list, with filters, search and counts | see | `company_map:read` |
+| `GET /` | the list, with filters, search and counts. `draft` and `group` name what [the agent wrote](company-map-drafts.md) in one draft | see | `company_map:read` |
 | `GET /entries/{kind}/{id}` | one entry with what is wrong in it, its checks and its last decisions | see | `company_map:read` |
 | `GET /entries/{kind}/{id}/history` | older decisions | see | `company_map:read` |
 | `GET /events` | what changed, as it happens (Server-Sent Events) | see | no |
@@ -68,6 +76,11 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 | `POST /entries`, `PUT /entries/{kind}/{id}` | writes an entry by hand | write | no |
 | `POST /entries/{kind}/{id}/try` | runs the checks and keeps what came out | write | no |
 | `POST /entries/{kind}/{id}`, `POST /decisions` | decides about one entry, or about up to 50 | by the decision | no |
+| `POST /graph/changes` | saves everything that somebody changed [in the graph](company-map-graph.md#changing-the-map), all of it or nothing | write | no |
+| `GET /numbers`, `GET /numbers/{id}/value` | [the value of a number](company-map-as-code.md), for a program those that a person chose for its token | ask the databases | `company_map:ask` |
+| `GET /files` | [the whole map as files](company-map-as-code.md#the-map-as-files), as far as the caller sees it | see | `company_map:read` |
+| `POST /files/compare`, `POST /files` | what a set of files would change, and bringing them in as drafts | write | `company_map:write` |
+| `GET /source-changes` and below | [what changed in the sources](company-map-changes.md), and what people say to it | by the route | `company_map:read` |
 | `PATCH /` | how many people an action needs that cannot be taken back | approve | no |
 
 **A token never decides.** Those routes need a person who is signed in. A token also never gets a draft: it reads what counts, with the rights of its person at this moment. A token of a service reads what is open for everybody.
@@ -95,6 +108,7 @@ Everything is in `apps/platform-api/src/company-map/`, and the shapes are in `pa
 | `entriesOfSources(tx, keys)` | a program that looks after a source. Ask `seenEntry` before you tell somebody a name |
 | `putDrafts(…)` in `drafts.ts` | a program or an agent that found something |
 | `outdate(…)` in `service.ts` | the daily look at the sources. It names the text that it looked at, so an entry that was approved again in the meantime goes on |
+| `countAgain(…)` in `service.ts` | a person who says what a change of a source means: the entry has the approval that it had, or that of this person where it got a new name |
 
 A `Viewer` is a person with their rights of this moment. `isPerson` is false for a token, a job and an agent, and then no draft comes out, whoever they work for.
 

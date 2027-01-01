@@ -4,46 +4,16 @@
  * from-runtime.integration.ts has what a Runtime never says by itself.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { lookup } from 'node:dns/promises'
-import { connect, createServer, type Server, type Socket } from 'node:net'
-import { hostname } from 'node:os'
 import { StudioRuntimeMade } from '@nexgile/platform-client'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
+import { HOST, wayTo } from '../../../../../agent-runtime/src/__tests__/way-to.ts'
 import { readStudioCommand, studioCommand } from '../../../../../agent-runtime/src/studio-command.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import { openShop, PASSWORD } from '../../../data-connections/__tests__/data-world.ts'
 import { type SourcesWorld, sourcesWorld } from './sources-world.ts'
 
 setDefaultTimeout(120_000)
-
-/** A way to the database of a test that can be cut. Its name is the one of this machine: `127.0.0.1` means another one on each, so it is no mark. */
-const HOST = hostname()
-async function wayTo(to: { host: string; port: number }) {
-  const open = new Set<Socket>()
-  let server: Server | null = null
-  let port = 0
-  /** Each time that somebody began to sign in there, with what they said. */
-  const began: string[] = []
-  const { address } = await lookup(HOST)
-  const begin = () => new Promise<void>((done, fail) => {
-    server = createServer((near) => {
-      const far = connect(to)
-      near.once('data', (data) => began.push(data.toString('latin1')))
-      for (const [one, other] of [[near, far], [far, near]] as const) {
-        open.add(one)
-        one.on('error', () => other.destroy()).on('close', () => { open.delete(one); other.destroy() }).pipe(other)
-      }
-    }).on('error', fail).listen(port, address, () => { port = (server!.address() as { port: number }).port; done() })
-  })
-  const cut = async () => {
-    const closed = new Promise((done) => server!.close(done))
-    for (const one of open) one.destroy()
-    await closed
-  }
-  await begin()
-  return { port: () => port, began, begin, cut }
-}
 
 /** An account that the database does not take. */
 const LOCKED = 'nobody_has_this_account'

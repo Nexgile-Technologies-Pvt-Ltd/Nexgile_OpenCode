@@ -2044,6 +2044,66 @@ The key rules of two parts of a thing, or of a link and its thing, make two diff
 - **The check says:** "name" is in several parts, and nobody has said which one counts. Where they differ, an answer shows each value.
 - **Repair:** Write under "leads" in line 12 of ontology/things/customer.yaml which part counts, such as name: crm.
 
+### LEADING_PART_NOT_ASKED
+
+A read lets an agent ask about a thing of several sources, and does not ask the source that leads. The part that leads says which ones there are. Without it an answer would leave out some, and nobody would see that.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ description: Answers one question out of the CRM, the ERP and the support. The freight company is not asked.
+-connection: erp
+-call:
+-  question: [invoice]
+-  things: [customer]
+-  across: [support]
++connection: crm
++call:
++  question: [invoice]
++  things: [customer]
++  across: [erp, support]
+   limit: 200
+```
+
+- **The check says:** Questions of the read "ask-company" can be about "customer", and its leading part lies in "crm", which this read does not ask.
+- **Repair:** Add "crm" to "across" in line 7 of ontology/reads/ask-company.yaml, or take "customer" out.
+
+### SOURCE_NOT_NEEDED
+
+**A warning.** A read may ask a source in which nothing lies that its questions can be about. The agent gets a way to a system that it does not need, and whoever lets the package in has to allow it.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ things: [customer]
+-across: [erp, support, freight]
++across: [erp, support]
+ limit: 200
+```
+
+- **The check says:** The read "ask-company" may ask "freight", and nothing that its questions can be about lies there.
+- **Repair:** Take "freight" out of "across" in line 8 of ontology/reads/ask-company.yaml, or add an object that lies there to "question".
+
+### SOURCE_NOT_LINKED
+
+**A warning.** A read may ask two sources in one question, and neither a thing nor a link says how they belong together. Every question that needs both would be refused.
+
+`ontology/reads/ask-company.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ call:
+-  question: [invoice, depot]
+-  things: [customer]
+-  across: [erp, support, freight]
++  question: [invoice]
++  things: [customer]
++  across: [erp, support]
+   limit: 200
+```
+
+- **The check says:** The read "ask-company" may ask "crm" and "freight" in one question, and nothing in the map says how what lies in the one belongs to what lies in the other.
+- **Repair:** Add the thing that lies in both to "things" in line 8 of ontology/reads/ask-company.yaml, such as the customer, or a link between them to the map. Or write a read of its own for "freight".
+
 <!-- end -->
 
 ## Tables from files

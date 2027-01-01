@@ -20,6 +20,7 @@
 import { homedir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
+import { ORG_PLUGINS_DIR } from '../../plugins/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
 import { canonical, expandHome } from './cloud-path-guard.ts';
 
@@ -55,7 +56,7 @@ const SETTINGS_TOOLS = new Set(['update_user_preferences']);
  * Folders of the config folder and of the workspace's own folder whose every file is the owner's. An editor may
  * change skills, commands, labels, statuses and workstreams, so those are not here.
  */
-const OWNER_FOLDERS = ['sources', 'permissions', 'hooks', 'modes', 'agents', 'plugins', '.claude-plugin', 'themes', 'org-skills'];
+const OWNER_FOLDERS = ['sources', 'permissions', 'hooks', 'modes', 'agents', 'plugins', '.claude-plugin', 'themes', 'org-skills', ORG_PLUGINS_DIR];
 
 /** Whether a file is one of the workspace's settings that only its owner may change. */
 export function isOwnerSettingsPath(path: string, folders: { configDir: string; workspaceRootPath: string }): boolean {

@@ -158,6 +158,7 @@ export const knowledgeGraphRoutes = [
       links: Named,
       title: z.string(),
     }),
+    errors: ['conflict'],
     async handle(ctx) {
       const { runtime, area, params: { base } } = ctx
       const { map } = await asked(runtime.facts.view(...at(ctx)))

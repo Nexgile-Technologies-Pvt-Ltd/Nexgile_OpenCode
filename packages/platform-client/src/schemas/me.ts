@@ -68,6 +68,8 @@ export const MeResponse = z.strictObject({
   currentOrgId: Id.nullable(),
   /** They run the product (`PLATFORM_OPERATORS`): the menu has the page of the connections (specs-connection-tries.ts). Absent for everybody else. */
   operates: z.literal(true).optional(),
+  /** This installation is for one organisation (CTL-10): nobody makes another one, or a personal space. Absent everywhere else. */
+  isSingleOrg: z.literal(true).optional(),
 })
 
 /** The longest name a person may give themselves. */

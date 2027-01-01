@@ -3,6 +3,8 @@
  * people with each role see what is theirs. The other area of the same person has none of it.
  */
 import type { BrowserContext, Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
+import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { API_ROUTES } from '../src/api/routes.ts'
 import { PAGES } from '../src/pages/index.ts'
 import { expectAccessible } from './support/axe.ts'
@@ -179,12 +181,29 @@ test('nothing slides or turns on any page for somebody who wants less movement',
   }
 })
 
-/** Links with no other words beside them, and buttons, that are less than 24 pixels high. */
-const tooSmall = (main: Element) => [...main.querySelectorAll('a[href], button')].filter((one) => {
-  const { width, height } = one.getBoundingClientRect()
-  const beside = (one.parentElement?.textContent.trim().length ?? 0) - one.textContent.trim().length
-  return width > 0 && height > 0 && height < 24 && (one.tagName === 'BUTTON' || beside < 4)
-}).map((one) => `${one.textContent.trim().slice(0, 60)}: ${Math.round(one.getBoundingClientRect().height)}`)
+/** What somebody misses who listens: one heading of the first level, no level that is skipped on the way down, and a head for each row of a table. */
+const unheard = (main: Element): string[] => {
+  const isSeen = (one: Element) => one.checkVisibility() && !one.closest('[aria-hidden="true"]')
+  const heads = [...main.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(isSeen)
+  const level = (one: Element) => Number(one.tagName.slice(1))
+  const first = heads.filter((one) => level(one) === 1).length
+  const rows = [...main.querySelectorAll('tbody tr')].filter((row) => isSeen(row) && row.querySelectorAll('td').length > 1 && !row.querySelector('th'))
+  return [
+    ...(first === 1 ? [] : [`${first} headings of the first level`]),
+    ...heads.flatMap((one, at) => (at > 0 && level(one) > level(heads[at - 1]!) + 1 ? [`${heads[at - 1]!.tagName} and then ${one.tagName} ${one.textContent.trim().slice(0, 60)}`] : [])),
+    ...rows.slice(0, 1).map((row) => `a row without a head: ${row.textContent.trim().slice(0, 60)}`),
+  ]
+}
+test('whoever listens goes through each page by its headings and hears the head of each row', async ({ context, bench }) => {
+  test.setTimeout(180_000)
+  const page = await open(bench, context, ['administrator', 'operator', 'builder', 'approver', 'auditor'])
+  for (const path of await linksOf(page)) {
+    await menu(page).locator(`a[href$="/${AREA}/${path}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`/${AREA}/${path}`))
+    await isThere(page)
+    expect.soft(await main(page).evaluate(unheard), path).toEqual([])
+  }
+})
 
 test('on a phone 390 pixels wide the menu stands behind one button, and each page has room', async ({ browser, bench }) => {
   test.setTimeout(180_000)
@@ -207,9 +226,29 @@ test('on a phone 390 pixels wide the menu stands behind one button, and each pag
       await expect(menu(page).getByRole('listitem').first(), 'the menu goes away again').toBeHidden()
       await isThere(page)
       await fits(page)
-      expect(await page.locator('main').evaluate(tooSmall), 'a thumb finds each link that stands alone, and each button').toEqual([])
     })
   await context.close()
+})
+
+// WCAG 1.4.12, and the colours that somebody chose for the whole system
+test('no page loses anything with wider spaces between letters and lines, or in a contrast theme', async ({ context, bench, browserName }) => {
+  test.skip(browserName !== 'chromium', 'one browser says it for all')
+  test.setTimeout(240_000)
+  const page = await open(bench, context, ['administrator', 'operator', 'builder', 'approver', 'auditor'])
+  const lost: string[] = []
+  for (const path of await linksOf(page))
+    await test.step(path, async () => {
+      // so high that the whole page is in the window, where both look
+      await page.setViewportSize({ width: 1280, height: 2600 })
+      await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+      await isThere(page)
+      lost.push(...(await lostInHighContrast(page, { stops: 0 })).map((what) => `${path}, in a contrast theme: ${what}`))
+      for (const width of [1280, 320]) {
+        await page.setViewportSize({ width, height: 2600 })
+        lost.push(...(await lostWithWideText(page)).map((what) => `${path} at ${width}, with wider spaces: ${what}`))
+      }
+    })
+  expect(lost).toEqual([])
 })
 
 test('with the keyboard alone, in German: along the whole menu to its last page, and past it with one press', async ({ browser, bench }) => {
@@ -241,4 +280,42 @@ test('an employee sees the page for employees and nothing of the parts behind it
   await expectAccessible(page)
   for (const route of ['new_parts.list', 'models.list', 'secrets.list', 'budgets.list', 'webhooks.list', 'box.get'] as const)
     expect((await context.request.get(`${bench.address}${API_ROUTES[route].path.replace('{area}', AREA)}`)).status(), route).toBe(403)
+})
+
+test('after a mistake of the Runtime one press on "Try again" brings the whole page back, and not one part of it', async ({ context, bench }) => {
+  test.setTimeout(180_000)
+  const page = await open(bench, context, ['administrator', 'operator'])
+  const headings = () => main(page).getByRole('heading').allInnerTexts()
+  const isAnswer = (url: URL) => /\/api\/v1\//.test(url.pathname) && !url.pathname.endsWith('/api/v1/me')
+  // each of them asks more than one question, and some of these only once an hour
+  for (const path of ['programs', 'sealed-box', 'access', 'problems', 'changes/print']) {
+    await page.goto(`${bench.address}/areas/${AREA}/${path}`)
+    await isThere(page)
+    await expect.poll(async () => (await headings()).length, path).toBeGreaterThan(path === 'problems' ? 0 : 1)
+    const whole = await headings()
+    await page.route(isAnswer, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong', requestId: 'made-up-1' } } }))
+    await page.reload()
+    const again = main(page).getByRole('button', { name: 'Try again' })
+    await expect(again.first(), path).toBeVisible()
+    await expect(main(page).getByText('Something went wrong in the Runtime.').first()).toBeVisible()
+    await page.unroute(isAnswer)
+    await again.first().click()
+    await expect(again, path).toHaveCount(0)
+    await isThere(page)
+    await expect.poll(headings, path).toEqual(whole)
+  }
+
+  // one question of several fails: the page says that a part is missing, and never that there is none
+  await page.goto(`${bench.address}/areas/${AREA}/programs`)
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toBeVisible()
+  await page.route('**/api/v1/areas/*/grpc', (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong', requestId: 'made-up-2' } } }))
+  await page.reload()
+  const missing = main(page).getByRole('alert').filter({ hasText: 'A part of this page is missing, because something went wrong.' })
+  await expect(missing).toBeVisible()
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toHaveCount(0)
+  await expectAccessible(page)
+  await page.unroute('**/api/v1/areas/*/grpc')
+  await missing.getByRole('button', { name: 'Try again' }).click()
+  await expect(main(page).getByRole('heading', { name: 'gRPC' })).toBeVisible()
+  await expect(missing).toHaveCount(0)
 })

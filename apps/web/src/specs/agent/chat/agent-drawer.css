@@ -341,6 +341,21 @@
   [data-chat-dock] > [data-chat-skill-suggestions] { display: none; }
 }
 
+/* On the smallest phone "Ask several" has a line of its own: the empty box is one line, and what can be typed instead goes once something is typed */
+@container agent-seat (height < 30rem) and (width <= 19rem) {
+  [data-agent-drawer] [data-chat-dock]:has(.ask-several) {
+    & .chat-question-box:placeholder-shown {
+      min-height: 2.75rem;
+      height: 2.75rem;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    &:has(.chat-question-box:not(:placeholder-shown)) > [data-chat-skill-suggestions] { display: none; }
+    & [data-chat-model-wrap] { margin-block: -.25rem; }
+  }
+}
+
 /* The box may stand over the list of the chats too, not over the open one alone */
 .agent-drawer-seated [data-chat-column]:has(.chat-dock) { display: contents; }
 

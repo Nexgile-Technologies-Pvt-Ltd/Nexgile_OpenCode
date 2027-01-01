@@ -35,7 +35,8 @@ function Tests({ tests: { state, cases, notPassed, at }, orgSlug, projectId }: {
   const words = state === 'passed' ? t('studio.promotions.tests.passed', { count: cases, number }) : state === 'failed' ? t('studio.promotions.tests.failed', { count: cases, number, failed: formatNumber(notPassed) }) : state === 'old' ? t('studio.promotions.tests.old') : t('studio.promotions.tests.none')
   return (
     <>
-      <span className={`${BADGE} ${look}`} title={at ? formatDateTime(at) : undefined} data-tests={state}>{words}</span>
+      <span className={`${BADGE} ${look}`} data-tests={state}>{words}</span>
+      {at && <span className="text-secondary" data-tests-at="">{formatDateTime(at)}</span>}
       {state !== 'passed' && <ShellLink href={studioProjectPath(orgSlug, projectId, 'tests')} className={LINK}>{t('studio.promotions.tests.open')}</ShellLink>}
     </>
   )

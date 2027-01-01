@@ -1,6 +1,6 @@
 /** Events of a run as the pages tell them: without the values that the reader has no right to, and with the names of the people in them. */
 import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type PageEvent, type PageSize, personalFieldsOf, withoutPersonal } from '@nexgile/agent-runtime/record'
+import { hasPersonal, type PageEvent, type PageSize, withoutPersonal } from '@nexgile/agent-runtime/record'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { readName } from '@nexgile/agent-runtime/stops'
 import { eventsThatLeft, namesOfIds, outsidePerson } from '@nexgile/agent-runtime/store'
@@ -107,7 +107,7 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
       const { event, actor } = ofPeople(said.event, said.actor)
       // its values are for no page, whatever their size
       if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
-      const isPersonal = personalFieldsOf(event.type, event.v).length > 0
+      const isPersonal = hasPersonal(event)
       const values = personalDataDeleted ? (left.has(number) ? 'left' : 'deleted') : !isPersonal ? 'shown' : isProgram ? (!isOfProgram(event) ? 'hidden' : others?.isIn(event, number) ? 'other_person' : 'shown') : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? (others.isTalk ? 'conversation' : 'other_person') : 'shown'
       if (values === 'shown' && leftOutBytes !== undefined) return { number, at, actor, event: { ...event }, values: 'too_large', bytes: leftOutBytes } as const
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' || values === 'conversation' ? withoutPersonal(event) : event) }, values } as const

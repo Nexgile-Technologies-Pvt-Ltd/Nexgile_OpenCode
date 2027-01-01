@@ -5,7 +5,7 @@
 import { useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioDecisionTableEffect, StudioDecisionTableInfo, StudioSaved } from '@nexgile/platform-client'
+import type { StudioDecisionTableEffect, StudioDecisionTableInfo } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -62,7 +62,7 @@ export interface TakeDialogProps {
   table: Pick<StudioDecisionTableInfo, 'id' | 'title'>
   mayTake: boolean
   onClose(): void
-  onTaken(saved: StudioSaved, version: number): void
+  onTaken(version: number): void
 }
 
 export function TakeDialog({ client, project, table, mayTake, onClose, onTaken }: TakeDialogProps) {

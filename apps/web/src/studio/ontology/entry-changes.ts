@@ -9,16 +9,16 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { filePath, type PartName } from '@nexgile/agent-spec/schema'
 import { variantInFile, wholeRuleOf, withOnly, type VariantPart } from '@nexgile/agent-spec/tables'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioChange, StudioMapChange } from '@nexgile/platform-client'
+import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/platform-client'
 import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
-import { fieldLabel, valueWords } from './entry-words'
+import { fieldLabel, rowsOf, valueWords } from './entry-words'
 import type { MapKind } from './map-entry'
 
 type Content = Readonly<Record<string, unknown>>
 
-/** In which folder of a package an entry of this kind stands. */
-export const PART: Readonly<Record<MapKind, PartName>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+/** In which folder of a package an entry of this kind stands. A match is in the company map only. */
+export const PART: Readonly<Record<StudioMapKind, PartName> & Partial<Record<MapKind, PartName>>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 
 export type ChangeLine =
   /** `inside`: which field of the entry the sentence is about, as the comparison of two versions says it. */
@@ -91,7 +91,13 @@ export function changeLines(t: TFunction, kind: MapKind, before: Content, after:
         return { form: 'sentence', sentence: sentenceOf(said, t, 'action'), risk: change.risk, inside: placesOf(said, t).slice(kind === 'variant' ? 2 : 1) }
       })
   }
-  return diffContents(before as EntryContent, after as EntryContent).map(({ path, before: was, after: is }) => ({
+  const found = diffContents(before as EntryContent, after as EntryContent)
+  if (kind === 'match') {
+    // what is compared reads as whole lines, and not as the third name in the second of them
+    const said = (content: Content, field: string) => rowsOf(t, kind, content).find((row) => row.field === field)?.lines.join('; ') ?? null
+    return [...new Set(found.map(({ path }) => path[0]!))].map((field) => ({ form: 'values', label: written(fieldLabel(t, kind, field)), before: said(before, field), after: said(after, field) }))
+  }
+  return found.map(({ path, before: was, after: is }) => ({
     form: 'values',
     label: written([fieldLabel(t, kind, path[0]!), ...path.slice(1)].join(', ')),
     before: was === undefined ? null : valueWords(t, was),

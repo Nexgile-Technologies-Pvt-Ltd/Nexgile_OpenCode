@@ -3,7 +3,7 @@
  * a copy of the orders that somebody made for a report and nobody has refreshed since September.
  */
 import { berlinOf, DAY_MINUTES, dayOf, dice, filled, money, textOfDay, textOfTime, utcOf } from './numbers.ts'
-import { addressLine, mailName, personName, type Region } from './names.ts'
+import { addressLine, mailName, personName, type Region, REGIONS } from './names.ts'
 import { CHANNELS, type Company, type Customer, FIRST_ORDER_NO, STATES } from './truth.ts'
 import { columns, type Table } from './tables.ts'
 
@@ -93,12 +93,15 @@ export function crmTables(company: Company): Table[] {
  * of a Runtime does it, docs/agents/databases.md), and gets the customers of the regions of this person. Without a person it gets nothing.
  */
 export const PERSON_SETTING = 'nexgile.person'
+/** Its tables whose rows belong to a region. */
+export const CRM_BY_REGION: readonly string[] = ['accounts', 'contacts', 'contracts', 'calls', 'orders_export']
 export function crmRowRights(everything: readonly string[], byPerson: string): string[] {
-  const tables = ['contacts', 'contracts', 'calls', 'orders_export']
+  const mine = `select r.region from crm.user_regions r where r.email = current_setting('${PERSON_SETTING}', true)`
   return [
-    ...['accounts', ...tables].flatMap((table) => [`alter table crm.${table} enable row level security`, `create policy everything on crm.${table} to ${everything.join(', ')} using (true)`]),
-    `create policy own_regions on crm.accounts for select to ${byPerson} using (region in (select r.region from crm.user_regions r where r.email = current_setting('${PERSON_SETTING}', true)))`,
-    ...tables.map((table) => `create policy own_regions on crm.${table} for select to ${byPerson} using (account_no in (select a.account_no from crm.accounts a))`),
+    ...CRM_BY_REGION.flatMap((table) => [`alter table crm.${table} enable row level security`, `create policy everything on crm.${table} to ${everything.join(', ')} using (true)`]),
+    `create policy own_regions on crm.accounts for select to ${byPerson} using (region in (${mine}))`,
+    // a contract can name an account that nobody finds any more. Only who sees every region sees it, because it can be of any of them
+    ...CRM_BY_REGION.filter((table) => table !== 'accounts').map((table) => `create policy own_regions on crm.${table} for select to ${byPerson} using (account_no in (select a.account_no from crm.accounts a) or (select count(*) from (${mine}) m) = ${REGIONS.length})`),
   ]
 }
 export const dayInBerlin = (utcMinutes: number): number => Math.floor(berlinOf(utcMinutes) / DAY_MINUTES)

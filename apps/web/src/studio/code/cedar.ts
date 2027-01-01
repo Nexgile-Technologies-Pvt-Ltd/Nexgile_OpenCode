@@ -1,4 +1,4 @@
-/** Cedar, which reads the policies, in a program beside the page. It is large, so it loads with the first package that has some. Null: it could not be loaded. */
+/** Cedar, which reads the policies, in a program beside the page. It is large, so it loads with the first package that has some. Null: it could not be loaded, and the next package asks for it again. */
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import type { CedarEngine } from '@nexgile/agent-spec/policy'
 
@@ -10,6 +10,7 @@ async function load(): Promise<CedarEngine | null> {
     await cedar.default({ module_or_path: address })
     return cedar as unknown as CedarEngine
   } catch {
+    engine = null
     return null
   }
 }

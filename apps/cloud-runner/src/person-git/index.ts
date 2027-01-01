@@ -52,6 +52,8 @@ export const GRACE_MS = 2 * 60_000
 export const LOOK_MS = 15_000
 /** So long the answer "the organisation has no key" holds; what begins at one time asks once. */
 export const NO_KEY_MS = 2_000
+/** A turn, a shell and a button begin with what the organisation chose by then, not with what it said half a minute ago: what somebody has just saved holds for the next message. */
+export const BEGINS_MS = 2_000
 /** Git asks the platform for the branches first: by then a server that took the access back has said so. */
 export const PUSH_LOOK_MS = 3_000
 /** Nobody links an account hours later without writing again, which asks anew. */
@@ -74,7 +76,7 @@ export interface PersonGitOptions {
   signing: { connection: SigningConnection; isOn: () => boolean; program: string }
   /** Something is done in the name of people: from now on no command may have the socket that all shared, also one that runs already. */
   onFirst: () => Promise<void>
-  /** Where the sessions' folders go: beside the runner's credential socket, which every sandbox hides. */
+  /** Where the sessions' folders go (`sessionGitDirOf`): every sandbox hides it. */
   root: string
   homeDir: string
   /** The credential helper, as Git's settings name it. */
@@ -193,9 +195,9 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   /** What still happens there. */
   const used = (id: string): void => void places.get(id)?.then((place) => (place.usedAt = now()), () => undefined)
   const personIdOf = (who: Who): string | null => (who !== 'idle' && who.kind === 'person' ? who.id : null)
-  const answerFor = async (who: Who): Promise<RunnerPersonGit | null> => {
+  const answerFor = async (who: Who, keptMs?: number): Promise<RunnerPersonGit | null> => {
     if (!options.isOn()) return null
-    const answer = await connection.of(personIdOf(who))
+    const answer = await connection.of(personIdOf(who), keptMs)
     if (answer) {
       choice = { identity: answer.identity, required: answer.required }
       servers = answer.servers
@@ -646,8 +648,8 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
   let held = ''
   let isRenewed = false
   /** Asks what holds now; what was chosen since the last time holds in every folder. */
-  async function follow(who: Who): Promise<void> {
-    await answerFor(who)
+  async function follow(who: Who, keptMs?: number): Promise<void> {
+    await answerFor(who, keptMs)
     // who made the first key and then sends a message expects signed commits of it: "no key" is asked again
     await signingFor(who, isSigning() ? undefined : NO_KEY_MS)
     const holds = JSON.stringify([isActive(), isChecking(), choice, isSigning(), signs.organisation])
@@ -675,7 +677,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     async turnBegins(session: PersonGitSession) {
       turns.set(session.id, { person: session.person, place: session.place, endedAt: null, at: [] })
       try {
-        await follow(session.person())
+        await follow(session.person(), BEGINS_MS)
         if (!hasFolders()) return []
         commits.turnBegins(session.id, session.place())
         const place = await ensure(session.id, () => whoOf(session.id), session.hasHooks)
@@ -715,7 +717,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     },
     async shellOpened(sessionId, personId) {
       shells.set(sessionId, personId ? { kind: 'person', id: personId } : { kind: 'nobody' })
-      await follow(shells.get(sessionId)!).catch(() => undefined)
+      await follow(shells.get(sessionId)!, BEGINS_MS).catch(() => undefined)
       if (!hasFolders()) return
       const id = shellOf(sessionId)
       await ensure(id, () => shells.get(sessionId) ?? 'idle', false)
@@ -747,7 +749,7 @@ export function createPersonGit(options: PersonGitOptions): PersonGitSessions {
     async handsOf(personId) {
       const who: GitTurnPerson = { kind: 'person', id: personId }
       const id = handsOf(personId)
-      await follow(who).catch(() => undefined)
+      await follow(who, BEGINS_MS).catch(() => undefined)
       if (!hasFolders()) return {}
       await ensure(id, () => who, false)
       await refresh(id)

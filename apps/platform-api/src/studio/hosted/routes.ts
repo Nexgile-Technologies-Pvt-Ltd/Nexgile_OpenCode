@@ -37,7 +37,7 @@ export function studioTrialHandlers(deps: AppDeps): Handlers<typeof STUDIO_TRIAL
   }
   const look = async (ctx: RequestContext): Promise<StudioTrialLook> => {
     const env = trialEnvOf(deps)
-    const operate = ctx.principal.kind === 'user' && (await isTrialOperator(deps.db, env.config, ctx.principal.userId))
+    const operate = ctx.principal.kind === 'user' && (await isTrialOperator(orgScope(ctx).tx, env.config, ctx.principal.userId))
     return lookAtTrial(env, orgScope(ctx).tx, actorOf(ctx), { ...rightsOf(ctx), operate })
   }
   const sendRights = (ctx: RequestContext): SendRights => ({ edit: allowsInProject(standingIn(ctx), 'studio.package.edit'), use: rightsOf(ctx).use })

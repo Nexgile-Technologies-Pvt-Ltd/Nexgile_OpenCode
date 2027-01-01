@@ -52,12 +52,14 @@ export interface StaticSite {
   table: HeadersTable
   /** Unknown paths that look like routes get `index.html` (the app); the frames site has none. */
   spaFallback: boolean
+  /** Files with another text than on the disk, by their path: the names of an installation (infra/single-customer/names.ts). */
+  texts?: ReadonlyMap<string, string>
 }
 
-export function loadSite(dir: string, spaFallback: boolean): StaticSite {
+export function loadSite(dir: string, spaFallback: boolean, texts?: ReadonlyMap<string, string>): StaticSite {
   const file = join(dir, '_headers.json')
   if (!existsSync(file)) throw new Error(`${file} is missing: run \`bun run web:build\` first`)
-  return { dir: resolve(dir), table: JSON.parse(readFileSync(file, 'utf8')) as HeadersTable, spaFallback }
+  return { dir: resolve(dir), table: JSON.parse(texts?.get(resolve(file)) ?? readFileSync(file, 'utf8')) as HeadersTable, spaFallback, ...(texts ? { texts } : {}) }
 }
 
 function plain(status: number, text: string, site: StaticSite, pathname: string, extra: Record<string, string> = {}): Response {
@@ -113,9 +115,10 @@ export function answerStatic(site: StaticSite, request: Request): Response {
     if (!route) return plain(404, 'Not found', site, url.pathname)
     served = { file: join(site.dir, 'index.html'), headersPath: url.pathname }
   }
-  const body = Bun.file(served.file)
+  const onDisk = Bun.file(served.file)
+  const body = site.texts?.get(served.file) ?? onDisk
   const headers: Record<string, string> = {
-    'Content-Type': body.type || 'application/octet-stream',
+    'Content-Type': onDisk.type || 'application/octet-stream',
     ...headersForPath(site.table, served.headersPath),
   }
   return new Response(method === 'HEAD' ? null : body, { status: 200, headers })

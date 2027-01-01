@@ -80,6 +80,9 @@ export const PACKAGE_LIMITS = {
   factSteps: 4,
   /** Tables about which one read lets an agent ask. */
   askedTables: 60,
+  /** Things of several sources about which it does, and the sources that it may ask beside its own connection. */
+  askedThings: 20,
+  askedSources: 9,
   tests: 1_000,
 
   /** Characters of an id. */

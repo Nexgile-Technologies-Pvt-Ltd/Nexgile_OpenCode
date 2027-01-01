@@ -1,13 +1,14 @@
 /** The forms of the events (RTM-8): each has a schema, what was stored once can be read for ever, and what is personal or secret is known. */
 import { describe, expect, test } from 'bun:test'
 import { Glob } from 'bun'
+import { z } from 'zod'
 import { join } from 'node:path'
 import { RUN_EVENTS, type Json, type JsonObject, type RunEvent } from '../../contracts/index.ts'
 import type { RunEventRow, Store } from '../../store/index.ts'
 import { known } from '../../testing/index.ts'
 import { CannotDecrypt, decrypt, decryptLarge, encrypt, encryptLarge, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest, type RunEventFacts } from '../digest.ts'
-import { BadEvent, checkEvent, EVENT_FORMS, joinPersonal, personalFieldsOf, splitPersonal, withoutPersonal } from '../event-schemas.ts'
+import { BadEvent, checkEvent, EVENT_FORMS, hasPersonal, joinPersonal, personalFieldsOf, splitPersonal, withoutPersonal } from '../event-schemas.ts'
 import { inTurns, Turns } from '../../clock/index.ts'
 import { longestStop } from '../../testing/standstill.ts'
 import { hideSecrets, secretsHidden } from '../hide-secrets.ts'
@@ -147,7 +148,7 @@ describe('the form of an event', () => {
     for (const example of EXAMPLES) {
       const { clear, personal } = splitPersonal(example)
       expect(joinPersonal(clear, personal)).toEqual(example)
-      expect(Object.keys(personal).every((name) => personalFieldsOf(example.type, example.v).includes(name))).toBe(true)
+      expect(Object.keys(personal).every((place) => personalFieldsOf(example.type, example.v).includes(place.replace(/\[\d+\]/g, '[]')))).toBe(true)
       expect(JSON.stringify(clear)).not.toContain('Ada Example')
     }
     const failed = { type: 'run.finished', v: 2, result: 'failed', output: null, problem: { code: 'no_answer', by: 'system', message: 'Ada Example is unknown', details: { by: 'system', name: 'Ada Example' } }, costUsd: '0' } as const
@@ -166,17 +167,62 @@ describe('the form of an event', () => {
     // names, codes and places are shorter than this, and what a person or a system says is not
     const LONG = 'x'.repeat(5_000)
     const open: string[] = []
+    const walk = (schema: z.ZodType, way: string, marked: readonly string[], put: (place: string) => void): void => {
+      if (marked.includes(way)) return
+      if (schema instanceof z.ZodNullable || schema instanceof z.ZodOptional) return walk(schema.unwrap() as z.ZodType, way, marked, put)
+      if (schema instanceof z.ZodObject) return Object.entries(schema.shape).forEach(([part, one]) => walk(one as z.ZodType, way === '' ? part : `${way}.${part}`, marked, put))
+      if (schema instanceof z.ZodArray) return walk(schema.element as z.ZodType, `${way}[]`, marked, put)
+      if (schema instanceof z.ZodUnion) return schema.options.forEach((one) => walk(one as z.ZodType, way, marked, put))
+      if (schema instanceof z.ZodTuple) return schema.def.items.forEach((one) => walk(one as z.ZodType, `${way}[]`, marked, put))
+      if (schema instanceof z.ZodRecord) return [schema.keyType, schema.valueType].forEach((one) => walk(one as z.ZodType, `${way}{}`, marked, put))
+      if ([LONG, [LONG], { any: LONG }].some((wrong) => schema.safeParse(wrong).success)) put(way)
+    }
     for (const [type, versions] of Object.entries(EVENT_FORMS)) {
       const v = Math.max(...Object.keys(versions).map(Number))
-      const example = EXAMPLES.find((event) => event.type === type && event.v === v)!
-      const walk = (value: Json, path: string[], put: (value: Json) => RunEvent): void => {
-        for (const wrong of [LONG, { any: LONG }]) if (bad(put(wrong)) === 'it was taken' && JSON.stringify(splitPersonal(put(wrong)).clear).includes(LONG)) open.push(`${type} v${v}: ${path.join('.')}`)
-        if (value !== null && typeof value === 'object') for (const [name, inner] of Object.entries(value)) walk(inner, [...path, name], (next) => put(Array.isArray(value) ? value.map((one, i) => (String(i) === name ? next : one)) : { ...value, [name]: next }))
-      }
-      for (const [field, value] of Object.entries(example)) walk(value as Json, [field], (next) => ({ ...example, [field]: next }) as unknown as RunEvent)
+      walk((versions as Record<number, z.ZodType>)[v]!, '', personalFieldsOf(type, v), (place) => open.push(`${type} v${v}: ${place}`))
     }
-    // the gateway writes the notes itself, and they never quote an answer (docs/agents/gateway.md)
-    expect([...new Set(open)]).toEqual(['action.done v6: notes.0'])
+    expect([...new Set(open)]).toEqual([
+      // that no release of a package fits, with its name and its range
+      'run.started v2: uses[].problem',
+      // the connectors write the notes themselves, and they never quote an answer (docs/agents/gateway.md)
+      'action.done v6: notes[]',
+      // the steps of a query, with a number in the place of each value
+      'database.asked v1: brief',
+      // the rule as the area has written it
+      'content.checked v2: checks[].judged.rule',
+    ])
+  })
+
+  test('a part of each one of a list goes with the personal data too, and an event without such a list has nothing that could go', () => {
+    const checked = EXAMPLES.find(({ type, v }) => type === 'content.checked' && v === 2)! as Extract<RunEvent, { type: 'content.checked' }>
+    expect(personalFieldsOf('content.checked', 2)).toEqual(['checks[].reason', 'checks[].judged.sentence', 'checks[].judged.words'])
+    const { clear, personal } = splitPersonal(checked)
+    expect(personal).toEqual({
+      'checks[0].reason': 'It names Ada Example.', 'checks[1].reason': 'Ada Example wants 40 percent off.', 'checks[2].reason': null,
+      'checks[1].judged.sentence': 'Ada Example gets 40 percent off.', 'checks[1].judged.words': 'Ada Example gets 40 percent off',
+    })
+    expect(clear['checks']).toEqual([{ check: 'company-check', says: 'note' }, { check: 'Discounts, large ones', says: 'ask', judged: { question: null, rule: 'Nobody offers or asks for more than 20 percent off.', sets: ['orders'], severity: 'high', path: '/letter', asks: 'finance-lead' } }, { check: 'company-check-2', says: 'refuse', isAway: true }])
+    // the places are there and empty: which rule it was, how bad it is and what followed stays
+    expect(joinPersonal(clear, null)).toEqual({
+      ...checked, checks: [{ ...checked.checks![0]!, reason: null }, { ...checked.checks![1]!, reason: null, judged: { ...checked.checks![1]!.judged!, sentence: '', words: null } }, checked.checks![2]!],
+    })
+    const { checks: _, ...without } = checked
+    expect([checked, { ...checked, checks: [] }, without].map(hasPersonal)).toEqual([true, false, false])
+    // a field of the event itself and a part of an object always count: such an event has its second half
+    expect(hasPersonal({ type: 'run.finished', v: 2, result: 'done', problem: null, costUsd: '0' } as unknown as RunEvent)).toBe(true)
+  })
+
+  test('what the first version of a check has left in the open stays in the record, and is for nobody who may not read it or after the personal data was deleted', async () => {
+    const { v: _, ...checked } = EXAMPLES.find(({ type, v }) => type === 'content.checked' && v === 2)! as Extract<RunEvent, { type: 'content.checked' }>
+    const old = { ...checked, v: 1 } as RunEvent
+    expect(splitPersonal(old)).toEqual({ clear: old as unknown as JsonObject, personal: {} })
+    expect(hasPersonal(old)).toBe(true)
+    expect(JSON.stringify(withoutPersonal(old))).not.toContain('Ada Example')
+    expect(withoutPersonal(old)).toEqual({ ...withoutPersonal({ ...old, v: 2 } as RunEvent), v: 1 } as RunEvent)
+    const row = { ...rowOf(stored.events.find(({ type, v }) => type === 'content.checked' && v === 1)!), details: { inline: old as unknown as Json } } as RunEventRow
+    expect(await openRow(noStore, STORED_SCOPE, row, STORED_CASE_KEY)).toMatchObject({ event: old })
+    const gone = await openRow(noStore, STORED_SCOPE, row, null)
+    expect([gone.personalDataDeleted, gone.event]).toEqual([true, withoutPersonal(old)])
   })
 
   test('without what is personal, an event has its form and none of the values, and the rest is as it was', () => {

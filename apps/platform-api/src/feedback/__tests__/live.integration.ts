@@ -18,6 +18,7 @@ import { FeedbackAnswer, FeedbackFormSettings, ForgottenSender, ThemeAnswer, The
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
+import { setClosed } from '../../modules/installation/gate.ts'
 import { EmailPermanentError, EmailTransientError } from '../../notifications/email/provider.ts'
 import { MemoryEmailProvider } from '../../notifications/email/providers/memory.ts'
 import { createEmailSender, type EmailSenderOptions } from '../../notifications/email/sender.ts'
@@ -465,6 +466,13 @@ describe('when a theme is live', () => {
     await after()
     const seen = await shown(t.id)
     expect(seen.live).toMatchObject({ now: { version: '1.1' }, tell: { emails: 1 } })
+    // in an installation that sends no email nobody outside can be told, and the page does not say that somebody will be (CTL-10)
+    setClosed(['mail'])
+    try {
+      expect((await shown(t.id)).live.tell).toMatchObject({ emails: 0 })
+    } finally {
+      setClosed([])
+    }
     await ok(send(t.id))
     expect(await mail()).toEqual([ben])
   })

@@ -354,7 +354,7 @@ test('on a phone, with a name of 200 letters, for three models, and nothing of i
   await expect(page.locator('[data-was-it-right], [data-chat-part="examples"], [data-chat-part="right"]')).toHaveCount(0)
 })
 
-test('with 1,000 examples the page is there within a second, and all of them can be searched', async ({ page, org }) => {
+test('@speed with 1,000 examples the page is there within a second, and all of them can be searched', async ({ page, org }) => {
   test.slow()
   const content = (at: number) => `id: e-${at}\ntitle: Turnover of the last ${at + 1} days\nquestion: How much did we sell in the last ${at + 1} days?\nquery: SELECT turnover FROM order WHERE during('last ${at + 1} days')\nstate: draft\nsource: { kind: person, ref: Eddie Editor }\nowner: role:finance-head\nvalid: { from: 2026-01-01, until: null }\n`
   const project = await figures(page, org, Array.from({ length: 1_000 }, (_, at) => ({ path: `ontology/examples/e-${at}.yaml`, content: content(at) })))

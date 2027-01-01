@@ -9,6 +9,8 @@ export interface NoMatchDetails {
   closed_field: { list: string; field: string }
   /** The source is gone, or this person may not ask it, which is the same for them. */
   no_source: { list: string }
+  /** This person gets only some of its rows (ACR-5), and the numbers and pairs of a match are about all of them. */
+  some_rows: { list: string }
   no_table: { list: string; table: string }
   no_column: { list: string; column: string }
   hidden_column: { list: string; column: string }
@@ -23,9 +25,9 @@ export interface NoMatchDetails {
   day: { list: string; bytes: number; left: number; questions: number; rows: number }
   moves: { list: string }
   /** What the database or its limits said, in their words (data-connections/ask.ts). */
-  not_asked: { list: string; said: string }
+  not_asked: { list: string; source: string; said: string }
   /** The same, and a little later it can work. */
-  away: { list: string; said: string }
+  away: { list: string; source: string; said: string }
   too_long: Record<string, never>
   broken: Record<string, never>
 }
@@ -37,6 +39,7 @@ const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string 
   no_field: ({ list, field }) => `“${list}” has no field “${field}” any more.`,
   closed_field: ({ list, field }) => `Two lists may not be joined by the field “${field}” of “${list}”, so it cannot be compared. Say in the map that it may, with “join”, or take it out of the match.`,
   no_source: ({ list }) => `The source of “${list}” is not there any more, or you may not ask it.`,
+  some_rows: ({ list }) => `You may see only some of the rows of “${list}”, or nobody has said yet who sees which, and a match is about all of them. Somebody who sees every row can make it.`,
   no_table: ({ list, table }) => `The table ${table} of “${list}” cannot be asked: it is not in its source any more, or the connection does not show it.`,
   no_column: ({ list, column }) => `The table of “${list}” has no column “${column}” any more.`,
   hidden_column: ({ list, column }) => `The column “${column}” of “${list}” is hidden from everybody who asks, so it cannot be compared. Take it out of the match, or show it under Settings, Databases.`,
@@ -47,8 +50,8 @@ const SENTENCES: { [R in NoMatchReason]: (details: NoMatchDetails[R]) => string 
   portions: ({ list, questions, most, rows }) => `Reading “${list}” would take ${many(questions)} questions, because this connection gives at most ${many(rows)} rows in one answer, and a match asks at most ${many(most)}. Whoever looks after the connection can allow more rows under Settings, Databases. Nothing was read.`,
   day: ({ list, bytes, left, questions, rows }) => `Reading “${list}” takes ${many(questions)} questions, because this connection gives at most ${many(rows)} rows in one answer. Together they would read about ${bytesInWords(bytes)}, and you may read ${bytesInWords(left)} more there today. Nothing was read.`,
   moves: ({ list }) => `“${list}” was changed again and again while it was read, so some records could be missing. Try it again at a quieter time.`,
-  not_asked: ({ list, said }) => `“${list}” could not be read. ${said}`,
-  away: ({ list, said }) => `“${list}” could not be read now. ${said}`,
+  not_asked: ({ list, source, said }) => `“${list}” could not be read from ${source}. ${said}`,
+  away: ({ list, source, said }) => `“${list}” could not be read from ${source} now. ${said}`,
   too_long: () => 'The match took longer than three minutes and was stopped. Compare fewer fields, or smaller lists.',
   broken: () => 'The match ended because of a mistake here. Nothing of it was kept.',
 }

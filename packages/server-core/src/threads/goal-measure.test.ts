@@ -103,6 +103,17 @@ describe('a command', () => {
     expect(readdirSync(base)).toEqual([])
   })
 
+  test('a stop while the clean copy is made lets no command begin', async () => {
+    const stop = new AbortController()
+    const began = join(dir, 'began')
+    const early = measurer({ worktrees: { runSetup: async () => { stop.abort(); return { state: 'done', output: '', at: '' } } } })
+    const from = Date.now()
+    await expect(early.at(where({ setupCommand: 'bun install' }), wanted(command(`touch "${began}"; sleep 20; echo 1`)), [commits.first!], stop.signal, () => {})).rejects.toThrow('abort')
+    expect(Date.now() - from).toBeLessThan(10_000)
+    expect(existsSync(began)).toBe(false)
+    expect(readdirSync(base)).toEqual([])
+  }, 30_000)
+
   test('a copy that a killed program left behind is made new', async () => {
     const left = join(base, 'goal-slow-tests-34567890')
     run('worktree', 'add', '--quiet', '--detach', left, commits.first!)

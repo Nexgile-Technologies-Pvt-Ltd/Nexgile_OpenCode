@@ -19,7 +19,7 @@ const THINGS: readonly (readonly string[])[] = [
   ['invoice', 'bill', 'billing', 'rechnung', 'faktura', 'facture', 'factura', 'fattura', 'factuur', 'inv'],
   ['payment', 'zahlung', 'zahlungseingang', 'paiement', 'pago', 'pagamento', 'betaling', 'receipt'],
   ['refund', 'erstattung', 'credit note', 'gutschrift', 'rueckzahlung', 'remboursement', 'reembolso', 'rimborso'],
-  ['return', 'retoure', 'ruecksendung', 'rma'],
+  ['return', 'retoure', 'ruecksendung', 'rma', 'rueck', 'rueckgabe', 'ruecklieferung', 'retour', 'devolucion', 'reso', 'retourzending'],
   ['quote', 'quotation', 'angebot', 'offer', 'devis', 'presupuesto', 'preventivo', 'offerte'],
   ['opportunity', 'deal', 'chance', 'verkaufschance', 'pipeline'],
   ['lead', 'prospect', 'interessent'],

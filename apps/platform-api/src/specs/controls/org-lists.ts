@@ -91,8 +91,9 @@ export async function leaveList(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   const gone = await tx.named('specs.controls.leave')<{ id: string }>`delete from demand_list_projects where org_id = ${tx.orgId} and list_id = ${listId} and project_id = ${projectId} returning list_id as id`
   if (gone.length === 0) throw new ApiError('not_found')
   const [project, demands] = [tx.fragment`org_id = ${tx.orgId} and project_id = ${projectId}`, tx.fragment`demand_id in (select id from demands where org_id = ${tx.orgId} and list_id = ${listId})`]
-  await tx.named('specs.controls.leave_answers')`delete from demand_answers where ${project} and ${demands}`
+  // the requirements before the answers, as they follow the text of a page
   await tx.named('specs.controls.leave_requirements')`delete from demand_requirements where ${project} and ${demands}`
+  await tx.named('specs.controls.leave_answers')`delete from demand_answers where ${project} and ${demands}`
   await tx.named('specs.controls.leave_proofs')`delete from control_proofs where ${project} and ${demands}`
   await tx.named('specs.controls.leave_states')`delete from control_states where ${project} and ${demands}`
   await tx.named('specs.controls.leave_follow')`delete from control_follows where ${project} and list_id = ${listId}`

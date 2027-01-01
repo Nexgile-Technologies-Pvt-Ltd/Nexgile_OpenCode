@@ -21,6 +21,8 @@ export PATH
 # for a virtual environment first, since uv marks its Python as its own; the image's folders cannot be written anyway.
 unset PYTHONNOUSERSITE
 export PIP_BREAK_SYSTEM_PACKAGES=1
+# The secrets of the person whose command this is (docs/cloud/personal-secrets.md); before what follows, so that a setting of theirs counts there
+if [ -n "${NEXGILE_OWN_SECRETS:-}" ] && [ -r "$NEXGILE_OWN_SECRETS/env.sh" ]; then . "$NEXGILE_OWN_SECRETS/env.sh"; fi
 # Playwright installs a project's browsers in the home folder; the image's own folder is read-only, and its browsers are
 # linked in there (linkImageBrowsers in tool-folders.ts)
 if [ "${PLAYWRIGHT_BROWSERS_PATH:-}" = /opt/ms-playwright ]; then export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"; fi

@@ -8,6 +8,7 @@ import { TextField } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, SaidHere } from '../changes/parts'
+import { useChoiceInAddress, useFindInAddress } from '../find-in-address'
 import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
@@ -45,7 +46,7 @@ function Entry({ promotion: p, orgSlug, projectId, host, isOpen }: { promotion: 
         {p.message && <span dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{written(p.message)}</span>}
       </span>
       <span className="@max-2xl:col-start-2 @max-2xl:row-start-1"><span className={`${BADGE} ${look}`}>{t(label)}</span></span>
-      <span dir="auto" className="min-w-0 text-secondary wrap-anywhere @max-2xl:col-span-2" title={formatDateTime((end ?? p.asked).at)}>
+      <span dir="auto" className="min-w-0 text-secondary wrap-anywhere @max-2xl:col-span-2" title={formatDateTime((end ?? p.asked).at)} data-more-inside="">
         {t('studio.promotions.history.asked', { name: whoWords(t, p.asked.by, nobody), when: formatRelative(p.asked.at) })}
         {end && ` ${t(ENDS[how], { host, name: whoWords(t, end.by, nobody), when: formatRelative(end.at) })}`}
       </span>
@@ -56,9 +57,9 @@ function Entry({ promotion: p, orgSlug, projectId, host, isOpen }: { promotion: 
 
 export function History({ client, params, orgSlug, host, open, news }: { client: StudioClient; params: Params; orgSlug: string; /** The name of the Git host. */ host: string; /** The one that is open beside the list. */ open: string | null; /** Another text when something was done. */ news: string }) {
   const { t } = useTranslation()
-  const [typed, setTyped] = useState('')
-  const [search, setSearch] = useState('')
-  const [state, setState] = useState<State>('')
+  const [typed, setTyped] = useFindInAddress('history')
+  const [search, setSearch] = useState(typed)
+  const [state, setState] = useChoiceInAddress<State>('standing', STATES.map(([one]) => one), '')
   useEffect(() => {
     const timer = setTimeout(() => setSearch(typed.trim()), PAUSE_MS)
     return () => clearTimeout(timer)

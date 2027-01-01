@@ -150,6 +150,14 @@ describe('somebody who may write and approve, but not ask the source', () => {
       const no = await m.w.call(m.editor, 'POST', m.url('/entries/thing/customer'), body)
       expect([body.decision, no.status, no.body.error.details.reason, no.text.match(SECRET)]).toEqual([body.decision, 409, 'more', null])
     }
+    // one that waits: they are told why they do not decide, and nothing of the part
+    await m.add('thing/partner', { in: { crm: { object: 'customer', key: 'number' }, 'hr-vault': { object: 'board-wages', key: 'number' } }, leading: 'crm', source: [from('crm'), from('hr-vault', 'hr.board_wages')] }, m.owner)
+    const waits = await m.w.call(m.editor, 'GET', m.url('/entries/thing/partner'))
+    const { blocks, digest: seen, revision } = CompanyMapEntry.parse(waits.body)
+    expect([blocks, waits.text.match(SECRET)]).toEqual([['more'], null])
+    const no = await m.w.call(m.editor, 'POST', m.url('/entries/thing/partner'), { decision: 'approve', seen, revision, note: '' })
+    expect([no.status, no.body.error.details.reason, no.text.match(SECRET)]).toEqual([409, 'more', null])
+    await m.decide('thing/partner', { decision: 'take_out', revision, note: '' }, m.owner)
   })
 
   test('a name that is taken by something hidden is given with a number behind it, and nothing is said', async () => {

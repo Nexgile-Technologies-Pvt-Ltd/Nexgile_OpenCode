@@ -48,11 +48,13 @@ export function DescribedTables({ area, connection, database: { tables, isOfDocu
               <li key={place} className="max-w-full min-w-0">
                 <Link
                   to={openedAt(questionsPath(area.id, connection), query, { table: place })}
-                  title={visible(title)}
                   aria-current={place === open ? 'true' : undefined}
                   className="inline-flex min-h-8 max-w-full items-center rounded-full border border-subtle bg-paper px-3 py-1 text-label wrap-anywhere hover:bg-fill-hover aria-[current]:border-accent aria-[current]:bg-accent-tint aria-[current]:font-semibold pointer-coarse:min-h-11"
                 >
-                  <bdi>{visible(place)}</bdi>
+                  <span>
+                    <bdi>{visible(place)}</bdi>
+                    {title !== place && <bdi className="text-secondary"> {visible(title)}</bdi>}
+                  </span>
                 </Link>
               </li>
             ))}
@@ -93,7 +95,7 @@ function Card({ place, tables, studio }: { place: string; tables: readonly Descr
         <h2 className="min-w-0 text-title wrap-anywhere">
           <bdi>{visible(place)}</bdi>
         </h2>
-        <Pill tone="good">{t('asking.from', { package: visible(packageTitle), version: visible(version) })}</Pill>
+        <Pill tone="good" hasName>{t('asking.from', { package: visible(packageTitle), version: visible(version) })}</Pill>
       </div>
       <p className="break-words">
         <span className="font-medium">{visible(first!.title)}</span>

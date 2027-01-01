@@ -9,6 +9,7 @@ import { Lingers } from '../../ui/Lingers.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed } from '../../ui/Page.tsx'
 import { Question } from '../../ui/Question.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -110,7 +111,7 @@ export function Own({ area, system, connection, refreshList, timeZone }: { area:
   const { client } = useConsole()
   const known = useAnswer('my_connections.list', { params: { area } })
   const own = known.data?.connections.find((one) => one.connection === connection)
-  if (!own) return known.error ? <ErrorNotice error={known.error} /> : null
+  if (!own) return <Failed error={known.error} />
   const refresh = async (): Promise<void> => void (await Promise.all([known.refresh(), refreshList()]))
   return (
     <div className="space-y-2 border-t border-subtle pt-3">

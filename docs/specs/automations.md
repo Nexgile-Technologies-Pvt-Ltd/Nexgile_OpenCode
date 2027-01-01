@@ -1011,6 +1011,11 @@ of the run, which says why it failed or what waits; that of a limit opens the au
 - **Pause all automations** stops every automation of the organisation: new runs are skipped, and runs that are queued
   or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
   shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
+- **In an archived project**, and in that of [an old system that was switched off](close-old-system.md), no automation starts:
+  not at its time, not for a push, and not for what happened a moment before. A run that is queued, going or waiting for somebody is
+  canceled within a minute, with its work, and says why. Nothing is switched off for it: when the project is restored, or the system
+  opened again, each automation goes on at its next time or with the next thing that happens, and items that wait with a label go on
+  within half an hour. What it missed is not made up for. Until then the automations of a project that can only be read say **Rests: read only**.
 - An operator can turn automations off for every organisation or for one (OPS-16's kill switch `specs.automations`,
   or `AUTOMATIONS_DISABLED=true` for all): creating, adding a recommended automation, turning on, Run now and Test
   then say "Automations are turned off for your organisation right now", and runs are skipped. Reading, editing,

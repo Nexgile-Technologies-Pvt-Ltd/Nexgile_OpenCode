@@ -71,7 +71,7 @@ export function RequestSettingsForm({ alone = false, settings, people, mayChange
       data-request-settings={mayChange ? 'edit' : 'read'}
     >
       <div className="flex flex-col gap-1">
-        <label className="flex w-fit items-start gap-2 text-label-sm font-medium">
+        <label className="flex w-fit pointer-coarse:min-h-11 items-start gap-2 text-label-sm font-medium">
           <input
             type="checkbox"
             className="mt-0.5 size-4 shrink-0"

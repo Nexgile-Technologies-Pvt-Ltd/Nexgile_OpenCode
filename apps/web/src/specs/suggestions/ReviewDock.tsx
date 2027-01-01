@@ -87,6 +87,8 @@ export interface ReviewDockViewProps {
   hidden: number
   /** The text and its changes are not read yet. */
   isReading: boolean
+  /** They could not be read: said instead of `isReading`, with a way to try again. */
+  notRead?: { isTrying: boolean; onTryAgain: () => void } | null
   canDecide: boolean
   /** Why this person sees no buttons. */
   whoDecides: string | null
@@ -171,6 +173,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const undoHint = props.undo === null ? undefined : t('specs.suggestions.review.withShortcut', { action: props.undo, shortcut: undoKeyLabel(mac) })
   const isEmpty = total === 0
   const isDone = isEmpty && !props.isReading
+  const notRead = props.isReading && isEmpty ? (props.notRead ?? null) : null
   const { accept: accepted, reject: rejected } = props.decided
   // the bar is about what is left here: with another document next, or other changes, the flags wait for their turn
   const flags = isDone && props.hidden === 0 && props.next === null ? (props.flags ?? 0) : 0
@@ -178,7 +181,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const isWaiting = busy !== null
   const place = props.place !== null && props.place.documents > 1 ? props.place : null
   return (
-    <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || props.isReading} tabIndex={-1} className="review-dock dark" data-review-dock="" data-dock-done={isDone || undefined}>
+    <section aria-label={t('specs.suggestions.dock.label', { keys: barKeyLabel(mac) })} aria-keyshortcuts={BAR_ARIA_KEY} aria-busy={isWaiting || props.nextBusy || (notRead === null ? props.isReading : notRead.isTrying)} tabIndex={-1} className="review-dock dark" data-review-dock="" data-dock-done={isDone || undefined}>
       {props.note !== null && props.note.words.length > 0 && (
         <div className="review-dock-line" data-dock-note="">
           <span>{props.note.words.join(' ')}</span>
@@ -200,7 +203,13 @@ export function ReviewDockView(props: ReviewDockViewProps) {
         </div>
       )}
       <div className="review-dock-row">
-        {props.isReading && isEmpty && <span role="status" className="review-dock-words" data-dock-reading=""><GoesOn />{t('specs.suggestions.dock.reading')}</span>}
+        {notRead !== null && (
+          <div role="alert" className="review-dock-all" data-dock-not-read="">
+            <span className="review-dock-words">{t('specs.suggestions.dock.notRead')}</span>
+            <DockButton busy={notRead.isTrying} onClick={notRead.onTryAgain} data={{ 'data-dock-read-again': '' }}>{t('specs.suggestions.panel.retry')}</DockButton>
+          </div>
+        )}
+        {props.isReading && isEmpty && notRead === null && <span role="status" className="review-dock-words" data-dock-reading=""><GoesOn />{t('specs.suggestions.dock.reading')}</span>}
         {!isEmpty && (
           <div className="review-dock-steps">
             <DockButton look="icon" label={t('specs.suggestions.dock.previous')} hint={hint('previous', t('specs.suggestions.dock.previous'))} ariaKeys={REVIEW_ARIA_KEYS.previous} off={props.index <= 0} onClick={() => props.onStep(-1)} data={{ 'data-dock-previous': '' }}><ChevronUp aria-hidden="true" /></DockButton>
@@ -418,6 +427,8 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const records = useMemo(() => deps.records ?? suggestionRecordsFor(client, orgId, documentId), [client, documentId, orgId, deps.records])
   useSyncExternalStore(records.subscribe, records.version, records.version)
   const isRead = useSyncExternalStore(records.subscribe, records.isRead, records.isRead)
+  const isUnreadable = useSyncExternalStore(records.subscribe, records.isUnreadable, records.isUnreadable)
+  const [isTrying, setTrying] = useState(false)
   const { filters, store: filterStore } = useReviewStore(documentId, deps.review)
   const { stack, remember } = useDecidedHere(ctx, filters, t, deps.undo)
   const decidedHere = useDecided(stack)
@@ -988,6 +999,13 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     ofRun.menuOf(ahead?.waiting ?? null),
   ]
   const reopening = lockedFile ? asking : null
+  const readAgain = () => {
+    setTrying(true)
+    void records.refresh().then(() => {
+      setTrying(false)
+      if (records.isRead() && !isElsewhere()) requestAnimationFrame(() => dock()?.focus({ preventScroll: true }))
+    })
+  }
   return (
     <div ref={area} className="review-dock-area">
       <ReviewDockView
@@ -995,6 +1013,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
         total={list.length}
         hidden={waiting.length - list.length}
         isReading={!isCounted}
+        notRead={isUnreadable ? { isTrying, onTryAgain: readAgain } : null}
         canDecide={canDecide}
         whoDecides={right === 'yes' ? null : right === 'needs_reopen' && lockedFile ? t('specs.suggestions.panel.needsReopen', { file: lockedFile }) : onlyRead ?? t('specs.suggestions.dock.whoDecides')}
         busy={busy}

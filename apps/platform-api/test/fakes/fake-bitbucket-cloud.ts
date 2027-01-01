@@ -793,6 +793,11 @@ export function createFakeBitbucketCloud(options: { now?: () => number } = {}): 
         if (given.title !== undefined && !given.title) return error(400, 'title: This field is required.')
         pr.title = given.title ?? pr.title
         pr.description = given.description ?? pr.description
+        // PRQ-10: it goes into another branch
+        if (given.destination?.branch?.name) {
+          if (!r.git.head(given.destination.branch.name)) return error(400, 'destination: There is no such branch.')
+          pr.destination = given.destination.branch.name
+        }
         // what is not sent is taken away
         pr.reviewers = pr.reviewers.filter((x) => (given.reviewers ?? []).some((y: { uuid: string }) => y.uuid === x.uuid))
       }

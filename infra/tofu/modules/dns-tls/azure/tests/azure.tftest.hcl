@@ -81,6 +81,17 @@ run "certificates_are_front_door_managed_and_dns_validated" {
   }
 }
 
+run "a_second_zone_joins_the_front_door_of_the_first" {
+  command = plan
+  variables {
+    cdn_shared_with = ["/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Cdn/profiles/nexgile-staging/customDomains/app-staging-example-com"]
+  }
+  assert {
+    condition     = length(azurerm_cdn_frontdoor_profile.this) == 0 && alltrue([for d in azurerm_cdn_frontdoor_custom_domain.this : d.cdn_frontdoor_profile_id == "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/nexgile-staging/providers/Microsoft.Cdn/profiles/nexgile-staging"])
+    error_message = "An environment has one Front Door profile, whichever zone a name is in."
+  }
+}
+
 run "no_certificates_no_front_door" {
   command = plan
   variables {

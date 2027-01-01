@@ -251,6 +251,8 @@ export function commandWords(number: number, { code, ms, running }: Pick<BenchLo
   if (running) return `Command ${number} is still running after ${timeWords(ms)}.`
   return why === null ? `Command ${number} ended with code ${code ?? 0} after ${timeWords(ms)}.` : `Command ${number} did not come to its end. ${why}`
 }
+/** A path of plain signs says nothing but where it is. Anything else is what somebody has called a folder. */
+export const folderForModel = (path: string, says: (path: string) => string, before: string): string => (/^[\w./@+-]*$/.test(path) ? says(path) : `${before}\n${markAsData('folder', path)}`)
 export const outputForModel = (name: string, shown: string): string => (shown.trim() === '' ? '(It printed nothing.)' : `It printed:\n${markAsData(name, shown)}`)
 
 /** What a person reads above the question, and the button says yes to exactly this. */

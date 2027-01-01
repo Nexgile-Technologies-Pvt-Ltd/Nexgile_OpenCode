@@ -190,6 +190,7 @@ describe('getAlwaysAskMatch: nexgile, the program for the terminal', () => {
   it('finds it where it decides what an agent may do, holds a key or starts another agent', () => {
     for (const command of ['nexgile config trust yes', 'nexgile config mode bypass', 'nexgile -p "do it" --mode bypass', 'git log | ~/.local/bin/nexgile -p "x"', 'cd /tmp && nexgile --trust sessions',
       'nexgile', 'nexgile resume', 'nexgile mcp add files -- npx some-server', 'nexgile login anthropic', 'nexgile logout', 'nexgile update', 'nexgile sessions -p x', "bash -c 'nexgile config trust yes'",
+      'nexgile identity', 'nexgile identity trust yes', 'nexgile identity list --mode bypass', 'nexgile identity list -p', 'nexgile identity token --name a --trust', 'npx -y @nexgile/terminal identity list',
       'sudo -u me nexgile config trust yes', 'C:/Users/me/bin/nexgile.exe config trust yes', 'npx -y @nexgile/terminal@latest -p x', 'npm exec @nexgile/terminal -- -p x', 'bun run apps/terminal/src/main.ts config trust yes']) {
       expect({ command, kind: getAlwaysAskMatch('Bash', { command }, ctx())?.kind }).toEqual({ command, kind: 'own_rights' });
     }
@@ -200,6 +201,14 @@ describe('getAlwaysAskMatch: nexgile, the program for the terminal', () => {
       'npm view @nexgile/terminal version', 'cat apps/terminal/src/main.ts', 'nexgile-notes config trust yes', 'echo nexgile config trust yes']) {
       expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
     }
+  });
+
+  it('leaves the sign-in of a cloud workspace to the organisation\'s own cloud alone: no work that nobody watches could use it otherwise', () => {
+    for (const command of ['nexgile identity list', 'nexgile identity list --json; echo "exit $?"', 'nexgile identity token --name amazon', 'nexgile identity token --audience=sts.example.test --json', 'eval "$(nexgile identity env reports)"',
+      'curl -H "Authorization: Bearer $(nexgile identity token --name secrets)" https://vault.example.test']) {
+      expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
+    }
+    expect(getAlwaysAskMatch('Bash', { command: 'nexgile identity list && nexgile config trust yes' }, ctx())?.kind).toBe('own_rights');
   });
 
   it('asks at every level but the one that asks nothing, and is refused where nobody can answer', async () => {

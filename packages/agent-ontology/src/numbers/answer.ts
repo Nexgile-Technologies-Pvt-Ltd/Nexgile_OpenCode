@@ -1,0 +1,109 @@
+/**
+ * The lines of a query about numbers over several sources (#2462), from what was worked out for it: its formulas, its HAVING, its order and its first lines, all with exact fractions. They
+ * look like those of every other question, so nobody who reads an answer has to know how this one was made.
+ */
+import type { CheckedColumn, CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import type { Expr } from '@nexgile/agent-spec/expr'
+import type { AcrossNumber } from '@nexgile/agent-spec/meanings'
+import { exactOf, minus, type Exact } from '../questions/exact.ts'
+import { numberRead } from '../questions/read.ts'
+import { NoNumber } from './ask.ts'
+import { workFormula, type NoValue, type Worked, type WorkedLine, type WorkedValue } from './work-out.ts'
+
+export interface NumbersAnswer {
+  columns: CheckedColumn[]
+  /** One value for each column, as the answer of one database has them. */
+  rows: Array<Array<string | null>>
+  more: boolean
+  /** For whoever reads it, and for the model: why a line has no number, and what is missing in one. */
+  notes: string[]
+}
+export interface Titles {
+  number(id: string): string
+  object(id: string): string
+}
+export type AcrossQuestion = CheckedQuestion & { across: NonNullable<CheckedQuestion['across']> }
+
+const AS_OF: Readonly<Record<'==' | '!=' | '<' | '<=' | '>' | '>=', (sign: bigint) => boolean>> = {
+  '==': (sign) => sign === 0n, '!=': (sign) => sign !== 0n, '<': (sign) => sign < 0n, '<=': (sign) => sign <= 0n, '>': (sign) => sign > 0n, '>=': (sign) => sign >= 0n,
+}
+const pathOf = (expr: Expr): readonly string[] | null => (expr.kind === 'reference' && expr.reference.root === 'row' ? expr.reference.path : null)
+const isBelow = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1)
+
+/** `letters`: a language whose order the texts have, such as `de`. Null: by the number of each sign. */
+export function answerOf(question: AcrossQuestion, worked: Worked, titles: Titles, letters: string | null = null): NumbersAnswer {
+  const { across: { asked, places }, keys, columns, having, order, limit } = question
+  const valueOf = (expr: Expr, line: WorkedLine): WorkedValue => workFormula(expr, (path) => line.values[Number(path[2])] ?? { value: null, why: 'nothing' })
+  const keyAt = (line: WorkedLine, at: number): string | null => line.keys[places[at]!] ?? null
+
+  const holds = (expr: Expr, line: WorkedLine): boolean => {
+    switch (expr.kind) {
+      case 'not': return !holds(expr.of, line)
+      case 'logic': return expr.op === 'and' ? holds(expr.left, line) && holds(expr.right, line) : holds(expr.left, line) || holds(expr.right, line)
+      case 'compare': {
+        const [a, b] = [valueOf(expr.left, line).value, valueOf(expr.right, line).value]
+        // as in every question: what is empty is different from everything, and nothing else
+        return a && b ? AS_OF[expr.op](minus(a, b).over) : expr.op === '!='
+      }
+      default: throw new NoNumber('HAVING needs a comparison.')
+    }
+  }
+  const collator = letters === null ? null : new Intl.Collator(letters.replace('_', '-'))
+  const ofKeys = (at: number) => (a: WorkedLine, b: WorkedLine): number | null => {
+    const [left, right] = [keyAt(a, at), keyAt(b, at)]
+    if (left === null || right === null) return left === right ? 0 : null
+    const key = keys[at] as CheckedKey
+    const kind = columns.find(({ from }) => 'key' in from && from.key === at)?.kind
+    if (key.kind === 'field' && (kind === 'number' || kind === 'whole')) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
+    return (kind === 'text' && collator?.compare(left, right)) || isBelow(left, right)
+  }
+  const ofValues = (formula: Expr) => (a: WorkedLine, b: WorkedLine): number | null => {
+    const [left, right]: Array<Exact | null> = [valueOf(formula, a).value, valueOf(formula, b).value]
+    if (!left || !right) return left === right ? 0 : null
+    const sign = minus(left, right).over
+    return sign < 0n ? -1 : sign > 0n ? 1 : 0
+  }
+  /** What is empty stands at the end, whichever way it goes. */
+  const isEmpty = (by: CheckedQuestion['order'][number]['by'], line: WorkedLine): boolean => ('key' in by ? keyAt(line, by.key) : valueOf(by.formula, line).value) === null
+  const all = [...order, ...keys.map((_, key) => ({ by: { key }, isDescending: false }))].map(({ by, isDescending }) => {
+    const compare = 'key' in by ? ofKeys(by.key) : ofValues(by.formula)
+    return (a: WorkedLine, b: WorkedLine): number => { const found = compare(a, b); return found === null ? Number(isEmpty(by, a)) - Number(isEmpty(by, b)) : isDescending ? -found : found }
+  })
+
+  const lines = worked.lines.filter((line) => having === null || holds(having, line)).sort((a, b) => { for (const compare of all) { const found = compare(a, b); if (found !== 0) return found } return 0 })
+  const shown = lines.slice(0, limit)
+  const divided = new Map(asked.map(({ number }, at) => [String(at), isDivided(number)]))
+  const isDividedIn = (expr: Expr): boolean => {
+    const path = pathOf(expr)
+    return path ? divided.get(path[2]!) === true : expr.kind === 'minus' ? isDividedIn(expr.of) : expr.kind === 'math' && (expr.op === '/' || isDividedIn(expr.left) || isDividedIn(expr.right))
+  }
+  const rows = shown.map((line) => columns.map((column) => ('key' in column.from ? keyAt(line, column.from.key) : numberRead(column, valueOf(column.from.formula, line).value, isDividedIn(column.from.formula)))))
+  return { columns: [...columns], rows, more: lines.length > limit, notes: [...why(question, shown, valueOf), ...about(worked, titles)] }
+}
+
+/** Two amounts that are changed or divided have more digits than somebody reads. */
+function isDivided({ parts, values }: AcrossNumber): boolean {
+  const isIn = (expr: Expr): boolean => (expr.kind === 'math' ? expr.op === '/' || isIn(expr.left) || isIn(expr.right) : expr.kind === 'minus' && isIn(expr.of))
+  return values.some(({ formula }) => isIn(formula)) || parts.some((part) => part.with !== null || part.calls.some(({ name, args }) => name === 'average' || args.some(isIn)))
+}
+
+const WHY: Readonly<Record<NoValue, string>> = {
+  nothing: 'nothing is there that counts', divided_by_zero: 'it is divided by something that is 0 there', not_begun: 'one of its sources has nothing of that time yet, and that is not 0',
+}
+/** An empty place without a word about it looks like a mistake, or like a 0. */
+function why({ columns }: CheckedQuestion, lines: readonly WorkedLine[], valueOf: (expr: Expr, line: WorkedLine) => WorkedValue): string[] {
+  return columns.flatMap(({ title, from }) => {
+    if (!('formula' in from)) return []
+    const reasons = new Map<NoValue, number>()
+    for (const line of lines) { const found = valueOf(from.formula, line); if (found.why !== null) reasons.set(found.why, (reasons.get(found.why) ?? 0) + 1) }
+    return [...reasons].map(([reason, count]) => `"${title}" has no number${lines.length === 1 ? '' : ` in ${count} of these ${lines.length} lines`}, because ${WHY[reason]}. Say so, and do not write 0.`)
+  })
+}
+const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
+function about({ begins, changed }: Worked, titles: Titles): string[] {
+  const known = new Set<string>()
+  return [
+    ...begins.map(({ number, first }) => `The first row of "${titles.number(number)}" is of ${first}. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number. Say so.`),
+    ...changed.map(({ from, into, with: object }) => `Amounts in ${listed(from)} were changed into ${into} with the rates of "${titles.object(object)}".`),
+  ].filter((note) => !known.has(note) && known.add(note))
+}

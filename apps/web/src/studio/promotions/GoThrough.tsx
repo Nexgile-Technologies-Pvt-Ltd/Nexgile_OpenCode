@@ -2,11 +2,12 @@
  * Goes through what both branches changed, one place after the other (BLD-9): where it is, what each of the two says, and whose words stand there from now on. Nothing is chosen
  * before a person chooses it, and what they leave open stays open.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { changedWords, describeChanges } from '@nexgile/agent-spec/changes'
 import { bytesOfWords, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import type { StudioPromotionConflict, StudioPromotionDecision, StudioPromotionSide } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -18,7 +19,7 @@ import { placesOf } from '../changes/places'
 import { useRead } from '../changes/use-read'
 import { besideOf, decisionOf, keyOf, placeOf, shownOf, stepOf, withDecision, type Around, type Shown } from './decide'
 
-const StepPicture = lazy(() => import('./StepPicture'))
+const StepPicture = lazyPart(() => import('./StepPicture'))
 
 const SIDES = ['theirs', 'mine'] as const
 export type SideNames = Readonly<Record<StudioPromotionSide, string>>

@@ -64,7 +64,8 @@ describe('an answer', () => {
     const signs = ['*', '_', '`', '```\n', '|', '\n', '\n\n', '- ', '1. ', '# ', '[', '](', ')', '<', '>', '&', '!', '~~', ' ', 'word', 'ä', '🙂', '\u202e', 'https://acme.test/a', '<@U0AAAAAAA>', '|---|---|\n']
     for (let i = 0; i < 400; i++) check(Array.from({ length: next(300) }, () => signs[next(signs.length)]).join(''))
     expect(count).toBeGreaterThan(700)
-  })
+    // the guides grow: 211 pages take some seconds
+  }, 60_000)
 
   test('long names and many buttons stay within what Slack takes', () => {
     const long = '𝒳'.repeat(500)

@@ -98,7 +98,7 @@ export async function careForConnections(deps: CareDeps, db: Db): Promise<{ chec
   const now = new Date(connections.now())
   const cares = (orgId: string) => careOn(orgId) && connections.enabled(orgId)
   const isAsked = ({ orgId, kind }: Due) => kind !== 'mcp' || connections.systems?.(orgId) !== false
-  const live = (tx: Parameters<Parameters<Db['system']>[1]>[0]) => tx.fragment`knowledge_connections c join organizations o on o.id = c.org_id where c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null`
+  const live = (tx: Parameters<Parameters<Db['system']>[1]>[0]) => tx.fragment`knowledge_connections c join organizations o on o.id = c.org_id where c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`
   const [toCheck, toTell] = await db.system(
     'knowledge.connections',
     async (tx) => [

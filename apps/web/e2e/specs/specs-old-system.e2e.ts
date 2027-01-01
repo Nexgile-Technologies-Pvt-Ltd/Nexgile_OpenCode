@@ -810,3 +810,29 @@ test.describe('To "Check", with runner containers', () => {
     await expect(owner.locator('[data-old-auto="on"]')).toContainText('No step is left to start by itself now')
   })
 })
+
+test('the answer to "Read it" gets lost: the page behind already counts the repository as taken, and the same press once more ends it, with one system', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  team.people[EDITOR]!.consoleGuard.allow(/ERR_FAILED/)
+  const { params, url } = await aProject(team)
+  await connect(team, params, fakeGithub, ['policy-demo'])
+  const editor = team.people[EDITOR]!.page
+  let isLost = true
+  await editor.route(/\/spec-projects\/[^/]+\/old-system$/, async (route) => {
+    if (route.request().method() !== 'POST' || !isLost) return route.fallback()
+    await route.fetch()
+    await route.abort()
+  })
+  await openShown(editor, team, url, editor.locator('[data-empty-ways]'))
+  await editor.locator('[data-empty-ways]').getByRole('button').click()
+  await dialog(editor).locator('[data-old-system-save]').click()
+  // it was made, and the page behind the dialog shows it
+  await expect(editor.locator('[data-old-system-name]')).toHaveText('Policy administration', { timeout: 30_000 })
+  await expect(dialog(editor)).toContainText(en('specs.project.errors.offline'))
+  await expect(dialog(editor).getByRole('checkbox')).toBeChecked()
+  isLost = false
+  await dialog(editor).locator('[data-old-system-save]').click()
+  await expect(dialog(editor)).toHaveCount(0)
+  expect((await clientOf(team).call('specs.oldSystem.get', { params, query: {} })).systems).toHaveLength(1)
+})

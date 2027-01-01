@@ -10,6 +10,7 @@ import pg from 'pg'
 import { checkMap, postgresRows } from '../../../../packages/agent-ontology/src/checks/index.ts'
 import type { MapEntry } from '../../../../packages/agent-ontology/src/entry/index.ts'
 import { postgresReader } from '../../../../packages/agent-ontology/src/from-sql/index.ts'
+import { askSeveral } from '../../../../packages/data-across/src/check/index.ts'
 import { ANSWERS } from '../answers.ts'
 import { PEOPLE as ALL_PEOPLE, PERSON_SETTING } from '../crm.ts'
 import { type Installed, installInPostgres, removeFromPostgres, SCHEMAS, SOURCES, SYSTEMS, TRUTH } from '../install.ts'
@@ -121,12 +122,12 @@ test('whoever steps into a trap gets another number', async () => {
   expect(same).toEqual([])
 }, 60_000)
 
-/** What the product says itself about the right map, when it looks at the systems (docs/agents/map-checks.md). It looks at one source at a time. */
-test('the checks of the product have nothing against the right map, and find the numbers whose formula is not enough', async () => {
+/** What the product says itself about the right map, when it looks at the systems (docs/agents/map-checks.md). */
+test('the checks of the product have nothing against the right map, also where a number is made of several systems', async () => {
   const pool = new pg.Pool({ connectionString: url, max: 6 })
   try {
     const answers = knownAnswers(company)
-    const entries = (['objects', 'links', 'numbers'] as const).flatMap((kind) => [...entriesOf(kind)].map(([id, content]): MapEntry => {
+    const entries = (['things', 'objects', 'links', 'numbers'] as const).flatMap((kind) => [...entriesOf(kind)].map(([id, content]): MapEntry => {
       // all five systems lie in one database here, each in a schema of its own, and the answers are the ones of the small company
       if (kind === 'objects' && !content.table.includes('.')) content.table = `${SCHEMAS[content.questions.connection as 'support']}.${content.table}`
       if (kind === 'numbers' && content.known) content.known.is = written(answers.get(id)!)
@@ -134,14 +135,18 @@ test('the checks of the product have nothing against the right map, and find the
     }))
     const connection = { query: async (text: string, values: readonly (string | number)[]) => (await pool.query(text, [...values])).rows as Array<Record<string, unknown>> }
     const databases = new Map(SYSTEMS.map((system) => [system as string, { reader: postgresReader(connection, system), rows: postgresRows(connection) }]))
-    const looks = await checkMap({ map: { entries, removed: [] }, databases, today: LAST_DAY })
+    const looks = await checkMap({ map: { entries, removed: [] }, databases, today: LAST_DAY, several: askSeveral })
     expect(looks.size).toBe(entries.length)
     const said = (outcome: string) => [...looks].flatMap(([key, { results }]) => results.filter((one) => one.outcome === outcome).map(({ name }) => `${key}: ${name}`)).sort()
-    const needs = new Map(readKnown().map(({ number, needs: all }) => [`number/${number}`, all ?? []]))
-    // over the rows of one table, these two are only wrong because they count the orders of our test accounts
-    expect(said('failed')).toEqual(['number/days-to-pay: known answer', 'number/paid-late: known answer'])
-    for (const key of ['number/days-to-pay', 'number/paid-late']) expect(needs.get(key)).toEqual(['tests'])
-    const across = (key: string): boolean => { const { content } = entries.find(({ kind, content: { id } }) => `${kind}/${id}` === key)!; return [content, content.from, content.to].some((one) => (one as { thing?: string } | undefined)?.thing !== undefined) }
-    expect(said('not_run').map((one) => one.split(':')[0]!).filter((key) => !across(key))).toEqual([])
+    // what their formulas cannot say yet. Every other known answer comes out of the systems
+    const open = readKnown().filter(({ needs = [] }) => needs.some((need) => need !== 'numbers') && !needs.includes('numbers')).map(({ number }) => number)
+    const wrong = open.filter((id) => entriesOf('numbers').get(id)!.known)
+    expect(wrong.length).toBeGreaterThan(0)
+    expect(said('failed')).toEqual(wrong.map((id) => `number/${id}: known answer`).sort())
+    expect(said('not_run')).toEqual([])
+    const passed = said('passed')
+    for (const [id, { known }] of entriesOf('numbers')) { expect(passed).toContain(`number/${id}: formula`); if (known && !wrong.includes(id)) expect(passed).toContain(`number/${id}: known answer`) }
+    // and what is added up over several sources is the sum of its groups
+    expect(passed.filter((one) => one.endsWith(': second way')).map((one) => one.slice('number/'.length, -': second way'.length))).toEqual(expect.arrayContaining(['margin', 'orders', 'pieces-sold', 'target-reached', 'turnover']))
   } finally { await pool.end() }
 }, 60_000)

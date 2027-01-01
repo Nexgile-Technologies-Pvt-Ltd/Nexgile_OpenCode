@@ -17,6 +17,7 @@ import { childrenOf, element, elementsOf, parseHtml, remove, replace, textNode, 
 import { withoutUnseenMarks } from '@nexgile/file-readers/unseen-words'
 import { UNSEEN_END, UNSEEN_START } from '@nexgile/file-readers/marks'
 import { listOf, momentOf, recordOf, textOf, type Json } from '../../connectors/connection-reader.ts'
+import { holdsAnswer } from '../../../cowork/chat/data/words.ts'
 import type { MessagePart, Thread, ThreadMessage, ThreadPerson } from '../render.ts'
 
 /** Around the place of a mention while the HTML becomes Markdown: characters for private use that no font shows. */
@@ -157,6 +158,7 @@ function readMessage(message: Json, named: ReadonlyMap<string, string>): ThreadM
   return { at: momentOf(message.createdDateTime)!, by: personIn(recordOf(message.from), null, named) ?? { key: 'nobody', name: '' }, parts, ...(all.length > 0 ? { files: all } : {}) }
 }
 
+/** Without what our bot counted (USE-4): a number is for who read it there, and is kept nowhere. */
 export function asThread(of: { url: string | null; channel: string | null }, read: { messages: readonly Json[]; cut: boolean; subject: string | null }, named: ReadonlyMap<string, string>): Thread {
-  return { app: 'Microsoft Teams', channel: of.channel, url: of.url, subject: read.subject, cut: read.cut, messages: read.messages.map((m) => readMessage(m, named)) }
+  return { app: 'Microsoft Teams', channel: of.channel, url: of.url, subject: read.subject, cut: read.cut, messages: read.messages.filter((m) => textOf(recordOf(recordOf(m.from).application).id) === null || !holdsAnswer(m)).map((m) => readMessage(m, named)) }
 }

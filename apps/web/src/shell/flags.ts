@@ -292,6 +292,15 @@ export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: F
   return store.readOffByDefault(scope, key)
 }
 
+/** `useFlagOffByDefault` for a page that several parts share: on as soon as one of them is, and off once all of them are. */
+export function useAnyFlagOffByDefault(keys: readonly FlagKey[], orgId: string | null, store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
+  const scope: FlagScope = orgId ?? 'me'
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  const states = keys.map((key) => store.readOffByDefault(scope, key))
+  return states.includes('on') ? 'on' : states.includes('wait') ? 'wait' : 'off'
+}
+
 /**
  * `useFlagOffByDefault` for a page that shows several of the person's spaces: `on` as soon as it is on in one of them, `off` once all have
  * answered, `wait` until then. A space that could not be asked counts as off: the page has nothing to show for it.

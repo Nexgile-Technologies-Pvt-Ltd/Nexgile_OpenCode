@@ -5,6 +5,7 @@ const CUSTOMER = 'ontology/things/customer.yaml'
 const ORDER_LINE = 'ontology/things/order-line.yaml'
 const PLANT = 'ontology/things/plant.yaml'
 const TO_CUSTOMER = 'ontology/links/invoice-customer.yaml'
+const ASK = 'ontology/reads/ask-company.yaml'
 const WORD = 'ontology/words/customer.yaml'
 const ERP = 'erp: { object: kna1, key: kunnr, zeros: none }'
 const SUPPORT = 'support: { object: client, key: ref, only: digits, zeros: none }'
@@ -19,7 +20,14 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('KEY_NOT_JOINED', 'a-key-that-may-not-join', { file: CUSTOMER, path: 'in.crm.key' }, swap('ontology/objects/account.yaml', 'agents_may: [show, join]', 'agents_may: [show]')),
   of('FIELD_TWO_KINDS', 'a-name-that-is-a-number', { file: CUSTOMER, path: 'in.support' }, swap('ontology/objects/client.yaml', 'name: { type: string,', 'name: { type: integer,')),
   of('FIELD_UNDECIDED', 'a-field-of-two-sources', { file: CUSTOMER, path: 'leads' }, swap(CUSTOMER, 'name: crm, country', 'country')),
+  of('LEADING_PART_NOT_ASKED', 'a-thing-without-the-source-that-leads', { file: ASK, path: 'call.things[0]' }, swap(ASK, 'connection: crm', 'connection: erp'), swap(ASK, 'across: [erp, support]', 'across: [support]')),
+  of('SOURCE_NOT_NEEDED', 'a-source-in-which-nothing-is-asked', { file: ASK, path: 'call.across[2]' }, swap(ASK, 'across: [erp, support]', 'across: [erp, support, freight]')),
+  of('SOURCE_NOT_LINKED', 'two-sources-with-nothing-between-them', { file: ASK, path: 'call.across[2]' }, swap(ASK, 'question: [invoice]', 'question: [invoice, depot]'), swap(ASK, 'across: [erp, support]', 'across: [erp, support, freight]')),
   // more of them
+  of('WRONG_CONNECTION', 'a-table-in-a-source-that-is-not-asked', { file: ASK, path: 'call.question[1]' }, swap(ASK, 'question: [invoice]', 'question: [invoice, parcel]')),
+  of('TABLE_NOT_ASKED', 'a-part-of-which-nobody-says-who-sees-what', { file: ASK, path: 'call.things[0]' }, swap('ontology/objects/client.yaml', 'questions:\n  connection: support\n  rows:\n    - { who: role:sales-de, where: country == "DE" }\n    - { who: role:finance-lead, all: true }\n', '')),
+  of('UNKNOWN_NAME', 'a-source-with-another-name', { file: ASK, path: 'call.across[1]' }, swap(ASK, 'across: [erp, support]', 'across: [erp, suport]')),
+  of('UNKNOWN_NAME', 'a-thing-with-another-name', { file: ASK, path: 'call.things[0]' }, swap(ASK, 'things: [customer]', 'things: [customers]')),
   of('KEYS_NOT_ALIKE', 'two-lengths', { file: PLANT, path: 'in.freight.zeros' }, swap(PLANT, 'only: letters_and_digits, values: [{ from: HAMBURG, to: "1000" }, { from: LINZ, to: "2000" }]', 'zeros: 6')),
   of('KEYS_NOT_ALIKE', 'two-signs-between-the-fields', { file: ORDER_LINE, path: 'in.parcels.join' }, swap(ORDER_LINE, 'key: ref, after: "/", before: "(", strip_end: "!"', 'key: [ref, depot], join: "/"')),
   of('KEYS_NOT_ALIKE', 'a-number-for-a-key-of-two-fields', { file: ORDER_LINE, path: 'in.parcels.key' }, swap(ORDER_LINE, 'after: "/", before: "(", strip_end: "!"', 'only: digits')),
@@ -47,6 +55,8 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('wrong_value', 'a-value-that-never-comes', { file: PLANT, path: 'in.freight.values[1].from' }, swap(PLANT, 'from: LINZ', 'from: Linz')),
   of('unknown_field', 'a-rule-with-another-name', { file: CUSTOMER, path: 'in.crm.prefix' }, swap(CUSTOMER, 'strip: "C-"', 'prefix: "C-"')),
   of('wrong_value', 'one-object-twice', { file: CUSTOMER, path: 'in.clients' }, swap(CUSTOMER, SUPPORT, `${SUPPORT}\n  clients: { source: support, object: client, key: ref, only: digits, zeros: none }`)),
+  of('wrong_value', 'a-rule-and-a-match', { file: CUSTOMER, path: 'in.support.only' }, swap(CUSTOMER, 'key: ref, only: digits, zeros: none', 'key: ref, only: digits, match: client-account')),
+  of('wrong_value', 'a-leading-part-with-a-match', { file: CUSTOMER, path: 'in.crm.match' }, swap(CUSTOMER, 'key: account_no, strip: "C-", zeros: none', 'key: account_no, match: client-account')),
   of('missing', 'a-part-without-a-key', { file: CUSTOMER, path: 'in.support.key' }, swap(CUSTOMER, 'object: client, key: ref,', 'object: client,')),
   of('wrong_value', 'an-object-and-a-thing-on-one-side', { file: TO_CUSTOMER, path: 'to.thing' }, swap(TO_CUSTOMER, 'to: { thing: customer }', 'to: { object: kna1, thing: customer, fields: [kunnr] }')),
 ]

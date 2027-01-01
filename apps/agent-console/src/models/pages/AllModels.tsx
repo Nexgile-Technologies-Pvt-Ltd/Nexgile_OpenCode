@@ -138,7 +138,7 @@ function Pick({ one, isOn, isFull, pick }: { one: ModelOfCatalogue; isOn: boolea
   const { t } = useTexts()
   const isOff = isFull && !isOn
   return (
-    <label className="flex min-h-6 items-center gap-2 pointer-coarse:min-h-11" title={isOff ? t('models.choose.picked.full', { most: MOST_COMPARED }) : undefined}>
+    <label className="flex min-h-6 items-center gap-2 pointer-coarse:min-h-11">
       <input type="checkbox" className="size-4 shrink-0" aria-label={t('models.choose.pick', { model: visible(one.model) })} checked={isOn} disabled={isOff} onChange={(event) => pick(one, event.target.checked)} />
       <span aria-hidden className="@4xl:hidden">
         {t('models.choose.column.pick')}
@@ -172,7 +172,7 @@ function Picked({ area, chosen, asked, clear }: { area: string; chosen: readonly
   return (
     <section aria-label={t('models.choose.compare.title')} className="flex min-w-0 flex-wrap items-center gap-3">
       <p className="min-w-0 text-label wrap-anywhere">
-        {t('models.choose.picked', { count: chosen.length, most: MOST_COMPARED })}: {chosen.map(({ model }) => visible(model)).join(', ')}. {chosen.length === 1 && t('models.choose.compare.one')}
+        {t('models.choose.picked', { count: chosen.length, most: MOST_COMPARED })}: {chosen.map(({ model }) => visible(model)).join(', ')}. {chosen.length === 1 && t('models.choose.compare.one')}{chosen.length === MOST_COMPARED && t('models.choose.picked.full', { most: MOST_COMPARED })}
       </p>
       <Button onClick={clear}>{t('models.choose.compare.clear')}</Button>
       {chosen.length > 1 && (

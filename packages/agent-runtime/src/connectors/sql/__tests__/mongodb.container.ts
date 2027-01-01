@@ -219,6 +219,18 @@ describe('MongoDB', () => {
     })
   })
 
+  test('what it has for a list that is kept: its collections with the fields that were found, and no document (CMP-3)', async () => {
+    const signal = AbortSignal.timeout(60_000)
+    const contents = await shop.connector.contents('sales', 'warehouse', signal)
+    const orders = contents.tables.find(({ name }) => name === 'orders')!
+    expect([contents.hasKeys, contents.isCut, orders.columns.map(({ name }) => name).slice(0, 3)]).toEqual([false, false, ['_id', 'code', 'buyer_mail']])
+    expect(contents.tables.map(({ name }) => name)).toEqual(expect.arrayContaining(['orders', 'tickets', 'countries']))
+    expect(JSON.stringify(contents)).not.toMatch(/acme\.test|Germany|Wien/)
+    expect(await shop.connector.answers('sales', 'warehouse', signal)).toEqual({ ok: true })
+    shop.connections.nobody = { settings: { ...shop.settings, user: 'nobody' }, password: shop.secret }
+    expect(await shop.connector.answers('sales', 'nobody', signal)).toMatchObject({ ok: false, code: 'no_login' })
+  }, 90_000)
+
   describe('nothing can change the question or the data', () => {
     test('a value that is an object is refused, and one that is written like one is a text', async () => {
       for (const id of [{ $gt: '' }, { $ne: null }, { $where: 'true' }, [{ $gt: '' }], ['r-1']] as JsonObject[string][]) expect({ id, code: codeOf(await read(BY_ID, { id: id! })) }).toEqual({ id, code: 'refused bad_input' })

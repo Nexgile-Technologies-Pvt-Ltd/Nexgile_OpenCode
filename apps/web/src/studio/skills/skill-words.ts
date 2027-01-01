@@ -1,8 +1,8 @@
 /** The words of the library of skills (LIB-2, docs/agents/skills.md), without React: what was found in a skill, where it came from, and why something was refused. */
 import type { TFunction } from 'i18next'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_SKILL_MARKED, type StudioSkillInfo, type StudioSkillNote, type StudioSkillNotice, type StudioSkillOwner, type StudioSkillSource } from '@nexgile/platform-client'
-import { formatList, formatNumber, lowerCase } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { unitProblem, type StudioProblem } from '../studio-errors'
 import { textProblem } from '../texts/text-words'
@@ -89,9 +89,8 @@ export function sourceWords(t: TFunction, source: StudioSkillSource): string {
 
 /** Every word must be there: in the title, the name, the sentence or the name of who answers for it. */
 export function fits(words: string, { title, name, description, owner }: StudioSkillInfo): boolean {
-  const plain = (text: string) => lowerCase(text.normalize('NFKC'))
-  const all = plain([title, name, description, owner === null ? '' : 'role' in owner ? owner.role : owner.person.name].join(' '))
-  return plain(words).split(/\s+/).every((word) => all.includes(word))
+  const all = lookedFor([title, name, description, owner === null ? '' : 'role' in owner ? owner.role : owner.person.name].join(' '))
+  return lookedFor(words).split(/\s+/).every((word) => all.includes(word))
 }
 
 // ── why something was refused ────────────────────────────────────────────────

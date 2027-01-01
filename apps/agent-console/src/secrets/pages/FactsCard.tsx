@@ -15,13 +15,13 @@ import type { CardProps } from './RenewCard.tsx'
 import { ChangeSecret } from './SecretForm.tsx'
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3">
+  <div className="grid grid-cols-[minmax(min-content,2fr)_minmax(0,3fr)] gap-3">
     <dt className="text-secondary">{name}</dt>
     <dd className="min-w-0 wrap-anywhere">{children}</dd>
   </div>
 )
 
-/** `leaves`: somebody deletes it now, or was refused. `gone`: it is deleted, so its page is not there any more. */
+/** `leaves`: somebody deletes it now, or not after all: it was refused, or waits for somebody else. `gone`: it is deleted, so its page is not there any more. */
 export function FactsCard({ area, one, at, refresh, leaves, gone }: CardProps & { leaves(is: boolean): void; gone(): void }) {
   const texts = useTexts()
   const { t, language } = texts
@@ -83,6 +83,7 @@ export function FactsCard({ area, one, at, refresh, leaves, gone }: CardProps & 
               leaves(true)
               try {
                 waits.current = (await client('secrets.delete', { params: { area: area.id, secret: one.name }, body: { replaces: one.change, reason } })).proposal !== null
+                if (waits.current) leaves(false)
               } catch (error) {
                 if (error instanceof ApiError) leaves(false)
                 throw error

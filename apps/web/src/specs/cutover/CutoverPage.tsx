@@ -11,7 +11,7 @@ import type { CutoverPlanList, SpecProjectDetail } from '@nexgile/platform-clien
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useWayFromHere, useShellSearch } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -27,6 +27,7 @@ import { RunView } from './RunView'
 
 function Cutover({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const search = useShellSearch()
   const query = useMemo(() => readCutoverQuery(search), [search])
   const [data, setData] = useState<CutoverPlanList | null>(null)
@@ -120,11 +121,11 @@ function Cutover({ org, project, client }: { org: CurrentOrg; project: SpecProje
           seq={seq}
           parityPlans={data.parityPlans}
           runHref={(run) => hrefOf({ plan: plan.id, run })}
-          onChanged={(started) => (started ? navigateShell(hrefOf({ plan: plan.id, run: started })) : void read())}
+          onChanged={(started) => (started ? leadOn(hrefOf({ plan: plan.id, run: started })) : void read())}
           onDeleted={() => {
             round.current += 1
             setData({ ...data, items: plans.filter((p) => p.id !== plan.id) })
-            navigateShell(hrefOf({}), { isGone: true })
+            leadOn(hrefOf({}), { isGone: true })
             void read()
           }}
         />
@@ -141,7 +142,7 @@ function Cutover({ org, project, client }: { org: CurrentOrg; project: SpecProje
             setAdding(false)
             round.current += 1
             setData({ ...data, items: [{ id: saved.id, name: saved.name, timeZone: saved.timeZone, startsAt: saved.startsAt, endsAt: saved.endsAt, steps: saved.steps.length, running: null }, ...plans] })
-            navigateShell(hrefOf({ plan: saved.id }))
+            leadOn(hrefOf({ plan: saved.id }))
             void read()
           }}
         />

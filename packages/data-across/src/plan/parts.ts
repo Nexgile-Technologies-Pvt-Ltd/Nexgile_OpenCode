@@ -1,0 +1,277 @@
+/**
+ * What goes down into a source, and what is left for the last step. The result is always the one that the last step alone would have: it stays the question as it was asked, over the rows that
+ * the sources give, and only what is certainly the same is done in a source.
+ *
+ * - **Conditions** about the rows of one source: that source looks at them, as it does for a question to it alone.
+ * - **Groups and sums.** When the answer has groups, one part can give sums in place of rows: grouped by everything that the last step still needs of it, above all by the keys. All rows of such a
+ *   group have the same partners, so a sum of the sums is the sum. That holds for `sum`, `count`, `min` and `max`. An average goes as a sum and a count. Different values are counted at the end,
+ *   and so they are a group here. Only one part does so, because two of them would count the rows of each other.
+ * - **Nothing else.** An order and a limit stay, except for the first lines of a list that no other part can make shorter.
+ */
+import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart } from '@nexgile/agent-spec/asked'
+import type { Expr } from '@nexgile/agent-spec/expr'
+import { columnsIn, type Columns } from '@nexgile/agent-spec/meanings'
+import type { KeyReading } from '@nexgile/agent-spec/schema'
+import { isAlone, type UsedTable } from './expand.ts'
+import type { Group, Grouped } from './groups.ts'
+import { call, fieldOf, fitsWithout, formulasOf, functionsIn, type Gone, math, type OverRows, pathsOfKey, ref, renamed, tableOf, takes, together, withFunctions } from './trees.ts'
+import type { PlanKey } from './types.ts'
+
+type Field = Columns[string]
+/** How a part gives its rows: each of them, each different one once, or sums of them. */
+export type Mode = 'rows' | 'different' | 'sums'
+
+const TEXT: Field = { type: 'string' }
+const DAY: Field = { type: 'string', format: 'date' }
+const WHOLE: Field = { type: 'integer' }
+const NUMBER: Field = { type: 'string', format: 'decimal' }
+/** Parts of a day whose words have the order of time as texts. The others are numbers. */
+const AS_TEXT: ReadonlySet<DayPart> = new Set(['year', 'quarter', 'month', 'week'])
+const literal = (value: string): Expr => ({ kind: 'literal', type: 'whole', value, from: 0, to: 0 })
+const textIs = (path: string, value: string): Expr => ({ kind: 'compare', op: '==', left: ref(path), right: { kind: 'literal', type: 'text', value, from: 0, to: 0 }, from: 0, to: 0 })
+const same = (value: unknown): string => JSON.stringify(value, (key, inside: unknown) => (key === 'from' || key === 'to' ? undefined : inside))
+
+/** The question to one source, while it is put together. */
+export class Part {
+  readonly group: Group
+  readonly mode: Mode
+  readonly fields: Record<string, Field> = {}
+  readonly made: PlanKey[] = []
+  private readonly keys: CheckedKey[] = []
+  private readonly columns: CheckedColumn[] = []
+  private readonly known = new Map<string, string>()
+  private readonly showsTime: ReadonlySet<string>
+  /** Of each field that is a column of the source: this column. */
+  private readonly paths = new Map<string, string>()
+
+  /** `showsTime`: columns whose time of the day stands in the answer. Everywhere else a time counts by its day. */
+  constructor(group: Group, mode: Mode, showsTime: ReadonlySet<string>) {
+    this.group = group
+    this.mode = mode
+    this.showsTime = showsTime
+  }
+
+  private add(what: unknown, wanted: string, field: Field, make: () => Pick<CheckedColumn, 'from' | 'kind'>): string {
+    const key = same(what)
+    const known = this.known.get(key)
+    if (known !== undefined) return known
+    let name = wanted
+    for (let at = 2; Object.hasOwn(this.fields, name); at++) name = `${wanted}_${at}`
+    this.known.set(key, name)
+    this.fields[name] = field
+    this.columns.push({ title: name, isOwnTitle: false, how: null, unit: null, digits: null, isPersonal: false, number: null, ...make() })
+    return name
+  }
+  private key(key: CheckedKey): CheckedColumn['from'] {
+    return { key: this.keys.push(key) - 1 }
+  }
+
+  /** A column as its source has it. What comes back is its path in the last step. */
+  column(path: string): string {
+    const field = this.fieldAt(path)
+    const name = fieldOf(path)
+    const isDay = field.type === 'string' && (field.format === 'date' || (field.format === 'date-time' && !this.showsTime.has(path)))
+    const kind = field.type === 'integer' ? 'whole' : field.type === 'boolean' ? 'flag' : field.type !== 'string' ? 'text' : field.format === 'decimal' ? 'number' : field.format === 'date-time' ? 'time' : 'text'
+    const own = isDay
+      ? this.add(['column', path], name, { ...DAY, ...(field.title !== undefined && { title: field.title }) }, () => ({ from: this.key({ kind: 'part', part: 'day', field: path }), kind: 'day' }))
+      : this.add(['column', path], name, field, () => ({ from: this.key({ kind: 'field', field: path }), kind }))
+    this.paths.set(own, path)
+    return this.path(own)
+  }
+  /** `2026-03` of a day, and the same for the other parts. */
+  partOfDay(part: DayPart, path: string): { path: string; isText: boolean } {
+    const isText = AS_TEXT.has(part)
+    return { path: this.path(this.add(['part', part, path], `${fieldOf(path)}_${part}`, isText ? TEXT : WHOLE, () => ({ from: this.key({ kind: 'part', part, field: path }), kind: part }))), isText }
+  }
+  /** The number of the case, so that the order of the cases stays. Each row has one, also when it fits no case: what is empty in the last step is a line without a row of this part. */
+  choice({ cases }: Extract<CheckedKey, { kind: 'choice' }>): string {
+    const numbered: CheckedKey = { kind: 'choice', cases: cases.map(({ when }, at) => ({ when, then: String(at) })), otherwise: String(cases.length) }
+    return this.path(this.add(['choice', cases.map(({ when }) => when)], 'choice', TEXT, () => ({ from: this.key(numbered), kind: 'text' })))
+  }
+  /** A function over the rows of each group. */
+  over(one: OverRows, name: string, isCount: boolean): string {
+    return this.path(this.add(['over', one], name, isCount ? WHOLE : NUMBER, () => ({ from: { formula: one }, kind: isCount ? 'whole' : 'number' })))
+  }
+  common(paths: readonly string[], rule: KeyReading): string {
+    const of = paths.map((path) => fieldOf(this.column(path)))
+    const known = this.made.find((one) => same([one.of, one.rule]) === same([of, rule]))
+    if (known) return this.path(known.field)
+    let field = `${of[0]!}_key`
+    for (let at = 2; Object.hasOwn(this.fields, field) || this.made.some((one) => one.field === field); at++) field = `${of[0]!}_key_${at}`
+    this.made.push({ field, of, rule })
+    return this.path(field)
+  }
+  private path(name: string): string {
+    return `${this.group.id}.${name}`
+  }
+  has(path: string): boolean {
+    return this.group.tables.some(({ as }) => as === tableOf(path))
+  }
+  fieldAt(path: string): Field {
+    return this.group.tables.find(({ as }) => as === tableOf(path))!.table.fields[fieldOf(path)]!
+  }
+
+  asks(question: CheckedQuestion, limit: number, first?: { order: CheckedQuestion['order']; limit: number }): CheckedQuestion {
+    const { tables: [lead, ...others], where, chosen } = this.group as Group & { tables: [UsedTable, ...UsedTable[]] }
+    return {
+      isPart: true,
+      tables: [{ as: lead.as, id: lead.table.id, isOptional: false, on: null }, ...others.map((one) => inSource(one))], where: together(where),
+      ...(chosen.length > 0 && { chosen: chosen.map(({ isNot, tables: [first, ...more], only, where }): CheckedChoice => ({ isNot, tables: [inSource({ ...first!, on: { ...first!.on!, only } }), ...more.map((one) => inSource(one))], where: together(where) })) }),
+      keys: this.keys, isGrouped: this.mode !== 'rows', columns: this.columns, having: null, order: first?.order ?? [], limit: first?.limit ?? limit, today: question.today,
+      used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
+    }
+  }
+  /** The columns of the source that stand in its rows as they are. */
+  get keyPaths(): ReadonlySet<string> {
+    return new Set(this.paths.values())
+  }
+  pathOfField(name: string): string {
+    return this.paths.get(name)!
+  }
+  /** The place of a column of this source among its keys, for an order. */
+  keyAt(key: CheckedKey): number {
+    const at = this.keys.findIndex((one) => same(one) === same(key))
+    return at >= 0 ? at : this.keys.push(key) - 1
+  }
+}
+
+/** As the question to its own source names it. */
+const inSource = ({ as, table, isOptional, on }: UsedTable): CheckedTable => ({ as, id: table.id, isOptional, on: { pairs: [...on!.pairs], only: together(on!.only) } })
+
+export interface Divided {
+  parts: Part[]
+  /** Keys of which each value counts once. */
+  once: string[]
+  /** Who has no partner does not count. The order matters. */
+  needs: Array<{ own: string; other: string }>
+  last: CheckedQuestion
+}
+
+/** `sums`: the part that gives sums in place of rows, if there is one. */
+export function divide(question: CheckedQuestion, { groups, groupOf, where, ofChoice }: Grouped, sums: Group | null): Divided {
+  const functions = formulasOf(question).flatMap(functionsIn)
+  // of an answer with groups in which nothing is added up and no line is counted, a row that stands there twice says nothing new
+  const isSame = question.isGrouped && functions.every(({ name }) => name === 'min' || name === 'max' || name === 'count_different')
+  const showsTime = new Set(question.isGrouped ? [] : question.keys.flatMap((key) => (key.kind === 'field' ? [key.field] : [])))
+  const parts = new Map(groups.map((group) => [group.id, new Part(group, group === sums ? 'sums' : (isSame || group.choice !== null) && !group.tables.some(isAlone) ? 'different' : 'rows', showsTime)]))
+  const partAt = (path: string): Part => parts.get(groupOf.get(tableOf(path))!.id)!
+  const column = (path: string): string => partAt(path).column(path)
+  const inLast = (expr: Expr): Expr => renamed(expr, column)
+  /** The one part that has all of these columns, and gives no single rows. */
+  const oneOf = (paths: readonly string[]): Part | null => {
+    const [first, ...others] = [...new Set(paths.map(partAt))]
+    return first !== undefined && others.length === 0 && first.mode !== 'rows' ? first : null
+  }
+
+  // the keys come first: they are what every part has to give
+  const tables = groups.map(({ id, tables: [lead], other, isOptional, isNot, only }): CheckedQuestion['tables'][number] => {
+    const { on, as } = lead!
+    if (on === null) return { as: id, id, isOptional: false, on: null }
+    const [mine, theirs] = [parts.get(id)!, parts.get(other!)!]
+    const pairs = on.keys
+      ? [[mine.common(on.keys.own.fields.map((field) => `${as}.${field}`), on.keys.own.rule), theirs.common(on.keys.other.fields.map((field) => `${on.other}.${field}`), on.keys.other.rule)] as const]
+      // a number in one source and a text in the other: both are read as keys are
+      : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] as const : [mine.common([own], {}), theirs.common([one], {})] as const))
+    return { as: id, id, isOptional: isOptional && !isNot, on: { pairs, only: together(only.map(inLast)) } }
+  })
+  const ofLines = tables.filter((_, at) => groups[at]!.choice === null)
+  const chosen = (question.chosen ?? []).map(({ isNot }, choice): CheckedChoice => ({ isNot, tables: tables.filter((_, at) => groups[at]!.choice === choice), where: together(ofChoice[choice]!.map(inLast)) })).filter((one) => one.tables.length > 0)
+  const commonOf = (as: string, { fields, rule }: CommonKey): string => parts.get(groupOf.get(as)!.id)!.common(fields.map((field) => `${as}.${field}`), rule)
+  const needs = groups.flatMap(({ tables: [lead] }) => lead!.needs.map((one) => ({ own: commonOf(lead!.as, one.own), other: commonOf(one.as, one.other) })))
+  const once = groups.flatMap(({ tables: [lead] }) => (lead!.once ? [commonOf(lead!.as, lead!.once)] : []))
+
+  const columns = question.columns.map((one) => one)
+  const keys = question.keys.map((key, at): CheckedKey => {
+    const whole = oneOf(pathsOfKey(key))
+    if (whole && key.kind === 'part' && key.part !== 'day') {
+      const { path, isText } = whole.partOfDay(key.part, key.field)
+      columns.forEach((one, index) => { if ('key' in one.from && one.from.key === at) columns[index] = { ...one, kind: isText ? 'text' : 'whole' } })
+      return { kind: 'field', field: path }
+    }
+    const empty = whole?.group.isOptional && key.kind === 'choice' ? ofNothing(key, whole) : null
+    if (whole && key.kind === 'choice' && empty !== 'nobody knows') {
+      const path = whole.choice(key)
+      const cases = key.cases.map(({ then }, index) => ({ when: index === empty ? either(textIs(path, String(index)), call('is_missing', [ref(path)])) : textIs(path, String(index)), then }))
+      return { kind: 'choice', cases, otherwise: key.otherwise }
+    }
+    switch (key.kind) {
+      case 'choice': return { ...key, cases: key.cases.map(({ when, then }) => ({ when: inLast(when), then })) }
+      case 'number': return { ...key, expr: inLast(key.expr) }
+      default: return { ...key, field: column(key.field) }
+    }
+  })
+
+  const formula = (expr: Expr): Expr => withFunctions(expr, (one) => (sums === null ? { ...one, args: one.args.map(inLast) } : ofSums(one, parts.get(sums.id)!, inLast)))
+  return {
+    parts: [...parts.values()], once, needs: fromTheEnd(needs),
+    last: {
+      tables: ofLines, where: together(where.map(inLast)), ...(chosen.length > 0 && { chosen }), keys, isGrouped: question.isGrouped,
+      columns: columns.map((one) => ('formula' in one.from ? { ...one, from: { formula: formula(one.from.formula) } } : one)),
+      having: question.having && formula(question.having),
+      order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: formula(one.by.formula) } } : one)),
+      limit: question.limit, today: question.today, used: question.used, notes: question.notes,
+    },
+  }
+}
+
+const sortOf = (field: Field): string => (field.type === 'string' ? (field.format === 'decimal' ? 'number' : field.format === 'date' || field.format === 'date-time' ? 'day' : 'text') : field.type === 'integer' ? 'number' : field.type)
+
+const goneOf = (part: Part): Gone => ({ isGone: (path) => part.has(path), isFlag: (path) => path !== '' && part.has(path) && part.fieldAt(path).type === 'boolean' })
+
+/** Which case a line has for which the part has no row: what is empty fits `<>`, for example, and its source never sees that line. Null: none of them. */
+function ofNothing({ cases }: Extract<CheckedKey, { kind: 'choice' }>, part: Part): number | 'nobody knows' | null {
+  const gone = goneOf(part)
+  for (const [at, { when }] of cases.entries()) if (fitsWithout(when, gone)) return fitsWithout(when, gone, false) ? 'nobody knows' : at
+  return null
+}
+const either = (left: Expr, right: Expr): Expr => ({ kind: 'logic', op: 'or', left, right, from: 0, to: 0 })
+
+/** A function over all rows, made of what one part has added up already. `n` is how many rows of it stand behind a line. */
+function ofSums(one: OverRows, part: Part, inLast: (expr: Expr) => Expr): Expr {
+  const { value, when } = takes(one)
+  const { isOptional } = part.group
+  const gone = goneOf(part)
+  const isOwn = [...(value ? columnsIn(value) : []), ...(when ? columnsIn(when) : [])].every((path) => part.has(path))
+  // a line without a row of this part counts too when nothing keeps it away, and the part itself knows nothing of it
+  const isSeen = !isOptional || (value !== null ? columnsIn(value).length > 0 : when !== null && !fitsWithout(when, gone))
+  const over = (name: string, args: Array<Expr | null>): OverRows => call(name, args.filter((arg) => arg !== null)) as OverRows
+  /** Its own value, for the lines that fit a condition of the others: all rows of a group have the same partners, so the condition takes all of them or none. */
+  const isChosen = value !== null && when !== null && columnsIn(value).length > 0 && columnsIn(value).every((path) => part.has(path)) && !columnsIn(when).some((path) => part.has(path))
+  const [ownWhen, lastWhen] = isChosen ? [null, inLast(when)] : [when, null]
+  const sumOf = (path: string): Expr => over('sum', [ref(path), lastWhen])
+  const named = value === null ? 'rows' : fieldOf(columnsIn(value)[0] ?? 'value')
+  const there = value === null ? null : present(value)
+
+  if (isChosen || (isOwn && isSeen)) {
+    switch (one.name) {
+      case 'count': return sumOf(part.over(over('count', [ownWhen]), 'rows', true))
+      case 'sum': return sumOf(part.over(over('sum', [value, ownWhen]), `sum_${named}`, false))
+      case 'min':
+      case 'max': return over(one.name, [ref(part.over(over(one.name, [value, ownWhen]), `${one.name}_${named}`, false)), lastWhen])
+      case 'average': if (there) return math('/', sumOf(part.over(over('sum', [value, ownWhen]), `sum_${named}`, false)), sumOf(part.over(over('count', [together([...(ownWhen ? [ownWhen] : []), ...there])]), `count_${named}`, true)))
+    }
+  }
+  const last = { value: value && inLast(value), when: when && inLast(when) }
+  // the largest, the smallest and the different ones do not ask how often something is there
+  if (one.name !== 'count' && one.name !== 'sum' && one.name !== 'average') return over(one.name, [last.value, last.when])
+  const counted = ref(part.over(over('count', []), 'rows', true))
+  const n = isOptional ? call('value_or', [counted, literal('1')]) : counted
+  if (one.name === 'count') return over('sum', [n, last.when])
+  const sum = over('sum', [math('*', last.value!, n), last.when])
+  if (one.name === 'sum') return sum
+  // what is divided in each row can be empty without an empty column
+  const isThere = there ?? []
+  return math('/', sum, over('sum', [n, together([...(last.when ? [last.when] : []), ...isThere.map(inLast)])]))
+}
+
+/** Conditions that say that a value is there. Null: it can be missing although all of its columns are there, because something is divided in it. */
+function present(value: Expr): Expr[] | null {
+  const divides = (expr: Expr): boolean => expr.kind === 'math' ? expr.op === '/' || divides(expr.left) || divides(expr.right) : expr.kind === 'minus' ? divides(expr.of) : false
+  return divides(value) ? null : columnsIn(value).map((path) => ({ kind: 'not', of: call('is_missing', [ref(path)]), from: 0, to: 0 }))
+}
+
+/** Whoever needs a part that needs another one itself comes after it: a row that is taken out there counts for nobody here. */
+function fromTheEnd(needs: ReadonlyArray<{ own: string; other: string }>): Array<{ own: string; other: string }> {
+  const behind = (part: string): number => Math.max(0, ...needs.filter(({ own }) => tableOf(own) === part).map(({ other }) => 1 + behind(tableOf(other))))
+  return [...needs].sort((a, b) => behind(tableOf(a.other)) - behind(tableOf(b.other)))
+}

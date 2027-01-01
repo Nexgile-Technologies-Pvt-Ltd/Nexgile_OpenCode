@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isNoText } from '@nexgile/agent-spec/files'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import type { DiffLine } from '@nexgile/shared/artifacts/version-diff'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { BothFiles } from '../files/NoText'
+import { useFindInAddress } from '../find-in-address'
 import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { cutLine, filePairs, holdsLine, hunksOf, type FilePair, type Hunk, type Pair, type Place, type Side } from './comparison'
@@ -134,8 +135,8 @@ export function FileChooser({ files, file, pathOf, noteOf, children }: Pick<File
   children(open: FilePair): ReactNode
 }) {
   const { t } = useTranslation()
-  const [query, setQuery] = useState('')
-  const shown = useMemo(() => files.filter(({ path }) => path.toLowerCase().includes(query.trim().toLowerCase())), [files, query])
+  const [query, setQuery] = useFindInAddress('find')
+  const shown = useMemo(() => files.filter(({ path }) => lookedFor(path).includes(lookedFor(query.trim()))), [files, query])
   const open = files.find(({ path }) => path === file) ?? (file === null ? files[0]! : null)
   return (
     <div className="flex min-w-0 flex-col gap-4 min-[60rem]:flex-row min-[60rem]:items-start" data-changed-files={files.length}>

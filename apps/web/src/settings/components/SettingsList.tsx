@@ -8,7 +8,7 @@ export function ListCount({ count, more = false }: { count: number; more?: boole
 
 export function ListSearch({ label, value, onChange, isWide = false }: { label: string; value: string; onChange(value: string): void; isWide?: boolean }) {
   return (
-    <div className={`relative flex min-w-0 flex-1 items-center max-sm:basis-full ${isWide ? '' : 'lg:w-64 lg:flex-none'}`} style={hintRoom(label)}>
+    <div className={`relative flex min-w-0 flex-1 items-center max-sm:basis-full ${isWide ? '' : 'lg:w-64 lg:max-w-full lg:flex-none'}`} style={hintRoom(label)}>
       <Search aria-hidden="true" className="pointer-events-none absolute left-3 size-4 text-tertiary" />
       <input
         type="search"

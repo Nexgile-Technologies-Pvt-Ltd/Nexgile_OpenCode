@@ -360,13 +360,41 @@ export function pasteInPlan(state: EditorState, slice: Slice): Transaction | nul
 }
 
 /**
+ * Tasks pasted in a quote come behind it, or between its halves: no quote holds tasks in Markdown, where their boxes and numbers were words. The
+ * text of the first one, copied from its middle on, joins the quote; what stood behind the caret joins the last one, as anywhere. Null when the
+ * paste is another one.
+ */
+export function pasteTasksInQuote(state: EditorState, slice: Slice): Transaction | null {
+  const tr = state.tr
+  if (!state.selection.empty) tr.deleteSelection()
+  const { $from } = tr.selection
+  const blocks: ProseMirrorNode[] = []
+  slice.content.forEach(block => blocks.push(block))
+  const first = blocks.findIndex(block => block.type.name === N.specTaskList)
+  if (first < 0 || $from.depth < 2 || $from.node(1).type.name !== N.blockquote) return null
+  const rest = slice.openEnd > 0 ? $from.parent.content.cut($from.parentOffset) : Fragment.empty
+  if (rest.size > 0) tr.delete($from.pos, $from.end())
+  const joins = first === 0 && slice.openStart > 0
+  const behind = blocks.slice(first)
+  if (first > 0) tr.replaceSelection(new Slice(Fragment.fromArray(blocks.slice(0, first)), slice.openStart, blocks[first - 1]!.type.name === N.paragraph ? 1 : 0))
+  else if (joins) {
+    const [plan, text] = [behind[0]!, behind[0]!.firstChild!]
+    if (text.isTextblock) tr.insert(tr.selection.from, text.content)
+    if (plan.childCount > 1) behind[0] = plan.copy(plan.content.cut(text.nodeSize))
+    else behind.shift()
+  }
+  if (behind.length > 0 && !insertBeside(tr, 1, Fragment.fromArray(behind))) return null
+  return rest.size > 0 ? putBehind(tr, rest, Fragment.empty, true) : tr
+}
+
+/**
  * The slice in place of the selection. Blocks pasted over a section, from the start of its heading into another block, take the heading's
  * place too: ProseMirror would keep it, empty, above them. A section or items pasted in an item of a list come beside it (`pasteBesideItem`),
- * tasks beside the one the caret is in (`pasteInPlan`).
+ * tasks beside the one the caret is in (`pasteInPlan`), and behind a quote (`pasteTasksInQuote`).
  */
 export function pasteTransaction(state: EditorState, slice: Slice): Transaction {
   const { $from, $to } = state.selection
-  const beside = pasteInPlan(state, slice) ?? pasteBesideItem(state, slice)
+  const beside = pasteInPlan(state, slice) ?? pasteBesideItem(state, slice) ?? pasteTasksInQuote(state, slice)
   if (beside) return beside
   const tr = state.tr.replaceSelection(slice)
   if (slice.openStart === 0 && $from.parent.type.name === N.heading && $from.parentOffset === 0 && !$from.sameParent($to)) {
@@ -374,6 +402,31 @@ export function pasteTransaction(state: EditorState, slice: Slice): Transaction 
     if (heading?.type.name === N.heading && heading.content.size === 0) tr.delete($from.before(), $from.before() + heading.nodeSize)
   }
   return tr
+}
+
+/**
+ * After a paste: the list the caret is at the end of goes on with the one of its kind directly below it, and so do the lists around it. Read from
+ * Markdown they are one. A heading and half a list that were cut and pasted back left two, and the numbers of the criteria began again at 1. An item
+ * there that lost its text to the cut, and only holds what stood below it, gives that to the item before it.
+ */
+export function joinListsBelow(state: EditorState): Transaction | null {
+  const { $from } = state.selection
+  const tr = state.tr
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const list = $from.node(depth)
+    if (!(LISTS.has(list.type.name) || list.type.name === N.specTaskList) || $from.index(depth) < list.childCount - 1) continue
+    const end = $from.after(depth)
+    const below = state.doc.resolve(end).nodeAfter
+    if (below?.type !== list.type || below.attrs.marker !== list.attrs.marker || below.attrs.delimiter !== list.attrs.delimiter) continue
+    const between = tr.mapping.map(end) - 1
+    tr.join(between + 1)
+    const item = below.firstChild!
+    if (item.type.name !== N.listItem || item.childCount < 2 || !item.firstChild!.isTextblock || item.firstChild!.content.size > 0) continue
+    tr.join(between).delete(between - 1, between - 1 + item.firstChild!.nodeSize)
+    const { nodeBefore, nodeAfter } = tr.doc.resolve(between - 1)
+    if (nodeBefore && LISTS.has(nodeBefore.type.name) && nodeBefore.type === nodeAfter?.type) tr.join(between - 1)
+  }
+  return tr.docChanged ? tr : null
 }
 
 export const smartPasteKey = new PluginKey('specSmartPaste')
@@ -416,6 +469,7 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
   return new Plugin({
     key: smartPasteKey,
     view: () => ({ destroy: () => clearTimeout(timer) }),
+    appendTransaction: (transactions, _before, state) => (!isSuggesting(state) && transactions.some(tr => tr.docChanged && tr.getMeta('paste') === true) ? joinListsBelow(state) : null),
     props: {
       handleDOMEvents: {
         keydown: (view, event) => {

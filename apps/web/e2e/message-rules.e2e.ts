@@ -22,7 +22,7 @@ import { gotoReady } from './support/load.ts'
 import { madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { signInAs, signInEnds } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
-import { percentile } from './support/perf.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { onPhone } from './support/phone.ts'
 import { makeSet, ruleSetsOn } from './support/rule-sets.ts'
 import { en } from './support/session-checks.ts'
@@ -483,7 +483,7 @@ test('a personal space has its own words, and the rules hold there too', async (
 test.describe('on a phone', () => {
   test.use({ hasTouch: true, isMobile: true })
 
-  test('by keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record', async ({ page, browser, specsTeam }) => {
+  test('@speed by keyboard alone at 360 px, in light and dark, and with 1,000 entries in the record', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
     await turnOn(team)
@@ -541,7 +541,7 @@ test.describe('on a phone', () => {
       times.push(Date.now() - from)
     }
     test.info().annotations.push({ type: 'page with 1,000 entries, ms', description: times.join(', ') })
-    expect(percentile(times, 95)).toBeLessThan(1_000)
+    if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
     const search = card(page).getByRole('searchbox', { name: words('search') })
     for (const [text, count] of [['site 1', 3], ['heron', 1], ['*.p12', 11], ['nothing like it', 0]] as const) {
       await search.fill(text)

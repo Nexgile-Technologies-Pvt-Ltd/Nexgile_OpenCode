@@ -17,7 +17,7 @@ import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { cn } from '@/lib/utils'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
@@ -57,7 +57,7 @@ export function ThreadAsks({ thread, workspaceId, projectSlug, limit, onMore }: 
 function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadAsk; thread: ThreadRecord; workspaceId: string; projectSlug: string }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
-  const mayAnswer = useRightsAllow('threads:answerAsk')
+  const mayAnswer = useRoleAllows('threads:answerAsk')
   const line = threadAskLine(ask)
   const reason = threadAskReason(ask)
   const answer = async (choice: ThreadAskAnswer) => {
@@ -110,7 +110,7 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
   const [answer, setAnswer] = useState('')
   const { sends, typed, spellCheck } = useMessageBox()
   const [busy, setBusy] = useState(false)
-  const mayAnswer = useRightsAllow('threads:sendToThread')
+  const mayAnswer = useRoleAllows('threads:sendToThread')
   const question = threadQuestionNow(thread)
   if (!question) return null
   const send = async () => {

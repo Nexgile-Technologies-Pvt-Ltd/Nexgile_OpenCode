@@ -250,7 +250,7 @@ export class RelayService implements RelayPort {
       async (tx) => {
         const [found] = await tx.named('relay.by_code')<{ orgId: string; id: string }>`
           select r.org_id as "orgId", r.id from relays r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and ${isMakerHere(tx)} for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx)} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         const [row] = await tx.named('relay.pair')<{ connectionId: string; again: boolean }>`
@@ -302,7 +302,7 @@ export class RelayService implements RelayPort {
       (tx) => tx.named('relay.by_id')<{ orgId: string; connectionId: string; publicKey: string | null; state: string }>`
         select r.org_id as "orgId", r.connection_id as "connectionId", r.public_key as "publicKey", c.state from relays r
           join knowledge_connections c on c.org_id = r.org_id and c.id = r.connection_id join organizations o on o.id = r.org_id
-        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null`,
+        where r.id = ${signed.relayId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`,
       { name: 'relay.by_id' },
     )
     // of a relay that was removed there is nothing left, so it hears the same as one that never was

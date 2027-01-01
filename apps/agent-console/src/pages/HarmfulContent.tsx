@@ -10,6 +10,7 @@ import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
+import { Failed } from '../ui/Page.tsx'
 import {
   AT_FIRST, changesOf, type Choice, choiceOf, CHOICES, contentWith, type Harm, type HarmChange, harmIn, type HarmPlaces, type HarmSetting, isTooLoose, letsMoreThrough, type Levels, LEVELS, levelsOf, looksAtAll, looksFor,
   type HarmRule, placesOf, problemOfText, RULES, type Subject, SUBJECTS, withLevel, withLevels,
@@ -197,7 +198,7 @@ function HarmForm({ area, me, harm, words, asked, refresh }: Props) {
     if (tries > 0) box.current?.querySelector<HTMLElement>('fieldset[aria-invalid=true] input:enabled, textarea[aria-invalid=true]')?.focus()
   }, [tries])
   const fold = { isOpen, onOpen: setOpen }
-  if (form === null) return <HarmFacts harm={harm} words={words} fold={fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}</HarmFacts>
+  if (form === null) return <HarmFacts harm={harm} words={words} fold={fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}</HarmFacts>
 
   const { now, file, draft, setting, change } = form
   const shown = draft ?? now

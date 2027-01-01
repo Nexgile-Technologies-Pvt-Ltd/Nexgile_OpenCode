@@ -46,7 +46,7 @@ test('a list that somebody has added and left empty is told, each at its own fie
 })
 test.each([
   [{ tools: [{ ...NEW_TOOL, tool: 'p*y', value: 'a', than: '1' }] }, 'tools.0.tool'], [{ tools: [{ ...NEW_TOOL, tool: 'pay', value: 'a', than: '1,000' }] }, 'tools.0.than'], [{ tools: [{ ...NEW_TOOL, tool: 'pay', when: 'to' as const, than: ' , ' }] }, 'tools.0.than'],
-  [{ time: '0' }, 'time'], [{ time: '31', unit: 'days' as const }, 'time'], [{ time: 'x' }, 'time'], [{ perMinute: '1.5' }, 'perMinute'], [{ usdPerDay: 'ten' }, 'usdPerDay'], [{ own: [{ ...NEW_OWN, name: 'A', words: 'x' }] }, 'own.0.words'],
+  [{ time: '0' }, 'time'], [{ time: '31', unit: 'days' as const }, 'time'], [{ time: 'x' }, 'time'], [{ perMinute: '1.5' }, 'perMinute'], [{ usdPerDay: 'ten' }, 'usdPerDay'], [{ usdPerDay: '1.500' }, 'usdPerDay'], [{ usdPerDay: '1,500' }, 'usdPerDay'], [{ own: [{ ...NEW_OWN, name: 'A', words: 'x' }] }, 'own.0.words'],
   [{ worded: [{ ...NEW_WORDED, name: 'A', rule: 'Too short' }] }, 'worded.0.rule'], [{ worded: [{ ...NEW_WORDED, name: 'A', rule: 'Long enough.' }, { ...NEW_WORDED, name: ' a', rule: 'Long enough.' }] }, 'worded.1.name'],
   [{ worded: [{ ...NEW_WORDED, name: 'A', rule: 'Long enough.', against: 'One\nTwo', fine: 'Three\n One ' }] }, 'worded.0.fine'],
   [{ text: '' }, 'text'], [{ text: '[1]' }, 'text'], [{ text: '{' }, 'text'],

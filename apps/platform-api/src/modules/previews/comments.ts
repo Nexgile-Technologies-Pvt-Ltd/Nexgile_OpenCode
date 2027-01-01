@@ -13,6 +13,7 @@ import { createLocalJWKSet, jwtVerify } from 'jose'
 import { z } from 'zod'
 import { PREVIEW_COMMENT_CHARS, PREVIEW_PICTURE_BYTES, PreviewCommentArgs, PreviewCommentResult } from '@nexgile/platform-client/internal'
 import { PREVIEW_NAME } from '@nexgile/platform-client'
+import { isCommentRecorded } from '../../audit/recorded.ts'
 import { readBodyCapped } from '../../http/middleware/body-limit.ts'
 import { ApiError } from '../../http/errors.ts'
 import { RunnerCallError } from '../runners/call-runner.ts'
@@ -133,11 +134,16 @@ export class PreviewComments {
       if (!(err instanceof RunnerCallError)) throw err
       return this.later(visitor, err, meta)
     }
-    if ((said.state === 'sent' || said.state === 'queued') && !said.isAgain) {
-      await deps.db.withOrg(orgId, (tx) => deps.auditSink.record({
-        orgId, actor: { type: 'user', id: person.id }, action: 'preview.commented', target: { type: 'preview', id: preview.id }, outcome: 'success',
-        details: { workspace_id: preview.workspaceId, with_picture: body.picture !== null }, requestId: meta.requestId, ip: meta.clientIp, userAgent: request.headers.get('user-agent')?.slice(0, 512) ?? null,
-      }, tx), { userId: person.id, name: 'previews.commented' })
+    if (said.state === 'sent' || said.state === 'queued') {
+      // Also when the chat had it before: the copy of the platform that brought it there may have ended before it wrote this
+      await deps.db.withOrg(orgId, async (tx) => {
+        await tx.named('previews.comment_lock')`select pg_advisory_xact_lock(hashtextextended(${`preview_comment:${body.id}`}, 0))`
+        if (await isCommentRecorded(tx, preview.id, body.id)) return
+        await deps.auditSink.record({
+          orgId, actor: { type: 'user', id: person.id }, action: 'preview.commented', target: { type: 'preview', id: preview.id }, outcome: 'success',
+          details: { workspace_id: preview.workspaceId, comment_id: body.id, with_picture: body.picture !== null }, requestId: meta.requestId, ip: meta.clientIp, userAgent: request.headers.get('user-agent')?.slice(0, 512) ?? null,
+        }, tx)
+      }, { userId: person.id, name: 'previews.commented' })
     }
     switch (said.state) {
       case 'sent': case 'queued': return json(200, { state: said.state })

@@ -49,6 +49,7 @@ import {
   ArrowDownToLine,
   ArrowUpToLine,
   Send,
+  Laptop,
   SquareCode,
   SquareTerminal,
   Tag,
@@ -87,7 +88,7 @@ import { getSessionStatus, hasUnreadMeta, hasMessagesMeta } from '@/utils/sessio
 import { showFileLabel } from '@/lib/file-place'
 import { statusDisplayLabel } from '@/components/ui/session-status-menu'
 import { useSessionMenuActions } from '@/hooks/useSessionMenuActions'
-import { useHostCapabilities, useWebEditor } from '@/host'
+import { useComputerEditor, useHostCapabilities, useWebEditor } from '@/host'
 
 type View = 'root' | 'status' | 'labels'
 
@@ -208,6 +209,7 @@ export function CompactSessionMenu({
 
   const actions = useSessionMenuActions({ item, onLabelsChange })
   const webEditor = useWebEditor()
+  const computerEditor = useComputerEditor()
 
   const flatLabelItems = React.useMemo(
     (): LabelMenuItem[] => createLabelMenuItems(labels),
@@ -294,6 +296,7 @@ export function CompactSessionMenu({
               onRefreshTitle={closeAfter(actions.refreshTitle)}
               onOpenInNewWindow={closeAfter(onOpenInNewWindow)}
               onOpenInVsCode={webEditor && item.workingDirectory ? closeAfter(() => webEditor.open({ folder: item.workingDirectory })) : undefined}
+              onOpenOnComputer={computerEditor && item.workingDirectory ? closeAfter(() => computerEditor.open({ folder: item.workingDirectory })) : undefined}
               onShowInFinder={closeAfter(actions.showInFinder)}
               onCopyPath={closeAfter(actions.copyPath)}
               onExportMarkdown={closeAfter(actions.exportMarkdown)}
@@ -362,6 +365,7 @@ interface RootPaneProps {
   onRefreshTitle?: () => void
   onOpenInNewWindow?: () => void
   onOpenInVsCode?: () => void
+  onOpenOnComputer?: () => void
   onShowInFinder?: () => void
   onCopyPath?: () => void
   onExportMarkdown?: () => void
@@ -401,6 +405,7 @@ function RootPane({
   onRefreshTitle,
   onOpenInNewWindow,
   onOpenInVsCode,
+  onOpenOnComputer,
   onShowInFinder,
   onCopyPath,
   onExportMarkdown,
@@ -488,6 +493,7 @@ function RootPane({
         <Row icon={<AppWindow className="h-4 w-4" />} label={t('sessionMenu.openInNewWindow')} onTap={onOpenInNewWindow} />
       )}
       {onOpenInVsCode && <Row icon={<SquareCode className="h-4 w-4" />} label={t('workbench.vsCode.openIn')} onTap={onOpenInVsCode} />}
+      {onOpenOnComputer && <Row icon={<Laptop className="h-4 w-4" />} label={t('workbench.vsCode.openOnComputer')} onTap={onOpenOnComputer} />}
       <Row
         icon={<FolderOpen className="h-4 w-4" />}
         label={showFileLabel(t)}

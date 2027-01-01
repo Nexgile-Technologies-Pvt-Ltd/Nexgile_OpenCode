@@ -5,11 +5,13 @@
 import type { OrgTx } from '@nexgile/db'
 import { RULE_KINDS, type OrganizationRules, type RuleOrigin, type RulesHere } from '@nexgile/platform-client'
 import { type HeldRules, joinRules, SHARING_ORDER, SIZE_ORDER, whoSaysSo } from '@nexgile/shared/rule-sets'
+import type { PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { readAiPolicy } from '../ai-settings/service.ts'
+import { usualHosts } from '../installation/workspaces.ts'
+import { pluginRulesOn } from '../org-plugins/switch.ts'
 import { reachOf, readRules } from '../previews/store.ts'
 import { placeFor } from '../runners/access.ts'
-import { STARTING_EGRESS_HOSTS } from '../runners/env.ts'
 import { ownBudgets } from '../usage/budget-rules.ts'
 import { readBudgets } from '../usage/budgets.ts'
 import type { QuotaService } from '../usage/quotas.ts'
@@ -21,14 +23,16 @@ const orgHosts = async (tx: OrgTx): Promise<string[]> => {
   return Array.isArray(row?.hosts) ? row.hosts.filter((host): host is string => typeof host === 'string') : []
 }
 
+interface RulesDeps { quotas: Pick<QuotaService, 'planOf'>; config: Pick<PlatformConfig, 'singleOrg' | 'github'> }
+
 /** What the organisation says itself. */
-export async function organizationRules(tx: OrgTx, quotas: Pick<QuotaService, 'planOf'>): Promise<OrganizationRules> {
+export async function organizationRules(tx: OrgTx, { quotas, config }: RulesDeps): Promise<OrganizationRules> {
   const [policy, hosts, { rules: sharing }, plan] = [await readAiPolicy(tx), await orgHosts(tx), await readRules(tx), await quotas.planOf(tx, { lock: false })]
   const classes = plan.limits['runner.resource_classes']
   return {
     models: policy.allowedModels,
     mode: policy.allowBypassPermissions ? 'allow-all' : 'guarded',
-    network: { usual: STARTING_EGRESS_HOSTS.length, hosts },
+    network: { usual: usualHosts(config).length, hosts },
     sources: policy.allowedMcpServers,
     threadsAtOnce: null,
     threadsADay: null,
@@ -37,10 +41,10 @@ export async function organizationRules(tx: OrgTx, quotas: Pick<QuotaService, 'p
   }
 }
 
-const heldOf = (rules: OrganizationRules): HeldRules => ({
+const heldOf = (rules: OrganizationRules, usual: readonly string[]): HeldRules => ({
   ...(rules.models && { models: rules.models }),
   mode: rules.mode,
-  network: [...STARTING_EGRESS_HOSTS, ...rules.network.hosts],
+  network: [...usual, ...rules.network.hosts],
   ...(rules.sources && { sources: rules.sources }),
   sharing: rules.sharing,
   size: rules.size,
@@ -52,7 +56,7 @@ const PERIODS = ['day', 'week', 'month'] as const
 export async function rulesHere(
   tx: OrgTx,
   { userId, workspaceId, repositoryId }: { userId?: string | undefined; workspaceId?: string | undefined; repositoryId?: string | undefined },
-  { quotas, onlyOwn, budgetsOn }: { quotas: Pick<QuotaService, 'planOf'>; onlyOwn: boolean; budgetsOn: boolean },
+  { quotas, config, onlyOwn, budgetsOn }: RulesDeps & { onlyOwn: boolean; budgetsOn: boolean },
 ): Promise<RulesHere> {
   const [person] = userId
     ? await tx.named('rule_sets.person')<{ id: string; name: string }>`
@@ -70,7 +74,7 @@ export async function rulesHere(
     select r.id::text as id, left(r.full_name, 400) as name from repositories r where r.org_id = ${tx.orgId} and (r.id = ${repositoryId ?? null}::uuid
       or exists (select 1 from workspace_repositories wr where wr.org_id = r.org_id and wr.workspace_id = ${workspaceId ?? null}::uuid and wr.repository_id = r.id)) order by lower(r.full_name), r.id limit 200`
   if (repositoryId && !repositories.some((r) => r.id === repositoryId)) throw new ApiError('not_found', 'There is no such repository.')
-  const organization = await organizationRules(tx, quotas)
+  const organization = await organizationRules(tx, { quotas, config })
   if (place) {
     const { rules } = await readRules(tx)
     organization.sharing = reachOf(rules, place)
@@ -78,7 +82,7 @@ export async function rulesHere(
   const m = await meeting(tx, { workspaceId, repositoryIds: repositoryId ? [repositoryId] : [], people: userId ? [userId] : [] })
   const through = setsFor(m, { people: userId ? [userId] : [] })
   const sets = [...m.sets.values()].filter((set) => through.has(set.id))
-  const all = [heldOf(organization), ...sets.map((set) => set.rules)]
+  const all = [heldOf(organization, usualHosts(config)), ...sets.map((set) => set.rules)]
   const rules = joinRules(all)
   const [budget] = userId && budgetsOn
     ? ownBudgets(await readBudgets(tx), userId).filter((b) => b.scope !== 'organization' && b.work === 'all').sort((a, b) => PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period))
@@ -88,7 +92,8 @@ export async function rulesHere(
     person: person ? { id: person.id, name: person.name.slice(0, 200) } : null,
     workspace: workspace ?? null,
     repositories,
-    rules: RULE_KINDS.map((kind) => {
+    // A page from before the rules for plugins does not know them, and without the switch nobody reads of them
+    rules: RULE_KINDS.filter((kind) => (kind !== 'plugins' && kind !== 'givenPlugins') || rules[kind] !== undefined || pluginRulesOn(tx.orgId)).map((kind) => {
       const from = whoSaysSo(kind, all).map((at): RuleOrigin => {
         const set = sets[at - 1]
         return set ? { from: 'set', set: { id: set.id, name: set.name }, through: through.get(set.id)!.slice(0, 100) } : { from: 'organization' }

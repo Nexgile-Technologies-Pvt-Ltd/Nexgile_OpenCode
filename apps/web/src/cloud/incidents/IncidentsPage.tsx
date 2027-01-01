@@ -16,6 +16,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
+import { StartsGuide } from '../StartsGuide'
 import { type Asked, askedOf, incidentsPath, placeOf, setUpPath } from './address'
 import { AgentForm } from './AgentForm'
 import { IncidentList } from './IncidentList'
@@ -50,6 +51,7 @@ function List({ client }: { client: IncidentsClient }) {
         <div className="min-w-0">
           <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.incidents.title')}</h1>
           <p className={PAGE_DESCRIPTION}>{t('web.incidents.about')}</p>
+          <StartsGuide part="alarms" className="mt-1 text-label" />
         </div>
         {agents.value?.mayManage && agents.value.items.length > 0 && <PrimaryButton className="min-h-10" onClick={() => navigateShell(setUpPath(slug))} data-add-agent="">{t('web.incidents.addAnother')}</PrimaryButton>}
       </header>

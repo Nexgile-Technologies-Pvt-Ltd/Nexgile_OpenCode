@@ -12,12 +12,13 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
-import type { CloudAccountSignInResult, CloudCodeSignIn, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
+import type { CloudAccountSignInResult, CloudCodeSignIn, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudTunnel, CloudTunnelTarget, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
 import type { CloudThreadsAnswer } from '@nexgile/shared/cloud/threads'
 import type { Workspace } from '@nexgile/core/types'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
+import type { DesktopOrgPlugins } from '../../cloud/desktop-org-plugins'
 import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
 import { CloudThreads } from '../../cloud/cloud-threads'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
@@ -29,6 +30,7 @@ import { makeAllWork, registerAllWorkHandlers } from './all-work'
 import { makeChatsToCloud, registerChatToCloudHandlers } from './chat-to-cloud'
 import { makeChatsToComputer, registerChatToComputerHandlers } from './chat-to-computer'
 import { makeLocalFolders, registerLocalFoldersHandlers } from './local-folders'
+import { startOrgPlugins } from './org-plugins'
 import { DesktopCoworkSpecs } from '../../cloud/desktop-cowork-specs'
 
 export const HANDLED_CHANNELS = [
@@ -42,6 +44,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudAccount.SIGN_IN,
   RPC_CHANNELS.cloudAccount.SIGN_IN_WITH_CODE,
   RPC_CHANNELS.cloudAccount.WAIT_FOR_CODE,
+  RPC_CHANNELS.cloudAccount.OPEN_TUNNEL,
   RPC_CHANNELS.cloudAccount.ADD_WORKSPACE,
   RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN,
   RPC_CHANNELS.terminalProgram.CLOUD_THREADS,
@@ -90,6 +93,7 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
   const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
   let service: CloudSpecsService | null = null
   let library: CloudLibrarySkills | null = null
+  let orgPlugins: DesktopOrgPlugins | null = null
   let coworkSpecs: DesktopCoworkSpecs | null = null
   let toCloud: ChatsToCloud | null = null
   let allWork: AllWork | null = null
@@ -105,12 +109,16 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): { service:
       toCloud?.accountChanged()
       allWork?.accountChanged()
       localFolders?.accountChanged()
+      orgPlugins?.accountChanged()
       // SAG-03: the Skills Library entries follow the account (its organisations, or none once signed out)
       void library?.accountChanged().catch(error => logger.warn(`[skills-library] ${error instanceof Error ? error.message : String(error)}`))
     },
   })
-  // SAG-03: the desktop loads its organisations' Skills Library skills (a host with its own entries opts out)
-  if (deps.skillsLibrary !== 'host') library = startCloudLibrarySkills({ account, log })
+  // SAG-03, CTL-14: the desktop loads its organisations' Skills Library skills and holds their rules for plugins (a host with its own opts out)
+  if (deps.skillsLibrary !== 'host') {
+    library = startCloudLibrarySkills({ account, log })
+    orgPlugins = startOrgPlugins(deps, account)
+  }
   service = cloudSpecsService({
     account,
     log,
@@ -215,6 +223,9 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
   // CLI-2: threads in the cloud from the terminal; the token stays here
   const threads = new CloudThreads({ account: service.account, clientName: 'terminal-cloud' })
   server.handle(RPC_CHANNELS.terminalProgram.CLOUD_THREADS, async (_ctx, call: unknown): Promise<CloudThreadsAnswer> => threads.call(call))
+  // CLI-4: the `nexgile` program reaches a workspace with SSH; it gets the ticket of one connection, never the sign-in
+  server.handle(RPC_CHANNELS.cloudAccount.OPEN_TUNNEL, async (_ctx, at: unknown, to: unknown): Promise<CloudTunnel> =>
+    service.openTunnel(tunnelPlaceOf(at), tunnelTargetOf(to)))
 
   // The routed client asks on every connect and reconnect to a cloud workspace; the token is never logged
   server.handle(RPC_CHANNELS.cloudAccount.GET_GATEWAY_TOKEN, async (_ctx, apiUrl: unknown, options?: unknown): Promise<CloudGatewayToken> =>
@@ -222,6 +233,20 @@ export function registerCloudSpecsHandlers(server: RpcServer, deps: HandlerDeps)
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function tunnelPlaceOf(value: unknown): { orgId: string; workspaceId: string } {
+  const { orgId, workspaceId } = (value ?? {}) as Record<string, unknown>
+  if (typeof orgId !== 'string' || typeof workspaceId !== 'string' || !UUID.test(orgId) || !UUID.test(workspaceId)) throw new Error('Invalid workspace')
+  return { orgId, workspaceId }
+}
+
+/** Only its shape: what a key and a port may be the platform says. */
+function tunnelTargetOf(value: unknown): CloudTunnelTarget {
+  const { kind, key, isOwn, port } = (value ?? {}) as Record<string, unknown>
+  if (kind === 'port' && Number.isInteger(port)) return { kind, port: port as number }
+  if (kind === 'ssh' && typeof key === 'string' && key.length <= 2_000) return { kind, key, ...(isOwn === true && { isOwn }) }
+  throw new Error('Invalid target')
+}
 
 /** The Open a cloud workspace step's choice, checked: ids are UUIDs, names are short text. */
 export function cloudWorkspaceChoiceOf(value: unknown): CloudWorkspaceChoice {

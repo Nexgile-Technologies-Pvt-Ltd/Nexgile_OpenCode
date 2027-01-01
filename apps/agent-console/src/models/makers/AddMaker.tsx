@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import type { AreaOfMe, ConsolePageProps } from '../../pages/index.ts'
 import { maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
@@ -88,7 +88,7 @@ function OneCard({ card: { makers, how }, isChosen, isClosed, choose }: { card: 
 /** The clouds and the servers of one's own have a form of their own: more than a key is missing there. */
 function Others({ area, me, known }: { area: AreaOfMe; me: string; known: Shown<ModelsOfArea> }) {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   return (
     <div className="my-4 flex flex-wrap items-center gap-x-3 gap-y-2 text-label">
       <span className="text-secondary">{t('models.makers.others.what')}</span>
@@ -98,7 +98,7 @@ function Others({ area, me, known }: { area: AreaOfMe; me: string; known: Shown<
         known={known}
         onAdded={(name, model) => {
           bringProvider(area.id, { name, model })
-          address.go(areaPath(area.id, 'models'))
+          leadOn(areaPath(area.id, 'models'))
         }}
       />
     </div>

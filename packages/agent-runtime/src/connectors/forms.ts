@@ -15,6 +15,7 @@ import { ServiceNowSettingsSchema } from './servicenow/settings.ts'
 import { SharePointSettingsSchema } from './sharepoint/settings.ts'
 import { SftpSettingsSchema } from './sftp/settings.ts'
 import { databaseForms } from './sql/forms.ts'
+import { isApp } from './sql/settings.ts'
 import { WebSettingsSchema } from './web/settings.ts'
 
 export interface WayToSignIn {
@@ -65,11 +66,11 @@ let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
 export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), ...forDocuments(), forFiles(), worker()], entra: ENTRA })
 
-/** Without the switch "files", nobody is asked about files in another system, without "knowledge" not about the documents of one, without "computers" not about the sign-ins of their agents, and without "workbench" not about what their commands reach. */
-export function formsOfArea({ hasFiles, hasBrowser, hasKnowledge, hasComputers, hasWorkbench }: { hasFiles: boolean; hasBrowser: boolean; hasKnowledge: boolean; hasComputers: boolean; hasWorkbench: boolean }): ConnectionForms {
+/** Without the switch "files", nobody is asked about files in another system, without "knowledge" not about the documents of one, without "app_sources" not about a system that is no database, without "computers" not about the sign-ins of their agents, and without "workbench" not about what their commands reach. */
+export function formsOfArea({ hasFiles, hasBrowser, hasKnowledge, hasApps, hasComputers, hasWorkbench }: { hasFiles: boolean; hasBrowser: boolean; hasKnowledge: boolean; hasApps: boolean; hasComputers: boolean; hasWorkbench: boolean }): ConnectionForms {
   const all = connectionForms()
   const isLeftOut = (kind: string, field: string): boolean => (kind === 'sharepoint' && field === 'files' && !hasFiles) || (kind === 'web' && ((OF_BROWSER.includes(field) && !hasBrowser) || (field === 'sign_ins' && !hasComputers) || (OF_WORKBENCH.includes(field) && !hasWorkbench)))
-  return { ...all, forms: all.forms.filter(({ kind }) => (hasFiles || kind !== 'sftp') && (hasKnowledge || kind !== 'document_system')).map((form) => (form.fields.some(({ name }) => isLeftOut(form.kind, name)) ? { ...form, fields: form.fields.filter(({ name }) => !isLeftOut(form.kind, name)) } : form)) }
+  return { ...all, forms: all.forms.filter(({ kind, system }) => (hasFiles || kind !== 'sftp') && (hasKnowledge || kind !== 'document_system') && (hasApps || kind !== 'sql' || !isApp(system!.id))).map((form) => (form.fields.some(({ name }) => isLeftOut(form.kind, name)) ? { ...form, fields: form.fields.filter(({ name }) => !isLeftOut(form.kind, name)) } : form)) }
 }
 const OF_BROWSER = ['browser', 'forms']
 const OF_WORKBENCH = ['programs', 'packages']

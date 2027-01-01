@@ -10,7 +10,8 @@
 # per name with a Front Door managed certificate (TLS 1.2 or later), and the
 # _dnsauth TXT record that validates it in the zone. certificate_ids are the
 # custom domains' ids: the cdn-static-site and api-service folders route those
-# domains to their origins.
+# domains to their origins. An environment has one profile (each one costs by the
+# month): a second zone joins the first one's with cdn_shared_with.
 #
 # DNSSEC: the azurerm provider has no resource for Azure DNS's DNSSEC, so the
 # engineer signs the zone once with `az network dns dnssec-config create`
@@ -148,7 +149,7 @@ resource "azurerm_dns_ns_record" "this" {
 }
 
 resource "azurerm_cdn_frontdoor_profile" "this" {
-  count               = length(var.certificate_names) > 0 ? 1 : 0
+  count               = length(var.certificate_names) > 0 && length(var.cdn_shared_with) == 0 ? 1 : 0
   name                = "nexgile-${var.env}"
   resource_group_name = local.rg
   sku_name            = "Premium_AzureFrontDoor"
@@ -158,7 +159,7 @@ resource "azurerm_cdn_frontdoor_profile" "this" {
 resource "azurerm_cdn_frontdoor_custom_domain" "this" {
   for_each                 = toset(var.certificate_names)
   name                     = replace(each.key, ".", "-")
-  cdn_frontdoor_profile_id = azurerm_cdn_frontdoor_profile.this[0].id
+  cdn_frontdoor_profile_id = length(var.cdn_shared_with) == 0 ? azurerm_cdn_frontdoor_profile.this[0].id : split("/customDomains/", var.cdn_shared_with[0])[0]
   dns_zone_id              = azurerm_dns_zone.this.id
   host_name                = each.key
 

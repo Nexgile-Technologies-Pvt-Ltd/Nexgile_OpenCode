@@ -133,7 +133,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
         {t('shell.skip')}
       </button>
       <header className="flex min-h-12 w-full flex-wrap items-center gap-x-4 gap-y-2 border-b border-subtle bg-paper px-2 py-2 sm:min-h-14 sm:px-8 print:hidden">
-        <Link to="" className="rounded-md text-label-lg font-semibold hover:text-accent">
+        <Link to="" className="rounded-md py-0.5 text-label-lg font-semibold hover:text-accent">
           {PRODUCT}
         </Link>
         {me.areas.length > 0 && <AreaChoice areas={me.areas} area={area} page={page} />}

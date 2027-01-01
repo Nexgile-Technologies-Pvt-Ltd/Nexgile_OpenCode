@@ -1,0 +1,17 @@
+id: account
+title: Accounts of the CRM
+description: The companies with which the sales people talk.
+table: accounts
+key: [account_no]
+fields:
+  account_no: { type: string, title: Account number, description: 'Such as C-004711.', agents_may: [show, join] }
+  company: { type: string, title: Company, agents_may: [show, join] }
+  town: { type: string, title: Town, agents_may: [show, group, join] }
+questions:
+  connection: crm
+  rows:
+    - { who: role:sales-head, all: true }
+state: approved
+source: { kind: database, ref: crm, place: accounts }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

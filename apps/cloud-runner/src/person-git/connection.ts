@@ -32,7 +32,7 @@ export class PersonGitRefusal extends Error {
 
 export interface PersonGitConnection {
   /** Null: nothing is known, as the platform never answered. `personId` null asks what the organisation chose. */
-  of(personId: string | null): Promise<RunnerPersonGit | null>
+  of(personId: string | null, keptMs?: number): Promise<RunnerPersonGit | null>
   /** The next `of` asks again. */
   forget(personId: string): void
   /** Each of these throws a `PersonGitRefusal`. */

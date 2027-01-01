@@ -3,7 +3,7 @@ import { ANSWERS, Look, type Row } from './answers.ts'
 import { MATCH_SETTING, REGIONS_SETTING } from './clean.ts'
 import { PEOPLE } from './crm.ts'
 import { A_TEXT, A_TEXT_OR_NULL, oneOf, readList, someOf, TEXTS_BY_NAME, TRUE } from './lists.ts'
-import type { Region } from './names.ts'
+import { type Region, REGIONS } from './names.ts'
 import type { Company } from './truth.ts'
 
 export type Source = 'crm' | 'erp' | 'support' | 'warehouse' | 'salesforce'
@@ -47,7 +47,7 @@ export const inOrder = ({ ranked }: Pick<Question, 'ranked'>, rows: Row[]): Row[
 /** The same names in the same order, and no value further apart than half a cent: one side counts with floating numbers, and the other one with digits. */
 export const isSame = (a: readonly Row[], b: readonly Row[]): boolean => a.length === b.length && a.every(([name, value], at) => name === b[at]![0] && Math.abs(value - b[at]![1]) < 0.0051)
 
-export const regionsOf = (person: string): Region[] | null => { const found = PEOPLE.find(({ mail }) => mail === person); if (!found) throw new Error(`${person} is nobody of Lumina Lamps`); return found.regions.length === 4 ? null : [...found.regions] }
+export const regionsOf = (person: string): Region[] | null => { const found = PEOPLE.find(({ mail }) => mail === person); if (!found) throw new Error(`${person} is nobody of Lumina Lamps`); return found.regions.length === REGIONS.length ? null : [...found.regions] }
 /** Who sees no region is not somebody without a limit. */
 const SEES_BY_PERSON: readonly Source[] = ['crm', 'erp']
 /** The CRM and the ERP give a person their regions. The other three give everything to whoever may ask them. */

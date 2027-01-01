@@ -1,4 +1,5 @@
 /** `areas/<area>/models`: which model plays each role, which ones step in for it, with which values they work, and the providers behind them (docs/agents/models.md). */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useMemo, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { endingIn, EVERY_CATALOGUE_MS } from '../catalogue.ts'
@@ -57,8 +58,8 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   if (next !== every) setEvery(next)
   const isLong = useIsLong(search !== '' || (data?.roles.length ?? 0) > FEW_ROLES || (data?.connections.length ?? 0) > FEW_PROVIDERS)
   const [found, providers] = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
-    const fits = (...parts: readonly string[]): boolean => words.every((word) => parts.join(' ').toLowerCase().includes(word))
+    const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
+    const fits = (...parts: readonly string[]): boolean => words.every((word) => lookedFor(parts.join(' ')).includes(word))
     return [
       (data?.roles ?? []).filter(({ role, models, packages }) => fits(role, ...packages, ...models.flatMap(({ connection, model }) => [connection, model]))),
       (data?.connections ?? []).filter((one) => fits(one.name, whereOf(texts, one), ...one.labels, ...one.tested.map(({ model }) => model))),
@@ -116,12 +117,12 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
             {isFirst && beside}
             <section aria-label={t('models.provider.list')} hidden={providers.length === 0 && search !== ''} className="grid grid-cols-[minmax(0,1fr)] gap-4">
               {data.newOnes.map(({ name, by, reason }) => (
-                <Notice key={name} title={t('models.provider.new.waits', { name: visible(name) })}>
+                <Notice key={name} titleId={`waits-${name}`} title={t('models.provider.new.waits', { name: visible(name) })}>
                   <p className="wrap-anywhere">
                     {visible(by.name ?? t('shell.somebody'))}: {visible(reason)}
                   </p>
                   {maySee({ needs: 'settings.proposals' }, area.roles) && (
-                    <Link to={areaPath(area.id, 'changes')} className="font-medium underline underline-offset-2">
+                    <Link to={areaPath(area.id, 'changes')} aria-describedby={`waits-${name}`} className="font-medium underline underline-offset-2">
                       {t('models.closed.changes')}
                     </Link>
                   )}

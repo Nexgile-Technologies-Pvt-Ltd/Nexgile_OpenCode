@@ -101,23 +101,23 @@ function Found({ area, base, view, looks, subject, onPress }: OfWhole & { looks:
         {subject === 'contradictions' &&
           contradictions.first.map(({ thing, link, side, others }) => (
             <li key={`${thing.id} ${link} ${side}`} className="space-y-1 wrap-anywhere">
-              <p>
+              <p id={`look-${thing.id}-${link}-${side}`}>
                 {name(thing)}{' '}
                 <span className="text-secondary">{t('bases.whole.looks.contradictions.one', { link: linkWords(view, link, side === 'to'), count: others, number: new Intl.NumberFormat(language).format(others) })}</span>
               </p>
-              <LinkButton to={around(thing.id)}>{t('bases.whole.itsFacts')}</LinkButton>
+              <LinkButton to={around(thing.id)} aria-describedby={`look-${thing.id}-${link}-${side}`}>{t('bases.whole.itsFacts')}</LinkButton>
             </li>
           ))}
         {subject === 'alone' &&
           alone.first.map(({ thing, why, fact, document }) => (
             <li key={thing.id} className="space-y-1 wrap-anywhere">
-              <p>
+              <p id={`look-${thing.id}`}>
                 <bdi className="font-medium">{calledIn(view, thing)}</bdi> <span className="text-secondary">{t(`bases.whole.looks.alone.${why}`)}</span>
               </p>
               <p className="text-secondary">
                 <Sentence map={view} fact={fact} />
               </p>
-              <LinkButton to={factsPath(area.id, base.id, 'waiting', { document, state: STATES[why] })}>{t(why === 'waits' && view.may.decide ? 'bases.whole.looks.alone.decide' : 'bases.facts.ofDocument')}</LinkButton>
+              <LinkButton to={factsPath(area.id, base.id, 'waiting', { document, state: STATES[why] })} aria-describedby={`look-${thing.id}`}>{t(why === 'waits' && view.may.decide ? 'bases.whole.looks.alone.decide' : 'bases.facts.ofDocument')}</LinkButton>
             </li>
           ))}
         {subject === 'single' &&

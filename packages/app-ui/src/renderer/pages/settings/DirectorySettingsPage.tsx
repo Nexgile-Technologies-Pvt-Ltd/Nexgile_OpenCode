@@ -55,6 +55,7 @@ import type {
 import type { PluginInstallResult } from '@nexgile/shared/plugins/types'
 import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { registryStatusText } from './registry-status-text'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -91,6 +92,7 @@ function EntryIcon({ item }: { item: CatalogListingEntry }) {
 
 function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry; workspaceId: string; onChanged: () => void }) {
   const { t } = useTranslation()
+  const nameId = React.useId()
   const [busy, setBusy] = React.useState(false)
   // Plugin installs are security scanned: findings are reviewed before the install completes (#66)
   const reviewed = useReviewedInstall<CatalogInstallResult>()
@@ -151,11 +153,11 @@ function EntryRow({ item, workspaceId, onChanged }: { item: CatalogListingEntry;
   }
 
   return (
-    <div className={cn(settingsUI.cardPadding, 'flex items-start gap-3')} role="group" aria-label={entry.name}>
+    <div className={cn(settingsUI.cardPadding, 'flex items-start gap-3')} role="group" aria-labelledby={nameId}>
       <EntryIcon item={item} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className={settingsUI.label}>{entry.name}</span>
+          <span id={nameId} className={settingsUI.label} translate="no">{entry.name}</span>
           <span className="rounded-sm bg-fill-hover px-1.5 py-px text-caption text-secondary">{kindLabel}</span>
           {item.updateAvailable && (
             <span className="rounded-sm bg-accent/10 px-1.5 py-px text-caption text-accent">{t('settings.plugins.updateAvailable')}</span>
@@ -273,8 +275,8 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
     try {
       setRefused(await refusedHosts([hostOf(url.trim())]))
       onAdded(await window.electronAPI.addCatalogRegistry(name.trim(), url.trim()))
-      setName('')
-      setUrl('')
+      setName(unlessTypedOn(name, ''))
+      setUrl(unlessTypedOn(url, ''))
     } catch (error) {
       toast.error(t('settings.directory.addRegistryFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -356,7 +358,7 @@ function MarketplaceRow({ marketplace, onChanged }: { marketplace: MarketplaceSt
               marketplace.commit ? t('settings.directory.marketplaceCommit', { commit: shortCommit(marketplace.commit) }) : null,
             ].filter(Boolean).join(' · ')
           : t('settings.directory.marketplaceNotDownloaded')
-  const description = [marketplace.label, marketplace.description].filter(Boolean).join(' — ')
+  const description = [marketplace.label, builtIn(marketplace.description)].filter(Boolean).join(' — ')
 
   return (
     <div role="group" aria-label={t('settings.directory.marketplaceNamed', { name: marketplace.name })}>
@@ -432,7 +434,7 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
       onAdded(view)
       const added = view.marketplaces.find(m => m.id === view.changedId)
       toast.success(t('settings.directory.marketplaceAdded', { name: added?.name ?? input.trim() }))
-      setInput('')
+      setInput(unlessTypedOn(input, ''))
     } catch (e) {
       // Errors from the main process arrive as "Error invoking remote method …: Error: message"
       const message = (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')

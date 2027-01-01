@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { forgetDraft, handOver, takeDraft } from '../draft'
 import { greetingFor, greetingKey } from '../greeting'
 import { productsFor, startPath } from '../products'
-import { isAboutCode, isAboutOldSystem, suggestProduct, type HomeProduct } from '../suggest-product'
+import { isAboutCode, isAboutNumbers, isAboutOldSystem, suggestProduct, type HomeProduct } from '../suggest-product'
 import { TITLE_MAX, titleOf } from '../title-of'
 
 const ALL: HomeProduct[] = ['agents', 'specs', 'studio']
@@ -164,4 +164,21 @@ test('the greeting follows the clock', () => {
   const at19 = new Date(2026, 11, 28, 19)
   expect(greetingFor(t, '  Olivia  Owner ', at19)).toBe('evening Olivia')
   expect([greetingFor(t, '   ', at19), greetingFor(t, null, at19), greetingFor(t, undefined, at19)]).toEqual(Array(3).fill('eveningPlain -'))
+})
+
+describe('a question for a number, which Ask of the company map counts (USE-10)', () => {
+  test.each([
+    'How many customers do we have?', 'What is the number of open tickets?', 'Turnover by country this year', 'Wie viele Kunden haben wir?', 'Umsatz nach Land', '¿Cuántos clientes tenemos?',
+    'Combien de clients avons-nous ?', 'Quanti clienti abbiamo?', 'Quantos clientes temos?', '顧客は何人いますか？', '我们有多少客户？', '고객이 몇 명인가요?',
+  ])('%s', typed => expect(isAboutNumbers(typed)).toBe(true))
+  test.each([
+    '', 'hello', 'Which contract with our suppliers ends first?', 'Write a letter about our revenue', 'Schreibe einen Text über unseren Umsatz', 'How much does a flight to Tokyo cost?',
+    'How many lines of code are in the repository?', `How many? ${'It is long. '.repeat(40)}`,
+  ])('not: %s', typed => expect(isAboutNumbers(typed)).toBe(false))
+  test('it is on its way to Ask, and to nothing else', () => {
+    handOver('map', 'acme', { text: 'How many?' })
+    expect(takeDraft('agents', 'acme')).toBeNull()
+    expect(takeDraft('map', 'acme')).toEqual({ text: 'How many?' })
+    expect(takeDraft('map', 'acme')).toBeNull()
+  })
 })

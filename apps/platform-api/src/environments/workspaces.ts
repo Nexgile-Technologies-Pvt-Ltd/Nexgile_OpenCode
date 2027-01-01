@@ -128,6 +128,7 @@ export async function startFresh(deps: AppDeps, tx: OrgTx, who: Standing, asker:
   if (!newer || !fresh) throw new ApiError('conflict', 'There is no newer version to start from.', { details: { reason: 'nothing_newer' } })
   const { id } = await createWorkspace(deps, tx, asker, {
     personal: false, name, repositoryIds: view.repositories.filter((r) => !r.removed).map((r) => r.id), resourceClass: view.resourceClass, idleStopMinutes: view.idleStopMinutes, timeZone: view.timeZone, runsOn: 'cloud',
+    system: view.system,
     freshFrom: workspaceId,
   })
   const audit = { orgId: tx.orgId, actor: asker.audit, target: { type: 'workspace', id }, outcome: 'success' as const, requestId: asker.requestId, ip: asker.ip, userAgent: asker.userAgent }

@@ -36,7 +36,7 @@ export function PieceSays({ piece: { content, inWords } }: { piece: Says }) {
       return (
         <>
           <code className="font-mono text-mono-ui wrap-anywhere">{visible(content.latex)}</code>
-          {inWords && <span className="block text-secondary">{inWords[language]}</span>}
+          {inWords && <span className="block text-secondary">{visible(inWords[language])}</span>}
         </>
       )
     case 'table':

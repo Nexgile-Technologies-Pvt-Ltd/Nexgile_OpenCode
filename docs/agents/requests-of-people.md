@@ -13,7 +13,7 @@ It is there in an area with the part [`organization_rules`](runtime.md#new-parts
 1. **Note the request.** What the person asks, their name, where the answer goes, how and when it came, and which laws hold for them. The page says at once by when they need an answer.
 2. **Say who asks.** Before somebody says how they know that it is this person, the program looks for nothing, gives nothing out and deletes nothing. Do not keep a copy of a passport for it. Whoever only says no, such as "do not sell my data",
    needs no proof: California forbids to ask for one.
-3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat. Each leads to its page.
+3. **See where something of them is.** The program looks through every place and lists what it found: cases, memories, kept values, documents, accounts in a chat, messages of other systems. Each leads to its page.
 4. **Decide.** For each thing, or for all in a place: delete it, it stays, or it is of somebody else with the same name. For a request to correct something you correct it where it stands, and say so here.
 5. **Look yourself where the program cannot:** in the systems behind your connections, in Studio and in backups. The page lists them, and you say for each what you found.
 6. **Answer the person** in your own letter, and say on the page what they were told: done, done in part, or refused, and why. "Done" is refused as long as it is not true: a place was not looked through, something is
@@ -44,11 +44,12 @@ When nothing is open any more, the request is over. **Then the name, the address
 
 | Place | What it reads | What "Delete" does |
 | --- | --- | --- |
-| Cases and runs | The same as [`record find`](record.md#when-a-person-asks-for-their-data): every run of every case in the area, with what came in, what was read, asked, answered and done, conversations, names of files and what was read from scans | Destroys the key of the case and empties every value of its runs, [as `record forget` does](record.md#delete-the-personal-data-of-one-case). What the case has put into a knowledge base is a line of its own there |
+| Cases and runs | The same as [`record find`](record.md#when-a-person-asks-for-their-data): every run of every case in the area, with what came in, what was read and how the documents are called that it read, asked, answered and done, conversations, names of files and what was read from scans | Destroys the key of the case and empties every value of its runs, [as `record forget` does](record.md#delete-the-personal-data-of-one-case). What the case has put into a knowledge base is a line of its own there |
 | Memory | What [agents remember](memory.md): entries about this person and entries that name them, older versions, and proposals that wait for a yes | Deletes the entry in all its versions, also at an outside memory service |
 | Kept values | [Values and lists](kept-values.md) that workflows keep, and what their history says. Of a long list of which only digests are kept, it can say whether a text that you gave stands in it | Deletes the value, or that one entry |
-| Knowledge bases | The text and the name of each [document](knowledge-bases.md), in every version, and test questions with what somebody has marked as their answer | Takes the document out of every version, and out of an outside index |
+| Knowledge bases | The text and the name of each [document](knowledge-bases.md), in every version, and test questions with what somebody has marked as their answer. Of a document that nobody could read, or that waits to be read, its name and what came with it | Takes the document out of every version, and out of an outside index |
 | Channels | [Accounts of people](channels.md) in Slack, Teams and others that wrote to an agent | Deletes what is known of the account. When they write again, they are new |
+| Messages from other systems | What came to the [addresses for events](event-addresses.md#what-arrived) in the last days, as it came: a case takes only some fields of it, and of some messages no case came | Deletes the message, and what the other system called it. The list of what arrived still says that something came, and what became of it |
 
 - **Give every way of writing it.** Capitals, accents, spaces and dashes do not count, `ß` is `ss`. Another spelling is another text: `Mueller` beside `Müller`, `0170…` beside `+49 170…`. Up to 10 texts, each with at least 3 letters or digits.
 - **It looks once more after it has deleted**, and before "Done" can be said. A case that began meanwhile is found then.
@@ -58,7 +59,7 @@ When nothing is open any more, the request is over. **Then the name, the address
 - **What it could not open,** because a key or bytes are lost, it counts and names. Nobody can read these.
 - **The record** of the area cannot be changed. The page says how many of its events name the person, such as a sentence that somebody wrote as a reason. Tell the person that they stay, and why.
 
-**It does not look into:** the inside of files that no agent has read, names that somebody gave to a saved view of the runs, tests in the settings of the area, the log of the server, exports that somebody saved, and copies of the database. For backups it
+**It does not look into:** the inside of files that no agent has read, the inside of a document that nobody could read, the names in the list of a folder that a source has read, names that somebody gave to a saved view of the runs, questions that somebody asked about a run (they are kept for a day), tests in the settings of the area, the log of the server, exports that somebody saved, and copies of the database. For backups it
 is enough to know when they end, and that nobody plays one back before. After [a restore](restore.md) look at the requests again.
 
 People who work here have an account. The page says when one of them is called so. Accounts are ended where people sign in.

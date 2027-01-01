@@ -79,6 +79,19 @@ describe('a file that is not what it should be changes nothing, and says so unti
     })
   }
 })
+test('entries that nobody can read: a few are passed over, and where it is most of them nothing changes', async () => {
+  const odd = Array.from({ length: 5 }, (_, i) => Object.assign(weak(`GHSA-zzzz-zzzz-zzz${i + 2}`, 'a', '2.0.0'), { toJSON: () => 'no entry' }))
+  await p.repository('acme/a', { 'package-lock.json': npmLock('a@1.0.0!') })
+  await p.later(0)
+  const known = await ids()
+  p.advisories.put(weak('GHSA-bbbb-bbbb-bbbc', 'a', '2.0.0'), ...odd)
+  await p.later(DAY + 60_000)
+  expect([await ids(), (await reads())[0]!.problem]).toEqual([known, 'broken'])
+  p.advisories.remove(...odd.slice(3).map(({ id }) => id))
+  await p.later(61 * 60_000)
+  expect([await ids(), (await reads())[0]!.problem]).toEqual([[...known, 'GHSA-bbbb-bbbb-bbbc'].sort(), null])
+  p.advisories.remove('GHSA-bbbb-bbbb-bbbc', ...odd.map(({ id }) => id))
+})
 test('a reading that was broken off in the middle is done again, and two at the same moment are one', async () => {
   await p.repository('acme/a', { 'package-lock.json': npmLock('a@1.0.0!') })
   await p.later(0)

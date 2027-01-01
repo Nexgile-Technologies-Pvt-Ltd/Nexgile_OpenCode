@@ -18,7 +18,8 @@
  *    - hook configuration: `.nexgile/hooks`, `.claude/hooks`, `<config>/hooks`, a
  *      workspace's `automations.json`.
  * 3. `nexgile`, the program for the terminal (CLI-1), where it does more than show something: an agent that runs it
- *    could trust a folder, choose a mode for itself or start another agent that nobody watches.
+ *    could trust a folder, choose a mode for itself or start another agent that nobody watches. In a cloud workspace the same word is another program
+ *    (`infra/runner/bin/nexgile`): `nexgile identity` signs the work in to the organisation's own cloud, as an administrator allowed, and asks nobody.
  *
  * Explore mode never prompts, so there these actions are blocked. Elsewhere they
  * become a permission prompt that cannot be remembered ("Always Allow" is not
@@ -311,6 +312,8 @@ const NEXGILE_SHOWS: Readonly<Record<string, (rest: string[]) => boolean>> = {
   mcp: (rest) => rest[0] === 'list',
   help: () => true,
 };
+/** `nexgile identity` of a cloud workspace (MCH-13), in its own words only. Work that nobody watches needs it, and its note tells the agent to use it. */
+const NEXGILE_IDENTITY = /^identity (?:list|token|env)(?: (?:--json|--(?:audience|name)(?:=| )[^ ]+|[^- ][^ ]*))*$/;
 /** The program in a package manager's words (`npx @nexgile/terminal`), and in a checkout of this repository. */
 const NEXGILE_ELSEWHERE = /^@nexgile\/terminal(?:@.*)?$|(?:^|[\\/])apps[\\/]terminal[\\/]src[\\/]main\.ts$/;
 
@@ -324,6 +327,7 @@ function nexgileInCommand(cmd: ShellCommand): string | null {
   const args = argv.slice(at + 1);
   if (args.some(arg => arg === '-h' || arg === '--help' || arg === '--version' || arg === '-V')) return null;
   const words = args.filter(arg => !arg.startsWith('-'));
+  if (at === 0 && NEXGILE_IDENTITY.test(args.join(' '))) return null;
   const isShown = !args.includes('--trust') && !args.includes('-p') && !args.includes('--print') && NEXGILE_SHOWS[words[0] ?? '']?.(words.slice(1));
   return isShown ? null : ['nexgile', ...args].join(' ');
 }

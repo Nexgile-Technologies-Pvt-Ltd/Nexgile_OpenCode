@@ -4,6 +4,8 @@ A right number needs more than a right statement: which table is the true one, a
 number, how sure that number is, how people keep what words and tables mean, and how an answer is kept and asked again each Monday. How a database is connected, and what may be seen in it, is in
 [Databases that a chat can ask](data-connections.md).
 
+Where the organisation has a [company map](company-map.md), its approved entries say what a word and a number mean, for every chat and every source: there is one place for it, and [Ask](company-map-ask.md) is the line for who has no workspace. The notes that this page describes can [become entries of the map](company-map-notes.md).
+
 The switch is `cloud.data_agent`, the same as for the databases. It is off until the owner of the installation turns it on
 ([kill switches](../runbooks/kill-switches.md)).
 
@@ -20,7 +22,24 @@ before it answers. It does not change files, and it asks back when a word can me
 - **the statement**, folded, with the database, the tables, how much was read and what that cost.
 
 The numbers of a card come from the database and not from the agent: the agent says which question and which column it means, and Nexgile puts the value there. When
-there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, or a database that does not answer.
+there is no number, the card says so, and why: no rows, a table that may not be seen, a limit, a database that does not answer, or something in the
+[company map](company-map-changes.md) that it rests on and that is stopped. Where
+each person gets only [their own rows](data-rows.md), the card says **Only the rows that you may see**.
+
+### With the company map
+
+With a [company map](company-map.md) the agent looks there first and asks with its names, also [over several sources at once](questions-over-several-sources.md). The card then says more:
+
+- **Checked number**: the number is an approved one of the map, as it stands there. Such a number does not have to be counted in a second way. What the agent adds up, divides or leaves out
+  by itself is no checked number, whatever it calls it.
+- **What counted**: the approved numbers, things, words and tables on which the number rests, with in how many of your sources a thing lies. Press on one: it says what it meant when the number
+  was worked out, who approved it and when, and leads to it in the map. Everybody reads this with their own rights.
+- **Not out of the company map**: the agent wrote a statement of its own.
+- **When there is an approved number and the agent did not take it**, it gets no card at first and hears which number it is. If it stays with its own, the card names the approved number, says that
+  this answer does not use it, and gives the reason of the agent.
+- **When the map was changed while the chat is open**, the next answer goes by the new words, and the card says which entries were approved anew since the last answer of this chat.
+
+All of this comes from what was asked, and never from what the agent says about it. A draft counts for nobody, and the agent does not get to see one.
 
 ## Kept pages
 
@@ -87,6 +106,8 @@ A note is one sentence about a table, or about a word that people use:
   notes, the agent gets the others behind them.
 - **Two notes on the same thing** may say different things. Both stand, each with the name of whoever wrote it, and the agent asks which one counts.
 - **A table that may not be seen** has no notes for anybody but Owners and Admins, and no agent gets one. When it may be seen again, its notes are back.
+- **Where the map is on**, a note whose meaning stands in the company map shows the text of the map, says who is responsible for it, and is changed there. Whoever writes one about a word that
+  the map knows is told so ([notes and terms in the company map](company-map-notes.md#one-text-in-one-place)).
 
 A note says what something means. It never changes what may be asked: hidden columns, limits and rights are as they were.
 

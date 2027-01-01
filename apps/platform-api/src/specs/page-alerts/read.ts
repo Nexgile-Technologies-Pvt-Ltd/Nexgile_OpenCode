@@ -25,6 +25,7 @@ import { changedSources } from '../source-changes/rows.ts'
 import { valuesElsewhere } from '../still-says.ts'
 import { behindSources, summariesOn } from '../summaries/service.ts'
 import { valuesShownOn } from '../value-changes/store.ts'
+import { textWrittenAt } from '../version-text-at.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cut } from '../home-waits/words.ts'
 import { ofToday } from '../past-work/today.ts'
@@ -188,7 +189,7 @@ async function olderThanRequirements({ tx, ids }: Question): Promise<FoundAlert[
     left join lateral (select max(a.created_at) as at from spec_phase_approvals a where a.org_id = d.org_id and a.spec_id = s.id and a.phase = 'design' and a.withdrawn_at is null) a on true
     cross join lateral (select ${designWrittenAt(tx)} as at) t
     left join lateral (
-      select w.id, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and w.created_at <= greatest(t.at, a.at) order by w.created_at desc, w.id desc limit 1) v on true
+      select w.id, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and ${textWrittenAt(tx, tx.fragment`w`)} <= greatest(t.at, a.at) order by w.created_at desc, w.id desc limit 1) v on true
     where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.kind = 'design' and d.deleted_at is null and d.is_written
       and r.text_changed_at > greatest(t.at, a.at) and v.markdown_sha256 is distinct from r.markdown_sha256`
   return rows.map((r) => ({

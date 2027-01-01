@@ -2,6 +2,7 @@
  * Tests out of real cases, until they are in Studio (QUA-3, #2043). What stands in one is encrypted with the key of its case before it comes here.
  * Each change names the revision that its person has seen, and answers false when that is not the newest one.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /** `asked`: somebody else has to agree. `agreed`: it goes to Studio. `sent`: it is there. */
@@ -87,7 +88,7 @@ export async function listCaseTests(tx: AreaTx, { states, runIds, isAlone, searc
         ${states ? part`and t.state = any(array(select jsonb_array_elements_text(${JSON.stringify(states)}::text::jsonb)))` : part``}
         ${runIds ? part`and t.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))` : part``}
         ${isAlone ? part`and t.set_id is null` : part``}
-        ${search ? part`and (select strpos(c.search_key, lower(${search})) > 0 or strpos(r.search_subject, lower(${search})) > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = t.run_id)` : part``}
+        ${search ? part`and (select c.key ~ ${lookedForIn(search)} or r.subject ~ ${lookedForIn(search)} from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = t.run_id)` : part``}
         ${before ? part`and (t.made_at, t.id) < (${before.madeAt}::timestamptz, ${before.id}::uuid)` : part``}
       order by t.made_at desc, t.id desc limit ${pageSize(limit)}`,
   )

@@ -34,6 +34,6 @@ export const ofAnswer = <Note extends ContentNote>(note: Note): Note => (asksPer
 export function noteEvent(step: string | null, place: Exclude<ContentPlace, 'to_model'>, note: ContentNote): { eventKey: string; event: RunEvent } {
   return {
     eventKey: `content.checked:${step ?? ''}${place === 'to_system' ? ':to_system' : ''}`,
-    event: { type: 'content.checked', v: 1, step, requestKey: null, place, ...keptNote(note) },
+    event: { type: 'content.checked', v: 2, step, requestKey: null, place, ...keptNote(note) },
   }
 }

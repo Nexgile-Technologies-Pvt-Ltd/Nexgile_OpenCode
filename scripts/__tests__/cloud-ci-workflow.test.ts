@@ -102,7 +102,8 @@ describe('cloud-ci.yml', () => {
   test('unit: type checks and the unit tests of the platform packages', () => {
     expect(step('unit', 'Type check the platform packages').run).toBe('bun run typecheck:platform')
     expect(step('unit', 'Unit tests').run).toBe('bun test apps/platform-api apps/web packages/db packages/platform-client')
-    expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner')
+    expect(workflow.jobs['unit-runner']).toMatchObject({ name: 'unit-runner (${{ matrix.shard }}/4)', strategy: { 'fail-fast': false, matrix: { shard: [1, 2, 3, 4] } } })
+    expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner --shard=${{ matrix.shard }}/4')
   })
 
   test('stack: a job per eighth of the integration files, named for the launch gate', () => {
@@ -151,6 +152,9 @@ describe('cloud-ci.yml', () => {
   test("web-e2e: calls WEB-11's workflow, which can be called and needs no more than this workflow grants", () => {
     expect(workflow.jobs['web-e2e']).toEqual({ uses: './.github/workflows/web-e2e.yml' })
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
+    // once for each change: a trigger of its own beside this workflow's would run all its jobs twice
+    expect(Object.keys((yaml.load(calledText) as { on: object }).on).sort()).toEqual(['workflow_call', 'workflow_dispatch'])
+    expect(workflow.on.pull_request.paths).toContain('.github/workflows/web-e2e.yml')
     const called = yaml.load(calledText) as { on: Record<string, unknown>; permissions?: unknown; jobs: Record<string, Job> }
     // Only Cloud CI runs it for a pull request or a push: with triggers of its own each test ran twice for each commit
     expect(Object.keys(called.on)).toEqual(['workflow_call', 'workflow_dispatch'])
@@ -169,7 +173,7 @@ describe('cloud-ci.yml', () => {
     const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
     expect(checkWorkflow({ path: '.github/workflows/web-e2e.yml', text: calledText })).toEqual([])
     const jobs = (yaml.load(calledText) as { jobs: Record<string, CalledJob> }).jobs
-    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security', 'phase4'])
+    expect(Object.keys(jobs)).toEqual(['dev-runner', 'stack', 'security', 'speed', 'phase4'])
     // scripts/launch/gate.ts finds WEB-11's jobs by this name; WEB-10's security job is not one of them
     expect([jobs['dev-runner']!.name, jobs.stack!.name].every((n) => /Web end-to-end/.test(n ?? ''))).toBe(true)
     expect(jobs.security!.name).not.toMatch(/Web end-to-end/)
@@ -191,6 +195,12 @@ describe('cloud-ci.yml', () => {
     }
     // Vite's server takes twice as long for each test, and then the jobs reach their time limit
     expect(jobs.stack!.steps!.find((s) => s.name === 'Start the local stack')?.run).toBe('bun run cloud:dev --detach --web=tests')
+    // A budget of time is the page's alone, on the app that people get: one test at a time, and every one in exactly one job
+    const speed = jobs.speed!.strategy?.matrix?.shard ?? []
+    expect(speed).toEqual(Array.from({ length: speed.length }, (_, i) => i + 1))
+    expect(jobs.speed!.steps!.find((s) => s.name === 'Start the local stack with the built app')?.run).toBe('bun run cloud:dev --detach --web=dist')
+    expect(jobs.speed!.steps!.find((s) => s.name === 'Budgets of time (@perf, @speed)')?.run)
+      .toBe(`bun run test:e2e:web -- --project=chromium --grep "@perf|@speed" --grep-invert "@nightly|@quarantine" --workers=1 --shard=\${{ matrix.shard }}/${speed.length}`)
     const include = strategy?.matrix?.include ?? []
     expect(include.map((i) => i.browser)).toEqual(strategy?.matrix?.browser ?? [])
     const projectsOf = (i: { projects?: string }) => [...(i.projects ?? '').matchAll(/--project=(\S+)/g)].map((m) => m[1]!)

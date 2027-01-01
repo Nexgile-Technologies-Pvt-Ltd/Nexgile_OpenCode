@@ -2,7 +2,7 @@
 
 Status: OPS-16 (#494). Code: `apps/platform-api/src/flags/` (registry, evaluation, storage), `src/beta/` (the beta
 allow-list and waitlist), `src/admin/cli.ts` (`bun run admin`). Operating them during an incident:
-[docs/runbooks/kill-switches.md](../runbooks/kill-switches.md).
+[docs/runbooks/kill-switches.md](../runbooks/kill-switches.md). In which order to turn on the ones of Cowork: [switches.md](switches.md).
 
 Every Cloud and Specs feature that may need to be turned off without a deploy, or turned on for some organisations
 first, uses one mechanism in platform-api. The platform's own check is the control; the web app reads the flags only to

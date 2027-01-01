@@ -19,6 +19,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { ListCount, ListEmpty, ListSearch } from '../components/SettingsList'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { usePagedList } from '../components/use-paged-list'
@@ -88,7 +89,7 @@ export default function BrowserSignInsPage() {
 
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.browserSignIns.title')}>{t('web.settings.browserSignIns.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.browserSignIns.title')}>{t('web.settings.browserSignIns.description')} <SettingsGuide guide="show-others" section="sign-in-once-for-all-workspaces" /></SettingsPageHeading>
       <SettingsCard
         id="settings-browser-sign-ins"
         icon={KeyRound}

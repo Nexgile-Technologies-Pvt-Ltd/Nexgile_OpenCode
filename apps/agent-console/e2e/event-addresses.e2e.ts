@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard } from './support/clipboard.ts'
 import { fits as hasRoom } from './support/fits.ts'
+import { opensTwentyTimes } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -349,6 +350,50 @@ test('a renewed secret: the old one holds beside it, the page says who still use
   expect(JSON.stringify([(await api('GET', `event-addresses/${id}`)).body, (await api('GET', 'event-addresses')).body, await arrivals(api, id), (await api('GET', 'audit')).body])).not.toContain(now)
 })
 
+test('a person who asks what is known of them is found in what other systems have sent: where the case took less than came, and where no case came of it', async ({ context, browser, bench }) => {
+  await release(bench, 'threshold')
+  const admin = await browser.newContext()
+  const { api } = await open(bench, admin, 'threshold')
+  const id = await make(api, 'asks0000', NEEDS_CUSTOMER)
+  const [secret, to] = [await secretOf(api, id), `${bench.address}/api/v1/events/threshold.${id}`]
+  const send = async (number: string, customer: object): Promise<number> => (await github(to, secret, 'order.returned', order(number, customer))).status
+  expect([await send('T-1', { id: 'C-1', name: 'Rosa Beispiel' }), await send('T-2', { name: 'Rosa Beispiel' }), await send('T-3', { id: 'C-3', name: 'Paul Muster' })]).toEqual([202, 422, 202])
+
+  const { page, api: asOlga } = await open(bench, context, 'threshold', { roles: ['operator'], name: 'Olga' })
+  const { number } = (await asOlga('POST', 'person-requests', {
+    key: crypto.randomUUID(), what: 'delete', laws: ['gdpr'], came: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10), by: 'letter', name: 'Rosa Beispiel', contact: null, texts: ['Rosa Beispiel'],
+  })).body
+  await page.goto(`${bench.address}/areas/threshold/requests/${number}`)
+  await main(page).getByRole('radio', { name: /answered from an address or a number/ }).check()
+  await main(page).getByRole('button', { name: 'It is this person' }).click()
+  const [messages, cases] = [form(page, 'Messages from other systems'), form(page, 'Cases and runs')]
+  await expect(messages).toContainText('2 things found', { timeout: 30_000 })
+  await expect(cases).toContainText('Nothing found', { timeout: 30_000 })
+  await expectAccessible(page)
+  await hasRoom(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/requests-messages.png`, fullPage: true })
+
+  // each leads to the message itself, so that somebody can say whether it is this person
+  await messages.getByRole('link', { name: `Message to address ${id}` }).first().click()
+  await expect(form(page, 'Orders of the shop')).toBeVisible()
+  await expect(message(page)).toContainText('Rosa Beispiel')
+  await page.goBack()
+  await messages.getByRole('button', { name: /^Delete all 2/ }).click()
+  await settled(page)
+  await dialog(page).getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(messages).toContainText('Deleted: 2', { timeout: 30_000 })
+
+  // that something came still stands there, and what it was not
+  await page.goto(`${bench.address}/areas/threshold/starts/systems?open=${id}`)
+  await expect(lines(page)).toHaveCount(3)
+  await lines(page).filter({ hasText: '422' }).getByRole('link').first().click()
+  await expect(message(page)).toContainText('or somebody has deleted it')
+  await expect(message(page)).not.toContainText('Rosa')
+  await expect(message(page).getByRole('button', { name: /^Take again/ })).toHaveCount(0)
+  expect(JSON.stringify(await arrivals(api, id))).not.toContain('T-2')
+  await admin.close()
+})
+
 test('an operator sees in the message what is missing, and has it taken again once the address is repaired', async ({ context, browser, bench }) => {
   await release(bench, 'porter')
   const admin = await browser.newContext()
@@ -618,26 +663,20 @@ test('an area to which nothing sends events says what to do first', async ({ con
   await expectAccessible(page)
 })
 
-test('a thousand addresses, and a thousand events at one: each page is there within a second, and one is found', async ({ context, bench }) => {
+test('a thousand addresses, and a thousand events at one: each page is there within a second, and one is found', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await release(bench, 'vestibule')
   const { page, api } = await open(bench, context, 'vestibule')
   const rows = main(page).locator('[data-address]')
   await expect.poll(async () => (await api('GET', 'event-addresses?limit=1')).body.count, { timeout: 40_000 }).toBe(1001)
   await bench.tell('pastArrivals', { area: 'vestibule', address: BY_SHOP, count: 1000 })
-  const timed = async (path: string, there: () => Promise<unknown>): Promise<number> => {
-    const took: number[] = []
-    for (let time = 0; time < 20; time++) {
-      const from = Date.now()
-      await page.goto(`${bench.address}/areas/vestibule/starts/systems${path}`)
-      await there()
-      took.push(Date.now() - from)
-    }
-    took.sort((a, b) => a - b)
-    console.log(`1,000 ${path === '' ? 'addresses' : 'events'}: p50 ${took[10]} ms, p95 ${took[18]} ms`)
-    return took[18]!
+  const timed = async (path: string, what: string): Promise<number> => {
+    const { p50, p95 } = await opensTwentyTimes(page, `${bench.address}/areas/vestibule/starts/systems${path}`, what)
+    console.log(`1,000 ${path === '' ? 'addresses' : 'events'}: p50 ${p50} ms, p95 ${p95} ms`)
+    return p95
   }
-  expect(await timed('', () => expect(rows.first()).toBeVisible())).toBeLessThan(1000)
+  expect(await timed('', 'main [data-address]')).toBeLessThan(1000)
+  await expect(rows.first()).toBeVisible()
   await expectAccessible(page)
   const shown = await rows.count()
   await main(page).getByRole('navigation', { name: 'More addresses' }).getByRole('button', { name: 'The next ones' }).click()
@@ -651,7 +690,7 @@ test('a thousand addresses, and a thousand events at one: each page is there wit
   await page.keyboard.press('Enter')
   await expect(main(page)).toContainText('No address fits this.')
 
-  expect(await timed(`?open=${BY_SHOP}`, () => expect(lines(page).first()).toBeVisible())).toBeLessThan(1000)
+  expect(await timed(`?open=${BY_SHOP}`, 'main [data-arrival]')).toBeLessThan(1000)
   await expect(lines(page)).toHaveCount(10)
   await expectAccessible(page)
   await arrived(page).getByRole('button', { name: 'Older' }).click()

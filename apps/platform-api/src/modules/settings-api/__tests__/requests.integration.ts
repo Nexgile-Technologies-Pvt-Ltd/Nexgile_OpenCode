@@ -331,9 +331,9 @@ describe('kept in code', () => {
       ['time-zone', 'org', null, who.name],
       ['groups', group.id, 'Kept in code', who.name],
     ])
-    expect((await managed('?page=members')).map((m) => m.kind)).toEqual(['groups'])
+    expect((await managed('?page=groups')).map((m) => m.kind)).toEqual(['groups'])
     expect((await managed('?kind=time-zone')).map(({ title, mayChange }) => ({ title, mayChange }))).toEqual([{ title: 'The time zone in which a day starts, also for budgets', mayChange: true }])
-    expect(await managed('?kind=time-zone&page=members')).toEqual([])
+    expect(await managed('?kind=time-zone&page=groups')).toEqual([])
     expect(await marks()).toEqual([[`groups/${group.id}`, 'api_token', true], ['time-zone/org', 'api_token', true]])
 
     // the next run says it again: the time moves on, and no row is written for it

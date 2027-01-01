@@ -61,6 +61,9 @@ const owners = () => [
   join(workspace, 'agents', 'reviewer.md'),
   join(workspace, 'AGENTS.md'),
   join(config, 'permissions', 'notes.md'),
+  // A plugin of the workspace, and the copy of one that the organisation gives out
+  join(workspace, 'plugins', 'tickets', 'hooks', 'hooks.json'),
+  join(config, 'org-plugins', 'acme', '0a', 'tickets', 'hooks', 'hooks.json'),
   // A link in the repository that leads there, and a path that goes round
   join(repository, 'notes', 'mine', 'guide.md'),
   '../../config/workspaces/cloud/.nexgile/sources/mine/guide.md',

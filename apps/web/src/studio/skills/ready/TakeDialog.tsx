@@ -4,9 +4,9 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_PROJECT_LIMITS, studioRightAllows, type StudioBranch, type StudioProject, type StudioReadySkill, type StudioReadySkillOne, type StudioReadyTake, type StudioReadyTakeInto } from '@nexgile/platform-client'
-import { formatList, formatNumber, lowerCase } from '../../../format'
+import { formatList, formatNumber } from '../../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton, TextField } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { reasonOf } from '../../../shell/errors'
@@ -44,7 +44,6 @@ function Projects({ client, from, chosen, onChoose, disabled }: { client: Studio
   const id = useId()
   const [words, setWords] = useState('')
   const { value, error, reading, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.projects.list', { params: { orgId } }, { signal }), [client, orgId]))
-  const plain = (text: string) => lowerCase(text.normalize('NFKC'))
   const all = useMemo(() => (value?.projects ?? []).filter((project) => studioRightAllows(project, 'studio.package.edit')), [value])
   const isShared = useMemo(() => sharesTitle(all), [all])
   const start = useRef(from)
@@ -61,7 +60,7 @@ function Projects({ client, from, chosen, onChoose, disabled }: { client: Studio
   if (error !== null) return <Problem error={error} reading={reading} onRetry={again} />
   if (!value) return <Reading text={t('studio.skills.share.reading')} />
   if (all.length === 0) return <p className="text-label-sm" data-take-no-project="">{t('studio.skills.ready.take.noProject')}</p>
-  const found = all.filter(({ title }) => plain(title).includes(plain(words.trim())))
+  const found = all.filter(({ title }) => lookedFor(title).includes(lookedFor(words.trim())))
   const shown = found.slice(0, MOST)
   return (
     <div className="flex min-w-0 flex-col gap-1">

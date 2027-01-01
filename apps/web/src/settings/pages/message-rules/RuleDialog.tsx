@@ -2,10 +2,10 @@
  * Adds a rule for messages, or changes one (CTL-13). What was typed stays in the dialog whatever the platform answers, also for the kinds that are not
  * chosen. A service of one's own gets its secret with its first rule: it is shown once, by the card.
  */
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  createIdempotencyKey, MESSAGE_RULE_ACTIONS, MESSAGE_RULE_KINDS, MESSAGE_RULE_LIMITS as L, type MessagePersonalKind, type MessageRule, type MessageRuleAction, type MessageRuleKind, type MessageRuleList,
+  MESSAGE_RULE_ACTIONS, MESSAGE_RULE_KINDS, MESSAGE_RULE_LIMITS as L, type MessagePersonalKind, type MessageRule, type MessageRuleAction, type MessageRuleKind, type MessageRuleList,
   type MessageRuleMade,
 } from '@nexgile/platform-client'
 import { formatNumber, startSentence } from '../../../format'
@@ -64,8 +64,6 @@ export function RuleDialog({ orgId, list, rule, onSaved, onStale, onClose }: Rul
   const [isBusy, setBusy] = useState(false)
   const [said, setSaid] = useState<RuleFaults>({})
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
-  // the same rule sent twice, after a cut line, is made once
-  const key = useRef(createIdempotencyKey())
   const others = useMemo(() => list.items.filter((one) => one.id !== rule?.id), [list.items, rule?.id])
   const name = form.name ?? usualName(form.kind, others.map((one) => one.name), t)
   const faults = useMemo(() => faultsOf(form, name, others, t), [form, name, others, t])
@@ -73,7 +71,6 @@ export function RuleDialog({ orgId, list, rule, onSaved, onStale, onClose }: Rul
   const change = (next: Partial<RuleForm>) => {
     setProblem(null)
     setSaid({})
-    key.current = createIdempotencyKey()
     setForm((form) => ({ ...form, ...next }))
   }
 
@@ -90,7 +87,7 @@ export function RuleDialog({ orgId, list, rule, onSaved, onStale, onClose }: Rul
       onSaved(
         rule
           ? await platform.call('messageRules.update', { params: { orgId, ruleId: rule.id }, body: { expectedVersion: rule.version, name: name.trim(), looks: { what, then }, on: form.on, setId: form.setId } })
-          : await platform.call('messageRules.create', { params: { orgId }, body: { name: name.trim(), what, then, on: form.on, setId: form.setId } }, { idempotencyKey: key.current }),
+          : await platform.call('messageRules.create', { params: { orgId }, body: { name: name.trim(), what, then, on: form.on, setId: form.setId } }),
       )
     } catch (error) {
       if (isChangedMeanwhile(error)) onStale()

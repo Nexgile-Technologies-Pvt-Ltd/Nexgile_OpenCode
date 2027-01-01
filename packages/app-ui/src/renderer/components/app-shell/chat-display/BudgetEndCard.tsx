@@ -12,6 +12,7 @@ import { Wallet } from 'lucide-react'
 import { budgetEndWords } from '@nexgile/shared/budgets'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { Spinner } from '@nexgile/ui'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
 import { ownUseOfHost, useMemberId, useRoleAllows } from '@/host'
 import type { Message, Session } from '../../../../shared/types'
@@ -43,6 +44,7 @@ export function BudgetEndCard({ message, sessionId, wait, isLast }: BudgetEndCar
     language: i18n.language,
     isOwn,
     goesOn: waits && !isLeft,
+    now: new Date(hostNow()),
   })
   const free = waits && mayAct ? end.freeModel : undefined
   const Ask = waits && (isOwn || end.scope === 'organization') ? ownUseOfHost()?.Ask : undefined

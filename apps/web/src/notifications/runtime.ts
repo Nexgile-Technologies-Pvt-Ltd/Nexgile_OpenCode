@@ -15,6 +15,7 @@ import type { NotificationApi, WebHostMethodContext } from '../host/methods/type
 import { guestOrgs } from '../guest/orgs'
 import { guestItemLink } from '../guest/notification-link'
 import { webCrashReporter, webLogger } from '../host/shell-host'
+import { serverNow } from '../server-clock'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import { sessionStore } from '../shell/session'
@@ -146,7 +147,7 @@ export async function markItemRead(item: InboxItem, store?: InboxStore): Promise
   if (store) return store.markRead([item.id])
   try {
     await platform.call('me.notifications.read', { body: { ids: [item.id] } })
-    notificationCenter.publish({ kind: 'read', ids: [item.id], orgId: null, at: new Date().toISOString() })
+    notificationCenter.publish({ kind: 'read', ids: [item.id], orgId: null, at: new Date(serverNow()).toISOString() })
   } catch {
     withToast(toast => toast.error(i18n.t('web.notifications.error.update')))
   }

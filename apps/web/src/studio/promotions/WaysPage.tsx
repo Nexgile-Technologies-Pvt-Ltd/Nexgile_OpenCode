@@ -23,6 +23,7 @@ import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { usePress, type ProblemOf } from '../meanwhile'
 import { useOnce } from '../once'
 import { studioPath } from '../paths'
+import { useSeen } from '../seen'
 import { untilGone } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { useUnsentForm } from '../unsent'
@@ -123,9 +124,10 @@ function StepFields({ step, at, count, form, faults, isAsked, busy, page, onStep
   )
 }
 
-function Editor({ client, orgId, page, way, onClose, onDone }: { client: StudioClient; orgId: string; page: StudioWays; way: StudioWay | null; onClose(): void; onDone(said: string): void }) {
+function Editor({ client, orgId, page, way: newest, onClose, onRefused, onDone }: { client: StudioClient; orgId: string; page: StudioWays; way: StudioWay | null; onClose(): void; /** Reads it again. */ onRefused(): void; onDone(said: string): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const [way, orTold] = useSeen(newest, (one) => one?.version)
   const [first] = useState(() => formOf(t, way, page.ways.length === 0))
   const { form, change, forget } = useUnsentForm<WayForm>(`way.${way?.id ?? 'new'}`, String(way?.version ?? 0), first, isWayForm)
   const [isAsked, setAsked] = useState(false)
@@ -144,7 +146,7 @@ function Editor({ client, orgId, page, way, onClose, onDone }: { client: StudioC
     setFailed(null)
     try {
       const write = writeOf(form)
-      if (way) await client.call('studio.ways.change', { params: { orgId, wayId: way.id }, query: { version: way.version }, body: write })
+      if (way) await orTold(client.call('studio.ways.change', { params: { orgId, wayId: way.id }, query: { version: way.version }, body: write }))
       else await once(write, (idempotencyKey) => client.call('studio.ways.create', { params: { orgId }, body: write }, { idempotencyKey }))
       forget()
       onDone(t('studio.ways.said.way', { name: write.name }))
@@ -152,6 +154,7 @@ function Editor({ client, orgId, page, way, onClose, onDone }: { client: StudioC
       setFailed(caught)
       setBusy(false)
       now.failed(caught)
+      onRefused()
     }
   }
   const stepAt = (at: number, part: Partial<StepForm>) => change({ steps: form.steps.map((step, place) => (place === at ? { ...step, ...part } : step)) })
@@ -237,10 +240,10 @@ export function Ways({ client, orgId, orgSlug }: { client: StudioClient; orgId: 
       <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
       {!page && error === null && <div className={CARD}><LoadingRows label={t('studio.ways.reading')} /></div>}
-      {page && editing === 'new' && <Editor client={client} orgId={orgId} page={page} way={null} onClose={() => setEditing(null)} onDone={done} />}
+      {page && editing === 'new' && <Editor client={client} orgId={orgId} page={page} way={null} onClose={() => setEditing(null)} onRefused={again} onDone={done} />}
       {page && page.ways.length === 0 && editing !== 'new' && <div className={CARD} data-no-ways=""><p className="text-label">{t(page.may.change ? 'studio.ways.page.empty' : 'studio.ways.empty')}</p></div>}
       {page?.ways.map((way) => (editing === way.id && page.may.change
-        ? <Editor key={`${way.id} ${way.version}`} client={client} orgId={orgId} page={page} way={way} onClose={() => setEditing(null)} onDone={done} />
+        ? <Editor key={way.id} client={client} orgId={orgId} page={page} way={way} onClose={() => setEditing(null)} onRefused={again} onDone={done} />
         : <OneWay key={way.id} way={way} mayChange={page.may.change} onEdit={() => { setSaid(''); setEditing(way.id) }} onDelete={() => setDeleting(way)} />))}
       {deleting && (
         <ConfirmDialog

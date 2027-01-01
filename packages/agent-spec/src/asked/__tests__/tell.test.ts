@@ -84,6 +84,18 @@ describe('of a map that is too large for one question', () => {
     expect(found.text).toContain('order_line JOIN product ON')
     expect(tellNamed(askable, []).text).toBe('')
   })
+  test('of thousands of tables only the names that fit best stand there, in the order of the map, and how many others there are', () => {
+    const words = ['How long do complaints about damaged goods stay open?']
+    const all = tellTables(askable, words)
+    const few = tellTables(askable, words, MOST_TOLD, 12)
+    expect([few.onlyNamed.length, all.onlyNamed.filter((name) => few.onlyNamed.includes(name))]).toEqual([12, few.onlyNamed])
+    expect(few.text).toContain(`- and ${all.onlyNamed.length - 12} others that fit less. Search with other words to see them.`)
+    expect(few.text.match(/^## .*$/gm)).toEqual(all.text.match(/^## .*$/gm))
+    expect(all.text).not.toContain('others that fit less')
+    // the nearest one that has no room is among them
+    const small = tellTables(askable, words, 1, 1)
+    expect([small.text.match(/^## /gm)?.length, small.onlyNamed.length]).toEqual([1, 1])
+  })
   test('is ready in a moment', () => {
     const began = performance.now()
     for (let count = 0; count < 5; count++) told('How did turnover in DACH change by month this year, compared with last year?')

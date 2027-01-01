@@ -106,7 +106,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
   const areas = (): string[] => settings.areas.map(({ id }) => id).filter((area) => isOn(area) || remembers(area))
   const models = given ?? createVectorModels({
     connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE],
-    whyNot, secrets, network, azure, clock: machineClock, ...(here && { here }), ...(sortsHere && { sortsHere }),
+    whyNot, stops, secrets, network, azure, clock: machineClock, ...(here && { here }), ...(sortsHere && { sortsHere }),
   })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 

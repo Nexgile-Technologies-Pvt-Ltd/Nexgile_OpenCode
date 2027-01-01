@@ -2,7 +2,7 @@
  * Two rules for one column: since 2024 the CRM gives its numbers in another shape, `K4711/24` in place of `C-004711`. One rule finds half of them, and one for each shape finds all.
  */
 import { candidatesOf } from './candidates.ts'
-import type { KeyRule } from './rule.ts'
+import type { SideRule } from './rule.ts'
 import { chance, madeUpLike } from './shape.ts'
 import { bestOf, FEW_KEYS, FITS, joins, meet, tryAll, type KeySide, type RawKey, type Tried } from './tried.ts'
 
@@ -16,7 +16,7 @@ const IS_WORTH = 0.1
 const WRONG_DAYS = 0.02
 
 export interface ShapePart {
-  rule: KeyRule
+  rule: SideRule
   keys: number
   found: number
   /** A key of this shape that somebody made up. */
@@ -28,7 +28,7 @@ export interface Split {
   side: 'lead' | 'other'
   parts: ShapePart[]
   /** The rule of the side that has one shape. */
-  rule: KeyRule
+  rule: SideRule
 }
 
 /** Keys with the same texts and signs in the same places, whatever their numbers are and however long. */
@@ -47,10 +47,10 @@ export function splitOf(lead: KeySide, other: KeySide, share: { lead: number; ot
 function partsOf(side: KeySide, one: KeySide, share: number): Omit<Split, 'side'> | null {
   const groups = [...Map.groupBy(side.keys.map((key, at) => ({ key, day: side.days?.[at] ?? null })), ({ key }) => shapeOf(key)).values()].filter((group) => group.length >= Math.max(FEW_KEYS, OFTEN * side.keys.length))
   if (groups.length < 2) return null
-  const rulesOf = (keys: readonly RawKey[], isKey: boolean): Tried[] => tryAll({ keys, isKey }, candidatesOf(keys, [])).filter((rule) => !joins(rule))
-  const own = groups.map((group) => rulesOf(group.map(({ key }) => key), side.isKey))
+  const rulesOf = (keys: KeySide): Tried[] => tryAll(keys, candidatesOf(keys)).filter((rule) => !joins(rule))
+  const own = groups.map((group) => rulesOf({ ...side, keys: group.map(({ key }) => key) }))
   // the other side has one rule for all shapes of this one, because the common key is one
-  const tried = rulesOf(one.keys, one.isKey).map((rule) => ({ rule, met: own.map((rules) => bestOf(rules.map((mine) => meet(mine, rule)))!) }))
+  const tried = rulesOf(one).map((rule) => ({ rule, met: own.map((rules) => bestOf(rules.map((mine) => meet(mine, rule)))!) }))
   const worth = ({ rule, met }: (typeof tried)[number]) => met.reduce((sum, { found, lead }) => sum + found[0] / side.keys.length - 0.01 * lead.cost, 0) - 0.01 * rule.cost
   const best = tried.reduce<(typeof tried)[number] | undefined>((before, now) => (before === undefined || worth(now) > worth(before) ? now : before), undefined)
   if (!best || best.met.reduce((sum, { found }) => sum + found[0], 0) / side.keys.length < Math.max(FITS, share + IS_WORTH)) return null

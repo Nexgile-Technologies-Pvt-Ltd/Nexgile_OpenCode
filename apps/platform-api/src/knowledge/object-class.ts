@@ -64,7 +64,7 @@ async function versionOf(tx: OrgTx | Tx, object: ObjectRow): Promise<(VersionSta
     select v.version, f.status, f.current_version as "currentVersion"
     from knowledge_versions v join knowledge_files f on f.id = v.file_id and f.org_id = v.org_id
     where v.object_id = ${object.id} and v.file_id = ${fileId} and v.org_id = ${object.orgId}
-    for update of f`
+    for no key update of f`
   return rows[0] ? { ...rows[0], fileId } : null
 }
 

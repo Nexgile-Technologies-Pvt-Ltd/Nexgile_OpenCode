@@ -11,6 +11,7 @@ import { changedInMore } from '@nexgile/spec-model/what-changed'
 import { designWrittenAt } from '../design-behind.ts'
 import { fullDepthOf } from '../full-depth.ts'
 import { draftFeatures } from '../one-page/work.ts'
+import { textWrittenAt } from '../version-text-at.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { DESIGN_UPDATE_KIND } from './store.ts'
 
@@ -36,7 +37,7 @@ export async function newerPages(tx: OrgTx, projectId: string, of: { designIds: 
     join spec_documents r on r.org_id = d.org_id and r.id = d.design_feature_id and r.deleted_at is null and r.retired_at is null
     cross join lateral (select ${designWrittenAt(tx)} as at) t
     left join lateral (
-      select w.id, w.markdown, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and coalesce(w.text_at, w.created_at) <= t.at order by w.created_at desc, w.id desc limit 1) v on true
+      select w.id, w.markdown, w.markdown_sha256 from spec_document_versions w where w.org_id = r.org_id and w.document_id = r.id and ${textWrittenAt(tx, tx.fragment`w`)} <= t.at order by w.created_at desc, w.id desc limit 1) v on true
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'system_design' and d.design_scope = 'feature' and d.deleted_at is null and d.retired_at is null and ${wanted}
       and r.text_changed_at > t.at and v.markdown_sha256 is distinct from r.markdown_sha256
       and not exists (select 1 from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and g.created_at >= r.text_changed_at)

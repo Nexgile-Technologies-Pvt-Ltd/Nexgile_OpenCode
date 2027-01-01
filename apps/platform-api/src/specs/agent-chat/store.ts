@@ -417,7 +417,7 @@ export async function readMessages(tx: OrgTx, chatId: string): Promise<AgentChat
 export async function readMessage(tx: OrgTx, messageId: string, opts: { lock?: boolean } = {}): Promise<AgentChatMessageRow | null> {
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.message_lock')<RawMessage>`
-        select ${messageColumns(tx)} from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} for update`
+        select ${messageColumns(tx)} from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} for no key update`
     : await tx.named('specs.agent_chat.message')<RawMessage>`
         select ${messageColumns(tx)} from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
   return rows[0] ? messageOf(rows[0]) : null
@@ -453,7 +453,7 @@ export async function lastMessage(tx: OrgTx, chatId: string): Promise<AgentChatM
 export async function streamingMessage(tx: OrgTx, chatId: string, opts: { lock?: boolean } = {}): Promise<AgentChatMessageRow | null> {
   const rows = opts.lock
     ? await tx.named('specs.agent_chat.streaming_lock')<RawMessage>`
-        select ${messageColumns(tx)} from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming' for update`
+        select ${messageColumns(tx)} from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming' for no key update`
     : await tx.named('specs.agent_chat.streaming')<RawMessage>`
         select ${messageColumns(tx)} from spec_agent_chat_messages where org_id = ${tx.orgId} and chat_id = ${chatId} and status = 'streaming'`
   return rows[0] ? messageOf(rows[0]) : null

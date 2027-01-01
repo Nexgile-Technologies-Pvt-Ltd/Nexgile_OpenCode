@@ -166,6 +166,7 @@ export function startablePlan(threads: readonly PlannedThread[]): PlannedThread[
       ...(th.mode ? { mode: th.mode } : {}),
       ...(th.budgetUsd ? { budgetUsd: th.budgetUsd } : {}),
       ...(th.worksOn ? { worksOn: th.worksOn } : {}),
+      ...(th.files?.length ? { files: th.files } : {}),
     }
   })
   if (plan.length === 0 || plan.some(th => !th.title || !th.task)) return undefined

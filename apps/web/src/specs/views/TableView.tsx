@@ -285,7 +285,7 @@ export function TableView(props: TableViewProps) {
                 const size = h.getSize()
                 const words = flexRender(h.column.columnDef.header, h.getContext())
                 return (
-                  <div key={h.id} role="columnheader" aria-sort={def.sort ? ariaSort(props.sort, def.sort) : undefined} className={`${cellBox} relative font-medium text-foreground/80`} style={columnStyle(id, size)} data-column={id}>
+                  <div key={h.id} role="columnheader" aria-label={t(def.labelKey)} aria-sort={def.sort ? ariaSort(props.sort, def.sort) : undefined} className={`${cellBox} relative font-medium text-foreground/80`} style={columnStyle(id, size)} data-column={id}>
                     {def.sort ? (
                       <button type="button" className="flex min-w-0 items-center gap-1 rounded-sm text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => props.onSort(id)} data-sort-column={id}>
                         <span className="truncate">{words}</span>

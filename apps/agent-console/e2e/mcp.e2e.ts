@@ -472,7 +472,7 @@ test('an answer that takes long is waited for, one that never comes can be asked
   await expect(address(page)).toBeFocused()
 })
 
-test('500 tools of one server: each key takes less than 200 ms, and 1,000 connections are there within a second', async ({ context, bench }) => {
+test('500 tools of one server: each key takes less than 200 ms, and 1,000 connections are there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   await bench.asWritten('tannery')
   const { page, urls } = await open(bench, context, 'tannery')
   await lookAt(page, urls.many!)

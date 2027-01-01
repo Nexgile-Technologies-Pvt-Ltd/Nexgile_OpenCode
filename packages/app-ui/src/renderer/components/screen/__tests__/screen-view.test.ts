@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import type { ScreenState } from '@nexgile/shared/protocol'
-import { forLinuxKeys, megabytes, screenDriver } from '../screen-view'
+import { forLinuxKeys, keysTo, megabytes, screenDriver } from '../screen-view'
 
 const state = (over: Partial<ScreenState> = {}): ScreenState => ({ status: 'running', size: { width: 1440, height: 900 }, programs: [], ...over })
 
@@ -30,4 +30,16 @@ describe('a Mac’s keys on a Linux screen', () => {
 
 it('says memory in whole megabytes', () => {
   expect(megabytes(57_671_680)).toBe(55)
+})
+
+describe('the keys between a person’s computer and the screen of an own machine (MCH-11)', () => {
+  it('change only between a Mac and another system, in the direction that it needs', () => {
+    for (const [screen, isMac] of [['macos', true], ['windows', false], [undefined, false]] as const) expect(keysTo(screen, isMac)).toBeNull()
+    for (const screen of ['windows', undefined] as const) expect(keysTo(screen, true)).toBe(forLinuxKeys)
+    const toMac = keysTo('macos', false)!
+    expect(toMac({ kind: 'key', action: 'down', key: 'Control', code: 'ControlRight', modifiers: 2 })).toEqual({ kind: 'key', action: 'down', key: 'Meta', code: 'MetaRight', modifiers: 4 })
+    expect(toMac({ kind: 'key', action: 'down', key: 'v', code: 'KeyV', modifiers: 2 | 8 })).toEqual({ kind: 'key', action: 'down', key: 'v', code: 'KeyV', modifiers: 4 | 8 })
+    expect(toMac({ kind: 'mouse', action: 'down', x: 1, y: 2, button: 'left', modifiers: 2 })).toMatchObject({ modifiers: 4 })
+    expect(toMac({ kind: 'text', text: 'Ctrl' })).toEqual({ kind: 'text', text: 'Ctrl' })
+  })
 })

@@ -92,3 +92,11 @@ export async function toldTables(tx: OrgTx, at: ToldAt, names: ReadonlyArray<{ s
           cross join lateral (select t.* from ${ofWay(tx, at)} and t.schema_name = w.schema and t.name = w.name) t order by t.schema_name, t.name`
   return rows.map((row) => ({ ...row }))
 }
+/** Those with one of these names, in small letters, whatever their case is there. */
+export async function toldTablesWithNames(tx: OrgTx, at: ToldAt, names: readonly string[], limit: number): Promise<ToldTable[]> {
+  if (names.length === 0) return []
+  const rows = await tx.named('company_sources.told_with_names')<ToldTable>`
+    select t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, t.columns, t.primary_key as "primaryKey", t.refs as "references" from ${ofWay(tx, at)} and lower(t.name) = any(${textArray(names)}::text[])
+    order by t.schema_name, t.name limit ${limit}`
+  return rows.map((row) => ({ ...row }))
+}

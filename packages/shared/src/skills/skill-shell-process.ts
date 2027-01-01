@@ -59,7 +59,8 @@ function keep() {
 
 export async function runSkillShellProcess(options: SkillShellProcessOptions): Promise<SkillShellRunResult> {
   const { command, cwd, timeoutMs = SKILL_SHELL_TIMEOUT_MS, signal } = options;
-  if (signal?.aborted) return { stdout: '', stderr: 'Stopped before it ran.', exitCode: 1 };
+  const stopped = { stdout: '', stderr: 'Stopped before it ran.', exitCode: 1 };
+  if (signal?.aborted) return stopped;
   const windows = process.platform === 'win32';
   // In the cloud (RUN-16) it runs in bubblewrap through the runner's launcher, without the runner's variables; with
   // the forced mode on and no launcher it does not run. The desktop sets neither.
@@ -74,6 +75,8 @@ export async function runSkillShellProcess(options: SkillShellProcessOptions): P
   } else if (isSandboxForced()) {
     return { stdout: '', stderr: new SandboxUnavailableError(SKILL_SHELL_NO_LAUNCHER).message, exitCode: 1 };
   }
+  // A stop that came while the sandbox was made is not heard again
+  if (signal?.aborted) return stopped;
   let child: ChildProcess;
   try {
     const spawnOptions = { cwd, stdio: ['ignore', 'pipe', 'pipe'] as ['ignore', 'pipe', 'pipe'], detached: !windows, windowsHide: true };

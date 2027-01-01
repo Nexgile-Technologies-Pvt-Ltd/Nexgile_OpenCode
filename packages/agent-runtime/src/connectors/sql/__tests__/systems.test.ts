@@ -117,7 +117,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift", "mongodb" and "dynamodb".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift", "mongodb", "dynamodb", "salesforce", "sap", "servicenow" and "dynamics".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -199,7 +199,7 @@ describe('settings', () => {
   })
 
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'dynamodb', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'dynamics', 'dynamodb', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'salesforce', 'sap', 'servicenow', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])

@@ -35,6 +35,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { KnowledgeGuide } from '../cloud/KnowledgeGuide'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
 import { SettingsSwitch } from './components/SettingsSwitch'
@@ -46,6 +47,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { useFlagOffByDefault } from '../shell/flags'
 import { platform } from '../shell/platform'
+import { useKnownSession } from '../shell/session'
 import { AgentHelpersPanel } from './AgentHelpersPanel'
 import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
@@ -131,6 +133,7 @@ function AiSettings() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const fullDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const locale = i18n.language || 'en'
   const controls = aiPageControls(org)
   const presets = useMemo(() => orgPresetOptions(), [])
@@ -350,8 +353,9 @@ function AiSettings() {
           }}
           onSaved={(connection, mode, check) => {
             closeAdded()
+            const isNewPlace = isOwnInstallation && !!connection.baseUrl && !list.getSnapshot().items.some(c => c.baseUrl === connection.baseUrl)
             list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name, shownLocale())))
-            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }))
+            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }), isNewPlace)
             setNotice(said)
             void list.refresh()
             if (mode !== 'add') return
@@ -359,7 +363,7 @@ function AiSettings() {
             setPolicyReads(n => n + 1)
             setHostedReads(n => n + 1)
             void platform.call('ai.policy.get', { params: { orgId: org.orgId } }).then(
-              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name })) : now)) },
+              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name }), isNewPlace) : now)) },
               () => undefined,
             )
           }}
@@ -702,6 +706,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             {t('web.settings.ai.allowLookBack')}
           </label>
           <p id={`${id}-look-back-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowLookBackHint')}</p>
+          <KnowledgeGuide part="lookBack" />
         </div>
       )}
 

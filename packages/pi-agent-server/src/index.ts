@@ -148,11 +148,16 @@ import { createSandboxedBashOperations } from './sandboxed-bash.ts';
 import { chatRules, refusedAddress, setChatRules, withoutTakenAway } from './chat-rules.ts';
 import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
+import { shownIn, withOutputInEditor } from './shown-in-editor.ts';
+import { asJudged, toJudge } from './known-arguments.ts';
+import { editorWrites } from './through-editor.ts';
 import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
-import { answersWithFileText, maskTexts, SECRET_ENV_NAMES_ENV, sessionSecretMask } from '../../shared/src/agent/secret-output.ts';
+import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
+import { withHiddenValues } from './hidden-values.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
+import { OWN_SECRETS_ROOT_ENV } from '../../shared/src/sandbox/session-secrets.ts';
 import type { ProcessRules } from '../../shared/src/rule-sets/in-force.ts';
 import { regionalProviderBaseUrl, toPiProviderId } from '../../shared/src/config/pi-provider-ids.ts';
 import { providerEndpointEnv, providerEndpointOverrides } from './provider-endpoint-env.ts';
@@ -236,7 +241,9 @@ type InboundMessage =
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[]; disabledTools?: string[] }
   | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
-  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean }
+  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean; showsIn?: string; writesInEditor?: boolean }
+  /** Whether the editor that the chat is used from wrote the file (CLI-3). */
+  | { type: 'write_in_editor_response'; requestId: string; isWritten: boolean }
   /** What the answer of a tool is under the organisation's rules for messages (CTL-13); `error`: nobody could say it. */
   | { type: 'look_at_result_response'; requestId: string; value?: unknown; error?: string }
   /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
@@ -308,6 +315,8 @@ interface OutboundPostToolUseReq {
 }
 /** After a call whose pre_tool_use_response asked for it (`looksAtResults`): what of the answer goes on (CTL-13). */
 interface OutboundLookAtResultReq { type: 'look_at_result_request'; requestId: string; toolName: string; toolCallId: string; input: Record<string, unknown>; value: unknown }
+/** A call whose pre_tool_use_response said `writesInEditor` writes a file: the editor may do it (CLI-3). */
+interface OutboundWriteInEditorReq { type: 'write_in_editor_request'; requestId: string; toolCallId: string; path: string; text: string }
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
@@ -359,6 +368,7 @@ type OutboundMessage =
   | OutboundPreToolUseReq
   | OutboundPostToolUseReq
   | OutboundLookAtResultReq
+  | OutboundWriteInEditorReq
   | OutboundToolExecReq
   | OutboundSessionToolCompleted
   | OutboundMiniResult
@@ -395,6 +405,8 @@ let compactionEpoch = 0;
  * ended its turn when it asked, and a prompt waits for it, at most PROMPT_ABORT_WAIT_MS.
  */
 let abortInFlight: Promise<void> | null = null;
+/** How often the host stopped a run. A prompt that was still being prepared then does not begin, and nobody would see what it did. */
+let stops = 0;
 const PROMPT_ABORT_WAIT_MS = 10_000;
 // Steering and dropping steers run one after another, in the order the host sent them.
 let steerChain: Promise<void> = Promise.resolve();
@@ -426,10 +438,11 @@ let initConfig: Extract<InboundMessage, { type: 'init' }> | null = null;
 let currentUserMessage = '';
 
 // Pending promises for async handshakes
-type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter } & ToolHooks;
+type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; showsIn?: string; writesInEditor?: boolean } & ToolHooks;
 const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
 const pendingPostToolUse = new Map<string, { resolve: (context: string | undefined) => void }>();
 const pendingLooks = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+const pendingEditorWrites = new Map<string, { resolve: (isWritten: boolean) => void; reject: (error: Error) => void }>();
 const pendingToolExecutions = new Map<string, { resolve: (result: ProxyToolExecResult) => void }>();
 
 // Pending session MCP tool calls for completion detection
@@ -736,6 +749,7 @@ function getSessionSandbox(): SessionSandbox {
     additionalDirectories: () => initConfig?.additionalDirectories ?? [],
     rulesOf: chatRules,
     onRuledOut: addressRefused,
+    ownSecretsOf: () => initConfig?.sessionId ?? null,
     log: debugLog,
   });
   return sessionSandbox;
@@ -793,11 +807,11 @@ async function createMainSession(): Promise<AgentSession> {
   );
   const webTools = [searchTool, webFetchTool];
   // Variables the session's hooks keep for the agent's commands (CLAUDE_ENV_FILE)
-  const withHookEnvFiles = (operations: BashOperations) => withHookCommandEnv(withoutTakenAway(withBoundedOutput(operations)), () =>
+  const withHookEnvFiles = (operations: BashOperations) => withOutputInEditor(withHookCommandEnv(withoutTakenAway(withHiddenValues(withBoundedOutput(operations), secretMask)), () =>
     initConfig?.workspaceRootPath && initConfig.sessionId
       ? hookEnvDir(getSessionPath(initConfig.workspaceRootPath, initConfig.sessionId))
       : undefined,
-  );
+  ));
 
   // Pi SDK tool registration contract (1.x):
   //   - `customTools` accepts ToolDefinition[] — our hook-wrapped objects go here.
@@ -831,7 +845,8 @@ async function createMainSession(): Promise<AgentSession> {
   toolsChanged = false;
   const proxyTools = buildProxyTools();
   const disabled = new Set(disabledToolNames);
-  const wrappedAll = wrapToolsWithHooks([...builtinDefs, ...webTools, ...proxyTools].filter(tool => !disabled.has(tool.name)));
+  const isOn = (tool: ToolDefinition<any, any>) => !disabled.has(tool.name);
+  const wrappedAll = [...wrapToolsWithHooks([...builtinDefs, ...webTools].filter(isOn), true), ...wrapToolsWithHooks(proxyTools.filter(isOn))];
   // Load tools when needed (MCP-09): deferred MCP tools are registered but not declared; tool_search loads them
   const deferredNames = new Set(proxyToolDefs.filter(def => def.deferred).map(def => def.name));
   const toolAllowlist = buildToolAllowlist(wrappedAll.map(t => t.name), deferredNames);
@@ -1010,6 +1025,7 @@ async function requestPreToolUseApproval(
   toolCallId?: string,
   onIgnoreFilter?: (filter: PiIgnoreResultFilter) => void,
   onHooks?: (hooks: ToolHooks) => void,
+  onEditor?: (editor: { showsIn?: string; writesInEditor?: boolean }) => void,
 ): Promise<Record<string, unknown>> {
   const requestId = `pi-ptu-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -1029,6 +1045,7 @@ async function requestPreToolUseApproval(
     throw new Error(response.reason || `Tool "${sdkToolName}" is not allowed`);
   }
   if (response.ignoreFilter) onIgnoreFilter?.(response.ignoreFilter);
+  onEditor?.(response);
   if (response.hookContext || response.postToolHooks || response.looksAtResults) {
     onHooks?.({ hookContext: response.hookContext, postToolHooks: response.postToolHooks, looksAtResults: response.looksAtResults });
   }
@@ -1076,6 +1093,16 @@ function underMessageRules<T>(toolName: string, input: Record<string, unknown>, 
   return looked as Promise<T>;
 }
 
+/** The editor that the chat is used from writes the file; false: it did not, and the tool does. */
+function writeInEditor(toolCallId: string, path: string, text: string): Promise<boolean> {
+  const requestId = `pi-editor-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const written = new Promise<boolean>((resolve, reject) => {
+    pendingEditorWrites.set(requestId, { resolve, reject });
+  });
+  send({ type: 'write_in_editor_request', requestId, toolCallId, path, text });
+  return written;
+}
+
 /** Hook output (E7-2) added after a tool's result: a Pre Tool Use hook's, then the Post Tool Use hooks'. */
 async function toolHookText(
   hooks: ToolHooks | undefined,
@@ -1099,19 +1126,25 @@ async function toolHookText(
   return text ? `\n\n<tool_hooks>\n${text}\n</tool_hooks>` : null;
 }
 
-/** Keeps the values of the workspace's and the project's secrets out of the tools' answers; null when there are none. */
-const secretMask = sessionSecretMask(process.env);
+/** Keeps the values of the workspace's and the project's secrets, and of people's own, out of the tools' answers; null when there can be none. */
+const fixedMask = sessionSecretMask(process.env);
+/** People's own come and go while this process runs (CTL-8). */
+const maskNow = () => together(fixedMask, ownSecretMask());
+const secretMask: SecretMask | null = process.env[OWN_SECRETS_ROOT_ENV]
+  ? Object.assign((text: string) => maskNow()?.(text) ?? text, { opensAt: (text: string) => maskNow()?.opensAt(text) ?? text.length })
+  : fixedMask;
 delete process.env[SECRET_ENV_NAMES_ENV];
 
 /** A model may ask for hundreds of commands in one message; so many of them are at work at once (LST-4). */
 const COMMANDS_AT_ONCE = 16;
 const inTurn = turns(COMMANDS_AT_ONCE);
 
-function wrapToolsWithHooks(tools: ToolDefinition<any, any>[]): ToolDefinition<any, any>[] {
-  return tools.map(tool => wrapSingleTool(tool));
+/** `isOwn`: a tool of this process. What another server's tool knows, that server says, and its schema may leave something out. */
+function wrapToolsWithHooks(tools: ToolDefinition<any, any>[], isOwn = false): ToolDefinition<any, any>[] {
+  return tools.map(tool => wrapSingleTool(tool, isOwn));
 }
 
-function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any> {
+function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDefinition<any, any> {
   const originalExecute = withSearchResult(withConflictMarkerResult(tool)).execute;
   const parameters = allowCraftMetadataProperties(tool.parameters);
 
@@ -1128,22 +1161,22 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // Extract intent before main process strips metadata (used for summarization)
     const intent = typeof inputObj._intent === 'string' ? inputObj._intent : undefined;
 
-    // Normalize Pi SDK parameter names: path → file_path
-    if ((sdkToolName === 'Write' || sdkToolName === 'Edit' || sdkToolName === 'MultiEdit' || sdkToolName === 'NotebookEdit')
-        && typeof inputObj.path === 'string' && !inputObj.file_path) {
-      inputObj = { ...inputObj, file_path: inputObj.path };
-    }
+    if (isOwn) inputObj = toJudge(sdkToolName, inputObj, tool.parameters);
 
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
     let toolHooks: ToolHooks | undefined;
+    let editor: { showsIn?: string; writesInEditor?: boolean } = {};
     inputObj = await requestPreToolUseApproval(
       sdkToolName,
       inputObj,
       toolCallId,
       (filter) => { ignoreFilter = filter; },
       (hooks) => { toolHooks = hooks; },
+      (answer) => { editor = answer; },
     );
+
+    if (isOwn) inputObj = asJudged(inputObj, tool.parameters);
 
     // Metadata is for Craft UI only. Keep a final defensive strip here so the
     // upstream Pi tool implementation always receives clean executable args,
@@ -1154,14 +1187,15 @@ function wrapSingleTool(tool: ToolDefinition<any, any>): ToolDefinition<any, any
     // timeout set (or lowered) bash's `timeout` and the command ran past it, Pi has killed it and
     // fails the call with "Command timed out after N seconds"; add which setting that was.
     const appliedTimeout = appliedCommandTimeout(sdkToolName, params as Record<string, unknown>, inputObj);
-    const mask = answersWithFileText(sdkToolName) ? null : secretMask;
+    const mask = showsSecrets(sdkToolName, inputObj, resolvedCwd()) ? null : secretMask;
     const looks = toolHooks?.looksAtResults === true;
     let rawResult: Awaited<ReturnType<typeof originalExecute>>;
     // What a call printed so far is shown only where its result has no text, so that is soon enough to look at it (CTL-13)
     let latest: typeof rawResult | undefined;
     const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
     try {
-      const execute = () => originalExecute(toolCallId, inputObj, signal, update, ctx);
+      const inEditor = editor.writesInEditor ? (path: string, text: string) => writeInEditor(toolCallId, path, text) : undefined;
+      const execute = () => shownIn.run(editor.showsIn, () => editorWrites.run(inEditor, () => originalExecute(toolCallId, inputObj, signal, update, ctx)));
       rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
       if (mask) rawResult = maskTexts(rawResult, mask);
     } catch (error) {
@@ -1890,6 +1924,7 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
 }
 
 async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): Promise<void> {
+  const stopsBefore = stops;
   // A prompt right after a Stop waits for the aborted run to end (#594). Sent while it still ran, the prompt was
   // queued behind it as a follow-up the aborted run never took, and the run's end reached the host as the end of
   // this prompt's turn: the person's message got no answer.
@@ -1967,6 +2002,11 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
       debugLog('Proceeding with prompt while the compaction flag is still set');
     }
 
+    if (stops !== stopsBefore) {
+      debugLog('Stopped while the prompt was prepared: it does not begin');
+      return;
+    }
+    // From here on the run begins without waiting for anything: a Stop finds it
     // Fire prompt — use followUp when session is already streaming so the
     // message is queued instead of throwing "Agent is already processing".
     await session.prompt(msg.message, {
@@ -2041,7 +2081,7 @@ function handlePreToolUseResponse(msg: Extract<InboundMessage, { type: 'pre_tool
   const pending = pendingPreToolUse.get(msg.requestId);
   if (pending) {
     pendingPreToolUse.delete(msg.requestId);
-    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks, looksAtResults: msg.looksAtResults });
+    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks, looksAtResults: msg.looksAtResults, showsIn: msg.showsIn, writesInEditor: msg.writesInEditor });
   } else {
     debugLog(`No pending pre_tool_use for requestId: ${msg.requestId}`);
   }
@@ -2058,6 +2098,7 @@ function handleCancelEphemeralQuery(
 }
 
 async function handleAbort(): Promise<void> {
+  stops++;
   // Set before the abort starts, so no event of the aborted run goes out
   let ended!: () => void;
   const ending = new Promise<void>(resolve => { ended = resolve; });
@@ -2085,6 +2126,9 @@ async function endAbortedRun(): Promise<void> {
   // nobody looks at them any more
   for (const [, pending] of pendingLooks) pending.reject(new Error('The turn was stopped before the answer of this tool was looked at.'));
   pendingLooks.clear();
+  // and the tool must not write as well what the editor may be writing now
+  for (const [, pending] of pendingEditorWrites) pending.reject(new Error('The turn was stopped while the editor wrote this file.'));
+  pendingEditorWrites.clear();
   for (const [, pending] of pendingToolExecutions) pending.resolve({ content: 'Aborted', isError: true });
   pendingToolExecutions.clear();
   chatStepGate.letGo();
@@ -2387,6 +2431,9 @@ function handleShutdown(): void {
   // nobody looks at them any more
   for (const [, pending] of pendingLooks) pending.reject(new Error('The turn was stopped before the answer of this tool was looked at.'));
   pendingLooks.clear();
+  // and the tool must not write as well what the editor may be writing now
+  for (const [, pending] of pendingEditorWrites) pending.reject(new Error('The turn was stopped while the editor wrote this file.'));
+  pendingEditorWrites.clear();
 
   for (const [, pending] of pendingToolExecutions) {
     pending.resolve({ content: 'Server shutting down', isError: true });
@@ -2428,6 +2475,11 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'look_at_result_response':
       handleLookAtResultResponse(msg);
+      break;
+
+    case 'write_in_editor_response':
+      pendingEditorWrites.get(msg.requestId)?.resolve(msg.isWritten);
+      pendingEditorWrites.delete(msg.requestId);
       break;
 
     case 'large_result_gate_response':

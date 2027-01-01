@@ -85,7 +85,7 @@ export const MapAnswer = z.strictObject({
   follows: Id.nullable(),
   result: z.enum(MAP_ASK_RESULTS),
   card: DataAnswerCard.nullable(),
-  /** Where it was asked. */
+  /** Where it was asked. Null with a card: with the names of the company map, over as many sources as it needed, and `card.across` has the question. */
   connection: z.strictObject({ id: Id, name: z.string().max(DATA_LIMITS.nameChars) }).nullable(),
   reasons: z.array(z.strictObject({ why: z.enum(MAP_ASK_REASONS), of: z.string().max(MAP_ASK_LIMITS.exampleChars).nullable() })).max(3),
   closest: z.array(MapAskExample).max(MAP_ASK_LIMITS.closest),

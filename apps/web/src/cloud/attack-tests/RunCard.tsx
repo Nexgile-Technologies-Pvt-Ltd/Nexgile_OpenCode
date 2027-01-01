@@ -25,15 +25,18 @@ function Counts({ counts }: { counts: AttackTest['counts'] }) {
   )
 }
 
-export function RunCard({ run, holes, findingHref, busy, mayStop, requestsHref, onStop, refused }: {
+export function RunCard({ run, holes, findingHref, busy, mayStop, mayManage, requestsHref, onStop, onRecheck, refused }: {
   run: AttackTest
   holes: readonly AttackTestHole[]
   findingHref(findingId: string): string
   busy: boolean
   mayStop: boolean
+  mayManage: boolean
   /** Where every request the gateway saw can be downloaded. */
   requestsHref: string
   onStop(): void
+  /** Re-run the checks of the holes that became findings, to close the ones that were repaired. */
+  onRecheck(): void
   refused?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -71,6 +74,9 @@ export function RunCard({ run, holes, findingHref, busy, mayStop, requestsHref, 
       <div className="flex flex-wrap items-center gap-4">
         {run.counts.requests > 0 && <a href={requestsHref} className={LINK} data-requests="">{t('web.attackTests.requests.download')}</a>}
         {mayStop && isAtWork(run) && <PrimaryButton onClick={onStop} disabled={busy} className="min-h-9" data-stop="">{t('web.attackTests.stop')}</PrimaryButton>}
+        {mayManage && !isAtWork(run) && holes.some((hole) => hole.findingId !== null) && (
+          <button type="button" onClick={onRecheck} disabled={busy} className={`${LINK} min-h-9`} data-recheck="" title={t('web.attackTests.recheckHint')}>{t('web.attackTests.recheck')}</button>
+        )}
       </div>
 
       {refused}

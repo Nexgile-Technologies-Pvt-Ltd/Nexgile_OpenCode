@@ -15,6 +15,7 @@ import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choice
 import { choicesNow } from '../area-settings/connection-choices.ts'
 import { hasFeature } from '../features.ts'
 import { type Caller, isProgramKey } from '../http/caller.ts'
+import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
@@ -450,6 +451,7 @@ export const runRoutes = [
 /** `start`, the lines that `make` writes with commas between them, and `end`. It waits for the reader, so a long record needs no memory. */
 function jsonStream(start: string, end: string, make: (write: (line: string) => Promise<void>) => Promise<unknown>): ReadableStream<Uint8Array> {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+  const told = whoHears()
   const writer = writable.getWriter()
   const encoder = new TextEncoder()
   const write = (text: string): Promise<void> => writer.write(encoder.encode(text))
@@ -462,6 +464,6 @@ function jsonStream(start: string, end: string, make: (write: (line: string) => 
     })
     await write(end)
     await writer.close()
-  })().catch((err: unknown) => writer.abort(err).catch(() => {}))
+  })().catch((err: unknown) => (told(err), writer.abort(err).catch(() => {})))
   return readable
 }

@@ -7,6 +7,7 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../../cont
 import type { ApprovalRequest, AskedMail, AskedOutside, Json, JsonObject, NotAsked, QuestionRequest, RunScope } from '../../contracts/index.ts'
 import { fewestYes, howItStands, type HowItStands, isStillNeeded, type OneAsked } from '@nexgile/agent-spec/mails'
 import { signsIn } from '../../content-checks/signs.ts'
+import { withFacts } from '../asked-words.ts'
 import { type SealedSecret, sealSecret } from '../../secrets/stored.ts'
 import {
   addOutside, addOutsideMail, addTrouble, endOutside, getOutsideDomain, getOutsideRules, isOfArea, listOutside, listOutsideMails, noteCanSettle, noteOutsideWord, outsidePerson, packageBehind,
@@ -48,6 +49,9 @@ function withoutSigns<T extends Json>(value: T): T {
   return hide(value) as T
 }
 
+/** Without the addresses that the rules of the area have taken out of the text. */
+const stillIn = ({ foreign }: Pick<AskedMail, 'foreign'>, text: string): Pick<AskedMail, 'foreign'> => (foreign === undefined ? {} : { foreign: foreign.filter((address) => text.includes(address)) })
+
 /**
  * The words of an email and of the page leave the company, so they go through the checks of the area before anything of them is kept. When a
  * rule refuses them or wants a person to look first, nobody outside is asked, and the people of the area get the email that only says that something waits.
@@ -68,8 +72,8 @@ export async function lookedAt<R extends With>(deps: Pick<PeopleDeps, 'content' 
     note,
     request: {
       ...rest,
-      ...(mail && { mail: { ...mail, ...checked.mail } }),
-      ...(outside && { outside: { ...outside, people: outside.people.map((one, index) => { const { fields, ...said } = checked.people[index]!; return { ...one, ...said, ...(fields && { fields }) } }) } }),
+      ...(mail && { mail: { ...mail, ...checked.mail, ...stillIn(mail, checked.mail!.text) } }),
+      ...(outside && { outside: { ...outside, people: outside.people.map((one, index) => { const { fields, ...said } = checked.people[index]!; return { ...one, ...said, ...(fields && { fields }), ...stillIn(one, withFacts(said.text, said.facts)) } }) } }),
     } as unknown as R,
   }
 }

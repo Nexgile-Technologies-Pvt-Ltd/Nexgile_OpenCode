@@ -5,15 +5,17 @@
  */
 import type { MemoryDesk } from '../agent-memory/index.ts'
 import { AreaRounds } from '../clock/index.ts'
+import { type KeptMessage, openMessage } from '../event-addresses/index.ts'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import type { KeptDesk } from '../kept-values/index.ts'
 import type { KnowledgeBases } from '../knowledge-bases/index.ts'
 import { whileHeld } from '../knowledge-bases/held.ts'
-import { addAreaEvent, CaseIsHeld, CaseIsOpen, deletePersonalData, findCases, type ForgettingEngine, type FoundCase, type PersonText, personText, type RuntimeKeys, textsIn } from '../record/index.ts'
+import { addAreaEvent, CannotDecrypt, CaseIsHeld, CaseIsOpen, deletePersonalData, findCases, type ForgettingEngine, type FoundCase, type PersonText, personText, type RuntimeKeys, textsIn } from '../record/index.ts'
+import { SecretUnreadable } from '../secrets/index.ts'
 import {
-  type AreaActor, type AreaTx, areDocumentsOutside, conversationOfCase, countFinds, deleteChannelPerson, deleteMemoryEntry, deleteMemoryProposal, dropEmptyMemory, dropUnseenFinds, endRequestWork, FIND_PLACES, type FindPlace, type FindRow, type FindWhy,
-  getPersonRequest, holdPersonRequest, isDown, isMemoryHeld, isMemoryOutside, isTalkOutside, letGoPersonRequests, newHolder, nextFindToDelete, nextTryOfFinds, noteFind, noteRequestPlaces, pageBaseTexts, pageChannelPeople, pageKeptTexts, pageMemoryTexts,
-  pagePeopleHere, pageProposalTexts, pageQuestionTexts, type PersonRequestRow, putFinds, removeKnownQuestions, type Store, takePersonRequest,
+  type AreaActor, type AreaTx, areDocumentsOutside, conversationOfCase, countFinds, deleteChannelPerson, deleteEventMessage, deleteMemoryEntry, deleteMemoryProposal, dropEmptyMemory, dropUnseenFinds, endRequestWork, FIND_PLACES, type FindPlace, type FindRow, type FindWhy,
+  getPersonRequest, holdPersonRequest, isDown, isEventMessageHeld, isMemoryHeld, isMemoryOutside, isTalkOutside, letGoPersonRequests, newHolder, nextFindToDelete, nextTryOfFinds, noteFind, noteRequestPlaces, pageBaseTexts, pageChannelPeople, pageEventMessages, pageKeptTexts, pageMemoryTexts,
+  pageUnreadTexts, pagePeopleHere, pageProposalTexts, pageQuestionTexts, type PersonRequestRow, putFinds, removeKnownQuestions, type Store, takePersonRequest,
 } from '../store/index.ts'
 import { endRequest, openAbout, openWho, placesOf, sealAbout } from './desk.ts'
 import { type About, type LookedPlace, type Places, waiting } from './kinds.ts'
@@ -25,6 +27,8 @@ const HELD_MS = 2 * MINUTE_MS
 /** What did not go is tried again after so many minutes, and from the last on always after that many. */
 const AGAIN_MINUTES = [1, 5, 15, 60, 360] as const
 const PAGE = 200
+/** One of them can have a megabyte. */
+const MESSAGES = 20
 
 export interface RequestWorkOptions {
   store: Store
@@ -225,6 +229,13 @@ export class RequestWork {
         after = page.at(-1)!
       }
       for (let after: string | null = null; ; ) {
+        const page = await store.inArea(ours.areaId, (tx) => pageUnreadTexts(tx, after, PAGE), 'person_requests.bases')
+        const found = page.filter((one) => has(ours, [one.name, one.title, one.about]))
+        await this.put(ours, 'bases', [...new Map(found.map((one) => [documentId(one), one])).entries()].map(([id, { base, baseTitle, name, title }]) => ({ id, about: { in: 'document' as const, base, baseTitle, name, title } })))
+        if (page.length < PAGE) break
+        after = page.at(-1)!.id
+      }
+      for (let after: string | null = null; ; ) {
         const page = await store.inArea(ours.areaId, (tx) => pageQuestionTexts(tx, after, PAGE), 'person_requests.bases')
         await this.put(ours, 'bases', page.flatMap(({ id, base, baseTitle, question, draft, marks }) => (has(ours, [question, draft, ...marks]) ? [{ id: `question:${id}`, about: { in: 'question' as const, base, baseTitle, question, marked: marks.filter((one) => has(ours, one)) } }] : [])))
         if (page.length < PAGE) return {}
@@ -246,6 +257,28 @@ export class RequestWork {
         if (page.length < PAGE) return { accounts }
         after = page.at(-1)!.id
       }
+    },
+    messages: async (ours, _, step) => {
+      const { store, keys } = this.options
+      let notRead = 0
+      for (let after: string | null = null; ; ) {
+        const page = await store.inArea(ours.areaId, (tx) => pageEventMessages(tx, after, MESSAGES), 'person_requests.messages')
+        const found = page.filter((row) => {
+          try {
+            return has(ours, wordsOfMessage(openMessage(keys, ours.areaId, row)))
+          } catch (err) {
+            // its key is lost, or its bytes are
+            if (!(err instanceof CannotDecrypt || err instanceof SecretUnreadable)) throw err
+            notRead++
+            return false
+          }
+        })
+        await this.put(ours, 'messages', found.map(({ id, address, arrival, at }) => ({ id, about: { in: 'message' as const, address, arrival, at: at.toISOString() } })))
+        if (page.length < MESSAGES) break
+        after = page.at(-1)!.id
+      }
+      if (notRead > 0) await step({ notRead })
+      return {}
     },
   }
 
@@ -369,12 +402,21 @@ export class RequestWork {
           if (await deleteChannelPerson(tx, id)) await addAreaEvent(tx, clock, { type: 'channel.person_forgotten', v: 1, actor, details: { channel: about.kind, reason } })
           return GONE
         }, 'person_requests.channel_delete')
+      case 'message':
+        return store.inArea(areaId, async (tx) => {
+          if (await isEventMessageHeld(tx, id)) return waitsFor('held')
+          if (await deleteEventMessage(tx, id)) await addAreaEvent(tx, clock, { type: 'event_address.message_deleted', v: 1, actor, details: { address: about.address, message: id, reason } })
+          return GONE
+        }, 'person_requests.message_delete')
     }
   }
 }
 
 const has = ({ texts }: Pick<Ours, 'texts'>, value: Json): boolean => textsIn(texts, value).length > 0
 const textHasIt = (text: string, value: Json): boolean => textsIn([personText(text)], value).length > 0
+/** A form of a page that nobody could read or prove stands there as it came: `name=Rosa+Beispiel`. */
+const wordsOfMessage = ({ headers, type, body, text }: KeptMessage): Json =>
+  [headers, body ?? null, text === undefined ? null : type?.includes('x-www-form-urlencoded') ? [...new URLSearchParams(text)].flat() : text]
 /** Not a digest of something that the area hides, or that is too long. */
 const isPlain = (subject: string): boolean => !/^(hidden|sha256):/.test(subject)
 /** The name of a document can be the name of a person, and an id stands in addresses. */

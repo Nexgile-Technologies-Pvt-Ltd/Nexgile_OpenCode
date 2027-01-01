@@ -87,7 +87,7 @@ switch, in every organisation.
 | Go to another place: workstreams, creations, search, skills, automations, the board | The sign at the top left of the workspace opens the menu. It holds what stands in the sidebar of a wide window. |
 | Answer a question, or allow or refuse a step | Its card stands in the workstream and in the thread. When a card is too low for all of it (the phone lies on its side, the keyboard is open, the letters are large), the card scrolls: first what is asked, then the buttons. |
 | Stop a thread | The square on its card, or in the thread. |
-| Look at the changes | Open the thread, tap **Review changes**. Tap a line to write a comment to it. How the pull request stands, **Merge it** and **Ask for a change** are at the bottom, under the thumb. |
+| Look at the changes | Open the thread, tap **Review changes**. Tap a line to write a comment to it. How the pull request stands, **Merge it** and **Ask for a change** are at the bottom, under the thumb; while there is no pull request yet, **Create PR** is there. |
 | Choose something from a menu | Menus come from below. A tap beside a menu closes it. |
 | See the Browser panel or the terminal of a chat | **⋯** at the top of the chat, then **Browser** or **Terminal**. Each fills the page; its cross leads back to the chat. |
 | Change the settings of a workstream | **⋯** in the workstream, then **Settings**. The sections stand in a row at the top that moves sideways. |

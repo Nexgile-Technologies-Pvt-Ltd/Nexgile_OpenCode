@@ -9,27 +9,35 @@ import { formAt } from '@nexgile/agent-spec/forms'
 import type { Json, StepPath } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
+import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FieldForm } from '../../studio/form/FieldForm'
 import { SECTION_TITLE } from '../../studio/layout'
-import { fieldLabel, kindWord, rowsOf } from '../../studio/ontology/entry-words'
+import { fieldLabel, kindWord, placeInText, rowsOf } from '../../studio/ontology/entry-words'
 import { CheckLines } from '../../studio/ontology/EntryView'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import type { MapEntry } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
 import { FIELD, LABEL } from '../../studio/ontology/parts'
+import { keyText } from '../../studio/ontology/place'
 import { cleaned, fieldsOf, INPUT, Labelled, TEXT_BUTTON, textOf, withField, type Fields } from '../../studio/ontology/questions/form-parts'
 import { NumberFields } from '../../studio/ontology/questions/NumberFields'
 import { Sentences } from '../EntryCard'
 import { fieldsOfOthers, namedIn, plainOf } from '../plain'
 import type { CompanyFilters } from '../place'
-import { problemWords } from '../problem-words'
+import { problemWords, valueAt } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
 import { useSourceName } from '../sources'
+import { MatchFields } from '../matches/MatchFields'
+import type { Both } from './both'
 import { EntryCombo, EntryPicker } from './EntryPicker'
+import { dataFieldsOf } from './data-fields'
+import { DataFields } from './DataFields'
 import { LinkFields } from './LinkFields'
 import { ObjectFields } from './ObjectFields'
 import { draftOf, fileOfText, kindOfPart, withValue } from './package'
+import { casesOf } from './rule-cases'
+import { RuleFields } from './RuleFields'
 import { SourceField } from './SourceField'
 import { ThingFields } from './ThingFields'
 import { useTry, type TryIt } from './use-try'
@@ -39,13 +47,22 @@ import { WordFields } from './WordFields'
 const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'valid', 'owner', 'state', 'source', 'approved'])
 const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
   number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for']),
+  match: new Set(['from', 'to', 'compare', 'sure', 'look']),
 }
 const OF_TABLE: ReadonlySet<string> = new Set(['table', 'key', 'fields', 'questions'])
+/** As long as a rule says no more than its cases do. Whoever adds a calculation or a person who decides goes on with the form of the format. */
+const OF_CASES: ReadonlySet<string> = new Set(['input', 'output', 'table'])
 const NONE: ReadonlySet<string> = new Set()
+/** What is missing and what is not in the map stands above, in words. */
+const SAID_ABOVE: ReadonlySet<string> = new Set(['complete', 'names'])
 const NOT_TRIED: ReadonlySet<string> = new Set(['id', 'owner', 'source', 'state'])
 /** What nobody has to press "+" for. */
 const OPENED: Readonly<Partial<Record<CompanyMapKind, readonly string[]>>> = {
   object: ['table', 'fields', 'key'], example: ['question', 'query', 'also'], rule: ['input', 'output'], read: ['object', 'connection', 'input', 'output'], action: ['object', 'connection', 'effect', 'approval', 'limit'],
+}
+/** What the format says about these fields is about the files of a package, and a company has none. */
+const EXPLAINED: Readonly<Partial<Record<CompanyMapKind, Readonly<Record<string, string>>>>> = {
+  read: { connection: 'companyMap.write.explain.connection' }, action: { connection: 'companyMap.write.explain.connection', 'check.read': 'companyMap.write.explain.read' }, example: { query: 'companyMap.write.explain.query' },
 }
 
 export interface Writing { content: Record<string, unknown>; text: string | null }
@@ -69,6 +86,8 @@ export interface EntryFormProps {
   about?: { field: string | null } | null
   /** The entry says something else than when they began to write. */
   isOlder?: boolean
+  /** What somebody else changed in it since then, which stands in the form beside what this person wrote. */
+  meanwhile?: Pick<Both, 'theirs' | 'both'> | null
   /** The person is alone, and so may approve what they wrote. */
   mayApprove: boolean
   /** Of an object: the source whose table it is, by its key. */
@@ -79,13 +98,22 @@ export interface EntryFormProps {
   children?: ReactNode
   /** What the service said to the last press. */
   problem?: ReactNode
+  /** Where nothing is saved with the press yet: what the button says, and what comes of it. */
+  words?: { save: string; then: string }
   /** Null: nothing is written. */
   onWrite(writing: Writing | null): void
   onSave(content: Record<string, unknown>, approve: boolean): void
   onCancel(): void
 }
 
-export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, onWrite, onSave, onCancel }: EntryFormProps) {
+/** Where a field is written, such as `questions.time_zone` or `fields.total`: its own place, or else the part that it belongs to. */
+function placeOf(root: HTMLElement, field: string): HTMLElement | null {
+  const [name = '', part = ''] = field.split('.').map((one) => CSS.escape(one))
+  const places = [`[data-field="${CSS.escape(field)}"]`, ...(name === 'fields' && part !== '' ? [`[data-change-column="${part}"]`] : []), `[data-change-group="${name}"], [data-field="${name}"], [data-write="${name}"]`]
+  return places.reduce<HTMLElement | null>((found, place) => found ?? root.querySelector<HTMLElement>(place), null)
+}
+
+export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, meanwhile = null, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -93,15 +121,24 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   const [picked, setPicked] = useState<MapEntry['names']>([])
   const [unread, setUnread] = useState<string[]>([])
   const [lacks, setLacks] = useState(false)
-  const objects = useRead(calls, (kind === 'read' || kind === 'action') && textOf(content.object) !== '' ? [`object/${textOf(content.object)}`] : fieldsOfOthers(kind, content))
+  // what the map does not have is not asked for
+  const notThere = new Set(names.filter(({ state }) => state === null).map(keyText))
+  // a lookup and an action offer the fields of their object, and an action those that the lookup gives which checks it
+  const itsObject = kind === 'read' || kind === 'action' ? textOf(content.object) : ''
+  const itsCheck = kind === 'action' ? textOf(fieldsOf(content.check).read) : ''
+  const objects = useRead(calls, [...(itsObject === '' ? fieldsOfOthers(kind, content, names) : [`object/${itsObject}`]), ...(itsCheck === '' ? [] : [`read/${itsCheck}`])].filter((key) => !notThere.has(key)))
   const nameOf = useSourceName()
   const named = useMemo(() => namedIn({ names: [...names, ...picked] }, objects, nameOf), [names, picked, objects, nameOf])
   const sentences = useMemo(() => (text === null ? plainOf(t, { kind, id: id ?? '', title: textOf(content.title) || t('companyMap.write.it'), content }, named) : []), [t, kind, id, content, named, text])
   const draft = useMemo(() => draftOf(kind, id, content, objects), [kind, id, content, objects])
+  // a kind without files in a package is a form as soon as this page draws its fields
+  const hasForm = draft !== null || DRAWN[kind] !== undefined
   const isAsBefore = text === null && JSON.stringify(content) === JSON.stringify(was)
   const tried = useTry(tryIt, kind, id, text === null && !isAsBefore ? cleaned(content) : null)
   // a new entry gets its id from its name, and the rest stands in the form below, which nobody tries
   const problems = tried !== null && tried !== 'failed' ? tried.tried.problems.filter(({ path: [first] }) => id !== null || first === undefined || !NOT_TRIED.has(first)) : []
+
+  const checks = tried !== null && tried !== 'failed' ? tried.tried.checks.filter(({ name }) => !SAID_ABOVE.has(name)) : []
 
   const write = (next: Writing) => {
     setWriting(next)
@@ -115,7 +152,10 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   /** Somebody wants to write each field of a table by themselves, with its type. */
   const [isByHand, setIsByHand] = useState(false)
   const isTable = kind === 'object' && !isByHand
-  const drawn = isTable ? OF_TABLE : (DRAWN[kind] ?? NONE)
+  const isCases = kind === 'rule' && casesOf(content) !== null
+  const isCall = kind === 'read' || kind === 'action'
+  const lines = isCall ? (['input', 'output'] as const).filter((side) => dataFieldsOf(content[side]) !== null) : []
+  const drawn: ReadonlySet<string> = isTable ? OF_TABLE : isCases ? OF_CASES : isCall ? new Set(lines) : (DRAWN[kind] ?? NONE)
   const isHidden = (path: StepPath) => path.length === 1 && (AROUND.has(String(path[0])) || drawn.has(String(path[0])))
   const field = draft && formAt(draft.files, draft.file)
   const asField = field && field.input.kind === 'group' && field.input.fields.some((one) => !isHidden(one.path)) ? field : null
@@ -131,13 +171,22 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
       {kind === 'thing' && <ThingFields content={content} disabled={busy} calls={calls} named={named} read={objects} onPick={pick} onChange={change} />}
       {kind === 'word' && <WordFields content={content} disabled={busy} calls={calls} named={named} onPick={pick} onChange={change} />}
       {kind === 'link' && <LinkFields content={content} disabled={busy} calls={calls} named={named} objects={objects} onPick={(key, title) => pick(key, title)} onChange={change} />}
+      {kind === 'match' && <MatchFields content={content} disabled={busy} calls={calls} named={named} read={objects} onPick={pick} onChange={change} />}
       {isTable && <ObjectFields content={content} source={source} onSource={onSource} keys={sources} disabled={busy} aboutColumn={about?.field?.startsWith('fields.') ? about.field.split('.')[1]! : null} onChange={change} />}
+      {isCases && <RuleFields content={content} isNew={id === null} disabled={busy} onChange={change} />}
+      {lines.map((side) => (
+        <DataFields
+          key={side} content={content} side={side} isNew={id === null} showsNames disabled={busy} onChange={change}
+          label={t(`companyMap.write.call.${side}`)} hint={t(`companyMap.write.call.${side}Hint`)} add={t(`companyMap.write.call.${side}Add`)}
+        />
+      ))}
       {kind === 'object' && <button type="button" disabled={busy} onClick={() => setIsByHand(!isByHand)} className={TEXT_BUTTON} data-by-hand={isByHand ? 'yes' : 'no'}>{t(isByHand ? 'companyMap.write.object.byTable' : 'companyMap.write.object.byHand')}</button>}
       {asField && draft && (
         <FieldForm
           key={text === null ? 'form' : 'text'} field={asField} title={textOf(content.title)} files={draft.files} file={draft.file} part={draft.part} disabled={busy} asTyped opened={OPENED[kind] ?? []} isHidden={isHidden}
           onSet={(path, value: Json | undefined) => { const next = withValue(draft, path, value); if (next === null) return false; change(next); return true }}
-          calls={({ path }) => (path.length !== 1 ? null : path[0] === 'object' ? t('companyMap.kind.object') : path[0] === 'connection' ? t('companyMap.card.sources', { count: 1 }) : null)}
+          calls={({ path }) => (path.length === 1 ? fieldLabel(t, kind, String(path[0])) : null)}
+          explains={({ path }) => { const said = EXPLAINED[kind]?.[path.join('.')]; return said === undefined ? null : t(said) }}
           named={([of], { id: fieldId, label, describedBy, isWrong, disabled }, name, set) => {
             const its = of && of.before === '' ? kindOfPart(of.part) : null
             if (its) {
@@ -149,7 +198,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
               <SourceField id={fieldId} name="connection" label={label} describedBy={describedBy} isWrong={isWrong} disabled={disabled} value={name} keys={sources} onChange={(key) => set(key || undefined)} />
             )
           }}
-          problemAt={(path) => problems.find((one) => one.path.join('.') === path.join('.'))?.message ?? null}
+          problemAt={(path) => { const [found, value] = [problems.find((one) => one.path.join('.') === path.join('.')), valueAt(content, path)]; return !found ? null : value === undefined || value === '' ? t('companyMap.write.stillMissing') : `${written(found.message)}${placeInText(t, found.at)}` }}
         />
       )}
     </>
@@ -160,7 +209,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
 
   // --- As text ------------------------------------------------------------------------------------------------------------------------------
   const file = fileOfText(kind)
-  const isText = text !== null || draft === null
+  const isText = text !== null || !hasForm
   const shownText = text ?? new TextDecoder().decode(bytesOfDraft(file, content))
   const read = (): Record<string, unknown> | null => {
     if (!isText) return content
@@ -174,17 +223,22 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
     return id === null ? said : { id, ...said }
   }
 
-  // Whoever opens a form begins with its first field; whoever came for one field begins there. A form that is there again after a reload leaves the focus to the entry
-  const isBack = useRef(first !== null)
+  // Whoever opens a form begins with its first field, and whoever came for one field there, as soon as it can be used: what can be chosen in it may still be read.
+  // A form that is there again after a reload leaves the focus to the entry
+  const reached = useRef<typeof about | 'back' | undefined>(first !== null ? 'back' : undefined)
   useEffect(() => {
     const root = form.current
-    if (!root || isBack.current) return
-    const name = about?.field?.split('.')[0]
-    const wanted = about?.field ? root.querySelector<HTMLElement>(`[data-change-column="${CSS.escape(about.field.split('.')[1] ?? '')}"], [data-change-group="${CSS.escape(name ?? '')}"], [data-field="${CSS.escape(name ?? '')}"], [data-write="${CSS.escape(name ?? '')}"]`) : null
-    const target = wanted?.matches('input, textarea, select') ? wanted : wanted?.querySelector<HTMLElement>('input, textarea, select, button') ?? root.querySelector<HTMLElement>('input, textarea')
-    target?.focus()
-    if (wanted) target?.scrollIntoView({ block: 'center' })
-  }, [about])
+    if (!root || reached.current === 'back' || reached.current === about) return
+    const begins = root.querySelector<HTMLElement>('input, textarea')
+    const wanted = about?.field ? placeOf(root, about.field) : begins
+    const target = wanted?.matches('input, textarea, select') ? wanted : wanted?.querySelector<HTMLElement>('input, textarea, select, button')
+    const isSomewhere = root.contains(document.activeElement) && document.activeElement !== begins
+    if (target && !isSomewhere && !target.matches(':disabled')) {
+      target.focus()
+      if (target !== begins) target.scrollIntoView({ block: 'center' })
+    } else if (!isSomewhere) return begins?.focus()
+    reached.current = about
+  })
 
   const save = (approve: boolean) => {
     if (busy) return
@@ -206,9 +260,22 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
     set('valid', textOf(next.from) === '' && textOf(next.until) === '' ? undefined : { ...next, until: next.until ?? null })
   }
   return (
-    <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
-      {id !== null && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
-      {isOlder && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
+    <form ref={form} noValidate onInput={() => { if (reached.current !== 'back') reached.current = about }} onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
+      {id !== null && !words && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
+      {isOlder && meanwhile === null && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
+      {meanwhile !== null && meanwhile.theirs.length + meanwhile.both.length > 0 && (
+        <Notice tone="info">
+          <div className="flex min-w-0 flex-col gap-1 wrap-anywhere" data-written-meanwhile="">
+            {meanwhile.theirs.length > 0 && <p data-only-theirs="">{t('companyMap.write.meanwhile.theirs', { fields: formatList(meanwhile.theirs.map((name) => fieldLabel(t, kind, name))) })}</p>}
+            {meanwhile.both.length > 0 && <p data-of-both="">{t('companyMap.write.meanwhile.both', { fields: formatList(meanwhile.both.map(({ name }) => fieldLabel(t, kind, name))) })}</p>}
+            {meanwhile.both.some(({ wrote }) => wrote !== null) && (
+              <ul className="flex min-w-0 list-disc flex-col ps-5">
+                {meanwhile.both.map(({ name, wrote }) => wrote !== null && <li key={name}>{t('companyMap.write.meanwhile.wrote', { field: fieldLabel(t, kind, name), value: wrote })}</li>)}
+              </ul>
+            )}
+          </div>
+        </Notice>
+      )}
       {isText ? (
         <Labelled label={t('studio.map.change.text')}>
           {(ids) => <textarea {...ids} dir="ltr" spellCheck={false} rows={18} value={shownText} disabled={busy} aria-invalid={unread.length > 0 || undefined} onChange={({ target }) => { setUnread([]); write({ content, text: target.value }) }} className={`${FIELD} py-1.5 font-mono text-label-sm`} data-write="text" />}
@@ -244,12 +311,12 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
                   <>
                     <p className="font-medium">{t('companyMap.write.problems', { count: problems.length })}</p>
                     <ul role="list" className="flex list-disc flex-col gap-1 ps-5">
-                      {problems.map(({ path, message }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{problemWords(t, kind, content, { path, message })}</li>)}
+                      {problems.map(({ path, message, at }, index) => <li key={index} dir="auto" className="wrap-anywhere" data-write-problem={path.join('.')}>{problemWords(t, kind, content, { path, message, at })}</li>)}
                     </ul>
                   </>
                 )}
-                {tried.tried.checks.length > 0 && <CheckLines results={tried.tried.checks} />}
-                {problems.length === 0 && tried.tried.checks.length === 0 && <p>{t('companyMap.write.fits')}</p>}
+                {problems.length === 0 && !checks.some(({ outcome }) => outcome === 'failed') && <p>{t('companyMap.write.fits')}</p>}
+                {checks.length > 0 && <CheckLines results={checks} />}
               </>
             )}
           </div>
@@ -258,10 +325,10 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
       <div role="alert">{lacks && <Notice>{t('companyMap.write.lacksTitle')}</Notice>}</div>
       {problem}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{t('companyMap.write.save')}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={busy} data-write-save="draft">{words?.save ?? t('companyMap.write.save')}</PrimaryButton>
         {mayApprove && <SecondaryButton disabled={busy} onClick={() => save(true)} data-write-save="approve">{t('studio.map.change.saveApprove')}</SecondaryButton>}
         <SecondaryButton disabled={busy} onClick={onCancel} data-write-cancel="">{t('common.cancel')}</SecondaryButton>
-        {draft !== null && (
+        {hasForm && (
           <button
             type="button" disabled={busy} className={`${TEXT_BUTTON} ms-auto`} data-write-as={isText ? 'form' : 'text'}
             onClick={() => {
@@ -272,7 +339,7 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
           >{t(isText ? 'studio.map.change.asForm' : 'studio.map.change.asText')}</button>
         )}
       </div>
-      <p className="text-label-sm text-secondary">{t(mayApprove ? 'companyMap.write.thenAlone' : 'companyMap.write.then')}</p>
+      <p className="text-label-sm text-secondary">{words?.then ?? t(mayApprove ? 'companyMap.write.thenAlone' : 'companyMap.write.then')}</p>
     </form>
   )
 }

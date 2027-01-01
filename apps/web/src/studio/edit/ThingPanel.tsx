@@ -1,9 +1,10 @@
 /** The side page of anything else than a step: an agent, an action, a rule, a business system, the workflow itself. */
-import { forwardRef, lazy, Suspense, useId } from 'react'
+import { forwardRef, Suspense, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, Info, ListPlus, Trash2 } from 'lucide-react'
 import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError } from '@nexgile/agent-picture'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { ShellLink } from '../../shell/ShellLink'
 import { UseItLink } from '../programs/UseItLink'
 import { ShowInCode } from '../canvas/in-code'
@@ -18,8 +19,8 @@ import { type OnNew, ThingForm } from './ThingForm'
 import { partWord, placeOfThing, titleOfThing, valueOfThing, type Thing } from './things'
 import type { Editing } from './use-editing'
 
-const ProposeModel = lazy(() => import('../pick-model/ProposeModel'))
-const TemplateOfFile = lazy(() => import('./TemplateOfFile').then(({ TemplateOfFile: template }) => ({ default: template })))
+const ProposeModel = lazyPart(() => import('../pick-model/ProposeModel'))
+const TemplateOfFile = lazyPart(() => import('./TemplateOfFile').then(({ TemplateOfFile: template }) => ({ default: template })))
 
 export interface ThingPanelProps {
   editing: Editing

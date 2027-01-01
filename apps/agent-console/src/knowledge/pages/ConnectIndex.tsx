@@ -11,6 +11,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -108,6 +109,7 @@ export function ConnectIndex({ area, me, base }: { area: AreaOfMe; me: string; b
           )}
         </div>
       )}
+      {data?.own?.since && <AreaClock timeZone={data.now?.timeZone} />}
     </Page>
   )
 }

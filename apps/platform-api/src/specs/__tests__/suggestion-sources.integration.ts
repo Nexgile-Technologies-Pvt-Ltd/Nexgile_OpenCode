@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { RequirementSourceList, type RequirementSource } from '@nexgile/platform-client'
 import { suggestionsIn } from '@nexgile/spec-editor'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
+import { oneAfterTheOther } from '../../../test/helpers/at-once.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { deleteFile } from '../../knowledge/files.ts'
@@ -308,6 +309,25 @@ describe('deciding a suggestion that names sources', () => {
     const two = await bulk(doc, { decision: 'reject', source: 'agent' })
     expect(two.body.decided.length).toBe(1)
     expect((await w.t.admin`select 1 from requirement_sources where document_id = ${doc}`).length).toBe(0)
+  })
+
+  test('one of its sources is taken away while the suggestion is decided: that waits for the decision, and has nothing that the decision asks for next', async () => {
+    const doc = await newDoc()
+    const id = await replace(doc, 'accept the request', 'accept the refund', [named('1.1'), named('1.1', GIFT)])
+    const [first, second] = await list(doc, 'proposed')
+    const remove = (source: RequirementSource) => () => w.call(P.editor, 'DELETE', `/api/v1/orgs/${A}/documents/${doc}/sources/${source.id}`)
+    const removed = await oneAfterTheOther(
+      w,
+      (tx) => tx`select 1 from spec_suggestions where id = ${id} for update`,
+      remove(first!),
+      (tx) => tx`select 1 from requirement_sources where suggestion_id = ${id} order by id for update`,
+    )
+    expect(removed.status).toBe(204)
+    expect((await list(doc, 'proposed')).map((s) => s.id)).toEqual([second!.id])
+    // decided and taken away at the same moment: whichever is first, the source is gone and the other one counts
+    const [decided, gone] = await Promise.all([decide(id, 'accept'), remove(second!)()])
+    expect([decided.status, gone.status]).toEqual([200, 204])
+    for (const state of ['proposed', undefined]) expect(await list(doc, state)).toEqual([])
   })
 
   test('a file deleted before the decision: the source counts with its name and words, and says that the file is gone', async () => {

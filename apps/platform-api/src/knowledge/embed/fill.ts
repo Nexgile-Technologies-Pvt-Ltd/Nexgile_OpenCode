@@ -84,7 +84,7 @@ async function claimFile(db: Pick<Db, 'system'>, input: { freshOnly: boolean; wi
         order by case when f.updated_at < now() - interval '1 day' then ${SIZES.length + 1}
             else width_bucket(coalesce((select c.ordinal from knowledge_chunks c where c.file_id = f.id order by c.version desc, c.ordinal desc limit 1), 0), ${`{${SIZES.join()}}`}::int[]) end,
           f.updated_at desc
-        limit 1 for update skip locked
+        limit 1 for no key update skip locked
       )
       returning org_id as "orgId", id as "fileId", updated_at > now() - make_interval(mins => ${FRESH_MINUTES}) as fresh`,
     { name: 'knowledge.embed.claim' },
@@ -100,7 +100,7 @@ async function prepare(db: Pick<Db, 'system'>, model: string): Promise<boolean> 
       if ((await readVectorSupport(tx.sql)).state !== 'ready') return false
       await tx.named('knowledge.embed.other_model')`
         update knowledge_files set vectors_model = null, vectors_until = null
-        where id in (select id from knowledge_files where status = 'ready' and (vectors_model < ${model} or vectors_model > ${model}) limit 5000 for update skip locked)`
+        where id in (select id from knowledge_files where status = 'ready' and (vectors_model < ${model} or vectors_model > ${model}) limit 5000 for no key update skip locked)`
       return true
     },
     { name: 'knowledge.embed.prepare' },
@@ -152,7 +152,7 @@ async function release(tx: OrgTx, fileId: string): Promise<void> {
  * that the look at the passages after it sees what the holder of the lock before us wrote.
  */
 async function finishFile(tx: OrgTx, fileId: string, model: string, leftOut: readonly string[]): Promise<boolean> {
-  const locked = await tx.named('knowledge.embed.lock')`select 1 from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status = 'ready' for update`
+  const locked = await tx.named('knowledge.embed.lock')`select 1 from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status = 'ready' for no key update`
   if (locked.length === 0) return true // gone or read again: the next look finds it if it has to
   if ((await missingPassages(tx, fileId, model, leftOut)).length > 0) {
     await release(tx, fileId)

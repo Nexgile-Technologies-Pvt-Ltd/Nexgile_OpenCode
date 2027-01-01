@@ -66,7 +66,7 @@ export function createSecretDesk({ settings, areaSettings, store, stops, search,
       const parts = { connectionsOf, secrets: sources, network, azure: azureTokens({ fetch: network.fetch, own: sources, now: () => machineNow(machineClock), env }), whyNot, clock: machineClock }
       return {
         ask: askOne({ ...parts, stops, tell: noOne, hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: () => false }),
-        vectors: createVectorModels({ ...parts, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE] }),
+        vectors: createVectorModels({ ...parts, stops, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE] }),
       }
     },
     checksWith: (trying) => createChecks({ settings, whyNot: whyNotCloud, checksOf: (area) => areaSettings.of(area, 'checks'), /** only texts that the Runtime makes up go there */ whyNotTo: async () => null, store, secrets: trying, network, env, clock: machineClock, log }),

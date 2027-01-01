@@ -3,6 +3,12 @@ import type { Page } from '@playwright/test'
 import { expect } from './fixtures.ts'
 import { stack } from './stack.ts'
 
+/**
+ * `test.use({ hasForItself: GITHUB_ACCOUNTS })` in each file that links or unlinks one: the seeded people are shared, and a GitHub account counts for one person
+ * in all organisations. Without it a test of another file unlinked the account in the middle, and a review went out in the name of our program.
+ */
+export const GITHUB_ACCOUNTS = 'github-accounts'
+
 export const LINK_ROUTE = '/api/v1/me/git-identities/github'
 
 /** Unlinks the signed-in person's, as the app does (Origin and the session's CSRF token). The seeded people are shared: a test leaves none. */

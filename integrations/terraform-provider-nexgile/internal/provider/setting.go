@@ -112,6 +112,10 @@ func (s *setting) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest
 		switch {
 		case config.has(f.As):
 			plan[f.As] = given
+			if f.Nulls && !isNew && shape.Same(&f.Shape, given, old) {
+				// the file says it in another way than the platform, which is no change
+				plan[f.As] = old
+			}
 		case slices.Contains(cleared, f.As):
 			plan[f.As] = shape.Null(&f.Shape)
 		case !s.kind.CanMake(), !f.HasDefault() && !f.Nullable && !f.Required:
@@ -788,7 +792,12 @@ func refusal(diags *diag.Diagnostics, k *kinds.Kind, err error, what string) {
 				diags.AddError(what, fmt.Sprintf("%s: %s", name, f.Message)+end)
 			} else {
 				// a field that is not in the file has no line, so its name is said too
-				diags.AddAttributeError(at, what, fmt.Sprintf("%s: %s", at, f.Message)+end)
+				says := at.String()
+				if deep := strings.TrimPrefix(f.Path, "body.value."); k.Field(name).Type == "any" && strings.HasPrefix(deep, k.Field(name).Name+".") {
+					// what is inside belongs to whoever wrote it, and no line of the file is known for it
+					says = deep
+				}
+				diags.AddAttributeError(at, what, fmt.Sprintf("%s: %s", says, f.Message)+end)
 			}
 			continue
 		}

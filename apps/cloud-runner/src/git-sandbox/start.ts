@@ -9,7 +9,7 @@
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { chmodSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { bunStartFlags } from '@nexgile/shared/utils/bun-start-flags'
 import type { RunnerConfig } from '../config.ts'
@@ -183,7 +183,7 @@ export async function startRunnerGitSandbox(opts: StartRunnerGitSandboxOptions):
 
   await startHost()
   // Every process the runner starts from now on finds the shim first
-  env.PATH = [binDir, ...pathWithout(env.PATH ?? '', [binDir]).split(':').filter(Boolean)].join(':')
+  env.PATH = [binDir, ...pathWithout(env.PATH ?? '', [binDir]).split(delimiter).filter(Boolean)].join(delimiter)
   return {
     binDir,
     socketPath,

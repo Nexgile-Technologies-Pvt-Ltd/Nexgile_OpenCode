@@ -184,7 +184,7 @@ export const orgsWithBatches = ({ app, now }: BatchesEnv): Promise<string[]> =>
 
 type LeftOut = 'no_right' | 'no_repository' | 'not_open' | 'refused'
 /** Another moment may let it begin. */
-const LATER: ReadonlySet<string> = new Set(['quota_exceeded', 'rate_limited', 'limit_reached', 'org_suspended'])
+const LATER: ReadonlySet<string> = new Set(['quota_exceeded', 'rate_limited', 'limit_reached', 'org_suspended', 'own_key_refused'])
 
 /** One pull request begins. Answers why it never will, or null. */
 async function begin(env: BatchesEnv, orgId: string, { batch, piece }: { batch: BatchRow; piece: PieceRow }): Promise<LeftOut | null> {

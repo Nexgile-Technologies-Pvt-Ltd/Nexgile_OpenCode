@@ -1,9 +1,9 @@
 # The Console of the agent Runtime in Chromium, Firefox and WebKit (CNS-1, docs/agents/console.md): the built Console, served by the
 # real Runtime with a PostgreSQL and the development sign-in, and the companies B and C of the acceptance (docs/agents/acceptance.md).
 #
-# A twelfth of the tests in each job. A pull request and a push to main run them in Chromium, and each night Firefox and WebKit run them all:
-# there a test takes twice as long (31 December 2026: 3,371 tests need about 4 hours of machines in Chromium, and 7 in each of the others).
-# By hand it runs in every browser, or in the one that is chosen.
+# A twelfth of the tests in each job, and in three more those that measure how fast a page is (`@speed`), one at a time. A pull request and a
+# push to main run them in Chromium, and each night Firefox and WebKit run them all: there a test takes twice as long (31 December 2026: 3,371
+# tests need about 4 hours of machines in Chromium, and 7 in each of the others). By hand it runs in every browser, or in the one that is chosen.
 name: Agents end-to-end
 
 on:
@@ -58,7 +58,7 @@ concurrency:
 
 jobs:
   console:
-    name: Agents end-to-end, Console (${{ matrix.browser }} ${{ matrix.part }}/12)
+    name: Agents end-to-end, Console (${{ matrix.browser }} ${{ matrix.part }})
     runs-on: ubuntu-latest
     # A twelfth is 281 tests: about 20 minutes in Chromium and 50 in the others, by the 497 and the 170 that one job of 35 minutes came to
     timeout-minutes: 80
@@ -71,7 +71,7 @@ jobs:
           ${{ fromJSON(github.event_name == 'schedule' && '["firefox", "webkit"]'
           || inputs.browser == 'all' && '["chromium", "firefox", "webkit"]'
           || format('["{0}"]', inputs.browser || 'chromium')) }}
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, speed-1, speed-2, speed-3]
     services:
       postgres:
         # The image infra/compose.yaml pins
@@ -129,7 +129,14 @@ jobs:
       - name: The Console on the real Runtime
         env:
           TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
-        run: bun run --cwd apps/agent-console test:e2e --project=${{ matrix.browser }} --shard=${{ matrix.part }}/12
+          BROWSER: ${{ matrix.browser }}
+          PART: ${{ matrix.part }}
+        # A page has its second for itself: with another test beside it, it took up to twice as long
+        run: |
+          case "$PART" in
+            speed-*) bun run --cwd apps/agent-console test:e2e --project="$BROWSER" --grep=@speed --workers=1 --shard="${PART#speed-}/3" ;;
+            *) bun run --cwd apps/agent-console test:e2e --project="$BROWSER" --grep-invert=@speed --shard="$PART/12" ;;
+          esac
 
       # Everything in it is made up: the database, the people and their sessions live as long as the job
       - name: Upload the report and traces

@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown } from './words.ts'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, unseenIn } from './words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -102,4 +102,14 @@ describe('a text that a statement gives out', () => {
     "select case when n = 1 then 'New' else 'Returning' end as kind, count(*) from orders group by 1", "select to_char(d, 'YYYY-MM') as month, count(*) from orders group by 1", "select to_char(sum(total), 'FM999,999,990.00') as n from orders", "select case when total > 750 then 'over 750' else '0 to 750' end, count(*) from orders group by 1",
     "select 'approved' as state, count(*) from orders", "select count(*) from orders where note = 'Call +49 30 1234'", "select date_trunc('month', d) at time zone 'Europe/Berlin' as m, count(*) from orders where d < date '2026-12-01' group by 1", "select count(*) from orders", "select replace(name, 'it''s', '') as l, count(*) from orders group by 1",
   ])('%s is fine', (statement) => expect(claimed(statement)).toBeNull())
+})
+
+describe('a word that the source writes in another way', () => {
+  const seen = ['An order counts when its state is paid or refunded.', 'DE', 'US', 'Berlin']
+  test.each([
+    ["select count(*) from customers where country = 'USA'", ['USA']], ["select count(*) from customers where country in ('DE', 'France', 'USA')", ['France', 'USA']], ["select count(*) from orders where state = 'paid' and city = 'Berlin'", []],
+    ["select count(*) from orders where city like '%Munich%'", ['%Munich%']], ["select count(*) from orders where city like '%berlin%'", []], ["select count(*) from people where name = 'O''Hara'", ["O'Hara"]],
+    ["select count(*) from orders where d >= '2026-12-01' and d < date '2027-01-01' and d > now() - interval '5 days'", []], ["select date_trunc('month', d at time zone 'Europe/Berlin'), to_char(d, 'YYYY') from orders", []],
+    ["select count(*) from orders -- where country = 'USA'", []],
+  ])('%s', (statement, words) => expect(unseenIn(statement, seen)).toEqual(words))
 })

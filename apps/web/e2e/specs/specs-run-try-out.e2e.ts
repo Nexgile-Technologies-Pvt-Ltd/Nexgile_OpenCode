@@ -109,7 +109,8 @@ test('a shop is tried out by an agent that does not know the change: what does n
     await expect(card(page).locator('[data-run-tried-repair]')).toBeVisible()
     await expectNoSeriousViolations(page)
     await page.screenshot({ path: testInfo.outputPath('repaired.png'), fullPage: true })
-    expect(answersOfTry[0]).toContain(`- Line 2, "${SHOP_LINES[1]}": One pair here and two on the other device: the basket says "Walking socks: 3".`)
+    // the agent is told in its next request, which comes after the page knows
+    await expect.poll(() => answersOfTry[0] ?? '').toContain(`- Line 2, "${SHOP_LINES[1]}": One pair here and two on the other device: the basket says "Walking socks: 3".`)
     expect(answersOfTry[0]).not.toContain('Line 1,')
     repaired.open()
 

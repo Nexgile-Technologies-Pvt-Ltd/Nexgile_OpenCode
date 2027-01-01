@@ -69,7 +69,7 @@ import { findCycle, graphOf } from './dependencies.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { notifyItemChange } from './notify.ts'
 import { enqueueReconcile } from './queue.ts'
-import { findItem, hasTaskLine, itemJson, keyOf, keysOf, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
+import { findItem, hasTaskLine, itemJson, keyOf, keysOf, lockItems, namesOfPlaces, readItem, ticketJson, type CommentRow, type LinkRow, type WorkItemRow } from './records.ts'
 import { chars, DEFAULT_WORK_ITEM_LIMITS, historyValue, isSection, isTooLongForSection, labelColour, OPEN_STATUSES, sameValue, sectionThatFits, statusRefusal, textArray, uuidArray, type WorkItemLimitName, type WorkItemLimits } from './rules.ts'
 import { defaultStatus, statusOfProject, type StatusRow } from './statuses.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
@@ -1016,6 +1016,15 @@ const openLinkedChildren = (tx: OrgTx, itemId: string) => tx.named('specs.work_i
   where org_id = ${tx.orgId} and parent_id = ${itemId} and status not in ('canceled', 'done') and task_ref is not null and detached_at is null
   order by number`
 
+/** `openLinkedChildren` of the item, of those, and so on. */
+const openLinkedBelow = async (tx: OrgTx, itemId: string): Promise<string[]> => (await tx.named('specs.work_items.open_linked_below')<{ id: string }>`
+  with recursive below(id) as (
+    select id from work_items where org_id = ${tx.orgId} and parent_id = ${itemId} and status not in ('canceled', 'done') and task_ref is not null and detached_at is null
+    union
+    select w.id from work_items w join below b on w.parent_id = b.id where w.org_id = ${tx.orgId} and w.status not in ('canceled', 'done') and w.task_ref is not null and w.detached_at is null
+  )
+  select id from below`).map((w) => w.id)
+
 /** 409 `version_conflict` carrying the item as it is now. */
 async function versionConflict(_tx: OrgTx, row: WorkItemRow): Promise<ApiError> {
   return new ApiError('version_conflict', undefined, { details: { current: itemJson(row) } })
@@ -1028,6 +1037,12 @@ async function versionConflict(_tx: OrgTx, row: WorkItemRow): Promise<ApiError> 
  * sub-task keeps its status; its line goes with the block and it is detached).
  */
 export async function cancelWorkItem(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, version?: number, opts: { children?: boolean; statusId?: string } = {}): Promise<WorkItemRow> {
+  // the whole family at once and by id, as every change of several items takes them: one by one, the item would come before a sub-task that is older
+  if (opts.children) await lockItems(tx, [itemId, ...(await openLinkedBelow(tx, itemId))])
+  return cancelWithChildren(tx, c, actor, itemId, version, opts)
+}
+
+async function cancelWithChildren(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, version: number | undefined, opts: { children?: boolean; statusId?: string }): Promise<WorkItemRow> {
   const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (version !== undefined && version !== row.version) throw await versionConflict(tx, row)
@@ -1038,7 +1053,7 @@ export async function cancelWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
         details: { reason: 'has_children', children: children.slice(0, 100).map((ch) => keyOf({ projectKey: row.projectKey, number: ch.number })) },
       })
     }
-    for (const child of children) await cancelWorkItem(tx, c, actor, child.id, undefined, { children: true })
+    for (const child of children) await cancelWithChildren(tx, c, actor, child.id, undefined, { children: true })
   }
   // WI-4: a board column of category Canceled names its status
   return updateWorkItem(tx, c, actor, itemId, { status: 'canceled', ...(opts.statusId ? { statusId: opts.statusId } : {}) })
@@ -1232,7 +1247,8 @@ export async function addLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAct
 
 /** Unlink (the row stays with `unlinked_at`). 404 when the link is not an active one of the item. */
 export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, itemId: string, linkId: string): Promise<void> {
-  const row = await readItem(tx, itemId)
+  // the item before its link, as whoever deletes the item has them: the history below names the item
+  const row = await readItem(tx, itemId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   const at = new Date(c.now())
   const rows = await tx.named('specs.work_items.link_unlink')<LinkRow>`
@@ -1377,11 +1393,12 @@ function limitReachedComments(c: WorkItemsContext): ApiError {
 export async function unassignRemovedMember(tx: OrgTx, c: WorkItemsContext, projectId: string, userId: string, opts: { outside?: boolean } = {}): Promise<number> {
   const at = new Date(c.now())
   const items = await tx.named('specs.work_items.unassign')<{ id: string; projectId: string }>`
-    update work_items set assignee_user_id = null, version = version + 1, updated_at = ${at}
-    where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId}
-      and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
-      ${opts.outside ? tx.fragment`and id not in (select item_id from area_items_of(${userId}))` : tx.fragment``}
-    returning id, project_id as "projectId"`
+    with theirs as (
+      select id from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and assignee_user_id = ${userId} and status = any(${`{${OPEN_STATUSES.join(',')}}`}::text[])
+        ${opts.outside ? tx.fragment`and id not in (select item_id from area_items_of(${userId}))` : tx.fragment``}
+      order by id for no key update)
+    update work_items w set assignee_user_id = null, version = version + 1, updated_at = ${at} from theirs where w.org_id = ${tx.orgId} and w.id = theirs.id
+    returning w.id, w.project_id as "projectId"`
   for (const it of items) {
     await writeEvents(tx, it, 'system', null, [{ field: 'assignee', old: userId, new: null }], at)
     const row = (await readItem(tx, it.id)) as WorkItemRow

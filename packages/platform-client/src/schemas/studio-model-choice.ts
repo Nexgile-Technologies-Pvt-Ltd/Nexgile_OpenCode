@@ -169,7 +169,7 @@ export const STUDIO_MODEL_CHOICE_ROUTES = {
   }),
   'studio.modelChoice.ask': defineRoute({ ...studioWrite, id: 'studio.modelChoice.ask', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MODEL}/ask`, params: ofAgent, body: StudioModelAsk, response: StudioModelChoice, idempotency: 'supported' }),
   'studio.modelChoice.try': defineRoute({ ...studioWrite, id: 'studio.modelChoice.try', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MODEL}/tries`, params: ofAgent, body: StudioModelTryNew, response: StudioModelChoice, idempotency: 'supported' }),
-  'studio.modelChoice.stop': defineRoute({ ...studioWrite, id: 'studio.modelChoice.stop', method: 'POST', path: `${MODEL}/tries/:setId/stop`, params: ofAgent.extend({ setId: Id }), response: z.undefined(), status: 204 }),
+  'studio.modelChoice.stop': defineRoute({ ...studioWrite, id: 'studio.modelChoice.stop', method: 'POST', repeatable: true, path: `${MODEL}/tries/:setId/stop`, params: ofAgent.extend({ setId: Id }), response: z.undefined(), status: 204 }),
   'studio.modelChoice.take': defineRoute({ ...studioWrite, id: 'studio.modelChoice.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MODEL}/take`, params: ofAgent, body: StudioModelTake, response: StudioSaved, idempotency: 'supported' }),
   'studio.modelChoice.hints': defineRoute({ ...studioRead, id: 'studio.modelChoice.hints', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/model-hints`, params: ofProject, response: z.strictObject({ hints: z.array(StudioModelHint).max(100) }) }),
 } as const

@@ -24,7 +24,7 @@ import { FoundCount, FoundElsewhere, LineSearch, SEARCH_CHARS, useHasSearch } fr
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { fileNameOf } from '../demands/model'
+import { fileNameOf } from '../file-name'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useOneAction } from '../hooks/useOneAction'
 import { useInAddress } from '../hooks/useInAddress'

@@ -10,6 +10,7 @@ import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
 import { ARCHIVE_LIMITS } from '@nexgile/file-readers/archive'
 import { z } from 'zod'
 import { givesParts } from '../area-settings/link-places.ts'
+import { download } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -156,20 +157,6 @@ async function* linesOf(runtime: Runtime, area: string, filter: AreaFilesFilter,
   }
 }
 
-export function asBody(lines: AsyncGenerator<string>): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder()
-  return new ReadableStream({
-    async pull(stream) {
-      const next = await lines.next()
-      if (next.done) stream.close()
-      else stream.enqueue(encoder.encode(next.value))
-    },
-    async cancel() {
-      await lines.return(undefined)
-    },
-  })
-}
-
 const WHY_LEFT: Record<Deletion['left'][number]['why'], string> = {
   gone: 'It is not there any more.',
   open: 'Its case is not over. It can be deleted when the case has ended.',
@@ -216,7 +203,7 @@ export const areaFileRoutes = [
       if (format === 'csv') {
         const { filter, files, titles } = await first(runtime, area, query, { limit: LINES_AT_ONCE })
         runtime.log.info('files_listed_as_csv', { area, by: caller.kind === 'nobody' ? null : caller.id })
-        return new Response(asBody(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone, separator), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
+        return new Response(download(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone, separator), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
       }
       const { files: found, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit: limit + 1 })
       const { page: files, last } = pageOf(found, limit)

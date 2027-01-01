@@ -9,7 +9,7 @@
  * Also the other way round, for the organisation that has confirmed a domain: whether it keeps its people in it
  * (`requireMayStart`), and which accounts of its domain are not in it (`domainPeople`).
  */
-import type { Db, OrgTx } from '@nexgile/db'
+import type { Db, OrgTx, Tx } from '@nexgile/db'
 import type { CompanyAsk, DomainPerson, InvitableRole } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { acrossTheirOrganisations, isOwnerRow, memberMay, memberMayAcross } from '../../authz/own-roles.ts'
@@ -49,7 +49,7 @@ export async function openInvitations(db: Db, email: string, now: Date): Promise
     (tx) => tx.named('company.invitations')<{ id: string; org_id: string }>`
       select i.id, i.org_id from invitations i join organizations o on o.id = i.org_id
       where i.email = ${email}::citext and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}
-        and o.deleted_at is null and o.suspended_at is null
+        and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       order by i.created_at desc, i.id desc
       limit ${COMPANY_MAX_ORGS}`,
     { name: 'company.invitations' },
@@ -63,40 +63,42 @@ export async function orgOfDomain(db: Db, domain: string): Promise<string | null
     'company.lookup',
     (tx) => tx.named('company.domain')<{ org_id: string }>`
       select d.org_id from org_domains d join organizations o on o.id = d.org_id
-      where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null and not o.personal`,
+      where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and not o.personal`,
     { name: 'company.domain' },
   )
   return rows[0]?.org_id ?? null
 }
+
+interface Expected { email: string; domain: string | null; link?: Uint8Array | null }
 
 /**
  * Whether an organisation here waits for this address: it has confirmed the domain, or invited the address as a member, as
  * a guest or to a step of its setup. With `link`, the hash of the token of such a link, only that link counts beside the
  * domain: whoever asks has not shown yet that the mailbox is theirs, and learns nothing that the link did not tell them.
  */
-export async function isExpected(db: Db, person: { email: string; domain: string | null; link?: Uint8Array | null }, now: Date): Promise<boolean> {
-  const { email, domain } = person
-  const byLink = person.link !== undefined
-  const hash = person.link ? Buffer.from(person.link) : null
-  const rows = await db.system(
-    'company.lookup',
-    (tx) => tx.named('company.expected')<{ expected: boolean }>`
-      select exists (
-        select 1 from organizations o where o.deleted_at is null and o.suspended_at is null and o.id in (
-          select org_id from org_domains where domain = ${domain}::citext and state = 'verified'
-          union all
-          select org_id from invitations
-            where email = ${email}::citext and accepted_at is null and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
-          union all
-          select org_id from guest_invitations
-            where email = ${email}::citext and accepted_at is null and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
-          union all
-          select org_id from setup_handovers
-            where email = ${email}::citext and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
-        )
-      ) as expected`,
-    { name: 'company.expected' },
-  )
+export async function isExpected(db: Db, person: Expected, now: Date): Promise<boolean> {
+  return db.system('company.lookup', (tx) => isExpectedIn(tx, person, now), { name: 'company.expected' })
+}
+
+/** The same in a transaction of the platform that is open already. */
+export async function isExpectedIn(tx: Tx, { email, domain, link }: Expected, now: Date): Promise<boolean> {
+  const byLink = link !== undefined
+  const hash = link ? Buffer.from(link) : null
+  const rows = await tx.named('company.expected')<{ expected: boolean }>`
+    select exists (
+      select 1 from organizations o where o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and o.id in (
+        select org_id from org_domains where domain = ${domain}::citext and state = 'verified'
+        union all
+        select org_id from invitations
+          where email = ${email}::citext and accepted_at is null and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
+        union all
+        select org_id from guest_invitations
+          where email = ${email}::citext and accepted_at is null and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
+        union all
+        select org_id from setup_handovers
+          where email = ${email}::citext and revoked_at is null and expires_at > ${now} and (not ${byLink} or token_hash = ${hash}::bytea)
+      )
+    ) as expected`
   return rows[0]?.expected === true
 }
 
@@ -115,7 +117,7 @@ export async function mayStart(db: Db, userId: string, email: string | null): Pr
       return tx.named('company.only_here')<{ held: boolean }>`
         select exists (
           select 1 from org_domains d join organizations o on o.id = d.org_id
-          where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null
+          where d.domain = ${domain}::citext and d.state = 'verified' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
             and o.settings->'onlyHere' = 'true'::jsonb
             and not exists (select 1 from memberships m where m.org_id = o.id and m.user_id = ${userId} and ${memberMayAcross(tx, 'org.update')})
         ) as held`

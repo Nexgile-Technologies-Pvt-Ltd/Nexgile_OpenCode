@@ -36,6 +36,7 @@ import { formatDate, formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_PANEL } from '../components/specs-styles'
+import { sendUnlessSo } from '../hooks/already-so'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { compareCasesPath, feedbackPath } from '../paths'
 import { requestTitle } from '../tests/draft-with-agent'
@@ -211,7 +212,8 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
             const found = fieldsOf(draft)
             if ('problem' in found) return setProblem(found.problem)
             const updatedAt = over !== undefined ? over : (base?.updatedAt ?? null)
-            void send(async () => (await client.call('specs.themeCases.save', { params, body: { state: draft.state, ...found.fields, updatedAt } })).case)
+            const asked = { state: draft.state, ...found.fields }
+            void send(() => sendUnlessSo<ThemeCaseDetail>(asked, async () => (await client.call('specs.themeCases.save', { params, body: { ...asked, updatedAt } })).case, async (current) => current as ThemeCaseDetail))
           }}
           onReload={() => {
             close()

@@ -9,7 +9,7 @@ import type { Person } from '../../../apps/platform-api/test/helpers/two-orgs.ts
 import { Tally } from '../driver/stats.ts'
 import { Book } from '../specs/measure.ts'
 import type { Program } from '../specs/program.ts'
-import { isNotTaken } from './way.ts'
+import { isNotTaken, mayShare } from './way.ts'
 import type { Side } from './world.ts'
 
 export interface Asker {
@@ -69,7 +69,7 @@ export class Platform {
     let last: unknown
     for (let n = 0; n < this.programs.length; n++) {
       try {
-        return await fetch(`${this.programs[(from + n) % this.programs.length]!.address}${path}`, init)
+        return await fetch(`${this.programs[(from + n) % this.programs.length]!.address}${path}`, { ...init, keepalive: mayShare(init.method ?? 'GET', path) })
       } catch (error) {
         if (!isNotTaken(error)) throw error
         last = error

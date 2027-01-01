@@ -41,6 +41,7 @@ channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
 people.list GET /api/v1/areas/{area}/people
 people.roles GET /api/v1/areas/{area}/roles
 people.role_times GET /api/v1/areas/{area}/role-times
+people.leavers GET /api/v1/areas/{area}/people-who-left
 access_keys.list GET /api/v1/areas/{area}/access-keys
 identities.list GET /api/v1/areas/{area}/identities
 agents.list GET /api/v1/areas/{area}/agents
@@ -377,7 +378,7 @@ export interface MeAreas {
   name: string
   roles: Array<string>
   sees: MeAreasSees
-  features?: Array<'a2a' | 'alerts' | 'answer_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
+  features?: Array<'a2a' | 'across' | 'alerts' | 'answer_sources' | 'app_sources' | 'budgets' | 'changes_overview' | 'channels' | 'chat' | 'computers' | 'connections' | 'event_addresses' | 'files' | 'flows' | 'hosted' | 'knowledge' | 'knowledge_facts' | 'mcp' | 'memory' | 'model_choice' | 'models' | 'organization_rules' | 'outside_index' | 'programs' | 'public_agents' | 'quality' | 'questions' | 'run_questions' | 'runs' | 'schedules' | 'sealed_box' | 'settings' | 'signs' | 'tours' | 'usage' | 'web' | 'workbench' | (string & {})>
   classes?: Array<MeAreasClasses>
   isCheck?: unknown
 }
@@ -577,7 +578,7 @@ export interface MemoryHit {
 export interface MemoryFound {
   entries: Array<MemoryHit>
   more: boolean
-  without: 'no_model' | 'not_ready' | 'away' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
+  without: 'no_model' | 'not_ready' | 'away' | 'stopped' | 'late' | 'kept' | 'no_vector' | 'only_codes' | 'too_many' | 'service_away' | (string & {}) | null
 }
 
 /** Of `memory_entries.get`. */

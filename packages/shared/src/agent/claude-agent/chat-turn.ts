@@ -39,6 +39,7 @@ import { mcpServerNamesLookup } from '../../sources/server-names.ts'
 import { captureFileBaselineForTool } from '../../review/file-baselines.ts'
 import { runSupervisedReview } from '../core/supervised-review.ts'
 import { captureCheckpointForToolUse } from '../../checkpoints/capture.ts'
+import { beforeCallInEditor } from '../editor/index.ts'
 import { memoryWriteBlockedForSubagent } from '../../memory/subagent.ts'
 import { applyGuardedModeCheck, isAttended, needsGuardedModeCheck } from '../core/guarded-mode.ts'
 import { throughPullRequestGate } from '../core/pull-request-gate.ts'
@@ -77,7 +78,7 @@ import { loadPluginAgentDefinitions } from '../../plugins/agents.ts'
 import type { ClaudeAgent } from '../claude-agent.ts'
 import { buildHooksJsonSdkHooks, claudeFlagSettings } from './hooks-json-sdk.ts'
 import { ASKED_FOR_SECONDS, messageRulesOf } from '../../message-rules/index.ts'
-import { lookAtFailure, withOwnValues } from './turn-control.ts'
+import { lookAtFailure, withEditorTerminal, withModelsCommand, withOwnValues } from './turn-control.ts'
 
 export async function* chatTurn(
   this: ClaudeAgent,
@@ -411,12 +412,13 @@ export async function* chatTurn(
       };
 
     this.secretsGiven = forChat(sessionId, () => Object.keys(getSecretCommandEnv()))
+    const defaults = forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined, this.workspaceRootPath, resolvedCwd))
     const options: Options = {
-      ...forChat(sessionId, () => getDefaultOptions(cliEnvOverrides(sessionId, resolvedCwd, this.config.envOverrides), this.connectionEnv ?? undefined)),
+      ...defaults,
       model: effectiveModel,
       // Compact earlier than the SDK default (the model's full window, 1M on first-party Opus even
       // without the [1m] suffix): every call re-reads the whole context. Subagents inherit it.
-      settings: claudeFlagSettings(this.config.autoCompactWindow),
+      settings: { ...claudeFlagSettings(this.config.autoCompactWindow), ...(typeof defaults.settings === 'object' && defaults.settings) },
       // Capture stderr from SDK subprocess for error diagnostics
       // This helps identify why sessions fail with "process exited with code 1"
       stderr: (data: string) => {
@@ -534,7 +536,7 @@ export async function* chatTurn(
         PreToolUse: [{
           // a rule may ask somebody first (CTL-13), and a call whose hook ran out of time would run
           ...(messageRulesOf(this.config.session?.id) && { timeout: 86_400 }),
-          hooks: [this.pendingSteers.wrapHook(withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
+          hooks: [this.pendingSteers.wrapHook(withEditorTerminal.call(this, withOwnValues(sessionId, resolvedCwd, withHooksJsonPreToolUse(withAgentPreToolUseHooks(async (_hookInput, _toolUseId, hookOptions) => {
             // Only handle PreToolUse events
             if (_hookInput.hook_event_name !== 'PreToolUse') {
               return { continue: true };
@@ -624,15 +626,17 @@ export async function* chatTurn(
             }
 
             // Snapshot the file a Write/Edit is about to change, for per-hunk review (#34).
-            const baseline = await captureFileBaselineForTool({
+            const captureBaseline = (finalInput: Record<string, unknown>, isAgain = false) => captureFileBaselineForTool({
               workspaceRootPath: this.workspaceRootPath,
               sessionId,
               toolName: input.tool_name,
               toolCallId: input.tool_use_id,
-              input: toolInput,
+              input: finalInput,
               workingDirectory: resolvedCwd,
+              isAgain,
               onDebug: (msg) => this.onDebug?.(msg),
             });
+            const baseline = await captureBaseline(toolInput);
 
             // Build RTK context fresh per call so toggling the preference
             // takes effect without restart. `getRtkPath()` is cached per
@@ -711,19 +715,25 @@ export async function* chatTurn(
                 })
               : undefined;
 
-            // Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change,
-            // before the SDK runs the tool.
-            // Called for every allowed call: also records the edit for Supervised mode's next review.
-            const captureCheckpoint = (finalInput: Record<string, unknown>) => {
+            // Called for every allowed call, before the SDK runs the tool; a text: it must not run.
+            // - An editor that the chat is used from saves what the person typed in the file (CLI-3).
+            // - Supervised mode's next review knows the edit.
+            // - Checkpoint (KR-107/108): snapshot the files an allowed edit is about to change.
+            const beforeItRuns = async (finalInput: Record<string, unknown>): Promise<string | null> => {
+              const editor = await beforeCallInEditor({ sessionId, toolName: input.tool_name, callId: input.tool_use_id, input: finalInput, cwd: resolvedCwd });
+              if (editor.refusal !== undefined) return editor.refusal;
+              if (editor.isSaved) await captureBaseline(finalInput, true);
               if (baseline) this.supervisedReview.recordEdit(input.tool_use_id, step);
-              return captureCheckpointForToolUse(sessionId, input.tool_name, finalInput, (msg) => this.onDebug?.(msg));
+              await captureCheckpointForToolUse(sessionId, input.tool_name, finalInput, (msg) => this.onDebug?.(msg));
+              return null;
             };
 
             // Translate result to SDK format. The wrapper drains steers only
             // after this hook returns an emitting allow/modify result.
             switch (checkResult.type) {
-              case 'allow':
-                await captureCheckpoint(toolInput);
+              case 'allow': {
+                const refusal = await beforeItRuns(toolInput);
+                if (refusal !== null) return blockWithReason(refusal);
                 if (stripSubagentModel) {
                   const { model: _blockedModel, ...withoutModel } = toolInput;
                   return {
@@ -744,9 +754,11 @@ export async function* chatTurn(
                   };
                 }
                 return { continue: true };
+              }
 
-              case 'modify':
-                await captureCheckpoint(checkResult.input);
+              case 'modify': {
+                const refusal = await beforeItRuns(checkResult.input);
+                if (refusal !== null) return blockWithReason(refusal);
                 return {
                   continue: true,
                   hookSpecificOutput: {
@@ -756,6 +768,7 @@ export async function* chatTurn(
                       : subagentModel ? { ...checkResult.input, model: subagentModel } : checkResult.input,
                   },
                 };
+              }
 
               case 'block': {
                 const diagnostics = getPermissionModeDiagnostics(sessionId);
@@ -845,7 +858,8 @@ export async function* chatTurn(
                 if (meanwhile) return blockWithReason(meanwhile);
 
                 // User approved — return with modified input if transforms were applied
-                await captureCheckpoint(checkResult.modifiedInput ?? toolInput);
+                const refusal = await beforeItRuns(checkResult.modifiedInput ?? toolInput);
+                if (refusal !== null) return blockWithReason(refusal);
                 if (checkResult.modifiedInput) {
                   return {
                     continue: true,
@@ -858,7 +872,7 @@ export async function* chatTurn(
                 return { continue: true };
               }
             }
-          }))))],
+          })))))],
         }],
         // The values of secrets are replaced by their names (replaceToolOutput), and large MCP tool
         // results (external servers, session tools) are saved to a file and summarized or previewed,
@@ -877,7 +891,7 @@ export async function* chatTurn(
         PostToolUse: [{
           // a person may be asked about it (CTL-13)
           ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
-          hooks: [
+          hooks: withModelsCommand(sessionId, [
             // Secrets by their names, large MCP outputs by a summary or preview
             async (input, _toolUseId, hookOptions) => this.replaceToolOutput(input, hookOptions?.signal),
             async (input) => this.pinCreatedPrHook(input),
@@ -888,15 +902,15 @@ export async function* chatTurn(
             async (input) => this.agentPostToolUseHook(input),
             // The profile's rate limit (PRV-04): the next request waits for its slot
             async () => this.waitForRequestSlot(),
-          ],
+          ]),
         }],
         PostToolUseFailure: [{
           ...(messageRulesOf(this.config.session?.id) && { timeout: ASKED_FOR_SECONDS }),
-          hooks: [
+          hooks: withModelsCommand(sessionId, [
             async (input, _toolUseId, hookOptions) => lookAtFailure.call(this, input, hookOptions?.signal),
             async (input) => this.agentPostToolUseHook(input),
             async () => this.waitForRequestSlot(),
-          ],
+          ]),
         }],
         // The run's limit of steps (a sub-task's `maxTurns`, `nexgile -p --max-steps`): the last one's tools are done, and no
         // further request goes out. The steps of a sub-agent are not counted
@@ -1007,7 +1021,7 @@ export async function* chatTurn(
       // Sub-agents bundled in installed Nexgile plugins (#62), as `{plugin}:{agent}`
       ...(() => {
         try {
-          const agents = loadPluginAgentDefinitions(this.workspaceRootPath);
+          const agents = forChat(sessionId, () => loadPluginAgentDefinitions(this.workspaceRootPath));
           return Object.keys(agents).length > 0 ? { agents } : {};
         } catch (e) {
           debug('[chat] Failed to load plugin agents:', e);
@@ -1080,6 +1094,9 @@ This is a branched conversation. All prior messages in this conversation are par
 
     // The message says how the folder's repository stands. A command goes as it is, without that
     const git = isSlashCommand ? undefined : await this.promptBuilder.askGit();
+
+    // Stopped while the turn was prepared, perhaps before there was anything that could be aborted
+    if (this.wasStopped()) throw new AbortError('The turn was stopped before it began');
 
     // Create the query - handle slash commands, binary attachments, or regular messages.
     //

@@ -1,2 +1,4 @@
-/* See kept-bar.ts: whatever takes the focus is scrolled above the bar at the bottom, and never left behind it */
-[data-has-kept-bar] :is(a, button, input, select, textarea, summary, [tabindex]):not([data-kept-bar] *) { scroll-margin-bottom: var(--kept-bar, 0px); }
+/* See kept-bar.ts: whatever takes the focus is scrolled beside the bar that stays, and never left behind it. It has to be room of the box that scrolls: with
+   room around what takes the focus, a browser leaves alone what is in the window already, also behind the bar. Nothing moves while somebody writes in the bar */
+[data-has-kept-bar='bottom']:not(:has(.kept-bar :focus)) { scroll-padding-bottom: var(--kept-bar, 0px); }
+[data-has-kept-bar='top']:not(:has(.kept-bar :focus)) { scroll-padding-top: var(--kept-bar, 0px); }

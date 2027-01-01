@@ -107,10 +107,12 @@ export function draw(ctx: CanvasRenderingContext2D, shapes: readonly Shape[], { 
 }
 
 /** What each colour of the map is on the page. The same names as in `packages/ui`. */
-const TOKENS: Record<Exclude<keyof MapLook, 'font'>, string> = {
+const TOKENS: Record<Exclude<keyof MapLook, 'font' | 'hues'>, string> = {
   ground: '--surface-sunken', dot: '--border-strong', box: '--surface-raised', edge: '--border-control', text: '--text', second: '--text-secondary', accent: '--accent-text', glow: '--accent-tint-strong',
   draft: '--info-solid', draftText: '--info-text', outdated: '--destructive-solid', outdatedText: '--destructive-text', group: '--accent-tint', groupEdge: '--border',
 }
+/** The colours for what somebody tells apart, as in the figures of an answer. */
+const HUES = ['--figure-1', '--figure-2', '--figure-3', '--figure-4', '--figure-5', '--figure-6'] as const
 /** The colours and letters that the page has at this element, now: light, dark, or what somebody chose in their system. */
 export function mapLookOf(element: HTMLElement): MapLook {
   const probe = document.createElement('span')
@@ -133,7 +135,8 @@ export function mapLookOf(element: HTMLElement): MapLook {
   }
   const ground = read(TOKENS.ground)
   const look = Object.fromEntries(Object.entries(TOKENS).map(([name, token]) => [name, name === 'ground' ? ground : read(token, ground)])) as Record<keyof typeof TOKENS, string>
+  const hues = HUES.map((token) => read(token, ground))
   const { fontFamily } = getComputedStyle(element)
   probe.remove()
-  return { ...look, font: fontFamily }
+  return { ...look, hues, font: fontFamily }
 }

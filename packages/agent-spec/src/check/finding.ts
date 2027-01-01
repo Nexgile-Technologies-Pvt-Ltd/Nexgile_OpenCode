@@ -52,7 +52,7 @@ export function askedIn(message: string): string | null {
     const match = pattern.exec(message)
     if (match) return answer(match[1]!)
   }
-  const told = /(?:^|[.?] )((?:Write|Use|Put|Leave|Say|Take|Name|Add|Give|Call|Choose|Compare|Divide|Describe|Move|Make|Round) .+?)(?:, not [^.]*)?\.(?= [A-Z]|$)/s.exec(message)?.[1]
+  const told = /(?:^|[.?] )((?:Write|Use|Put|Leave|Say|Take|Name|Add|Give|Call|Choose|Compare|Divide|Describe|Draw|Move|Make|Round) .+?)(?:, not [^.]*)?\.(?= [A-Z]|$)/s.exec(message)?.[1]
   return told === undefined ? null : told[0]!.toLowerCase() + told.slice(1)
 }
 

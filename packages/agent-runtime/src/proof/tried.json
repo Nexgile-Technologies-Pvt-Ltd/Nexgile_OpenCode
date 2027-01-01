@@ -25,6 +25,26 @@
   },
   {
     "kind": "database",
+    "system": "dynamics",
+    "title": "Dynamics 365",
+    "with": "made_up",
+    "on": "2027-01-01",
+    "version": "9.2",
+    "works": 7,
+    "without": [
+      "schema",
+      "type",
+      "zone",
+      "clock",
+      "too_large",
+      "too_slow",
+      "person",
+      "row_rights",
+      "question"
+    ]
+  },
+  {
+    "kind": "database",
     "system": "dynamodb",
     "title": "DynamoDB",
     "with": "made_up",
@@ -115,6 +135,27 @@
   },
   {
     "kind": "database",
+    "system": "sap",
+    "title": "SAP",
+    "with": "made_up",
+    "on": "2027-01-01",
+    "version": "2",
+    "works": 6,
+    "without": [
+      "rights",
+      "schema",
+      "type",
+      "zone",
+      "clock",
+      "too_large",
+      "too_slow",
+      "person",
+      "row_rights",
+      "question"
+    ]
+  },
+  {
+    "kind": "database",
     "system": "sqlserver",
     "title": "SQL Server",
     "with": "program",
@@ -122,6 +163,46 @@
     "version": "16.0.4335.5",
     "works": 34,
     "without": []
+  },
+  {
+    "kind": "database",
+    "system": "salesforce",
+    "title": "Salesforce",
+    "with": "made_up",
+    "on": "2027-01-01",
+    "version": "69.0",
+    "works": 7,
+    "without": [
+      "schema",
+      "type",
+      "zone",
+      "clock",
+      "too_large",
+      "too_slow",
+      "person",
+      "row_rights",
+      "question"
+    ]
+  },
+  {
+    "kind": "database",
+    "system": "servicenow",
+    "title": "ServiceNow",
+    "with": "made_up",
+    "on": "2027-01-01",
+    "version": null,
+    "works": 7,
+    "without": [
+      "schema",
+      "type",
+      "zone",
+      "clock",
+      "too_large",
+      "too_slow",
+      "person",
+      "row_rights",
+      "question"
+    ]
   },
   {
     "kind": "database",

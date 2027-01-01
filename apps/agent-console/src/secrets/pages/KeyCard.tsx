@@ -123,7 +123,7 @@ const takeWords = (t: T, locks: boolean, signs: boolean, keepHours: number): str
   [...(locks ? [t('secrets.key.take.locks')] : []), ...(signs ? [keepHours === 0 ? t('secrets.key.take.signs.not') : t('secrets.key.take.signs', { time: keepWords(t, keepHours) })] : [])].join(' ')
 
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => (
-  <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,5fr)] gap-3">
+  <div className="grid grid-cols-[minmax(6rem,2fr)_minmax(0,5fr)] gap-3">
     <dt className="text-secondary">{name}</dt>
     <dd className="min-w-0 wrap-anywhere">{children}</dd>
   </div>

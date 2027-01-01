@@ -25,7 +25,7 @@ export interface ServiceFileEnv extends StudioEnv {
 const MOST_HOPS = 4
 
 const REASONS: Readonly<Record<SafeFetchReason, StudioServiceFileRefusal>> = {
-  scheme: 'not_https', userinfo: 'key_in_address', invalid_url: 'no_address', host_not_allowed: 'inside', address_blocked: 'inside', dns_failed: 'no_such_host', timeout: 'too_slow', redirect: 'too_many_hops', too_large: 'too_large', network: 'no_answer',
+  scheme: 'not_https', userinfo: 'key_in_address', invalid_url: 'no_address', host_not_allowed: 'inside', address_blocked: 'inside', dns_failed: 'no_such_host', timeout: 'too_slow', redirect: 'too_many_hops', too_large: 'too_large', network: 'no_answer', closed: 'no_answer',
 }
 
 /** For a developer. The page has its own sentence for each. */
@@ -73,6 +73,7 @@ export async function readServiceFile(env: ServiceFileEnv, actor: MapActor, orgI
   let answer: SafeResponse
   try {
     answer = await safeFetch(address, {
+      out: 'addresses',
       timeoutMs: L.serviceFileSeconds * 1_000, ...env.rules, maxBytes: L.serviceFileBytes, maxRedirects: MOST_HOPS, ...(signal && { signal }),
       headers: { accept: 'application/yaml, application/json, text/yaml, text/xml, text/plain, */*;q=0.5', 'user-agent': 'nexgile-studio' },
     })

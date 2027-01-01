@@ -4,7 +4,7 @@
  * Each digit and each letter of two keys that belong together is changed in the same way, and what stands in front of most keys stays. A key that is there is never shown.
  */
 import type { RawKey } from './tried.ts'
-import { keyBy, type KeyRule } from './rule.ts'
+import { keyBy, rulesIn, type SideRule } from './rule.ts'
 import { chance } from './shape.ts'
 
 export interface ExamplePair {
@@ -14,7 +14,7 @@ export interface ExamplePair {
 }
 export interface ExampleSide {
   keys: readonly RawKey[]
-  rule: KeyRule
+  rule: SideRule
 }
 
 const DIGITS = '123456789'
@@ -39,7 +39,7 @@ function keptIn(keys: readonly RawKey[]): Set<string> {
   return new Set([...counts].filter(([piece, count]) => count >= 3 && count >= (SHORT.test(piece) ? KEPT : KEPT_LONG) * keys.length).map(([piece]) => piece))
 }
 
-const startsOf = ({ steps }: KeyRule): string[] => steps.flatMap((step) => (step.do === 'start_off' ? [step.text.toUpperCase()] : []))
+const startsOf = (rule: SideRule): string[] => rulesIn(rule).flatMap(({ strip }) => (strip === undefined ? [] : [strip.toUpperCase()]))
 
 /** What a rule takes off in front stays, also where it is the beginning of a number. A zero stays a zero, because zeros in front are what a rule is about. */
 function changed(key: string, starts: readonly string[], kept: ReadonlySet<string>, digits: ReadonlyMap<string, string>, letters: ReadonlyMap<string, string>): string {

@@ -5,6 +5,7 @@ import { PlatformApiError, REPOSITORY_RIGHTS_PROBLEMS, type MyRepositoryRights }
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { render, textOf } from '../../../specs/__tests__/fixtures'
 import { ClosedReason, WHY_KEYS } from '../ClosedForYou'
+import { showsNote } from '../RightsNote'
 import { closedOf, closedWorkspaceOf, FRESH_MS, helpsToLink, MyRights } from '../my-rights'
 
 const words = en as Record<string, string>
@@ -51,20 +52,41 @@ describe('one reading for all pages', () => {
     expect(calls).toEqual([MINE, MINE])
   })
 
+  test('a door that closed while the answer was on its way is asked for once more after it, once for all who ask (#2493)', async () => {
+    const { rights, calls } = store([{ ...ANSWER, workspaces: [] }])
+    const before = rights.read()
+    const sure = [rights.read(true), rights.read(true)]
+    expect(calls).toEqual([MINE])
+    expect((await before)!.rights!).toMatchObject({ workspaces: [] })
+    expect((await Promise.all(sure)).map((r) => r!.rights)).toEqual([ANSWER, ANSWER])
+    expect(calls).toEqual([MINE, MINE])
+  })
+
   test('Look again has the hosts asked, after a reading that is under way', async () => {
     const { rights, calls } = store([])
     void rights.read()
-    await rights.look()
+    const looked = rights.look()
+    expect(calls, 'the older answer would come after the newer one and take its place').toEqual([MINE])
+    await looked
     expect(calls).toEqual([MINE, LOOK])
   })
 
-  test('without an answer nothing is known, and what was known stays', async () => {
+  test('without an answer nothing is known, and what was known stays on the page', async () => {
     const away = new Error('away')
-    const { rights } = store([away, ANSWER, away])
+    const { rights } = store([away, ANSWER, away, ANSWER])
     expect(await rights.read()).toEqual({ rights: null, failed: true })
     expect(await rights.read()).toEqual({ rights: ANSWER })
+    expect(await rights.look(), 'whoever pressed Look again reads that nobody answered, not that it was asked').toEqual({ rights: null, failed: true })
+    expect(rights.getSnapshot()).toEqual({ rights: ANSWER })
     expect(await rights.look()).toEqual({ rights: ANSWER })
   })
+})
+
+test('the note stands beside every choice, and beside a list only when a Git server says nothing, or after Look again', () => {
+  const silent = ANSWER
+  const answered = { ...ANSWER, places: [] }
+  expect([showsNote(null, false, true), showsNote(answered, false, false), showsNote(silent, false, false)]).toEqual([false, true, true])
+  expect([showsNote(answered, true, false), showsNote(silent, true, false), showsNote(answered, true, true)]).toEqual([false, true, true])
 })
 
 describe('why a door is closed', () => {

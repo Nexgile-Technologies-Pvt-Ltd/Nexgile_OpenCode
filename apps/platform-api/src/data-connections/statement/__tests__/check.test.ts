@@ -75,3 +75,12 @@ describe.each([...SYSTEM_KINDS])('%s', (system) => {
     }
   })
 })
+
+test('SQL Server hears of a text that it is one in all letters, once, when it has others than the plain ones', async () => {
+  const where = async (text: string) => (await ask('sqlserver', `select id from orders where a = ${text}`)).split(' = ').at(-1)
+  expect(await Promise.all(["N'Łódź'", "'Łódź'", "N'O''Hara 東京'", "N'Lodz'", "'Lodz'"].map(where))).toEqual(["N'Łódź'", "N'Łódź'", "N'O''Hara 東京'", "'Lodz'", "'Lodz'"])
+  const rows = { column: { name: 'a', type: 'varchar(50)', values: ['Łódź', 'Lodz'], anyCase: false } }
+  const said = (await ask('sqlserver', "select id from sales.cases where a = N'東京'", { tables: [{ path: ['sales', 'cases'], columns: ['id', 'a'], hidden: new Map(), isListed: false, rows } as never] }))
+  expect(said).toContain("IN (N'Lodz', N'Łódź')")
+  expect(said).not.toContain("NN'")
+})

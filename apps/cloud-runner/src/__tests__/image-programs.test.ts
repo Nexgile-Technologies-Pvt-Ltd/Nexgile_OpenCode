@@ -35,6 +35,17 @@ describe('the programs of Pi’s tools', () => {
   }
 })
 
+/** What a person's own computer finds in a workspace over SSH (CLI-4). Every workspace of an image with keys would have the same ones. */
+describe('the SSH server, tmux and rsync', () => {
+  test('are in the image that a workspace runs from, without a key of a machine', () => {
+    const dockerfile = read('infra/Dockerfile.runner')
+    const runtime = dockerfile.slice(dockerfile.lastIndexOf('\nFROM '))
+    const install = /apt-get install -y --no-install-recommends ([^;]*openssh-server[^;]*);([^]*?)(?=\n[A-Z])/.exec(runtime)!
+    expect(install[1]!.split(' ')).toEqual(expect.arrayContaining(['openssh-server', 'tmux', 'rsync']))
+    expect(install[2]).toContain('rm -f /etc/ssh/ssh_host_*')
+  })
+})
+
 /**
  * Everything the runner starts (the agent's commands, dev servers, its browser) works in UTF-8 (#1113): in the C locale the
  * runner's Chromium named the download "Verspätung.csv" just "download", and Java 8 to 17 took sources for ASCII.

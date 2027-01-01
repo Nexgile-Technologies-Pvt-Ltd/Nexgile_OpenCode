@@ -62,6 +62,9 @@ export abstract class PictureStage<Mark, Look> {
   protected holds(_mark: Mark, _at: Point, _isTouch: boolean): Held | null {
     return null
   }
+  protected cursorAt(mark: Mark | null, _at: Point): string {
+    return mark ? 'pointer' : 'grab'
+  }
   /** Whether the wheel moves the picture without Ctrl. */
   protected hasWheel(): boolean {
     return this.canvas.parentElement!.contains(document.activeElement)
@@ -221,11 +224,17 @@ export abstract class PictureStage<Mark, Look> {
   }
   private point(mark: Mark | null, at: Point): void {
     if (mark === null && this.last === null) return
-    if (!this.isSame(mark, this.last)) this.hears.style.cursor = mark ? 'pointer' : 'grab'
+    this.hears.style.cursor = this.cursorAt(mark, at)
     this.last = mark
     this.events.onPoint(mark, at)
   }
 
+  /** Whatever somebody pressed is nothing any more, as when a menu opens under their hand. */
+  letGo(): void {
+    this.held?.end(false)
+    this.held = this.pressed = null
+    this.pointers.clear()
+  }
   private down = (event: PointerEvent): void => {
     if (event.button !== 0) return
     this.hears.setPointerCapture(event.pointerId)

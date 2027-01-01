@@ -50,6 +50,23 @@ test('the only one who approves leaves while 30 entries wait: they wait on, noth
   expect([done.status, CompanyMapDecidedMany.parse(done.body).decided.length]).toEqual([200, 30])
 })
 
+test('somebody who approves very many entries in two minutes is marked once in the audit log, and not for each one after that', async () => {
+  const ids = Array.from({ length: 61 }, (_, at) => `fast-${at}`)
+  await Promise.all(ids.map((id) => m.add(`example/${id}`, { source: from('crm') })))
+  const marks = async () => (await m.w.t.admin`select details, actor_id from audit_events where org_id = ${m.c.orgA.id} and action = 'company_map.approved_fast'`) as unknown as Array<{ details: unknown; actor_id: string }>
+  const approve = async (some: string[]) => {
+    const entries = await Promise.all(some.map(async (id) => { const now = await m.entry(`example/${id}`, m.owner); return { kind: now.kind, id, seen: now.digest, revision: now.revision } }))
+    expect((await m.w.call(m.owner, 'POST', m.url('/decisions'), { decision: 'approve', entries, note: '' })).status).toBe(200)
+  }
+  await approve(ids.slice(0, 30))
+  expect(await marks()).toEqual([])
+  await approve(ids.slice(30, 60))
+  expect((await marks()).map(({ actor_id }) => actor_id)).toEqual([m.owner.userId])
+  expect((await marks())[0]!.details).toMatchObject({ count: 60 })
+  await approve(ids.slice(60))
+  expect(await marks()).toHaveLength(1)
+})
+
 test('whoever loses the right in the middle does nothing any more with what they have open', async () => {
   const helper = await m.w.signIn(uniqueEmail('helper'))
   await addMember(m.w, m.c.orgA.id, helper, 'viewer')
@@ -78,10 +95,22 @@ test('in an organisation of one person that person writes and approves, and is t
   expect(CompanyMapList.parse((await m.w.call(single, 'GET', url(''))).body).settings.alone).toBe(true)
   const approved = CompanyMapDecided.parse((await m.w.call(single, 'POST', url('/entries/object/invoice'), { decision: 'approve', ...seenOf(added), note: '' })).body)
   expect([approved.entry.state, approved.entry.counts]).toEqual(['approved', true])
+  // and goes back to what they wrote themselves (CMP-7)
+  const now = async () => CompanyMapEntry.parse((await m.w.call(single, 'GET', url('/entries/object/invoice'))).body)
+  const change = async (title: string) => { const { revision, content } = await now(); return CompanyMapEntry.parse((await m.w.call(single, 'PUT', url('/entries/object/invoice'), { revision, content: { ...content, title }, note: '' })).body.entry) }
+  const approve = async () => m.w.call(single, 'POST', url('/entries/object/invoice'), { decision: 'approve', ...seenOf(await now()), note: '' })
+  const back = async () => {
+    const [last, before] = ((await m.w.call(single, 'GET', url('/versions'))).body.versions as Array<{ version: { at: string } }>).map(({ version }) => version.at)
+    return m.w.call(single, 'POST', url('/versions/back'), { to: before!, seen: last! })
+  }
+  await change('Receipt')
+  await approve()
+  expect([(await back()).status, (await now()).content.title]).toEqual([200, 'Object invoice'])
   // a second one comes: from now on the rule is the one of everybody
   const second = await m.w.signIn(uniqueEmail('second'))
   await addMember(m.w, org.id, second, 'editor')
-  const changed = CompanyMapEntry.parse((await m.w.call(single, 'PUT', url('/entries/object/invoice'), { revision: approved.entry.revision, content: { ...approved.entry.content, title: 'Bill' }, note: '' })).body.entry)
+  expect((await back()).body.error?.details).toMatchObject({ reason: 'some', entries: [{ id: 'invoice', reason: 'you_wrote' }] })
+  const changed = await change('Bill')
   expect(changed.blocks).toEqual(['you_wrote'])
 })
 

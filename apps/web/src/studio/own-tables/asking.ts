@@ -5,7 +5,7 @@
 import type { TFunction } from 'i18next'
 import { edit, idFrom, rightOf, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
-import { filePath, PACKAGE_LIMITS, QUESTION_INPUT, QUESTION_OUTPUT, type Agent, type BusinessObject, type Json, type Read } from '@nexgile/agent-spec/schema'
+import { connectionsOfRead, filePath, PACKAGE_LIMITS, QUESTION_INPUT, QUESTION_OUTPUT, type Agent, type BusinessObject, type Json, type Read } from '@nexgile/agent-spec/schema'
 import { toolsOf } from '../documents/shelf'
 import { ownerOf } from '../edit/new-things'
 
@@ -14,8 +14,8 @@ type AskingRead = Read & { call: { question: string[] } }
 
 const refOf = (read: string): string => `read:${read}`
 const isAsking = (read: Read): read is AskingRead => 'question' in read.call
-/** The reads that ask the tables of one connection. */
-export const readsOn = (model: PackageModel, connection: string | undefined): AskingRead[] => Object.values(model.reads).filter(isAsking).filter((read) => read.connection === connection)
+/** The reads that ask the tables of one connection, also together with those of others. */
+export const readsOn = (model: PackageModel, connection: string | undefined): AskingRead[] => Object.values(model.reads).filter(isAsking).filter((read) => connection !== undefined && connectionsOfRead(read).includes(connection))
 export const has = (agent: Agent, { id }: Pick<Read, 'id'>): boolean => toolsOf(agent).includes(refOf(id))
 
 /** Lines of one answer. */

@@ -8,19 +8,19 @@
  *   the person's role). The token's scopes follow its role. The secret shows once in `TokenRevealDialog`, which says it
  *   will not be shown again, and leaves this page's state when that dialog closes.
  * - While `cloud.start_outside` is on (DOR-2): a service token with a right for threads gets **Workspaces**, the ones in which it may use it
- *   (`TokenWorkspacesDialog`), which opens by itself after such a token was made; and below stand the hosts that hear of changes
- *   (`CallbackHostsCard`).
+ *   (`TokenWorkspacesDialog`), which opens by itself after such a token was made; and below stand the ways in that an administrator can close
+ *   (`ThreadDoorsCard`), and the hosts that hear of changes (`CallbackHostsCard`).
  * - While `cloud.settings_api` is on (CLI-10): what a token can set, and what only a person does (`WhatATokenCanSet`).
  * - Refusals (`api-tokens-model.ts`): `role_above_creator` under the Role select, `name_taken` under Name, the
  *   service-token limit with a link to Usage; `reauth_required` sends the person to sign in again and back here.
  */
-import { useId, useRef, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { KeyRound, Plus, UserRound } from 'lucide-react'
 import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
-import type { ApiToken } from '@nexgile/platform-client'
+import { ASK_NUMBERS_SCOPE, type ApiToken } from '@nexgile/platform-client'
 import { CreateTokenDialog, TOKEN_FIELD, type CreateTokenBody } from '../../account/tokens/CreateTokenDialog'
 import { TokenRevealDialog } from '../../account/tokens/TokenRevealDialog'
 import { expiresSoon, isForThreads, SERVICE_TOKEN_SCOPES, type CreatedToken } from '../../account/tokens/token-form'
@@ -37,9 +37,13 @@ import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
 import { CallbackHostsCard } from './CallbackHostsCard'
+import { ThreadDoorsCard } from './ThreadDoorsCard'
 import { TokenWorkspacesDialog } from './TokenWorkspacesDialog'
 import { WhatATokenCanSet } from './WhatATokenCanSet'
 import { defaultTokenRole, listOrgTokens, namelessKey, personName, revokeOrgToken, serviceTokenProblem, TOKEN_ROLE_KEYS, tokenRolesFor, type ServiceTokenRole, type TokenListKind } from './api-tokens-model'
+
+/** The numbers that a token may ask (USE-9): loaded when somebody opens them. */
+const TokenNumbersDialog = lazy(() => import('../../account/tokens/TokenNumbersDialog'))
 
 const TABS: readonly TokenListKind[] = ['service', 'personal']
 const TOKENS_REFRESH_MS = 20_000
@@ -63,6 +67,8 @@ export default function ApiTokensPage() {
   const [naming, setNaming] = useState<ApiToken | null>(null)
   const threads = useSetFlag('cloud.start_outside', org.orgId)
   const settings = useSetFlag('cloud.settings_api', org.orgId)
+  const mapOn = useSetFlag('cloud.company_map', org.orgId)
+  const [numbersOf, setNumbersOf] = useState<ApiToken | null>(null)
   const createButton = useRef<HTMLButtonElement>(null)
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -108,6 +114,9 @@ export default function ApiTokensPage() {
         <SecondaryButton onClick={() => setNaming(token)} aria-label={t('web.settings.apiTokens.workspaces.actionOf', { name: token.name })} className="!text-label-sm max-sm:w-full" data-org-token-workspaces="">
           {t('web.settings.apiTokens.workspaces.action')}
         </SecondaryButton>
+      )}
+      {mapOn && token.state === 'active' && token.scopes.includes(ASK_NUMBERS_SCOPE) && (
+        <SecondaryButton onClick={() => setNumbersOf(token)} aria-label={t('web.apiTokens.numbers.actionOf', { name: token.name })} className="!text-label-sm max-sm:w-full" data-org-token-numbers="">{t('web.apiTokens.numbers.action')}</SecondaryButton>
       )}
       {revokeCell(token)}
     </div>
@@ -245,9 +254,11 @@ export default function ApiTokensPage() {
         </div>
       </SettingsCard>
 
+      {threads && <ThreadDoorsCard />}
       {threads && <CallbackHostsCard />}
       {settings && <WhatATokenCanSet />}
 
+      {numbersOf && <Suspense fallback={null}><TokenNumbersDialog orgId={org.orgId} token={numbersOf} onClose={() => setNumbersOf(null)} /></Suspense>}
       {naming && <TokenWorkspacesDialog token={naming} onClose={() => setNaming(null)} />}
       {creating && (
         <CreateTokenDialog

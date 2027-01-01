@@ -268,8 +268,29 @@ export const EXAMPLES: readonly RunEvent[] = [
     raisesApproval: true,
   },
   {
+    type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'ask',
+    found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['/letter'] }],
+    checks: [
+      { check: 'company-check', says: 'note', reason: 'It names Ada Example.' },
+      {
+        check: 'Discounts, large ones', says: 'ask', reason: 'Ada Example wants 40 percent off.',
+        judged: { question: null, rule: 'Nobody offers or asks for more than 20 percent off.', sets: ['orders'], severity: 'high', path: '/letter', sentence: 'Ada Example gets 40 percent off.', words: 'Ada Example gets 40 percent off', asks: 'finance-lead' },
+      },
+      { check: 'company-check-2', says: 'refuse', reason: null, isAway: true },
+    ],
+    judging: { asked: 3, calls: 1, costUsd: '0.0004', tookMs: 412, without: null },
+    marks: [], gaps: [], raisesApproval: true,
+  },
+  {
     type: 'database.asked', v: 1, requestKey: 'ask-sales', connection: 'warehouse', system: 'postgresql', sql: 'select sum(t0."net_amount") from "sales"."orders" as t0 where t0."customer" = $1', values: ['Ada Example'],
     tables: ['order', 'customer'], links: ['order-of'], numbers: ['turnover'], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes: 500_000_000 },
+  },
+  {
+    type: 'database.put_together', v: 1, requestKey: 'ask-sales', things: ['customer'], rows: 12, ms: 420, together: { ms: 38, memoryBytes: 41_000_000 }, code: null,
+    sources: [
+      { id: 'p0', connection: 'warehouse', title: 'Order and Order line', tables: ['order', 'order-line'], rows: 8_200, bytes: 310_000, readBytes: 24_000_000, times: 1, keys: null, ms: 210 },
+      { id: 'p1', connection: 'support', title: 'Ticket', tables: ['ticket'], rows: 640, bytes: 52_000, readBytes: null, times: 2, keys: { count: 1_800, from: 'p0' }, ms: 130 },
+    ],
   },
   { type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn: 1, text: 'Where is the parcel of Ada Example?', data: { number: '88213' } },
   { type: 'other_agent.answered', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', talk: 'talk-1', turn: 1, state: 'completed', text: 'Ada Example has it.', data: [{ status: 'delivered' }], files: ['Ada Example.pdf'], marks: ['speaks_of_approval'] },

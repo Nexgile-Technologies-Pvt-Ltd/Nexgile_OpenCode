@@ -37,8 +37,8 @@ async function runAsRows(tx: OrgTx, userId: string, projectId?: string): Promise
   return tx.named('automations.run_as_rows')<AutomationRow>`
     select ${AUTOMATION_COLUMNS(tx)} from automations
     where org_id = ${tx.orgId} and run_as_user_id = ${userId} ${projectId ? tx.fragment`and project_id = ${projectId}` : tx.fragment``}
-    order by created_at
-    for update`
+    order by created_at, id
+    for no key update`
 }
 
 /** main.ts: registers both. Returns a function that removes them (tests). */

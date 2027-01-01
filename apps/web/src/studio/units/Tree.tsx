@@ -15,6 +15,7 @@ import { CARD } from '../layout'
 import { studioUnitsPath } from '../paths'
 import { FIELD } from '../release/parts'
 import { treeOf, wayTo, wayWords, type Branch, type UnitId } from './unit-words'
+import { useFindInAddress } from '../find-in-address'
 
 /** So many units are all open at first. */
 const OPEN = 50
@@ -36,7 +37,7 @@ const LINK = 'flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-
 export function Tree({ units, chosen, orgName, orgSlug }: TreeProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('find')
   const [most, setMost] = useState(STEP)
   /** What the person opened and closed. */
   const [byHand, setByHand] = useState<ReadonlyMap<string, boolean>>(new Map())

@@ -31,6 +31,15 @@ export interface CheckedFormula {
   warnings: ExprProblem[]
 }
 
+export interface FormulaOptions {
+  /** What `fixedIn` gives for the conditions that always hold. */
+  fixed?: ReadonlyMap<string, string>
+  /** What another number of the map gives that stands in the formula by its name. Null: there is none, or it has a mistake and `say` has said so. Left out: a formula has no names of numbers. */
+  numbers?: (name: string, at: Expr, say: (code: ExprProblem['code'], message: string, at: Expr) => null) => ExprType | null
+  /** The table with other types for what is added up than for what is compared: amounts that are changed into one currency later. */
+  added?: AskedTable
+}
+
 class Formula {
   readonly errors: ExprProblem[] = []
   readonly warnings: ExprProblem[] = []
@@ -38,12 +47,16 @@ class Formula {
   private readonly values: Record<string, ExprField> = {}
   private readonly text: string
   private readonly table: AskedTable
+  private readonly added: AskedTable
   private readonly fixed: ReadonlyMap<string, string>
+  private readonly numbers: FormulaOptions['numbers']
 
-  constructor(text: string, table: AskedTable, fixed: ReadonlyMap<string, string>) {
+  constructor(text: string, table: AskedTable, { fixed = new Map(), numbers, added = table }: FormulaOptions) {
     this.text = text
     this.table = table
+    this.added = added
     this.fixed = fixed
+    this.numbers = numbers
   }
 
   private say(code: ExprProblem['code'], message: string, { from, to }: Expr): null {
@@ -73,6 +86,10 @@ class Formula {
       }
       case 'reference': {
         const name = columnOf(expr)
+        if (name !== null && this.numbers !== undefined) {
+          const type = this.numbers(name, expr, (code, message, at) => this.say(code, message, at))
+          return type && this.valueOf(type, expr)
+        }
         return this.say('not_allowed', name === null ? 'The person who asks changes which rows count, and never how a number is worked out.' : `"${name}" has another value in each row. Say what to make of them, such as sum(${name}) or count_different(${name}).`, expr)
       }
       case 'call': return this.call(expr)
@@ -96,15 +113,19 @@ class Formula {
       this.warnings.push(...checked.warnings)
     }
     const type = name === 'count' || !value ? { kind: 'whole' as const } : this.inEachRow(name, value, condition)
-    if (type === null) return null
+    return type && this.valueOf(type, expr)
+  }
+
+  /** The place of one value in the formula. */
+  private valueOf(type: ExprType, { from, to }: Expr): Expr {
     const key = String(Object.keys(this.values).length)
     this.values[key] = { type }
-    return { kind: 'reference', reference: { root: 'row', path: [key] }, from: expr.from, to: expr.to }
+    return { kind: 'reference', reference: { root: 'row', path: [key] }, from, to }
   }
 
   /** What a function other than `count` gives, or null when it cannot be worked out. */
   private inEachRow(name: Exclude<NumberFunction, 'count'>, value: Expr, condition: Expr | undefined): ExprType | null {
-    const { fields } = this.table
+    const { fields } = this.added
     const inner = [...partsOf(value)].find((part) => part.kind === 'call' && !IN_EACH_ROW.has(part.name))
     if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * / and days_between are.`, inner)
     const never = columnsIn(value).find((column) => Object.hasOwn(fields, column) && isNever(fields[column]))
@@ -128,24 +149,30 @@ class Formula {
     if (type.kind !== 'money' || type.currency !== null) return type
     const amount = columnsIn(value).find((name) => currencyOf(fields, name) !== undefined)
     const holder = amount === undefined ? undefined : currencyOf(fields, amount)
-    return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names in each row, and two currencies cannot be added up. Let only one count: ${holder} == "EUR" in "where".`, value)
+    return this.say('wrong_currency', `The amounts in "${amount}" are in the currency that "${holder}" names in each row, and two currencies cannot be added up. Let only one count: ${holder} == "EUR" in "where"${this.numbers === undefined ? '' : ', or name a table of rates with "rates", and each amount is changed before'}.`, value)
   }
 }
 
 /** Checks a formula over the rows of a table. `fixed`: what `fixedIn` gives for the conditions that always hold. */
 export function checkFormula(text: string, table: AskedTable, fixed: ReadonlyMap<string, string> = new Map()): CheckedFormula {
   const parsed = parseExpression(text, { inRows: true })
-  if (!parsed.ok) return { expr: null, type: null, columns: [], errors: [parsed.problem], warnings: [] }
-  const formula = new Formula(text, table, fixed)
-  const type = formula.check(parsed.expr)
+  return parsed.ok ? checkFormulaTree(parsed.expr, text, table, { fixed }) : { expr: null, type: null, columns: [], errors: [parsed.problem], warnings: [] }
+}
+
+/** The same for a tree that is there already. `text`: the one in which it stands. */
+export function checkFormulaTree(expr: Expr, text: string, table: AskedTable, options: FormulaOptions = {}): CheckedFormula {
+  const formula = new Formula(text, table, options)
+  const type = formula.check(expr)
   const isGood = formula.errors.length === 0 && type !== null
-  return { expr: isGood ? parsed.expr : null, type: isGood ? type : null, columns: columnsIn(parsed.expr), errors: formula.errors, warnings: formula.warnings }
+  return { expr: isGood ? expr : null, type: isGood ? type : null, columns: columnsIn(expr), errors: formula.errors, warnings: formula.warnings }
 }
 
 export interface NumberProblem extends ExprProblem {
   /** The field of the entry. */
   path: string[]
   severity: 'error' | 'warning'
+  /** The id of another number whose mistake this is. Whoever reads the whole package is told there. */
+  because?: string
 }
 
 export interface CheckedNumber {

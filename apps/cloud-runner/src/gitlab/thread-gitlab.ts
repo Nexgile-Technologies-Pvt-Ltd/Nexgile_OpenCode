@@ -155,6 +155,24 @@ export class ThreadGitLab implements ThreadGitHost {
     }
   }
 
+  async prSetBase(_cwd: string, pr: PrAddress, base: string): Promise<void> {
+    const p = this.projectOfPr(pr)
+    try {
+      await this.o.client.setTargetBranch(p, pr.number, base)
+    } catch (error) {
+      throw said(error, `!${pr.number} could not be changed to go into ${base}`)
+    }
+  }
+
+  async prReopen(_cwd: string, pr: PrAddress): Promise<void> {
+    const p = this.projectOfPr(pr)
+    try {
+      await this.o.client.reopenMergeRequest(p, pr.number)
+    } catch (error) {
+      throw said(error, `!${pr.number} could not be opened again`)
+    }
+  }
+
   async prView(_cwd: string, pr: PrAddress): Promise<PrView> {
     const p = this.projectOfPr(pr)
     try {

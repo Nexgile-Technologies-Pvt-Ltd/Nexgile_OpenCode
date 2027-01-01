@@ -979,8 +979,8 @@ home has a line for it in [Waits for you](getting-started.md#waits-for-you), for
 - Your answers become your next message in the chat. The agent reads them as your words, each under the question it
   asked; the card then shows your answers. **Already decided** below the chat lists them: press one to answer it
   differently, and the agent says what changes with it.
-- A card is answered once. Answered in another tab already, it says so and shows what was sent. A question you type in
-  the box instead closes the card unanswered, and the agent reads your question instead.
+- A card is answered once. Answered in another tab already, it says so and shows what was sent. An answer of your own that you were typing
+  here stays below it, as not sent. A question you type in the box instead closes the card unanswered, and the agent reads your question instead.
 - Only you answer your chat's cards, as only you see your chats. Every control works with the keyboard (Tab between
   questions, the arrow keys between options), and each question's options are a group named by the question.
 - The agent asks in its own chats only: an automation's run cannot ask, and leaves its questions as comments on what

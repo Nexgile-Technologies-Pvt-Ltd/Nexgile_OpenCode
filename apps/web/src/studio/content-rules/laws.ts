@@ -1,11 +1,12 @@
 /** What the page "Laws and standards" says of a set (GRD-1, docs/agents/rules-for-laws.md), without React: how much of it is kept, what is missing, and how a setting stands in each area. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import {
   type AreaFactId, AREA_FACTS, askedTogether, asksPerson, type Bound, bringsOf, findLawSet, howPointStands, isWithin, type LawRule, type LawSetId, numberIn, numberOf, type PointList, type PointStands, pointsOfSet, type ProofId, proofIn, type RuleStands, type SetAnswer, type SetRuleState, wantedOf, wordsOfPoint,
   wordsOfRule, wordsOfValue, type WrittenRules,
 } from '@nexgile/agent-spec/content-rules'
 import { RULE_PAPERS_SETS, type StudioRuleFact, type StudioRuleSetArea, type StudioRuleSetsSeen } from '@nexgile/platform-client'
-import { formatDate, formatList, formatNumber, lowerCase } from '../../format'
+import { formatDate, formatList, formatNumber } from '../../format'
 import type { Rules } from './rules'
 import type { RuleNow } from './use-sets'
 import { factWords } from './words'
@@ -163,8 +164,8 @@ export const isLeftToYou = ({ rules, state }: Pick<PointNow, 'rules' | 'state'>)
 
 /** Whether each word that somebody typed stands in one of these texts. */
 export function isFound(typed: string, texts: readonly string[]): boolean {
-  const all = lowerCase(texts.join('\n'))
-  return lowerCase(typed).split(/\s+/).every((word) => all.includes(word))
+  const all = lookedFor(texts.join('\n'))
+  return lookedFor(typed).split(/\s+/).every((word) => all.includes(word))
 }
 
 /** A person answers it, and has to do so now. */

@@ -14,7 +14,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { PageBar, type PageBarActions } from '../components/PageBar'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -274,8 +274,9 @@ export function OutsideListOf({ org, project, client, listId }: OutsideListPageV
   ]
   const again = list && list.canLook && list.state !== 'looking' ? reasked(list) : null
   const lookAgain = () => void look.send(async () => {
+    const leadOn = wayFromHere()
     const made = await client.call('specs.outsideActions.look', { params: place, body: again! })
-    navigateShell(outsideListPath(org.slug, project.key, made.id))
+    leadOn(outsideListPath(org.slug, project.key, made.id))
   })
   const connect = (connectionId: string) => void look.send(async () => {
     const { accounts: all } = await client.call('specs.outsideActionAccounts.list', { params: { orgId: org.orgId } })

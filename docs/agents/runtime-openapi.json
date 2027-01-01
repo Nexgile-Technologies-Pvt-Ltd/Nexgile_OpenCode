@@ -459,8 +459,10 @@
                               "type": "string",
                               "enum": [
                                 "a2a",
+                                "across",
                                 "alerts",
                                 "answer_sources",
+                                "app_sources",
                                 "budgets",
                                 "changes_overview",
                                 "channels",
@@ -5214,8 +5216,10 @@
                         "type": "string",
                         "enum": [
                           "a2a",
+                          "across",
                           "alerts",
                           "answer_sources",
+                          "app_sources",
                           "budgets",
                           "changes_overview",
                           "channels",
@@ -8907,7 +8911,7 @@
     "/api/v1/areas/{area}/connections/{connection}/try": {
       "post": {
         "operationId": "connections.try",
-        "summary": "Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.",
+        "summary": "Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse; a business system that is asked like a database is asked for the rights of its account instead. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.",
         "description": "Needs the role administrator in the area. Not with an access key. Only where the area has the part \"connections\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -32059,6 +32063,112 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/who-else": {
+      "get": {
+        "operationId": "people.who_else",
+        "summary": "The roles that somebody else than the caller has here. Where a second person has to agree to what the caller asked for, nobody can as long as the role is not among them.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "everywhere": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roles",
+                    "everywhere"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/find-person": {
       "get": {
         "operationId": "people.find",
@@ -33171,7 +33281,7 @@
     "/api/v1/areas/{area}/people/{person}": {
       "delete": {
         "operationId": "people.has_left",
-        "summary": "Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves.",
+        "summary": "Somebody has left: takes every role in the area away from them, also those of the settings, and signs them out when they have none in another area. Nothing gives them a role here before an administrator gives them one by hand or says that they are here again, also not a group in which they still are. Nobody can say it about themselves.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -33240,6 +33350,344 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/people-who-left": {
+      "get": {
+        "operationId": "people.leavers",
+        "summary": "Of whom an administrator has said that they have left, the last one first, as long as nobody has given them a role here since or said that they are back.",
+        "description": "Needs the role administrator or auditor in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "leftAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "saidBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "seenSince": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "email",
+                          "leftAt",
+                          "saidBy",
+                          "seenSince"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "people",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "administrator",
+          "auditor"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/people/{person}/back": {
+      "post": {
+        "operationId": "people.is_back",
+        "summary": "Somebody who had left is here again, or never left: from their next sign-in on they have the roles that the settings give to their groups and their address. Roles that were given by hand are given anew.",
+        "description": "Needs the role administrator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -36183,6 +36631,28 @@
                                   "null"
                                 ]
                               },
+                              "also": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "connection": {
+                                      "type": "string"
+                                    },
+                                    "account": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "connection",
+                                    "account"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "isForHelpers": {
                                 "type": "boolean"
                               },
@@ -36362,6 +36832,7 @@
                               "description",
                               "connection",
                               "account",
+                              "also",
                               "isForHelpers",
                               "isRefused",
                               "change"
@@ -42814,6 +43285,16 @@
           },
           "409": {
             "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "unprocessable",
             "content": {
               "application/json": {
                 "schema": {
@@ -74474,6 +74955,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "413": {
             "description": "too_large",
             "content": {
@@ -86085,6 +86576,7 @@
                               "rules_ended",
                               "role_given",
                               "role_taken",
+                              "person_back",
                               "key_made",
                               "key_ended",
                               "secret_given",
@@ -87860,7 +88352,8 @@
                                       "memory",
                                       "kept",
                                       "bases",
-                                      "channels"
+                                      "channels",
+                                      "messages"
                                     ]
                                   },
                                   "state": {
@@ -88233,7 +88726,8 @@
                 "memory",
                 "kept",
                 "bases",
-                "channels"
+                "channels",
+                "messages"
               ]
             }
           },
@@ -88283,7 +88777,8 @@
                               "memory",
                               "kept",
                               "bases",
-                              "channels"
+                              "channels",
+                              "messages"
                             ]
                           },
                           "id": {
@@ -88304,7 +88799,8 @@
                                       "entry",
                                       "document",
                                       "question",
-                                      "channel"
+                                      "channel",
+                                      "message"
                                     ]
                                   },
                                   "name": {
@@ -88326,6 +88822,12 @@
                                     ]
                                   },
                                   "id": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "arrival": {
                                     "type": [
                                       "string",
                                       "null"
@@ -88362,6 +88864,7 @@
                                   "package",
                                   "of",
                                   "id",
+                                  "arrival",
                                   "at",
                                   "isOpen",
                                   "isAbout",
@@ -88939,7 +89442,8 @@
                       "memory",
                       "kept",
                       "bases",
-                      "channels"
+                      "channels",
+                      "messages"
                     ]
                   },
                   "ids": {
@@ -113206,6 +113710,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -115337,6 +115851,7 @@
                                           "enum": [
                                             "no_model",
                                             "away",
+                                            "stopped",
                                             "late",
                                             "kept",
                                             "no_vector"
@@ -116995,6 +117510,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -133853,6 +134378,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -134231,6 +134766,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -134396,6 +134941,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -134605,6 +135160,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -135026,6 +135591,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -135325,6 +135900,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -136265,6 +136850,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -144035,6 +144630,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -151142,6 +151747,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -154094,7 +154700,7 @@
       "get": {
         "operationId": "my_memory.list",
         "summary": "What agents remember about whoever is signed in, what was written last first, 50 at a time. `areas.<id>.memory.people` of the settings says which field of an input names a person, and by what.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -154884,7 +155490,7 @@
       "get": {
         "operationId": "my_memory.export",
         "summary": "Everything that `my_memory.list` shows on all of its pages, as a file to take along: as JSON for programs, or as Markdown to read.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -155614,7 +156220,7 @@
       "put": {
         "operationId": "my_memory.correct",
         "summary": "Puts an entry about whoever is signed in right. Refused (`conflict`): `changed`, when it is another version by now, `hidden`, when the text holds a value that the area hides, `harmful`, when it can hurt people, and `marked`, when it looks like an order to an agent.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -155780,7 +156386,7 @@
       "post": {
         "operationId": "my_memory.delete_entry",
         "summary": "Deletes an entry about whoever is signed in, with everything that stood in it before. Refused (`conflict`): `changed`, and `held`, when it has to stay for a legal case.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -155939,7 +156545,7 @@
       "post": {
         "operationId": "my_memory.delete",
         "summary": "Deletes everything that agents remember about whoever is signed in. What has to stay for a legal case stays.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -156045,7 +156651,7 @@
       "put": {
         "operationId": "my_memory.object",
         "summary": "From now on neither an agent nor a program writes anything new about whoever is signed in. What is there stays until they delete it, and what waits for the yes of somebody else goes. Refused (`conflict`) with `not_set_up`, when the area has no field that says who they are.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -156131,7 +156737,7 @@
       "delete": {
         "operationId": "my_memory.end_objection",
         "summary": "Something may be remembered about whoever is signed in again. Without an objection nothing happens.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -157274,6 +157880,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -160126,6 +160733,7 @@
                             "no_model",
                             "not_ready",
                             "away",
+                            "stopped",
                             "late",
                             "kept",
                             "no_vector",
@@ -161547,7 +162155,7 @@
       "post": {
         "operationId": "my_memory.refuse_proposal",
         "summary": "Whoever is signed in says no to something that was found about them and waits for an answer. Refused (`conflict`): `held`, when it has to stay for a legal case.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"memory\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -174583,8 +175191,10 @@
                             "type": "string",
                             "enum": [
                               "a2a",
+                              "across",
                               "alerts",
                               "answer_sources",
+                              "app_sources",
                               "budgets",
                               "changes_overview",
                               "channels",
@@ -174656,8 +175266,10 @@
                               "type": "string",
                               "enum": [
                                 "a2a",
+                                "across",
                                 "alerts",
                                 "answer_sources",
+                                "app_sources",
                                 "budgets",
                                 "changes_overview",
                                 "channels",
@@ -174708,7 +175320,8 @@
                                     "workbench_box",
                                     "studio",
                                     "mail",
-                                    "office"
+                                    "office",
+                                    "closed_process"
                                   ]
                                 },
                                 "must": {
@@ -174846,8 +175459,10 @@
                         "type": "string",
                         "enum": [
                           "a2a",
+                          "across",
                           "alerts",
                           "answer_sources",
+                          "app_sources",
                           "budgets",
                           "changes_overview",
                           "channels",
@@ -175059,7 +175674,7 @@
                 "properties": {
                   "parts": {
                     "minItems": 1,
-                    "maxItems": 35,
+                    "maxItems": 37,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -175068,8 +175683,10 @@
                           "type": "string",
                           "enum": [
                             "a2a",
+                            "across",
                             "alerts",
                             "answer_sources",
+                            "app_sources",
                             "budgets",
                             "changes_overview",
                             "channels",
@@ -175336,8 +175953,10 @@
               "type": "string",
               "enum": [
                 "a2a",
+                "across",
                 "alerts",
                 "answer_sources",
+                "app_sources",
                 "budgets",
                 "changes_overview",
                 "channels",
@@ -175607,8 +176226,10 @@
               "type": "string",
               "enum": [
                 "a2a",
+                "across",
                 "alerts",
                 "answer_sources",
+                "app_sources",
                 "budgets",
                 "changes_overview",
                 "channels",
@@ -213603,6 +214224,16 @@
               }
             }
           },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "too_many",
             "content": {
@@ -214305,7 +214936,7 @@
       "get": {
         "operationId": "conversations.list",
         "summary": "The conversations of the caller, the one with the newest message first. With \"search\", those in which all of its words stand, in the title or in what was said. Such an answer can have few or none and still a \"next\": there are older ones in which nobody has looked yet.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -214641,7 +215272,7 @@
       "get": {
         "operationId": "conversations.get",
         "summary": "One conversation of the caller, without its messages.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -214965,7 +215596,7 @@
       "patch": {
         "operationId": "conversations.rename",
         "summary": "Gives a conversation another title. The first one comes from the first message.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -215104,7 +215735,7 @@
       "delete": {
         "operationId": "conversations.delete",
         "summary": "Deletes what was said, for everybody and for ever, and stops an answer that is on its way. The record keeps that there was a conversation, what it changed in other systems, and that it was deleted. One that has to stay for a legal case is not deleted: `409` with the reason `held`.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -215213,7 +215844,7 @@
       "post": {
         "operationId": "conversations.end",
         "summary": "Ends a conversation: from now on it takes no message, and it can still be read. An answer that is on its way still comes.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -215312,7 +215943,7 @@
       "get": {
         "operationId": "conversations.tool",
         "summary": "What an agent has read or done for an answer: what it asked, the documents that it found, and what the system said, for whoever may see that.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -216078,6 +216709,206 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
+                            "sources": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "part": {
+                                    "type": "string",
+                                    "maxLength": 20
+                                  },
+                                  "connection": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "pattern": "^[a-z0-9][a-z0-9-]*$"
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 1000
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "title"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "maxLength": 1000
+                                  },
+                                  "system": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 40
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sql": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "maxLength": 120000
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "values": {
+                                    "anyOf": [
+                                      {
+                                        "maxItems": 10000,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "maxLength": 120000
+                                        }
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "rows": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "bytes": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "readBytes": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "times": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "keys": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "from": {
+                                            "type": "string",
+                                            "maxLength": 20
+                                          }
+                                        },
+                                        "required": [
+                                          "count",
+                                          "from"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "ms": {
+                                    "anyOf": [
+                                      {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 9007199254740991
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "part",
+                                  "connection",
+                                  "title",
+                                  "system",
+                                  "sql",
+                                  "values",
+                                  "rows",
+                                  "bytes",
+                                  "readBytes",
+                                  "times",
+                                  "keys",
+                                  "ms"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "together": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "ms": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "memoryBytes": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "ms",
+                                    "memoryBytes"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "most": {
                               "type": "object",
                               "properties": {
@@ -216247,7 +217078,7 @@
       "get": {
         "operationId": "conversations.messages",
         "summary": "What was said, the oldest first: the newest messages, or a page before or after one of them. Each message of the person comes with its answer, or with the state of it.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -218758,7 +219589,7 @@
       "post": {
         "operationId": "conversations.send",
         "summary": "Sends the next message, and answers before the agent does. While an earlier one is still being answered, it waits. With the header Idempotency-Key, the same request can be sent again and is one message.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -219097,7 +219928,7 @@
       "get": {
         "operationId": "conversations.summary",
         "summary": "What the agent hears in the place of the older messages, when a conversation is long: a summary that a model has written, and the numbers, amounts and days that a program has copied out of them. 404 with \"no_such_summary\": there is none, because it hears every message word for word.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -219432,7 +220263,7 @@
       "put": {
         "operationId": "conversations.correct_summary",
         "summary": "The person writes the summary anew, and the agent goes on from theirs with the next message. The one before stays, and the record names both. \"instead\": the number of the summary that is corrected. When a newer one has come in between, 409 with \"summary_changed\".",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -219646,7 +220477,7 @@
       "get": {
         "operationId": "conversations.events",
         "summary": "What happens in a conversation, while it happens: the words of an answer as the model writes them, its tools, its sources, and its end.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -220449,7 +221280,7 @@
       "post": {
         "operationId": "conversations.stop",
         "summary": "Stops the answers that are on their way or wait in the line. What was shown of them stays. An action that has begun in another system comes to its end.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -220613,7 +221444,7 @@
       "post": {
         "operationId": "conversations.again",
         "summary": "Lets the last message be answered once more, when its answer has failed. What was done before is not done again.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -220764,7 +221595,7 @@
       "get": {
         "operationId": "conversations.export",
         "summary": "The whole conversation as a file, to take along: as JSON for programs, or as Markdown to read.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -227438,7 +228269,7 @@
       "get": {
         "operationId": "conversations.sheets",
         "summary": "What stands beside the conversation of the caller: the newest version of each chart, table, document or page that the agent has made, in the order in which they came, without what stands in it.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -227697,7 +228528,7 @@
       "get": {
         "operationId": "conversations.sheet",
         "summary": "One of them with all that stands in it, in its newest version or in the one that is asked for, and the list of its versions, from the conversation of the caller.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -228756,7 +229587,7 @@
       "get": {
         "operationId": "conversations.sheet_shown",
         "summary": "A page or a picture as a browser shows it, from the conversation of the caller. A page is closed: it has no program, no origin of its own and no network, and nothing can be sent from it. Only a frame gets it so; whoever opens the address by itself saves a file.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -228896,7 +229727,7 @@
       "get": {
         "operationId": "conversations.sheet_file",
         "summary": "A document as Word or PDF, or the numbers of a table or a chart as Excel, from the conversation of the caller. A page saves the other forms by itself.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -229060,7 +229891,7 @@
       "post": {
         "operationId": "conversations.change_sheet",
         "summary": "The person changes a sheet by hand, which makes its next version. The one before stays, and the agent hears of the change with the next message. \"from\": the version that was changed. \"newest\": the newest one that the person has seen: when another one has come in between, nothing is written, and the answer is 409 with \"sheet_changed\". Without a change, the version \"from\" becomes the newest one again.",
-        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
+        "description": "For everybody who is signed in, also without a role in the area any more unless somebody has said that they have left, and only for what is theirs. Not with an access key. Only where the area has the part \"chat\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -269654,6 +270485,16 @@
               }
             }
           },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "not_found",
             "content": {
@@ -282466,6 +283307,16 @@
               }
             }
           },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "conflict",
             "content": {
@@ -282599,6 +283450,16 @@
           },
           "403": {
             "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -283763,6 +284624,16 @@
           },
           "406": {
             "description": "An error of JSON-RPC: the client does not take the form of the answer"
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RpcError"
+                }
+              }
+            }
           },
           "413": {
             "description": "An error of JSON-RPC: the message has more than 1048576 bytes"

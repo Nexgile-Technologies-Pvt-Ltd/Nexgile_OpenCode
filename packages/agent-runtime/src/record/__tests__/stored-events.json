@@ -3266,6 +3266,136 @@
       },
       "private": "AAE7KLflcYEzp+o6kumuYUROojU1Y8K3zEB5SGugx4xWd4cYpIh2AtSCOLo07LkBiTxkgpC2yPlvaBMJlWu1LogTQcxl",
       "digest": "793887d3c7ffca15fd3610be556340586c72185bab855da903574064a89ed593"
+    },
+    {
+      "number": 123,
+      "key": "example-123",
+      "at": "2026-12-04T10:02:03.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "database.put_together",
+      "v": 1,
+      "previousDigest": "793887d3c7ffca15fd3610be556340586c72185bab855da903574064a89ed593",
+      "details": {
+        "type": "database.put_together",
+        "v": 1,
+        "requestKey": "ask-sales",
+        "things": [
+          "customer"
+        ],
+        "rows": 12,
+        "ms": 420,
+        "together": {
+          "ms": 38,
+          "memoryBytes": 41000000
+        },
+        "code": null,
+        "sources": [
+          {
+            "id": "p0",
+            "connection": "warehouse",
+            "title": "Order and Order line",
+            "tables": [
+              "order",
+              "order-line"
+            ],
+            "rows": 8200,
+            "bytes": 310000,
+            "readBytes": 24000000,
+            "times": 1,
+            "keys": null,
+            "ms": 210
+          },
+          {
+            "id": "p1",
+            "connection": "support",
+            "title": "Ticket",
+            "tables": [
+              "ticket"
+            ],
+            "rows": 640,
+            "bytes": 52000,
+            "readBytes": null,
+            "times": 2,
+            "keys": {
+              "count": 1800,
+              "from": "p0"
+            },
+            "ms": 130
+          }
+        ]
+      },
+      "private": null,
+      "digest": "0035235b82f93d905381733d23f9d381fe36bead7bb281963017f1c208a1723a"
+    },
+    {
+      "number": 124,
+      "key": "example-124",
+      "at": "2026-12-04T10:02:04.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "content.checked",
+      "v": 2,
+      "previousDigest": "0035235b82f93d905381733d23f9d381fe36bead7bb281963017f1c208a1723a",
+      "details": {
+        "type": "content.checked",
+        "v": 2,
+        "step": null,
+        "requestKey": null,
+        "place": "input",
+        "verdict": "ask",
+        "found": [
+          {
+            "kind": "email",
+            "rule": "hide",
+            "count": 1,
+            "paths": [
+              "/letter"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "check": "company-check",
+            "says": "note"
+          },
+          {
+            "check": "Discounts, large ones",
+            "says": "ask",
+            "judged": {
+              "question": null,
+              "rule": "Nobody offers or asks for more than 20 percent off.",
+              "sets": [
+                "orders"
+              ],
+              "severity": "high",
+              "path": "/letter",
+              "asks": "finance-lead"
+            }
+          },
+          {
+            "check": "company-check-2",
+            "says": "refuse",
+            "isAway": true
+          }
+        ],
+        "judging": {
+          "asked": 3,
+          "calls": 1,
+          "costUsd": "0.0004",
+          "tookMs": 412,
+          "without": null
+        },
+        "marks": [],
+        "gaps": [],
+        "raisesApproval": true
+      },
+      "private": "AAGmZHhPPMf1EoGs664nho4QuCdDFHj3QtkrgcmEb7IP2xWSkhw9Vj+95PB/VmtL6vYNTZnOy9v4M1JhV+jaCvCBFHVisYRN8zDSR6oxNbK6VkxGJpnJMdHnk6kqQFXbaWLoWA3lKgjHPG3A0F3LKi/BXn14GJ5bGqXlAC3Mlx5TEAXXLlFjCROIcgNZqCg7/uv1USay/qXmWzq54phvcDKaLukjFQhrE147fO3E7jkqo0btlQotaiNUZTzsXXAQ//YMksagDZQqTYQiHzsiQPJBE+9gJrMQ03Dy4Ch1ikSkKk4SdkhV0U5JsCyirfmm6HffS+aGr0SdDK9QojaEwLKxdD2m6N1Co4vIlLkys4jEVzA=",
+      "digest": "eee8a6aa9a5a7ee9223c258a0b640646cecf30127f50dbe8d1357b8a21710688"
     }
   ]
 }

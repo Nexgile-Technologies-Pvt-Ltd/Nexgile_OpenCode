@@ -17,12 +17,13 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK } from '../looks'
 import { securityPath } from '../security/asked'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { attackTestsPath, placeOf } from './address'
 import { AddTargetDialog, AgreementDialog, StartRunDialog } from './dialogs'
 import { NotRead, Refused, StatusMark } from './parts'
@@ -39,6 +40,7 @@ const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-
 type Dialog = { kind: 'add' } | { kind: 'agreement' | 'start'; target: AttackTestTarget }
 
 function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: string }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId, slug } = org
@@ -132,9 +134,14 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
                 />
                 {shownRun ? (
                   <RunCard
-                    run={shownRun} holes={holes.isOther ? [] : holes.value ?? []} findingHref={(findingId) => securityPath(slug, {}, findingId)} busy={onRun.busy} mayStop={memberAllows(org, 'security.write')}
+                    run={shownRun} holes={holes.isOther ? [] : holes.value ?? []} findingHref={(findingId) => securityPath(slug, {}, findingId)} busy={onRun.busy} mayStop={memberAllows(org, 'security.write')} mayManage={mayManage}
                     requestsHref={`/api/v1/orgs/${encodeURIComponent(orgId)}/attack-tests/${encodeURIComponent(shownRun.id)}/requests`}
                     onStop={() => onRun.run(() => client.call('attackTests.stop', { params: { orgId, runId: shownRun.id } }).finally(refresh))}
+                    onRecheck={() => onRun.run(async () => {
+                      const holeIds = (holes.isOther ? [] : holes.value ?? []).filter((hole) => hole.findingId !== null).map((hole) => hole.id)
+                      if (holeIds.length > 0) await client.call('attackTests.recheck', { params: { orgId }, body: { runId: shownRun.id, holeIds } })
+                      await refresh()
+                    })}
                     refused={<Refused error={onRun.error} />}
                   />
                 ) : <NoRunYet mayStart={mayManage && target.ownership === 'proven' && !agreement.isOther && agreement.value !== null} onStart={() => setDialog({ kind: 'start', target })} />}
@@ -157,9 +164,10 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
         </div>
       )}
 
+      <WeakCodeGuide part="attackTests" />
       {dialog?.kind === 'add' && <AddTargetDialog client={client} orgId={orgId} onClose={() => setDialog(null)} onAdded={added} />}
       {dialog?.kind === 'agreement' && <AgreementDialog client={client} orgId={orgId} target={dialog.target} agreement={agreement.isOther ? null : agreement.value ?? null} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); refresh() }} />}
-      {dialog?.kind === 'start' && <StartRunDialog client={client} orgId={orgId} target={dialog.target} onClose={() => setDialog(null)} onStarted={(run) => { setDialog(null); refresh(); navigateShell(attackTestsPath(slug, { runId: run.id })) }} />}
+      {dialog?.kind === 'start' && <StartRunDialog client={client} orgId={orgId} target={dialog.target} onClose={() => setDialog(null)} onStarted={(run) => { setDialog(null); refresh(); leadOn(attackTestsPath(slug, { runId: run.id })) }} />}
     </div>
   )
 }

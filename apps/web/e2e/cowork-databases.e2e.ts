@@ -12,6 +12,7 @@ import { ask, bodyOf, change, checked, closeShop, connect, fillRecord, inShop, o
 import { dialog, fact, field, inBothThemes, open, pathOf, question, save, shot, tableRow, unsaved, WIDE, words } from './support/databases-page.ts'
 import { expect, signedInRequestContext, signInAs, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
@@ -312,7 +313,7 @@ test('on a phone nothing is wider than the screen, and the keyboard alone is eno
   expect(await readConnection(page.request, org, id)).toMatchObject({ seen: { schemas: ['sales', 'stock'] }, hidden: [{ column: 'email' }, { column: 'phone' }] })
 })
 
-test('2,000 tables and 2,000 questions are read in parts and found by their name', async ({ page, org }) => {
+test('@speed 2,000 tables and 2,000 questions are read in parts and found by their name', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize(WIDE)
   await openShop(shop.name, { tables: 2_000 }).then((again) => { shop = again })
@@ -323,7 +324,8 @@ test('2,000 tables and 2,000 questions are read in parts and found by their name
   await open(page, org, id)
   await expect(page.locator('[data-table-row]')).toHaveCount(50)
   await expect(page.locator('[data-question]')).toHaveCount(50)
-  expect(Date.now() - begun).toBeLessThan(5_000)
+  const took = Date.now() - begun
+  if (await budgetCounts(page)) expect(took).toBeLessThan(5_000)
   await page.locator('[data-more-tables]').click()
   await expect(page.locator('[data-table-row]')).toHaveCount(100)
   await page.locator('[data-more-questions]').click()

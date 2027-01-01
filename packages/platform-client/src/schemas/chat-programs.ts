@@ -42,6 +42,17 @@ export const CHAT_PROGRAM_LIMITS = {
   eventBytes: 1_000_000,
 } as const
 
+/** Questions for a number of the organisation in a chat program (USE-4). Each of them counts in the limits of the page Ask too. */
+export const CHAT_DATA_LIMITS = {
+  /** Of one channel, and of one person in every chat together, in 24 hours. */
+  roomDay: 200,
+  personDay: 100,
+  /** A longer message is no name of a number or of a kept answer. */
+  nameChars: 80,
+  /** What a button for one of several meanings may say. */
+  optionChars: 200,
+} as const
+
 /** Whom the bot listens to in a channel: everybody who is linked, those who may change things in the organisation, or the ones that are named. */
 export const CHAT_ROOM_WHO = ['linked', 'editors', 'people'] as const
 export type ChatRoomWho = (typeof CHAT_ROOM_WHO)[number]
@@ -138,7 +149,8 @@ export const ChatRoom = z.strictObject({
   repository: Repository.nullable(),
   who: z.enum(CHAT_ROOM_WHO),
   people: z.array(Person).max(CHAT_PROGRAM_LIMITS.named),
-  shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean() }),
+  /** `data`: answers about the sources of the organisation, with what everybody in the channel may see; else each goes to whoever asked, alone. Left out while nobody can ask for numbers here. */
+  shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean(), data: z.boolean().optional() }),
   version: Version,
 })
 export type ChatRoom = z.infer<typeof ChatRoom>
@@ -270,7 +282,7 @@ export const UpdateChatRoomBody = z
     repositoryId: Id.nullable().optional(),
     who: z.enum(CHAT_ROOM_WHO).optional(),
     people: z.array(Id).max(CHAT_PROGRAM_LIMITS.named).optional(),
-    shows: z.strictObject({ reports: z.boolean().optional(), code: z.boolean().optional(), cost: z.boolean().optional() }).optional(),
+    shows: z.strictObject({ reports: z.boolean().optional(), code: z.boolean().optional(), cost: z.boolean().optional(), data: z.boolean().optional() }).optional(),
     version: Version,
   })
   .refine((body) => Object.keys(body).length > 1, { message: 'changes nothing: name what is to change' })

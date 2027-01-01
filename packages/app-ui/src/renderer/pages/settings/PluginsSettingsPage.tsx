@@ -17,6 +17,7 @@
  * - Sync skills and plugins with Claude Code continuously (#65)
  * - Plugins from a marketplace name it; after the marketplace is removed the
  *   plugin stays installed and is marked (#64)
+ * - What the organisation allows, its list with Install, and why a plugin is off (CTL-14)
  */
 
 import * as React from 'react'
@@ -45,7 +46,10 @@ import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { LoadedPlugin, PluginCustomizationPatch, PluginInstallResult, PluginIssue } from '@nexgile/shared/plugins/types'
 import { openDirectory } from '@/lib/directory-navigation'
 import { ClaudeCodeSyncSection } from './ClaudeCodeSyncSection'
+import { OrganizationPluginsSection, useOrganizationPlugins } from './OrganizationPluginsSection'
+import { heldBackText } from './plugin-held-back'
 import { ScanFindings, ScanSummary, SecurityReviewDialog, useOverrideAllowed, useReviewedInstall } from '@/components/settings/SecurityScanReview'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -116,7 +120,7 @@ function InstallFromFolder({ workspaceId }: { workspaceId: string }) {
       const result = await reviewed.install(acceptScan =>
         window.electronAPI.installPluginFromFolder(workspaceId, path, acceptScan ? { acceptScan } : undefined))
       setIssues(feedback(result))
-      if (result?.success) setFolder('')
+      if (result?.success) setFolder(unlessTypedOn(folder, ''))
     } catch (error) {
       toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
     } finally {
@@ -197,8 +201,8 @@ function InstallFromRepository({ workspaceId }: { workspaceId: string }) {
         window.electronAPI.installPluginFromGit(workspaceId, repository, path || acceptScan ? { path, acceptScan } : undefined))
       setIssues(feedback(result))
       if (result?.success) {
-        setUrl('')
-        setFolder('')
+        setUrl(unlessTypedOn(url, ''))
+        setFolder(unlessTypedOn(folder, ''))
       }
     } catch (error) {
       toast.error(t('settings.plugins.installFailed'), { description: error instanceof Error ? error.message : String(error) })
@@ -322,6 +326,7 @@ function describeSource(plugin: LoadedPlugin, t: (key: string, options?: Record<
     case 'upload': return t('settings.plugins.sourceUpload', { file: source.fileName })
     case 'created': return t('settings.plugins.sourceCreated')
     case 'claude-code': return t('settings.plugins.sourceClaudeCode', { id: source.id })
+    case 'organization': return t('settings.plugins.organization.source', { organization: source.organization })
     // Marketplace plugins are described by marketplaceNote
     default: return null
   }
@@ -395,12 +400,15 @@ function KeywordsEditor({ plugin, onSave }: { plugin: LoadedPlugin; onSave: (key
 
 function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugin; workspaceId: string; marketplaces: MarketplaceNames }) {
   // The plugin's folder opens in this computer's file manager (WEB-02 hides it in a browser)
-  const canShowFolder = useHostCapabilities().isMethodAvailable('openPluginFolder')
+  const { heldBack, listed } = plugin
+  // The organisation's copy is nobody's here to open or change
+  const canShowFolder = useHostCapabilities().isMethodAvailable('openPluginFolder') && !listed
   const { t } = useTranslation()
   const fromMarketplace = marketplaceNote(plugin, marketplaces, t)
   const [expanded, setExpanded] = React.useState(false)
   const [confirmUninstall, setConfirmUninstall] = React.useState(false)
   const title = plugin.manifest.displayName ?? plugin.name
+  const canCustomize = !heldBack && !listed?.isGiven
   const customization = plugin.install?.customization
 
   const run = async (action: () => Promise<unknown>) => {
@@ -489,15 +497,22 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           plugin.install?.scanAccepted ? t('settings.plugins.scanAcceptedShort') : null,
         ].filter(Boolean).join(' · ')}
         checked={plugin.enabled}
+        disabled={!!heldBack || listed?.isGiven}
         onCheckedChange={setEnabled}
       />
+      {(heldBack || listed?.isGiven) && (
+        <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2 bg-fill-hover')}>
+          {heldBack ? <ShieldAlert className="size-4 shrink-0 text-secondary" aria-hidden /> : <Puzzle className="size-4 shrink-0 text-secondary" aria-hidden />}
+          <p className="min-w-0 flex-1 text-label-sm text-secondary">{heldBack ? heldBackText(heldBack, t) : t('settings.plugins.organization.given', { organization: listed!.organization })}</p>
+        </div>
+      )}
       {fromMarketplace?.removed && (
         <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2 bg-fill-hover')} role="status">
           <Store className="size-4 shrink-0 text-secondary" aria-hidden />
           <p className="min-w-0 flex-1 text-label-sm text-secondary">{fromMarketplace.text}</p>
         </div>
       )}
-      {reviewPending && scan && (
+      {reviewPending && scan && !heldBack && (
         <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2 bg-destructive-tint')} role="alert">
           <ShieldAlert className="size-4 shrink-0 text-destructive" aria-hidden />
           <p className="min-w-0 flex-1 text-label-sm">{t('settings.plugins.reviewPending')}</p>
@@ -534,19 +549,21 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
             {t('settings.plugins.update')}
           </Button>
         )}
-        <EditPopover
-          trigger={<Button variant="secondary" size="sm">{t('settings.plugins.customizeWithAgent')}</Button>}
-          context={editConfig.context}
-          example={editConfig.example}
-          displayLabel={editConfig.displayLabel}
-          overridePlaceholder={editConfig.overridePlaceholder}
-        />
+        {!listed && !heldBack && (
+          <EditPopover
+            trigger={<Button variant="secondary" size="sm">{t('settings.plugins.customizeWithAgent')}</Button>}
+            context={editConfig.context}
+            example={editConfig.example}
+            displayLabel={editConfig.displayLabel}
+            overridePlaceholder={editConfig.overridePlaceholder}
+          />
+        )}
         {canShowFolder && (
           <Button variant="ghost" size="sm" onClick={() => void run(() => window.electronAPI.openPluginFolder(workspaceId, plugin.name))}>
             {t('settings.plugins.showFolder')}
           </Button>
         )}
-        {confirmUninstall ? (
+        {listed?.isGiven ? null : confirmUninstall ? (
           <>
             <Button
               variant="danger-solid"
@@ -569,7 +586,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
         )}
       </div>
 
-      {expanded && (
+      {expanded && canCustomize && (
         <SettingsMenuSelectRow
           label={t('settings.plugins.activation')}
           description={t('settings.plugins.activationDesc')}
@@ -582,7 +599,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           ]}
         />
       )}
-      {expanded && <KeywordsEditor plugin={plugin} onSave={(keywords) => void customize({ keywords })} />}
+      {expanded && canCustomize && <KeywordsEditor plugin={plugin} onSave={(keywords) => void customize({ keywords })} />}
 
       {expanded && plugin.skills.map(skill => (
         <SettingsToggle
@@ -590,6 +607,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           label={skill.invocationName}
           description={`${t('settings.plugins.skill')} — ${skill.description}`}
           checked={skill.enabled}
+          disabled={!canCustomize}
           onCheckedChange={(enabled) => void customize({ disabledSkills: toggleIn(customization?.disabledSkills, skill.slug, enabled) })}
         />
       ))}
@@ -599,6 +617,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           label={command.invocationName}
           description={[t('settings.plugins.command'), command.description].filter(Boolean).join(' — ')}
           checked={command.enabled}
+          disabled={!canCustomize}
           onCheckedChange={(enabled) => void customize({ disabledCommands: toggleIn(customization?.disabledCommands, command.name, enabled) })}
         />
       ))}
@@ -608,6 +627,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           label={agent.invocationName}
           description={`${t('settings.plugins.agent')} — ${agent.description}`}
           checked={agent.enabled}
+          disabled={!canCustomize}
           onCheckedChange={(enabled) => void customize({ disabledAgents: toggleIn(customization?.disabledAgents, agent.name, enabled) })}
         />
       ))}
@@ -650,7 +670,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           {scan && <ScanFindings report={scan} />}
         </div>
       )}
-      {expanded && (
+      {expanded && plugin.path && (
         <div className={cn(settingsUI.cardPadding, settingsUI.descriptionSmall)}>
           {plugin.path}
         </div>
@@ -664,6 +684,9 @@ export default function PluginsSettingsPage() {
   const { activeWorkspaceId } = useAppShellContext()
   const activeWorkspace = useActiveWorkspace()
   const { plugins, isLoading } = usePlugins(activeWorkspaceId)
+  const ofOrganization = useOrganizationPlugins(activeWorkspaceId, plugins)
+  // Where only the list counts, nothing else can be added here
+  const mayAdd = !ofOrganization || ofOrganization.which === 'all'
   const rootPath = activeWorkspace?.rootPath || ''
   const createConfig = getEditConfig('add-plugin', rootPath)
   const [checking, setChecking] = React.useState(false)
@@ -707,7 +730,8 @@ export default function PluginsSettingsPage() {
     >
       {!activeWorkspaceId ? null : (
         <>
-          <SettingsSection
+          {ofOrganization && <OrganizationPluginsSection workspaceId={activeWorkspaceId} listed={ofOrganization} plugins={plugins} />}
+          {mayAdd && <SettingsSection
             title={t('settings.plugins.add')}
             description={t('settings.plugins.addDesc')}
             action={(
@@ -733,7 +757,7 @@ export default function PluginsSettingsPage() {
               <UploadPluginFile workspaceId={activeWorkspaceId} />
               <InstallFromFolder workspaceId={activeWorkspaceId} />
             </SettingsCard>
-          </SettingsSection>
+          </SettingsSection>}
 
           <SettingsSection
             title={t('settings.plugins.installedTitle')}
@@ -753,7 +777,7 @@ export default function PluginsSettingsPage() {
                 <div className="px-6 py-8 text-center">
                   <Puzzle className="mx-auto mb-2 size-6 text-tertiary" aria-hidden />
                   <p className="text-label text-secondary">{t('settings.plugins.empty')}</p>
-                  <p className="mt-1 text-label-sm text-tertiary">{t('settings.plugins.emptyDesc')}</p>
+                  <p className="mt-1 text-label-sm text-tertiary">{mayAdd ? t('settings.plugins.emptyDesc') : ofOrganization?.plugins.length ? t('settings.plugins.organization.emptyDesc') : null}</p>
                 </div>
               </SettingsCard>
             ) : (

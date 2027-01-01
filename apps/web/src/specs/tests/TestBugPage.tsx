@@ -51,7 +51,7 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useFlag } from '../../shell/flags'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { statusOf } from '../../shell/errors'
 import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
@@ -60,9 +60,11 @@ import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { sendUnlessSo } from '../hooks/already-so'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -830,6 +832,8 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   /** False when the API does not take the words (422): their form stays open. Any other failure keeps the change for Retry. */
   const send = async (change: BugChange, version: number): Promise<boolean> => {
     if (!bugId) return false
+    const params = { orgId: org.orgId, bugId }
+    const store = (named: number) => sendUnlessSo(change, () => client.call('specs.testBugs.update', { params, body: { ...change, version: named } }), () => client.call('specs.testBugs.get', { params }))
     if (!turns.unstored) setProblem(null)
     setSaving(true)
     setFlash(null)
@@ -837,7 +841,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     await turns.take(async () => {
       try {
         const named = turns.version(version)
-        const answer = await client.call('specs.testBugs.update', { params: { orgId: org.orgId, bugId }, body: { ...change, version: named } })
+        const answer = await store(named)
         turns.stored(named, answer.bug.version)
         if (!alive.current) return true
         settled(answer)
@@ -845,7 +849,11 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
         setProblem(toAnswer(turns.reasons))
         return true
       } catch (error) {
-        if (!alive.current) return false
+        if (!alive.current) {
+          const again = () => store(turns.version(version))
+          tellRefused({ orgId: org.orgId, name: key, path: testBugPath(org.slug, project.key, number) }, error, testsProblem, again)
+          return false
+        }
         // a conflict before it is still to be answered, and its answer sends this one too
         const isSecond = turns.unstored !== null
         const reasons: TestsProblem[] = []
@@ -907,6 +915,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
 
   /** TST-7: Create regression test makes the Draft case and opens it; one case for a double press. */
   const createRegression = async () => {
+    const leadOn = wayFromHere()
     if (!bugId || regressing.current) return
     regressing.current = true
     setRegressionBusy(true)
@@ -914,7 +923,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
     setFlash(null)
     try {
       const made = await client.call('specs.testBugs.regressionCase', { params: { orgId: org.orgId, bugId } })
-      navigateShell(testCasePath(org.slug, project.key, made.testCase.number))
+      leadOn(testCasePath(org.slug, project.key, made.testCase.number))
     } catch (error) {
       if (alive.current) failed(error, setRegressionProblem)
     } finally {
@@ -1043,8 +1052,9 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           describe={(error) => testsProblem(error)}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.testBugs.delete', { params: { orgId: org.orgId, bugId: bug.id } }))
-            navigateShell(testBugsPath(org.slug, project.key), { isGone: true })
+            leadOn(testBugsPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

@@ -202,6 +202,10 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         else person.roles.set(p.id, need((['reporter', 'developer', 'maintainer'] as const).find(one => one === i.role), 'role'))
       },
     },
+    sign_in: {
+      takes: '{ clientId, secret, redirect: <where Nexgile takes people back> }: an application with which the members of projects sign in (the page: `login=<username>` is who is signed in at the browser)',
+      run: i => gitlab().people.oauth.register({ clientId: need(i.clientId, 'clientId'), secret: need(i.secret, 'secret'), redirectUris: [need(i.redirect, 'redirect')], scopes: ['api', 'write_repository', 'read_user'] }),
+    },
     webhook: {
       takes: '{ of: <path of a project or group>, url: <on this machine>, secret? | signingToken?, remove? }: what changes there is sent to the address',
       run(i) {

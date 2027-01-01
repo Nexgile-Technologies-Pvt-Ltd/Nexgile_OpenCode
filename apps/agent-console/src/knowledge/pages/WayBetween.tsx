@@ -47,10 +47,10 @@ export function WayBetween({ area, base, view, asked, query, go, decided, onWay 
           <PickThing key={side} area={area.id} base={base.id} view={view} query={query} label={t(`bases.whole.way.${side}`)} onPick={({ id }) => go({ [side]: id })} />
         ) : (
           <div key={side} data-end={side}>
-            <p className="mb-1 text-secondary">{t(`bases.whole.way.${side}`)}</p>
+            <p id={`way-${side}`} className="mb-1 text-secondary">{t(`bases.whole.way.${side}`)}</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <bdi className="min-w-0 font-medium wrap-anywhere">{thing ? calledIn(view, thing) : thing === undefined ? '…' : t('bases.whole.way.unknown')}</bdi>
-              <Button onClick={() => go({ [side]: null })}>{t('bases.whole.way.other')}</Button>
+              <Button aria-describedby={`way-${side}`} onClick={() => go({ [side]: null })}>{t('bases.whole.way.other')}</Button>
             </div>
           </div>
         )

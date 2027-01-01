@@ -1,4 +1,5 @@
 /** Every change of a setting of the area, the newest first, what waits for another administrator, and what can be changed. The address has the search in it. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ConsolePageProps, isHere } from '../../pages/index.ts'
 import { timesIn, type Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
@@ -60,7 +61,7 @@ function List({ area, me, over }: Props & { over: { asked: Asked; numbers: Shown
   const nothing = nothingOn(t, before, t(isFiltered ? 'changes.nothing' : isOfTime ? 'changes.over.nothing' : 'changes.empty'))
   const [refused, outdated] = [over?.numbers.data?.sums.refused ?? 0, over?.numbers.data?.sums.outdated ?? 0]
   const timeZone = known.data?.timeZone ?? 'UTC'
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, timeZone, changes.at(-1)?.at ?? now, now)
   // one that nobody can change any more is still what the address asks for
   const names = [...new Set([...settings.map((one) => one.name), ...(name ? [name] : [])])]

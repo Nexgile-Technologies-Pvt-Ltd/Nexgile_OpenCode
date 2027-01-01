@@ -1,63 +1,74 @@
 /**
- * `nexgile acp`: speak the Agent Client Protocol to an editor over this program's own input and output. Stdout carries
- * only ACP messages (one JSON a line); words for a person go to stderr. It sets the engine up the headless way that
- * `nexgile -p` does, then hands every line to the agent until the input ends. See `docs/terminal/acp.md`.
+ * `nexgile acp`: an editor starts this program and speaks the Agent Client Protocol with it, one message a line. The output carries nothing
+ * else; words for a person go to the error output, which editors keep as a log. See `docs/terminal/acp.md`.
  */
+import { StringDecoder } from 'node:string_decoder'
 import type { Args } from '../args'
 import { areKeysLocked, LOCKED, useKeyOfEnv, usable } from '../engine/models'
 import { EXIT, type ExitCode } from '../exit-codes'
-import type { Here } from '../here'
-import type { Output } from '../output'
+import { folderOf, type Here } from '../here'
+import { openPage } from '../page'
+import { wishesOf } from '../screen/run'
+import { Talk } from '../talk/talk'
 import { VERSION } from '../version'
 import { AcpAgent } from './agent'
 import { Peer } from './json-rpc'
 
-export async function runAcp(here: Here, _args: Args, _output: Output): Promise<ExitCode> {
+/** How long the chats may take to be left when the editor is gone */
+const LEAVES_WITHIN_MS = 3_000
+
+export async function runAcp(here: Here, args: Args): Promise<ExitCode> {
   const { engine } = here
+  const log = (message: string) => { process.stderr.write(`nexgile acp: ${message}\n`) }
+  const { promise: over, resolve: end } = Promise.withResolvers<ExitCode>()
+  // The reader may be gone before we are
+  process.stdout.once('error', () => end(EXIT.done))
+  const peer = new Peer({ send: (message) => { process.stdout.write(`${JSON.stringify(message)}\n`) }, onError: log })
+  const agent = new AcpAgent(peer, {
+    engine, version: VERSION, folderOf,
+    talk: (folder, options) => new Talk({
+      engine, folder, ...options,
+      workspaceId: () => here.workspaceId(),
+      branch: here.branch,
+      env: here.env,
+      wishes: wishesOf(args),
+      history: { entries: [], add: () => {} },
+      isTrusting: args.isTrusted || here.env.NEXGILE_ACP_TRUST === '1',
+      openPage, signIn: here.signIn, signInCode: here.signInCode,
+    }),
+    doctor: async () => (await (await import('../commands/doctor')).examine(here)).lines(100),
+  })
+
+  // Only when the program serves the editor: an engine learns with the connection what it can ask for
   await engine.open()
   const workspaceId = await here.workspaceId()
   await engine.useWorkspace(workspaceId)
-  // A key from the environment is taken up as in `-p`; a model is not required to start, only to prompt.
-  await useKeyOfEnv(engine.api, here.configDir, here.env).catch(() => undefined)
-  if (!usable(await engine.api.listLlmConnectionsWithStatus()).length && (await areKeysLocked(engine.api).catch(() => false))) process.stderr.write(`${LOCKED}\n`)
+  await useKeyOfEnv(engine.api, here.configDir, here.env).catch(() => null)
+  if (!usable(await engine.api.listLlmConnectionsWithStatus()).length && await areKeysLocked(engine.api)) log(LOCKED)
 
-  const log = (message: string) => process.stderr.write(`${message}\n`)
-  const peer = new Peer({
-    send: (message) => process.stdout.write(`${JSON.stringify(message)}\n`),
-    onError: (message) => log(`acp: ${message}`),
-  })
-  const agent = new AcpAgent(peer, {
-    engine, workspaceId, configDir: here.configDir, env: here.env, version: VERSION,
-    appUrl: () => undefined,
-  })
-
-  const { promise, resolve } = Promise.withResolvers<void>()
-  let buffer = ''
-  const onData = (chunk: Buffer | string) => {
-    buffer += chunk.toString()
-    let at = buffer.indexOf('\n')
-    while (at !== -1) {
-      const line = buffer.slice(0, at)
-      buffer = buffer.slice(at + 1)
-      peer.receive(line)
-      at = buffer.indexOf('\n')
+  const decoder = new StringDecoder('utf8')
+  const parts: string[] = []
+  const onData = (chunk: Buffer) => {
+    const lines = decoder.write(chunk).split('\n')
+    const last = lines.pop()!
+    for (const line of lines) {
+      peer.receive([...parts.splice(0), line].join(''))
     }
+    if (last) parts.push(last)
   }
-  const onEnd = () => { if (buffer.trim()) peer.receive(buffer); resolve() }
+  const onEnd = () => end(EXIT.done)
+  const onSignal = () => end(EXIT.interrupted)
   process.stdin.on('data', onData)
   process.stdin.once('end', onEnd)
   process.stdin.once('close', onEnd)
-  const onSignal = () => resolve()
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, onSignal)
-  process.stdout.once('error', () => resolve())
 
-  try {
-    await promise
-  } finally {
-    process.stdin.off('data', onData)
-    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.off(signal, onSignal)
-    agent.close()
-    peer.close()
-  }
-  return EXIT.done
+  const code = await over
+  process.stdin.off('data', onData)
+  process.stdin.pause()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([agent.close(), new Promise<void>((done) => { timer = setTimeout(done, LEAVES_WITHIN_MS) })])
+  clearTimeout(timer)
+  peer.close()
+  return code
 }

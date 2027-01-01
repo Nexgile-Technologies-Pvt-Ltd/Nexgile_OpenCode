@@ -18,6 +18,7 @@ import { RetryJobAt, type JobRegistry } from '../../../jobs/registry.ts'
 import { documentActionsOf } from '../../authz.ts'
 import { syncFeatureRules } from '../../feature-rules.ts'
 import { commentPoint, decidePoint } from '../../open-points/service.ts'
+import { holdPages } from '../../open-points/store.ts'
 import { checkableRules } from '../../rule-certainty.ts'
 import { unlessRefused } from '../../rule-checks/code-wrong.ts'
 import { answerCheck, takeSuggestionBack } from '../../rule-checks/service.ts'
@@ -25,9 +26,8 @@ import { settleRule, verdictOf } from '../../rule-checks/settle.ts'
 import { askOutside, checksById, checksOfRules, lockChecks, lockRule, lockRules, type CheckRow, type LockedRule } from '../../rule-checks/store.ts'
 import { takeConfirmationBack, writeConfirmation } from '../../rule-confirmations.ts'
 import type { SpecsChangeActor } from '../../store.ts'
-import { uuidArray } from '../../work-items/rules.ts'
 import { answerOf, effectOf, isOutrun, type RuleSamplesEnv } from '../service.ts'
-import { countToWrite, holdFile, holdOn, readFileRow, rowsToTakeBack, rowsToWrite, verdictBefore, writeCheckOfRow, writeDone, type FileRecord, type RowDone, type RowToWrite } from './store.ts'
+import { countToWrite, holdFile, holdOn, readFileRow, rowsToTakeBack, rowsToWrite, verdictBefore, writeCheckOfRow, writeChecksOfGrades, writeDone, type FileRecord, type RowDone, type RowToWrite } from './store.ts'
 
 export const FINISH_JOB = 'specs.verdict_files.finish'
 /** So long nobody else writes what a file does; longer than a server needs for one verdict. */
@@ -164,9 +164,7 @@ async function confirmAtOnce(worker: Worker, file: FileRecord, documentId: strin
       insert into rule_check_answers (id, org_id, project_id, check_id, state, wording, answered_by, answered_at)
       select gen_random_uuid(), ${tx.orgId}, project_id, id, 'confirmed', wording, ${actor.userId}, ${at} from made`
     await writeDone(tx, done.map(({ ruleId, ...d }) => ({ ...d, effect: confirmed.has(ruleId) ? 'confirmed' : 'marked' })))
-    await tx.named('specs.verdict_files.grade_checks')`
-      update rule_sample_grades g set check_id = w."checkId" from jsonb_to_recordset((${{ v: done.map((d) => ({ id: gradeOf.get(d.id), checkId: d.checkId })) }}::jsonb) -> 'v') as w(id uuid, "checkId" uuid)
-      where g.org_id = ${tx.orgId} and g.id = w.id and g.id = any(${uuidArray(done.map((d) => gradeOf.get(d.id)!))}::uuid[])`
+    await writeChecksOfGrades(tx, done.map((d) => ({ id: gradeOf.get(d.id)!, checkId: d.checkId })))
     return new Set(done.map((d) => d.id))
   })
 }
@@ -297,10 +295,12 @@ async function letGoOfPoint(worker: Worker, file: FileRecord, row: RowToWrite, c
   const said = `${row.expert}'s verdict in ${file.name}, row ${row.row}, was taken back.`
   await unlessRefused(() =>
     inOrg(worker, 'point_back', async (tx) => {
+      // the page, then its rule, then the point: as whoever answers for the rule does
+      await holdPages(tx, file.projectId, { points: [check.openPoint!], pages: [check.documentId] })
       const others = (await checksOfRules(tx, [check.ruleId])).filter((c) => c.id !== check.id)
       const rule = await lockRule(tx, check.ruleId)
       const stays = !row.madePoint || (check.codeWrong === true ? others.some((c) => c.openPointId === check.openPointId) : rule !== null && verdictOf(rule, others).disagree)
-      const [point] = await tx.named('specs.verdict_files.point_seen')<{ updatedAt: Date }>`select updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${check.openPointId} for update`
+      const [point] = await tx.named('specs.verdict_files.point_seen')<{ updatedAt: Date }>`select updated_at as "updatedAt" from open_points where org_id = ${tx.orgId} and id = ${check.openPointId} for no key update`
       if (!point) return
       if (stays) await commentPoint(tx, env.checks.openPoints, reader, actor, file.projectId, check.openPoint!, said)
       else await decidePoint(tx, env.checks.openPoints, reader, actor, file.projectId, check.openPoint!, { outcome: 'dismissed', reason: said, updatedAt: point.updatedAt.toISOString() })

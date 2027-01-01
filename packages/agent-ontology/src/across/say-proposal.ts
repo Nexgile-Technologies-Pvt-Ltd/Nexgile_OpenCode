@@ -8,6 +8,7 @@ import type { LinkProposal } from './links-across.ts'
 import type { LeadReason, Names, NotTheSame, Part, Proposals, SameField, ThingProposal } from './propose.ts'
 import type { NotLooked } from './profile.ts'
 import { sayRule } from './say.ts'
+import type { ModelRun } from './with-model.ts'
 
 const list = (texts: readonly string[], most = 4): string => {
   const shown = texts.slice(0, most)
@@ -22,6 +23,7 @@ const shareOf = (share: number): string => { const text = percent(Math.round(sha
 export function sayFor(reason: For, { left, right }: Names): string {
   switch (reason.sign) {
     case 'names': return `${left} and ${right} are called the same thing.`
+    case 'key_names': return 'Both are counted by a number of the same thing.'
     case 'columns': return 'Several columns are called the same thing on both sides.'
     case 'keys': return `${shareOf(reason.share)} of the keys have a partner on the other side.`
     case 'rows': return `Rows with the same key say the same in ${count(reason.fields, 'column')}.`
@@ -42,6 +44,10 @@ export function sayAgainst(one: Against, names: Names): string {
     case 'not_looked_after': return `Nothing has changed in ${side} since ${one.since}, and the other side goes on.`
     case 'maybe_a_view_of_it': return `${side} is a view, and each of its rows says the same as the other side. It may show the other system and not a knowledge of its own.`
     case 'belongs_to': return `${side} holds more about the rows of ${one.table}, which is where the things are.`
+    case 'names_another': return `${one.column} in ${side} is the number of another thing, so the two may only belong together and not be the same.`
+    case 'model_says_no': return 'A model does not hold it for the same.'
+    case 'model_not_sure': return 'A model could not say whether it is the same.'
+    case 'model_prefers': return `A model takes ${one.table} for the table that people work with.`
     case 'only_a_part': return `${side} is very large, and only a part of it was looked at.`
   }
 }
@@ -58,18 +64,18 @@ const sure = (number: number): string => `How sure: ${number.toFixed(2)}.`
 
 const nameOf = ({ source, table }: Pick<Part, 'source' | 'table'>): string => `${table.name} of ${source}`
 
-export interface SaidPart { name: string; key: string; reasons: string[]; against: string[] }
+export interface SaidPart { name: string; key: string; reasons: string[]; against: string[]; /** The sentence of a model. Everything else here comes from programs. */ model?: string }
 /** One thing: a line that says it, and what speaks for and against each part. */
 export interface SaidThing { title: string; leads: string; parts: SaidPart[]; fields: string[]; beside: string[] }
 
-export function sayThing({ name, parts, leads, fields, sure: number, beside }: ThingProposal): SaidThing {
+export function sayThing({ name, title, parts, leads, fields, sure: number, beside }: ThingProposal): SaidThing {
   const [lead] = parts as [Part]
   return {
-    title: `${list(parts.map(nameOf), 6)} are one thing: ${name}. ${sure(number)}`,
+    title: `${list(parts.map(nameOf), 6)} are one thing: ${title ?? name}. ${sure(number)}`,
     leads: `${nameOf(lead)} leads: ${list(leads.map((reason) => (SAYS_LEAD[reason.sign] as (one: LeadReason) => string)(reason)))}.`,
     parts: parts.map((part) => ({
       name: nameOf(part), key: `${part.key.join(' and ')}, ${sayRule(part.rule, part.key)}`,
-      reasons: (part.judged?.reasons ?? []).map((reason) => sayFor(reason, part.sides!)), against: (part.judged?.against ?? []).map((one) => sayAgainst(one, part.sides!)),
+      reasons: (part.judged?.reasons ?? []).map((reason) => sayFor(reason, part.sides!)), against: (part.judged?.against ?? []).map((one) => sayAgainst(one, part.sides!)), ...(part.said?.why === undefined ? {} : { model: part.said.why }),
     })),
     fields: fields.map(sayField),
     beside: beside.map((one) => `${one.table.name} of ${one.source} looks the same and was left out, because ${one.instead} fits better.${saidAgainstTable(one.judged, `${one.table.name} of ${one.source}`)}`),
@@ -91,7 +97,7 @@ export function sayLink({ from, to, sure: number, share, against }: LinkProposal
 /** Two tables that were tried and are not proposed, with the reason that counts most. */
 export function sayNot({ left, right, judged: { against } }: NotTheSame): string {
   const names: Names = { left: `${left.table} of ${left.source}`, right: `${right.table} of ${right.source}` }
-  const first = ['other_rows', 'belongs_to', 'maybe_a_view_of_it', 'not_looked_after', 'name_warns', 'by_chance', 'other_names'].flatMap((sign) => against.filter((one) => one.sign === sign))[0] ?? against[0]
+  const first = ['other_rows', 'names_another', 'belongs_to', 'maybe_a_view_of_it', 'not_looked_after', 'name_warns', 'by_chance', 'other_names'].flatMap((sign) => against.filter((one) => one.sign === sign))[0] ?? against[0]
   return `${names.left} and ${names.right} were compared and are not proposed.${first ? ` ${sayAgainst(first, names)}` : ''}`
 }
 
@@ -105,7 +111,25 @@ export function sayNotLooked(not: readonly NotLooked[]): string[] {
   return [...Map.groupBy(not, ({ source, why }) => `${source}\0${why}`).values()].map((some) => `${some[0]!.source}: ${list(some.map(({ table }) => table), 3)} ${some.length === 1 ? 'was' : 'were'} not looked at, because ${WHY_NOT_LOOKED[some[0]!.why]}.`)
 }
 
-/** One line about the whole run. It says too that no model had a part in it. */
-export function sayRun({ things, links, tried }: Pick<Proposals, 'things' | 'links' | 'tried'>): string {
-  return `${count(things.length, 'thing')} in several systems and ${count(links.length, 'link')} between them were found by programs alone, without a model. ${tried.tables.toLocaleString('en-US')} tables were read by name, the keys of ${tried.looked.toLocaleString('en-US')} were looked at, and ${count(tried.pairs, 'pair')} compared.${tried.inTime ? '' : ' The time was over before everything was compared, so there may be more.'}`
+const WHY_SILENT: Record<NonNullable<ModelRun['why']>, string> = {
+  away: 'it did not answer', unreadable: 'its answer could not be read', limit: 'the limit for it was reached',
+}
+/** What a model had to do with it. Without one it says so. */
+function sayModel({ things, links, model }: Pick<Proposals, 'things' | 'links' | 'model'>): string {
+  const all = things.length + links.length
+  if (!model) return 'Programs alone found them, without a model.'
+  const { thrown: { invented, impossible, unusable }, silent, why } = model
+  const gone = invented + impossible + unusable
+  const because = why ? `, because ${WHY_SILENT[why]}` : ''
+  if (model.model === null) return `Programs alone found them. A model was asked for their order and a reason, and said nothing${because}.`
+  return [
+    `Programs found them. The model ${model.model} put them in order and wrote why, in ${count(model.questions, 'question')}.`,
+    ...(silent > 0 ? [`About ${silent.toLocaleString('en-US')} of ${count(all, 'proposal')} it said nothing${because}.`] : []),
+    ...(gone > 0 ? [`${count(gone, 'thing')} that it said ${gone === 1 ? 'was' : 'were'} thrown away, because ${gone === 1 ? 'it names' : 'they name'} something that is not there or cannot be used.`] : []),
+  ].join(' ')
+}
+
+/** A few sentences about the whole run, also whether a model had a part in it. */
+export function sayRun({ things, links, tried, model }: Pick<Proposals, 'things' | 'links' | 'tried' | 'model'>): string {
+  return `${count(things.length, 'thing')} in several systems and ${count(links.length, 'link')} between them. ${sayModel({ things, links, model })} ${tried.tables.toLocaleString('en-US')} tables were read by name, the keys of ${tried.looked.toLocaleString('en-US')} were looked at, and ${count(tried.pairs, 'pair')} compared.${tried.inTime ? '' : ' The time was over before everything was compared, so there may be more.'}`
 }

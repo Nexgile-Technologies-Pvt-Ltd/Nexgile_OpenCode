@@ -1,0 +1,14 @@
+/* =============================================================================
+   What somebody marks on a page and copies (END-5). Imported by apps/web and by the Console.
+
+   Some words stand on a page only for whoever listens to it (`sr-only`): "Added" before each line of a comparison, "1,204 runs of Refunds"
+   behind a 1,204. Whoever copies code out of a comparison, or a row of a table into another program, does not see them, and got them
+   in between. So they are not copied. Where something is seen that is no text, a picture or a dot, its word stays: without it nothing
+   would be left of it.
+   ============================================================================= */
+@layer base {
+  .sr-only:not(svg ~ *, [aria-hidden]:empty ~ *, :has(> svg) ~ *, :has(~ svg, ~ * > svg, ~ [aria-hidden]:empty)) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}

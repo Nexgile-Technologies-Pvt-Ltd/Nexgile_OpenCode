@@ -19,11 +19,12 @@ import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { LINK, MoreButton, Problem, SaidHere } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { useOnce } from '../once'
@@ -36,6 +37,7 @@ import { ACCESS_FLAG, accessProblem, ROLE } from './access-words'
 import { AccessStore, readParts } from './access-store'
 import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
+import { useWordsInAddress } from '../find-in-address'
 
 const REFRESH_MS = 15_000
 
@@ -55,13 +57,14 @@ export function useParts<T extends { total: number }, I>(ask: (at: { q: string; 
   // What was there stays while more of it, or what other words find, is on its way
   const kept = useRef<typeof shown.value>(null)
   if (shown.value) kept.current = shown.value
-  return { ...shown, value: shown.value ?? kept.current, again: store.read, more: () => setParts(count + 1) }
+  return { ...shown, value: shown.value ?? kept.current, again: useReadAgain(store.read, shown.error), more: () => setParts(count + 1) }
 }
 
 function NewProjects({ client, orgId, store }: { client: StudioClient; orgId: string; store: AccessStore<StudioAccessSettings> }) {
   const { t } = useTranslation()
   const id = useId()
   const { value, error, reading } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const again = useReadAgain(store.read, error)
   const { busy, error: refused, run } = useStep(() => void store.read(), accessProblem)
   const [isSaved, setIsSaved] = useState(false)
   /** Pressed, and not answered yet: the mark stands there at once. */
@@ -79,7 +82,7 @@ function NewProjects({ client, orgId, store }: { client: StudioClient; orgId: st
     <section aria-labelledby={`${id}-title`} className={CARD} data-access-new-projects={value?.newProjects}>
       <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.access.newProjects.title')}</h2>
       <p id={`${id}-text`} className="text-label-sm text-secondary">{t('studio.access.newProjects.text')}</p>
-      {error !== null && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
       {value && (
         <fieldset className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`} aria-busy={busy !== null || undefined}>
@@ -101,8 +104,8 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
   const id = useId()
   const [words, setWords] = useTypedSearch(asked, onSearch)
   return (
-    <div role="search" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-      <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
+    <div role="search" aria-labelledby={`${id}-what`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <label id={`${id}-what`} htmlFor={id} className="text-label-sm font-medium">{label}</label>
       <input id={id} type="search" dir="auto" maxLength={L.query} value={words} onChange={(event) => setWords(event.target.value)} className={`${FIELD} h-9 min-w-0 flex-1 basis-48 text-label-sm`} {...{ [`data-find-${name}`]: '' }} />
     </div>
   )
@@ -111,19 +114,20 @@ export function Find({ label, asked, onSearch, name }: { label: string; asked: s
 const projectsOf = ({ projects }: StudioShutProjects): StudioShutProject[] => projects
 
 function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('project')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.shut', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, projectsOf, q)
   const [wanted, setWanted] = useState<StudioShutProject | null>(null)
-  usePeriodicRefresh(() => { if (wanted === null) void again() }, REFRESH_MS)
+  usePeriodicRefresh(() => { if (wanted === null) again() }, REFRESH_MS)
   const isNone = value !== null && value.first.total === 0
   return (
     <section aria-labelledby={`${id}-title`} className={CARD} data-access-shut={value?.first.total}>
       <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.access.shut.title')}</h2>
       <p className="text-label-sm text-secondary">{t('studio.access.shut.text')}</p>
-      {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.home.loading')} />}
       {value && (!isNone || q !== '') && <Find name="shut" label={t('studio.projects.find')} asked={q} onSearch={setQ} />}
       {isNone && <p className="py-2 text-label" data-shut-none="">{t(q === '' ? 'studio.access.shut.none' : 'studio.projects.foundNone')}</p>}
@@ -144,7 +148,7 @@ function Shut({ client, orgId, orgSlug }: { client: StudioClient; orgId: string;
         </ul>
       )}
       {value && value.items.length < value.first.total && <MoreButton reading={reading} onMore={more} className="self-center">{t('studio.access.more', { number: formatNumber(value.first.total - value.items.length) })}</MoreButton>}
-      {wanted && <LetIn client={client} orgId={orgId} project={wanted} onClose={() => setWanted(null)} onRefused={() => void again()} onDone={() => navigateShell(studioProjectPath(orgSlug, wanted.id, 'members'))} />}
+      {wanted && <LetIn client={client} orgId={orgId} project={wanted} onClose={() => setWanted(null)} onRefused={again} onDone={() => leadOn(studioProjectPath(orgSlug, wanted.id, 'members'))} />}
     </section>
   )
 }
@@ -188,10 +192,10 @@ export function GroupDialog({ group, of, busy, error, onSend, onClose }: { group
 function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('group')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.groups.list', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, groupsOf, q)
-  usePeriodicRefresh(() => void again(), REFRESH_MS)
+  usePeriodicRefresh(again, REFRESH_MS)
   const [isMaking, setIsMaking] = useState(false)
   const once = useOnce()
   const { busy, error: refused, run } = useStep(undefined, accessProblem)
@@ -203,7 +207,7 @@ function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: strin
         <SecondaryButton onClick={() => setIsMaking(true)} className="inline-flex items-center gap-1.5" data-group-new=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.access.groups.new')}</SecondaryButton>
       </div>
       <p className="text-label-sm text-secondary">{t('studio.access.groups.text')}</p>
-      {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
       {value && (!isNone || q !== '') && <Find name="group" label={t('studio.access.groups.find')} asked={q} onSearch={setQ} />}
       {isNone && <p className="py-2 text-label" data-groups-none="">{t(q === '' ? 'studio.access.groups.none' : 'studio.access.groups.foundNone')}</p>}
@@ -246,7 +250,7 @@ const FEW_PEOPLE = 8
 function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const [q, setQ] = useState('')
+  const [q, setQ] = useWordsInAddress('person')
   const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.people', { params: { orgId }, query }), [client, orgId])
   const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
   const total = value?.first.total ?? 0
@@ -255,7 +259,7 @@ function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: st
     <section aria-labelledby={`${id}-title`} className={CARD} data-access-person={value ? total : undefined}>
       <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.person.find.title')}</h2>
       <p className="text-label-sm text-secondary">{t('studio.person.find.text')}</p>
-      {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}
+      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
       {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
       {value && <Find name="somebody" label={t('studio.person.find.label')} asked={q} onSearch={setQ} />}
       {value && total === 0 && <p className="py-2 text-label" data-person-none="">{t('studio.person.find.none')}</p>}

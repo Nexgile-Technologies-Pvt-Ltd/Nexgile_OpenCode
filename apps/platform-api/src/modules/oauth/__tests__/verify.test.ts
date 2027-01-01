@@ -17,6 +17,7 @@ interface Row {
   expires_at: Date
   revoked_at: Date | null
   grant_id: string
+  family_id: string
   user_id: string
   client_id: string
   client_name: string
@@ -33,6 +34,7 @@ const good = (over: Partial<Row> = {}): Row => ({
   expires_at: new Date(NOW + 3_600_000),
   revoked_at: null,
   grant_id: '0193a0a0-0000-7000-8000-000000000001',
+  family_id: '0193a0a0-0000-7000-8000-000000000003',
   user_id: '0193a0a0-0000-7000-8000-000000000002',
   client_id: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA',
   client_name: 'Inspector',
@@ -78,6 +80,7 @@ describe('verifyAccessToken', () => {
       clientId: 'ngc_3q2Xc8bKpZ0aR1sT5uV7wA',
       clientName: 'Inspector',
       grantId: '0193a0a0-0000-7000-8000-000000000001',
+      familyId: '0193a0a0-0000-7000-8000-000000000003',
       identityProviderId: null,
       scopes: ['specs:read'],
       resource: `${URL_}/mcp`,

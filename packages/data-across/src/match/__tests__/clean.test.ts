@@ -12,7 +12,7 @@ const named = (text: string) => { const name = cleanName(text); return name && [
 describe('names of companies', () => {
   test.each([
     // Germany
-    ['Nordwerk Handels GmbH & Co. KG', 'nordwerk handels', 'gmbh kg'], ['NORDWERK HANDELS GMBH + CO KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk AG', 'nordwerk', 'ag'], ['Nordwerk AG Hamburg', 'nordwerk hamburg', 'ag'],
+    ['Nordwerk Handels GmbH & Co. KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk Handels GmbH und Co. KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk UG (haftungsbeschränkt) u. Co. KG', 'nordwerk', 'gmbh kg'], ['Nordwerk AG und Co. OHG', 'nordwerk', 'ag kg'], ['Nordwerk und Co. KG', 'nordwerk', 'kg'], ['NORDWERK HANDELS GMBH + CO KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk AG', 'nordwerk', 'ag'], ['Nordwerk AG Hamburg', 'nordwerk hamburg', 'ag'],
     ['Firma Müller Bau G.m.b.H.', 'mueller bau', 'gmbh'], ['Lumera UG (haftungsbeschränkt)', 'lumera', 'ug'], ['Bäckerei Krüger e.K.', 'baeckerei krueger', 'ek'], ['Turnverein Talheim 1899 e. V.', 'turnverein talheim 1899', 'ev'],
     // France
     ['SARL Dupont & Fils', 'dupont', 'sarl'], ['Société Velmora S.A.S.', 'velmora', 'sas'], ['Ets. Garnier SA', 'garnier', 'sa'], ['Velmora SASU', 'velmora', 'sas'],
@@ -109,6 +109,8 @@ test('days of birth and numbers', () => {
   expect(['1900-01-01', '9999-12-31', '1970-01-01', '31.02.1980', '1.1.70', 'soon', ''].map(cleanDay)).toEqual([null, null, null, null, null, null, null])
   expect(['DE 123456789', 'de123456789', '123 456 789', 'PL 526-000-12-46', '12', '000000', 'abcd'].map(cleanNumber)).toEqual([null, null, null, '5260001246', null, null, null])
   expect(cleanNumber('DE 811 569 869')).toBe('811569869')
+  // the same customer number in three systems, and zeros within it stay
+  expect(['C-004971', 'c4971', 'C 0 0 4971', '0000010045', 'KD-100-045', 'AT U01234567'].map(cleanNumber)).toEqual(['c4971', 'c4971', 'c4971', '10045', '100045', 'atu1234567'])
 })
 
 test('a value is a value: apostrophes, statements, very long texts, a row that is too short', () => {

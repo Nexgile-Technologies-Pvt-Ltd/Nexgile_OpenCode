@@ -18,6 +18,7 @@ import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.
 import { ACTION, change, raisedLimit, refund, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { gate } from '../support/scripted.ts'
@@ -32,6 +33,8 @@ test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   // Docker adds and removes the networks of runners while the page loads (support/workspace.ts)
   consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+  // the critical findings that another test makes for the same person lie over the chats, and stay while the mouse waits there
+  await closeMessages(page)
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))

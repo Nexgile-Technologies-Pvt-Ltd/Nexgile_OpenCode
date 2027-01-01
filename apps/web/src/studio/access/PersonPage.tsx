@@ -20,8 +20,8 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { useSession } from '../../shell/session'
-import { useShellTitle } from '../../shell/titles'
 import { LINK, MoreButton, Problem } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { studioAccessPath, studioGroupPath, studioProjectPath, studioRuntimesPath, studioUnitsPath } from '../paths'
@@ -30,6 +30,7 @@ import { ACCESS_FLAG, RIGHT, ROLE } from './access-words'
 import { AccessStore } from './access-store'
 import { Find, useParts } from './AccessPage'
 import { ANSWERS_FOR, answersPath, forbiddenOf, mayOf, placeWords, whyWords } from './person-words'
+import { useEntryTitle } from '../project/title'
 
 const REFRESH_MS = 30_000
 const LIST = 'flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border'
@@ -182,9 +183,10 @@ function OpenPerson({ userId, client }: { userId: string; client: StudioClient }
   const org = useCurrentOrg()
   const self = useSession().session?.user.id ?? null
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.person.title')
   const store = useMemo(() => new AccessStore<StudioPersonAccess>(() => client.call('studio.access.person', { params: { orgId: org.orgId, userId } })), [client, org.orgId, userId])
   const { value, error, reading } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const again = useReadAgain(store.read, error)
+  useEntryTitle(value && (value.person.name || value.person.email), t('studio.access.org.title'))
   useEffect(() => void store.read(), [store])
   usePeriodicRefresh(() => void store.read(), REFRESH_MS)
   if (error !== null && studioProblem(error).switchedOff) return <FeatureDisabledPage flag={ACCESS_FLAG} />
@@ -203,7 +205,7 @@ function OpenPerson({ userId, client }: { userId: string; client: StudioClient }
       </header>
       {!mayManage && <Notice tone="info">{t(org.personal ? 'studio.access.personal' : 'studio.errors.notAllowed')}</Notice>}
       {mayManage && isGone && <Notice tone="info"><p data-person-gone="">{t('studio.person.gone')}</p></Notice>}
-      {mayManage && error !== null && !isGone && <Problem error={error} reading={reading} onRetry={() => void store.read()} />}
+      {mayManage && error !== null && !isGone && <Problem error={error} reading={reading} onRetry={again} />}
       {mayManage && !value && error === null && <LoadingRows label={t('studio.access.loading')} />}
       {mayManage && person && value && (
         <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

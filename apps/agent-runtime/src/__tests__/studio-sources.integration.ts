@@ -174,7 +174,7 @@ test('its tables: what it says now, or nothing when it does not answer, and a fa
   await look(sources)
   contents = async () => ({ hasKeys: true, isCut: false, tables: [{ schema: 'public', name: 'orders', kind: 'table', about: null, rows: 3, columns: [{ name: 'id', type: 'int', about: null }], primaryKey: ['id'], references: [] }] as never })
   expect(await sources.tables('finance', 'erp', never)).toEqual({ isCut: false, tables: [{ schema: 'public', name: 'orders', kind: 'table', about: null, rows: 3, columns: [{ name: 'id', type: 'int', about: null }], primaryKey: ['id'], references: [] }] })
-  contents = async () => { throw new SqlFailure('unreachable', 'hidden words') }
+  contents = async () => { throw new SqlFailure('not_sent', 'unreachable', 'hidden words') }
   expect(await sources.tables('finance', 'erp', never)).toBeNull()
   expect((await sources.of('finance', SECRET, never))[0]!.state).toBe('failing')
   contents = async () => { throw new TypeError('a fault') }

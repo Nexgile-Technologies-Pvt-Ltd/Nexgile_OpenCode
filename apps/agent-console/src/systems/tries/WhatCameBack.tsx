@@ -2,6 +2,7 @@
 import type { AsksFirst } from '@nexgile/agent-connectors/schema'
 import type { DataSchema, Json, ObjectData } from '@nexgile/agent-spec/schema'
 import { fieldsOf, inOrder } from '@nexgile/agent-spec/values'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -15,6 +16,7 @@ import { type Times, timesIn } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -91,6 +93,7 @@ export function WhatCameBack({ area, app, all, timeZone, takeBack }: WhatCameBac
               <Row key={one.id} area={area} app={app} one={one} isNewest={index === 0} timeZone={timeZone} takeBack={takeBack} />
             ))}
           </table>
+          <AreaClock timeZone={timeZone} />
         </div>
       )}
     </section>
@@ -109,7 +112,7 @@ const told = (t: Texts['t'], { name, value, isYes }: Told): string => `${visible
 
 function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBackProps, 'all'> & { one: Tried; isNewest: boolean }) {
   const { t, language } = useTexts()
-  const { data: look, at, error, refresh } = useAnswer('connections.tries.look', { params: { area: area.id, connection: one.connection, try: one.id } }, { every: (last) => pauseOf(last, Date.now()) })
+  const { data: look, at, error, refresh } = useAnswer('connections.tries.look', { params: { area: area.id, connection: one.connection, try: one.id } }, { every: (last) => pauseOf(last, serverNow()) })
   const [isOpen, setOpen] = useState<boolean | null>(null)
   const place = useRef<HTMLTableCellElement>(null)
   const ask = look?.asks?.id ?? null
@@ -128,7 +131,7 @@ function Row({ area, app, one, isNewest, timeZone, takeBack }: Omit<WhatCameBack
   const title = one.title[language]
   // whoever does not see the page hears how it ended, and that it waits for them
   useHeard(() => (look && look.state !== 'works' ? `${title}: ${result}` : null), { when: look && `${look.state} ${look.asks?.id ?? ''}`, isAnswer: true })
-  const times = timesIn(language, timeZone ?? 'UTC', look?.startedAt ?? new Date().toISOString(), look?.endedAt ?? look?.startedAt ?? new Date().toISOString())
+  const times = timesIn(language, timeZone ?? 'UTC', look?.startedAt ?? new Date(serverNow()).toISOString(), look?.endedAt ?? look?.startedAt ?? new Date(serverNow()).toISOString())
   const hasMore = look !== undefined && look.output !== null
   const isShown = isOpen ?? isNewest
   return (

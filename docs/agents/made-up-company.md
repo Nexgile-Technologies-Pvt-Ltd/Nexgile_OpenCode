@@ -62,7 +62,9 @@ Never connect it to staging or to an installation that others use. Its accounts 
 | `viewer@acme.test` | no region | |
 | `helper@lumina.test` | every region | everything but Support |
 
-All but the last one are people of every development database ([CLAUDE.md](../../CLAUDE.md)). Who may not ask a source that a question needs gets no number.
+All but the last one are people of every development database ([CLAUDE.md](../../CLAUDE.md)). Who may not ask a source that a question needs gets no number. A contract of an account that nobody finds any more belongs to no region, so only who sees every region sees it.
+
+The CRM and the ERP hold to this table themselves, for the account `lumina_person`. To see it in the product, connect them with this account and choose **The database decides** under [Who sees which rows](../cloud/data-rows.md).
 
 ## What is wrong in it, on purpose
 
@@ -161,6 +163,8 @@ A test reads both models with the import of the product and sees that it takes i
 
 - **The right pairs** are in no system. `rightPairs(company)` in `right-map.ts` says for each client of Support and each account of Salesforce which customer it is, and how hard it is to find: by its number, by its name and address, or only by somebody who looks. 142 clients are no customer at all.
 - **The known answers** in the files of the numbers are the ones of the whole company with the usual number. After a change of the company, `bun infra/dev/company/right-map.ts` works them out again.
+- **The example in the application**, which **Open the made-up company** shows on the first page of an empty map, is made out of this map: `bun infra/dev/company/example.ts` writes
+  `apps/web/src/company-map/example/lumina.json` again. Do it after a change of the map or of the company. A test fails when the file is not what it writes.
 - **What the formulas lack**: a formula counts the rows of one table or one thing. That an order belongs to a test account is known only to the CRM, and the rate of a dollar stands in another table of the ERP. `needs` in `known.yaml` names what is missing, number by number, so that nobody takes the formula alone for the whole truth.
 - The tests let the [checks of the product](map-checks.md) look at every table, link and number of the map in the systems. They have nothing against it, except two numbers about invoices that are off behind the point because they count test accounts: that is what `needs: [tests]` says.
 
@@ -170,6 +174,12 @@ To look at it with the product, check a copy of the folder at the command line. 
 cp -r infra/dev/company/right-map/package /tmp/lumina-map
 export LUMINA=postgres://lumina_reader:Made-up-reader-1@127.0.0.1:5446/lumina_crm
 bun packages/adk/src/cli/main.ts map check /tmp/lumina-map --from-sql LUMINA --name crm
+```
+
+To measure how well Nexgile finds [the same things in several systems](../cloud/company-map-same-things.md), let it compare the running systems with this map. It prints each proposal as right or wrong, what was not found, and the time. `--systems=crm,erp` takes two of them, and `--model=` asks a model as well:
+
+```sh
+bun infra/dev/company/measure-things.ts
 ```
 
 ## More of the command

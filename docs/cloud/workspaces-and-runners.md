@@ -65,7 +65,8 @@ stateDiagram-v2
 
 **Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance
 (`crash_restart`) up to `RUNNER_MAX_RESTARTS` times in 10 minutes; the next crash ends `failed` with `crash_loop`
-(audited `runner.failed`). After any other start, such as the owner's press on Start, the count begins anew. A crashed
+(audited `runner.failed`). So is one that was killed while it started, or that found the platform away; one that ended by itself
+for another reason waits for `RUNNER_START_TIMEOUT_SECONDS`. After any other start, such as the owner's press on Start, the count begins anew. A crashed
 runner may leave its volume lease behind (`kill -9`, out of memory, a lost node). Its replacement is told which runners
 have ended (`NEXGILE_RUNNER_ENDED_IDS`) and takes their lease over at once; another runner's lease it takes over only
 when that is 90 s old (RUN-04), so a crash restart has 90 s more than `RUNNER_START_TIMEOUT_SECONDS` before it ends

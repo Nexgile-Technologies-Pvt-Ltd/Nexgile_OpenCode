@@ -22,6 +22,7 @@ import { updateOf } from '../features.ts'
 import { IS_ITS_RETIREMENT } from '../retirement/store.ts'
 import { isStarterText, starterTexts } from '../starter-text.ts'
 import { projectTemplateText } from '../templates.ts'
+import { textWrittenAt } from '../version-text-at.ts'
 import { newerPages } from './newer-page.ts'
 
 export const DESIGN_UPDATE_KIND = 'design_update'
@@ -145,7 +146,7 @@ export async function finishedSpecs(tx: OrgTx, of: { projectId: string; featureI
            j.status as "jobStatus", j.error_code as "jobError", j.suggestion_count as "jobSuggestions", j.finished_at as "jobFinishedAt",
            coalesce(w.waiting, 0)::int as waiting,
            coalesce(d.updated_at > s.finished_at and d.markdown_sha256 is distinct from (
-             select v.markdown_sha256 from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_at <= s.finished_at order by v.created_at desc, v.id desc limit 1), false) as "isChangedSince"
+             select v.markdown_sha256 from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and ${textWrittenAt(tx, tx.fragment`v`)} <= s.finished_at order by v.created_at desc, v.id desc limit 1), false) as "isChangedSince"
     from finished s
     join spec_documents t on t.org_id = s.org_id and t.spec_id = s.id and t.kind = 'design' and t.deleted_at is null
     left join spec_documents d on d.org_id = s.org_id and d.id = s.design_id

@@ -46,10 +46,16 @@ import { webEditorHandlers } from './modules/web-editor/index.ts'
 import { orgPreviewHandlers, previewHandlers, runnerPreviewHandlers } from './modules/previews/index.ts'
 import { allWorkHandlers } from './cowork/all-work/handlers.ts'
 import { mapAskHandlers } from './company-map/ask/handlers.ts'
+import { draftRunHandlers } from './company-map/drafting/handlers.ts'
+import { matchHandlers } from './company-map/matches/handlers.ts'
+import { companyModelHandlers } from './company-map/models/handlers.ts'
+import { qualityHandlers } from './company-map/quality/handlers.ts'
+import { companyNoteHandlers } from './company-map/notes/handlers.ts'
 import { talkHandlers } from './cowork/talk/handlers.ts'
 import { sharedChatHandlers } from './cowork/shares/handlers.ts'
 import { chatMoveHandlers } from './modules/chat-moves/index.ts'
 import { computerHandlers } from './modules/computers/index.ts'
+import { tunnelHandlers, tunnelRunnerHandlers } from './modules/tunnels/index.ts'
 import { publicationHandlers } from './modules/publications/index.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
@@ -74,9 +80,12 @@ import { figmaHandlers } from './specs/frames/routes.ts'
 import { ownMachineHandlers } from './modules/own-machines/handlers.ts'
 import { ownRoleHandlers } from './modules/own-roles/handlers.ts'
 import { messageRuleHandlers } from './modules/message-rules/handlers.ts'
+import { orgPluginHandlers } from './modules/org-plugins/handlers.ts'
+import { orgPluginRunnerHandlers } from './modules/org-plugins/runner.ts'
 import { messageRuleRunnerHandlers } from './modules/message-rules/runner-routes.ts'
 import { settingsApiHandlers } from './modules/settings-api/handlers.ts'
 import { cloudSignInHandlers } from './modules/cloud-sign-ins/handlers.ts'
+import { customerKeyHandlers } from './modules/customer-keys/handlers.ts'
 import { ruleSetHandlers } from './modules/rule-sets/handlers.ts'
 import { relayHandlers } from './relay/routes.ts'
 import { networkHandlers } from './relay/systems/routes.ts'
@@ -103,6 +112,7 @@ import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
 import { personGitRunnerHandlers } from './modules/git/person/runner-routes.ts'
 import { addressListHandlers } from './modules/address-lists/handlers.ts'
+import { installationHandlers } from './modules/installation/handlers.ts'
 import { browserSignInHandlers } from './modules/browser-sign-ins/handlers.ts'
 import { personSourceHandlers } from './modules/person-sources/handlers.ts'
 import { personalSecretHandlers } from './modules/personal-secrets/handlers.ts'
@@ -205,6 +215,14 @@ import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
 import { companyMapHandlers } from './company-map/routes.ts'
+import { companyMapGraphHandlers } from './company-map/graph/handlers.ts'
+import { companyMapTourHandlers } from './company-map/tours.ts'
+import { companyMapFileHandlers } from './company-map/files/routes.ts'
+import { coworkTourHandlers } from './cowork/tours.ts'
+import { companyMapNumberHandlers } from './company-map/numbers/routes.ts'
+import { companyMapValueHandlers, companyMapVersionHandlers } from './company-map/versions/routes.ts'
+import { mapPaperChangeHandlers } from './company-map/papers/changes/handlers.ts'
+import { mapChangeHandlers } from './company-map/watch/handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { sourceHandlers } from './company-map/sources/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
@@ -213,6 +231,8 @@ import { wikiHandlers } from './wiki/handlers.ts'
 import { benefitHandlers } from './benefit/handlers.ts'
 import { wikiRunnerHandlers } from './wiki/runner-routes.ts'
 import { dataRunnerHandlers } from './data-connections/runner-routes.ts'
+import { acrossHandlers } from './company-map/across/handlers.ts'
+import { acrossRunnerHandlers } from './company-map/across/runner-routes.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   const pages: Omit<Handlers<typeof ROUTES>, `settingsApi.${string}`> = {
@@ -254,8 +274,10 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ownMachineHandlers(deps),
     ...ownRoleHandlers(deps),
     ...cloudSignInHandlers(deps),
+    ...customerKeyHandlers(deps),
     ...ruleSetHandlers(deps),
     ...messageRuleHandlers(deps),
+    ...orgPluginHandlers(deps),
     ...messageRuleRunnerHandlers(deps),
     ...networkHandlers(deps),
     ...knowledgeRemovalHandlers(deps),
@@ -288,6 +310,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),
+    ...orgPluginRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
     ...personGitRunnerHandlers(deps),
     ...commitSigningRunnerHandlers(deps),
@@ -296,6 +319,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...personalSecretHandlers(deps),
     ...browserSignInHandlers(deps),
     ...addressListHandlers(deps),
+    ...installationHandlers(deps),
     ...taskStartHandlers(deps),
     ...taskTriggerHandlers(deps),
     ...taskCheckHandlers(deps),
@@ -305,6 +329,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...taskStartRunnerHandlers(deps),
     ...wikiRunnerHandlers(deps),
     ...dataRunnerHandlers(deps),
+    ...acrossRunnerHandlers(deps),
     ...filmRunnerHandlers(deps),
     ...automationHandlers(deps, compareElsewhere(deps)),
     ...automationNoteHandlers(deps),
@@ -323,6 +348,9 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...allWorkHandlers(deps),
     ...talkHandlers(deps),
     ...mapAskHandlers(deps),
+    ...draftRunHandlers(deps),
+    ...matchHandlers(deps),
+    ...qualityHandlers(deps),
     ...sharedChatHandlers(deps),
     ...orgPreviewHandlers(deps),
     ...runnerPreviewHandlers(deps),
@@ -356,9 +384,23 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...benefitHandlers(deps),
     ...hostedCodeHandlers(deps),
     ...computerHandlers(deps),
+    ...tunnelHandlers(deps),
+    ...tunnelRunnerHandlers(deps),
     ...dataHandlers(deps),
+    ...acrossHandlers(deps),
     ...sourceHandlers(deps),
     ...companyMapHandlers(deps),
+    ...companyMapGraphHandlers(deps),
+    ...companyMapVersionHandlers(deps),
+    ...companyMapTourHandlers(),
+    ...coworkTourHandlers(),
+    ...companyMapValueHandlers(deps),
+    ...companyMapFileHandlers(deps),
+    ...companyMapNumberHandlers(deps),
+    ...companyModelHandlers(deps),
+    ...mapChangeHandlers(deps),
+    ...mapPaperChangeHandlers(deps),
+    ...companyNoteHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),

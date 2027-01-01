@@ -2,6 +2,7 @@
 import workletUrl from './capture-worklet.js?url&no-inline'
 import type { Capture, CaptureEvents } from './microphone'
 import { Resampler } from './resample'
+import { soundBegins } from './sound-begins'
 
 async function openMicrophone(deviceId: string): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('No media devices', 'NotSupportedError')
@@ -30,8 +31,7 @@ export async function startCapture(deviceId: string, { onSamples, onGone, onMute
   try {
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError')
     await context.audioWorklet.addModule(workletUrl)
-    // A page that opened without a click may have its sound asleep
-    if (context.state === 'suspended') await context.resume()
+    await soundBegins(context, signal)
     if (signal.aborted) throw new DOMException('Stopped', 'AbortError')
     const node = new AudioWorkletNode(context, 'nexgile-capture', { numberOfInputs: 1, numberOfOutputs: 0 })
     const resampler = new Resampler(context.sampleRate)

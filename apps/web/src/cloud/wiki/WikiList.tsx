@@ -14,6 +14,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { ShellLink } from '../../shell/ShellLink'
 import { useTypedSearch } from '../../shell/use-typed-search'
+import { KnowledgeGuide } from '../KnowledgeGuide'
 import { CARD, FIELD, LINK } from '../looks'
 import { useNoneWords } from '../repository-rights/my-rights'
 import { RightsNote } from '../repository-rights/RightsNote'
@@ -113,6 +114,7 @@ export function WikiList({ client, isWrongAddress, onOff }: { client: WikiClient
           </div>
         )}
       </section>
+      <KnowledgeGuide part="wiki" />
       {isOpen && <OrgWikiSettingsDialog client={client} orgId={orgId} read={org} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); setSaid(t('web.wiki.settings.saved')) }} />}
     </>
   )

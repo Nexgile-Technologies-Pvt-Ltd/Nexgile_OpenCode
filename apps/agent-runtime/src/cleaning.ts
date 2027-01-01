@@ -7,7 +7,7 @@ import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { MOST_KEEP_DAYS } from '@nexgile/agent-runtime/event-addresses'
-import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldPersonRequests, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRunFiles, deleteOldScheduleCalls, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteEndedEventSecrets, deleteOldAgentDays, deleteOldEventArrivals, deleteOldEventMessages, deleteOldKept, deleteOldMemory, deleteOldMemoryCalls, deleteOldMemoryDeletions, deleteOldModelCalls, deleteOldPersonRequests, deleteOldProofDays, deleteOldRefusals, deleteOldRuleFinds, deleteOldRuleMeasures, deleteOldRunFiles, deleteOldScheduleCalls, deleteOldScheduleStarts, deleteOldSeries, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, MODEL_CALLS_DAYS, type Store } from '@nexgile/agent-runtime/store'
 import type { StoredWorkbenches } from '@nexgile/agent-runtime/workbenches'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -78,14 +78,17 @@ export function cleaning({ settings, store, workbenches, clock, log }: { setting
     let observations = 0
     let folders = 0
     let runFiles = 0
+    let modelCalls = 0
     // also of the closed areas: what they have read has an end too
     for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) {
       observations += await deleteOldObservations({ store, clock }, id)
       folders += await workbenches.cleanUp(id)
       // in an area with the part `runs` this is done every few minutes (run-files-part.ts). Here for those that have switched it off
       runFiles += await store.inArea(id, (tx) => deleteOldRunFiles(tx, clock.now()), 'cleaning')
+      // a page at a time: after an update there can be the calls of years
+      for (let gone = -1; gone !== 0 && !stopped.signal.aborted; modelCalls += gone) gone = await store.inArea(id, (tx) => deleteOldModelCalls(tx, before(MODEL_CALLS_DAYS * DAY)), 'cleaning')
     }
-    return { ...done, troubles, eventNames, memories, kept, refusals, requests, observations, folders, runFiles }
+    return { ...done, troubles, eventNames, memories, kept, refusals, requests, observations, folders, runFiles, modelCalls }
   }
 
   const run = async (): Promise<void> => {

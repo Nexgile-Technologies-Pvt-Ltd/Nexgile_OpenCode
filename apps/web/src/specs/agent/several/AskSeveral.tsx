@@ -112,7 +112,7 @@ export function AskSeveral({ client, orgId, projectId, question, notNow, leavesO
         void read(chosen, models)
       }}
     >
-      <Menu.Trigger ref={trigger} aria-haspopup={isPhone ? 'dialog' : 'menu'} className="model-word-quiet" disabled={disabled} data-ask-several="" {...press.trigger}>
+      <Menu.Trigger ref={trigger} aria-haspopup={isPhone ? 'dialog' : 'menu'} className="model-word-quiet ask-several" disabled={disabled} data-ask-several="" {...press.trigger}>
         <Users aria-hidden="true" />
         <span className="model-word-now">{t('specs.severalAnswers.ask.button')}</span>
         <ChevronDown aria-hidden="true" />

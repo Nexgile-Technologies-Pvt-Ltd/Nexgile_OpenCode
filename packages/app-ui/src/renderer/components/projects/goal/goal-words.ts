@@ -2,6 +2,7 @@
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { shownNumber, withUnit, type Goal, type GoalMeasure, type GoalValue } from '@nexgile/shared/threads/goals'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 /** Why a value does not count. */
 export function useNotCounted(): (not: NonNullable<GoalValue['not']>) => string {
@@ -51,7 +52,7 @@ export function useTargetWords(): (goal: Pick<Goal, 'way' | 'target' | 'unit'>) 
 export function useRoundTime(timeZone: string): (at: string) => string {
   const { i18n } = useTranslation()
   return useCallback((at: string) => {
-    const isFar = Date.parse(at) - Date.now() > 6.5 * 86_400_000
+    const isFar = Date.parse(at) - hostNow() > 6.5 * 86_400_000
     const isElsewhere = timeZone !== Intl.DateTimeFormat().resolvedOptions().timeZone
     return new Intl.DateTimeFormat(i18n.resolvedLanguage, {
       weekday: 'long', hour: 'numeric', minute: '2-digit', timeZone, ...(isFar ? { day: 'numeric', month: 'short' } : {}), ...(isElsewhere ? { timeZoneName: 'short' } : {}),
@@ -63,7 +64,7 @@ export function useRoundTime(timeZone: string): (at: string) => string {
 export function useReportTime(): (at: string) => string {
   const { i18n } = useTranslation()
   return useCallback((at: string) => {
-    const isOld = Date.now() - Date.parse(at) > 6.5 * 86_400_000
+    const isOld = hostNow() - Date.parse(at) > 6.5 * 86_400_000
     return new Intl.DateTimeFormat(i18n.resolvedLanguage, { hour: 'numeric', minute: '2-digit', ...(isOld ? { day: 'numeric', month: 'short' } : { weekday: 'short' }) }).format(Date.parse(at))
   }, [i18n.resolvedLanguage])
 }

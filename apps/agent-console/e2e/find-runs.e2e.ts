@@ -133,7 +133,7 @@ test('by what stands in the record: Studio leads here from a proof, and an area 
   const caseKey = `FOUND-${Date.now()}`
   const { id } = await bench.tell('run', { area: 'vista', caseKey, events: [
     { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'schedule', id: 'daily' }, input: {} },
-    { type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
+    { type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['letter'] }], marks: [], gaps: [], raisesApproval: false },
     { type: 'run.finished', v: 1, result: 'done', output: {}, problem: null, costUsd: '0' },
   ] })
   const page = await open(bench, context, 'vista', ['auditor'], '?proof=texts')
@@ -230,6 +230,11 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await page.getByLabel('Slower than, in seconds').fill('abc')
   await page.keyboard.press('Enter')
   await expect(main(page).getByText(/^Write a number, such as /)).toBeVisible()
+  // fifteen hundred to one person, and one and a half to another
+  await page.getByLabel('Slower than, in seconds').fill('1,500')
+  await page.keyboard.press('Enter')
+  await expect(main(page).getByText('This can be read in two ways.')).toBeVisible()
+  await expect(page.getByLabel('Slower than, in seconds')).toBeFocused()
   await page.getByLabel('Slower than, in seconds').fill('1.5')
   await page.keyboard.press('Enter')
   await expect.poll(() => asked(page).longerThanMs).toBe('1500')
@@ -313,7 +318,7 @@ test('the numbers fail, and the list stands there all the same. They come by the
   await expect(main(page).getByRole('img')).toHaveCount(3)
 })
 
-test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', async ({ bench, context, browserName }) => {
+test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', { tag: '@speed' }, async ({ bench, context, browserName }) => {
   await filled(bench, 'summit', 1000)
   const page = await open(bench, context, 'summit', ['administrator', 'operator'])
   const took: number[] = []

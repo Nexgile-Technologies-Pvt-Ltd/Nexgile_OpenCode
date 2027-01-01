@@ -66,13 +66,15 @@ export async function englishLeft(page: Page, code: string, except = ''): Promis
   const whole = [...new Set(Object.entries(english).filter(([key, text]) => theirs[key] !== undefined && theirs[key] !== text && /[A-Za-z]{2}/.test(text) && !text.includes('{{')).map(([, text]) => text.trim()))]
   const same = new Set(Object.values(theirs).map((text) => text.trim()))
   const seen = await page.evaluate(({ except }) => {
-    const skip = `script, style, noscript, code, pre, [lang="en"], [data-user-text], .monaco-editor, .xterm${except ? `, ${except}` : ''}`
+    // `translate="no"`: a name that is the same in every language (a mode, a server of the directory)
+    const skip = `script, style, noscript, code, pre, [lang="en"], [translate="no"], [data-user-text], .monaco-editor, .xterm${except ? `, ${except}` : ''}`
     const found = new Set<string>()
     const add = (text: string | null | undefined) => { const words = text?.replace(/\s+/g, ' ').trim(); if (words) found.add(words) }
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const parent = node.parentElement
-      if (!parent || parent.closest(skip) || !parent.checkVisibility()) continue
+      // what stands in a field is somebody's text, or what the agent is told; the hint in it is read below
+      if (!parent || parent.closest(`${skip}, textarea`) || !parent.checkVisibility()) continue
       add(node.textContent)
     }
     for (const element of document.querySelectorAll('[aria-label], [placeholder], [title], [alt]')) {

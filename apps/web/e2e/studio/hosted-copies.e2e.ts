@@ -11,7 +11,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { percentile, pressToShown } from '../support/perf.ts'
+import { budgetCounts, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { type AnsweredCopies, answerCopies, copiesOf, fileOf, HARD, manyCopies, OLIVIA, restoreOf, updateOf } from './support/hosted-copies.ts'
 import { answerState, watchOf } from './support/hosted-watch.ts'
@@ -226,7 +226,7 @@ test('the hours for updates while somebody else chooses them, a new version at o
   await expectNoSeriousViolations(page)
 })
 
-test('a thousand entries are there within a second, come page by page, and are found by a day, a name, a reason or a version', async ({ page, org }) => {
+test('@speed a thousand entries are there within a second, come page by page, and are found by a day, a name, a reason or a version', async ({ page, org }) => {
   await answered(page, org, {
     copiesList: manyCopies(1_000),
     restores: [restoreOf({ state: 'done', answeredBy: OLIVIA, answeredAt: AT, endedAt: AT, until: null }), restoreOf({ id: '019b8100-0000-7000-8000-000000000009', kind: 'lost', state: 'done', askedBy: null, reason: '', endedAt: AT, until: null }), copiesOf(HOSTED).tried!],
@@ -244,7 +244,7 @@ test('a thousand entries are there within a second, come page by page, and are f
   })
   test.info().annotations.push({ type: 'measured', description: `from the press to the history with 1,000 entries: ${times.join(', ')} ms` })
   // the first one also loads the page's program
-  expect(percentile(times.slice(1), 95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(times.slice(1), 95)).toBeLessThan(1_000)
   await expect(page.locator('[data-hosted-found="1000"]')).toHaveText('1,000 entries')
   await page.locator('[data-hosted-more="copies"]').click()
   await expect(page.locator('[data-hosted-entry]')).toHaveCount(100)

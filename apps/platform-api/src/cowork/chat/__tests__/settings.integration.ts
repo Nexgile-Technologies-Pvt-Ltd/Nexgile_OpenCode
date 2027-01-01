@@ -3,7 +3,7 @@
  * and the logs keep, and how fast it is with 1,000 entries. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { API_TOKEN_SCOPES, ChatPeopleList, ChatProgramList, ChatRoomDetails, ChatRoomList } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, ASK_NUMBERS_SCOPE, ChatPeopleList, ChatProgramList, ChatRoomDetails, ChatRoomList } from '@nexgile/platform-client'
 import { chatWorld, madeUpChat, type ChatWorld } from '../../../../test/helpers/chat-world.ts'
 
 setDefaultTimeout(60_000)
@@ -74,8 +74,8 @@ describe('a program', () => {
       expect([path, (await W.api(P.outsider, method, path, body)).status]).toEqual([path, 404])
       expect([path, (await W.api(null, method, path, body)).status]).toEqual([path, 401])
     }
-    // a token of a person or of a service opens none of it, whatever it may do elsewhere
-    const scopes = API_TOKEN_SCOPES.filter(({ minRole, madeElsewhere, mostDays }) => minRole !== 'owner' && !madeElsewhere && mostDays === undefined).map(({ scope }) => scope)
+    // a token of a person or of a service opens none of it, whatever it may do elsewhere; one that asks named numbers needs these chosen (company-map/numbers)
+    const scopes = API_TOKEN_SCOPES.filter(({ scope, minRole, madeElsewhere, mostDays }) => minRole !== 'owner' && !madeElsewhere && mostDays === undefined && scope !== ASK_NUMBERS_SCOPE).map(({ scope }) => scope)
     const own = await W.api(P.admin, 'POST', '/me/api-tokens', { name: 'everything', scopes })
     const service = await W.api(P.admin, 'POST', '/api-tokens', { name: 'service', role: 'admin', scopes: ['org:read', 'workspaces:write'] })
     for (const { body } of [own, service]) {

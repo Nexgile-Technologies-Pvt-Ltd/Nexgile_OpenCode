@@ -55,8 +55,8 @@ Only this command stops the whole Runtime, and only it takes such a stop away. I
 | a release | Every run that began with it, and the runs inside them. Runs of another version of the package go on. The id is the one that the list of releases shows |
 | an agent | Its steps. Steps of others in the same run go on |
 | a tool, a connection | Steps that use it wait. For an agent it is a refusal that it reads, because it may go on without the tool. An action in another system that [rests on data](observations.md) from it is held back too, because the data cannot be read again |
-| a model | Calls of this model wait. With `allowsReserve`, the [reserve model](models.md) answers in its place, if the role has one |
-| the area | Every run of the area |
+| a model | Calls of this model wait. With `allowsReserve`, the [reserve model](models.md) answers in its place, if the role has one. Of a model of the [search by meaning](search.md) nobody waits for an answer: questions are compared by their words and the first order stays, and only new documents and memories wait until they are read |
+| the area | Every run of the area, and the work in the background: nothing is read, measured or looked at anew. No page of a website is asked for any more, also one that waited for its turn already. What people press still works as far as nothing has to leave the Runtime for it, and a test of a connection goes to its system, because somebody wants to see whether it answers |
 | the whole Runtime | Every run of every area. Only the command on the server does this |
 
 - An agent does not hear that its run is stopped. Its calls wait, so the stop costs nothing and does not change what it does.

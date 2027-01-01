@@ -194,11 +194,11 @@ function ToCheck({ client, read: { project, reports, opened }, list, onChanged }
             {reports.map((report) => (
               <li key={report.id} className="flex min-w-0 flex-col items-start gap-1" data-given-report-of={report.answer ? 'answered' : 'open'}>
                 <p dir="auto" className="font-medium wrap-anywhere">{t(REPORT_WORDS[report.kind])}</p>
-                <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.gift.check.reportFrom', { name: written(report.organization), number: formatNumber(report.number), date: formatDate(report.at) })}</p>
+                <p id={`report-${report.id}`} dir="auto" className="text-secondary wrap-anywhere">{t('studio.gift.check.reportFrom', { name: written(report.organization), number: formatNumber(report.number), date: formatDate(report.at) })}</p>
                 <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(report.words)}</p>
                 {report.answer
                   ? <div className="flex min-w-0 flex-col gap-0.5 border-s-2 border-accent ps-3"><p className="text-secondary">{t('studio.gift.check.answered', { date: formatDate(report.answer.at) })}</p><p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(report.answer.words)}</p></div>
-                  : <SecondaryButton onClick={() => setAsked({ what: 'answer', report })} data-given-do="answer">{t('studio.gift.check.answer.button')}</SecondaryButton>}
+                  : <SecondaryButton aria-describedby={`report-${report.id}`} onClick={() => setAsked({ what: 'answer', report })} data-given-do="answer">{t('studio.gift.check.answer.button')}</SecondaryButton>}
               </li>
             ))}
           </ul>

@@ -93,7 +93,7 @@ test('a mistake of the Runtime, a broken line and slow answers: one sentence and
   await page.route(FIRST, (route) => route.fulfill(NO))
   await page.route(LOOKS, (route) => route.fulfill(NO))
   await main(page).getByRole('radio', { name: 'Whole graph' }).check()
-  // the picture and the list beside it each say it, and each asks again alone
+  // the picture and the list beside it each say it, and one press brings both back
   await expect(main(page).getByRole('alert')).toHaveCount(2)
   await expect(main(page).getByRole('alert').first()).toContainText('r-9')
   await expectAccessible(page)
@@ -101,7 +101,6 @@ test('a mistake of the Runtime, a broken line and slow answers: one sentence and
   await button(page, 'Try again').first().click()
   await rests(page)
   await expect(picture(page)).toHaveAttribute('data-circles', '4')
-  await button(page, 'Try again').click()
   await expect(looks(page, 'pairs')).toBeVisible()
   await expect(main(page).getByRole('alert')).toHaveCount(0)
 
@@ -238,7 +237,7 @@ const picturesASecond = (page: Page): Promise<number> =>
     return (count * 1_000) / (now - begun)
   })
 
-test('100,000 facts, and 20,000 more around one thing: there in less than two seconds, and 2,000 marks move smoothly', async ({ page, context, bench, browserName }) => {
+test('100,000 facts, and 20,000 more around one thing: there in less than two seconds, and 2,000 marks move smoothly', { tag: '@speed' }, async ({ page, context, bench, browserName }) => {
   test.slow()
   const { id, at, api, get } = await factsOf(bench, context, page, { ...madePlant(), map: PLANT_KINDS, path: '/facts' })
   const few: number[] = []

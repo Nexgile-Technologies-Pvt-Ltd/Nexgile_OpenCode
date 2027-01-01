@@ -2,6 +2,7 @@
  * The pages of a scan or a photo (docs/agents/files.md): the page as a picture, the words that a person has to look at, everything else that was found
  * there (`FoundPart.tsx`), and the places where the values stand that an agent has given. The Runtime decides who may open the file, and who may say what a word is.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addressOf, type Answer } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
@@ -44,6 +45,8 @@ export interface PageViewerProps {
   onCorrected?(): Promise<void>
   /** On the page of the file alone: what was found stands beside the picture. Elsewhere a link leads there. */
   isAlone?: boolean
+  /** Of the headings in it. Left out: those below the heading of the part of a page that shows the file. */
+  level?: Level
   /** On that page: what stands beside both of them. */
   beside?: ReactNode
 }
@@ -167,7 +170,7 @@ interface ReadPageProps extends Omit<PageViewerProps, 'goTo'> {
   refreshPages(): Promise<void>
 }
 
-function ReadPage({ area, file, page: number, listed, reading, refreshPages, onCorrected, values, title, isAlone = false, beside }: ReadPageProps) {
+function ReadPage({ area, file, page: number, listed, reading, refreshPages, onCorrected, values, title, isAlone = false, level = isAlone ? 'h2' : 'h3', beside }: ReadPageProps) {
   const known = useAnswer('files.page', { params: { area, file: file.id, page: number } }, { every: (last) => askAgainIn(last?.everything?.state) })
   const { data, at, refresh } = known
   const again = async (): Promise<void> => void (await Promise.all([refresh(), refreshPages(), onCorrected?.()]))
@@ -185,7 +188,7 @@ function ReadPage({ area, file, page: number, listed, reading, refreshPages, onC
   }, [listed])
   return (
     <KnownPart known={known} isSecond>
-      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} reading={reading} isAlone={isAlone} beside={beside} />}
+      {data && <Page area={area} file={file} page={data} at={at} refresh={again} values={values} title={title} reading={reading} isAlone={isAlone} level={level} beside={beside} />}
     </KnownPart>
   )
 }
@@ -194,10 +197,11 @@ interface OnePageProps extends Pick<ReadPageProps, 'area' | 'file' | 'values' | 
   page: PageView
   at: number | null
   isAlone: boolean
+  level: Level
   refresh(): Promise<void>
 }
 
-function Page({ area, file, page, at, refresh, values, title, reading, isAlone, beside }: OnePageProps) {
+function Page({ area, file, page, at, refresh, values, title, reading, isAlone, level, beside }: OnePageProps) {
   const { t } = useTexts()
   const { address, voice } = useConsole()
   const sheet = `sheet${useId().replace(/\W/g, '')}`
@@ -240,19 +244,19 @@ function Page({ area, file, page, at, refresh, values, title, reading, isAlone, 
     />
   )
   const found = (page.everything !== null || (isAlone && reading !== null)) && (
-    <OpenPage<FoundPartProps> page={FOUND} area={area} file={file} view={page} at={at} sheet={sheet} reading={reading} chosen={piece} onChoose={(number) => setChosen(number === null ? null : { piece: number })} refresh={refresh} />
+    <OpenPage<FoundPartProps> page={FOUND} level={level} area={area} file={file} view={page} at={at} sheet={sheet} reading={reading} chosen={piece} onChoose={(number) => setChosen(number === null ? null : { piece: number })} refresh={refresh} />
   )
   const rest = (
     <>
       {page.state !== 'read' && <p className="text-label">{t(`paper.page.state.${page.state}`)}</p>}
       {words.length > 0 && (
         <div ref={box} tabIndex={-1} className="space-y-4">
-          <Unsure words={unsure} isRead={page.state === 'read'} mayCorrect={page.mayCorrect} chosen={word?.number ?? null} onChoose={open} />
+          <Unsure level={level} words={unsure} isRead={page.state === 'read'} mayCorrect={page.mayCorrect} chosen={word?.number ?? null} onChoose={open} />
           {word && <WordForm key={word.number} area={area} file={file.id} page={page} at={at} sheet={sheet} word={word} refresh={refresh} onDone={(text) => done(word.number, text)} onClose={close} />}
         </div>
       )}
       {!isAlone && picture}
-      {values.length > 0 && (words.length > 0 || page.everything !== null) && <Places page={page} sheet={sheet} placed={placed} title={title} chosen={place} onChoose={(one) => setChosen(one === null ? null : { place: one })} />}
+      {values.length > 0 && (words.length > 0 || page.everything !== null) && <Places level={level} page={page} sheet={sheet} placed={placed} title={title} chosen={place} onChoose={(one) => setChosen(one === null ? null : { place: one })} />}
       {!isAlone && found}
       {(words.length > 0 || page.text.length > 0) && <TextOfPage page={page} onChoose={open} />}
     </>
@@ -270,18 +274,18 @@ function Page({ area, file, page, at, refresh, values, title, reading, isAlone, 
   )
 }
 
-function Heading({ children }: { children: string }) {
-  return <h3 className="mb-1.5 text-label font-semibold">{children}</h3>
-}
+/** A file that has the page for itself has no other heading above its parts than the title of the page. */
+export type Level = 'h2' | 'h3'
+const Heading = ({ level: Title, children }: { level: Level; children: string }) => <Title className="mb-1.5 text-label font-semibold">{children}</Title>
 
 /** The words that the program was not sure of. */
-function Unsure({ words, isRead, mayCorrect, chosen, onChoose }: { words: readonly WordView[]; isRead: boolean; mayCorrect: boolean; chosen: number | null; onChoose(word: WordView): void }) {
+function Unsure({ level, words, isRead, mayCorrect, chosen, onChoose }: { level: Level; words: readonly WordView[]; isRead: boolean; mayCorrect: boolean; chosen: number | null; onChoose(word: WordView): void }) {
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
   if (words.length === 0) return <p className="text-label text-secondary">{t('paper.words.all')}</p>
   return (
     <div>
-      <Heading>{t('paper.words.unsure', { count: words.length })}</Heading>
+      <Heading level={level}>{t('paper.words.unsure', { count: words.length })}</Heading>
       {!mayCorrect ? <p className="mb-2 text-label text-secondary">{t('paper.word.others')}</p> : isRead && <p className="mb-2 text-label text-secondary">{t('paper.words.more', { count: words.length })}</p>}
       <ul className="flex flex-wrap gap-2">
         {(isWhole ? words : words.slice(0, FIRST_WORDS)).map((word) => (
@@ -302,6 +306,7 @@ function Unsure({ words, isRead, mayCorrect, chosen, onChoose }: { words: readon
 }
 
 interface PlacesProps {
+  level: Level
   page: PageView
   sheet: string
   placed: readonly Placed[]
@@ -311,13 +316,13 @@ interface PlacesProps {
 }
 
 /** What an agent has given, or what an action is done with: a press shows where it stands. */
-function Places({ page, sheet, placed, title, chosen, onChoose }: PlacesProps) {
+function Places({ level, page, sheet, placed, title, chosen, onChoose }: PlacesProps) {
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
   const key = chosen && keyOfPlaced(chosen)
   return (
     <div>
-      <Heading>{title}</Heading>
+      <Heading level={level}>{title}</Heading>
       {placed.length === 0 ? (
         <p className="text-label text-secondary">{t('paper.places.none')}</p>
       ) : (
@@ -382,8 +387,8 @@ function Marked({ page, sheet, place }: { page: PageView; sheet: string; place: 
 function TextOfPage({ page, onChoose }: { page: PageView; onChoose(word: WordView): void }) {
   const { t } = useTexts()
   const [looked, setLooked] = useState('')
-  const letters = looked.trim().toLocaleLowerCase()
-  const found = letters.length < FEWEST_LETTERS ? [] : wordsOf(page).filter(({ text }) => text.toLocaleLowerCase().includes(letters))
+  const letters = lookedFor(looked.trim())
+  const found = letters.length < FEWEST_LETTERS ? [] : wordsOf(page).filter(({ text }) => lookedFor(text).includes(letters))
   return (
     <details className="rounded-lg border bg-paper px-3 py-2 text-label">
       <summary className="min-h-6 font-medium pointer-coarse:min-h-11">{t('paper.text')}</summary>

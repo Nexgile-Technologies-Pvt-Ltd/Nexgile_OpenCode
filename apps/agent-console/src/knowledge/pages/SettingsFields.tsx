@@ -8,14 +8,18 @@ import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { Switch } from '../../ui/Switch.tsx'
+import { useFound } from '../../work/useFound.tsx'
 import { isRole, labelsIn, LONGEST_EXAMPLE, MOST_EXAMPLES, MOST_LABELS, type Written, type Wrong } from '../settings.ts'
 
-type Choice = Answer<'knowledge_bases.choices'>
+type Choice = Answer<'knowledge_bases.choices'> & { /** Nobody knows yet what there is. */ isComing?: boolean }
 const WRONG: Record<NonNullable<Wrong[keyof Wrong]>, TextKey> = { missing: 'bases.form.missing', role: 'bases.form.badRole', days: 'bases.form.badDays', id: 'bases.form.badId', taken: 'bases.form.taken', label: 'bases.form.labels.bad', labels: 'bases.form.labels.many', examples: 'bases.form.examples.bad' }
 export const wrongText = (t: ReturnType<typeof useTexts>['t'], wrong: Wrong[keyof Wrong]): string | null => (wrong ? t(WRONG[wrong], { most: wrong === 'labels' ? MOST_LABELS : MOST_EXAMPLES, longest: LONGEST_EXAMPLE }) : null)
 
 /** What somebody chooses from. Nothing of it is needed: a role can be written too. */
-export const useChoices = (area: string): Choice => useAnswer('knowledge_bases.choices', { params: { area } }).data ?? { roles: [], packages: [] }
+export function useChoices(area: string): Choice {
+  const { data, error } = useAnswer('knowledge_bases.choices', { params: { area } })
+  return { ...(data ?? { roles: [], packages: [] }), isComing: !data && !error }
+}
 
 export interface SettingsFieldsProps {
   written: Written
@@ -78,7 +82,7 @@ const OTHER = '+'
 /** `people` null: not heard yet. */
 const roleWords = (t: Texts['t'], role: string, people: number | null): string => (people === null ? role : people === 0 ? t('bases.form.role.nobody', { role }) : t('bases.form.role', { role, count: people }))
 
-export function OwnerField({ written: { owner }, wrong, choices: { roles }, onChange, hint, isOff = false }: SettingsFieldsProps & { hint?: string; isOff?: boolean }) {
+export function OwnerField({ written: { owner }, wrong, choices: { roles, isComing = false }, onChange, hint, isOff = false }: SettingsFieldsProps & { hint?: string; isOff?: boolean }) {
   const { t } = useTexts()
   const [isOther, setOther] = useState(false)
   // the answer comes a moment after the form, and a role that nobody has stays what it is
@@ -96,13 +100,14 @@ export function OwnerField({ written: { owner }, wrong, choices: { roles }, onCh
               onChange({ owner: value === OTHER ? '' : value })
             }}
           >
-            {owner === '' && !isOther && <option value="">{t('bases.form.choose')}</option>}
+            {owner === '' && !isOther && <option value="">{t(isComing ? 'shell.loading' : 'bases.form.choose')}</option>}
             {known.map(({ role, people }) => (
               <option key={role} value={role}>
                 {roleWords(t, role, people)}
               </option>
             ))}
-            <option value={OTHER}>{t('bases.form.otherRole')}</option>
+            {/* not before the others: whoever types the first letters of a role would choose this one */}
+            {(!isComing || isOther) && <option value={OTHER}>{t('bases.form.otherRole')}</option>}
           </select>
           {isOther && <input aria-label={t('bases.form.otherRole.name')} value={owner} maxLength={64} spellCheck={false} autoCapitalize="none" onChange={(event) => onChange({ owner: event.target.value.trim() })} className={`mt-2 ${FIELD}`} />}
         </>
@@ -217,20 +222,25 @@ function Packages({ label, chosen, choices, onChoose }: { label: string; chosen:
   const { t } = useTexts()
   // one that is not active here any more stays on the list until somebody takes it off
   const all = [...choices.packages, ...chosen.filter((name) => !choices.packages.some((one) => one.name === name)).map((name) => ({ name, title: name }))]
+  const { found, field } = useFound(all, { textsOf: ({ name, title }) => [name, title] })
   if (all.length === 0) return <p className="text-label text-secondary">{t('bases.form.agents.none')}</p>
   return (
-    <ul aria-label={label} className={`mt-1 ${BOX}`}>
-      {all.map(({ name, title }) => (
-        <li key={name}>
-          <label className={LINE}>
-            <input type="checkbox" checked={chosen.includes(name)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, name] : chosen.filter((one) => one !== name))} className="size-4 shrink-0" />
-            <span className="min-w-0 wrap-anywhere">
-              {visible(title)} {title !== name && <span className="text-secondary">{name}</span>}
-            </span>
-          </label>
-        </li>
-      ))}
-    </ul>
+    <div className="mt-1 space-y-2">
+      {field}
+      {found.length === 0 && <p className="text-label">{t('shell.list.found', { count: 0 })}</p>}
+      <ul aria-label={label} className={`${BOX} empty:hidden`}>
+        {found.map(({ name, title }) => (
+          <li key={name}>
+            <label className={LINE}>
+              <input type="checkbox" checked={chosen.includes(name)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, name] : chosen.filter((one) => one !== name))} className="size-4 shrink-0" />
+              <span className="min-w-0 wrap-anywhere">
+                {visible(title)} {title !== name && <span className="text-secondary">{name}</span>}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

@@ -25,6 +25,19 @@ describe('a message that waits for its tool servers (#1113)', () => {
   })
 })
 
+describe('a message that waits for memory, because other chats work in a small workspace (LST-3)', () => {
+  it('is a status while it lasts, adds no row to the chat, and ends without a trace', () => {
+    const said = (message: string) => ({ type: 'status', sessionId: 's1', message, statusType: 'waiting_for_memory' }) as const
+    const during = processEvent(state(), said('memory')).state
+    expect(during.session.currentStatus).toEqual({ message: 'memory', statusType: 'waiting_for_memory' })
+    expect(during.session.messages).toHaveLength(1)
+    // the tool servers come next: the end of the first wait takes nothing away from the second
+    const next = processEvent(during, waiting('clock')).state
+    expect(processEvent(next, said('')).state.session.currentStatus).toEqual({ message: 'clock', statusType: 'waiting_for_tools' })
+    expect(processEvent(during, said('')).state.session.currentStatus).toBeUndefined()
+  })
+})
+
 describe('a model that thinks or writes a long step', () => {
   const atWork = (message: string) => ({ type: 'status', sessionId: 's1', message, statusType: 'model_at_work' }) as const
 

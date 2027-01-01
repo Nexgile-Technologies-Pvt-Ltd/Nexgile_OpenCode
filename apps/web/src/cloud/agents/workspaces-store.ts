@@ -86,6 +86,9 @@ export class WorkspacesStore {
   private lastListAt = -Infinity
   private timer: unknown = null
   private inFlight: Promise<void> | null = null
+  private next: Promise<void> | null = null
+  /** What was made, changed or (null) deleted while a list was on its way. */
+  private readonly meanwhile = new Map<string, Workspace | null>()
   private stopVisibility: (() => void) | null = null
   private readonly setTimer: (fn: () => void, ms: number) => unknown
   private readonly clearTimer: (handle: unknown) => void
@@ -118,13 +121,24 @@ export class WorkspacesStore {
     return this.snapshot.items.find(w => w.id === id)
   }
 
-  /** Reads the list now (one request at a time: a second caller gets the same one), then plans the next read. */
-  refresh(): Promise<void> {
+  /**
+   * Reads the list now (one request at a time: a second caller gets the same one), then plans the next read. `anew`: something changed a
+   * moment ago, and a list that is on its way can be from before that: it is read once more after it.
+   */
+  refresh(anew = false): Promise<void> {
+    if (this.inFlight && anew) {
+      this.next ??= this.inFlight.then(() => {
+        this.next = null
+        return this.refresh()
+      })
+      return this.next
+    }
     if (this.inFlight) return this.inFlight
     this.cancelTimer()
+    this.meanwhile.clear()
     const run = (async () => {
       try {
-        const items = await listAllWorkspaces(this.deps.client, this.deps.orgId)
+        const items = this.withMeanwhile(await listAllWorkspaces(this.deps.client, this.deps.orgId))
         this.lastListAt = Date.now()
         this.failures = 0
         this.set({ status: 'ready', items, retrying: false, error: null })
@@ -147,6 +161,7 @@ export class WorkspacesStore {
 
   /** Puts the answer of an action (start, stop, a read of one) in the list, and plans the next read for it. */
   upsert(workspace: Workspace): void {
+    if (this.inFlight) this.meanwhile.set(workspace.id, isLeaving(workspace) ? null : workspace)
     const items = this.snapshot.items.some(w => w.id === workspace.id)
       ? this.snapshot.items.map(w => (w.id === workspace.id ? workspace : w))
       : [workspace, ...this.snapshot.items]
@@ -156,8 +171,16 @@ export class WorkspacesStore {
 
   /** Takes a workspace out of the list (deleted, or gone: a 404). */
   remove(id: string): void {
+    if (this.inFlight) this.meanwhile.set(id, null)
     if (!this.snapshot.items.some(w => w.id === id)) return
     this.set({ ...this.snapshot, items: this.snapshot.items.filter(w => w.id !== id) })
+  }
+
+  /** A list that was on its way while a workspace was made, changed or deleted here can be from before it: what the action said stands. */
+  private withMeanwhile(items: Workspace[]): Workspace[] {
+    if (this.meanwhile.size === 0) return items
+    const made = [...this.meanwhile.values()].filter((w): w is Workspace => w !== null && !items.some(i => i.id === w.id))
+    return [...made, ...items.flatMap(i => (this.meanwhile.has(i.id) ? (this.meanwhile.get(i.id) ?? []) : i))]
   }
 
   /** The wait before the next read under the rules above. */

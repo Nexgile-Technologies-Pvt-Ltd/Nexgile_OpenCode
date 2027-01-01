@@ -21,8 +21,8 @@ export interface CompanyWorld {
   /** A Viewer who may ask databases (`data.ask`), and nothing else. */
   viewer: Person
   url(rest?: string, orgId?: string): string
-  /** A database of A. `people`: only these may ask it. Entries name it by the key that is given back. */
-  source(name: string, people?: readonly Person[]): Promise<string>
+  /** A database of A, or of this organisation. `people`: only these may ask it. Entries name it by the key that is given back. */
+  source(name: string, people?: readonly Person[], orgId?: string): Promise<string>
   /** Who may ask the source from now on. */
   openFor(key: string, people: readonly Person[] | 'everyone'): Promise<void>
   /** Gives somebody these rights with a role of their own. */
@@ -64,6 +64,8 @@ export const WORDS: Record<CompanyMapKind, (id: string) => Content> = {
   }),
   thing: (id) => ({ title: `Thing ${id}`, description: 'One and the same in several systems.', in: { crm: { object: 'customer', key: 'number' } }, leading: 'crm' }),
   word: (id) => ({ title: `Word ${id}`, description: 'What people say for it.', stands_for: { thing: 'customer' } }),
+  /** Both objects have to say in which database they lie, and that lists may be joined by the name. */
+  match: (id) => ({ title: `Match ${id}`, from: { object: 'client' }, to: { object: 'customer' }, compare: [{ as: 'name', from: ['name'], to: ['name'] }] }),
 }
 export const keyOf = (key: string): { kind: CompanyMapKind; id: string } => ({ kind: key.split('/')[0] as CompanyMapKind, id: key.slice(key.indexOf('/') + 1) })
 export const from = (source: string, place?: string): Content => ({ kind: 'database', ref: source, ...(place && { place }) })
@@ -84,14 +86,14 @@ export async function companyWorld(tag: string, options: Parameters<typeof orgsW
   const sql = w.t.admin
   const world: CompanyWorld = {
     w, c, owner, admin, editor, viewer, url,
-    async source(name, people) {
+    async source(name, people, orgId = c.orgA.id) {
       const id = Bun.randomUUIDv7()
       await sql`
         insert into data_connections (org_id, id, name, system, way, settings, secret_encrypted, secret_set_at, max_seconds, max_rows, max_bytes, person_day_bytes, audience, created_at, updated_at)
-        values (${c.orgA.id}, ${id}, ${name}, 'postgresql', 'password', '{"host": "db.example.test"}'::text::jsonb, ${crypto.getRandomValues(new Uint8Array(48))}, now(), 60, 1000, 1000000000, 1000000000, 'everyone', now(), now())`
+        values (${orgId}, ${id}, ${name}, 'postgresql', 'password', '{"host": "db.example.test"}'::text::jsonb, ${crypto.getRandomValues(new Uint8Array(48))}, now(), 60, 1000, 1000000000, 1000000000, 'everyone', now(), now())`
       const key = name.toLowerCase().replaceAll(' ', '-')
       await takeInWhatIsNew(sourcesEnv(w.deps))
-      expect((await sql`select source_id is not null as there from company_source_keys where org_id = ${c.orgA.id} and key = ${key}`)[0]).toEqual({ there: true })
+      expect((await sql`select source_id is not null as there from company_source_keys where org_id = ${orgId} and key = ${key}`)[0]).toEqual({ there: true })
       if (people) await world.openFor(key, people)
       return key
     },

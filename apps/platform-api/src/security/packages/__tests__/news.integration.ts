@@ -1,6 +1,6 @@
 /** What the list of findings gets from the packages, who hears of a new weakness, and the repair of what the answer shows (SCN-4). */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { npmLock, packagesWorld, type PackagesWorld, weak } from './packages-world.ts'
+import { KINDS, npmLock, packagesWorld, type PackagesWorld, weak } from './packages-world.ts'
 
 setDefaultTimeout(60_000)
 let p: PackagesWorld
@@ -102,6 +102,24 @@ describe('a weakness became known', () => {
     // not again, whatever happens later
     for (let i = 0; i < 3; i++) await p.later(DAY + 60_000)
     expect(await messages()).toHaveLength(2)
+  })
+  test('the repositories were looked at a minute ago: what became known since is told in the next minute, and one look at a time is enough', async () => {
+    await p.repository('acme/a', { 'package-lock.json': npmLock('bad@1.0.0!') })
+    await p.later(0)
+    know(weak('GHSA-2222-2222-2225', 'bad', '1.5.0', { level: 'CRITICAL' }))
+    await db()`update advisory_reads set next_read_at = 'epoch'`
+    await p.later(60_000)
+    expect((await messages()).map((one) => one.payload)).toEqual(Array(2).fill({ weaknesses: 1, repositories: 1, worst: 'critical' }))
+    // a look that is not over is not asked for a second time
+    know(weak('GHSA-2222-2222-2226', 'bad', '1.6.0', { level: 'CRITICAL' }))
+    await db()`update advisory_reads set next_read_at = 'epoch'`
+    p.f.w.clock.now += 60_000
+    await p.work({ kinds: KINDS.filter((kind) => kind !== 'security.packages_look') })
+    p.f.w.clock.now += 60_000
+    await p.work({ kinds: KINDS.filter((kind) => kind !== 'security.packages_look') })
+    expect(await db()`select status from jobs where kind = 'security.packages_look' and status <> 'done'`).toHaveLength(1)
+    await p.later(0)
+    expect(await messages()).toHaveLength(4)
   })
   test('each hears of those that they may open', async () => {
     const closed = await p.repository('acme/closed', { 'package-lock.json': npmLock('bad@1.0.0!') })

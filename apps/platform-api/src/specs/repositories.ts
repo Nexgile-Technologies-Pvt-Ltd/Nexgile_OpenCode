@@ -13,7 +13,7 @@ import { repositoryConnected, repositoryLeft } from './design-docs/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, repositoryJson, specsContext, WRITES } from './http.ts'
 import { getRepository, listRepositories, type RepositoryView } from './reads.ts'
-import { connectRepository, disconnectRepository, updateRepository } from './store.ts'
+import { connectRepository, disconnectRepository, requireProject, updateRepository } from './store.ts'
 
 type R = typeof SPECS_ROUTES
 type RepositoryRoutes = 'specs.repositories.list' | 'specs.repositories.connect' | 'specs.repositories.update' | 'specs.repositories.disconnect'
@@ -60,6 +60,8 @@ export function repositoryHandlers(deps: AppDeps): Pick<Handlers<R>, RepositoryR
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
+        // the project before its links, as an agent that writes pages there takes them: the other way round each waits for the other
+        await requireProject(orgScope(ctx).tx, params.projectId, { forUpdate: true })
         // RPO-1: the links that name it stay readable, and say that it is not connected (a 404 below undoes this)
         await repositoryLeft(orgScope(ctx).tx, params.projectId, params.repositoryId)
         await disconnectRepository(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.repositoryId)

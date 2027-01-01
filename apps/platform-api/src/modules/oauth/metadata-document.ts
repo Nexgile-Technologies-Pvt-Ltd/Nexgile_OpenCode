@@ -52,7 +52,7 @@ export function setClientDocumentFetcherForTests(fn: ClientDocumentFetcher | nul
 export async function fetchClientDocument(url: string): Promise<ClientDocumentResponse> {
   if (testFetcher) return testFetcher(url)
   const { timeoutMs, maxBytes, maxRedirects } = CLIENT_DOCUMENT_LIMITS
-  const res = await safeFetch(url, { timeoutMs, maxBytes, maxRedirects, headers: { accept: 'application/json' } })
+  const res = await safeFetch(url, { out: 'addresses', timeoutMs, maxBytes, maxRedirects, headers: { accept: 'application/json' } })
   return { status: res.status, headers: res.headers, body: res.body }
 }
 

@@ -21,7 +21,7 @@ import type { LoadedSkill, SkillMetadata, SkillSource } from './types.ts';
 import { frontMatterNamesModes, skillModeSlugsFromFrontMatter } from './mode-availability.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';
 import { getWorkspaceSkillsPath } from '../workspaces/storage.ts';
-import { getEnabledPluginSkillRoots } from '../plugins/roots.ts';
+import { getEnabledPluginSkillRoots, pluginRulesState } from '../plugins/roots.ts';
 import { recordSkillScan } from './scans.ts';
 import { currentSkillsPolicy, skillsPolicyFingerprint } from './policy-state.ts';
 import type { SkillsPolicyDecision } from './skills-policy.ts';
@@ -461,7 +461,7 @@ export function loadAllSkills(workspaceRoot: string, projectRoot?: string): Load
   // The skills policy (SKL-04): no project skills, forbidden names. A changed policy is a new list.
   const policy = currentSkillsPolicy();
   if (projectRoot && !policy.allowProjectSkills) projectRoot = undefined;
-  const cacheKey = `all::${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}`;
+  const cacheKey = `all::${workspaceRoot}::${projectRoot ?? ''}::${skillsPolicyFingerprint()}::${pluginRulesState(workspaceRoot)}`;
   const now = Date.now();
   const cached = skillsCache.get(cacheKey);
   if (cached && now - cached.ts < SKILLS_CACHE_TTL) {

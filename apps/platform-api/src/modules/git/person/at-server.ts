@@ -4,6 +4,7 @@
  */
 import type { AppDeps } from '../../../http/deps.ts'
 import { checkTarget, SafeFetchError } from '../../../http/safe-fetch.ts'
+import { leave } from '../../installation/gate.ts'
 import { azureRunnerTokens } from '../azure-devops/runner-token.ts'
 import { rulesOf } from '../connections.ts'
 import { GitTokenUnavailableError } from '../token-credentials.ts'
@@ -36,6 +37,7 @@ export async function askServer({ deps, repository, userAgent, signal }: Asking,
     headers: { ...init.headers, authorization, 'user-agent': userAgent, ...(repository.provider === 'azure_devops' ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}) },
   }
   try {
+    leave('git_host')
     if (repository.provider === 'github') return await fetch(url, asked)
     const rules = rulesOf(deps.gitTokens)
     await checkTarget(url, rules)

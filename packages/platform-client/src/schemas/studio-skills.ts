@@ -336,11 +336,11 @@ export const STUDIO_SKILL_ROUTES = {
   'studio.skills.create': defineRoute({
     ...studioWrite, id: 'studio.skills.create', method: 'POST', path: SKILLS, params: ofOrg, body: StudioSkillNew, response: StudioSkill, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),
-  'studio.skills.look': defineRoute({ ...studioWrite, id: 'studio.skills.look', method: 'POST', path: `${SKILLS}/look`, params: ofOrg, body: StudioSkillLookFor, response: StudioSkillsFound }),
+  'studio.skills.look': defineRoute({ ...studioWrite, id: 'studio.skills.look', method: 'POST', repeatable: true, path: `${SKILLS}/look`, params: ofOrg, body: StudioSkillLookFor, response: StudioSkillsFound }),
   'studio.skills.get': defineRoute({
     ...studioRead, id: 'studio.skills.get', method: 'GET', path: SKILL, params: ofSkill, query: z.strictObject({ version: z.coerce.number().int().min(1).max(STUDIO_TEXT_LIMITS.versionNumber).optional() }), response: StudioSkill,
   }),
-  'studio.skills.change': defineRoute({ ...studioWrite, id: 'studio.skills.change', method: 'PATCH', path: SKILL, params: ofSkill, body: StudioSkillChange, response: StudioSkill }),
+  'studio.skills.change': defineRoute({ ...studioWrite, id: 'studio.skills.change', method: 'PATCH', idempotency: 'supported', path: SKILL, params: ofSkill, body: StudioSkillChange, response: StudioSkill }),
   'studio.skills.write': defineRoute({
     ...studioWrite, id: 'studio.skills.write', method: 'POST', path: `${SKILL}/versions`, params: ofSkill, body: StudioSkillWrite, response: StudioSkill, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),

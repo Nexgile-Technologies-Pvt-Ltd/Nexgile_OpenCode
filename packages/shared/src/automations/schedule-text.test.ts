@@ -107,6 +107,17 @@ describe('buildScheduleDraft', () => {
 // "/schedule tomorrow at 5pm send the report" opened a repeating task on weekdays at 9:00 with
 // "tomorrow at 5pm" left in its prompt. One-time phrases now open the form on Once.
 describe('parseOnceText (one-time schedules)', () => {
+  it('counts from now in the hour that comes twice when the clocks go back', () => {
+    const before = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin';
+    try {
+      // 02:10 for the second time: half an hour later is 02:40 for the second time, not the one that has passed
+      expect(parseOnceText('in 30 minutes check the build', new Date('2027-10-31T01:10:20Z'))!.runAt.toISOString()).toBe('2027-10-31T01:40:00.000Z');
+    } finally {
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+    }
+  });
+
   // Friday 13 November 2026, 14:40 on this computer's clock
   const now = new Date(2026, 10, 13, 14, 40, 25)
   const local = (d: Date) => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()]

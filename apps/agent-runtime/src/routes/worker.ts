@@ -192,7 +192,7 @@ export const workerRoutes = [
     summary: 'The bytes of a file whose number stands in the input of the call, for the worker that has begun with it. What the rules of the area hide or ask about does not go out in a file.',
     params: TicketPath.extend({ file: z.string().min(1).max(200) }),
     answer: { own: 'The bytes of the file, with its type, its name in `Content-Disposition` and its SHA-256 in `Repr-Digest`' },
-    errors: ['conflict'],
+    errors: ['conflict', 'not_found'],
     async handle({ runtime, request, caller, params }) {
       const given = await runtime.workerFiles.give(keyOf(caller), params.ticket, params.file, request.signal)
       if (!('file' in given)) return noFile(given)
@@ -216,7 +216,7 @@ export const workerRoutes = [
     pieces: { type: 'application/octet-stream', max: MOST_OF_A_FILE },
     answer: z.object({ file: z.string(), size: z.int(), /** SHA-256 of what has arrived, in hexadecimal. */ sha256: z.string() }),
     status: 201,
-    errors: ['conflict'],
+    errors: ['conflict', 'not_found'],
     async handle({ runtime, pieces, caller, params, query }) {
       const [hash, seen] = [new Bun.CryptoHasher('sha256'), { size: 0 }]
       async function* counted(): AsyncGenerator<Uint8Array> {

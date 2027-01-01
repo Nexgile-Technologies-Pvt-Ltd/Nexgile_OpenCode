@@ -40,7 +40,7 @@ import type { MenuItem, MenuSection } from "../../../shared/menu-schema"
 import type { ElectronAPI } from "../../../shared/types"
 import type { AppMenuProps } from "./types"
 import { useSettingsMenuItems } from "@/host/settings-pages"
-import { useHostCapabilities, useRightsAllow } from "@/host"
+import { useHostCapabilities, useRoleAllows } from "@/host"
 import { availableMenuItems } from "./available-items"
 
 type MenuActionHandlers = {
@@ -187,7 +187,7 @@ export function DesktopAppMenu({
   const canQuit = isMethodAvailable('menuQuit')
 
   const newChatHotkey = useActionLabel('app.newChat').hotkey
-  const mayStart = useRightsAllow('sessions:create')
+  const mayStart = useRoleAllows('sessions:create')
   const newWindowHotkey = useActionLabel('app.newWindow').hotkey
   const settingsHotkey = useActionLabel('app.settings').hotkey
   const keyboardShortcutsHotkey = useActionLabel('app.keyboardShortcuts').hotkey

@@ -33,4 +33,5 @@ data "nexgile_chat_room" "x" {
   - `reports` (Boolean) Its reports.
   - `code` (Boolean) Lines of code.
   - `cost` (Boolean) What it cost.
+  - `data` (Boolean) Answers about the sources of the organisation, with what everybody in the channel may see. Without it each goes to whoever asked, alone.
 - `who` (String) Who may start a thread there: whoever has an account linked, editors, or some people.

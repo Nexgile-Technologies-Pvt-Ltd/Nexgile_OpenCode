@@ -30,6 +30,8 @@ describe('a thread that waits for a sign-in at a source', () => {
   let service: ThreadsService
   let sent: Array<{ message: string; options?: SendMessageOptions }>
   let end: (event: Partial<SessionCompletionEvent>) => Promise<void>
+  /** What `sendMessage` throws, and nothing of the chat runs then. */
+  let fails: string | undefined
 
   beforeEach(async () => {
     dir = mkdtempSync(join(tmpdir(), 'sign-in-waits-'))
@@ -37,6 +39,7 @@ describe('a thread that waits for a sign-in at a source', () => {
     mkdirSync(join(dir, 'shop'))
     addTrustedFolder(join(dir, 'shop'))
     sent = []
+    fails = undefined
     const complete = new Set<(event: SessionCompletionEvent) => void>()
     let done = () => {}
     end = async (event) => {
@@ -50,7 +53,8 @@ describe('a thread that waits for a sign-in at a source', () => {
       settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 3 }),
       sessions: {
         createSession: async () => ({ id: 's1' }),
-        sendMessage: (_id: string, message: string, _a: unknown, _b: unknown, options?: SendMessageOptions) => { sent.push({ message, ...(options ? { options } : {}) }); return new Promise<void>((resolve) => { done = resolve }) },
+        getSessionSnapshot: () => ({ isProcessing: false }),
+        sendMessage: (_id: string, message: string, _a: unknown, _b: unknown, options?: SendMessageOptions) => { if (fails) return Promise.reject(new Error(fails)); sent.push({ message, ...(options ? { options } : {}) }); return new Promise<void>((resolve) => { done = resolve }) },
         onSessionComplete: (listener: (event: SessionCompletionEvent) => void) => { complete.add(listener); return () => complete.delete(listener) },
         onSessionActivity: () => () => {},
         cancelProcessing: async () => {},
@@ -87,6 +91,27 @@ describe('a thread that waits for a sign-in at a source', () => {
     await end({ finalText: 'You have 3 open tickets.' })
     expect(thread().lastReport?.report).toMatchObject({ summary: 'You have 3 open tickets.' })
     expect(thread().lastReport?.report.waitsOn).toBeUndefined()
+  })
+
+  it('works on where its turn ended only to get the tools of a source whose person is signed in: nobody hears that it is blocked', async () => {
+    const states: string[] = []
+    // what `turn-lifecycle.ts` says of a turn that is followed by one that begins by itself
+    await end({ finalText: 'The desk is there in a moment.', backgroundWorkRunning: 1 })
+    states.push(threadState(thread()))
+    expect(service.takeNotice('ws', 's1', THERE, { hidden: true })).toBe(true)
+    await settle()
+    states.push(threadState(thread()))
+    expect([states, thread().lastReport, sent.at(-1)]).toEqual([['working', 'working'], undefined, { message: THERE, options: { hidden: true } }])
+    await end({ finalText: 'You have 3 open tickets.' })
+    expect(thread().lastReport?.report).toMatchObject({ summary: 'You have 3 open tickets.' })
+  })
+
+  it('is tried again, as every turn that fails, when the one after the sign-in cannot begin', async () => {
+    await end({ finalText: 'The desk is there in a moment.', backgroundWorkRunning: 1 })
+    fails = 'The chat could not be read.'
+    service.takeNotice('ws', 's1', THERE, { hidden: true })
+    await settle()
+    expect(thread().retry).toMatchObject({ kind: 'failed', attempt: 1, detail: 'The chat could not be read.' })
   })
 
   it('in a paused project the words wait for Resume, and go out as the app\'s, not as something a person wrote', async () => {

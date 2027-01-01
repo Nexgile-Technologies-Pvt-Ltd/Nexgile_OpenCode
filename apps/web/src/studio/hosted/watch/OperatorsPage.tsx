@@ -10,6 +10,7 @@ import { type AllHostedForOperators, type HostedForOperators, STUDIO_HOSTED_WATC
 import { browserTimeZone, formatDate, formatDateTime, formatDateTimeRange, formatList, formatNumber, zoneName } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { TextArea, useLine } from '../../../settings/components/form-fields'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -298,7 +299,7 @@ function AnnounceDialog({ client, hostedId = null, regions, onDone, onClose }: {
   const { t } = useTranslation()
   const [zone] = useState(browserTimeZone)
   const { id, fields, parts, busy, error, under, submit, forget } = useHostedForm<AnnounceField>({
-    place: `hosted.announce.${hostedId ?? 'region'}`, was: { region: regions[0]?.code ?? '', from: '', until: '', note: '' }, check: (typed) => checkAnnounced(typed, Date.now()), of: ANNOUNCE_PATHS, words: watchProblem,
+    place: `hosted.announce.${hostedId ?? 'region'}`, was: { region: regions[0]?.code ?? '', from: '', until: '', note: '' }, check: (typed) => checkAnnounced(typed, serverNow()), of: ANNOUNCE_PATHS, words: watchProblem,
     async send({ region, from, until, note }) {
       const { announced } = await client.call('me.hosted.announce', { body: { region: hostedId ? null : region, hostedId, from: new Date(timeOf(from)).toISOString(), until: new Date(timeOf(until)).toISOString(), note: note.trim() } })
       onDone(announced)

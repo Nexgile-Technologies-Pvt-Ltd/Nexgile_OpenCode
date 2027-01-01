@@ -106,6 +106,13 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
 
+      # Firefox begins with the sound of a page only where the computer has a loudspeaker (dictation.e2e.ts, talk.e2e.ts). On a
+      # machine that has none PulseAudio makes one up
+      - name: Make up a loudspeaker for Firefox
+        run: |
+          sudo apt-get install --yes --no-install-recommends pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+
       - name: Build the Pi agent server
         run: bun run server:build:subprocess
 

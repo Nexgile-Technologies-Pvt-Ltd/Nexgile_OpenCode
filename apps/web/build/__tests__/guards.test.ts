@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
 import { ERROR_CODES, ROLE_ACTIONS, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
+import { testFileNames, testModules } from '../test-modules'
 import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, developmentBuildProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
@@ -197,6 +198,26 @@ describe('developmentBuildProblem: the development version is built for the brow
   test('a build for the tests without NODE_ENV=development would lack what the tests look at, and says so', () => {
     expect(developmentBuildProblem({ ...TESTS, isProduction: true })).toContain('bun run web:build:tests')
     expect(developmentBuildProblem({ ...TESTS, isProduction: true, mode: 'production' })).toContain('bun run web:build:tests')
+  })
+})
+
+describe('the modules that a browser test puts into the page', () => {
+  test('the entry imports each one lazily, no other file does, and each keeps an address of its own', () => {
+    const { transform } = testModules() as unknown as { transform(code: string, id: string): { code: string } | null }
+    const app = resolve(import.meta.dir, '../..')
+    const { code } = transform('start()', join(app, 'src/main.tsx'))!
+    expect(code).toStartWith('start()\n')
+    const files = [...code.matchAll(/\(\) => import\("([^"]+)"\)/g)].map(([, file]) => file!)
+    expect(files).toEqual([join(app, 'e2e/specs/support/sheet-with-text.tsx')])
+    expect(transform('x', join(app, 'src/App.tsx'))).toBeNull()
+    expect(testFileNames({ name: 'sheet-with-text' })).toBe('tests/[name].js')
+    expect(testFileNames({ name: 'index' })).toBe('assets/[name]-[hash].js')
+  })
+
+  test('only in the build for the tests: not in the one that people get, and not on the development server', () => {
+    const apply = testModules().apply as (config: object, env: { command: string; mode: string }) => boolean
+    expect(apply({}, { command: 'build', mode: 'tests' })).toBe(true)
+    for (const [command, mode] of [['build', 'production'], ['serve', 'development'], ['serve', 'tests']] as const) expect(apply({}, { command, mode }), `${command} ${mode}`).toBe(false)
   })
 })
 

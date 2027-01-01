@@ -2,7 +2,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { GitHubError, GitHubRateLimitError } from '../../modules/git/github/client.ts'
 import type { PullRequestEntry } from '@nexgile/platform-client'
-import { look, sweep } from '../jobs.ts'
+import { JobRegistry } from '../../jobs/registry.ts'
+import { look, LOOK_JOB, registerPullRequestJobs, sweep, WORK_MS } from '../jobs.ts'
 import { asked, person, pullRequestsWorld, shaOf, type PullRequestsWorld } from './pull-requests-world.ts'
 
 let x: PullRequestsWorld
@@ -138,6 +139,42 @@ describe('reading the hosts', () => {
     await x.work()
     expect(first!.host.asked.length).toBe(2)
   })
+
+  test('many open ones at a slow host: the work gives its place back after seconds, orders itself again, and goes on where it was until all is read', async () => {
+    const { id, host } = await x.repository({ provider: 'bitbucket' })
+    for (let n = 0; n < 130; n++) host.open()
+    const readSoFar = () => host.asked.filter((what) => what.startsWith('one ')).length
+    await x.list()
+    await x.jobs()
+    // the list alone takes longer than the time of one look
+    host.before = (what) => Bun.sleep(what === 'list' ? WORK_MS + 200 : 1)
+    const registry = new JobRegistry()
+    registerPullRequestJobs(registry, () => x.env())
+    const at = performance.now()
+    await registry.get(LOOK_JOB)!.handler({}, { orgId: x.A, signal: new AbortController().signal } as never)
+    expect(performance.now() - at).toBeLessThan(2 * WORK_MS)
+    expect(await x.jobs()).toBe(1)
+    // at least 40 each time, so that it comes to its end, and no one twice
+    const read = [readSoFar()]
+    host.before = (what) => Bun.sleep(what === 'list' ? 60 : 1)
+    for (let isDone = false; !isDone && read.length < 9; read.push(readSoFar())) isDone = await look(x.env(), x.A, undefined, 50)
+    expect(read.slice(0, 4)).toEqual([40, 80, 120, 130])
+    expect(read.length).toBeLessThan(7)
+    expect(new Set(host.asked.filter((what) => what.startsWith('one '))).size).toBe(130)
+    expect((await x.list(`repositoryId=${id}`)).look.isReading).toBe(false)
+    // told to stop, it reads none at all
+    host.push(1, [])
+    x.w.clock.now += 31 * MINUTE
+    await x.list()
+    await x.jobs()
+    host.asked.length = 0
+    host.before = null
+    await look(x.env(), x.A, AbortSignal.abort())
+    expect(host.asked).toEqual([])
+    // the others look at their first page
+    host.requests.clear()
+    await x.w.t.admin`delete from pull_requests where repository_id = ${id}`
+  }, 30_000)
 
   test('something happened while the host was read: it is read once more', async () => {
     const { id, host } = await x.repository()

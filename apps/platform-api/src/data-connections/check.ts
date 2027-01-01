@@ -4,11 +4,11 @@
  * **Check**, and once a day.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { DataProof } from '@nexgile/platform-client'
+import { type DataProof, isDataApp } from '@nexgile/platform-client'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import { keepContents, readContents } from './catalogue.ts'
-import { type DataEnv, openPlace } from './env.ts'
+import { type DataEnv, isThere, openPlace } from './env.ts'
 import { type ConnectionRow, checkEnds, checkGoesOn, connectionById, lockConnection, orderCheck } from './store.ts'
 
 export const CHECK_JOB = 'data.check'
@@ -34,9 +34,14 @@ const proofOf = (found: Awaited<ReturnType<DataEnv['sessions']['test']>>, at: Da
 /** The tables could not be read, although the account may: said at the step that says how many there are. */
 const withoutTables = (proof: DataProof, message: string): DataProof => ({ ...proof, steps: proof.steps.map((step) => (step.name === 'can_read' ? { ...step, state: 'no', code: 'no_list', message: message.slice(0, 2_000) } : step)) })
 
-/** Whether the account can only read, by the check. Null: nobody can say it, because it got no answer. */
-function isProven({ steps, onlyReads }: DataProof): boolean | null {
+/** ACR-8: everything works, and the system does not tell whether its account may change something. Somebody has to look there and say it. */
+export const isUnsaid = ({ system }: Pick<ConnectionRow, 'system'>, { steps }: Pick<DataProof, 'steps'>): boolean => isDataApp(system) && steps.every(({ state }) => state !== 'no') && steps.some(({ name, state }) => name === 'no_write' && state === 'not_tested')
+
+/** Whether the account can only read, by the check, or by the word of somebody where the system does not tell it. Null: nobody can say it, because it got no answer. */
+function isProven(row: Pick<ConnectionRow, 'system' | 'confirmed'>, proof: DataProof): boolean | null {
+  const { steps, onlyReads } = proof
   if (onlyReads) return true
+  if (isUnsaid(row, proof)) return row.confirmed !== null
   const stopped = steps.find(({ state }) => state === 'no')
   // the database refuses the account, or lets it do too much. The rest is the way there, which can be better in a minute
   return stopped?.name === 'no_write' || stopped?.name === 'sign_in' || stopped?.code === 'no_access' ? false : null
@@ -45,13 +50,13 @@ function isProven({ steps, onlyReads }: DataProof): boolean | null {
 /** Does the check that was ordered. True: it has ended, whatever it found. False: another one took its place. */
 export async function check(env: DataEnv, orgId: string, connectionId: string, checkId: string, signal: AbortSignal): Promise<boolean> {
   const row = await env.db.withOrg(orgId, (tx) => checkGoesOn(tx, connectionId, checkId, new Date(env.now() + CHECK_WITHIN_MS)), { name: 'data.check' })
-  if (!row) return false
+  if (!row || !isThere(env, orgId, row)) return false
   const open = openPlace(env, orgId, row)
   // a session of before could go on with rights that the account has no more
   env.sessions.forget(orgId, connectionId)
   let proof = await tested(env, open)
   let contents: Awaited<ReturnType<typeof readContents>> | null = null
-  if (proof.onlyReads) {
+  if (isProven(row, proof)) {
     try {
       contents = await readContents(env.sessions, open, AbortSignal.any([signal, AbortSignal.timeout(CHECK_WITHIN_MS - 60_000)]))
     } catch (error) {
@@ -64,7 +69,7 @@ export async function check(env: DataEnv, orgId: string, connectionId: string, c
   return env.db.withOrg(orgId, async (tx) => {
     await lockConnection(tx, connectionId)
     const now = await connectionById(tx, connectionId)
-    if (!now || !(await checkEnds(tx, connectionId, checkId, { proof, isProven: isProven(proof), at, next: new Date(at.getTime() + (isRight ? AGAIN_MS : AGAIN_SOON_MS)) }))) return false
+    if (!now || !(await checkEnds(tx, connectionId, checkId, { proof, isProven: isProven(now, proof), at, next: new Date(at.getTime() + (isRight ? AGAIN_MS : AGAIN_SOON_MS)) }))) return false
     // what somebody chose meanwhile counts
     if (contents) await keepContents(tx, connectionId, contents, now, at)
     if (said(now) !== said({ proof })) await env.audit.record({ action: 'data.connection_checked', orgId, actor: { type: 'system', id: null }, target: { type: 'data_connection', id: connectionId }, outcome: isRight ? 'success' : 'failure', details: { connection: now.name, only_reads: proof.onlyReads, problem: proof.steps.find(({ state }) => state === 'no')?.code ?? null } }, tx)

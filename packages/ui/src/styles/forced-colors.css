@@ -179,6 +179,11 @@
     outline-offset: -1px;
   }
 
+  /* The dots that say that something loads: their line fills them, in the colour of the words beside them */
+  .spinner-cube {
+    border: 0.146em solid currentColor;
+  }
+
   /* Where a field, a menu or a dialog ends was said by a shadow */
   :is(.field-surface, .popover-styled, .shadow-elev-1, .shadow-elev-2, .shadow-elev-3, .shadow-minimal, .shadow-middle, .shadow-medium, .shadow-strong, .shadow-modal-small, .shadow-hero, .keycap) {
     border: 1px solid;

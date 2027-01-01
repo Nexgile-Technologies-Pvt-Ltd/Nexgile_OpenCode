@@ -67,7 +67,7 @@ export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUN
       authz: MANAGE,
       rateLimit: CHANGES,
       audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => renameRuntime(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId, body.name),
+      handle: (ctx, { params, body }) => renameRuntime(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId, body),
     },
     'studio.runtimes.delete': {
       authz: MANAGE,

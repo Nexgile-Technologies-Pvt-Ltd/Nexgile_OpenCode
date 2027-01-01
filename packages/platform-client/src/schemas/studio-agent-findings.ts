@@ -296,11 +296,11 @@ const IMPROVE = `${STUDIO}/projects/:projectId/improve`
 export const STUDIO_FINDING_ROUTES = {
   'studio.findings.list': defineRoute({ ...studioRead, id: 'studio.findings.list', method: 'GET', path: `${STUDIO}/findings`, params: ofOrg, query: StudioFindingQuery, response: StudioFindingList }),
   'studio.findings.get': defineRoute({ ...studioRead, id: 'studio.findings.get', method: 'GET', path: `${IMPROVE}/findings/:findingId`, params: ofFinding, response: StudioFindingLook }),
-  'studio.findings.state': defineRoute({ ...studioWrite, id: 'studio.findings.state', method: 'POST', path: `${IMPROVE}/findings/:findingId/state`, params: ofFinding, body: StudioFindingSay, response: StudioAgentFinding }),
-  'studio.findings.give': defineRoute({ ...studioWrite, id: 'studio.findings.give', method: 'POST', path: `${IMPROVE}/findings/:findingId/give`, params: ofFinding, body: StudioFindingGive, response: StudioAgentFinding }),
+  'studio.findings.state': defineRoute({ ...studioWrite, id: 'studio.findings.state', method: 'POST', path: `${IMPROVE}/findings/:findingId/state`, idempotency: 'supported', params: ofFinding, body: StudioFindingSay, response: StudioAgentFinding }),
+  'studio.findings.give': defineRoute({ ...studioWrite, id: 'studio.findings.give', method: 'POST', path: `${IMPROVE}/findings/:findingId/give`, idempotency: 'supported', params: ofFinding, body: StudioFindingGive, response: StudioAgentFinding }),
   'studio.findings.people': defineRoute({
     ...studioPeople('members'), id: 'studio.findings.people', method: 'GET', path: `${IMPROVE}/people`, params: ofProject, query: z.strictObject({ q: z.string().trim().max(200).default('') }), response: StudioFindingPeople,
   }),
   'studio.watches.list': defineRoute({ ...studioRead, id: 'studio.watches.list', method: 'GET', path: `${IMPROVE}/watches`, params: ofProject, response: StudioWatchList }),
-  'studio.watches.set': defineRoute({ ...studioWrite, id: 'studio.watches.set', method: 'PUT', path: `${IMPROVE}/watches`, params: ofProject, body: StudioWatchSet, response: StudioWatch }),
+  'studio.watches.set': defineRoute({ ...studioWrite, id: 'studio.watches.set', method: 'PUT', path: `${IMPROVE}/watches`, params: ofProject, body: StudioWatchSet, response: StudioWatch, idempotency: 'supported' }),
 } as const

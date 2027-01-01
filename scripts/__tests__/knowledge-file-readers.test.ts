@@ -16,6 +16,7 @@ const USE = /\b(?:(?:files:\s*|readFilesAs\(\s*)'platform'|everyFile\()/
 
 const SEES_EVERY_FILE: Record<string, string> = {
   // jobs: nobody waits for their answer
+  'company-map/papers/changes/look.ts': 'job: holds the sentences of the company map against the text of today. What it found is shown to whoever may open the document, and the others hear that there is a question (DRF-3)',
   'knowledge/attachments.ts': 'job: makes the files of an email, with the readers of the email',
   'knowledge/connections/removal.ts': 'job: deletes the files of a connection that went',
   'specs/connection-tries/service.ts': 'whether a try with a real account brought its first meeting, mail, chat or folder, and how many: a number for the operator of Nexgile, who is an Owner or Admin there too; neither a name nor a word of a file (SWI-2)',
@@ -54,6 +55,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/source-changes/ending.ts': 'job: tells who looks after a document that something under it ends: a number and nothing of the file',
   'text-search/rebuild.ts': 'job: indexes texts in another language',
   // requests: a number, a yes or no, or the state of a row that is not shown
+  'company-map/versions/places.ts': 'whether a file that uses an entry of the company map is there (CMP-7): it is one of the "others", a number for who may write in the map; neither its name nor its id',
   'specs/source-undo.ts': 'keeps the sources that wait with a suggestion for a day, to put the same rows back when its decision is undone (LIV-5); nothing of a file is answered',
   'knowledge/connections/service.ts': 'the states of a connection, by their words there, with counts: for who manages connections',
   'knowledge/connections/store.ts': 'how many files a connection and a source have, for who manages connections',
@@ -94,6 +96,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'specs/recovery/left-out.ts': 'WHL-6: the ids of the files that a run leaves out, so that its agents are not given them; a file that the person who started it may not open any more is still left out',
   'specs/recovery/source-store.ts': 'takes the words of a file that is refused or deleted out of the long recovery runs, by its id (SOU-1); nothing of a file is answered',
   'specs/recovery/source-view.ts': 'how many files of the project the person who opens a run may not open, and how many of these it read: numbers, no name (SOU-1)',
+  'specs/demands/lists.ts': 'holds the files of a list while their sections are read, so that whoever deletes one and this wait for each other only once; neither a name nor a word is taken from them (#2487)',
   'specs/requirement-sources.ts': 'locks the files of sources, so that none is deleted meanwhile',
   'specs/source-changes/rows.ts': 'which places have a source that changed, and how many: the same for everyone, so nobody approves past one; `sourcesFor` leaves the words and names out',
   'specs/source-changes/validity.ts': 'whether a place is asked about because its file ends, the same for everyone; `sourcesFor` leaves the days out',

@@ -63,6 +63,7 @@ an agent said or a credential.
 | `quota.warning` | billing | PLT-11 | owners and admins | on | on | At 80% and 100% of a monthly limit, and a final notice past the grace before running workspaces stop ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)); once per period, limit and threshold. |
 | `api_token.expiring` | security | PLT-14 | the owner of a personal token; for a service token its creator (while a member) and the owners and admins; for the token of the [company's directory](directory.md) the owners | on | on | Mandatory. Once per token, 7 days before it expires (a token made for 7 days or less, at the next hourly run); a token cannot be extended ([api-tokens.md](api-tokens.md)). |
 | `org.suspended` | security | OPS-13 | owners | on | on | Mandatory. Sent when an operator suspends the organisation (`bun run admin suspend --org`, [abuse.md](../runbooks/abuse.md)); says when, never why, and points to support. While suspended the organisation's pages answer 403, so the email is what reaches the owners. |
+| `customer_key.locked` | security | CTL-9 | owners | on | on | Mandatory. The key in the organisation's own account at a cloud said no twice, or did not answer for ten minutes, so nobody is let in ([customer-keys.md](customer-keys.md)). Says since when, and what to do in that cloud. It is the one mail that goes out while the organisation is locked; the others wait |
 | `git.token_expiring` | security | PLT-06 | owners and admins | on | on | A GitLab or generic connection's token expires within 14 days, then within 3 (the daily `git.token.validate`); once each for each token ([git-hosts.md](git-hosts.md#the-daily-validation)). |
 | `git.account_needed` | agents | PRQ-6 | the person | on | on | They link their account at a Git server for commits in their name ([person-git-tokens.md](../security/person-git-tokens.md)): the organisation chose that, or an owner or admin reminds those who have not (at most once a day for each person), or the server takes their access no more. |
 | `git.token_invalid` | security | PLT-06 | owners and admins | on | on | The host refused a connection's token (revoked, expired, scopes removed) or its expiry passed; once when it stops working (at most once a day for one token). For a server behind a relay the text says that the relay needs the new token, not Nexgile. |
@@ -71,6 +72,12 @@ an agent said or a credential.
 | `environment.builds_failing` | agents | MCH-4 | who may look after environments (`environment.manage`) | on | on | Two builds of an environment failed one after the other; once until one ends well. New workspaces go on with the version of before ([environments.md](environments.md)). |
 | `data.answer` | agents | WIS-5 | who ordered it | on | on | An answer from a database that was asked by the clock ([questions about data](data-questions.md)): the number, the change and whether two ways of counting agree. Its email is encrypted while it waits. |
 | `data.answer_missing` | agents | WIS-5 | who ordered it | on | on | There is no such answer, with why: the database is away (once for each time), it has no number, the question cannot be asked any more, or the order stopped. |
+| `company_map.changed` | agents | CMP-7 | who uses the entry, or one that rests on it | on | off | An entry of the [company map](company-map-versions.md#who-hears-of-a-change) gives other numbers now, or none: what became of it, where this person uses it, and the two versions. Once for all changes since they were told last, two minutes after the last one or a quarter of an hour after the first; not to whoever decided it, and not about an entry or a place that the person may not see. |
+| `company_map.note_asked` | agents | CMP-6 | whoever wrote the note or the term | on | on | Somebody asks whether a [note on a database or a term of Specs](company-map-notes.md#when-two-say-something-else) is still right, because the company map says something else. The same note once a day. The link leads to the entry, for whoever may see it |
+| `company_map.note_decided` | agents | CMP-6 | whoever wrote the note or the term, and whoever wrote the entry or is responsible for it | on | off | Somebody decided which of the two is right, or that both are. Nobody hears of an entry that they may not see, and not whoever decided |
+| `company_map.worse` | agents | PRV-2 | who may approve in the company map, and sees one of the questions | on | on | A new version of the company map, or a new model, answers questions wrong that were right before, so it [does not count](company-map-quality.md#before-something-new-counts): how many of those that the person sees, and no question by its words. Once for each measurement that ends so |
+| `company_map.source_changed` | agents | CMP-8 | who is responsible for the entry; without such a person who approved it; without one of them who may approve | on | on | A source of the company map has changed: entries give no answer any more, wait for a word, or can count again ([the source changed](company-map-changes.md)). One for each person and look at a source, however many entries it is about, and only about entries that the person may see. |
+| `company_map.source_repaired` | agents | CMP-8 | the same, without who did it | on | off | Entries that gave no answer after their source had changed give answers again. |
 | `machine.away` | agents | MCH-10 | who may look after the organisation's machines | on | on | Nothing was heard of an own machine for ten minutes; once for each absence and at most once an hour, from `machines.watch` every minute. Not of a paused one. What several machines have at the same time is one notice ([own-machines.md](own-machines.md#when-something-is-wrong)). |
 | `machine.disk_full` | agents | MCH-10 | the same | on | on | More than 85 % of its disk is in use; again only after it was under 80 %. |
 | `machine.outdated` | agents | MCH-10 | the same | on | on | The program there is older than what the platform works with; once until a newer one ran. |
@@ -286,6 +293,10 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
+- A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
+  organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
+  puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
+  sees. A verified domain (`domain`, `host`) stays as it is, so that it can be copied.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.
 - An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the
@@ -336,7 +347,10 @@ the default limits in the time `email-outbox.integration.ts` prints (the fake cl
   sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
   TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
   for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
-  `production` accepts only `smtp`.
+  `production` accepts only `smtp` and `none`.
+- `none`: an installation of its own [without a mail server](single-customer.md#without-a-mail-server). No email is
+  put into `email_outbox`, so none waits, and whatever asks for one says that none goes out. The same happens while
+  an administrator has the outgoing connection `mail` switched off.
 
 The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
 

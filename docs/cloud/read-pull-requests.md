@@ -123,7 +123,8 @@ a token that was made for `repos:read` does not read them.
 
 - **Tables**: `pull_request_repositories`, `pull_requests`, `pull_request_pages`, `pull_request_read_files` and `pull_request_explanations`
   ([database.md](database.md)). None holds code.
-- **Jobs**: `pull_requests.look` reads the lists, for one organisation at a time and at most four repositories at once; `pull_requests.sweep` forgets,
+- **Jobs**: `pull_requests.look` reads the lists, for one organisation at a time and at most four repositories at once. After five seconds it gives its place to
+  the next organisation that waits and orders itself again, so a list of a thousand at a slow host holds up nobody else's; `pull_requests.sweep` forgets,
   once a day, what was closed 30 days ago and what nobody opened for 90 days. `pull_requests.explain` asks the model, three times at most when it does not
   answer. In the local stack a made-up model answers from the changed lines (`infra/dev/made-up-explainer.ts`).
 - **Audit log**: `review.explanation_requested`, with who had one written.

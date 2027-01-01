@@ -1,4 +1,5 @@
 /** Of a secret that is kept: when it ends, and until when the one of before still goes on beside it. An administrator changes the one, and ends the other. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useRef, useState } from 'react'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -26,6 +27,8 @@ interface SecretTimesProps {
   mayChange: boolean
   /** When the page heard last what holds. */
   at: number | null
+  /** The id of the line that names the secret, where several stand below each other. */
+  of?: string
   refresh(): Promise<void>
 }
 /** What the person has asked for, to see after a lost answer whether it was done. */
@@ -34,7 +37,7 @@ interface Wish {
   isDone(times: SecretTimesProps['times']): boolean
 }
 
-export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, timeZone, mayChange, at, refresh }: SecretTimesProps) {
+export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, timeZone, mayChange, at, of, refresh }: SecretTimesProps) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const now = useNow(60_000)
@@ -75,7 +78,7 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
   }
   const setEnd = (day: string): void => {
     const end = day === '' ? null : endOfDay(day, timeZone)
-    if (day !== '' && (end === null || end <= Date.now())) return setWrong(true)
+    if (day !== '' && (end === null || end <= serverNow())) return setWrong(true)
     const next = end === null ? null : new Date(end).toISOString()
     void send({ what: 'set', isDone: (times) => times.endsAt === next }, () => client('connections.set_secret_end', { params, body: { endsAt: next, was, ...(part !== null && { part }) } }))
   }
@@ -94,6 +97,7 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
           {mayChange && (
             <Button
               disabled={state === 'sends'}
+              aria-describedby={of}
               onClick={() => {
                 setDraft(end === null ? '' : dayOf(end, timeZone))
                 setWas(endsAt)

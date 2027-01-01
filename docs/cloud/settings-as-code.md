@@ -44,6 +44,8 @@ cd integrations/terraform-provider-nexgile
 go run ./cmd/release --version 1.0.0 --out dist --mirror ~/providers
 ```
 
+That makes the files for each system. `--only linux_amd64` (or `darwin_arm64`, `windows_amd64`) makes those of one computer, which is much faster.
+
 The run [Settings as code](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/workflows/settings-as-code.yml) builds the same zips on GitHub
 and keeps them for two weeks. Say in `~/.tofurc` (OpenTofu), `~/.terraformrc` (Terraform) or, on Windows, `%APPDATA%\tofu.rc` or `%APPDATA%\terraform.rc` where the folder is:
 
@@ -98,11 +100,28 @@ the plan of the organisation does not allow to read is named, and the rest is wr
 | `--dir DIR` | The folder; `nexgile` without it |
 | `--only budget,secret` | Only these |
 | `--managed` | Only what is [kept in code](#what-the-pages-show) already |
+| `--for ORG` | For [another organisation](#another-organisation-like-this-one) |
 | `--force` | Writes over files that are there and say something else. Without it nothing is written then |
 | `--json` | Says what was written, and what could not be read, as JSON |
 
 To take over a single thing, write its block and `tofu import nexgile_group.platform "Platform"`: by its name where it has one, or by its id.
 You need no import for people, and none for [what is there from the start](#what-is-there-from-the-start).
+
+### Another organisation like this one
+
+The same command writes files that bring an empty organisation to the state of this one, for example one for tests:
+
+```sh
+terraform-provider-nexgile write-files --org acme --for acme-test --dir acme-test   # with a token of acme
+cd acme-test
+export NEXGILE_TOKEN=ngp_…                                                          # one of acme-test
+tofu init
+tofu apply
+```
+
+They take nothing over and make everything. Left for a person: the GitHub app, which is installed in the new organisation, owners who are none there yet,
+secrets, and the ids of projects and workspaces that a setting names. Each stands in a comment, or the command names it. When `apply` stops at one of them the
+rest is made; repair the line and start it again.
 
 ## What is there from the start
 
@@ -126,6 +145,11 @@ is what makes a run that was killed go on: start it again.
 - When the block goes, the person leaves the organisation, or their invitation ends. `keep_on_destroy = true` leaves them.
 - `role` is `admin`, `editor` or `viewer`. Roles of your own come on top with `nexgile_role_holder`. Who owns the organisation is decided on the page, and no token changes the role of its own person.
 - Where people come from a directory (SCIM), change them there.
+
+## The company map
+
+The entries of the company map can stand in the files too. They are the only ones that somebody has to approve: what the files say waits in the map, and nothing counts before a person looked at it.
+How that works, with the files for it, stands in [The company map for programs](/guides/company-map-as-code#the-map-in-terraform-and-one-entry-at-a-time).
 
 ## Secrets
 
@@ -159,7 +183,7 @@ because the platform does not say when their secret was changed: raise the versi
 
 ## What the pages show
 
-A setting that the files have changed says **Kept in code** on its page, with the name of the token, and whoever changes it there is told that the next run may take it back.
+A setting that the files have changed says **Managed by code** on its page, with the name of the token, and whoever changes it there is told that the next run may take it back.
 After an import that sign comes with the first change. Whoever changes it all the same makes a difference that the next `plan` shows: put it into the files, or let `apply` take it back.
 
 ## When something fails

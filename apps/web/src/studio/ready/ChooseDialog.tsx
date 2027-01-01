@@ -6,7 +6,7 @@ import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useSt
 import { useTranslation } from 'react-i18next'
 import type { AppFacts } from '@nexgile/agent-spec/apps'
 import type { ChoiceHere } from '@nexgile/agent-spec/forms'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import type { CompanyChoices } from '@nexgile/agent-spec/studio-link'
 import type { StudioSystem } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -140,8 +140,8 @@ function Named({ system, what, list: { choices, more }, chosen, isMany, onChoose
   const id = useId()
   const [words, setWords] = useState('')
   const [rows, setRows] = useState(ROWS)
-  const wanted = useDeferredValue(words).normalize('NFC').trim().toLowerCase()
-  const all = useMemo(() => choices.map((one) => ({ ...one, text: `${one.title}\n${one.value}\n${one.about ?? ''}`.normalize('NFC').toLowerCase() })), [choices])
+  const wanted = lookedFor(useDeferredValue(words).trim())
+  const all = useMemo(() => choices.map((one) => ({ ...one, text: lookedFor(`${one.title}\n${one.value}\n${one.about ?? ''}`) })), [choices])
   const found = wanted === '' ? all : all.filter(({ text }) => text.includes(wanted))
   // They stay in the list after they are taken out, so that a wrong click can be taken back
   const [others] = useState(() => notNamed(chosen, choices))

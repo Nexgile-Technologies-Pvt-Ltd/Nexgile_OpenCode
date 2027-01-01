@@ -171,6 +171,7 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | --- | --- | --- |
 | [Addresses for events on a page](event-addresses.md) | Another system can start work, and whoever has its secret can do the same (E1) | A secret for each sender. A limit for the runs that an event starts |
 | [Alerts](alerts.md) | Names of agents and numbers go to a mailbox or a chat (S5) | Name addresses that belong to a team, and not to one person who may leave |
+| [Business systems as tables](app-sources.md) | Agents ask Salesforce, SAP, ServiceNow or Dynamics 365 for records, always with the account of the connection (R3, S3), and each question takes some of the calls that your company has for a day (D3) | An account that only displays, and only the objects that agents need. Few calls for one question (`most_calls`) |
 | [Changing settings](area-settings.md) | Administrators change the area on a page, without the file of the server (Z5) | Have two administrators at least: what matters most needs [a second one](area-settings.md#change-agree-go-back) who agrees |
 | [Channels](channels.md) | The rights of a person come with their account in the chat program (N1) | Say up to which amount an approval may be answered there |
 | [Chat](conversations.md) | People write what they like, and the agent hears it (O1, N10) | Say after how many days a message goes (`messageDays`) |
@@ -193,6 +194,7 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 | [Public agents](public-agents.md) | Everybody can write to an agent (N14) | A budget of its own, and tools that read little and change nothing without a proof |
 | [Quality](quality.md) | A model reads runs again to judge them, and may be wrong (S3) | Choose a judge at a vendor that may see the cases |
 | [Questions](questions.md) | An agent reads tables of a database (R3, S3) | Approve only tables whose rows everybody may see who may ask, or let each person ask with their own account |
+| [Questions across sources](questions-across.md) | One question reads several systems, and the Runtime puts their rows together for a moment in a closed process. Who may ask all of them sees what no single system shows (R3, S3) | Give an agent only the sources that it needs, and let each person ask with their own account where a system knows who may see which rows |
 | [Questions over several documents](knowledge-facts.md) | A model writes down what the documents say about things and people, and agents believe it (O7, S3) | Let somebody look at the facts before they count. Choose only documents that this model may see |
 | [Questions about runs](run-questions.md) | A model gets the question and the numbers, and never the text of a case (S3) | Nothing |
 | [Reports of the use of agents](usage.md) | Finance sees who used how much (S4) | Where nobody is to see what one person has used, write `byPerson: false` before the first day |

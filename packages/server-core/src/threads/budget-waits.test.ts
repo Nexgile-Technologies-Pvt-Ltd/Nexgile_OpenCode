@@ -2,7 +2,7 @@
  * The end of a budget in money in a project (CTL-1): its threads and its coordinator wait, take no place meanwhile, and go on by themselves when a new day,
  * week or month begins or somebody raises the budget; also after a restart.
  */
-import { afterEach, beforeEach, describe, expect, it, jest } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, jest, spyOn } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import type { SessionWork } from '../sessions/session-manager/turn-persons'
-import { BudgetTimers } from './budget-waits'
+import { BudgetTimers, THREAD_LOOKS_MS } from './budget-waits'
 import { type CoordinatorSessions, ProjectCoordinator } from './coordinator'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
@@ -72,6 +72,21 @@ describe('BudgetTimers', () => {
     for (let second = 0; second < 60; second++) jest.advanceTimersByTime(1_000)
     expect(looks).toBeGreaterThanOrEqual(4)
     expect(looks).toBeLessThanOrEqual(5)
+  })
+
+  it('lets each look by itself now and then where that is asked for: the news of a budget that was raised may be lost', () => {
+    jest.useFakeTimers()
+    let looks = 0
+    const timers = new BudgetTimers<string>(key => { looks += 1; timers.set(key, 'x', inHours(24 * 30), true) }, 900_000)
+    timers.set('a', 'x', inHours(24 * 30), false)
+    jest.advanceTimersByTime(899_000)
+    expect(looks).toBe(0)
+    for (let minute = 0; minute < 60; minute++) jest.advanceTimersByTime(60_000)
+    expect(looks).toBe(4)
+    // Its own time still comes first
+    timers.set('a', 'x', inHours(0.1), false)
+    jest.advanceTimersByTime(361_000)
+    expect(looks).toBe(5)
   })
 
   it('lets all look at once when a budget was changed', () => {
@@ -235,6 +250,23 @@ describe('threads', () => {
     expect(threadState(of(a))).toBe('working')
     expect(of(a).retry).toBeUndefined()
     expect(kept.wentOn).toEqual([])
+  })
+
+  it('looks by itself after a quarter of an hour, and waits on without a word while there is no money', async () => {
+    const spy = spyOn(globalThis, 'setTimeout')
+    try {
+      const { a } = await firstEnds()
+      const looks = spy.mock.calls.filter(([, ms]) => ms !== undefined && ms > THREAD_LOOKS_MS - 5_000)
+      expect(looks.length).toBeGreaterThan(0)
+      expect(Math.max(...looks.map(([, ms]) => ms!))).toBeLessThanOrEqual(THREAD_LOOKS_MS)
+      const before = of(a)
+      ;(looks[0]![0] as () => void)()
+      await service.runner.schedule('ws', projectId)
+      expect(of(a)).toEqual(before)
+      expect(sessions.wentOn).toEqual([])
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('still waits after a restart before its time', async () => {

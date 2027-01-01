@@ -12,6 +12,7 @@
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   bringThread, decodeWire, encodeWire, FarRouter, LineError, PUSHED_ON, takeSignIns, ThreadGuest,
@@ -28,6 +29,7 @@ import type { z } from 'zod'
 import type { ChannelGuard } from './channel-guard.ts'
 import { logEvent } from './log.ts'
 import { createPlatformApi, PlatformApiError } from './platform-api.ts'
+import { shellsFolder } from './tunnels/folder.ts'
 
 const log = {
   info: (message: string) => { logEvent('threads.far', { message: message.slice(0, 500) }) },
@@ -213,6 +215,8 @@ export interface GuestSide {
 type SignInManager = Pick<import('@nexgile/shared/credentials').CredentialManager, 'list' | 'set' | 'delete' | 'setRenewer'>
 
 export async function bringGuest({ api, cfg, run, isOver }: GuestOptions): Promise<GuestSide> {
+  // The disk is a copy of the workspace's. Nobody reaches this machine with SSH, and what people typed in their shells there is theirs (CLI-4)
+  rmSync(shellsFolder(cfg.dataDir), { recursive: true, force: true })
   const line = machineLine(api)
   const browserFolder = join(cfg.configDir, 'browser', 'artifacts')
   const brought = await bringThread({

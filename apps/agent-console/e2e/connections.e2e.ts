@@ -694,7 +694,7 @@ test('the Runtime has a fault, and answers again', async ({ page, context, bench
   await expect(main(page).getByRole('region', { name: 'few' }).getByRole('alert')).toContainText('A second test does no harm.')
 })
 
-test('a thousand systems are there within a second, and the search answers while somebody writes', async ({ page, context, bench }) => {
+test('a thousand systems are there within a second, and the search answers while somebody writes', { tag: '@speed' }, async ({ page, context, bench }) => {
   await asAdministrator(bench, context, 'hatchery')
   const one = { group: 'tickets', triedWith: 'made_up_service', signIn: ['area'], short: { en: 'Many things', de: 'Viele Dinge' }, words: { en: ['warehouse'], de: ['Lager'] } }
   const actions = Array.from({ length: 12 }, (_, n) => ({ id: `do-${n}`, title: { en: `Do thing ${n}`, de: `Ding ${n} tun` }, words: { en: ['stack of paper'], de: ['Stapel'] }, changes: true }))

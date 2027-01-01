@@ -51,7 +51,7 @@ export function Approve({ client, orgId, shown: { judge, code, waits }, onDecide
   return (
     <section aria-label={t('studio.judges.program.approve.title', { version })} className="flex min-w-0 flex-col gap-3 rounded-lg border border-[color:var(--info-solid)] p-3" data-judge-waits={version}>
       <div className="min-w-0">
-        <h4 className="font-medium">{t('studio.judges.program.approve.title', { version })}</h4>
+        <h3 className="font-medium">{t('studio.judges.program.approve.title', { version })}</h3>
         <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.judges.versions.by', { name: nameOr(t, waits.writtenBy), time: formatDateTime(waits.writtenAt) })} {written(note)}</p>
       </div>
       <p className="text-label-sm">{t(mayDecide === 'yes' ? 'studio.judges.program.approve.about' : WHY_NOT[mayDecide])}</p>

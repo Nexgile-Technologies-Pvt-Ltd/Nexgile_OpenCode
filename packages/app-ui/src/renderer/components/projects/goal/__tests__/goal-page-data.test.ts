@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { goalFileSchema, type GoalFile, type GoalRound, type GoalTry, type GoalValue } from '@nexgile/shared/threads/goals'
+import { goalFileSchema, withUnit, type GoalFile, type GoalRound, type GoalTry, type GoalValue } from '@nexgile/shared/threads/goals'
 import type { ProjectChatEntry } from '@nexgile/shared/threads/types'
 import { axisOf, changedMeasure, changeWords, isUnderWay, lastProblem, nearestPoint, plannedRows, plotOf, pointsOf, searchedRows, sofar, stepsOf, triedRows } from '../goal-page-data'
 
@@ -77,6 +77,13 @@ describe('the line', () => {
   })
 })
 
+const wordsOf = ({ value, pr }: { value: number; pr?: { number: number } }): number => (withUnit(value, '').length + (pr ? String(pr.number).length + 1.7 : 0)) * 6.3
+const expectApart = (labels: ReturnType<typeof plotOf>['labels']): void => {
+  for (const a of labels) for (const b of labels) {
+    if (a !== b) expect([a.value, b.value, a.left + wordsOf(a) <= b.left || b.left + wordsOf(b) <= a.left || Math.abs(a.top - b.top) >= 14]).toEqual([a.value, b.value, true])
+  }
+}
+
 describe('the drawing', () => {
   const box = { width: 700, height: 240, left: 36, right: 24, top: 28, bottom: 30 }
 
@@ -109,9 +116,31 @@ describe('the drawing', () => {
     const points = pointsOf(file({ rounds: Array.from({ length: count }, (_, i) => round(i + 1)), values: Array.from({ length: count }, (_, i) => head(i + 1, 20 - i / 50, undefined, { pr: { number: i + 1, url: 'https://git.test' } })) }))
     const plot = plotOf(points, 10, box)
     expect(plot.labels[0]!.id).toBe('head300')
-    for (const a of plot.labels) for (const b of plot.labels) if (a !== b) expect(Math.abs(a.x - b.x) >= 44 || Math.abs(a.y - b.y) >= 18).toBe(true)
+    expect(plot.labels.length).toBeGreaterThan(5)
+    expectApart(plot.labels)
     for (const [index, one] of plot.steps.entries()) if (index > 0) expect(one.x - plot.steps[index - 1]!.x).toBeGreaterThanOrEqual(72)
     expect([plot.steps[0]!.step, plot.steps.at(-1)!.step]).toEqual([1, 300])
+  })
+  /** Eight weeks as in the picture of the page: 16.1 and 16 stand a week apart, at nearly the same height. */
+  const weeks: ReadonlyArray<[value: number, pr?: number]> = [[18.4], [18.6], [16.1, 204], [16.05], [16, 212], [13.2, 219], [13.2], [11.2, 231]]
+  const eight = pointsOf(file({ rounds: weeks.map((_, i) => round(i + 1)), values: weeks.map(([value, pr], i) => head(i + 1, value, undefined, pr ? { pr: { number: pr, url: `https://git.test/pull/${pr}` } } : {})) }))
+  test.each([320, 332, 390, 480, 700, 1200])('at a width of %p all merged work of eight weeks says its value, and none over another', (width) => {
+    const { labels } = plotOf(eight, 10, { width, height: 240, left: 64, right: 40, top: 28, bottom: 30 })
+    expect(labels.map(({ value, pr }) => [value, pr?.number]).sort()).toEqual([[11.2, 231], [13.2, 219], [16, 212], [16.1, 204], [18.4, undefined]])
+    expectApart(labels)
+    for (const label of labels) {
+      expect(label.left).toBeGreaterThanOrEqual(2)
+      expect(label.left + wordsOf(label)).toBeLessThanOrEqual(width)
+      expect(label.top).toBeLessThan(210)
+    }
+  })
+  test('words stand below their point where the line of the goal would run through them, and right of a line that comes down', () => {
+    const lineOf = (target: number, ...values: number[]) => plotOf(pointsOf(file({ rounds: values.map((_, i) => round(i + 1)), values: values.map((value, i) => head(i + 1, value)) })), target, box).labels
+    const [last, first] = lineOf(13, 20, 8, 12)
+    expect(last!.top).toBe(last!.y + 20)
+    expect(first!.top).toBe(first!.y - 12)
+    const [steep] = plotOf(eight, 10, { width: 320, height: 240, left: 64, right: 40, top: 28, bottom: 30 }).labels
+    expect(steep!.left).toBeCloseTo(Math.min(steep!.x - 6, 318 - wordsOf(steep!)), 5)
   })
   test('the pointer finds the nearest', () => {
     const { points } = plotOf(pointsOf(file({ rounds: [round(1), round(2), round(3)], values: [head(1, 18), head(2, 16), head(3, 12)] })), 10, box)

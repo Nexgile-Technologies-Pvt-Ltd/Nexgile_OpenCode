@@ -18,7 +18,7 @@ import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ServerUploadRef } from '../modules/storage/objects-service.ts'
 import type { AttachedFile } from './attached-files.ts'
 import { ExtractError } from './extractor.ts'
-import { checkLimits, insertVersion, lockKnowledge, nextVersion, recordAdded, usageOf, type KnowledgeContext, type SourceActor } from './files.ts'
+import { checkLimits, insertVersion, lockKnowledge, lockKnowledgeOf, nextVersion, recordAdded, usageOf, type KnowledgeContext, type SourceActor } from './files.ts'
 import type { ConversionPlaces, IngestDeps } from './ingest.ts'
 import { cutTo } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
@@ -165,7 +165,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
         }
         const [existing = null] = await tx.named('knowledge.attachments.named')<AttachedRow>`
           select id, kind, name, current_version as "currentVersion" from knowledge_files
-          where org_id = ${tx.orgId} and attached_to = ${fileId as string} and name = ${wanted} and status <> 'deleted' for update`
+          where org_id = ${tx.orgId} and attached_to = ${fileId as string} and name = ${wanted} and status <> 'deleted' for no key update`
         const kctx: KnowledgeContext = { audit: d.audit, config: d.config, ...(d.onActivityJob ? { onActivityJob: d.onActivityJob } : {}), ...(d.onLimit ? { onLimit: d.onLimit } : {}) }
         checkLimits(kctx, await usageOf(tx, now.projectId), { newFiles: existing ? 0 : 1, addBytes: object ? sizeBytes : 0 })
         const actor: SourceActor = { userId: now.uploadedBy }
@@ -189,7 +189,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
         let result: keyof AttachmentsRun = 'added'
         await d.objects.putServerPart(ref, 1, file.bytes, sizeBytes)
         await d.objects.finishServerUpload(
-          { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: file.contentType, createdBy: from.uploadedBy, ownerRef: ownerRefOf(ref.objectId), files: 'platform', lock: lockKnowledge },
+          { ...ref, partCount: 1, sizeBytes, sha256, fileName: wanted, contentType: file.contentType, createdBy: from.uploadedBy, ownerRef: ownerRefOf(ref.objectId), files: 'platform', lock: lockKnowledgeOf(fileId as string) },
           async (tx, object) => {
             result = await add(tx, object)
           },
@@ -208,7 +208,7 @@ export function createAttachmentsHandler(deps: AttachmentsDeps | (() => Attachme
 /** The email's report also names what did not become a file, beside what the converter left out already. */
 export async function nameLeftOut(tx: OrgTx, fileId: string, version: number, names: readonly string[]): Promise<void> {
   const [row] = await tx.named('knowledge.attachments.report')<{ report: unknown }>`
-    select reading_report as report from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId} and version = ${version} for update`
+    select reading_report as report from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId} and version = ${version} for no key update`
   if (!row) return
   const report = parseReadingReport(row.report)
   const before = report.find((note) => note.code === 'attachments_left_out')

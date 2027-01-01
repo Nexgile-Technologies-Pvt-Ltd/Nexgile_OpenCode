@@ -1,2 +1,2 @@
 export * from './DataAnswerCard'
-export { DataAnswerActionsContext, DataPageContext, type AnswerPlace, type DataAnswerActionsProps } from './actions'
+export { DataAnswerActionsContext, DataAnswerEntryContext, DataPageContext, type AnswerPlace, type DataAnswerActionsProps, type DataAnswerEntryProps } from './actions'

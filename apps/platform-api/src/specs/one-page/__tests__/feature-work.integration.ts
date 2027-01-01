@@ -11,6 +11,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ItemLineTests, LineTests } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { FOLDERS_FLAG } from '../../folders/service.ts'
 import { errorOf, good, onePageWorld, pageOf, PAY, requirementsOf, SHIP, type OnePageWorld } from './one-page-world.ts'
@@ -205,6 +206,24 @@ describe('work items from the page of a feature', () => {
     expect(good(await o.apply(reworded)).body.proposal.applied.reworded).toEqual(['AC-CHK-001.1'])
     const refused = await o.apply(gone)
     expect([...errorOf(refused), refused.body.error.details]).toEqual([409, 'conflict', { reason: 'criterion_gone', criterionId: 'AC-CHK-002.1' }])
+  })
+
+  test('made while somebody moves the page, which was written a moment ago: neither waits for the other', async () => {
+    const projectId = await o.project()
+    const feature = await o.feature(projectId, 'Checkout', CHECKOUT)
+    const turn = await o.turn(projectId)
+    o.made(await o.tool(turn, 'propose_work_items', items(feature, [['AC-CHK-001.1']])))
+    await o.write(feature, pageOf('Checkout', 'CHK', [{ ...PAY, criteria: ['WHEN a buyer pays THE SYSTEM SHALL charge the card twice.', PAY.criteria[1]!] }]))
+    let create!: ReturnType<typeof o.apply>
+    // whoever moves, renames or deletes a page has the project first, and then the page
+    await o.w.t.admin.begin(async (tx) => {
+      await tx`select 1 from spec_projects where id = ${projectId} for no key update`
+      create = o.apply(turn)
+      expect(await answeredOrWaiting(o.w, create)).toBe('waiting')
+      await tx`set local lock_timeout = '2s'`
+      await tx`select 1 from spec_documents where id = ${feature} for no key update`
+    })
+    expect(good(await create).body.proposal.applied).toMatchObject({ workItems: [{}], reworded: ['AC-CHK-001.1'] })
   })
 
   test('while the switch is off an item of the backlog takes no criteria, as before', async () => {

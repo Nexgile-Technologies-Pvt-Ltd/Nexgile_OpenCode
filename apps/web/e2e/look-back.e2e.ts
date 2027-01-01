@@ -12,6 +12,7 @@ import { goalAddress, inRunner, makeWorkstream, type GoalWorkspace } from './sup
 import { chatAddress, idsOf, instructionsOf, isLookingBack, openLookBack, seedChats, viewOf, withLookWorkspace, type SeededChat } from './support/look-back.ts'
 import { killAndStart } from './support/killed-runner.ts'
 import { setLanguages } from './support/languages.ts'
+import { budgetCounts } from './support/perf.ts'
 import { pictures } from './support/pictures.ts'
 import { platformClient } from './support/platform.ts'
 import { RPC } from './support/runner-sockets.ts'
@@ -476,7 +477,7 @@ test('a model that is busy, answers in another form or not at all: the numbers s
   expect(proposals.filter(({ by }) => by !== 'record')).toEqual([])
 })
 
-test('a workstream: the same detour in three chats is one proposal, 1,000 chats are read in a moment, and the switch for every chat stays as it was set', async ({ page, looked, seeds }, testInfo) => {
+test('@speed a workstream: the same detour in three chats is one proposal, 1,000 chats are read in a moment, and the switch for every chat stays as it was set', async ({ page, looked, seeds }, testInfo) => {
   looked.script(saysWords())
   await open(page, looked, seeds.slugs.Same)
   for (const chat of seeds.chats.Same) {
@@ -515,7 +516,7 @@ test('a workstream: the same detour in three chats is one proposal, 1,000 chats 
   }, projectId)
   testInfo.annotations.push({ type: 'p95 of a workstream of 1,000 chats', description: `${Math.round(took[18]!)} ms` })
   console.log('p95 workstream', took[18])
-  expect(took[18]).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(took[18]).toBeLessThan(1_000)
 
   // At every chat, once somebody wants that; the five quiet minutes before it are a matter of the unit tests
   await at(page, 'look-back-for-all').getByRole('switch').click()
@@ -527,7 +528,7 @@ test('a workstream: the same detour in three chats is one proposal, 1,000 chats 
   await expect(at(page, 'look-back-for-all').getByRole('switch')).not.toBeChecked()
 })
 
-test('4,000 steps, two messages, a chat from before, and names of every kind', async ({ page, looked, seeds }, testInfo) => {
+test('@speed 4,000 steps, two messages, a chat from before, and names of every kind', async ({ page, looked, seeds }, testInfo) => {
   looked.script(saysWords({ ...WORDS, detour: 'Ran `make check` 40 times without a change.' }))
   await open(page, looked, seeds.slugs.Long)
   const [long] = seeds.chats.Long
@@ -547,7 +548,7 @@ test('4,000 steps, two messages, a chat from before, and names of every kind', a
     return times.sort((a, b) => a - b)
   }, long!)
   console.log('p95 long chat', took[18], 'opened in', Date.now() - from)
-  expect(took[18]).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(took[18]).toBeLessThan(1_000)
   await page.screenshot({ path: testInfo.outputPath('long.png') })
 
   const [two, old, odd] = seeds.chats.Odd

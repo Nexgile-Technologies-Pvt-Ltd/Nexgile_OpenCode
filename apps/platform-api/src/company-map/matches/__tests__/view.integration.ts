@@ -5,7 +5,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { digestOf } from '../resolve.ts'
 import type { MatchOf } from '../run.ts'
 import * as store from '../store.ts'
-import { keepMatch, matchView, pairsView, startMatch, stopMatch, type Viewer } from '../view.ts'
+import { answerPair, keepMatch, lookView, matchView, pairsView, startMatch, stopMatch, takeAnswerBack, type Viewer } from '../view.ts'
 import { NoMatch } from '../why.ts'
 import { MATCH_JOB, type MatchEnv, workOnMatch } from '../work.ts'
 import { type ListsWorld, listsWorld } from './lists-world.ts'
@@ -57,7 +57,7 @@ const audited = async () => ((await w.x.w.t.admin`select action, actor_id as who
 
 describe('the match on the page', () => {
   test('from nothing to its numbers, which never name a record', async () => {
-    expect(await view()).toEqual({ entryId: ENTRY, borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [], kept: null, may: { run: true, keep: false } })
+    expect(await view()).toEqual({ entryId: ENTRY, borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [], kept: null, answers: null, may: { run: true, keep: false, decide: false } })
     await start()
     const [waits] = (await view()).runs
     expect(waits).toMatchObject({ state: 'waiting', by: 'person', person: { id: w.editor.userId }, isOfNow: true, numbers: null, why: null })
@@ -83,7 +83,7 @@ describe('the match on the page', () => {
   }, 30_000)
 
   test('whoever reads alone sees the numbers and may press nothing', async () => {
-    expect((await view({ ...eddie, write: false })).may).toEqual({ run: false, keep: false })
+    expect((await view({ ...eddie, write: false })).may).toEqual({ run: false, keep: false, decide: false })
   })
 
   test('one that nobody has is not there', async () => {
@@ -93,7 +93,7 @@ describe('the match on the page', () => {
 
   test('one that does not fit the map says why, and nothing begins', async () => {
     map.now = new NoMatch('closed_field', { list: 'Clients of Support', field: 'phone' })
-    expect(await view()).toEqual({ entryId: ENTRY, borders: null, counts: true, why: { reason: 'closed_field', details: { list: 'Clients of Support', field: 'phone' } }, runs: [], kept: null, may: { run: false, keep: false } })
+    expect(await view()).toEqual({ entryId: ENTRY, borders: null, counts: true, why: { reason: 'closed_field', details: { list: 'Clients of Support', field: 'phone' } }, runs: [], kept: null, answers: null, may: { run: false, keep: false, decide: false } })
     expect(await refused(start())).toMatchObject({ code: 'conflict', message: expect.stringContaining('“phone”') as unknown as string, details: { reason: 'no_match', why: 'closed_field' } })
     expect(await work()).toEqual([])
     // the approved one beside it is kept: whoever may can always forget
@@ -128,6 +128,60 @@ describe('the match on the page', () => {
   }, 30_000)
 })
 
+describe('who gets only some rows of a list (ACR-5)', () => {
+  test('hears of no number and no pair, and begins nothing: these are about all of them', async () => {
+    const { x } = w
+    await keep(true)
+    await work()
+    await w.bindRows(['DE'])
+    try {
+      const seen = await view()
+      expect(seen).toMatchObject({ runs: [], kept: null, may: { run: false, keep: false }, why: { reason: 'some_rows', details: { list: 'Customers of the CRM' } } })
+      for (const what of [start, pairs, () => keep(true)]) expect(await refused(what())).toMatchObject({ code: 'conflict', details: { reason: 'no_match', why: 'some_rows' } })
+      // also whoever looks after the databases, because the rule holds for them too
+      expect(await view(adam)).toMatchObject({ runs: [], kept: null, why: { reason: 'some_rows' } })
+      // one of before says nothing either when the map means other lists by now
+      map = { counts: null, now: { ...w.match, to: { ...w.match.from, title: 'Clients again' } } }
+      for (const who of [eddie, adam]) expect(await view(who)).toMatchObject({ runs: [], kept: null, why: null })
+      map = { counts: w.match, now: w.match }
+      // a table of which nobody has said it is closed for everybody but who looks after it
+      await x.change(w.crmDb.id, { rows: { by: 'column', tables: [] } })
+      expect(await view()).toMatchObject({ runs: [], why: { reason: 'some_rows' } })
+      expect(await view(adam)).toMatchObject({ runs: [{ state: 'done' }], kept: { paused: null }, why: null })
+      // and with the word that everybody sees all of its rows it is as before
+      await x.change(w.crmDb.id, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'customers_of_crm', sees: 'all', column: null, is: null, field: null }] } })
+      expect(await view()).toMatchObject({ runs: [{ state: 'done' }], kept: { paused: null }, why: null })
+    } finally {
+      await w.bindRows(null)
+    }
+  }, 30_000)
+})
+
+describe('a draft that names other lists', () => {
+  test('opens no pair of the approved match for somebody who may not ask its lists as a whole (ONE-4)', async () => {
+    await keep(true)
+    await work()
+    const { pairs: found } = await pairs({ result: 'look' }, adam)
+    const { from, to } = found[0]!
+    const never = new AbortController().signal
+    const each = () => [
+      () => pairs({ result: 'look' }, adam), () => lookView(env, adam, ENTRY, { has: [], later: false }, never),
+      () => inOrg((tx) => answerPair(env, tx, adam, ENTRY, { from, to, answer: 'same', instead: null }, BY)), () => inOrg((tx) => takeAnswerBack(env, tx, adam, ENTRY, Bun.randomUUIDv7(), BY)),
+    ]
+    // whoever wrote the draft could choose two lists that everybody sees
+    map = { counts: w.match, now: { ...w.match, to: { ...w.match.from, title: 'Clients again' } } }
+    await w.bindRows(['DE'])
+    try {
+      for (const what of each()) expect(await refused(what())).toMatchObject({ code: 'conflict', details: { reason: 'not_kept' } })
+      expect((await w.x.w.t.admin`select count(*)::int as n from company_match_answers`)[0]).toEqual({ n: 0 })
+    } finally {
+      await w.bindRows(null)
+    }
+    for (const what of each()) await what()
+    await keep(false)
+  }, 30_000)
+})
+
 describe('stopping', () => {
   test('ends the one that is on its way, and never another one', async () => {
     await start()
@@ -148,7 +202,7 @@ describe('stopping', () => {
     const at = new Date(env.now())
     const waiting = await inOrg(async (tx) => {
       const id = (await store.insertRun(tx, { entryId: ENTRY, match: w.match, gist: digestOf(w.match), why: 'night', personId: w.editor.userId, at }))!
-      await store.runWaits(tx, id, { next: new Date(at.getTime() + 600_000), reason: 'away', details: { list: 'Customers of the CRM', said: 'It does not answer.' } })
+      await store.runWaits(tx, id, { next: new Date(at.getTime() + 600_000), reason: 'away', details: { list: 'Customers of the CRM', source: 'CRM', said: 'It does not answer.' } })
       return id
     })
     expect((await view()).runs).toMatchObject([{ state: 'waiting', by: 'night', why: { reason: 'away' } }])

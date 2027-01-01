@@ -1,5 +1,5 @@
 /** One table of the library beside the list (FLW-4): what it says, what is new in it, who approves it, the projects that have it, and its versions. */
-import { useCallback, useId, useRef, useState, type RefObject } from 'react'
+import { useCallback, useId, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioDecisionTable, StudioDecisionTableAt, StudioDecisionTableInfo, StudioDecisionTableUse, StudioDecisionTableVersion } from '@nexgile/platform-client'
@@ -33,7 +33,7 @@ export interface TableViewProps {
   /** Null: the one that waits, or else the newest one that is approved. */
   version: number | null
   pathOf(version: number | null): string
-  heading: RefObject<HTMLHeadingElement>
+  heading: Ref<HTMLHeadingElement>
   onChanged(): void
   onGone(): void
 }
@@ -85,7 +85,7 @@ function Uses({ client, table, uses, mayTake, onTaken }: { client: StudioClient;
         </ul>
       )}
       {hidden > 0 && <button type="button" onClick={goOn(() => setMost(most + LINES))} className={`${LINK} min-h-8 self-start px-1`} data-library-more-uses="">{t('studio.asFile.more', counted(hidden))}</button>}
-      {open && <TakeDialog client={client} project={open.project} table={table} mayTake={mayTake} onClose={() => setOpen(null)} onTaken={(_saved, version) => { setOpen(null); onTaken(open, version) }} />}
+      {open && <TakeDialog client={client} project={open.project} table={table} mayTake={mayTake} onClose={() => setOpen(null)} onTaken={(version) => { setOpen(null); onTaken(open, version) }} />}
     </Part>
   )
 }

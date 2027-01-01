@@ -4,7 +4,7 @@
  * `apps/web/e2e/walks/strict-company.e2e.ts`.
  */
 import { useOwnRolesSwitch } from '@nexgile/db'
-import { API_TOKEN_SCOPES, type ApiTokenScope } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, type ApiTokenScope, GATEWAY_OAUTH_SCOPE } from '@nexgile/platform-client'
 import { OWN_ROLES_FLAG } from '../../src/authz/own-roles.ts'
 import { useBudgets } from '../../src/modules/usage/budget-gate.ts'
 import { recordSpend } from '../../src/modules/usage/spend.ts'
@@ -41,6 +41,7 @@ export interface OpenDoor {
   /** Who works through this door, or for whom it works. */
   who: Person
   workspaceId: string
+  mayMake?: boolean
   knock(): Promise<Knock>
   /** After the person came back into the organisation: their workspace, and what the door knows of them. */
   back?(): Promise<void>
@@ -71,7 +72,7 @@ export async function officeOf(door: OpenDoor): Promise<Office> {
     },
   }
 }
-const FLAGS = [OWN_ROLES_FLAG, 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.settings_api'] as const
+const FLAGS = [OWN_ROLES_FLAG, 'cloud.ip_list', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.settings_api', 'cloud.repository_rights'] as const
 
 /** Every copy of the service that this door uses hears of a change at once, instead of within some seconds. */
 export async function hears(door: OpenDoor): Promise<void> {
@@ -96,12 +97,15 @@ export async function ground(door: OpenDoor): Promise<Ground> {
   await admin`
     insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, tested_at)
     values (${Bun.randomUUIDv7()}, ${orgId}, 'oidc', 'The sign-in of the company', 'active', 'https://idp.shop.example', 'nexgile', ${Buffer.alloc(32)}, now())`
+  // what is public is open to everybody, and nobody is asked
+  await admin`update repositories set private = true where org_id = ${orgId}`
   await hears(door)
   return {
     office: await officeOf(door),
     who: { userId: who.userId, workspaceId },
     places: [{ kind: 'workspace', id: workspaceId }],
     officeRange: '198.51.100.0/24',
+    ...(door.mayMake ? { mayMake: true } : {}),
     spend: (userId, usd) =>
       w.t.db.withOrg(orgId, async (tx) => {
         await recordSpend(tx, { key: `walk:${Bun.randomUUIDv7()}`, at: new Date(w.clock.now), userId, workspaceId: null, sessionId: null, threadId: null, work: 'chat', model: 'made-up-model', connectionKind: 'byok', microusd: Math.round(usd * 1e6), priced: true })
@@ -120,6 +124,18 @@ export async function ground(door: OpenDoor): Promise<Ground> {
 async function workspaceFor(T: ThreadsWorld, who: Person, owner: Person, repository = T.repos.app.id): Promise<string> {
   await T.w.t.admin`delete from workspaces where org_id = ${T.A}`
   return T.workspace(owner, [repository], { editors: [who] })
+}
+
+/** One more repository in the workspace, at a host where the person's account says nothing of it: who may read the others is asked for this one too. */
+async function alsoWith(w: OrgsWorld, orgId: string, workspaceId: string): Promise<void> {
+  const [installation, id, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now)]
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
+    values (${installation}, ${orgId}, 'github', ${id}, 'shop-vault', 'organization', 'selected', ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+    values (${id}, ${orgId}, ${installation}, 'github', ${id}, 'shop-vault/prices', 'main', true, 'https://github.com/shop-vault/prices', 'https://github.com/shop-vault/prices.git', ${now})`
+  await w.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${workspaceId}, ${orgId}, ${id}, 9)`
 }
 
 async function api(): Promise<OpenDoor> {
@@ -156,6 +172,24 @@ async function program(): Promise<OpenDoor> {
   return door
 }
 
+/** The same computer, whose `ssh` asks for the ticket of one connection. Whether a line that is open ends with the right is tried in `tunnels.integration.ts`. */
+async function ssh(): Promise<OpenDoor> {
+  const T = await apiWorld('lst3ssh')
+  const who = T.P.dana
+  for (const key of ['cloud.terminal_program', 'cloud.tunnels']) await T.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules`
+  const computer = await T.terminal(who, [GATEWAY_OAUTH_SCOPE])
+  const key = `ssh-ed25519 ${Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from('ssh-ed25519'), Buffer.from([0, 0, 0, 32]), Buffer.alloc(32, 7)]).toString('base64')}`
+  const door: OpenDoor = {
+    w: T.w, app: T.app, orgId: T.A, owner: T.P.owner, who, workspaceId: await workspaceFor(T, who, T.P.owner),
+    async knock() {
+      const { status, body } = await T.api(computer, 'POST', `/api/v1/orgs/${T.A}/workspaces/${door.workspaceId}/tunnels`, { to: { kind: 'ssh', key } }, { 'x-test-ip': HOME })
+      return { through: status < 300, says: told(status, body) }
+    },
+    close: () => T.close(),
+  }
+  return door
+}
+
 async function mcp(): Promise<OpenDoor> {
   const T = await mcpWorld('lst3mcp')
   const who = T.P.dana
@@ -184,6 +218,7 @@ async function voice(): Promise<OpenDoor> {
       const { status, body } = await T.w.call(who, 'POST', `/api/v1/orgs/${T.A}/talk/calls/${Bun.randomUUIDv7()}/deeds`, yes, { 'x-test-ip': HOME })
       return { through: status < 300, says: told(status, body) }
     },
+    mayMake: true,
     async later() {
       // the deeds of a minute
       T.w.clock.now += 61_000
@@ -225,6 +260,8 @@ async function comment(): Promise<OpenDoor> {
   const workspaceId = await workspaceFor(W.threads, who, W.c.members.A.owner, h.repositoryId)
   await W.link(h, who)
   await h.mayPush(OTTO, true)
+  // whoever writes a comment at the host reads that repository there, so the workspace holds one more
+  await alsoWith(W.w, W.A, workspaceId)
   return {
     w: W.w, app: W.w, orgId: W.A, owner: W.c.members.A.owner, who, workspaceId,
     async knock() {
@@ -275,9 +312,9 @@ async function finding(): Promise<OpenDoor> {
     w: f.w, app: f.w, orgId: f.org, owner, who, workspaceId,
     async knock() {
       await f.take([{ cwe: [89], title: `The search ${++n} puts text into the SQL`, path: `src/search-${n}.ts`, startLine: 31, severity: 'high' }], {})
-      const { items } = (await f.w.call(owner, 'GET', `${at}/findings?repositoryId=${repository}&state=all`, undefined, { 'x-test-ip': OFFICE })).body
-      const { id, version } = items.find((one: { path: string }) => one.path === `src/search-${n}.ts`)
-      const { status, body } = await f.w.call(who, 'POST', `${at}/repairs`, { findings: [{ id, version }] }, { 'x-test-ip': HOME })
+      // not from the page: with the rights of each person it shows the findings of a repository to nobody whose account may not read it, owners too
+      const [found] = (await f.w.t.admin`select id, version from security_findings where org_id = ${f.org} and repository_id = ${repository} and path = ${`src/search-${n}.ts`}`) as Array<{ id: string; version: number }>
+      const { status, body } = await f.w.call(who, 'POST', `${at}/repairs`, { findings: [{ ...found! }] }, { 'x-test-ip': HOME })
       return { through: status < 300, says: told(status, body) }
     },
     async later() {
@@ -323,6 +360,7 @@ async function address(): Promise<OpenDoor> {
   if (nextMonth - T.w.clock.now < 12 * 3_600_000) T.w.clock.now = nextMonth + 60_000
   const who = T.P.editor
   const workspaceId = await T.workspace()
+  await alsoWith(T.w, T.A, workspaceId)
   await T.tell(workspaceId, [task('nightly')])
   // the person made the address while the workspace was theirs, and it belongs to somebody else today
   const belongsTo = async (one: Person, other: Person) => {
@@ -391,5 +429,5 @@ async function shared(): Promise<OpenDoor> {
 
 /** The doors that the platform holds alone. */
 export const PLATFORM_DOORS: Partial<Record<DoorId, () => Promise<OpenDoor>>> = {
-  api, program, mcp, voice, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address, shared,
+  api, program, ssh, mcp, voice, slack: chat('lst3sl', slackChat), teams: chat('lst3te', (now) => teamsChat(now)), comment, ticket, finding, alert, address, shared,
 }

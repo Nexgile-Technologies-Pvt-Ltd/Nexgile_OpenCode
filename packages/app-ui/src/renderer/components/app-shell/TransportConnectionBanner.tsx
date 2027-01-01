@@ -189,16 +189,17 @@ export function TransportConnectionBanner({
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-medium truncate">{copy.title}</p>
-          <p className="text-xs opacity-90 truncate">{copy.description}</p>
+          <p className="break-words text-sm font-medium">{copy.title}</p>
+          {/* In the colour of the page's words: a paler tone of the banner's own colour is too weak to read */}
+          <p className="break-words text-xs text-foreground">{copy.description}</p>
         </div>
         {copy.showRetry && (
-          <Button size="sm" variant="outline" onClick={onRetry} className="titlebar-no-drag shrink-0 h-7">
+          <Button size="sm" variant="outline" onClick={onRetry} className="titlebar-no-drag h-7 shrink-0 pointer-coarse:h-11">
             {t('common.retry')}
           </Button>
         )}
         {copy.signIn && onSignIn && (
-          <Button size="sm" variant="outline" onClick={onSignIn} className="titlebar-no-drag shrink-0 h-7" data-testid="transport-sign-in">
+          <Button size="sm" variant="outline" onClick={onSignIn} className="titlebar-no-drag h-7 shrink-0 pointer-coarse:h-11" data-testid="transport-sign-in">
             {t('transport.cloud.signIn')}
           </Button>
         )}

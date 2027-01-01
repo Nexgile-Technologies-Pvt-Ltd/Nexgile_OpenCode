@@ -250,6 +250,7 @@ export class OwnMachines {
       fields.push('name')
     }
     if (change.paused !== undefined && change.paused !== (m.pausedAt !== null)) fields.push('paused')
+    if (change.trustedOnly === false && m.isolation === 'none') throw new ApiError('conflict', 'Workspaces run without a container on this machine, so it is for trusted people only.', { details: { reason: 'no_container' } })
     if (change.trustedOnly !== undefined && change.trustedOnly !== m.trustedOnly) fields.push('trusted_only')
     const poolId = change.poolId === undefined ? m.poolId : (change.poolId?.toLowerCase() ?? null)
     if (poolId !== m.poolId) {
@@ -379,7 +380,7 @@ export class OwnMachines {
     const [key] = await db.system(
       'own_machines',
       (tx) => tx.named('machines.key_by_hash')<{ id: string; orgId: string; organisation: string; gone: boolean }>`
-        select k.id, k.org_id as "orgId", o.name as organisation, (o.deleted_at is not null or o.suspended_at is not null) as gone
+        select k.id, k.org_id as "orgId", o.name as organisation, (o.deleted_at is not null or o.suspended_at is not null or o.key_locked_at is not null) as gone
         from own_machine_keys k join organizations o on o.id = k.org_id where k.key_hash = ${hash}`,
       { name: 'machines.pair_find' },
     )

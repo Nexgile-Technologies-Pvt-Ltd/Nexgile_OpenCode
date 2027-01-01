@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BashOperations } from '@earendil-works/pi-coding-agent'
@@ -59,6 +59,15 @@ describe('createProfileShellOperations (#32)', () => {
     const result = await run(ops, 'echo "$WSLENV"', { env: { ...process.env, WSLENV: 'USERPROFILE/p' } })
     expect(result.output).toBe('USERPROFILE/p:NEXGILE_SHELL_COMMAND\n')
     expect(result.exitCode).toBe(0)
+  })
+
+  it.skipIf(process.platform === 'win32')('an abort while the folder is looked up lets no command begin (POSIX shim)', async () => {
+    const ops = createProfileShellOperations(profile('cmd', 'cmd', fakeCmd), 'linux')
+    const controller = new AbortController()
+    const pending = run(ops, 'touch aborted-early', { signal: controller.signal })
+    controller.abort()
+    await expect(pending).rejects.toThrow('aborted')
+    expect(existsSync(join(dir, 'aborted-early'))).toBe(false)
   })
 
   it.skipIf(process.platform === 'win32')('stops the command on timeout and on abort, like Pi\'s own shell (POSIX shim)', async () => {

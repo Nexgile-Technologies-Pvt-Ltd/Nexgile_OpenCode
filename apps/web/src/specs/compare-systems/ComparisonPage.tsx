@@ -15,7 +15,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { useShellTitle } from '../../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
@@ -185,8 +185,9 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
           describe={compareProblem}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
+            const leadOn = wayFromHere()
             await unlessGone(client.call('specs.comparisons.delete', { params }))
-            navigateShell(back, { isGone: true })
+            leadOn(back, { isGone: true })
           }}
         />
       )}

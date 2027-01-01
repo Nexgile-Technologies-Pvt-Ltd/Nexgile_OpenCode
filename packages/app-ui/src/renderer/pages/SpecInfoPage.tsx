@@ -34,7 +34,7 @@ import { BUGFIX_AGENT_ID, DEFAULT_AGENT_ID } from '@nexgile/shared/agents'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
 import { useWaitingFor } from '@/hooks/useWaitingFor'
-import { routes, navigate } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { SPEC_DOC_FILE_NAMES, type SpecDetail, type SpecDocKind, type SpecSyncFilesResult } from '@nexgile/shared/specs/types'
 
 interface SpecInfoPageProps {
@@ -288,7 +288,8 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
   }, [spec, workspaceId, workingDirectory, t])
 
   const handleDelete = useCallback(async () => {
-    if (await actions.deleteSpec(specName)) navigate(routes.view.specs())
+    const goFromHere = navigateFromHere()
+    if (await actions.deleteSpec(specName)) goFromHere(routes.view.specs())
   }, [actions, specName])
 
   const progress = spec?.taskProgress

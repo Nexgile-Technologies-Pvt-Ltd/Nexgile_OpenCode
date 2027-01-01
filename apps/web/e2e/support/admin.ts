@@ -16,7 +16,7 @@ import { oneProgram } from './one-program.ts'
 import { REPO_ROOT } from './people.ts'
 
 const run = promisify(execFile)
-const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
+export const PLATFORM_DIR = join(REPO_ROOT, 'apps', 'platform-api')
 
 const ENV_FILE = '--env-file=../../infra/.env.local'
 
@@ -38,8 +38,14 @@ const ask = (...args: string[]): Promise<string> => {
 
 export const setFlag = (key: string, ...options: string[]): Promise<string> => ask('flag', key, ...options, '--reason', 'e2e', '--operator', 'e2e@example.test')
 
-/** The file of weaknesses of one system of packages is read now, and not tomorrow (SCN-4). */
-export const readWeaknesses = (system = 'npm'): Promise<string> => ask('weaknesses', system)
+/** The file of weaknesses of one system of packages is read now, and not tomorrow, and every repository of the organisation is compared with it (SCN-4). */
+export async function readWeaknesses(orgId: string, system = 'npm'): Promise<void> {
+  await ask('weaknesses', system)
+  for (const until = Date.now() + 150_000; (await ask('weaknesses', system, orgId)).trim() !== 'compared'; ) {
+    if (Date.now() > until) throw new Error(`the repositories were not compared with the weaknesses of ${system} within 150 seconds`)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+}
 
 /** `seed`, `seed-all` and `lock` of platform-api's `scripts/spec-document.ts`. */
 export const documentTexts = (command: 'seed' | 'seed-all' | 'lock', ...options: string[]): Promise<string> => ask(command, ...options)

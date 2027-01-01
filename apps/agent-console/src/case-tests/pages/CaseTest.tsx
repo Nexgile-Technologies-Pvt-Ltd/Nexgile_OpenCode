@@ -5,6 +5,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { NobodyElse } from '../../people/NobodyElse.tsx'
 import { hiddenText } from '../../quality/words.ts'
 import { nameOfRun } from '../../runs/name.ts'
 import { type Times, timesIn } from '../../runs/times.ts'
@@ -131,7 +132,7 @@ export function Test(props: TestProps) {
         <>
           {open.asks.length > 0 && state === 'asked' && <Asks asks={open.asks} />}
           <Look open={open} isWhole={isWhole} />
-          <RightSaid open={open} />
+          <RightSaid open={open} level={isWhole ? 'h2' : 'h3'} />
           {open.file !== null && (
             <details className="text-label">
               <summary className="inline-flex min-h-8 cursor-pointer items-center underline underline-offset-2 pointer-coarse:min-h-11">{t('caseTests.file')}</summary>
@@ -181,6 +182,7 @@ function WhoElse({ area, test }: { area: AreaOfMe; test: string }) {
     <div className="space-y-1">
       <p className="text-label">{t('caseTests.link')}</p>
       <CopyText text={new URL(address.base + testPath(area.id, test), globalThis.location.origin).href} name={t('caseTests.link.name')} label={t('caseTests.link.copy')} copied="caseTests.link.copied" notCopied="caseTests.link.copied.not" />
+      <NobodyElse area={area.id} role="operator" />
     </div>
   )
 }

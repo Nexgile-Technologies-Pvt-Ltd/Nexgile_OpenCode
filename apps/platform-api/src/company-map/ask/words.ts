@@ -188,6 +188,16 @@ export function isWrittenDown(given: string, value: string | null, column: strin
 }
 
 /**
+ * The words that a statement compares with and that nobody has seen in the source (`seen`): "USA", where the source writes "US". Nothing matches them, so they count nothing, and
+ * 0 looks like an answer. Units of time, days and the patterns of them are none.
+ */
+export function unseenIn(statement: string, seen: readonly string[]): string[] {
+  const all = seen.join('\n').toLowerCase()
+  const found = [...withoutComments(statement).replace(/\binterval\s+'[^']*'|\b(?:date_trunc|to_char|extract|time\s+zone|timezone)\b\s*\(?\s*'[^']*'/gi, ' ').matchAll(/(?:=|<>|!=|\blike\b|\bin\s*\(|,)\s*'((?:[^']|'')*)'/gi)]
+  return [...new Set(found.map(([, literal = '']) => literal.replace(/''/g, "'")).filter((word) => /\p{L}/u.test(word) && !/^\d{4}-\d\d|YY|MM|DD|HH/.test(word) && !all.includes(word.replace(/^%+|%+$/g, '').toLowerCase())))].slice(0, 5)
+}
+
+/**
  * A text that a statement gives out as the label of a row, and that says more than what the row is: `'Approved by the board: 318'`. A label stands beside the number on the card. The parts of
  * a question ("new", "0 to 30 days") and the pattern of a date are fine. Null: there is none.
  */

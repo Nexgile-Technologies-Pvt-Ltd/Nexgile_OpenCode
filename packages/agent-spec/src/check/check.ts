@@ -1,9 +1,9 @@
 import { NO_APPS, type AppCatalogue } from '../apps/index.ts'
 import { placesOfAll, readPackage, type PackageFiles, type PackageMemory, type ReadResult } from '../files/index.ts'
 import { between } from '../files/tidy.ts'
-import { checkExpressions } from '../places/index.ts'
+import { checkExpressions, type PackageExprProblem } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
-import type { Problem } from '../schema/index.ts'
+import { filePath, PACKAGE_PARTS, partOfPath, type Problem } from '../schema/index.ts'
 import { amountsLikeThousand } from './amounts.ts'
 import { checkApps } from './apps.ts'
 import { checkBasesAsOne } from './bases-as-one.ts'
@@ -141,8 +141,16 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
   const consequences = new Consequences(known, brokenOrders)
+  /** Whether a number over a thing is wrong only because something that it is made of is: a table, a thing, a link or another number. */
+  const followsInMap = ({ file, because }: PackageExprProblem): boolean => {
+    const { part, id } = partOfPath(file)!
+    if (part !== 'numbers' || pkg.numbers[id!]?.thing === undefined) return false
+    const isWrong = (...begins: string[]) => findings.some((one) => one.severity === 'error' && begins.some((before) => one.file.startsWith(before)))
+    if (isWrong(...(['objects', 'things', 'links'] as const).map((one) => PACKAGE_PARTS[one].before))) return true
+    return because !== undefined && (isWrong(filePath('numbers', because)) || inExpressions.some((one) => one.severity === 'error' && one.file === filePath('numbers', because)))
+  }
   for (const problem of [...inExpressions, ...amountsLikeThousand(pkg), ...checkApps(known, add)]) {
-    if (consequences.follows(problem)) continue
+    if (consequences.follows(problem) || followsInMap(problem)) continue
     const { code, severity, file, path, message } = problem
     if (isLeftOut(severity)) continue
     addUnplaced({ code, severity, file, path, message, fix: fixOf(problem) })

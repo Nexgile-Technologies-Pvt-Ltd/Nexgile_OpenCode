@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DEMAND_LIMITS, type ChangeDemandsBody, type ChangeDemandsResult, type Control, type ControlPage, type Demand, type DemandDecision, type DemandList, type DemandSection, type SpecProjectMember } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, type ChangeDemandsBody, type ChangeDemandsResult, type Control, type ControlPage, type Demand, type DemandDecision, type DemandList, type DemandSection } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -16,14 +16,16 @@ import type { PageAnswer } from '../../settings/components/paged-list'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useWayFromHere, useShellSearch } from '../../shell/router'
 import { AtFoot, ChosenBar, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
+import { NotRead, useChoices, type Choices } from '../components/choices'
 import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ControlFilterBar, ControlMatrix, GapList, GapNumbers, StateNumbers } from '../controls/ControlViews'
 import { LeaveListDialog } from '../controls/OrgListDialogs'
 import { OrgMatrix } from '../controls/OrgMatrix'
 import { OfficialText } from '../controls/parts'
+import { everyPage, pageAt } from '../every-page'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useOneAction } from '../hooks/useOneAction'
 import { useProjectEvents } from '../hooks/useSpecsProject'
@@ -48,6 +50,7 @@ const SEARCH_SETTLE_MS = 300
 /** Events closer together than this read the rows once: an agent that reads a source sends one for each section. */
 export const ROWS_SETTLE_MS = 1_000
 const MEMBER_PAGES = 5
+const NOBODY: readonly Person[] = []
 
 /** Where a list is open. */
 export interface ListAt {
@@ -59,37 +62,16 @@ export interface ListAt {
   path: string
 }
 
-/** The people an answer can belong to: the project's members, or on the organisation's page all of its. */
-function usePeople(client: DemandsClient, orgId: string, at: ListAt): readonly Person[] {
+/** The people an answer can belong to: the project's members, or on the organisation's page all of its. Unread, a demand keeps its owner, and the page says that nobody else can be chosen. */
+function usePeople(client: DemandsClient, orgId: string, at: ListAt): Choices<Person> {
   const { t } = useTranslation()
-  const [people, setPeople] = useState<readonly Person[]>([])
   const { projectId } = at
   const isOrganisations = at.projectKey === null
-  useEffect(() => {
-    let live = true
-    const load = async () => {
-      if (isOrganisations) {
-        const { people: members } = await loadOrgPeople(client, orgId)
-        if (live) setPeople(members.filter((m) => !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
-        return
-      }
-      const all: SpecProjectMember[] = []
-      let cursor: string | undefined
-      for (let i = 0; i < MEMBER_PAGES; i += 1) {
-        const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-        all.push(...page.items.filter((m) => !m.accountDeleted))
-        if (!page.nextCursor) break
-        cursor = page.nextCursor
-      }
-      if (live) setPeople(peopleToChoose(all).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
-    }
-    // without the names a demand keeps its owner, and the field offers nobody else
-    load().catch(() => undefined)
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId, isOrganisations, t])
-  return people
+  return useChoices('people', useCallback(async () => {
+    if (isOrganisations) return (await loadOrgPeople(client, orgId)).people.filter((m) => !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') }))
+    const all = await everyPage((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: pageAt(cursor) }), MEMBER_PAGES)
+    return peopleToChoose(all.filter((m) => !m.accountDeleted)).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') }))
+  }, [client, orgId, projectId, isOrganisations, t]))
 }
 
 type Dialog = ListDialog | 'rules'
@@ -134,10 +116,11 @@ export interface OneListProps {
 
 export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, mayManage, mayLimit, isControls, reload, frame }: OneListProps) {
   const { t } = useTranslation()
+  const leadOn = useWayFromHere()
   const id = useId()
   const isOrgPage = at.projectKey === null
   const members = usePeople(client, org.orgId, at)
-  const people = useMemo(() => ownersFor(list.people, members, t('specs.members.unnamed')), [members, list.people, t])
+  const people = useMemo(() => ownersFor(list.people, members.items ?? NOBODY, t('specs.members.unnamed')), [members.items, list.people, t])
   const search = useShellSearch()
   const place = useMemo(() => placeOf(search), [search])
   const { filters, demand: demandId } = place
@@ -374,6 +357,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           {mayDelete && <SecondaryButton onClick={() => setDialog('delete')} data-demand-list-delete="">{t('specs.demands.delete.button')}</SecondaryButton>}
         </div>
       </div>}
+      <NotRead choices={members} />
       <ListProgress
         list={list}
         mayEdit={mayEditList}
@@ -541,7 +525,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           onSaved={(saved) => {
             if (saved) return changed(t(saved.people === null ? 'specs.demands.people.savedOpen' : 'specs.demands.people.saved'))
             // the person took themself off
-            navigateShell(at.path, { isGone: true })
+            leadOn(at.path, { isGone: true })
             void reload()
           }}
         />
@@ -552,7 +536,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           list={list}
           isOrganisations={isOrgPage}
           onDeleted={() => {
-            navigateShell(at.path, { isGone: true })
+            leadOn(at.path, { isGone: true })
             void reload()
           }}
         />
@@ -562,7 +546,7 @@ export function OneList({ org, at, client, list, isTwin = false, me, mayEdit, ma
           {...common}
           list={list}
           onLeft={() => {
-            navigateShell(at.path, { isGone: true })
+            leadOn(at.path, { isGone: true })
             void reload()
           }}
         />

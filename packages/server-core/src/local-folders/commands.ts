@@ -55,9 +55,9 @@ export class LocalCommands {
   private readonly home: string
 
   constructor(private readonly o: LocalCommandsOptions) {
-    this.home = realpathSync(o.home ?? homedir())
+    this.home = realpathSync.native(o.home ?? homedir())
     this.sandbox = o.sandbox ?? new SessionSandbox({
-      sessionId: 'folder', rulesOf: false, hasCaches: false, loadSettings: () => ({ ...getSandboxSettings(), enabled: true }), log: o.log,
+      sessionId: 'folder', homeDir: this.home, rulesOf: false, hasCaches: false, loadSettings: () => ({ ...getSandboxSettings(), enabled: true }), log: o.log,
       additionalDirectories: () => o.folders.filter((one) => one.write).map((one) => one.real), extraHiddenPaths: () => [this.home], extraBinds: () => [],
     })
   }

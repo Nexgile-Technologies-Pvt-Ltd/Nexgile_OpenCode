@@ -19,7 +19,7 @@ import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown as Asked, useAnswer, useTexts, useWayOn } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { CARD } from '../../ui/card.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -53,7 +53,7 @@ export interface SavedPageProps extends ReadPageProps, Pick<ConsolePageProps, 'm
 /** For whoever may change it. */
 export function SavedPage({ area, me, name, known, above, about, hasOwnTest, list, children }: SavedPageProps) {
   const { t } = useTexts()
-  const { address } = useConsole()
+  const leadOn = useWayOn()
   const { known: all, settings, proposals, shared, mayChange } = useSettings(area, me, () => void known.refresh())
   const setting = settings.find((one) => one.name === `connections.${name}`)
   const waits = proposals.find((one) => one.name === `connections.${name}`)
@@ -96,7 +96,7 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
               void all.refresh()
               // the list beside it hears it too
               void known.refresh()
-              if (!data?.isInFile) address.go(list)
+              if (!data?.isInFile) leadOn(list)
             }}
           />
         )

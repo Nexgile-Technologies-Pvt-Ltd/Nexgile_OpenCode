@@ -14,6 +14,7 @@ import { SANDBOX_SYSTEMS_ENV, systemsFiles } from "../sandbox/systems.ts";
 import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
 import { CLAUDE_AUTH_ENV_KEYS } from "./connection-env-keys.ts";
 import { getGitBashPath } from "../config/storage.ts";
+import { withoutOwnPlugins } from "./claude-agent/own-plugins.ts";
 import { assertNoClaudeProviderCredential, directToKeyProxy, upstreamOfKeyProxyUrl } from "./key-broker.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
@@ -321,11 +322,13 @@ function nativeBinaryName(): string {
     return process.platform === 'win32' ? 'claude.exe' : 'claude';
 }
 
-export function getDefaultOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>): Partial<Options> {
+/** `workspaceRoot`: where the chat works, whose organisation may say which plugins are used (inside `forChat`). */
+export function getDefaultOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>, workspaceRoot?: string, cwd?: string): Partial<Options> {
     // Repair corrupted ~/.claude.json before the SDK subprocess reads it
     ensureClaudeConfig();
 
     const env = buildClaudeSubprocessEnv(envOverrides, connectionEnv);
+    const ruled = withoutOwnPlugins(workspaceRoot, cwd);
 
     // If custom path is set (e.g., for Electron packaged build), point the SDK at it.
     // This is the native `claude` binary, not a JS file.
@@ -333,6 +336,7 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
         return {
             pathToClaudeCodeExecutable: customPathToClaudeCodeExecutable,
             env,
+            ...ruled,
         };
     }
 
@@ -343,6 +347,7 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
         return {
             pathToClaudeCodeExecutable: join(baseDir, 'claude-agent-sdk', nativeBinaryName()),
             env,
+            ...ruled,
         };
     }
 
@@ -350,7 +355,7 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
     // node_modules resolution from `sdk.mjs`. The matching platform package
     // (e.g. `@anthropic-ai/claude-agent-sdk-darwin-arm64`) is installed via
     // optionalDependencies.
-    return { env };
+    return { env, ...ruled };
 }
 
 /**
@@ -370,9 +375,9 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
  *   of a project: these queries run in whatever folder the app was started in, and Claude Code
  *   put the CLAUDE.md it found there into every title and summary.
  */
-export function getTextCompletionOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>): Partial<Options> {
+export function getTextCompletionOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>, workspaceRoot?: string): Partial<Options> {
     return {
-        ...getDefaultOptions(envOverrides, connectionEnv),
+        ...getDefaultOptions(envOverrides, connectionEnv, workspaceRoot),
         tools: [],
         permissionMode: 'default',
         settingSources: ['user'],

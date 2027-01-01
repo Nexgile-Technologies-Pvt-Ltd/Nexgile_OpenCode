@@ -14,7 +14,7 @@ import { SaidHere } from '../changes/parts'
 import { studioProjectPath } from '../paths'
 import { useStep } from '../release/parts'
 import { saveAs } from '../save-as'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { studioProblem } from '../studio-errors'
 
 /** The places with something that nobody else should get. Null: something else went wrong. */

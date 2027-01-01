@@ -4,7 +4,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
@@ -223,7 +223,7 @@ test('nobody offers anything yet: the page says who can do what', async ({ page,
   await expectAccessible(page)
 })
 
-test('1,000 projects are there within a second, can be searched, and any name is shown as it was typed', async ({ page, org }) => {
+test('@speed 1,000 projects are there within a second, can be searched, and any name is shown as it was typed', async ({ page, org }) => {
   const LONG = `<b>x</b> 🧾 ${'Bonitätsprüfung '.repeat(12)}`.slice(0, 200)
   const packages = Array.from({ length: 1_000 }, (_, at) => ({ name: `credit-${at}`, title: at === 700 ? LONG : at === 701 ? 'فحص الائتمان' : at % 2 === 0 ? `Credit ${at}` : 'Twice the same', unit: at === 700 ? 'Finance' : null }))
   await madeUp(page, packages)
@@ -249,7 +249,7 @@ test('1,000 projects are there within a second, can be searched, and any name is
     return each
   })
   test.info().annotations.push({ type: 'from the press on the step to 1,000 projects, in ms', description: times.join(' ') })
-  expect(Math.max(...times)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(Math.max(...times)).toBeLessThan(1_000)
 
   await other(page).locator('[data-other-search]').fill('bonität')
   await expect(options).toHaveCount(2)

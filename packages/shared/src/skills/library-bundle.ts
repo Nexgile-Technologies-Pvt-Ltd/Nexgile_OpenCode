@@ -69,6 +69,17 @@ export interface LibraryBundle {
   unpackedBytes: number;
 }
 
+/** How much an archive may hold, and what it is the folder of, for the sentences. A plugin (CTL-14, plugins/bundle.ts) has larger ones than a skill. */
+export interface BundleLimits {
+  files: number;
+  bytes: number;
+  entries: number;
+  what: 'skill' | 'plugin';
+  /** The files may lie anywhere in the archive: their paths are then those in it, and `root` is null. */
+  isLoose?: true;
+}
+const SKILL_LIMITS: BundleLimits = { files: LIBRARY_BUNDLE_MAX_FILES, bytes: LIBRARY_BUNDLE_MAX_BYTES, entries: LIBRARY_BUNDLE_MAX_ENTRIES, what: 'skill' };
+
 const BLOCK = 512;
 const decoder = new TextDecoder('utf-8', { fatal: false });
 
@@ -78,9 +89,9 @@ function field(header: Uint8Array, start: number, length: number): string {
   return decoder.decode(end === -1 ? slice : slice.subarray(0, end));
 }
 
-function octal(header: Uint8Array, start: number, length: number, what: string): number {
+function octal(header: Uint8Array, start: number, length: number, what: string, limit: number): number {
   // Base-256 (the high bit set) is how tar writes sizes past 8 GiB: always past the limit here.
-  if ((header[start]! & 0x80) !== 0) throw new LibraryBundleError('too_large', `An entry's ${what} is past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
+  if ((header[start]! & 0x80) !== 0) throw new LibraryBundleError('too_large', `An entry's ${what} is past the ${limit} byte limit.`);
   const text = field(header, start, length).trim();
   if (text === '') return 0;
   if (!/^[0-7]+$/.test(text)) throw new LibraryBundleError('tar', `An entry's ${what} is not an octal number.`);
@@ -115,19 +126,19 @@ function paxRecords(data: Uint8Array): Map<string, string> {
 const isZeroBlock = (block: Uint8Array) => block.every(b => b === 0);
 
 /** The archive's bytes, expanded (with a cap) when they are gzip-compressed. */
-function plainTar(input: Uint8Array): Uint8Array {
+function plainTar(input: Uint8Array, limit: number): Uint8Array {
   if (input.length >= 2 && input[0] === 0x1f && input[1] === 0x8b) {
     try {
-      return new Uint8Array(gunzipSync(input, { maxOutputLength: LIBRARY_BUNDLE_MAX_BYTES + TAR_OVERHEAD_BYTES }));
+      return new Uint8Array(gunzipSync(input, { maxOutputLength: limit + TAR_OVERHEAD_BYTES }));
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code === 'ERR_BUFFER_TOO_LARGE' || /larger than/i.test(String((err as Error).message))) {
-        throw new LibraryBundleError('too_large', `The bundle expands past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
+        throw new LibraryBundleError('too_large', `The bundle expands past the ${limit} byte limit.`);
       }
       throw new LibraryBundleError('tar', 'The bundle is gzip-compressed but cannot be expanded.');
     }
   }
-  if (input.length > LIBRARY_BUNDLE_MAX_BYTES + TAR_OVERHEAD_BYTES) throw new LibraryBundleError('too_large', `The bundle is past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
+  if (input.length > limit + TAR_OVERHEAD_BYTES) throw new LibraryBundleError('too_large', `The bundle is past the ${limit} byte limit.`);
   return input;
 }
 
@@ -143,7 +154,22 @@ function cleanEntryPath(raw: string): string {
  * at the limit costs about its own size in memory.
  */
 export function readLibraryBundle(input: Uint8Array): LibraryBundle {
-  const tar = plainTar(input);
+  const { root, files, unpackedBytes } = readBundleFiles(input, SKILL_LIMITS);
+  if (root === null) throw new LibraryBundleError('skill_md', 'The bundle is empty: it has no SKILL.md.');
+  const skillMd = files.find(f => f.path === 'SKILL.md');
+  if (!skillMd) throw new LibraryBundleError('skill_md', `"${root}" has no SKILL.md at its root.`, 'SKILL.md');
+  const parsed = parseSkillMd(decoder.decode(skillMd.bytes));
+  if (!parsed.valid || !parsed.name) throw new LibraryBundleError('skill_md', 'SKILL.md has no front matter with a name.', 'SKILL.md');
+  if (parsed.name !== root) throw new LibraryBundleError('name_mismatch', `SKILL.md names the skill "${parsed.name.slice(0, 80)}", but its folder is "${root}".`, 'SKILL.md');
+  if (root.length > SKILL_NAME_MAX || !SKILL_NAME_PATTERN.test(root)) {
+    throw new LibraryBundleError('name_mismatch', `"${root.slice(0, 80)}" is not a valid skill name (1-64 lower-case letters, digits and single hyphens).`, 'SKILL.md');
+  }
+  return { name: root, description: parsed.description?.slice(0, 1024) ?? null, files, unpackedBytes };
+}
+
+/** The files of one top folder in an archive, with every rule of the file comment but those about SKILL.md. Sorted by path. `root` is null for an empty one. */
+export function readBundleFiles(input: Uint8Array, limits: BundleLimits): { root: string | null; files: LibraryBundleFile[]; unpackedBytes: number } {
+  const tar = plainTar(input, limits.bytes);
   if (tar.length < BLOCK) throw new LibraryBundleError('tar', 'The bundle is not a tar archive.');
   let root: string | null = null;
   const files: LibraryBundleFile[] = [];
@@ -159,16 +185,16 @@ export function readLibraryBundle(input: Uint8Array): LibraryBundle {
       ended = true;
       break;
     }
-    if (++entries > LIBRARY_BUNDLE_MAX_ENTRIES) throw new LibraryBundleError('too_many_files', `The bundle has more than ${LIBRARY_BUNDLE_MAX_ENTRIES} entries.`);
+    if (++entries > limits.entries) throw new LibraryBundleError('too_many_files', `The bundle has more than ${limits.entries} entries.`);
     if (!checksumOk(header)) throw new LibraryBundleError('tar', 'The bundle is not a tar archive (a header checksum does not match).');
     const type = String.fromCharCode(header[156]!);
-    const size = pending.size ?? octal(header, 124, 12, 'size');
+    const size = pending.size ?? octal(header, 124, 12, 'size', limits.bytes);
     const dataStart = at + BLOCK;
     const dataEnd = dataStart + size;
     const next = dataStart + Math.ceil(size / BLOCK) * BLOCK;
     const isFile = type === '0' || type === '\0' || type === '7';
     // The size is counted before the data is read: an archive that declares more than the limit stops here.
-    if (isFile && unpacked + size > LIBRARY_BUNDLE_MAX_BYTES) throw new LibraryBundleError('too_large', `The skill's files are past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
+    if (isFile && unpacked + size > limits.bytes) throw new LibraryBundleError('too_large', `The ${limits.what}'s files are past the ${limits.bytes} byte limit.`);
     if (dataEnd > tar.length) throw new LibraryBundleError('tar', 'The bundle ends in the middle of an entry.');
     const data = tar.subarray(dataStart, dataEnd);
     at = next;
@@ -196,16 +222,16 @@ export function readLibraryBundle(input: Uint8Array): LibraryBundle {
     const path = cleanEntryPath(rawPath);
     const shown = path.split('/').slice(1).join('/') || path;
 
-    if (type === '1' || type === '2') throw new LibraryBundleError('symlink', `"${shown}" is a link; a skill holds plain files only.`, shown);
+    if (type === '1' || type === '2') throw new LibraryBundleError('symlink', `"${shown}" is a link; a ${limits.what} holds plain files only.`, shown);
     if (!isFile && type !== '5') throw new LibraryBundleError('file_type', `"${shown}" is not a plain file or folder.`, shown);
 
-    const reason = unsafePathReason(path);
+    const reason = limits.isLoose && (path === '' || path === '.') ? null : unsafePathReason(path);
     if (reason || rawPath.startsWith('/')) throw new LibraryBundleError('path', `The path "${shown}" ${reason ?? 'is absolute'}.`, shown);
-    const segments = path.split('/');
-    if (root === null) root = segments[0]!;
-    if (segments[0] !== root) throw new LibraryBundleError('path', `"${path}" is outside the skill's folder "${root}".`, shown);
+    const segments = limits.isLoose ? ['', ...path.split('/').filter(part => part !== '' && part !== '.')] : path.split('/');
+    if (root === null && !limits.isLoose) root = segments[0]!;
+    if (!limits.isLoose && segments[0] !== root) throw new LibraryBundleError('path', `"${path}" is outside the ${limits.what}'s folder "${root}".`, shown);
     if (segments.length === 1) {
-      if (isFile) throw new LibraryBundleError('path', `"${path}" is not inside a skill folder.`, shown);
+      if (isFile) throw new LibraryBundleError('path', `"${path}" is not inside a ${limits.what} folder.`, shown);
       continue;
     }
     const rel = segments.slice(1).join('/');
@@ -213,23 +239,14 @@ export function readLibraryBundle(input: Uint8Array): LibraryBundle {
     if (seen.has(key)) throw new LibraryBundleError('path', `The bundle holds "${rel}" twice (or two names that differ only in letter case).`, rel);
     seen.add(key);
     if (!isFile) continue;
-    if (files.length >= LIBRARY_BUNDLE_MAX_FILES) throw new LibraryBundleError('too_many_files', `The skill has more than ${LIBRARY_BUNDLE_MAX_FILES} files.`);
+    if (files.length >= limits.files) throw new LibraryBundleError('too_many_files', `The ${limits.what} has more than ${limits.files} files.`);
     unpacked += size;
-    const mode = octal(header, 100, 8, 'mode');
+    const mode = octal(header, 100, 8, 'mode', limits.bytes);
     files.push({ path: rel, bytes: data, executable: (mode & 0o111) !== 0 });
   }
   if (!ended && at < tar.length) throw new LibraryBundleError('tar', 'The bundle ends in the middle of a header.');
-  if (root === null) throw new LibraryBundleError('skill_md', 'The bundle is empty: it has no SKILL.md.');
-  const skillMd = files.find(f => f.path === 'SKILL.md');
-  if (!skillMd) throw new LibraryBundleError('skill_md', `"${root}" has no SKILL.md at its root.`, 'SKILL.md');
-  const parsed = parseSkillMd(decoder.decode(skillMd.bytes));
-  if (!parsed.valid || !parsed.name) throw new LibraryBundleError('skill_md', 'SKILL.md has no front matter with a name.', 'SKILL.md');
-  if (parsed.name !== root) throw new LibraryBundleError('name_mismatch', `SKILL.md names the skill "${parsed.name.slice(0, 80)}", but its folder is "${root}".`, 'SKILL.md');
-  if (root.length > SKILL_NAME_MAX || !SKILL_NAME_PATTERN.test(root)) {
-    throw new LibraryBundleError('name_mismatch', `"${root.slice(0, 80)}" is not a valid skill name (1-64 lower-case letters, digits and single hyphens).`, 'SKILL.md');
-  }
   files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { name: root, description: parsed.description?.slice(0, 1024) ?? null, files, unpackedBytes: unpacked };
+  return { root, files, unpackedBytes: unpacked };
 }
 
 function writeString(block: Uint8Array, start: number, length: number, value: string): void {
@@ -385,12 +402,12 @@ export function sha256Hex(bytes: Uint8Array): string {
 }
 
 /** Writes a read bundle's files under `dir` (the skill's own folder), each joined with `safeJoin`. */
-export function unpackLibraryBundle(bundle: Pick<LibraryBundle, 'files'>, dir: string): void {
+export function unpackLibraryBundle(bundle: Pick<LibraryBundle, 'files'>, dir: string, limits: BundleLimits = SKILL_LIMITS): void {
   mkdirSync(dir, { recursive: true });
   let written = 0;
   for (const f of bundle.files) {
     written += f.bytes.length;
-    if (written > LIBRARY_BUNDLE_MAX_BYTES) throw new LibraryBundleError('too_large', `The skill's files are past the ${LIBRARY_BUNDLE_MAX_BYTES} byte limit.`);
+    if (written > limits.bytes) throw new LibraryBundleError('too_large', `The ${limits.what}'s files are past the ${limits.bytes} byte limit.`);
     const target = safeJoin(dir, f.path);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, f.bytes, { mode: f.executable ? 0o755 : 0o644, flag: 'wx' });

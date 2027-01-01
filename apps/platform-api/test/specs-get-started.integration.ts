@@ -187,9 +187,10 @@ describe('specs.workflows.get', () => {
     const said = async (who: Person = P.editor) => (await view(who, projectId)).body.language ?? null
     const german = { sources: 'de', documents: 'en' }
     await file(['de', 'en'])
-    expect(await said(), 'the switch is off').toBeNull()
-    await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
     try {
+      await setFlag('specs.full_depth', { enabled: false })
+      expect(await said(), 'the switch is off').toBeNull()
+      await setFlag('specs.full_depth', { enabled: true, allowOrgs: [A] })
       expect([await said(), await said(P.owner), await said(P.viewer)]).toEqual([german, german, null])
       // one that is still being read says nothing yet; what a person chose for a file counts before what was found
       await file(['en'], { status: 'processing' })

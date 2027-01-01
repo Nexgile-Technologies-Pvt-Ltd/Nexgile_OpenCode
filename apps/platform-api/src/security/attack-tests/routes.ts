@@ -15,7 +15,7 @@ import { mayOpenRepository } from '../findings/index.ts'
 import { openOf } from '../findings/access.ts'
 import type { FindingActor } from '../findings/types.ts'
 import { attackTestEnv } from './env.ts'
-import { acceptAgreement, addTarget, placeTarget, removeTargetById, startRun, stopRun, verifyTarget } from './service.ts'
+import { acceptAgreement, addTarget, placeTarget, recheckHoles, removeTargetById, startRun, stopRun, verifyTarget } from './service.ts'
 import { holesOf, listRequests, listRuns, listTargets, readAgreement, readRun, readTarget, type RunRow, type TargetRow } from './store.ts'
 import { agreementJson, holeJson, requestJson, runJson, runRowJson, targetJson } from './view.ts'
 
@@ -146,6 +146,10 @@ export function attackTestHandlers(deps: AppDeps): Handlers<typeof ATTACK_TEST_R
     'attackTests.start': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle: async (ctx, { params: { orgId }, body }) => runJson(await startRun(env, orgId, { targetId: body.targetId, checks: body.checks, limitUsd: body.limitUsd }, actorOf(ctx))),
+    },
+    'attackTests.recheck': {
+      authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
+      handle: async (ctx, { params: { orgId }, body }) => runJson(await recheckHoles(env, orgId, { runId: body.runId, holeIds: body.holeIds }, actorOf(ctx))),
     },
     'attackTests.get': {
       authz: READ, rateLimit: READS, audit: null,

@@ -35,7 +35,7 @@ const noop = () => {}
 const targetCard = (t: Partial<AttackTestTarget> = {}, a: AttackTestAgreement | null = null, proofToken: string | null = null, mayManage = true, mayAgree = mayManage) =>
   html(<TargetCard target={target(t)} proofToken={proofToken} agreement={a} busy={false} mayManage={mayManage} mayAgree={mayAgree} onVerify={noop} onAgreement={noop} onStart={noop} />)
 const runCard = (o: Partial<AttackTest> = {}, mayStop = true, holes: readonly AttackTestHole[] = []) =>
-  html(<RunCard run={run(o)} holes={holes} findingHref={(finding) => `/o/acme/agents/security/${finding}`} busy={false} mayStop={mayStop} requestsHref="/api/v1/orgs/o1/attack-tests/r1/requests" onStop={noop} />)
+  html(<RunCard run={run(o)} holes={holes} findingHref={(finding) => `/o/acme/agents/security/${finding}`} busy={false} mayStop={mayStop} mayManage requestsHref="/api/v1/orgs/o1/attack-tests/r1/requests" onStop={noop} onRecheck={noop} />)
 
 describe('one target', () => {
   test('says what to prove and where, and shows the token once', () => {
@@ -103,8 +103,9 @@ describe('one run', () => {
   })
   test('every way a run waits or ended has its words, and the silent ones say nothing', () => {
     for (const reason of ATTACK_TEST_REASONS) expect(i18n.exists(REASON_KEYS[reason])).toBe(true)
+    // only a run the person stopped says nothing extra; every other reason, interrupted included, has its words
     expect(reasonWords(t, 'person_stopped')).toBeNull()
-    expect(reasonWords(t, 'interrupted')).toBeNull()
+    expect(reasonWords(t, 'interrupted')).not.toBeNull()
     expect(runCard({ status: 'stopped', reason: 'limit_reached' })).toContain('data-reason="limit_reached"')
     expect(runCard({ status: 'stopped', reason: 'person_stopped' })).not.toContain('data-reason')
   })
@@ -159,6 +160,12 @@ describe('the holes of a run', () => {
   test('a title as it was written is text and nothing else', () => {
     expect(runCard({}, true, [hole({ title: '<b>x</b>' })])).toContain('&lt;b&gt;x&lt;/b&gt;')
     expect(runCard()).not.toContain('data-holes')
+  })
+  test('a finished run with a listed hole offers a re-check; none while it works or when nothing is listed', () => {
+    // mayManage is on in this helper; a hole with a findingId is one that went into the repository's list
+    expect(runCard({ status: 'completed' }, true, [hole()])).toContain('data-recheck')
+    expect(runCard({ status: 'completed' }, true, [hole({ findingId: null })])).not.toContain('data-recheck')
+    expect(runCard({ status: 'running' }, true, [hole()])).not.toContain('data-recheck')
   })
 })
 

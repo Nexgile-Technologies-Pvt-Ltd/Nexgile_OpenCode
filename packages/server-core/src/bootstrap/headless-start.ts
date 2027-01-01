@@ -2,7 +2,7 @@ import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync, rena
 import { execFileSync } from 'node:child_process'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
-import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, type LockIdentity } from './lock-identity.ts'
+import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, startedAnotherTime, type LockIdentity } from './lock-identity.ts'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/config'
 import { ensureDefaultPermissions } from '@nexgile/shared/agent/permissions-config'
@@ -35,6 +35,8 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   canReceivePush?: (principal: Principal | undefined, channel: string) => boolean
   /** Checked before every request. See `WsRpcServerOptions.authorizeRequest`. */
   authorizeRequest?: (ctx: RequestContext, channel: string) => void
+  /** See `WsRpcServerOptions.argumentsFor`. */
+  argumentsFor?: (ctx: RequestContext, args: unknown[]) => unknown[]
   /** Metrics and spans around every request. See `WsRpcServerOptions.instrumentRequest`. */
   instrumentRequest?: (ctx: RequestContext, channel: string) => RequestInstrument | undefined
   rpcHost?: string
@@ -203,6 +205,16 @@ function getLiveExecName(pid: number): string | null {
   }
 }
 
+/** When a live PID started, in clock ticks since the boot: to the hundredth of a second, where the time of day below is off by up to one. */
+function getLiveStartTicks(pid: number): number | null {
+  if (process.platform !== 'linux') return null
+  try {
+    return parseProcStatStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf-8'))
+  } catch {
+    return null
+  }
+}
+
 /**
  * When a live PID started, in ms since the epoch (Linux, from /proc: the boot time plus the process's start
  * in clock ticks, which /proc counts at 100 a second). null elsewhere or when it cannot be read.
@@ -211,7 +223,7 @@ function getLiveStartTimeMs(pid: number): number | null {
   if (process.platform !== 'linux') return null
   try {
     const bootSeconds = parseProcBootTime(readFileSync('/proc/stat', 'utf-8'))
-    const ticks = parseProcStatStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf-8'))
+    const ticks = getLiveStartTicks(pid)
     if (bootSeconds === null || ticks === null) return null
     return bootSeconds * 1000 + ticks * 10
   } catch {
@@ -253,7 +265,8 @@ function parseLockContent(raw: string): LockPayload | null {
       const pid = typeof parsed.pid === 'number' ? parsed.pid : NaN
       const startedAt = typeof parsed.startedAt === 'number' ? parsed.startedAt : 0
       const execName = typeof parsed.execName === 'string' && parsed.execName ? parsed.execName : undefined
-      if (!isNaN(pid)) return { pid, startedAt, execName }
+      const startTicks = typeof parsed.startTicks === 'number' ? parsed.startTicks : undefined
+      if (!isNaN(pid)) return { pid, startedAt, execName, startTicks }
     } catch { /* fall through to legacy parse */ }
   }
   // Legacy format: plain PID number
@@ -297,7 +310,8 @@ export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn
   for (let attempt = 1; ; attempt++) {
     const stale = staleLock(logger)
     if (stale !== null) moveLockAway(stale)
-    const payload: LockPayload = { pid: process.pid, startedAt: Date.now(), execName: basename(process.execPath) }
+    const startTicks = getLiveStartTicks(process.pid)
+    const payload: LockPayload = { pid: process.pid, startedAt: Date.now(), execName: basename(process.execPath), ...(startTicks !== null && { startTicks }) }
     try {
       putLock(JSON.stringify(payload))
       break
@@ -355,7 +369,7 @@ function staleLock(logger: Pick<PlatformServices['logger'], 'warn'>): string | n
           // recycled the PID and the process is unrelated.
           if (isLockFromPreviousBoot(lock.startedAt)) {
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but lock predates current boot (stale due to PID reuse), overwriting`)
-          } else if (startedAfterLock(lock, getLiveStartTimeMs(lock.pid))) {
+          } else if (startedAnotherTime(lock, getLiveStartTicks(lock.pid)) || startedAfterLock(lock, getLiveStartTimeMs(lock.pid))) {
             // A new container numbers its PIDs from 1 again: the lock a killed container left on the volume can
             // name a PID that one of this container's processes holds (RUN-04).
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but started after the lock was written (another process now has that PID), overwriting`)
@@ -506,6 +520,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     maxClients: options.maxClients,
     canReceivePush: options.canReceivePush,
     authorizeRequest: options.authorizeRequest,
+    argumentsFor: options.argumentsFor,
     instrumentRequest: options.instrumentRequest,
     serverId: options.serverId ?? 'headless',
     serverVersion: options.serverVersion,

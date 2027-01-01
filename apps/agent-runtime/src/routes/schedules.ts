@@ -6,6 +6,7 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { CALL_METHODS, holidayCalendars, isOwnSchedule, nameOfPlace, type AreaSchedule, problemsOfKey, SCHEDULE_KEY, scheduleSchema, TIME_VALUES, USUAL_FAILED, USUAL_WITHIN, valuesOfTime, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import type { ScheduleActor, ScheduleChange, ScheduleToSee } from '@nexgile/agent-runtime/triggers'
 import { getArea, getSettingProposal, pageOf, ROLES, type ScheduleStartToSee } from '@nexgile/agent-runtime/store'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { actorOf, type Caller } from '../http/caller.ts'
@@ -149,10 +150,10 @@ export function mayChange({ settings, settingsDesk }: Runtime, area: string, cal
 /** What the settings file says about new schedules: by its own words for one that it does not name. */
 const OF_A_NEW_ONE = 'schedules.a_a__aaaaaaaa'
 
-const text = (word: string | null): string => (word ?? '').toLocaleLowerCase()
+const text = (word: string | null): string => lookedFor(word ?? '')
 function fits({ title, workflowTitle, packageTitle, workflow, package: name, call }: ScheduleToSee, search: string): boolean {
   const all = (call ? [title, call.calls.method, call.calls.path, call.calls.connection] : [title, workflowTitle, packageTitle, workflow, name]).map(text).join('\n')
-  return search.toLocaleLowerCase().split(/\s+/).every((word) => all.includes(word))
+  return lookedFor(search).split(/\s+/).every((word) => all.includes(word))
 }
 const nameToSort = ({ title, workflowTitle, workflow }: ScheduleToSee): string => title ?? workflowTitle ?? workflow
 

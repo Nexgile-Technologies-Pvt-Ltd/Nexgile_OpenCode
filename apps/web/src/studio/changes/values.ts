@@ -434,7 +434,10 @@ export const keyRule: Phrase = (value, say) => keyRuleLines(value, say).join(' '
 export const keyValues: Phrase = (value, say) => formatList(itemsOf(value).map((one) => say.t('studio.changes.value.countsAs', { from: raw(fieldsOf(one).from), to: raw(fieldsOf(one).to) })))
 export const keyZeros: Phrase = (value, say) => (value === 'none' ? say.t('studio.changes.value.zerosOff') : say.t('studio.changes.value.zerosTo', { number: any(value, say) }))
 export const keyOfFields: Phrase = (value, say) => names(Array.isArray(value) ? value : [value ?? null], say)
-export const thingPart: Phrase = (value, say) => say.t('studio.changes.value.thingPart', { object: raw(fieldsOf(value).object), key: keyOfFields(fieldsOf(value).key, say) })
+export const thingPart: Phrase = (value, say) => {
+  const { object, key, match } = fieldsOf(value)
+  return match === undefined ? say.t('studio.changes.value.thingPart', { object: raw(object), key: keyOfFields(key, say) }) : say.t('studio.changes.value.thingPartMatched', { object: raw(object), match: raw(match) })
+}
 export const partsOfThing: Phrase = (value) => formatList(Object.keys(fieldsOf(fieldsOf(value).in)).map((name) => raw(name)))
 /** What a word stands for. */
 export const standsFor: Phrase = (value, say) => {
@@ -476,6 +479,16 @@ export const known: Phrase = (value, say) => {
   const { from, to, is, where: only } = fieldsOf(value)
   const said = { is: number(is, say), from: day(from, say), to: day(to, say) }
   return has(only) ? say.t('studio.changes.value.knownWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.known', said)
+}
+/** The table of rates that a number names, and by which day a rate counts. */
+export const ratesOfNumber: Phrase = (value, say) => {
+  const { object, day: by } = fieldsOf(value)
+  return has(by) ? say.t('studio.changes.value.ratesOfNumberByDay', { object: raw(object), day: raw(by) }) : say.t('studio.changes.value.ratesOfNumber', { object: raw(object) })
+}
+export const ratesOfObject: Phrase = (value, say) => {
+  const { currency, since, rate, into, where: only } = fieldsOf(value)
+  const said = { currency: raw(currency), since: raw(since), rate: raw(rate), into: raw(into) }
+  return has(only) ? say.t('studio.changes.value.ratesOfObjectWhere', { ...said, condition: rowsCondition(only, say) }) : say.t('studio.changes.value.ratesOfObject', said)
 }
 export const row: Phrase = (value, say) => {
   const { when, then } = fieldsOf(value)

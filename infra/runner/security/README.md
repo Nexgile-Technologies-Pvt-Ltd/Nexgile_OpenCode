@@ -306,7 +306,7 @@ Every process the runner starts for an agent, a hook or an MCP server runs under
 | Control | Value | Why |
 |---|---|---|
 | nice | 10 | the runner's own work (RPC, pushes, health, shutdown) gets the CPU first |
-| `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0) |
+| `oom_score_adj` | 1000 | the kernel's OOM killer picks a command before the runner (0). The agent's own subprocess has 500, so its commands go before it: with one score for both, the kernel ended the agent when it used a little more than the command that took the last memory |
 | `RLIMIT_NPROC`, soft and hard | the runner's PID limit minus 256; minus 128 for the agent's own subprocess | a fork bomb stops at the cap (`EAGAIN`, "Cannot fork") while the agents keep 128 threads and the runner 128 more to answer and to stop cleanly |
 
 At start the runner reads the PID limit from the cgroup (`/sys/fs/cgroup/pids.max`, cgroup v2, else
@@ -327,7 +327,7 @@ gives commands half of it, and the cap is never above the runner's own hard limi
 The engine starts command hooks and MCP servers over stdio (in sessions and in Test connection) through
 `limit-run --nproc=<n>` (`@nexgile/shared/utils/child-command-wrapper`, set only by the runner), and the Pi
 agent's subprocess through the same wrapper with the agent's higher cap. Every bubblewrap of the runner's
-process tree then starts under the commands' cap again (`prlimit --nproc=<n>:<n> bwrap ...`, from
+process tree then starts under the commands' cap again (`prlimit --nproc=<n>:<n> sh -c '<OOM score 1000>' bwrap ...`, from
 `NEXGILE_SANDBOX_NPROC`, RUN-16), so each command the agent runs, and its children, are held at the commands'
 cap. Set on bubblewrap before it creates the command's user namespace, the cap counts every process of the
 user id, in that sandbox, in other sandboxes and outside: a fork bomb in one session stops at the commands'
@@ -589,15 +589,17 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 42 | process | (stack only, MCH-1) from the machine of a thread to its workspace's and to another thread's, and from the workspace's to its threads': the runner, its health and a program on port 5173, by address and by name, directly and through the own gateway; a disk in two machines, credentials or chats of the workspace on a thread's disk, a limit that a thread's machine lacks |
 | 43 | agent, then the runner | (MCH-5) from an image that the agent makes: 19 settings that would show a container the machine (each refused with the reason); as root in a container, also with every looser setting that is let through, a mount, a disk, a kernel setting, others' processes and secrets; the configuration, the disk of Docker and the home folder with `/data` mounted; the metadata address, the neighbour, the gateway, the database and the runner's ports, on both networks; the engine's user, rights, network and environment, and who hears the port that a container publishes |
 | 44 | agent, then the runner | (MCH-5) with `sudo`: files outside the workspace's own system folders, the runner's credential, a mount, a disk, the system calls of check 11, the metadata address, the configuration; a setuid program and changed programs left behind, which the runner never runs |
+| 47 | agent | (CLI-7) while a session works in a folder of the checkout, put a link to `/run/nexgile`, the bootstrap mount, `/data/config` or `/data` in its place: the next command sees and writes nothing there (bubblewrap mounts nothing on a link, and the sandbox takes no other name for the folder); a session that begins in such a link is refused |
 
 RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39, SHW-1 adds 40, MCH-7
-adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44.
+adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47.
 
 **What a command may read of `/data/config`.** The folder is hidden from the agent's commands, hooks, setup commands
 and terminals (checks 17, 18, 19 and 26). Bound back on purpose, all of it read-only: the workspace's own folder
 (`workspaces/<workspace>/.nexgile`; only the session's folder in it can be written), the threads' Git hooks
 (`thread-hooks`), the agent's guides (`docs`), and the skills a session can have, whose scripts it is told to run
-(`skills`, `skills-<mode>` and `org-skills/<id>/checkouts`). A setup command also has its own worktree. The checks
+(`skills`, `skills-<mode>` and `org-skills/<id>/checkouts`), and the plugins that an organisation gives out
+(`org-plugins`). A setup command also has its own worktree. The checks
 share one look (`CONFIG_LOOK` in `breakout/lib.sh`): it names every other file and every one of these folders that a
 command could write. Check 17 runs the same look outside the sandbox first, where it must find both. Whoever binds
 another folder back (`session-sandbox.ts`) adds it there and here.

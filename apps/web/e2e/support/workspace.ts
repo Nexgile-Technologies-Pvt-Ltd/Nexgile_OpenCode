@@ -37,7 +37,7 @@ import { en } from './session-checks.ts'
  * With `NEXGILE_E2E_THREADS_ON=own` the threads of every workspace that `createReadyWorkspace` makes work on machines of their own (MCH-2), so that
  * the tests of threads can be run once more like that: whatever a thread does looks the same from its workspace.
  */
-const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
+export const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
 
 /** The fake and scripted models accept any key; this one is not a secret. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -154,6 +154,10 @@ export async function runnerCall(page: Page, target: { orgId: string; workspaceI
     ws.onclose = event => finish({ kind: 'closed', code: event.code, reason: event.reason })
   }), { ...target, channel, args })
 }
+
+/** A message sent through the page's own functions, whatever its screens offer: what the page does with a refusal. */
+export const sentByHand = (page: Page, text: string): Promise<'sent' | 'refused'> => page.evaluate((text) =>
+  (window as unknown as { electronAPI: { sendMessage(sessionId: string, text: string): Promise<unknown> } }).electronAPI.sendMessage('sent-by-hand', text).then(() => 'sent' as const, () => 'refused' as const), text)
 
 /** The organisation owner's platform client for `fn`, closed after it. */
 export async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => Promise<T>): Promise<T> {
@@ -281,6 +285,8 @@ export async function createReadyWorkspace(
       const [opened] = await api.getWorkspaces()
       await api.threads.updateProjectSettings(opened!.id, projectSlug, { worksOn: { own: true } })
     }, route.split('/').at(-1)!)
+    // The page reads the project again after the change: a test that cuts the connection right away would cut off that read
+    await loadUntilShown(page, () => page.reload(), page.locator('[data-testid="project-name-menu"]'), { guard: deps.guard, timeout: 60_000 })
   }
   return { workspace, installed, route }
 }

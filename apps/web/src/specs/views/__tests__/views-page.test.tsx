@@ -16,7 +16,7 @@ import { exportProblem, mayExport } from '../ExportCsv'
 import { SpecsProblemNotice } from '../../components/parts'
 import { specsProblem } from '../../specs-errors'
 import { NO_LOOKUPS, type CellActions } from '../cells'
-import { columnsOfLayout, DEFAULT_COLUMNS, MY_WORK_COLUMNS } from '../model/columns'
+import { COLUMNS, columnsOfLayout, DEFAULT_COLUMNS, MY_WORK_COLUMNS } from '../model/columns'
 import { builtInState, MY_WORK_DEFAULT } from '../model/query-url'
 import { hasOwnQuery, layoutOf, openSaved, otherLook, viewChanged, viewGroups } from '../model/saved-views'
 import { emptySection, memberOf, rowsOf, withPage, withProjectRows } from '../model/sections'
@@ -156,6 +156,12 @@ describe('a person without a name', () => {
 })
 
 describe('the table', () => {
+  test('a screen reader says the name of a column with each of its cells, and not the name of the edge that makes it wider', () => {
+    const heads = [...table([]).matchAll(/<div[^>]*role="columnheader"[^>]*>/g)].map(([head]) => /aria-label="([^"]*)"/.exec(head)?.[1])
+    expect(heads).toEqual(columnsOfLayout({}).map(({ id }) => en(COLUMNS[id].labelKey)))
+    expect(table([])).toContain(en('specs.views.resizeColumn', { column: en(COLUMNS.title.labelKey) }))
+  })
+
   test('"My work" says the name of a project\'s own status; the other choices are the built-in ones', () => {
     const section = withPage(emptySection(), [item(1, { status: 'in_review', statusId: OTHER, statusName: 'QA <b>' }), item(2, { status: 'in_review' })], null)
     const [mine, other] = table(rowsOf([section], false), { actions: actions(new Set(['status'])) }).split('data-work-item-row="NEX-2"').map((html) => html.match(/<select[^>]*data-cell-edit="status"[^>]*>(.*?)<\/select>/s)![1]!)

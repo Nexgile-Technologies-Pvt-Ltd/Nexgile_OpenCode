@@ -186,9 +186,10 @@ function isGone(error: unknown): boolean {
 
 /**
  * Folders of a chat that the app keeps for itself: file snapshots for Restore and Revert (KR-107/108), how files were
- * before the chat changed them (Review changes), what hooks set for later commands, and the transcript's anchors.
+ * before the chat changed them (Review changes), texts of the person's editor that are not saved (CLI-3), what hooks set
+ * for later commands, and the transcript's anchors.
  */
-const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'file-baselines', 'hook-env', 'meta'])
+const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'editor-texts', 'file-baselines', 'hook-env', 'meta'])
 
 // Recursive directory scanner for session files
 // Filters out internal files (session.jsonl and the copies a save writes before moving them over it) and hidden

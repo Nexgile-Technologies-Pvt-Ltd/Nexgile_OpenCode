@@ -44,7 +44,9 @@ export function AsksOnBench({ area, me, approval, repositories, times, refresh, 
   const isMoreThere = repositories.some(({ repository, unsent }) => repository === view.push?.repository && unsent !== null && unsent !== view.push.commit)
   const goOn = async (said: string): Promise<void> => {
     voice.say(said)
-    await refresh()
+    // with the next answer this part goes, and the focus with it: that would cut the sentence off
+    const isGone = voice.hold()
+    await refresh().finally(isGone)
   }
   const holds = (is: boolean): void => {
     setHeld(is)

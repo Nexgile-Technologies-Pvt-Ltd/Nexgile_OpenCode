@@ -303,6 +303,8 @@ manual checks run before each release.
 | No serious or critical violation on every screen below | axe-core, put into the page by Playwright (the app's policy blocks `eval`) | `apps/web/e2e/accessibility.e2e.ts` |
 | No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
+| No bar that stays in the window lies over what the keyboard is on (2.4.11): the page moves it clear by itself (`packages/ui/src/lib/focus-clear.ts`) | Tab and Shift+Tab through a page, `expectNoBarOver` | `packages/ui/src/lib/__tests__/focus-clear.browser.test.ts`, `apps/web/e2e/studio/members-use.e2e.ts`, `judged-rules.e2e.ts` |
+| Why something was not done is in the window after the press, also where it stands below a long form: the page brings a box with `role="alert"` into sight by itself (`packages/ui/src/lib/answer-in-sight.ts`) | a press on a button at the lower edge of the window, in a page of its own and in a long form of the Console | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/connection.e2e.ts` |
 | Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
 | Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
@@ -348,9 +350,10 @@ Conventions for web pages, on top of the desktop's above:
 - **A sentence about a press stands in `role="status"`.** The page gets it read out (`src/shell/voice.ts`). `aria-live` is only for what comes
   sentence by sentence.
 - **A button of `page-parts.tsx` keeps the focus when its press locks it.** A page that has something better gives the focus to that.
-- **The second click of a double click presses only what the first one pressed.** Many people double click everything. `src/shell/second-click.ts`
-  drops a second click where another button has come or moved to that place since the first (Undo goes, **New item** moves up), in the whole
-  application. What a button does when it is pressed twice itself (**Save**) stays the button's affair: it locks, or the second press finds it done.
+- **The second click of a double click presses only what the first one pressed.** Many people double click everything.
+  `packages/ui/src/lib/second-click.ts` drops a second click where another button has come or moved to that place since the first (Undo goes,
+  **New item** moves up), and where the same button has other words by then (**Close the note** turns into **Open it again**), in the whole web
+  app and the whole Console. Enter that is held down stops there too. What a button does when it is pressed twice itself (**Save**) stays the button's affair: it locks, or the second press finds it done.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the
@@ -360,10 +363,14 @@ Conventions for web pages, on top of the desktop's above:
   and `label` values. Dates, numbers and money come from `apps/web/src/format.ts`.
 - **Text fields are 16 px below 768 px**, so phones do not zoom into them, and
   every target is at least 24 × 24 px.
+- **Nothing is lost with wider spaces** between lines, letters and words (WCAG
+  1.4.12), **or in a contrast theme of the system**: `every-page.e2e.ts` of
+  Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
+  320 px. Every other test can ask too (`apps/web/e2e/README.md`).
 
-Screen readers, real phones, the shortcut table, text spacing and contrast in
-custom themes are checked by hand before each release (the checklist in
-`docs/cloud/supported-browsers.md`).
+Screen readers, real phones, the shortcut table, text spacing outside Studio and
+the Console, and contrast in custom themes are checked by hand before each
+release (the checklist in `docs/cloud/supported-browsers.md`).
 
 ### Bundle budgets (`bun run perf:bundle:web`)
 
@@ -377,7 +384,7 @@ request over a budget fails with the table.
 |---|---|---|
 | Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~231 KB |
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~143 KB |
-| Shell initial CSS | 300 KB | ~288 KB (31 Dec) |
+| Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,340 KB |
 
 The shell's JavaScript holds the definitions of the few API routes it calls
@@ -391,11 +398,17 @@ that is not in its part.
 Making the schemas of all 2,700 routes takes the browser a third of a second. So
 an area can say where its routes are (`ROUTES_OF` and `addRouteParts` of
 `apps/web/src/shell/platform.ts`), and the client loads the file of schemas that
-has the route it calls. For the Specs area the build writes that list from the
-schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. What a
-file of schemas imports comes with it, so take a limit or a list of names from a
-small file and not from that of another area: `specs-menu.ts` holds what the menu
-of a project asks for, apart from the hundred files behind the home.
+has the route it calls. For Specs and for Studio the build writes that list from
+the schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. A
+route of another area that one of their pages calls stands there too, by the
+beginning of its name; `build/__tests__/route-parts.test.ts` names each that is
+missing, since one such call loads the whole table.
+What a file of schemas imports comes with it, so take a limit or a list of names
+from a small file and not from that of another area: `specs-menu.ts` holds what
+the menu of a project asks for, apart from the hundred files behind the home, and
+`specs-agent-questions.ts` what Studio's assistant has in common with that of
+Specs. The list of all ready connections has 800 KB. A page that wants to know
+about one of them takes `factsFor` or `loadApp` of `@nexgile/agent-connectors/late`.
 
 The code of a page of Specs is asked for as the app starts, together with that of
 the area (`startSpecsCode` of `apps/web/src/shell/routes.tsx`). Where it is stands
@@ -453,13 +466,15 @@ two is missing.
 The styles of the documents' editor are not in the shell's CSS either. They come
 with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
-The rules for paper are a stylesheet for `print` alone, and those for a contrast
-theme of the system one for `(forced-colors: active)`: the browser loads both
-behind the first page (`apps/web/src/seldom-styles.ts`).
+The rules for paper are a stylesheet for `print` alone, those for a contrast
+theme of the system one for `(forced-colors: active)`, and how an open list to
+choose from looks is one of its own (`shell/select-list.css`): the browser loads
+them behind the first page (`apps/web/src/seldom-styles.ts`).
 
 Tailwind writes every colour with `color-mix()` behind an `@supports` of its
 own. The page asks for a browser that has it, so the build takes these
-conditions away (`apps/web/build/color-mix.ts`): 17 KB less. The step of the
+conditions away (`apps/web/build/color-mix.ts`): 17 KB less, and with them
+the plain colour for other browsers that stands before each: 8 KB. The step of the
 sizes (`p-3`, `gap-2`) is written out in each rule instead of
 `calc(var(--spacing) * 3)`, because `tokens.css` names it in `@theme inline`:
 another 17 KB less. `--spacing` itself is in no built stylesheet; write

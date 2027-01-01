@@ -2,6 +2,7 @@
  * What a workflow keeps from one run for the next one (#2084). The row of a value is held while somebody changes it, so runs that change it at
  * the same moment do it one after the other. A step of a run that comes twice finds what it has done, and does nothing more.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { InformationClass } from '@nexgile/agent-spec/classes'
 import type { Json } from '../contracts/index.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
@@ -197,16 +198,14 @@ export interface KeptSearch {
   limit?: number
 }
 
-const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-
 /** What is kept now, without what tries keep, the one that changed last first. */
 export async function listKept(tx: AreaTx, now: Date, { text = null, keys = [], package: name = null, workflow = null, after = null, limit }: KeptSearch = {}): Promise<KeptRow[]> {
-  const like = text === null || text === '' ? null : pattern(text)
+  const looked = text === null || text === '' ? null : lookedForIn(text)
   return all(await sqlOf(tx)<KeptRow>`
     select id, package, workflow, name, key, value, entries, version, changed_at as "changedAt", until, class from kept_values
     where area_id = ${tx.area} and try_case = '' and until > ${now} and (value is not null or entries > 0)
       and (${name}::text is null or package = ${name}) and (${workflow}::text is null or workflow = ${workflow})
-      and (${like}::text is null or name ilike ${like} or workflow ilike ${like} or value::text ilike ${like} or (key ilike ${like} and key !~ '^(hidden|sha256):')
+      and (${looked}::text is null or name ~ ${looked} or workflow ~ ${looked} or value::text ~ ${looked} or (key ~ ${looked} and key !~ '^(hidden|sha256):')
         or key in (select jsonb_array_elements_text(${listOf(keys)}::text::jsonb)))
       and (${after?.id ?? null}::text is null or (changed_at, id) < (${after?.changedAt ?? null}::timestamptz, ${after?.id ?? null}::text))
     order by changed_at desc, id desc limit ${pageSize(limit)}`)

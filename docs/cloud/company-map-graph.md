@@ -14,21 +14,54 @@ way it is says [decision 0055](../adr/0055-own-drawing-of-the-company-map.md).
 | A solid border | Somebody approved it. |
 | A broken border | Nobody has approved it yet. Of a proposed link the word says how sure the proposal is, from 0 to 1. |
 | A dotted border | It was approved, and its source has changed since. |
+| A dot at the corner | You have changed it and not saved it yet. Nobody else sees that. |
 
-Only what somebody may see is there. A link to an entry that they may not see is not there either, and is not counted in a folded group.
+Only what somebody may see is there. A link to an entry that they may not see is not there either, and is not counted in a folded group. It is worked out anew with each look: whoever
+loses the right to a source sees nothing more of it with the next one. Whoever may neither write nor approve sees what is approved, as it was approved.
+
+From far away only names are left, and the most important ones first: things before objects, and what has many links before what has few. A name that would cover another one or the head
+of a group is shortened or left out.
 
 ## What a person can do
 
 - **Move and come closer**: hold the ground and move it, use the wheel, two fingers, **+** and **−**. **Fit** shows everything again.
 - **Find an entry**: type a part of its name, of another name for it, of a field, or of its table. Enter goes to the first one.
-- **Open an entry**: press it. What it is, who is responsible and what it goes with stands beside the graph. Each line leads to the entry at its other end, so the map can be
-  walked without the picture.
+- **Open an entry**: press it. What it is in plain words, who is responsible and what it goes with stands beside the graph. Each line leads to the entry at its other end, so the map
+  can be walked without the picture. Under it is the way to all of the entry, in the tab Entries, where it is also decided. An entry that was read in a document says so (*Said in*).
 - **Show less or more**: by kind, state, source, area and who is responsible. What is left closes up, and stands again where it was when everything is shown.
-- **Group** by source, by area or by who is responsible. A folded group says how many entries are in it, and its lines say how many they stand for.
+- **Find the way between two entries**: open one, press **Find the way from here**, and press the other one, or find it by its name. The shortest way is drawn strongly, all of it is on the
+  screen, and its steps stand beside it as sentences: *Invoice goes to Customer, Complaint comes from Customer*. Each step leads to what it names. Of two ways that are as long the one over approved links
+  is taken, before one over proposals, and one over a word or a number only when there is no other. When what you chose under **Show** leaves out a part of the way, it says so and shows it with one
+  press. It goes only through what you may see.
+- **See what stands alone**: **Only what stands alone** leaves the things and objects that no link joins with another one, and the numbers and words that speak about nothing. Often a link is
+  missing there, or the entry is not needed.
+- **Group** by source, by area or by who is responsible. A folded group says how many entries are in it, and its lines say how many they stand for. What stands in several sources is
+  in the group of the one that leads. A number or a word that no source has is in the group of what it speaks about. Documents, code and tools are where something was said, and make
+  no group.
 - **As a list** shows the same entries with the same filters.
 - **Take along**: as a picture (PNG), as a drawing (SVG), or on paper. Below it stand the organisation, the day, and whether something was left out.
 
-The address of the page keeps the open entry, the filters and the groups. Whoever gets the link sees the same, as far as they may. Back goes back to the entry before.
+The address of the page keeps the open entry, the filters, the groups and the way. Whoever gets the link sees the same, as far as they may. Back goes back to the entry before.
+
+### A large map
+
+A map of thousands of entries is used like a small one. It begins in groups by area (by source, when no entry has an area), and what is drawn depends on how near somebody is:
+
+| From | What stands there |
+| --- | --- |
+| Far | Each group with how many entries are in it. The thicker a line between two, the more links it stands for. |
+| Nearer | Neighbourhoods: what belongs together stands together, and each has the name of the entry with the most links in it, with how many more there are. |
+| Near | The entries, and nearer still their fields. |
+
+A press on a group or a neighbourhood comes closer, until something of what is in it is seen. Never more than 2,000 marks are drawn at once. The six largest areas have a colour: in the chip of the
+filter and at the left side of their boxes, always together with their name. What is in the boxes is read when somebody comes near; **Find an entry** looks through the fields of all of them, also of those
+that nobody has looked at. A picture that is taken along has the part that was on the screen, and says so.
+
+### Who else looks at it
+
+Below the filters stands who else has the graph open, and at the corner of a box who has it open: *Mia and Eddie look at this too*. A press on a face goes to what that person has open. Whoever sees
+others is seen by them, and nobody else is: the other tabs of the map show nobody. Of an entry that somebody may not see they only learn that the other person looks at the map, which is the same as
+when that person has nothing open. It is over when somebody leaves the page, is signed out, or may not read the map any more, and a minute after their computer fell asleep. None of it is kept.
 
 ### With the keyboard
 
@@ -37,25 +70,93 @@ The address of the page keeps the open entry, the filters and the groups. Whoeve
 | Tab | The picture is one stop. |
 | Arrow keys | The next box in that direction. |
 | Enter | Opens the entry, or folds and unfolds a group. |
-| Esc | Closes the entry. The focus goes back to its box. |
+| Esc | Closes what was opened last: the entry, then the way. The focus goes back to its box. |
 | + and −, 0 | Closer, farther away, everything. |
 | Alt and an arrow key | Moves the box, for whoever may write. With Shift it goes farther. |
+| Ctrl or Cmd and Z | Takes the last change back. With Shift it is made again. |
 
 ## Where the boxes stand
 
 Each box gets a place from what it goes with, and keeps it. What somebody moves stays there for everybody, and a new entry goes to a free place beside what it goes with. Each way to
-group has places of its own. Whoever may write entries may move boxes. Somebody who only reads, moves the whole picture. While something is left out no box can be moved, because
+group has places of its own, and in each group a box has its own: an entry that goes to another area finds a new place there, and its old one when it comes back. Whoever may write entries may move boxes. Somebody who only reads, moves the whole picture. While something is left out no box can be moved, because
 what is left stands closer together than it does in the whole map. From a phone the places that were worked out are not kept: its picture is high and narrow.
+
+What others change comes by itself, within two seconds and without moving the picture: the page hears which entry changed and reads that one. When much changes at once, or nobody knows what, it reads
+all of the map, at most every three seconds; in any case every minute, and every five minutes of a large map.
+
+## Changing the map
+
+Whoever may write changes the map in the picture. Nothing is saved while they do: each step stands under **Your changes**, can be taken back and made again, and is there again after a reload, in
+this browser and for this person in this organisation only. Nobody else sees any of it before **Save**.
+
+The steps are in three places, and it does not matter which one somebody takes: the menu of a box (right mouse button), **Change** beside the open entry (for a finger and the keyboard), and **New entry**
+beside the name of the map. The right mouse button on the empty ground makes something new there. For a second box the page asks for it: press it in the picture, or find it with the field.
+
+| Step | What it does |
+| --- | --- |
+| **Draw a link** | From the border of one box to another one. The form proposes which field holds the key of the other side and how the two keys become the same, and says what it found: *39,870 of 41,200 different keys find one order.* Somebody can choose another field or write another rule, and it is tried again. |
+| **Join** two boxes | One thing comes out of two. Before the step is taken, the page says what becomes of each link, number and word that hangs on them, and which numbers would count something else. Where there is a choice, the person makes it. |
+| **Split** a thing | Its objects go into two things, and each link, number and word goes with one of them. |
+| **Change** a name, a word or a sentence | In its place, or in the form of the entry. |
+| **New** thing, number or word | At the place of the press. |
+| **Take out** | The entry and what cannot be without it. |
+
+**Save** sends all of it at once, and all of it is saved or nothing. What somebody writes is a draft and waits for another person's yes, as everywhere in the map; nothing that counts is another
+one until then. Somebody who is alone in the organisation can let it count at once, as one version; an amount of money, an action, a guess and everything with a high risk are approved by
+themselves. What goes out goes at once when nobody had approved it, or when the person may approve and nothing that counts names it any more. Otherwise somebody
+[wants it out](company-map.md#the-life-of-an-entry) until the other entries are approved.
+
+When somebody else changed one of the entries meanwhile, nothing is saved. Both texts stand beside each other, and the person takes one of them or writes a third. When the map says all of it already,
+for example because the same person saved it in another tab, the page says so and nothing is left to save.
+
+When the line is gone or the sign-in ends while it is saved, the changes stay where they are, and the same save goes on by itself as soon as the map can be reached again. It has the same key
+each time, so nothing is saved twice. What the person has taken back in the meantime is not sent by itself.
+
+### A link is tried with the rights of whoever draws it
+
+Every question goes to the two sources as one that this person types: their right to the source, closed tables, hidden columns, the limits and the record of questions (title *The map tries a new
+link*). A source that is not for them gets the same answer as one that nobody has. The keys are compared in memory and are gone with the answer, which has counts and the rule and no key. It works
+with sources that Cowork reaches; of a source that only a Runtime reaches the page says that the link cannot be tried, and it can be saved all the same.
+
+Two objects of one source are compared as they are. Between two sources one of the two has to be a thing, because only a thing has a key that all sources share; the page makes one in the same step.
+How the key is written is looked for on both sides then: when the shop says `42` and the help desk `C-00042`, the rule belongs to the help desk's part of the new thing, and the link of the shop needs none.
+When made-up keys of the same form would find a partner nearly as often, the page says that the share proves little.
+
+## The routes
+
+| Route | What it does |
+| --- | --- |
+| `GET /orgs/{orgId}/company-map/graph` | Everything that the caller may see, short: the kind, name, state, sources, fields by name and ends of each entry, the names of its sources and of who is responsible, and the places. `mayWrite` says whether they may move boxes. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph/parts?of=` | The same of up to 40 entries, with everything that is in them. With `near=true` also what names them, up to 1,000 entries; `more` says that it was not all. One that is not among them is not there for the caller. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph/find?words=` | The keys of the entries that have these letters anywhere in them, up to 2,000. Needs `company_map.read`. |
+| `PUT /orgs/{orgId}/company-map/graph/here` | Says that the caller looks at the graph, and which entry they have open. `window` is the name that the page gave its stream (`GET …/company-map/events?window=`), on which it hears of the others. An entry that is not there for the caller is taken as none, without a word. Needs `company_map.read`. |
+| `GET /orgs/{orgId}/company-map/graph/texts?of=` | What up to 40 entries say, what hangs on them, and what one of all these names: everything that a step has to know. Needs `company_map.write`. |
+| `POST /orgs/{orgId}/company-map/graph/try-link` | Tries a link between two lists, which the page describes by their tables and keys. Answers within a minute. Needs `company_map.write`, and the right to ask both sources. |
+| `POST /orgs/{orgId}/company-map/graph/changes` | Saves up to 300 changed entries, all or nothing. Needs `company_map.write`. With an `Idempotency-Key` a second attempt is harmless. 409 `conflict` names each entry that is in the way, and why. |
+| `PUT /orgs/{orgId}/company-map/graph/places` | Keeps places of boxes, up to 2,000 at once, for everybody. A box that the caller does not see is left out without a word. Needs `company_map.write`. |
+
+With more than 2,000 entries `…/graph` comes `short`: each entry without its fields and with how many it has (`fieldCount`), and `…/graph/parts` has the rest. 20,000 entries are 0.3 MB that way.
+
+`…/graph`, `…/graph/parts` and `…/graph/find` take a browser session or a token with the scope `company_map:read`; all others take a signed-in person. The map and its texts may be read 240 times a
+minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, links tried and changes saved 30 times each, and all of them answer 403 `feature_disabled` while the switch is off. A place says nothing about an entry, so the audit log has no record of it.
 
 ## For developers
 
 | Where | What |
 | --- | --- |
-| `packages/agent-ontology/src/graph` | From entries to boxes, lines and groups, and what the filters leave. No browser. |
-| `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. |
+| `packages/agent-ontology/src/graph` | From entries to boxes, lines and groups, and what the filters leave. `short.ts`: an entry without what is in it, and a map with some entries read anew. No browser. |
+| `packages/agent-ontology/src/edit` | The steps: join, split, take out, a new link, undo and redo, and what each does to everything else. No browser and no server. `across/link-between.ts` finds the fields and the rule of a link. |
+| `packages/agent-picture/src/map` | Where each box stands, what is drawn at which distance, and the canvas and SVG made of it. `far.ts`: what a large map shows from which distance. |
 | `packages/agent-picture/src/stage` | Moving and zooming, shared with the whole graph of a knowledge base in the Console. |
-| `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` how it is read and how places are kept. |
-| `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
+| `apps/web/src/company-map/graph/edit` | Changing the map: `desk.ts` keeps the steps of one person in their browser, saves them with one key and compares them with what others did; `use-editing.tsx` brings them into the picture; `link.ts` what the dialog of a link asks and makes; one file for each dialog. |
+| `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` and `reader.ts` how it is read, kept up to date and how places are kept, `lookers.ts` and `WhoLooks.tsx` who else looks, `areas.ts` the colours of the areas. |
+| `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `parts.ts` some entries alone, `looking.ts` who looks right now (in memory, told between the instances by `company_map_looking`), `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
+| `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries, `?sample=20000` a large one; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
 
-Tests: the unit tests beside each part, and `apps/web/e2e/company-map-graph.e2e.ts`. The numbers of the test about speed count with one worker:
+Tests: the unit tests beside each part, `apps/platform-api/src/company-map/graph/__tests__/graph.integration.ts` for who sees what, and `apps/web/e2e/company-map-graph.e2e.ts`; the way between two entries has `way.test.ts` and `apps/web/e2e/company-map-way.e2e.ts`. A large map has
+`packages/agent-picture/src/map/__tests__/far.test.ts`, `packages/agent-ontology/src/graph/__tests__/short.test.ts` (an entry read alone gives the same map as reading all of it, in 300 maps made by
+chance), `parts.integration.ts`, `apps/web/e2e/company-map-large.e2e.ts` and, with the real service, `company-map-large-real.e2e.ts` (`LARGE=10000` for 20,000 entries); several people have `looking.integration.ts`,
+`together-killed.integration.ts` (one of two copies of the service is killed while both save; `KILLS=30`) and `apps/web/e2e/company-map-together.e2e.ts`. Changing the map has
+`packages/agent-ontology/src/edit/__tests__/chains.test.ts` (1,000 chains of steps made by chance; `CHAINS=10000` for more), `save-killed.integration.ts` (the service is killed while it saves; `KILLS=30`),
+`save.integration.ts`, `try-link.integration.ts` and `apps/web/e2e/company-map-graph-change.e2e.ts`, which works against the real service. The numbers of the tests about speed count with one worker:
 `bun run test:e2e:web company-map-graph --workers=1 --project=chromium`.

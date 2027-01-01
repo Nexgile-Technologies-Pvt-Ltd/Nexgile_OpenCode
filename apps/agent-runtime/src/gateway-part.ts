@@ -19,6 +19,7 @@ import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { getRecovery, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { callsOfSchedules } from '@nexgile/agent-runtime/triggers'
 import { StoredRights } from '@nexgile/agent-runtime/teams'
+import { hasFeature } from './features.ts'
 import { type FileDesk, fileLinksAt } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -82,7 +83,7 @@ export async function createGateway({ settings, store, releases, record, approva
   const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: caseFiles, rulesFor: files.rulesForSystems })
   const fileLinks = new FileLinks({ store, clock, whyNotTo, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
   const came = cameAlong({ store, files, record, clock })
-  const gateway = new Gateway({ visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, mayAskAcross: (area) => hasFeature(settings, area, 'across'), classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong: came, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 

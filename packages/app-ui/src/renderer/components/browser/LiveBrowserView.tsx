@@ -27,7 +27,7 @@ import { useTransportConnectionState } from '@/hooks/useTransportConnectionState
 import { cn } from '@/lib/utils'
 import { workspaceBreadcrumb } from '../../../shared/workspace-breadcrumbs'
 import { buttonOf, createClickCounter, createLiveInput, createLiveKeys, fitFrameInArea, modifiersOf, refusalText, toFramePoint, watchBox, type LiveInput, type LiveInputRefusal, type LiveKeys } from './live-input'
-import { createLiveStream, type LiveStream, type LiveStreamApi, type LiveStreamState } from './live-stream'
+import { createLiveStream, shownState, type LiveStream, type LiveStreamApi, type LiveStreamState } from './live-stream'
 
 /** A resize settles this long before the frame size is asked again. */
 const RESIZE_SETTLE_MS = 150
@@ -336,8 +336,7 @@ export function LiveBrowserView({ instanceId, source, pageName, interactive, pic
     if (sinkRef.current) sinkRef.current.value = ''
   }
 
-  // Without a word the last picture would look like one that is live
-  const shown = away && state.kind === 'live' ? 'restarting' : state.kind
+  const shown = shownState(state, away)
 
   const message = shown === 'restarting'
     ? t(words.reconnecting)
@@ -350,7 +349,7 @@ export function LiveBrowserView({ instanceId, source, pageName, interactive, pic
           : state.kind === 'failed'
             ? state.message
             : null
-  const retry = state.kind === 'stalled' || state.kind === 'too-many' || state.kind === 'failed'
+  const retry = shown === 'stalled' || shown === 'too-many' || shown === 'failed'
 
   return (
     <div

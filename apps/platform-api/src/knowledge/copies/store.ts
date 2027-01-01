@@ -194,7 +194,7 @@ async function lockFiles(tx: OrgTx, userId: string, ids: readonly string[]): Pro
   if (ids.some((id) => !readable.has(id))) throw new ApiError('not_found')
   const rows = await tx.named('knowledge.copies.lock')<LockedFile>`
     select id, project_id as "projectId", status, superseded_by as "supersededBy" from knowledge_files
-    where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[]) and status <> 'deleted' order by id for update`
+    where org_id = ${tx.orgId} and id = any(${textArray(ids)}::uuid[]) and status <> 'deleted' order by id for no key update`
   if (rows.length < new Set(ids).size) throw new ApiError('not_found')
   return new Map(rows.map((r) => [r.id, r]))
 }

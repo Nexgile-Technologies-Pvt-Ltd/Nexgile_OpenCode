@@ -41,6 +41,26 @@ describe('timeouts', () => {
     }
   })
 
+  test('END-5: work that holds a connection and asks for another, of its own pool or of the other one, never stands still, however much of it comes at once', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 10, acquireTimeoutMs: 3_000 })
+    try {
+      const org = (fn: (tx: Tx) => Promise<unknown>) => db.withOrg(ORG_A.id, fn, { name: 'test.of_org' })
+      const platform = (fn: (tx: Tx) => Promise<unknown>) => db.system('jobs.claim', fn, { name: 'test.of_platform' })
+      const both = [[org, org], [org, platform], [platform, org], [platform, platform]] as const
+      const work = (n: number) => {
+        const [outer, inner] = both[n % both.length]!
+        return outer(async (tx) => {
+          await tx.sql`select pg_sleep(0.02)`
+          await inner((another) => another.sql`select 1`)
+        })
+      }
+      const ends = await Promise.allSettled(Array.from({ length: 120 }, (_, n) => work(n)))
+      expect(ends.flatMap((one) => (one.status === 'rejected' ? [String(one.reason)] : []))).toEqual([])
+    } finally {
+      await db.close()
+    }
+  })
+
   test('a statement over the statement timeout is cancelled with DbStatementTimeoutError and the query name', async () => {
     const db = await createDb({ url: t.url, env: 'test', poolMax: 2, statementTimeoutMs: 300 })
     try {

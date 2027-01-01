@@ -54,7 +54,7 @@ export const ATTACK_TEST_OPEN: ReadonlySet<AttackTestStatus> = new Set(['queued'
 /** Why a run waits, stands still, or ended early. */
 export const ATTACK_TEST_REASONS = [
   'runner_busy', 'runner_unavailable', 'model_unavailable', 'no_ai_connection', 'budget_ended', 'person_stopped', 'person_left',
-  'switched_off', 'runner_too_old', 'proof_lost', 'window_closed', 'another_owner', 'target_down', 'limit_reached', 'interrupted', 'internal',
+  'switched_off', 'runner_too_old', 'proof_lost', 'window_closed', 'another_owner', 'target_down', 'limit_reached', 'too_many_requests', 'interrupted', 'internal',
 ] as const
 export type AttackTestReason = (typeof ATTACK_TEST_REASONS)[number]
 
@@ -234,6 +234,8 @@ export const StartAttackTestBody = z.strictObject({
   limitUsd: z.number().min(ATTACK_TEST_LIMITS.minUsd).max(ATTACK_TEST_LIMITS.maxUsd),
 })
 
+export const RecheckBody = z.strictObject({ runId: Id, holeIds: z.array(Id).min(1).max(50) })
+
 export const AttackTestRequestsQuery = z.strictObject({ cursor: z.string().min(1).max(512).optional() })
 export const AttackTestRequestsPage = z.strictObject({ items: z.array(AttackTestRequest).max(1_000), nextCursor: z.string().min(1).max(512).nullable() })
 
@@ -261,4 +263,5 @@ export const ATTACK_TEST_ROUTES = {
   'attackTests.stop': defineRoute({ id: 'attackTests.stop', method: 'POST', path: `${PATH}/:runId/stop`, params: RunParams, response: AttackTest, ...write }),
   'attackTests.requests': defineRoute({ id: 'attackTests.requests', method: 'GET', path: `${PATH}/:runId/requests`, params: RunParams, query: AttackTestRequestsQuery, response: AttackTestRequestsPage, ...read }),
   'attackTests.holes': defineRoute({ id: 'attackTests.holes', method: 'GET', path: `${PATH}/:runId/holes`, params: RunParams, response: z.strictObject({ items: z.array(AttackTestHole).max(1_000) }), ...read }),
+  'attackTests.recheck': defineRoute({ id: 'attackTests.recheck', method: 'POST', path: `${PATH}/recheck`, params: OrgParams, body: RecheckBody, response: AttackTest, status: 202, idempotency: 'supported', ...manage }),
 } as const

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Building2, KeyRound, User, Users, X, type LucideIcon } from 'lucide-react'
 import { memberAllows, OWN_ROLE_LIMITS, type OwnRole, type RoleCandidate, type RoleHolder, type RoleHolderKind } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { GroupsLink } from '../groups/GroupsLink'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
@@ -157,6 +158,7 @@ export function GiveDialog({ orgId, role, onGiven, onReadAgain, onClose }: { org
             })}
           </ul>
           <p className="text-caption text-secondary" role="status">{answer.found.length === 0 ? t(asked ? 'web.roles.give.nobodyFound' : 'web.roles.give.nobody') : isFull ? t('web.roles.give.full', { max: OWN_ROLE_LIMITS.give }) : answer.more ? t('web.roles.give.more') : null}</p>
+          {!asked && !answer.more && !answer.found.some(one => one.kind === 'group' || one.kind === 'directory') && <GroupsLink words="web.groups.openForRole" />}
         </>
       )}
       {isPeople && mayReplace && (

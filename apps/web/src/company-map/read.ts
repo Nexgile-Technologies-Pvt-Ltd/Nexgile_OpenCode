@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import type { MapCalls } from '../studio/ontology/map-calls'
 import type { MapKind } from '../studio/ontology/map-entry'
+import { keyText } from '../studio/ontology/place'
 import { fieldsOf, textOf } from '../studio/ontology/questions/form-parts'
 
 export type Content = Readonly<Record<string, unknown>>
@@ -22,9 +23,9 @@ export function useRead(calls: Pick<MapCalls, 'get'>, keys: readonly string[]): 
     const stop = new AbortController()
     const one = async (key: string): Promise<(readonly [string, Content | null])[]> => {
       const at = key.indexOf('/')
-      const found = await calls.get({ kind: key.slice(0, at) as MapKind, id: key.slice(at + 1) }, stop.signal).then(({ content, title }): Content => ({ title, ...content }), () => null)
-      const parts = found !== null && key.startsWith('thing/') ? await Promise.all(objectsOfThing(found).map((id) => one(`object/${id}`))) : []
-      return [[key, found], ...parts.flat()]
+      const found = await calls.get({ kind: key.slice(0, at) as MapKind, id: key.slice(at + 1) }, stop.signal).then(({ content, title, names }) => ({ content: { title, ...content } as Content, notThere: new Set(names.filter(({ state }) => state === null).map(keyText)) }), () => null)
+      const parts = found !== null && key.startsWith('thing/') ? await Promise.all(objectsOfThing(found.content).filter((id) => !found.notThere.has(`object/${id}`)).map((id) => one(`object/${id}`))) : []
+      return [[key, found?.content ?? null], ...parts.flat()]
     }
     void Promise.all(names.map(one)).then((found) => {
       if (stop.signal.aborted) return

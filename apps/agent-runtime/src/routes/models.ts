@@ -349,7 +349,7 @@ const NOT_STARTED: Record<string, string> = {
 const LONGEST_SEARCH_MS = 120_000
 const LONGEST_PICTURE_MS = 240_000
 /** What a model of a search says when it is only away for now. */
-const AWAY: ReadonlySet<string> = new Set<VectorProblemCode>(['away', 'too_many'])
+const AWAY: ReadonlySet<string> = new Set<VectorProblemCode>(['away', 'too_many', 'stopped'])
 
 const shownTest = ({ problem, at, ms, version, costUsd, byId, lines }: ModelTestRow, names: ReadonlyMap<string, string>): z.input<typeof Test> => ({
   problem, at, ms, version, costUsd, by: byId === null ? null : { id: byId, name: names.get(byId) ?? null }, lines: shownLines(lines),

@@ -24,8 +24,10 @@ const MOST_AGAIN = 300
 const SOON = 10
 
 const WAITS: readonly StudioMapState[] = ['draft', 'tested', 'outdated']
-/** Whether an entry waits for a decision. */
-export const waits = ({ state }: Pick<MapItem, 'state'>): boolean => WAITS.includes(state)
+/** Whether an entry waits for a decision. In the company map somebody can also want an approved one out. */
+export const waits = ({ state, leaving }: Pick<MapItem, 'state' | 'leaving'>): boolean => WAITS.includes(state) || (leaving === true && state === 'approved')
+/** How many wait for a decision, over the whole map. */
+export const waitingOf = ({ states, leaving = 0 }: Pick<MapEntries, 'states' | 'leaving'>): number => states.draft + states.tested + states.outdated + leaving
 /** Nothing is in the way of an approval by this person. */
 export const canApprove = ({ state, blocks, digest }: Pick<MapEntry, 'state' | 'blocks' | 'digest'>): boolean => WAITS.includes(state) && blocks.length === 0 && digest !== null
 const inState = (item: MapItem, state: MapState): boolean => state === 'all' || (state === 'open' ? waits(item) : item.state === state)
@@ -141,11 +143,13 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
       states[before.state] = Math.max(0, states[before.state] - 1)
       states[item.state] += 1
     }
+    const isLeaving = (one: MapItem) => (one.leaving === true && one.state === 'approved' ? 1 : 0)
+    const leaving = about.leaving === undefined ? {} : { leaving: Math.max(0, about.leaving - isLeaving(before) + isLeaving(item)) }
     const { total, keys } = about.approvedByYou
     const wasMine = keys.some((key) => sameKey(key, item))
     const approvedByYou = wasMine === waitsForOthers ? about.approvedByYou
       : waitsForOthers ? { total: total + 1, keys: [...keys, { kind: item.kind, id: item.id }] } : { total: total - 1, keys: keys.filter((key) => !sameKey(key, item)) }
-    this.set({ ...this.snapshot, about: { ...about, states, approvedByYou, total: about.total - (stays ? 0 : 1) }, entries: entries.flatMap((one, at) => (at !== index ? [one] : stays ? [item] : [])) })
+    this.set({ ...this.snapshot, about: { ...about, states, ...leaving, approvedByYou, total: about.total - (stays ? 0 : 1) }, entries: entries.flatMap((one, at) => (at !== index ? [one] : stays ? [item] : [])) })
     // A list that is on its way may have been read before the decision
     if (this.snapshot.reading) void this.read(filters)
     else if (next !== null && entries.length - index <= SOON) void this.more()

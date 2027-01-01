@@ -134,7 +134,8 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
   const { documentState: state } = file
   const [choice, setChoice] = useState(state.found?.state ?? state.state)
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<ReadonlyArray<{ id: string; name: string }> | null>(null)
+  /** `failed`: nobody knows whether there is one. */
+  const [found, setFound] = useState<ReadonlyArray<{ id: string; name: string }> | 'failed' | null>(null)
   const [by, setBy] = useState<{ id: string; name: string } | null>(file.replacedBy)
   const [toChoose, setToChoose] = useState(false)
   const search = useRef<HTMLInputElement>(null)
@@ -150,7 +151,7 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
     const timer = setTimeout(() => {
       void findFiles(name).then(
         (files) => !stopped && setFound(files.filter((f) => f.id !== file.id)),
-        () => !stopped && setFound([]),
+        () => !stopped && setFound('failed'),
       )
     }, FIND_AFTER_MS)
     return () => {
@@ -166,7 +167,7 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
       onSubmit={(event) => {
         event.preventDefault()
         if (busy) return
-        const other = asks ? namedFile(by, query, found) : null
+        const other = asks ? namedFile(by, query, found === 'failed' ? null : found) : null
         if (other === 'choose') {
           setToChoose(true)
           search.current?.focus()
@@ -220,9 +221,9 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
           />
           {toChoose && <p id={`${id}-by-choose`} role="alert" className="text-destructive" data-knowledge-state-by-missing="">{t('specs.knowledge.state.by.choose')}</p>}
           <p id={`${id}-by-found`} role="status" className="text-foreground/70">
-            {found === null ? t('specs.knowledge.state.by.hint') : t('specs.knowledge.state.by.found', { count: found.length })}
+            {found === null ? t('specs.knowledge.state.by.hint') : found === 'failed' ? t('specs.project.notRead.search') : t('specs.knowledge.state.by.found', { count: found.length })}
           </p>
-          {found && found.length > 0 && (
+          {found && found !== 'failed' && found.length > 0 && (
             <ul className="flex flex-col gap-1">
               {found.map((f) => (
                 <li key={f.id}>

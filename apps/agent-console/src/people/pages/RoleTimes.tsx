@@ -88,8 +88,8 @@ function TimesTable({ times, timeZone }: { times: readonly RoleTime[]; timeZone:
       label={t('access.times')}
       columns={[
         { id: 'person', name: t('access.times.person'), className: 'w-[24%]' },
-        { id: 'role', name: t('access.role'), className: 'w-[16%]' },
-        { id: 'since', name: t('access.times.since'), className: 'w-[30%]' },
+        { id: 'role', name: t('access.role'), className: 'w-[20%]' },
+        { id: 'since', name: t('access.times.since'), className: 'w-[28%]' },
         { id: 'until', name: t('access.times.until') },
       ]}
     >

@@ -8,6 +8,7 @@ import { formatList, formatNumber } from '../../../format'
 import { LoadingRows } from '../../../shell/LoadingState'
 import { ShellLink } from '../../../shell/ShellLink'
 import { MoreButton } from '../../changes/parts'
+import { useFindInAddress } from '../../find-in-address'
 import type { MapKey } from '../map-entry'
 import { FIELD, Problem } from '../parts'
 import { keyText, sameKey } from '../place'
@@ -30,7 +31,7 @@ export interface AskedListProps {
 export function AskedList({ snapshot: { asked, error, reading }, open, hrefOf, onOpen, onRetry, children }: AskedListProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [words, setWords] = useState('')
+  const [words, setWords] = useFindInAddress('find')
   const search = useMemo(() => (asked ? searchIn(asked) : null), [asked])
   // the field never waits for the list
   const wanted = useDeferredValue(words)

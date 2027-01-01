@@ -236,7 +236,7 @@ test('nothing yet, names of any kind, and an error with the way to go on', async
   await expect(page.locator('[data-use-line]')).toHaveCount(2)
 })
 
-test('1,000 lines are there within a second', async ({ page, org }) => {
+test('@speed 1,000 lines are there within a second', async ({ page, org }) => {
   test.slow()
   await project(page.request, org, 'Refunds', [agent('refund-desk')])
   await page.route(API, async (route) => {

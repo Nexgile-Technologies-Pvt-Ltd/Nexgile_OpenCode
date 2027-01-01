@@ -1,7 +1,8 @@
 /** The chat line by line: everything once, in words, with answers as numbers. */
 import { describe, expect, it } from 'bun:test'
 import type { Turn } from '@nexgile/ui/chat/turn-utils'
-import { answer, dialogText, Reading } from '../src/plain/plain'
+import { Reading } from '../src/plain/plain'
+import { answer, dialogText } from '../src/talk/written'
 import type { Dialog } from '../src/talk/dialog'
 import type { Talk } from '../src/talk/talk'
 

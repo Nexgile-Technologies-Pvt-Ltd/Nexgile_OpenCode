@@ -37,9 +37,9 @@ const NAMES: Record<CommitIdentity, { name: string; hint: string }> = {
 }
 const ORDER: readonly CommitIdentity[] = ['bot', 'bot_with_person', 'person']
 
-/** What a choice takes away from people who have linked an account; null: nothing. */
-export function takesAway(now: Commits, next: CommitIdentity): 'accounts' | 'access' | null {
-  if ((now.people?.linked ?? 0) === 0 || next === now.identity || next === 'person') return null
+/** What a choice takes away from people who have linked an account; null: nothing. `accountsStay`: they are asked for what each person may read too (CTL-5). */
+export function takesAway(now: Pick<Commits, 'identity' | 'people'>, next: CommitIdentity, accountsStay = false): 'accounts' | 'access' | null {
+  if (accountsStay || (now.people?.linked ?? 0) === 0 || next === now.identity || next === 'person') return null
   if (next === 'bot') return 'accounts'
   return now.identity === 'person' ? 'access' : null
 }
@@ -50,12 +50,14 @@ const problemOf = (error: unknown): SettingsProblem => {
   return problem
 }
 
-export function CommitNamesPanel({ canEdit, connections, onNames }: {
+export function CommitNamesPanel({ canEdit, connections, accountsStay = false, onIdentity }: {
   canEdit: boolean
   /** How many Git connections the page shows. */
   connections: number
-  /** Whether a person's name stands on commits, so that there are commits to show. */
-  onNames(hasNames: boolean): void
+  /** CTL-5: each person sees what they may read at the Git host, so their accounts stay linked with every choice here. */
+  accountsStay?: boolean
+  /** Whose name stands on commits: with a person's there are commits to show. */
+  onIdentity(identity: CommitIdentity): void
 }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
@@ -68,7 +70,8 @@ export function CommitNamesPanel({ canEdit, connections, onNames }: {
   const [round, setRound] = useState(0)
   const params = { orgId: org.orgId }
   const hasNames = commits !== null && commits.identity !== 'bot'
-  useEffect(() => { onNames(hasNames) }, [hasNames, onNames])
+  const identity = commits?.identity
+  useEffect(() => { if (identity) onIdentity(identity) }, [identity, onIdentity])
 
   useEffect(() => {
     let isCurrent = true
@@ -115,12 +118,13 @@ export function CommitNamesPanel({ canEdit, connections, onNames }: {
     <>
       <CommitNamesView
         commits={commits}
+        accountsStay={accountsStay}
         canEdit={canEdit}
         busy={busy}
         said={said}
         problem={problem}
         onChoose={(next) => {
-          const what = takesAway(commits, next)
+          const what = takesAway(commits, next, accountsStay)
           if (what) setAsks({ next, what })
           else void run(() => save(next, false))
         }}
@@ -152,6 +156,7 @@ export function CommitNamesPanel({ canEdit, connections, onNames }: {
 
 export interface CommitNamesViewProps {
   commits: Commits
+  accountsStay?: boolean
   /** Owners and Admins (`git.installation.manage`) choose; everybody else reads the choice in words. */
   canEdit: boolean
   busy: boolean
@@ -163,10 +168,11 @@ export interface CommitNamesViewProps {
 }
 
 /** The section once read (tested on its own: `commit-names.test.tsx`). */
-export function CommitNamesView({ commits, canEdit, busy, said, problem, onChoose, onRequire, onRemind }: CommitNamesViewProps) {
+export function CommitNamesView({ commits, accountsStay = false, canEdit, busy, said, problem, onChoose, onRequire, onRemind }: CommitNamesViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const { identity, required, people } = commits
+  const hintOf = (one: CommitIdentity) => t(one === 'bot' && accountsStay ? 'web.settings.git.commitNames.botHintStays' : NAMES[one].hint)
   const isOthers = people !== null && people.linked < people.total
   return (
     <div data-commit-names={identity}>
@@ -190,13 +196,13 @@ export function CommitNamesView({ commits, canEdit, busy, said, problem, onChoos
             labelledBy={`${id}-title`}
             value={identity}
             disabled={busy}
-            choices={ORDER.map(value => ({ value, name: t(NAMES[value].name), hint: t(NAMES[value].hint) }))}
+            choices={ORDER.map(value => ({ value, name: t(NAMES[value].name), hint: hintOf(value) }))}
             onPick={onChoose}
           />
         ) : (
           <div className="flex flex-col gap-1 text-label-sm" data-commit-names-read-only="">
             <p className="font-medium">{t(NAMES[identity].name)}</p>
-            <p className="text-secondary">{t(NAMES[identity].hint)}{required && <> {t('web.settings.git.commitNames.requiredReadOnly')}</>}</p>
+            <p className="text-secondary">{hintOf(identity)}{required && <> {t('web.settings.git.commitNames.requiredReadOnly')}</>}</p>
             <p className="text-secondary">{t('web.settings.git.commitNames.whoChanges')}</p>
           </div>
         )}

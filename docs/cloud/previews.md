@@ -51,6 +51,7 @@ only into whole pages of HTML that a person opened.
 picture of what they see and their words go to the chat of the app as a message in their name. A thread works on it like on any other message, and the same address shows the
 new state. While the thread is busy, the comment waits its turn.
 
+- The picture that came along stands below the words in the chat, and in the chat as it is shared with others. The agent gets its path.
 - A comment comes **from outside**: it asks for work, and it approves, unlocks and changes nothing. The thread asks the people of the workspace as before.
 - The place and the picture come from the app's page, so the agent gets them as data and not as orders.
 - A visitor can take the picture out before sending. It is made in the browser; what a page loads from other sites may be missing in it.
@@ -152,8 +153,9 @@ flowchart LR
    the SHA-256 of both is in the database. The pass belongs to the person's session: signed out, it ends too. For somebody with a password, `POST /api/v1/previews/unlock`
    does the same without a session; its answer is the same for a wrong password and for a name that never was.
 3. **Each request** is checked again: the session, the place in the organisation, the workspace's access list, the preview, the rules of the organisation and the switch. An
-   answer counts for five seconds. What stays open, such as a WebSocket, is asked about every ten seconds and cut when the answer is no. A change of an address reaches every
-   copy of platform-api at once (PostgreSQL's `NOTIFY`, channel `preview_changed`); where that is lost, those seconds count.
+   answer counts for five seconds. What stays open, such as a WebSocket, is asked about every ten seconds and cut when the answer is no. A change of an address, and of
+   somebody's place in the workspace, reaches every copy of platform-api at once (PostgreSQL's `NOTIFY`, channels `preview_changed` and `workspace_access`); where that is
+   lost, those seconds count.
 4. **To the runner.** platform-api calls the workspace's runner over the connection that the gateway uses too, at `/preview/…`, with a token that only names this one app
    (`nexgile-preview-call+jwt`, five minutes). The runner checks the signature, asks its own port router for the app's port, and connects through the sandbox's socket.
    It never opens a port of its own process, and no address of the runner is told to anybody. The app of a thread on a machine of its own runs on that machine, so its runner

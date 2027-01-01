@@ -257,7 +257,7 @@ const RULE_BODY = 512 * 1024
 export const MESSAGE_RULE_ROUTES = {
   'messageRules.get': defineRoute({ id: 'messageRules.get', method: 'GET', path: '/api/v1/orgs/:orgId/message-rules', params: Org, response: MessageRuleList, ...token }),
   'messageRules.create': defineRoute({
-    id: 'messageRules.create', method: 'POST', path: '/api/v1/orgs/:orgId/message-rules', params: Org, body: CreateMessageRuleBody, response: MessageRuleMade, status: 201, idempotency: 'supported', maxBodyBytes: RULE_BODY, ...token,
+    id: 'messageRules.create', method: 'POST', path: '/api/v1/orgs/:orgId/message-rules', params: Org, body: CreateMessageRuleBody, response: MessageRuleMade, status: 201, idempotency: { refuse: 'the answer holds the secret of a service, which is shown once; a name can be used once' }, maxBodyBytes: RULE_BODY, ...token,
   }),
   'messageRules.update': defineRoute({ id: 'messageRules.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/message-rules/:ruleId', params: One, body: UpdateMessageRuleBody, response: MessageRuleMade, maxBodyBytes: RULE_BODY, ...token }),
   'messageRules.delete': defineRoute({ id: 'messageRules.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/message-rules/:ruleId', params: One, query: DeleteMessageRuleQuery, response: z.undefined(), status: 204, ...token }),

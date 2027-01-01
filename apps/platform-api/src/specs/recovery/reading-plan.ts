@@ -88,12 +88,20 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
       const isHidden = await env.hidden(env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo)
       const excluded = { ...exclusionsOf(project, repo), code: code.of }
       const unused = new Set(leavesUnused ? await env.db.withOrg(orgId, (tx) => unusedFiles(tx, run.projectId, repo.id), { name: 'specs.recovery.unused' }) : [])
-      const sorted = sortFiles(tree.files, excluded, unused)
+      const sorted = sortFiles(tree.files, excluded, unused, run.withTests)
       const hidden = sorted.code.filter((f) => isHidden(f.path)).map((f) => f.path)
       if (hidden.length > 0) sorted.unread.set('hidden', hidden)
       const files = sorted.code.filter((f) => !isHidden(f.path))
       const out = new LeftOutFiles()
-      planFiles(tree, new Set(), excluded, out)
+      // the code that is not read because of a tick at the start is counted with the code, and the page says how much it is
+      const notAsked = new Map((['tests', 'unused'] as const).flatMap((why) => (sorted.unread.get(why) ?? []).map((path) => [path, why] as const)))
+      let unasked = 0
+      for (const { path } of planFiles(tree, new Set(), excluded, out)) {
+        const why = notAsked.get(path)
+        if (!why) continue
+        out.add(why, path)
+        unasked++
+      }
       const guides = guidesOf(repo.id, tree.files, (path) => isHidden(path) || excluded.files.has(path) || excluded.folders.some((f) => path.startsWith(`${f}/`)))
       listed.push({
         repo,
@@ -103,7 +111,7 @@ export async function planReading(env: RecoveryPlanEnv, orgId: string, run: RunR
         guides,
         hasChanged: before && (await changedSince(env, orgId, repo, before.commits.get(repo.id), tree, [...files.map((f) => f.path), ...guides.map((g) => g.title)])),
       })
-      repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length, planned: files.length, leftOut: out.rows(), truncated: tree.truncated, error: null })
+      repositories.push({ id: repo.id, fullName: repo.fullName, commitSha: tree.commitSha, files: files.length + unasked, planned: files.length, leftOut: out.rows(), truncated: tree.truncated, error: null })
     } catch (err) {
       // no answer of its host: a database that is away for a while must not take a repository out of the product
       const { retry, githubStatus } = failureOf(err, env.now())

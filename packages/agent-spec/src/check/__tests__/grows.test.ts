@@ -56,6 +56,25 @@ describe('a package takes time by its size, and not by its shape', () => {
     expect(inTime(withFiles({ 'workflows/w.yaml': workflow('w', steps) })).said[0]).toStartWith('too_many_values workflows/w.yaml')
   })
 
+  // 20 parts with 200 fields each, and each of them has another name in the thing: a file of 90 KB
+  const PARTS = many(20, (part) => ({ id: `o${part}`, source: ['crm', 'erp', 'support'][part % 3]! }))
+  const entry = { state: 'draft', source: { kind: 'person', ref: 'The head of sales' }, owner: 'role:sales-head', valid: { from: '2027-01-01', until: null } }
+  const wideThing = (fields: (index: number) => string[]): PackageFiles => new Map([...good('one-customer'), ...Object.entries<Fields>({
+    ...Object.fromEntries(PARTS.map(({ id, source }) => [`ontology/objects/${id}.yaml`, { id, title: id, description: 'A table.', table: id, key: ['f0'], fields: Object.fromEntries(many(200, (at) => [`f${at}`, { type: 'string', title: `F ${at}`, agents_may: ['show', 'join'] }])), questions: { connection: source, rows: [{ who: 'role:finance-lead', all: true }] }, ...entry }])),
+    'ontology/things/wide.yaml': { id: 'wide', title: 'Wide', description: 'A thing.', in: Object.fromEntries(PARTS.map(({ id, source }, part) => [`p${part}`, { source, object: id, key: 'f0', fields: Object.fromEntries(many(199, (at) => [`field_${part}_${at}`, `f${at + 1}`])) }])), leading: 'p0', ...entry },
+    ...Object.fromEntries(many(900, (index) => [`ontology/links/l${index}.yaml`, { id: `l${index}`, title: 'has', from: { thing: 'wide', fields: fields(index), ...(fields(index).length > 1 && { key_rule: { join: '-' } }) }, to: { thing: 'wide' }, many: 'from', ...entry }])),
+  }).map(([path, file]) => [path, bytes(JSON.stringify(file))] as const)])
+
+  test('a thing of 20 sources with 4,000 fields, and 900 links that go to it', () => {
+    expect(inTime(wideThing((index) => [`field_3_${index % 199}`])).said).toEqual([])
+  })
+
+  test('900 links with 9,000 wrong names, and 4,000 names that could be meant', () => {
+    const { said } = inTime(wideThing((index) => many(10, (at) => `feild_${at}_${index % 199}`)))
+    expect(said).toHaveLength(200)
+    expect(said[0]).toBe('UNKNOWN_OBJECT_FIELD ontology/links/l0.yaml from.fields.0: No part of the thing "wide" has a field "feild_0_0". Did you mean "field_0_0"?')
+  })
+
   test('many names with a mistake, and many names that could be meant', () => {
     const steps = [...many(100, (index) => wait(`step-with-a-long-name-${index}`)), ...many(90, (ask) => ({
       id: `ask-${ask}`, title: 'Ask', kind: 'ask', to: 'role:finance-lead', deadline: '1h', stand_in: 'role:finance-head', form: [{ id: 'ok', label: 'Ok', kind: 'text', required: true }],

@@ -113,19 +113,19 @@ export class QualityDesk {
     for (const setting of settings) {
       const { package: name, agent } = setting
       const of = { package: name, agent }
-      const its = await store.inArea(areaId, async (tx) => {
-        const its: Sampled[] = []
-        for (const lot of lotsOf(setting)) {
-          const { kind } = lot
+      const its: Sampled[] = []
+      // Each lot for itself: it names conversations, or runs, and whoever deletes the data of a case holds the conversation before the runs
+      for (const lot of lotsOf(setting)) {
+        const { kind } = lot
+        const taken = await store.inArea(areaId, async (tx) => {
           const taken = await this.take(tx, of, yesterday, lot, now)
-          if (taken) {
-            its.push({ ...of, day: yesterday, kind, runs: taken.runs, chosen: taken.chosen })
-            if (taken.chosen > 0) await addAreaEvent(tx, clock, { type: 'quality.sampled', v: 1, actor: { kind: 'system' }, details: { package: name, agent, day: yesterday, runs: taken.runs, chosen: taken.chosen, ...(kind !== 'run' && { kind }) } })
-          }
           if (lot.covers.some((one) => one === 'run' || one === 'answer')) await takeWrongRuns(tx, of, { from: dayAfter(yesterday, -1), to: yesterday, most: MOST_WRONG, at: now, lot })
-        }
-        return its
-      }, 'quality.sample')
+          // the area is the last row that anybody asks for
+          if (taken && taken.chosen > 0) await addAreaEvent(tx, clock, { type: 'quality.sampled', v: 1, actor: { kind: 'system' }, details: { package: name, agent, day: yesterday, runs: taken.runs, chosen: taken.chosen, ...(kind !== 'run' && { kind }) } })
+          return taken
+        }, 'quality.sample')
+        if (taken) its.push({ ...of, day: yesterday, kind, runs: taken.runs, chosen: taken.chosen })
+      }
       sampled.push(...its)
       // the new day has new money
       if (its.length > 0) for (const key of [...this.rests.keys()]) if (key === restOf(areaId, of) || key.startsWith(`${restOf(areaId, of)} `)) this.rests.delete(key)

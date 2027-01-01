@@ -60,10 +60,12 @@ import {
   readyKey,
   readyToMerge,
   summarizePr,
+  type PrView,
   type PrWatchEntry,
 } from '@nexgile/shared/threads/pr-watch'
 import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
+import { stackHold } from '@nexgile/shared/threads/stacks'
 import type { CodeCheck } from '@nexgile/shared/threads/code-check'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
 import { failedLogs } from './failed-checks'
@@ -78,6 +80,8 @@ const TEMPLATE_TRIES = 3
 /** SCN-7: why Merge when ready waits. */
 const CODE_LIKE_PUBLIC = 'some of its new lines are like public code, and your organisation wants them written anew'
 const CODE_NOT_COMPARED = 'its new lines were not compared with public code yet, and your organisation wants that first'
+/** PRQ-10: how long the checks of a commit that the app pushed may take to begin. */
+const CHECKS_BEGIN_WITHIN_MS = 10 * 60_000
 /** Keys kept per PR. */
 const SEEN_MAX = 1_000
 const DAY_MS = 24 * 60 * 60_000
@@ -113,6 +117,8 @@ export interface PrWatcherHost {
   notifyFromApp?(workspaceId: string, projectId: string, threadId: string, text: string): boolean
   /** Looks for the PR of a thread whose lookup after its report did not come to its end. */
   lookUpPr?(workspaceId: string, projectId: string, threadId: string): Promise<void>
+  /** PRQ-10: brings the stacks of a workstream up to date after what was read. Absent: nobody does, and a part of a stack is like any other, but that it never merges by itself before the one below. */
+  keepStacks?: { isOn(): boolean; now(workspaceId: string, project: LoadedProject): Promise<void> }
   /** The thread's PR was merged or closed: a Merge it grant for it ends. */
   endMergeGrant?(thread: ThreadRecord): void
   changed(workspaceId: string, projectId: string): void
@@ -127,6 +133,12 @@ export interface PrWatcherTimers {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** PRQ-10: the app pushed this commit a moment ago, and its checks did not begin: that there are none says nothing yet. */
+function checksToCome(thread: ThreadRecord, view: Pick<PrView, 'headRefOid'>, summary: ThreadPr, now: Date): boolean {
+  const pushed = thread.stack?.pushed
+  return !!pushed && summary.checks === 'none' && pushed.commit === view.headRefOid && now.getTime() - Date.parse(pushed.at) < CHECKS_BEGIN_WITHIN_MS
 }
 
 export class ThreadPrWatcher {
@@ -262,6 +274,7 @@ export class ThreadPrWatcher {
     const file = this.readWatch(project)
     const now = this.host.now?.() ?? new Date()
     let dirty = false
+    let read = false
     // A PR no longer watched (its thread is resolved or has another PR) is forgotten.
     const targetsOf = (thread: ThreadRecord) => thread.resolvedAt ? [] : threadPrTargets(thread)
     const live = new Map(threads.flatMap(thread => targetsOf(thread).map(target => [target.key, target.pr.number] as const)))
@@ -292,9 +305,11 @@ export class ThreadPrWatcher {
         }
         keep(await this.watchThread(workspaceId, project, fresh, target, entry, now, keep))
         dirty = false
+        read = true
       }
     }
     if (dirty) this.writeWatch(project, file)
+    if (read && threads.some(th => th.stack)) await this.host.keepStacks?.now(workspaceId, project)
   }
 
   /** Reads one of a thread's PRs, saves what it shows on the record, and tells what is new. */
@@ -413,10 +428,14 @@ export class ThreadPrWatcher {
       // A conflict: under Merge when ready the thread fixes it at once; otherwise the card asks.
       // Merge when ready is the thread's own PR card switch, for every one of its PRs.
       const mergeWhenReadyOn = (saved.pr ?? thread.pr)?.mergeWhenReady === true
+      // PRQ-10: what a part of a stack lacks of the one below is brought to it as the stack says, and it is not ready before that one is merged
+      const hold = target.folder ? undefined : stackHold(saved, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads)
+      const isHeld = !!hold && hold.why !== 'elsewhere'
+      const isKept = isHeld && !!this.host.keepStacks?.isOn()
       const base = target.base ? prBaseBranch(target.base) : (view.baseRefName || 'its base branch')
       const branch = target.branch ?? 'your branch'
       const conflict = conflictKey(view, summary)
-      if (conflict) {
+      if (conflict && !isKept) {
         const repairing = mergeWhenReadyOn && this.repairOnce(entry, seen, conflict, now, () => say('repair_stopped'), () => {
           if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prConflictRepairMessage(pr.number, base, branch, requestHostOf(pr.url))))) return false
           say('repairing_conflict')
@@ -426,7 +445,7 @@ export class ThreadPrWatcher {
         seen.add(conflict)
       }
       const behind = behindKey(view, summary)
-      if (behind && mergeWhenReadyOn) {
+      if (behind && mergeWhenReadyOn && !isKept) {
         this.repairOnce(entry, seen, behind, now, () => say('repair_stopped'), () => {
           if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prBehindRepairMessage(pr.number, base, branch, requestHostOf(pr.url))))) return false
           say('repairing_behind')
@@ -434,15 +453,23 @@ export class ThreadPrWatcher {
         })
       }
 
-      if (entry.codeHeld) {
+      if (isKept || (hold && mergeWhenReadyOn && isHeld) || checksToCome(saved, view, summary, now)) {
+        // its turn comes: the stack is looked at after each read. Where nobody does that, whoever turned Merge when ready on reads it once
+        const waitsFor = !isKept && hold?.why === 'below' ? hold.below.pr?.number : undefined
+        if (waitsFor && readyToMerge(view, summary) && !seen.has(`merge-waits:${head}:${waitsFor}`)) {
+          seen.add(`merge-waits:${head}:${waitsFor}`)
+          say('merge_waits', { detail: `#${waitsFor}` })
+        }
+      } else if (entry.codeHeld) {
         // SCN-7: it is not ready: Merge when ready waits, and a person who turned it on reads why once for each commit
         if (mergeWhenReadyOn && readyToMerge(view, summary) && !seen.has(`code-wait:${head}`)) {
           say('merge_failed', { detail: entry.codeHeld })
           seen.add(`code-wait:${head}`)
         }
       } else if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project)) {
-        // Read again at the next tick: the merge resolves the thread.
+        // Read again at the next tick: the merge resolves the thread. Of a stack at once: the next part goes on from there.
         delete entry.polledAt
+        if (saved.stack) void this.poll(workspaceId, projectId, thread.id)
       } else {
         const ready = readyKey(view, summary)
         if (ready && !seen.has(ready)) {

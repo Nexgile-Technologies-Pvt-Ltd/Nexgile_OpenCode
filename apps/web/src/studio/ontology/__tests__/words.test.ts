@@ -127,6 +127,10 @@ describe('what changed', () => {
     expect(textOf(risky)[0]).toMatch(/^The limit was raised\. .*9,000\.00.*5,000\.00/)
   })
 
+  test('another description is said once, whatever the entry is', () => {
+    for (const { from: file, kind, content: one, rule } of EXAMPLES) if (typeof one.description === 'string') expect([file, changeLines(t, kind, one, { ...one, description: 'Said in another way.' }, rule).length]).toEqual([file, 1])
+  })
+
   test('every single value of every example that is changed is said, with no gap', () => {
     const wrong: string[] = []
     let count = 0

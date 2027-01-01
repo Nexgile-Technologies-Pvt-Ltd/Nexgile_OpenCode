@@ -127,7 +127,10 @@ async function touchSpecInTx(tx: OrgTx, specId: string): Promise<void> {
     where org_id = ${tx.orgId} and id = (select id from specs where org_id = ${tx.orgId} and id = ${specId} for no key update skip locked)`
 }
 
-/** Writes the Markdown of a document when it changed (one row lock, `for update`), in the caller's transaction. */
+/**
+ * Writes the Markdown of a document when it changed, in the caller's transaction, with one row lock. It is `for no key update`, as a group commit's:
+ * with `for update` everybody waits who only names the document (a comment, a picture, a link of a work item), and what they hold may be what this needs.
+ */
 export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: MaterializeInput): Promise<MaterializeOutcome> {
   const [row] = await tx.named('specs.collab.materialize.read')<{ projectId: string; specId: string | null; kind: SpecDocumentKind; sha: string; revision: string; size: number; deleted: boolean; previous: string | null; sourced: string | null; linked: string | null; demanded: string | null; scoped: string | null; goaled: string | null; cased: string | null; shared: string | null; differs: string | null; built: boolean }>`
     select project_id as "projectId", spec_id as "specId", kind, markdown_sha256 as sha, revision::text as revision, size_bytes as size, deleted_at is not null as deleted,
@@ -142,7 +145,7 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
            (select d.markdown where d.kind = 'requirements' and exists (select 1 from shared_requirements r where r.org_id = d.org_id and r.document_id = d.id)) as shared,
            (select d.markdown where exists (select 1 from drift_difference_places x where x.org_id = d.org_id and x.document_id = d.id)) as differs,
            ${hasKeptWords(tx)} as built
-    from spec_documents d where id = ${input.documentId} and org_id = ${tx.orgId} for update`
+    from spec_documents d where id = ${input.documentId} and org_id = ${tx.orgId} for no key update`
   if (!row || row.deleted) return { status: 'gone' }
   const current = Number(row.revision)
   if (input.uptoUpdateId !== undefined) {

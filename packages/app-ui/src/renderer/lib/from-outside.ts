@@ -36,6 +36,8 @@ const SENT: Readonly<Record<string, { named: string; plain: string }>> = {
   ticket: { named: 'threads.outside.sent.ticketNamed', plain: 'threads.outside.sent.ticket' },
   alert: { named: 'threads.outside.sent.alertNamed', plain: 'threads.outside.sent.alert' },
   voice: { named: 'threads.outside.sent.voice', plain: 'threads.outside.sent.voice' },
+  // SHW-2: a comment of somebody who looks at the running app
+  preview: { named: 'threads.outside.sent.preview', plain: 'threads.outside.sent.preview' },
   // SHW-4: no thread starts there; words come into the one chat that is shared
   shared_chat: { named: 'threads.outside.sent.sharedChat', plain: 'threads.outside.sent.sharedChat' },
 }

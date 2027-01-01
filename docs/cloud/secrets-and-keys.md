@@ -35,6 +35,9 @@ master key: a key in the cloud's KMS (PLATFORM_KMS_KEY_ID), or PLATFORM_MASTER_K
   ciphertext to its organisation and row.
 - **Signing keys** are wrapped with the master key directly, because they belong to the platform, not to an
   organisation.
+- **An organisation's own key** (CTL-9, off by default): an organisation can name a key in its own account at Amazon, Google or
+  Microsoft. Its data keys are then wrapped twice, with that key inside and the master key outside, and `org_keys.customer_key_id` is
+  set. Without the customer's key nobody opens them. [customer-keys.md](customer-keys.md) explains it.
 
 Every encryption is AES-256-GCM with a random 12-byte IV and a 16-byte tag (`aead.ts`).
 

@@ -59,7 +59,7 @@ export async function storeSources(env: Pick<SourcesEnv, 'encryptForOrg' | 'decr
       marks_exact = excluded.marks_exact, marks_short = excluded.marks_short, is_only_here = excluded.is_only_here
     where (s.system, s.state, s.marks_exact, s.marks_short, s.is_only_here) is distinct from (excluded.system, excluded.state, excluded.marks_exact, excluded.marks_short, excluded.is_only_here)`
   const wants = await tx.named('company_sources.told_wants')<{ area: string; connection: string }>`
-    select area, name as connection from studio_runtime_sources where ${mine} and state = 'ready' and (contents_at is null or contents_at <= ${new Date(at.getTime() - READ_AGAIN_MS)})
+    select area, name as connection from studio_runtime_sources where ${mine} and state = 'ready' and (contents_at is null or contents_at <= ${new Date(at.getTime() - READ_AGAIN_MS)} or wanted_at is not null)
     order by contents_at nulls first, area, name limit ${L.connections}`
   return wants.length === 0 ? {} : { wants: wants.map((one) => ({ ...one })) }
 }
@@ -76,7 +76,7 @@ export async function storeSourceTables(env: Pick<SourcesEnv, 'now' | 'log'>, tx
   const isNow = async (kept: string): Promise<{ goOn: false }> => {
     await tx.named('company_sources.told_tables_before')`delete from studio_runtime_source_tables where ${here} and contents <> ${kept}`
     await tx.named('company_sources.told_tables_now')`
-      update studio_runtime_sources set contents_digest = ${kept}, contents_at = ${at}, contents_cut = ${isCut}, receiving = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
+      update studio_runtime_sources set contents_digest = ${kept}, contents_at = ${at}, contents_cut = ${isCut}, receiving = null, wanted_at = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
     return { goOn: false }
   }
   if (source.digest === digest) return isNow(digest)
@@ -88,7 +88,7 @@ export async function storeSourceTables(env: Pick<SourcesEnv, 'now' | 'log'>, tx
       // none of them: a part would look like all. It is not asked for again at once
       await tx.named('company_sources.told_tables_none')`delete from studio_runtime_source_tables where ${here}`
       await tx.named('company_sources.told_tables_too_many')`
-        update studio_runtime_sources set contents_digest = null, contents_at = ${at}, contents_cut = true, receiving = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
+        update studio_runtime_sources set contents_digest = null, contents_at = ${at}, contents_cut = true, receiving = null, wanted_at = null where ${ofRuntime(tx, runtimeId)} and area = ${area} and name = ${connection}`
       return { goOn: false }
     }
     if (source.receiving !== digest) {

@@ -54,6 +54,7 @@
     "@nexgile/tunnel": "workspace:*",
     "@node-saml/node-saml": "5.2.0",
     "@resvg/resvg-wasm": "2.6.2",
+    "@smithy/fetch-http-handler": "5.8.1",
     "@ts-audio/aac": "0.3.0",
     "@ts-audio/core": "0.3.0",
     "@ts-audio/mp3": "0.3.0",

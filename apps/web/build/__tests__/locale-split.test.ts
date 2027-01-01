@@ -163,7 +163,7 @@ describe('shellModules', () => {
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
     expect(SPECS_BOUNDARIES).toContain('/apps/web/src/specs/routes.tsx')
-    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/parts/PartsPage.tsx', '/apps/web/src/studio/mail-designs/DesignsPage.tsx'])
+    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx', '/apps/web/src/studio/project/ProjectPage.tsx', '/apps/web/src/studio/parts/PartsPage.tsx', '/apps/web/src/studio/mail-designs/DesignsPage.tsx'])
     const withStudio = new Map<string, GraphModule>([
       ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/studio/routes.tsx'] }],
       ['/repo/apps/web/src/studio/routes.tsx', { importedIds: ['/repo/apps/web/src/studio/home.tsx'], dynamicallyImportedIds: [] }],
@@ -194,9 +194,11 @@ describe('shellModules', () => {
     expect(without).toEqual([])
   })
 
-  test('the pages of Studio among the settings are boundaries and are loaded with the strings of Studio', () => {
-    const [routes, ...pages] = STUDIO_BOUNDARIES
+  test('the page of a project and the pages of Studio among the settings are boundaries and are loaded with the strings of Studio', () => {
+    const [routes, project, ...pages] = STUDIO_BOUNDARIES
     expect(routes).toBe('/apps/web/src/studio/routes.tsx')
+    expect(project).toBe('/apps/web/src/studio/project/ProjectPage.tsx')
+    expect(readFileSync(resolve(import.meta.dir, '../../src/shell/routes.tsx'), 'utf8')).toContain("withStudioStrings(i18n, () => import('../studio/project/ProjectPage'))")
     const settings = readFileSync(resolve(import.meta.dir, '../../src/settings/pages/index.ts'), 'utf8')
     const loads = [...settings.matchAll(/withStudioStrings\(i18n, \(\) => import\('\.\.\/\.\.([^']+)'\)\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual(pages)
@@ -230,13 +232,20 @@ describe('shellModules', () => {
     const chatShares = readFileSync(resolve(src, 'cloud/shared/host-chat-shares.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/shared/")
     // … and the person's own computers in the list of a chat's sources (CLI-7)
     const computers = readFileSync(resolve(src, 'cloud/computers/host-computers.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/computers/")
+    // … and how the editor of the person's own computer gets there (CLI-4)
+    const ownEditor = readFileSync(resolve(src, 'cloud/tunnels/OnYourComputerQuestion.tsx'), 'utf8').replace("import('./", "import('../cloud/tunnels/")
+    // … and its tour with the line that tells of it, by the page of Cowork (LST-6)
+    const tours = readFileSync(resolve(src, 'cloud/tours/index.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/tours/")
     // The databases that a chat can ask are a page among the settings (WIS-4)
     const settings = readFileSync(resolve(src, 'settings/pages/index.ts'), 'utf8').replaceAll("import('../../", "import('../")
     // … and their panel, the buttons of an answer and a kept page in a text are loaded by the workspace that opens them (WIS-5)
     const databases = readFileSync(resolve(src, 'cloud/data/host-databases.tsx'), 'utf8').replaceAll("import('./", "import('../cloud/data/")
-    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
+    const loads = [...`${routes}${settings}${databases}${share}${toComputer}${editor}${signIns}${chatShares}${computers}${ownEditor}${tours}`.matchAll(/withCoworkStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)
     expect(loads).toEqual([...COWORK_BOUNDARIES])
-    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^cloud\/(?:security|searches|public-code|wiki|pull-requests|chat-programs|data)\//.test(name) && !name.includes('__tests__'))
+    // The company map shows answers too (USE-10): its set holds every text that its own modules reach, so these as well, down to a page of Cowork from the list
+    const ofMap = [...new Glob('company-map/**/*.{ts,tsx}').scanSync({ cwd: src })].filter((name) => !name.includes('__tests__')).flatMap((name) => [...readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '').matchAll(/(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'(\.[^']*)'/gm)].map(([, path]) => `/apps/web/src${resolve('/', dirname(name), path!)}.tsx`))
+    expect(ofMap.filter((path) => COWORK_BOUNDARIES.includes(path))).toEqual([])
+    const others = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|cloud\/(?:security|searches|public-code|wiki|pull-requests|chat-programs|data))\//.test(name) && !name.includes('__tests__'))
     const wrong = others.filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withCoworkStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
       return /['"`]web\.(?:security|searches|publicCode|wiki|pullRequests|chatPrograms|data)\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*cloud\/(?:security|searches|public-code|wiki|pull-requests|chat-programs|data)\//m.test(code)
@@ -247,7 +256,15 @@ describe('shellModules', () => {
   test('the company map is loaded with its texts, and no other page of the web app names one of them or loads a module of it', () => {
     const src = resolve(import.meta.dir, '../../src')
     const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
-    expect([...routes.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
+    // the quick chat shows an answer of it (USE-10)
+    const chat = readFileSync(resolve(src, 'cloud/agents/DirectChat.tsx'), 'utf8').replaceAll("import('../../", "import('../")
+    // … and a chat of Cowork shows what of it a number rests on (USE-1)
+    const fromTheMap = readFileSync(resolve(src, 'cloud/data/from-the-map.ts'), 'utf8').replaceAll("import('../../", "import('../")
+    // … and an answer that somebody kept says with which version of it it was worked out (CMP-7)
+    const kept = readFileSync(resolve(src, 'cloud/data/KeptPage.tsx'), 'utf8').replaceAll("import('../../", "import('../")
+    // … and the pages of a note and of a term, whose text can stand in it (CMP-6)
+    const beside = readFileSync(resolve(src, 'shell/on-company-map.tsx'), 'utf8')
+    expect([...`${routes}${chat}${fromTheMap}${kept}${beside}`.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
     const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
       const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
       return /['"`]companyMap\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*company-map\//m.test(code)

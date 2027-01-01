@@ -4,7 +4,7 @@
  */
 import type { Frame, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { answer, expect, inWindow, opener, test, write } from './support/visitors.ts'
 
 /** The page of the talk inside the window: axe looks at one document. */
@@ -16,7 +16,7 @@ test('on a telephone the window is the whole screen, and nothing is wider than i
     const page = await context.newPage()
     await page.goto(`${bench.shop}/lamps`)
     const box = (await opener(page).boundingBox())!
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    expect(Math.min(box.width, box.height)).toBeGreaterThan(THUMB)
     await opener(page).tap()
     const talk = inWindow(page)
     // the keyboard would lie over the first words

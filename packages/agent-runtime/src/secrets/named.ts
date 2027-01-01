@@ -412,6 +412,7 @@ export class NamedSecrets {
   /** The one before does not go on any more, from the next call on. False: there is none. */
   async endOld(areaId: string, name: string, actor: AreaActor): Promise<boolean> {
     return this.deps.store.inArea(areaId, async (tx) => {
+      await holdSettings(tx)
       if ((await deleteOldSecrets(tx, { name: rowOfNamed(name) })).length === 0) return false
       await this.note(tx, 'secret.old_ended', actor, name)
       return true

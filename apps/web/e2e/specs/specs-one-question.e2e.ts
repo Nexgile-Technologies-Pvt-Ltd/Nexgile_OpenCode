@@ -18,6 +18,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { AgentChatQuestion } from '@nexgile/platform-client'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { holds } from '../support/waits.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { editorSpec, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -392,17 +393,22 @@ test('an answer that does not reach the server is said and not lost; a slow one 
     await expect(part(page, 'take')).toHaveAttribute('aria-busy', 'true')
     for (const name of ['take', 'ask', 'decide', 'skip', 'enough']) await expect(part(page, name)).toBeDisabled()
     await part(page, 'question').press('Enter')
+    await part(second, 'own').fill('Four people, with a stamp')
     release()
     await isSent(page, 'Three people')
     expect(sent).toBe(1)
     await page.unroute(sends)
   })
 
-  await test.step('the other tab shows what was answered, and answers nothing twice', async () => {
+  await test.step('the other tab shows what was answered, answers nothing twice, and keeps what was being typed there', async () => {
     // the question may go away in the moment of the press: the tab hears of the answer by itself
     if (await open(second).count()) await part(second, 'take').click({ timeout: 5_000 }).catch(() => undefined)
     await expect(open(second)).toHaveCount(0, { timeout: 20_000 })
     await isSent(second, 'Three people')
+    await expect(chatOn(second).locator('[data-questions-unsent]')).toContainText('Four people, with a stamp')
+    await expect(chatOn(page).locator('[data-questions-unsent]')).toHaveCount(0)
+    // said once: the card for what was typed in a form that closed leaves it out (shell/closed-typing.ts)
+    await holds(() => second.locator('[data-kept-typing]').count(), 0, 1_000, 'the card of what was typed')
     await expect(chatOn(second).locator('[data-chat-message="person"]')).toHaveCount(2)
   })
 })

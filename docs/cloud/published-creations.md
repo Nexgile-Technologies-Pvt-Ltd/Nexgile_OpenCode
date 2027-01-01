@@ -65,7 +65,7 @@ Of `window.nexgile` it has:
 
 | The page calls | On a published page |
 | --- | --- |
-| `db` | reads what was kept when it was published, and what visitors wrote since. Writing works while **Visitors may write** is on |
+| `db` | reads what was kept when it was published, and what visitors wrote since. Writing works while **Visitors may write notes** is on |
 | `downloads` | a bar in the page asks the visitor before a file is saved |
 | `ai` | works only when an administrator allows it for the organisation, the author switches it on for the page, and the visitor is in the organisation. The question counts for who published the page, with their budgets and models; 200 a day for a page |
 | `files`, live data of [sources](sources.md), saving itself | `unavailable`: these belong to the workspace. The numbers of a live page are those of the moment in which it was published |

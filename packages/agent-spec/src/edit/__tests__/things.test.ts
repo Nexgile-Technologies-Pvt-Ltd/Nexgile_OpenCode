@@ -35,6 +35,27 @@ describe('a new thing', () => {
 })
 
 describe('another id', () => {
+  test('the formula of a number over several sources names the same number and the same tables afterwards (#2462)', () => {
+    const SHARE = 'ontology/numbers/freight-share.yaml'
+    const COST = 'ontology/numbers/freight-cost.yaml'
+    const customers = after(good('one-customer'),
+      { do: 'setField', file: SHARE, path: ['formula'], value: '100 * freight_cost / turnover - sum(invoice.net_amount, invoice.state == "turnover")' },
+      { do: 'setField', file: SHARE, path: ['where'], value: 'customer.country != "invoice.x"' },
+      { do: 'setField', file: COST, path: ['formula'], value: 'sum(parcel.cost) + 0 * sum(order_line.cost)' },
+      { do: 'setField', file: COST, path: ['rates', 'day'], value: 'parcel.sent_on' })
+    const formula = (files: PackageFiles, file = SHARE) => valueIn(files, file).formula
+    expect(formula(after(customers, rename('numbers', 'freight-cost', 'cost-of-freight')))).toBe('100 * cost_of_freight / turnover - sum(invoice.net_amount, invoice.state == "turnover")')
+    const invoices = after(customers, rename('objects', 'invoice', 'bill-of-erp'))
+    expect(formula(invoices)).toBe('100 * freight_cost / turnover - sum(bill_of_erp.net_amount, bill_of_erp.state == "turnover")')
+    expect(valueIn(invoices, SHARE).where).toBe('customer.country != "invoice.x"')
+    expect(valueIn(after(customers, rename('things', 'customer', 'client-of-us')), SHARE)).toMatchObject({ thing: 'client-of-us', where: 'client_of_us.country != "invoice.x"' })
+    const parcels = after(customers, rename('objects', 'parcel', 'sent-parcel'))
+    expect(valueIn(parcels, COST)).toMatchObject({ formula: 'sum(sent_parcel.cost) + 0 * sum(order_line.cost)', rates: { object: 'rate', day: 'sent_parcel.sent_on' } })
+    // a thing and an object have the same id: the field is the one of the thing
+    expect(formula(after(customers, rename('things', 'order-line', 'line')), COST)).toBe('sum(parcel.cost) + 0 * sum(line.cost)')
+    expect(formula(after(customers, rename('objects', 'order-line', 'line')), COST)).toBe('sum(parcel.cost) + 0 * sum(order_line.cost)')
+    for (const files of [invoices, parcels]) expect(findings(files)).toEqual(findings(customers))
+  })
   const NAMES: [PartName, string][] = [
     ['agents', 'letter-reader'], ['actions', 'book-refund'], ['reads', 'get-invoice'], ['reads', 'get-refund'], ['rules', 'refund-allowed'], ['objects', 'invoice'],
     ['skills', 'refund-letters'], ['workflows', 'refund'], ['connections', 'ledgerly'], ['models', 'main'], ['models', 'reserve'], ['tests', 'small-refund'], ['policies', 'refund'],

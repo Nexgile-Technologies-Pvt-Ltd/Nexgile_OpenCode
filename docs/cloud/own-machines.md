@@ -49,8 +49,8 @@ Never an address, a user or the name of a network. The address from which the pr
 
 ## What the machine needs
 
-- **Linux** on x86-64 or ARM64, 64 bit, with a kernel that allows user namespaces without root: every current Debian, Ubuntu, Fedora, RHEL 9 or SUSE does. Windows and macOS are
-  [#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336).
+- **Linux** on x86-64 or ARM64, 64 bit, with a kernel that allows user namespaces without root: every current Debian, Ubuntu, Fedora, RHEL 9 or SUSE does. For
+  .NET Framework and Apple apps there are [Windows and macOS machines](own-machines-windows-macos.md), without a container.
 - **Docker Engine 24 or later**, as the system's service. Docker without root (`rootless`) and Docker with other numbers for users (`userns-remap`) do not work: the disks of
   workspaces cannot be mounted there. The program says so.
 - **Nothing else.** The program brings its own runtime.
@@ -146,7 +146,7 @@ change: `systemctl restart nexgile-machine`; workspaces go on meanwhile. Everyth
 | `updates` | Whether new versions come by themselves, and in which hours by this machine's clock. `releaseKeys`: more keys whose releases count. |
 | `graphics` | Which [graphics cards](#graphics-cards) workspaces get, and an image with more libraries for them. |
 | `phones` | `true`: workspaces from the size `large` on may use the processor's virtualisation, without which no [phone](phone-apps.md#a-machine-for-it) starts in them. Off by default. |
-| `image` | An image of your own for the workspaces, made from ours, that Docker on this machine has. |
+| `image` | An image of your own for the workspaces, made from ours, that Docker on this machine has. Without it the one that `NEXGILE_MACHINE_IMAGE` of the program's environment names, if somebody put the program and the image in place together, and otherwise the one of our release. |
 
 `nexgile-machine check` looks at the file, at Docker, at the disk, at the sandbox of a workspace and at the way to Nexgile, and says what is wrong in words.
 
@@ -348,7 +348,7 @@ Another size in its settings starts it without one.
 
 Owners and Admins see the machines, pair them, pause them, empty them and remove them, and make the pools. Everybody else sees only that a workspace runs on a machine of
 the organisation, in which pool, and whether it can be reached. A machine can be for **trusted people only**: then only the people that an Admin names, and
-the Owners and Admins, have workspaces on it.
+the Owners and Admins, have workspaces on it. A machine [with Windows or macOS](own-machines-windows-macos.md) always is.
 
 ## New versions
 

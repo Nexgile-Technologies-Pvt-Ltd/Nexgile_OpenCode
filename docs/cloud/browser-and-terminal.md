@@ -54,9 +54,9 @@ mouse, keys and pastes back to the page when the browser is yours to use.
   back, even when the agent's turn has ended or been stopped meanwhile.
 - **If you can only view the workspace.** You watch the chat's browser once the agent or an editor has opened it; until
   then the panel says that none is open yet. The address shows as text, and nothing in the panel changes the page: there
-  is no Take over, no new tab, no Select element, Annotate or recording, and the agent's requests show what it asks
+  is no Take over, no new tab, no **Select an element**, Annotate or recording, and the agent's requests show what it asks
   without Done or Skip.
-- **Changing the page by hand.** After Select element a small panel changes the element's words, colours, sizes and spaces on
+- **Changing the page by hand.** After **Select an element** a small panel changes the element's words, colours, sizes and spaces on
   the page, and the agent writes them into the code when you send them: [Change a page by hand](page-edits.md).
 - **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
   Shown again, the page is back within about two seconds.

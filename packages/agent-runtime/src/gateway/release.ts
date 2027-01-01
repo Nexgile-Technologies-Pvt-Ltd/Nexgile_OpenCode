@@ -9,7 +9,7 @@ import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField }
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
-  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
+  type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
@@ -67,6 +67,8 @@ export interface PreparedRead extends Tool {
   own: ToolConnector | null
   /** The model writes the question, over the names of these tables (DAT-5). Null: the package has written what is asked. */
   asks: Asks | null
+  /** The other sources of a question over several (#2459). Whatever the gateway asks about the connection of a tool, it asks about each of these too. */
+  others: Array<Tool['connection'] & Pick<PreparedRead, 'own'>>
   /** For the try of a draft: the documents of the package that stand in for a knowledge base of the area. Null: the package names none. */
   inTries: ToolConnector | null
 }
@@ -233,7 +235,7 @@ export class PreparedRelease {
     return [...new Set(ids)].map((id) => this.entry('rule', id, own(this.pkg.rules, id)))
   }
 
-  private entry(kind: 'object' | 'link' | 'number' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
+  private entry(kind: 'object' | 'link' | 'number' | 'thing' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
     if (!file) throw new BrokenPackage(`There is no ${kind} "${id}" in the package.`)
     return { entry: `${kind}/${id}`, digest: file.approved?.digest ?? null, isApproved: file.state === 'approved', valid: file.valid }
   }
@@ -268,6 +270,7 @@ export class PreparedRelease {
     return {
       kind: 'read',
       id,
+      others: connectionsOfRead(read).slice(1).map((name) => { const other = this.connection(name); return { ...other, own: this.itself.get(other.kind) ?? null } }),
       title: read.title,
       object: read.object ?? null,
       input: read.input,
@@ -277,7 +280,7 @@ export class PreparedRelease {
       connection,
       own: this.itself.get(connection.kind) ?? null,
       inTries: this.standIn(read.connection),
-      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers' } as const)[kind]][name] ?? null)),
+      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers', thing: 'things' } as const)[kind]][name] ?? null)),
       operation: operationFor(connection, read.call as Read['call'] & JsonObject),
       person: ofPersonIn(read),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],

@@ -16,6 +16,7 @@ import { runnableWorkspaces } from '../../../handoff/workspaces.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { OrgStore } from '../../../modules/orgs/store.ts'
+import { isDoorClosed } from '../closed-doors.ts'
 import { START_OUTSIDE_FLAG, type DoorCaller } from '../service.ts'
 
 /** Of a name that many repositories have. */
@@ -67,12 +68,13 @@ export async function placesOf(deps: AppDeps, ctx: RequestContext, remotes: read
         const at = { organisation: { id: orgId, slug, name }, repository: null }
         const decision = await decide(tx, principal, 'workspace.list', { orgId }, defaultResourceGrants, { ssoEnforcementOff: deps.config.sso.enforcementOff, addresses: deps.addressLists })
         if (!decision.allow) {
-          if (decision.reason === 'suspended' || decision.reason === 'sso_required' || decision.reason === 'address_refused') return { ...at, refused: decision.reason }
+          if (decision.reason === 'suspended' || decision.reason === 'own_key' || decision.reason === 'sso_required' || decision.reason === 'address_refused') return { ...at, refused: decision.reason }
           return null
         }
         if (isOff || !deps.flags.isEnabled(START_OUTSIDE_FLAG, { orgId, ...(caller ? { userId: caller.userId } : {}) })) return { ...at, refused: 'off' }
         const who = caller && (await standingIn(tx, caller.userId))
         if (!caller || !who || !memberAllows(who, 'cowork.threads.start')) return { ...at, refused: 'rights' }
+        if (await isDoorClosed(tx, caller.door)) return { ...at, refused: 'closed' }
         return { ...at, refused: null, repository: await deps.rights.shown(tx, caller.userId, () => repositoryOf(tx, caller, remotes)) }
       },
       { name: 'cowork.threads.place' },

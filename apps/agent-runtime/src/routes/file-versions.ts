@@ -71,6 +71,7 @@ export const fileVersionRoutes = [
     params: File,
     query: z.object({ /** The other version. Which of the two is asked for first makes no difference. */ with: Id }),
     answer: ComparisonView,
+    errors: ['conflict'],
     async handle(ctx) {
       const [one, other] = await Promise.all([fileOf(ctx, ctx.params.file), fileOf(ctx, ctx.query.with)])
       return comparisonOf(ctx.runtime, ctx.area, one, other, ctx.request.signal)

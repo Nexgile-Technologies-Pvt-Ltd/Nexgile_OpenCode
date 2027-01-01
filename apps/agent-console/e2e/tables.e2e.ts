@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { talking } from './support/talk.ts'
 import { fits } from './support/work.ts'
@@ -184,7 +185,7 @@ test('each role sees its own rows, and one without the table sees none', async (
   await care.close()
 })
 
-test('an answer of a thousand lines: the page is there within a second, and all of them after one press', async ({ bench, browser }) => {
+test('an answer of a thousand lines: the page is there within a second, and all of them after one press', { tag: '@speed' }, async ({ bench, browser }) => {
   const context = await open(browser)
   const { page } = await talking(bench, context, 'Show me every line of every order', { area: 'figures-two', name: 'Thea', ...FINANCE })
   const card = cards(page).last()
@@ -230,7 +231,7 @@ for (const width of [390, 320]) {
       await fits(page)
       await page.keyboard.press('ArrowRight')
     }
-    for (const button of await last.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    for (const button of await last.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThan(THUMB)
     for (const [words, what] of [['Turnover by country', '[data-bar]'], ['Who are our customers?', 'table']] as const) {
       const before = await cards(page).count()
       await write(words)

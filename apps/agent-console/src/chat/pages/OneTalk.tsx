@@ -54,24 +54,28 @@ export function OneTalk({ area, me, id, above, isFirst, onChange, onKnown }: One
     void about.refresh()
     onChange?.()
   }, [news, state.at === null])
+  const hasLeft = useRef(false)
   const gone = (): void => {
+    // the page knew it before the answer came, and has said it
+    if (hasLeft.current) return
+    hasLeft.current = true
     voice.say(t('chat.delete.done'))
     address.go(workPath(area.id, 'chat'), { replace: true })
     onChange?.()
   }
-  /** The person wants it deleted, and the answer to that got lost. When it is not there any more, it was done. */
-  const isUnsure = useRef(false)
+  /** The person deletes it. The news that it is gone can come before the answer, or instead of it. */
+  const isLeaving = useRef(false)
   const isGone = known.error instanceof ApiError && known.error.code === 'not_found'
   useEffect(() => {
-    if (isGone && isUnsure.current) gone()
+    if (isGone && isLeaving.current) gone()
   }, [isGone])
   /** As this page has shown it last. */
   const shown = useRef<Conversation | null>(null)
   if (about.data) shown.current = about.data
   const title = about.data?.title ? visible(about.data.title) : t('chat.title')
-  if (isGone && !isUnsure.current && shown.current) return <Gone area={area.id} was={shown.current} above={above} onChange={onChange} />
+  if (isGone && !isLeaving.current && shown.current) return <Gone area={area.id} was={shown.current} above={above} onChange={onChange} />
   return (
-    <Page title={title} known={known} above={above} actions={about.data && !known.error && <Actions area={area.id} about={about.data} shown={about} onChange={onChange} isUnsure={isUnsure} onGone={gone} />}>
+    <Page title={title} known={isGone && isLeaving.current ? undefined : known} above={above} actions={about.data && !known.error && <Actions area={area.id} about={about.data} shown={about} onChange={onChange} isLeaving={isLeaving} onGone={gone} />}>
       {about.data && <TalkView place={{ area, me }} about={about.data} onChange={about.refresh} talk={talk} state={state} isFirst={isFirst} />}
     </Page>
   )
@@ -113,11 +117,11 @@ interface ActionsProps extends Pick<OneTalkProps, 'onChange'> {
   area: string
   about: Conversation
   shown: Shown<Conversation>
-  isUnsure: MutableRefObject<boolean>
+  isLeaving: MutableRefObject<boolean>
   onGone(): void
 }
 
-function Actions({ area, about, shown, onChange, isUnsure, onGone }: ActionsProps) {
+function Actions({ area, about, shown, onChange, isLeaving, onGone }: ActionsProps) {
   const { t, language } = useTexts()
   const { client, address } = useConsole()
   const params = { area, conversation: about.id }
@@ -157,7 +161,7 @@ function Actions({ area, about, shown, onChange, isUnsure, onGone }: ActionsProp
         {(about.title ?? '') !== draft.instead && <Notice>{t('chat.rename.other', { title: visible(about.title ?? '') })}</Notice>}
       </ReasonDialog>
       <FileMenu label={t('chat.export')} files={[{ href: download('markdown'), name: t('chat.export.text') }, { href: download('json'), name: t('chat.export.json') }]} />
-      <Delete area={area} about={about} shown={shown} failed={failed} isUnsure={isUnsure} onGone={onGone} />
+      <Delete area={area} about={about} shown={shown} failed={failed} isLeaving={isLeaving} onGone={onGone} />
     </div>
   )
 }
@@ -169,9 +173,11 @@ const Failed = ({ error, isHeard }: Pick<Failure, 'error' | 'isHeard'>) => {
   return words === null ? <ErrorWords error={error} /> : <Notice kind="bad">{words}</Notice>
 }
 
-function Delete({ area, about, shown, failed, isUnsure, onGone }: Omit<ActionsProps, 'onChange'> & { failed(failure: Failure): ReactNode }) {
+function Delete({ area, about, shown, failed, isLeaving, onGone }: Omit<ActionsProps, 'onChange'> & { failed(failure: Failure): ReactNode }) {
   const { t } = useTexts()
   const { client } = useConsole()
+  /** No answer came the last time. */
+  const isUnsure = useRef(false)
   return (
     <ReasonDialog
       label={t('chat.delete')}
@@ -180,14 +186,15 @@ function Delete({ area, about, shown, failed, isUnsure, onGone }: Omit<ActionsPr
       title={t('chat.delete.title')}
       confirm={t('chat.delete.do')}
       reasonLabel={null}
-      send={() =>
-        client('conversations.delete', { params: { area, conversation: about.id } }).catch((error: unknown) => {
+      send={() => {
+        isLeaving.current = true
+        return client('conversations.delete', { params: { area, conversation: about.id } }).catch((error: unknown) => {
           // the first request did it, and only its answer was lost
           if (isUnsure.current && error instanceof ApiError && error.code === 'not_found') return
-          isUnsure.current = !(error instanceof ApiError)
+          isLeaving.current = isUnsure.current = !(error instanceof ApiError)
           throw error
         })
-      }
+      }}
       failed={failed}
       refresh={() => void shown.refresh()}
       at={shown.at}

@@ -36,7 +36,8 @@
  *   execution's); 403 otherwise. An execution's evidence is locked with its Completed run (409 `run_completed`).
  *
  * Upload. The type's own size limit first (`attachmentMaxBytes`: 10 MB, 5 MB for a prototype, 100 MB for a video; 413
- * `payload_too_large` with `details.maxBytes`). In one transaction: the target's row is locked (`for update`), the
+ * `payload_too_large` with `details.maxBytes`). In one transaction: the target's row is locked (`for no key
+ * update`: a comment's file also names the page, and has to get through while a picture of the page waits for its room), the
  * per-target count is taken (20 per work item, 20 per test case, 10 per execution, 5 per comment, 1 per proof, 200 images, prototypes
  * and videos per document, not counting deleted or refused ones: 422 `limit_reached`), PLT-17's
  * `createUpload` signs the PUT (its 413, 415 and 402 pass through; OPS-16's `cloud.uploads` gates this route), and the
@@ -301,7 +302,7 @@ async function targetAlive(tx: OrgTx, a: Pick<AttachmentRow, 'targetType' | 'tar
 /** SCP-7: a proof whose kind is a file, with its project (locked for an upload's count). Its list is read with it: one that is for named people (SCP-2) hides it from everybody else. */
 async function fileProof(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update of p` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update of p` : tx.fragment``
   const rows = await tx.named('specs.attachments.control_proof')<{ projectId: string }>`
     select p.project_id as "projectId" from control_proofs p join demands d on d.org_id = p.org_id and d.id = p.demand_id join demand_lists l on l.org_id = d.org_id and l.id = d.list_id
     where p.id = ${id} and p.org_id = ${tx.orgId} and p.kind = 'file' ${lock}`
@@ -311,7 +312,7 @@ async function fileProof(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = 
 /** RPL-9: a point of closing an old system whose proof is a file, with its project (locked for an upload's count), and whether somebody confirmed it. */
 async function closingPoint(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string; confirmed: boolean } | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update` : tx.fragment``
   const rows = await tx.named('specs.attachments.closing_point')<{ projectId: string; confirmed: boolean }>`
     select project_id as "projectId", second_at is not null as confirmed from parity_closing_points where id = ${id} and org_id = ${tx.orgId} and proof_kind = 'file' ${lock}`
   return rows[0] ?? null
@@ -320,7 +321,7 @@ async function closingPoint(tx: OrgTx, id: string, opts: { forUpdate?: boolean }
 /** DBR-10: a screen of a program whose source is lost, with its project (locked for an upload's count). */
 async function programScreen(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update` : tx.fragment``
   const rows = await tx.named('specs.attachments.program_screen')<{ projectId: string }>`select project_id as "projectId" from lost_program_screens where id = ${id} and org_id = ${tx.orgId} ${lock}`
   return rows[0] ?? null
 }
@@ -328,7 +329,7 @@ async function programScreen(tx: OrgTx, id: string, opts: { forUpdate?: boolean 
 /** TST-5: a bug that is not deleted, with its project (locked for an upload's count). */
 async function liveTestBug(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update` : tx.fragment``
   const rows = await tx.named('specs.attachments.test_bug')<{ projectId: string }>`
     select project_id as "projectId" from test_bugs where id = ${id} and org_id = ${tx.orgId} and deleted_at is null ${lock}`
   return rows[0] ?? null
@@ -346,7 +347,7 @@ async function liveExecution(tx: OrgTx, id: string): Promise<{ projectId: string
 /** A test case that is not deleted, with its project (locked for an upload's count). */
 async function liveTestCase(tx: OrgTx, id: string, opts: { forUpdate?: boolean } = {}): Promise<{ projectId: string } | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.forUpdate ? tx.fragment`for update` : tx.fragment``
+  const lock = opts.forUpdate ? tx.fragment`for no key update` : tx.fragment``
   const rows = await tx.named('specs.attachments.test_case')<{ projectId: string }>`
     select project_id as "projectId" from test_cases where id = ${id} and org_id = ${tx.orgId} and deleted_at is null ${lock}`
   return rows[0] ?? null
@@ -665,7 +666,7 @@ async function lockTarget(tx: OrgTx, principal: Principal, userId: string, proje
   if (targetType === 'document') {
     const rows = await tx.named('specs.attachments.lock_document')<{ projectId: string }>`
       select d.project_id as "projectId" from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
-      where d.id = ${targetId} and d.org_id = ${tx.orgId} and d.deleted_at is null and s.deleted_at is null for update of d`
+      where d.id = ${targetId} and d.org_id = ${tx.orgId} and d.deleted_at is null and s.deleted_at is null for no key update of d`
     if (rows[0]?.projectId !== projectId) throw new ApiError('not_found')
     await check(tx, actor, 'document.suggest', { projectId, documentId: targetId })
     return { documentId: targetId }
@@ -674,7 +675,7 @@ async function lockTarget(tx: OrgTx, principal: Principal, userId: string, proje
     const rows = await tx.named('specs.attachments.lock_comment')<{ projectId: string; documentId: string; authorUserId: string | null }>`
       select t.project_id as "projectId", t.document_id as "documentId", c.author_user_id as "authorUserId"
       from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
-      where c.id = ${targetId} and c.org_id = ${tx.orgId} and c.deleted_at is null for update of c`
+      where c.id = ${targetId} and c.org_id = ${tx.orgId} and c.deleted_at is null for no key update of c`
     const row = rows[0]
     if (!row || row.projectId !== projectId) throw new ApiError('not_found')
     await check(tx, actor, 'document.comment', { projectId, documentId: row.documentId })

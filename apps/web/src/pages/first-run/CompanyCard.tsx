@@ -13,6 +13,7 @@ import { isHandledBySession } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { orgHomePath, sessionStore } from '../../shell/session'
+import { useAnswerOrder } from '../../specs/hooks/answer-order'
 import { NoteField } from '../NoteField'
 import { Notice, PrimaryButton, SecondaryButton } from '../page-parts'
 import { putAway, readPutAway } from '../put-away'
@@ -42,16 +43,19 @@ export function CompanyCard({ userId, mayHide = false, onCompany }: { userId: st
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<FirstRunProblem | null>(null)
+  const order = useAnswerOrder()
   const look = useCallback(async () => {
+    const counts = order.ask()
     try {
       const found = await platform.call('me.company.get', {})
+      if (!counts()) return
       setCompany(found)
       onCompany?.(found)
     } catch {
       // the page is whole without it, and it is asked again
       onCompany?.(null)
     }
-  }, [onCompany])
+  }, [onCompany, order])
   useEffect(() => void look(), [look])
   usePeriodicRefresh(() => void look(), LOOK_MS)
 

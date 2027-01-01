@@ -21,6 +21,7 @@ import { linesToAgents } from '@nexgile/spec-model/product-odd'
 import { buildNewTreePrompt, buildReadPlanPrompt, parseNewTreeReply } from '@nexgile/spec-model/product-reading-new'
 import type { ToldSource } from '@nexgile/spec-model/source-trust'
 import { fileOutline } from '@nexgile/shared/codebase-index/file-outline'
+import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { RetryJobAt } from '../../jobs/registry.ts'
 import { knowledgeFileText } from '../../knowledge/text.ts'
@@ -177,7 +178,7 @@ export function readingKind(step: ReadingStep, envOf: () => ReadingEnv): AgentJo
           const why = files.whyNot(mine.repositoryId!)
           if (why) throw new AgentJobTargetGone(why)
           const items = await files.items(mine, context.meaning, context.texts)
-          return buildReadPartPrompt({ ...place, kind: 'code', items })
+          return buildReadPartPrompt({ ...place, kind: 'code', items, withTests: (mine.part.files ?? []).some(isTestPath) })
         }),
       }
     },

@@ -42,6 +42,9 @@ const REFUSED = [
   /unable to access '?https?:\/\/([\w.-]+)[^\n]*response 403/,
   /(?:CONNECT tunnel failed, response 403|Tunnel connection failed: 403)()/,
 ]
+/** MCH-12: a system in the company's network, in the words that the platform gives to a command (relay/systems/rules.ts). */
+const NOT_OPEN = /([\w.-]+) is not open for this workspace\./
+const SYSTEM_AWAY = /(\S+ cannot be reached(?: now)?: (?:the relay "[^"\n]*" in your network|the way into your)[^\n]*)/
 /** "No" from an address, which can be the network rules or the address itself. */
 const FORBIDDEN = [/E403[\s\S]{0,400}?https?:\/\/([\w.-]+)/, /GET https?:\/\/([\w.-]+)\S*(?:: [\w -]+)? - 40[13]\b/, /E401[\s\S]{0,400}?https?:\/\/([\w.-]+)/, /HTTP error 40[13] while getting https?:\/\/([\w.-]+)/, /https?:\/\/([\w.-]+)[^\s"']*: Request failed "40[13]\b/]
 const NO_SPACE = /No space left on device|ENOSPC|disk quota exceeded/i
@@ -80,6 +83,10 @@ export function whyFailed(s: FailedStep): { code: EnvironmentBuildErrorCode; mes
   if (!s.hasPackages && (ADMIN_OUTPUT.test(s.output) || (ADMIN_COMMAND.test(s.command) && (s.exitCode === 127 || s.exitCode === 100)))) {
     return { code: 'needs_admin', message: `${what} needs the rights of an administrator, which a build has only once your organisation turns on system packages for its workspaces. Install the program into the home folder instead, or leave the step out.` }
   }
+  const closed = NOT_OPEN.exec(s.output)
+  if (closed) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} asked for ${closed[1]}, a system in your network that is not open for this repository. An Owner or Admin opens it under Settings, Network access. Then build again.` }
+  const away = SYSTEM_AWAY.exec(s.output)
+  if (away) return { code: 'network', message: `${what} did not get through. ${away[1]!.trim()}` }
   for (const pattern of REFUSED) {
     const found = pattern.exec(s.output)
     if (found) return { code: s.kind === 'check' ? 'check_failed' : 'step_failed', message: `${what} asked for ${found[1] || 'an address'}, which the network rules of your organisation do not allow. An administrator can add it to the allowed addresses.` }

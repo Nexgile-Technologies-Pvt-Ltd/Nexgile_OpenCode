@@ -1,5 +1,5 @@
 /** The form of a place in a file, connected with the commands: each finished change is one step for undo, with words that say what it was. */
-import { lazy, Suspense, useEffect, useMemo, type ReactNode } from 'react'
+import { Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
 import type { Command, StepAt } from '@nexgile/agent-spec/edit'
@@ -7,6 +7,7 @@ import { lookAt } from '@nexgile/agent-spec/files'
 import { fieldOfKind, isOfOtherKind } from '@nexgile/agent-spec/new-parts'
 import { filePath, partOfPath, type Json, type PackageTest, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { isError, pictureOf } from '@nexgile/agent-picture'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { titlesOf } from '../canvas/facts'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
 import { ChooseFrom } from '../ready/ChooseFrom'
@@ -50,7 +51,7 @@ export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 
 }
 
 // The part that reads a file of Word comes with the first template
-const TemplatePlaces = lazy(() => import('./TemplatePlaces').then(({ TemplatePlaces: places }) => ({ default: places })))
+const TemplatePlaces = lazyPart(() => import('./TemplatePlaces').then(({ TemplatePlaces: places }) => ({ default: places })))
 
 const NEXT_TO_LAST = ['description'] as const
 const CALCULATE: StepPath = ['calculate']

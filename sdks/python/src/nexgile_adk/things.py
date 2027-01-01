@@ -74,14 +74,16 @@ def part(
     rule: KeyRule | None = None,
     *,
     source: str | None = None,
+    match: str | None = None,
     fields: Mapping[str, str] | None = None,
 ) -> ThingPart:
     """What a thing is in one source, and the field that holds its key there: ``part(account, "account_no", key_rule(strip="C-"))``.
 
-    ``key`` is a list when the key takes several fields. ``source`` names the connection when the part has another name. ``fields`` is for
-    fields that have another name here than in the thing: ``{"name": "account_name"}``.
+    ``key`` is a list when the key takes several fields. ``source`` names the connection when the part has another name. ``match``
+    stands in place of a rule where this source has no number of the others: the match of the company map that finds the same ones by name, address
+    and phone. ``fields`` is for fields that have another name here than in the thing: ``{"name": "account_name"}``.
     """
-    return ThingPart(source, object, {**written(key=key), **({} if rule is None else rule.value), **written(fields=fields)})
+    return ThingPart(source, object, {**written(key=key), **({} if rule is None else rule.value), **written(match=match, fields=fields)})
 
 
 def thing(

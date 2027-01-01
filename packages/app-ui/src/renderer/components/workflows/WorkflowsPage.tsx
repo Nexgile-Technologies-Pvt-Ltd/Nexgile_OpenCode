@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, UserCheck, Workflow, X } from 'lucide-react'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
-import { routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { oneAtATime } from '@/lib/one-at-a-time'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { formatMessageTime } from '@nexgile/ui'
 import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { resolveNodeStatePill } from '@/components/app-shell/kanban/node-state-pill'
+import { useInOrder } from '@/hooks/useInOrder'
 import type {
   WorkflowListDto,
   WorkflowRunDetailDto,
@@ -45,20 +46,24 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
 
   const selectedSlug = selected?.workflowSlug
   const selectedRunId = selected?.runId
+  const begin = useInOrder(JSON.stringify([activeWorkspaceId, query, selectedSlug, selectedRunId]))
   const refresh = React.useCallback(async () => {
     if (!activeWorkspaceId) return
+    const isToShow = begin()
     try {
       const next = await window.electronAPI.listWorkflows(activeWorkspaceId, query)
+      if (!isToShow()) return
       setList(next)
       if (selectedSlug && selectedRunId) {
-        setDetail(await window.electronAPI.getWorkflowRun(activeWorkspaceId, selectedSlug, selectedRunId))
+        const run = await window.electronAPI.getWorkflowRun(activeWorkspaceId, selectedSlug, selectedRunId)
+        if (isToShow()) setDetail(run)
       } else {
         setDetail(null)
       }
     } catch (err) {
       console.error('[Workflows] refresh failed:', err)
     }
-  }, [activeWorkspaceId, query, selectedSlug, selectedRunId])
+  }, [activeWorkspaceId, query, selectedSlug, selectedRunId, begin])
 
   React.useEffect(() => {
     void refresh()
@@ -152,10 +157,11 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
               onStart={(params) =>
                 act(async () => {
                   if (!activeWorkspaceId) return
+                  const goFromHere = navigateFromHere()
                   const started = await window.electronAPI.startWorkflow(activeWorkspaceId, { slug: wf.slug, params })
-                  setRunFormFor(null)
+                  setRunFormFor((cur) => (cur === wf.slug ? null : cur))
                   toast.success(t('workflows.started', { title: builtIn(wf.title) }))
-                  openRun(started.slug, started.runId)
+                  goFromHere(routes.view.workflows({ workflowSlug: started.slug, runId: started.runId }))
                 })
               }
             />
@@ -167,7 +173,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
               {recipes.map((recipe) => (
                 <div key={recipe.id} className="flex items-start justify-between gap-2 rounded-md border border-subtle p-2">
                   <div className="min-w-0">
-                    <div className="truncate text-label font-medium">{builtIn(recipe.title)}</div>
+                    <div className="break-words text-label font-medium">{builtIn(recipe.title)}</div>
                     <div className="line-clamp-2 text-label-sm text-tertiary">{builtIn(recipe.goal)}</div>
                   </div>
                   <Button
@@ -279,7 +285,7 @@ function WorkflowCard({
     <section className="flex flex-col gap-1.5" aria-label={builtIn(workflow.title)}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate text-label font-semibold">{builtIn(workflow.title)}</div>
+          <div className="break-words text-label font-semibold">{builtIn(workflow.title)}</div>
           <div className="truncate font-mono text-label-sm text-tertiary">{workflow.slug}</div>
         </div>
         <Button

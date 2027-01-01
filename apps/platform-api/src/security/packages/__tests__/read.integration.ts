@@ -96,10 +96,13 @@ describe('a repository', () => {
     expect(await ownersOf()).toEqual(['@acme/web'])
   })
   test('keys in an address are not kept', async () => {
-    const one = await p.repository('acme/secret', { 'requirements.txt': 'thing @ git+https://me:made-up-secret-value@git.example.test/thing.git@v1#egg=thing\n' })
+    const key = `ghp_${'a1B2'.repeat(9)}`
+    const one = await p.repository('acme/secret', {
+      'requirements.txt': `thing @ git+https://me:made-up-secret-value@git.example.test/thing.git@v1#egg=thing\nother @ git+https://git.example.test/${key}/other.git@v1\n`,
+    })
     expect(await p.work()).toEqual([])
     const text = JSON.stringify(await rows(one.id))
-    expect([text.includes('thing'), text.includes('made-up-secret-value')]).toEqual([true, false])
+    expect([text.includes('thing'), text.includes('other.git'), text.includes('made-up-secret-value'), text.includes(key)]).toEqual([true, true, false, false])
   })
 })
 

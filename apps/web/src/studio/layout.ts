@@ -9,3 +9,5 @@ export const SUMMARY = 'flex w-full cursor-pointer list-none items-center justif
 /** One thing that the page of a project says, above what it is about. */
 export const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
 export const ICON_TILE = 'grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent'
+/** The field of a filter or a search above a list. */
+export const FILTER_FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'

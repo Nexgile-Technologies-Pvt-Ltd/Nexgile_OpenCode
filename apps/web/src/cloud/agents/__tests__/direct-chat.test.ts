@@ -316,3 +316,59 @@ test('a task for a workspace stands in this browser as the workspace keeps it, a
     [kept.question, 'done', '/one', 'hid'], [kept.question, 'done', '/two', 'hid'], ['nothing in it', 'done', '/three', undefined],
   ])
 })
+
+describe('a question for a number, which the company map answers (USE-10)', () => {
+  const forMap = () => new Response('{"model":"test"}\n{"text":"I look"}\n{"done":true,"scope":null,"data":true}\n')
+  const mayAsk = (send: ConstructorParameters<typeof ChatBook>[1], may = true) => new ChatBook('member/org', send, () => false, () => may)
+
+  test('the chat keeps its id and no number, and the model of the next one is told of a card that it does not see', async () => {
+    const calls: Array<Parameters<ConstructorParameters<typeof ChatBook>[1]>[0]> = []
+    const answers = [forMap, ok, forMap]
+    const book = mayAsk(async input => { calls.push(input); return answers.shift()!() })
+    await book.ask(draft('How many customers do we have?'))
+    const [turn] = book.current()!.turns
+    expect(turn).toEqual({ question: 'How many customers do we have?', answer: '', asked: { id: expect.any(String), follows: null } })
+    expect(book.isNewlyAsked(turn!.asked!.id)).toBe(true)
+    expect(book.snapshot()).toMatchObject({ pending: null, error: null, draft: { text: '' } })
+    await book.ask(draft('Thank you'))
+    expect(calls[1]!.turns).toEqual([{ question: 'How many customers do we have?', answer: expect.stringContaining('which you cannot see') }])
+    // a later one goes on from the last one that the map answered
+    await book.ask(draft('And in France?'))
+    expect(book.current()!.turns.at(-1)!.asked!.follows).toBe(turn!.asked!.id)
+    expect(calls.every(call => call.data === true)).toBe(true)
+  })
+  test('what a rule hid stays hidden in the words that the map gets', async () => {
+    const kept = '{"ruled":"kept","did":"hid","message":"Is [email 1] a customer?","key":"k","through":[],"rules":["Addresses"]}\n'
+    const book = mayAsk(async () => new Response(`${kept}{"done":true,"scope":null,"data":true}\n`))
+    await book.ask(draft('Is ana@lumina.test a customer?'))
+    expect(book.current()).toMatchObject({ turns: [{ question: 'Is [email 1] a customer?', underRules: { did: 'hid' } }], rules: { key: 'k' } })
+  })
+  test('without the switch, with a file, and with a text that is too long for it, nothing of it is sent', async () => {
+    const calls: unknown[] = []
+    const send = async (input: unknown) => { calls.push(input); return ok() }
+    await mayAsk(send, false).ask(draft('How many?'))
+    await mayAsk(send).ask({ text: 'How many?', files: [new File(['a,b'], 'a.csv')] })
+    await mayAsk(send).ask(draft('x'.repeat(4_001)))
+    expect(calls.map(call => 'data' in (call as object))).toEqual([false, false, false])
+  })
+  test('what a card offers is the next question, and the words in the box stay', async () => {
+    const book = mayAsk(async () => ok())
+    book.edit(draft('half a sent'))
+    await book.askMap(' In euros ', 'before')
+    await book.askMap('  ', null)
+    expect(book.current()!.turns).toEqual([{ question: 'In euros', answer: '', asked: { id: expect.any(String), follows: 'before' } }])
+    expect(book.snapshot().draft.text).toBe('half a sent')
+  })
+  test('a chat begins with what was answered in Ask: one of its own, which goes on from there', async () => {
+    const calls: unknown[] = []
+    const book = mayAsk(async input => { calls.push(input); return ok() })
+    await book.ask(draft('Hello'))
+    book.edit(draft('half a sent'))
+    await book.begin({ question: 'How many customers?', answer: '**200 customers**' })
+    expect(book.snapshot().threads).toHaveLength(2)
+    expect(book.current()!.turns).toEqual([{ question: 'How many customers?', answer: '**200 customers**' }])
+    expect(book.snapshot().draft.text).toBe('half a sent')
+    await book.ask(draft('Why?'))
+    expect(calls.at(-1)).toMatchObject({ turns: [{ question: 'How many customers?', answer: '**200 customers**' }] })
+  })
+})

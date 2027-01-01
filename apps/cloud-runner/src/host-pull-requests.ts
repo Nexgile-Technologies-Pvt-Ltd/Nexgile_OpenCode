@@ -48,6 +48,10 @@ export interface PullRequestHost<R extends { fullName: string }, F> {
   read(r: R, number: number): Promise<F>
   descriptionOf(r: R, number: number): Promise<string>
   describe(r: R, number: number, description: string): Promise<void>
+  /** PRQ-10: lets an open pull request go into another branch. */
+  retarget(r: R, number: number, target: string): Promise<void>
+  /** PRQ-10: opens a closed pull request again. */
+  reopen(r: R, number: number): Promise<void>
   /** Who the connection signs in as, by the name that its comments have. */
   viewerLogin(r: R): Promise<string>
   /** The first way that the target branch allows, of those that GitHub's Merge button knows too. */
@@ -204,6 +208,17 @@ export class ThreadPullRequests<R extends { fullName: string }, F> implements Th
   async prEditBody(_cwd: string, pr: PrAddress, body: string): Promise<void> {
     const r = this.repositoryOfPr(pr)
     await this.saying(`Could not change the description of ${this.named(pr)}`, () => this.host.describe(r, pr.number, body))
+  }
+
+  async prSetBase(_cwd: string, pr: PrAddress, base: string): Promise<void> {
+    const r = this.repositoryOfPr(pr)
+    if (!base || base.startsWith('-') || /\s/.test(base)) throw new HostRequestError(`"${base}" is not a branch name.`)
+    await this.saying(`${this.named(pr)} could not be changed to go into ${base}`, () => this.host.retarget(r, pr.number, base))
+  }
+
+  async prReopen(_cwd: string, pr: PrAddress): Promise<void> {
+    const r = this.repositoryOfPr(pr)
+    await this.saying(`${this.named(pr)} could not be opened again`, () => this.host.reopen(r, pr.number))
   }
 
   private async factsOf(pr: PrAddress, what: string): Promise<F> {

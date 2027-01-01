@@ -3,6 +3,7 @@
  * the presses of a page (`OfferDesk`): what is being taken now, and what the last press did, so that it can be undone as one step.
  */
 import type { CommentOffer, DecidedFlag, OfferReason, OfferSide, PlatformClient, SpecCommentThread, TakeBackReason, TakenOffer } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 import { suggestionErrorKey } from '../suggestions/errors'
 import { lastCheck } from './ask-agent'
 import type { ReadablePlace } from './other-place'
@@ -150,7 +151,7 @@ export function settledBy(thread: SpecCommentThread, item: TakenOffer, side: Off
   const author = thread.suggestion ?? { authorUserId: person.id, authorName: person.name }
   return {
     ...thread,
-    ...(isAccepted ? { status: 'resolved' as const, resolvedBy: person.id, resolvedByName: person.name, resolvedAt: new Date().toISOString() } : {}),
+    ...(isAccepted ? { status: 'resolved' as const, resolvedBy: person.id, resolvedByName: person.name, resolvedAt: new Date(serverNow()).toISOString() } : {}),
     suggestion: { id: item.suggestionId, documentId: item.documentId, status: isAccepted ? 'accepted' : 'pending', side, authorUserId: author.authorUserId, authorName: author.authorName, canUndo: isAccepted },
   }
 }
@@ -158,7 +159,7 @@ export function settledBy(thread: SpecCommentThread, item: TakenOffer, side: Off
 /** SOU-2: a flag as the page shows it once a person decided it. */
 function decidedNow(thread: SpecCommentThread, item: DecidedFlag, side: OfferSide, person: { id: string; name: string | null }): SpecCommentThread {
   if (item.state !== 'kept') return settledBy(thread, item as TakenOffer, side, person)
-  return { ...thread, status: 'resolved', resolvedBy: person.id, resolvedByName: person.name, resolvedAt: new Date().toISOString(), ...(thread.flag ? { flag: { ...thread.flag, kept: true } } : {}) }
+  return { ...thread, status: 'resolved', resolvedBy: person.id, resolvedByName: person.name, resolvedAt: new Date(serverNow()).toISOString(), ...(thread.flag ? { flag: { ...thread.flag, kept: true } } : {}) }
 }
 
 const EMPTY: OfferStep = { accepted: 0, waits: 0, back: 0, kept: 0, elsewhere: 0, notElsewhere: 0, notes: [], isOfSeveral: false, undo: [], failed: null }

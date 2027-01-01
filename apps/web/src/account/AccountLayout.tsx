@@ -8,7 +8,7 @@
  *   "Deputies" (`/account/deputies`, who stands in for the person while they are away) is SGN-8's;
  *   "Usage" (`/account/usage`, what the person used of the budgets in money) is CTL-1's, while `cloud.person_budgets` is on in one of
  *   the person's spaces; "Terminal" (`/account/terminal`, how to get the program and sign it in) is CLI-1's, behind `cloud.terminal_program` in
- *   the same way; "Data and privacy" (`/account/privacy`) is OPS-07's. The API tokens tab shows only while platform-client's
+ *   the same way; "Secrets" (`/account/secrets`, the person's own, which only their commands get) is CTL-8's, behind `cloud.personal_secrets`; "Data and privacy" (`/account/privacy`) is OPS-07's. The API tokens tab shows only while platform-client's
  *   `ROUTES` has PLT-14's `me.apiTokens.list`, and Connected apps while it has `me.oauthGrants.list`; without the
  *   route the tab's path is the not-found page, as any unknown tab.
  * - From 768 px the tabs are an ARIA `tablist` (arrow keys, Home and End move between them); below, a select.
@@ -18,8 +18,8 @@
  */
 import { Suspense, useEffect, useRef, type ComponentType, type KeyboardEvent, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ROUTES, TERMINAL_PROGRAM_FLAG } from '@nexgile/platform-client'
-import { Bell, ChevronDown, Gauge, GitBranch, KeyRound, Plug, ShieldCheck, SquareTerminal, UserRound, UserRoundCheck, type LucideIcon } from 'lucide-react'
+import { PERSONAL_SECRETS_FLAG, ROUTES, TERMINAL_PROGRAM_FLAG } from '@nexgile/platform-client'
+import { Bell, ChevronDown, Gauge, GitBranch, KeyRound, LockKeyhole, Plug, ShieldCheck, SquareTerminal, UserRound, UserRoundCheck, type LucideIcon } from 'lucide-react'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import { useFlagInAny } from '../shell/flags'
 import { useKnownSession } from '../shell/session'
@@ -31,7 +31,7 @@ import type { ShellPageProps } from '../shell/routes'
 import { useShellTitle } from '../shell/titles'
 
 /** The switches that tabs stand behind. */
-type TabFlag = 'cloud.person_budgets' | typeof TERMINAL_PROGRAM_FLAG
+type TabFlag = 'cloud.person_budgets' | typeof PERSONAL_SECRETS_FLAG | typeof TERMINAL_PROGRAM_FLAG
 
 export interface AccountTab {
   /** The path's last part (`/account/<id>`); `profile` is `/account`. */
@@ -57,6 +57,8 @@ export const ACCOUNT_TABS: AccountTab[] = [
   { id: 'usage', labelKey: 'web.account.tabs.usage', icon: Gauge, load: () => import('./UsageTab'), flag: 'cloud.person_budgets' },
   // SGN-8: who stands in for the person, and for whom they do
   { id: 'deputies', labelKey: 'web.account.tabs.deputies', icon: UserRoundCheck, load: () => import('./DeputiesTab'), available: () => hasRoute('specs.deputies.list') },
+  // CTL-8: passwords and keys that only the person's own commands get
+  { id: 'secrets', labelKey: 'web.account.tabs.secrets', icon: LockKeyhole, load: () => import('./SecretsTab'), flag: PERSONAL_SECRETS_FLAG },
   { id: 'api-tokens', labelKey: 'web.account.tabs.apiTokens', icon: KeyRound, load: () => import('./tokens/ApiTokensTab'), available: () => hasRoute('me.apiTokens.list') },
   // HND-06: the OAuth apps the person allowed (MCP clients, the desktop app)
   { id: 'connected-apps', labelKey: 'web.account.tabs.connectedApps', icon: Plug, load: () => import('./ConnectedApps'), available: () => hasRoute('me.oauthGrants.list') },
@@ -104,6 +106,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
   const spaces = useKnownSession().session?.memberships.filter(m => !m.suspended).map(m => m.orgId) ?? []
   const flags: Record<TabFlag, 'wait' | 'on' | 'off'> = {
     'cloud.person_budgets': useFlagInAny('cloud.person_budgets', spaces),
+    [PERSONAL_SECRETS_FLAG]: useFlagInAny(PERSONAL_SECRETS_FLAG, spaces),
     [TERMINAL_PROGRAM_FLAG]: useFlagInAny(TERMINAL_PROGRAM_FLAG, spaces),
   }
   const isOn = (flag: TabFlag) => flags[flag] === 'on'

@@ -97,6 +97,11 @@ unless it was set to another, from 5 minutes to 4 hours; see
 [Workspaces and runners](workspaces-and-runners.md#idle-stop-and-scheduled-wakes)).
 Its files, chats and threads are kept. A scheduled task wakes it at its time.
 
+Each chat that works takes 150 to 200 MB of the workspace's memory, so a workspace of 2 GiB has room for five to seven
+at once. When it gets short, chats that have answered give their memory back, the longest idle first; their next message
+goes on where they were. Where every chat works, the next message waits up to two minutes until one of them is through,
+and its chat says "Waiting for memory: other chats are working here".
+
 Opening it again wakes it: "Waking the workspace" shows while it starts, then the app opens where it was. If the
 workspace's machine ends by itself (out of memory, a lost host), it is started again at once, and an open page says that
 it stopped unexpectedly and comes back by itself. A thread that

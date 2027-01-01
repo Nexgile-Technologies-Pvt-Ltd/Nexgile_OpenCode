@@ -19,7 +19,7 @@ import { KeptInCode } from '../../settings/kept-in-code/KeptInCode'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, FIELD, LABEL, LINK } from '../looks'
@@ -33,6 +33,7 @@ import { RightsNote } from '../repository-rights/RightsNote'
 import { securityPath } from '../security/asked'
 import { isGone, useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { placeOf, searchesPath } from './address'
 import { LookFor } from './LookFor'
 import { NotRead, Refused } from './parts'
@@ -51,6 +52,7 @@ const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-
 type Dialog = { kind: 'start' | 'settings'; search: OneKind['search'] } | { kind: 'continue'; search: CodeSearch }
 
 function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient & PublicCodeClient; rest: string; hasPublicCode: boolean }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const id = useId()
   const { orgId, slug } = useCurrentOrg()
@@ -106,7 +108,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
     setDialog(null)
     // beside another one that is at work, the new one has a page of its own
     const isFirst = !of || firstOf(withSearch(of, search).searches)?.id === search.id
-    if (!isFirst || (place.searchId !== null && place.searchId !== search.id)) navigateShell(searchesPath(slug, isFirst ? { repositoryId: search.repository.id } : { searchId: search.id }))
+    if (!isFirst || (place.searchId !== null && place.searchId !== search.id)) leadOn(searchesPath(slug, isFirst ? { repositoryId: search.repository.id } : { searchId: search.id }))
   }
   const stop = (search: CodeSearch) => step.run(async () => {
     try {
@@ -202,6 +204,7 @@ function OpenSearches({ client, rest, hasPublicCode }: { client: SearchesClient 
         </div>
       )}
       {!isNone && !openError && !(isLoading && repositoryId === null) && <SearchHistory key={repositoryId ?? 'all'} client={client} orgId={orgId} repositoryId={repositoryId} shownId={shown?.id ?? null} news={of?.searches.map(({ latest }) => `${latest?.id}.${latest?.status}`).join() ?? ''} hrefOf={(row) => searchesPath(slug, { searchId: row.id })} onOff={onOff} />}
+      <WeakCodeGuide part="searches" />
       {dialog?.kind === 'start' && of && kindOf(dialog.search) && <StartDialog client={client} orgId={orgId} repository={of.repository} kind={kindOf(dialog.search)!} onClose={() => setDialog(null)} onStarted={begun} onOld={refresh} />}
       {dialog?.kind === 'settings' && of && kindOf(dialog.search) && <SearchSettings client={client} orgId={orgId} repository={of.repository} kind={kindOf(dialog.search)!} onClose={() => setDialog(null)} onSaved={(settings) => { takeSettings(dialog.search, settings); setDialog(null) }} onOld={refresh} />}
       {dialog?.kind === 'continue' && <ContinueDialog client={client} orgId={orgId} search={dialog.search} onClose={() => setDialog(null)} onStarted={begun} onOld={refresh} />}

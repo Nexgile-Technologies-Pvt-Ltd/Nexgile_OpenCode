@@ -1,8 +1,8 @@
 /** What waits in the tab for the person whose sign-in ended (`kept-typing.ts`). The fields of a page are in e2e/specs/specs-sign-in-ends.e2e.ts. */
 import { describe, expect, test } from 'bun:test'
-import { COMMENT_DRAFT_PREFIX, KEPT_TYPING_PREFIX } from '../../security/clear-browser-data'
+import { COMMENT_DRAFT_PREFIX, KEPT_TYPING_PREFIX, STUDIO_UNSENT_PREFIX } from '../../security/clear-browser-data'
 import { keepClosed } from '../closed-typing'
-import { hasKeptTyping, keepAlso, keepTyping, PAGES, readKeptTyping, returnComments, taken, writeKeptTyping } from '../kept-typing'
+import { hasKeptTyping, keepAlso, keepTyping, ownWords, PAGES, readKeptTyping, returnComments, STUDIO, taken, writeKeptTyping } from '../kept-typing'
 
 function storage(entries: Record<string, string> = {}, refuses = false) {
   const map = new Map(Object.entries(entries))
@@ -76,12 +76,32 @@ describe('the words', () => {
 
 test('words are kept where people write to each other and on the scheduled tasks of a workspace, not where keys are entered', () => {
   const workspace = '/o/acme/agents/w/01a2c9c5-baa7-712f-8961-07a68564ae23'
-  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/shared/abc', '/o/acme/agents/security?area=all', '/o/acme/agents/pull-requests/01a2c9c5-baa7-712f-8961-07a68564ae23/7', '/o/acme/settings/databases?connection=1', '/o/acme/agents/data', '/o/acme/agents/data/01a2c9c5-baa7-712f-8961-07a68564ae23', '/o/acme/settings/machines', '/o/acme/settings/environments?environment=a', '/o/acme/settings/roles?role=a', '/o/acme/settings/usage', '/o/acme/settings/rule-sets', '/account/usage?space=acme', '/o/acme/settings/automatic-review?month=2026-11', '/o/acme/settings/chat-programs', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
+  for (const page of ['/o/acme/specs/SHOP', '/o/acme/home', '/o/acme/map', '/o/acme/map?tab=ask', '/o/acme/map/sources/crm', '/shared/abc', '/o/acme/agents/security?area=all', '/o/acme/agents/pull-requests/01a2c9c5-baa7-712f-8961-07a68564ae23/7', '/o/acme/settings/databases?connection=1', '/o/acme/agents/data', '/o/acme/agents/data/01a2c9c5-baa7-712f-8961-07a68564ae23', '/o/acme/settings/machines', '/o/acme/settings/environments?environment=a', '/o/acme/settings/roles?role=a', '/o/acme/settings/groups?group=a', '/o/acme/settings/usage', '/o/acme/settings/rule-sets', '/account/usage?space=acme', '/o/acme/settings/automatic-review?month=2026-11', '/o/acme/settings/chat-programs', `${workspace}?route=automations%2Fscheduled%2Fautomation%2Fa1b2c3&ws=cloud`, `${workspace}?ws=cloud&route=automations/scheduled`, `${workspace}?route=automations`]) {
     expect([page, PAGES.test(page)]).toEqual([page, true])
   }
-  for (const page of ['/o/acme/settings/members', '/o/acme/settings/git', '/o/acme/settings/automatic-reviews', '/account', '/account/tokens', workspace, `${workspace}?route=settings%2Fsources`, `${workspace}?route=automationsx`, `${workspace}?from=x#route=automations`, `/o/acme/settings?next=/o/acme/agents/w/a?route=automations`]) {
+  for (const page of ['/o/acme/maps', '/o/acme/settings/members', '/o/acme/settings/git', '/o/acme/settings/automatic-reviews', '/account', '/account/tokens', workspace, `${workspace}?route=settings%2Fsources`, `${workspace}?route=automationsx`, `${workspace}?from=x#route=automations`, `/o/acme/settings?next=/o/acme/agents/w/a?route=automations`]) {
     expect([page, PAGES.test(page)]).toEqual([page, false])
   }
+})
+
+describe('in Studio', () => {
+  test('words are kept on each of its pages, and on no other by that', () => {
+    for (const page of ['/o/acme/studio', '/o/acme/studio?new=1', '/o/acme/studio/agents', '/o/acme/studio/projects/1/map?entry=rule:limit']) expect([page, STUDIO.test(page), PAGES.test(page)]).toEqual([page, true, false])
+    for (const page of ['/o/studio/settings/git', '/o/acme/studios', '/studio', '/o/acme/specs/studio']) expect([page, STUDIO.test(page)]).toEqual([page, false])
+  })
+
+  test('what a form has kept itself is known by its text, for this person alone', () => {
+    const store = storage({
+      [`${STUDIO_UNSENT_PREFIX}olivia.finding.note.1`]: '"Please look today."',
+      [`${STUDIO_UNSENT_PREFIX}olivia.registry-field.acme`]: '{"about":"field-1 3","form":{"name":"Region","choices":["North","South"],"most":12}}',
+      [`${STUDIO_UNSENT_PREFIX}eddie.finding.note.1`]: '"Not hers."',
+      'something-else': '"Another."',
+    })
+    expect([...ownWords('olivia', store)].sort()).toEqual(['12', 'North', 'Please look today.', 'Region', 'South', 'field-1 3'])
+    expect(ownWords('adam', store).size).toBe(0)
+    expect(ownWords('olivia', storage({ [`${STUDIO_UNSENT_PREFIX}olivia.a`]: '{"half' })).size).toBe(0)
+    expect(ownWords('olivia', null).size).toBe(0)
+  })
 })
 
 describe('the comments that were begun, which know no person', () => {

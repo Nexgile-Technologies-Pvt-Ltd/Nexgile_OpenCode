@@ -16,13 +16,14 @@ import { TerminalComputer } from './support/terminal-program.ts'
 
 const SWITCH = 'cloud.terminal_program'
 const THREADS = 'cloud.start_outside'
+const TUNNELS = 'cloud.tunnels'
 const words = (key: string, values?: Record<string, string | number>) => en(`web.oauth.device.${key}`, values)
 const code = (page: Page) => page.getByLabel(words('label'), { exact: true })
 const goOn = (page: Page) => page.locator('[data-oauth-device-continue]')
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 
 test.use({ orgOwner: freshOwner('terminal') })
-test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS]) await setFlag(key, '--remove-allow-org', org.slug) })
+test.afterEach(async ({ org }) => { for (const key of [SWITCH, THREADS, TUNNELS]) await setFlag(key, '--remove-allow-org', org.slug) })
 
 test('switched off: no tab, no page, and no sign-in with a code', async ({ page, signInAs, org, consoleGuard }) => {
   const server = (await (await fetch(`${stack.web}/.well-known/oauth-authorization-server`)).json()) as { grant_types_supported: string[] }
@@ -59,6 +60,13 @@ test('the page says how to get the program and how to sign it in', async ({ page
   await page.reload()
   await page.locator('[data-terminal-system="linux"]').click()
   await expect(command('cloud')).toHaveText(/^nexgile cloud run --here /)
+  // The steps are counted, whichever switch is on
+  const steps = () => page.getByRole('heading', { level: 3 }).filter({ hasText: /^\d+\. / }).allInnerTexts().then(all => all.map(one => Number.parseInt(one)))
+  expect(await steps()).toEqual([1, 2, 3, 4])
+  await setFlag(TUNNELS, '--allow-org', org.slug)
+  await page.reload()
+  await expect(command('ssh-config')).toBeVisible()
+  expect(await steps()).toEqual([1, 2, 3, 4, 5])
   await expectNoSeriousViolations(page)
   await shot(page, 'terminal-page')
   // A phone: the commands scroll inside their boxes, never the page

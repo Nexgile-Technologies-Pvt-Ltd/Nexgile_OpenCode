@@ -68,6 +68,8 @@ export function fieldsOf(form: Record<string, unknown>, details: Readonly<Record
 
 /** `1.250` is a thousand to one person and one to another. Nobody may guess which. */
 export const isUnclear = (text: string): boolean => /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(text)
+/** A number that is kept, as it stands in a field: one that could be read in two ways gets one more digit. */
+export const clearOf = (number: string): string => (isUnclear(number) ? `${number}0` : number)
 /** What somebody wrote as a decimal, with a point. What cannot be read as one stays as it is. */
 export const decimalOf = (text: string): string => (/^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text)
 

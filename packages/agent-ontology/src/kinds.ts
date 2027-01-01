@@ -7,3 +7,5 @@ export type FileKind = (typeof FILE_KINDS)[number]
  */
 export const ENTRY_KINDS = [...FILE_KINDS, 'variant'] as const
 export type EntryKind = (typeof ENTRY_KINDS)[number]
+/** Two lists whose records are matched without a common number: only the company map has such an entry, and no package (`@nexgile/data-across/match` has its shape). */
+export type AnyKind = EntryKind | 'match'

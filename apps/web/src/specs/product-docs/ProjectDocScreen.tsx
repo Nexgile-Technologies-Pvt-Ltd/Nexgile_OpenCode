@@ -18,7 +18,7 @@ import { formatRelative } from '../../format'
 import { nameProps } from '../../shell/display'
 import { useSetFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { AgentWritesNote } from '../agent/chat/AgentWorks'
 import { ItemActions } from '../components/ItemActions'
@@ -74,6 +74,7 @@ export interface ProjectDocScreenProps {
 }
 
 export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onMade, onRightsChanged, onUnsent }: ProjectDocScreenProps) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   const part = seesLess(project)
@@ -109,7 +110,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onM
   const afterRename = (name: string | null) => (ready && name !== null && name !== ready.name ? goTo(name) : void onReload(true))
   const afterDelete = () => {
     if (session) forgetRecentHref({ userId: session.user.id, orgId: org.orgId, projectId: project.id }, window.location.pathname)
-    navigateShell(LIST_PATH[tab](org.slug, project.key), { isGone: true })
+    leadOn(LIST_PATH[tab](org.slug, project.key), { isGone: true })
   }
   const place = { client, orgId: org.orgId, orgSlug: org.slug, project }
   const title = ready?.title ?? empty?.featureTitle

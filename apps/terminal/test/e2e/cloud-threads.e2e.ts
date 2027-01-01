@@ -166,6 +166,22 @@ describe('with a token, as on a build server', () => {
     threads.refuse('threads.list', 403, 'forbidden', 'The token has no workspace')
     expect(await world.run(['cloud', 'list'], { env })).toMatchObject({ code: 1, out: '', err: expect.stringContaining('The token has no workspace.') })
   })
+
+  it('a way in that an administrator closed: nothing is started, each thread can still be read and stopped', async () => {
+    const { world, threads, env } = await shop()
+    const { id } = threads.add({ title: 'The one that works', state: 'working' })
+    threads.places[0]!.refused = 'closed'
+    const asked = threads.asked.length
+    expect(await world.run(['cloud', 'run', 'x', '--repo', 'acme/shop'], { env })).toMatchObject({ code: 1, out: '', err: 'No thread can be started from here:\nAcme (acme-dev): an administrator has closed this way in. What is there can still be read and stopped.\n' })
+    expect(threads.asked.slice(asked).map(({ route }) => route)).toEqual(['threads.places'])
+    const seen = await world.run(['cloud', 'list'], { env })
+    expect([seen.code, seen.out]).toEqual([0, expect.stringContaining('The one that works')])
+    expect((await world.run(['cloud', 'stop', id.slice(0, 13)], { env })).code).toBe(0)
+    // Closed between the look and the start: the words of the platform
+    threads.places[0]!.refused = null
+    threads.refuse('threads.start', 403, 'forbidden', 'An administrator of this organisation has closed this way in: threads are not started from the terminal program.')
+    expect(await world.run(['cloud', 'run', 'x', '--repo', 'acme/shop'], { env })).toMatchObject({ code: 1, err: expect.stringContaining('An administrator of this organisation has closed this way in') })
+  })
 })
 
 describe('with the sign-in of this computer', () => {

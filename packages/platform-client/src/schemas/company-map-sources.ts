@@ -79,6 +79,8 @@ export const CompanySourceWay = z.strictObject({
   tables: z.number().int().min(0).nullable(),
   /** Of Cowork. Null: it was deleted. */
   connectionId: Id.nullable(),
+  /** Cowork asks it through a relay in the network of the company. Said to who looks after the databases, as there. */
+  overRelay: z.boolean(),
   runtime: Runtime.nullable(),
   /** It came with a source that somebody joined with this one, and goes back with it. */
   part: z.strictObject({ key: CompanySourceKey, name: z.string().max(L.nameChars) }).nullable(),

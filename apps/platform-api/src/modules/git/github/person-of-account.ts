@@ -6,13 +6,13 @@
  * Null: nobody of this organisation said so. What the person may do is for the caller to check.
  */
 import type { Db } from '@nexgile/db'
-import { acrossOrganisations, standingAcross, standingOfRow } from '../../../authz/own-roles.ts'
+import { acrossOrganisations, isActiveRow, standingAcross, standingOfRow } from '../../../authz/own-roles.ts'
 import type { Standing } from '../../../authz/policy.ts'
 
 export interface AccountPerson {
   userId: string
-  /** Who they are in the organisation now. */
-  who: Standing
+  /** Who they are in the organisation now; null: their account is switched off, so they may do nothing, and are no stranger either. */
+  who: Standing | null
 }
 
 export async function personOfGitHubAccount(db: Db, orgId: string, hostUserId: number, gitHubUrl: string): Promise<AccountPerson | null> {
@@ -22,7 +22,7 @@ export async function personOfGitHubAccount(db: Db, orgId: string, hostUserId: n
     async (tx) => {
       await acrossOrganisations(tx, [orgId])
       return tx.named('git.identities.person_of_account')<AccountPerson>`
-        select i.user_id as "userId", ${standingAcross(tx)} as who from user_git_identities i join memberships m on m.user_id = i.user_id and m.org_id = ${orgId}
+        select i.user_id as "userId", case when ${isActiveRow(tx)} then ${standingAcross(tx)} end as who from user_git_identities i join memberships m on m.user_id = i.user_id and m.org_id = ${orgId}
         where i.provider = 'github' and i.host_user_id = ${hostUserId}`
     },
     { name: 'git.identities.person_of_account' },
@@ -31,7 +31,7 @@ export async function personOfGitHubAccount(db: Db, orgId: string, hostUserId: n
   const own = await db.withOrg(
     orgId,
     (tx) => tx.named('git.person.of_account')<AccountPerson>`
-      select a.user_id as "userId", ${standingOfRow(tx)} as who from person_git_accounts a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
+      select a.user_id as "userId", case when ${isActiveRow(tx)} then ${standingOfRow(tx)} end as who from person_git_accounts a join memberships m on m.org_id = a.org_id and m.user_id = a.user_id
       where a.org_id = ${tx.orgId} and a.provider = 'github' and a.base_url = ${gitHubUrl.replace(/\/+$/, '')} and a.host_user_id = ${String(hostUserId)}`,
     { name: 'git.person.of_account' },
   )

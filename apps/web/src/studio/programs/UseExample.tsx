@@ -288,7 +288,7 @@ function OwnValues({ own, facts, way }: { own: Own; facts: CodeFacts; way: Chose
           {way === 'told' && (
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={`${id}-hook`} className={LABEL}>{t('studio.useIt.own.hook')}</label>
-              <input id={`${id}-hook`} type="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={2000} enterKeyHint="done" value={typed.hook ?? hookFor(facts)} onChange={(event) => change({ hook: event.target.value })} aria-describedby={`${id}-hosts`} className={FIELD} />
+              <input id={`${id}-hook`} type="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={2000} enterKeyHint="done" value={typed.hook ?? hookFor(facts)} onChange={(event) => change({ hook: event.target.value })} aria-describedby={`${id}-hosts`} className={`${FIELD} h-9 max-md:h-11`} />
               <p id={`${id}-hosts`} className="text-label-sm text-secondary">{t('studio.useIt.own.hook.hosts')}</p>
             </div>
           )}

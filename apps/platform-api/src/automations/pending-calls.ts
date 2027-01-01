@@ -475,6 +475,8 @@ export async function approveCall(env: DecideEnv, orgId: string, callerId: strin
   return env.db.withOrg(
     orgId,
     async (tx) => {
+      // the run before its call, as everybody who ends a run holds them
+      if (!(await lockRun(tx, runId))) throw new ApiError('not_found', 'The automation was deleted while this call ran. The call was made.')
       // kept as it ran, also when the run ended meanwhile (the call was made)
       const call = await decided(tx, callId, { status: result.code === 'ok' ? 'approved' : 'failed', at: new Date(env.now()), result })
       await auditDecision(tx, env, 'automations.call_approved', callerId, c.run, call, result.code)

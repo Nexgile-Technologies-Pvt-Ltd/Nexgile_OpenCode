@@ -1,6 +1,7 @@
 /** Somebody wants a lower class for a case or for a file in it. Another person agrees or does not, and whoever has asked can take it back. */
 import { useId, useState } from 'react'
 import type { ApiError } from '../api/client.ts'
+import { NobodyElse } from '../people/NobodyElse.tsx'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -56,9 +57,12 @@ export function DecideAboutClass({ area, change, isOver, hold, at, refresh, head
   const about = change.file?.name ?? t('classes.theCase')
   if (change.may.includes('withdraw'))
     return (
-      <ReasonDialog {...shared} label={t('classes.withdraw')} named={t('classes.withdraw.of', { what: visible(about) })} title={t('classes.withdraw.title')} confirm={t('classes.withdraw')} send={decide('withdrawn')} said={() => t('classes.withdrawn')}>
-        {what}
-      </ReasonDialog>
+      <div className="space-y-2">
+        <ReasonDialog {...shared} label={t('classes.withdraw')} named={t('classes.withdraw.of', { what: visible(about) })} title={t('classes.withdraw.title')} confirm={t('classes.withdraw')} send={decide('withdrawn')} said={() => t('classes.withdrawn')}>
+          {what}
+        </ReasonDialog>
+        <NobodyElse area={area} role="operator" />
+      </div>
     )
   if (!change.may.includes('decide')) return null
   return (

@@ -15,6 +15,7 @@ import { forgetMarksOf } from './known-questions.ts'
 import { dropThings, thingsOfDocuments } from './knowledge-facts.ts'
 import { type BroughtBy, listDocumentsOfCase, settleSteps, stepIsRead, stepsAreGone } from './knowledge-from-runs.ts'
 import { documentColumns, type RawDocument, toDocument, words } from './knowledge-rows.ts'
+import { byLetters } from './order.ts'
 import { saveableJson } from './saveable.ts'
 import { ownIndexesAreBehind } from './outside-indexes.ts'
 import { forgetPiecesOfFiles } from './page-pieces.ts'
@@ -207,7 +208,7 @@ export async function listBases(tx: AreaTx, ids: readonly string[] | null = null
     from knowledge_bases b left join lateral (select jsonb_agg(distinct s.kind) as kinds, jsonb_agg(s.id::text) as ids from knowledge_sources s where s.area_id = b.area_id and s.base_id = b.id) s on true
       cross join lateral (select exists (select 1 from knowledge_changes c where c.area_id = b.area_id and c.base_id = b.id and c.put > 0 and c.made_as = 'system' and c.made_by like 'workflow:%') as has) w
       left join knowledge_versions v on v.area_id = b.area_id and v.base_id = b.id and v.number = b.in_use
-    where b.area_id = ${tx.area} and (${ids === null} or b.id in (select jsonb_array_elements_text(${JSON.stringify(ids ?? [])}::text::jsonb))) order by lower(b.title), b.id`
+    where b.area_id = ${tx.area} and (${ids === null} or b.id in (select jsonb_array_elements_text(${JSON.stringify(ids ?? [])}::text::jsonb))) order by ${byLetters(tx, partOf(tx)`b.title`)}, b.id`
   return all(rows).map(({ documents, parts, openChanges, waiting, unreadable, kinds, hasUploads, hasWorkflows, ...row }) => ({
     ...toBase(row), documents, parts, openChanges, waiting, unreadable, from: [...(JSON.parse(kinds) as string[]).filter((kind) => kind !== 'website'), ...(kinds.includes('"website"') ? ['website'] : []), ...(hasWorkflows ? ['workflows'] : []), ...(hasUploads ? ['uploads'] : [])],
   }))

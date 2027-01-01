@@ -42,7 +42,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { askTicketSoon } from '../../shell/collab-ticket'
 import { platform } from '../../shell/platform'
 import { aheadAskedAt, aheadOr, lookAhead } from '../../shell/read-ahead'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, useWayFromHere } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { forgetRecentHref } from '../home/recent'
 import { Notice } from '../../pages/page-parts'
@@ -144,6 +144,7 @@ export default function SpecPage({ projectKey, specSlug, documentKind, contractI
 }
 
 function SpecView({ org, project, specSlug, documentKind, contractId, impact, plan, client, onRightsChanged }: { org: CurrentOrg; project: SpecProjectDetail; specSlug: string; documentKind: SpecDocKind | null; contractId: string | null; impact: boolean; plan: boolean; client: SpecsClient; onRightsChanged?: () => void }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const words = useNameWords()
   const { session } = useSession()
@@ -485,7 +486,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
         onDeleted={() => {
           if (userId) forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, specPath(org.slug, project.key, specSlug))
           // to the list that has it under "Deleted specs" now, from where it can be restored
-          navigateShell(requirementsPath(org.slug, project.key), { isGone: true })
+          leadOn(requirementsPath(org.slug, project.key), { isGone: true })
         }}
       />
       <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
@@ -506,7 +507,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                 onAdded={(added) => {
                   setAdding(false)
                   keepContract(added)
-                  navigateShell(specContractPath(org.slug, project.key, ready.slug, added.id))
+                  leadOn(specContractPath(org.slug, project.key, ready.slug, added.id))
                 }}
               />
             )}
@@ -561,7 +562,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                   }}
                   onChanged={keepContract}
                   onDeleted={() => {
-                    navigateShell(specPath(org.slug, project.key, ready.slug), { isGone: true })
+                    leadOn(specPath(org.slug, project.key, ready.slug), { isGone: true })
                     void loadContracts()
                   }}
                 />

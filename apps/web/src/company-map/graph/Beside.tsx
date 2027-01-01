@@ -4,12 +4,12 @@
  */
 import { Fragment, useId, useMemo, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KeyRound, UserRound, X } from 'lucide-react'
+import { KeyRound, Route, UserRound, X } from 'lucide-react'
 import { type Graph, type GraphEntry, graphKey, GRAPH_KINDS, type GraphLine, graphOf, linesAt } from '@nexgile/agent-ontology/graph'
 import { ShellLink } from '../../shell/ShellLink'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { At } from './picture'
-import { betweenWord, KIND_ICON, kindWord, nameOf, ownerWord, type People, shareWord, stateWord } from './words'
+import { betweenWord, KIND_ICON, kindWord, nameOf, ownerWord, type Names, shareWord, sourceWord, stateWord } from './words'
 
 export interface BesideProps {
   at: At | null
@@ -17,16 +17,22 @@ export interface BesideProps {
   entries: readonly GraphEntry[]
   /** The objects of a thing stand beside it, here as in the picture. */
   isApart: boolean
-  people: People | undefined
+  names: Names | undefined
   hrefOf(key: string): string
   onClose(): void
   /** Somebody goes on to another entry by a link of this one. */
   onFollow(): void
   /** Takes the filters away that hide it. */
   onShow(): void
+  /** Somebody looks for the way from it to another one. */
+  onWay?: () => void
   /** In the list: shows it in the graph. */
   onGraph?: () => void
   headingRef?: Ref<HTMLHeadingElement>
+  /** What somebody can do with it. */
+  acts?: ReactNode
+  /** While they write in it, this stands in the place of what it says. */
+  form?: ReactNode
   /** More about the entry, from whoever shows the map. */
   children?: ReactNode
 }
@@ -34,7 +40,7 @@ const FIRST_FIELDS = 8
 const FIRST_LINES = 8
 const LINK = 'font-medium text-accent hover:text-foreground wrap-anywhere'
 
-export function Beside({ at, entries, isApart, people, hrefOf, onClose, onFollow, onShow, onGraph, headingRef, children }: BesideProps) {
+export function Beside({ at, entries, isApart, names, hrefOf, onClose, onFollow, onShow, onWay, onGraph, headingRef, acts, form, children }: BesideProps) {
   const { t } = useTranslation()
   const heading = useId()
   const title = at ? nameOf(at.entry) : ''
@@ -53,7 +59,7 @@ export function Beside({ at, entries, isApart, people, hrefOf, onClose, onFollow
           {at && Icon && (
             <p className="mb-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary">
               <span className="inline-flex items-center gap-1 font-medium"><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, at.entry.kind)}</span>
-              <State state={at.entry.state} />
+              <State entry={at.entry} />
             </p>
           )}
           <h2 id={heading} ref={headingRef} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{at ? title : t('companyMap.graph.beside.notThere')}</h2>
@@ -62,8 +68,15 @@ export function Beside({ at, entries, isApart, people, hrefOf, onClose, onFollow
           <X aria-hidden="true" className="size-4" />
         </button>
       </div>
-      {at && (
+      {at && form}
+      {at && !form && (
         <>
+          {(acts || onWay) && (
+            <div className="flex min-w-0 flex-wrap gap-2">
+              {acts}
+              {onWay && <SecondaryButton className="gap-1.5" onClick={onWay} data-find-way=""><Route aria-hidden="true" className="size-4" />{t('companyMap.graph.way.find')}</SecondaryButton>}
+            </div>
+          )}
           {at.key === null && (
             <div className="flex min-w-0 flex-col items-start gap-2 rounded-lg bg-sunken p-3 text-label-sm" data-entry-hidden="">
               <p>{t('companyMap.graph.beside.hidden')}</p>
@@ -71,13 +84,13 @@ export function Beside({ at, entries, isApart, people, hrefOf, onClose, onFollow
             </div>
           )}
           {at.entry.kind === 'link' && <Ends entry={at.entry} all={all} hrefOf={hrefOf} />}
-          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} people={people} />
+          <Facts entry={at.entry} sources={self?.sources ?? at.entry.sources} names={names} />
           {children}
           {(at.entry.fields?.length ?? 0) > 0 && <Fields key={key} fields={at.entry.fields!} />}
           {self && self.parts.length > 0 && (
             <Part title={t('companyMap.graph.beside.parts')}>
               <ul role="list" className="flex min-w-0 flex-col gap-1 text-label-sm" data-entry-parts={self.parts.length}>
-                {self.parts.map((part) => <li key={graphKey(part)} className="min-w-0 wrap-anywhere"><ShellLink dir="auto" href={hrefOf(graphKey(part))} className={LINK} data-goes-to={graphKey(part)}>{nameOf(part)}</ShellLink>{part.sources.length > 0 && <span className="text-secondary">, {part.sources.map((source) => nameOf({ title: source, id: source })).join(', ')}</span>}</li>)}
+                {self.parts.map((part) => <li key={graphKey(part)} className="min-w-0 wrap-anywhere"><ShellLink dir="auto" href={hrefOf(graphKey(part))} className={LINK} data-goes-to={graphKey(part)}>{nameOf(part)}</ShellLink>{part.sources.length > 0 && <span className="text-secondary">, {part.sources.map((source) => sourceWord(source, names)).join(', ')}</span>}</li>)}
               </ul>
             </Part>
           )}
@@ -90,25 +103,26 @@ export function Beside({ at, entries, isApart, people, hrefOf, onClose, onFollow
 }
 
 /** In words, with the same sign as the border of its box: nothing is said by colour alone. */
-export function State({ state }: { state: GraphEntry['state'] }) {
+export function State({ entry: { state, leaving } }: { entry: Pick<GraphEntry, 'state' | 'leaving'> }) {
   const { t } = useTranslation()
-  const look = state === 'approved' ? 'border-border' : state === 'outdated' ? 'border-dotted border-destructive text-destructive' : 'border-dashed border-info text-info'
-  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state)}</span>
+  const look = state === 'approved' && !leaving ? 'border-border' : state === 'outdated' ? 'border-dotted border-destructive text-destructive' : 'border-dashed border-info text-info'
+  return <span className={`rounded-full border bg-background px-2 py-0.5 font-medium ${look}`} data-entry-state={state}>{stateWord(t, state, { leaving })}</span>
 }
 
-function Facts({ entry, sources, people }: { entry: GraphEntry; sources: readonly string[]; people: People | undefined }) {
+function Facts({ entry, sources, names }: { entry: GraphEntry; sources: readonly string[]; names: Names | undefined }) {
   const { t } = useTranslation()
-  const facts: Array<['sources' | 'place' | 'unit' | 'owner' | 'area' | 'also' | 'share', string | undefined]> = [
-    ['sources', sources.length > 0 ? sources.map((source) => nameOf({ title: source, id: source })).join(', ') : undefined],
+  const facts: Array<['sources' | 'papers' | 'place' | 'unit' | 'owner' | 'area' | 'also' | 'share', string | undefined]> = [
+    ['sources', sources.length > 0 ? sources.map((source) => sourceWord(source, names)).join(', ') : undefined],
+    ['papers', entry.papers?.map((paper) => nameOf({ title: paper, id: paper })).join(', ')],
     ['place', entry.place && nameOf({ title: entry.place, id: entry.place })],
     ['unit', entry.unit && nameOf({ title: entry.unit, id: entry.unit })],
-    ['owner', ownerWord(t, entry.owner, people)],
+    ['owner', ownerWord(t, entry.owner, names)],
     ['area', entry.area && nameOf({ title: entry.area, id: entry.area })],
     ['also', entry.also?.map((one) => nameOf({ title: one, id: one })).join(', ')],
     ['share', entry.share === undefined || entry.state === 'approved' ? undefined : shareWord(entry.share)],
   ]
   return (
-    <dl className="grid min-w-0 grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-label-sm">
+    <dl className="grid min-w-0 gap-x-3 gap-y-1.5 text-label-sm" style={{ gridTemplateColumns: 'minmax(5rem, auto) minmax(0, 1fr)' }}>
       {facts.map(([name, value]) => value && (
         <Fragment key={name}>
           <dt className="text-secondary">{t(`companyMap.graph.beside.${name}`)}</dt>
@@ -190,7 +204,7 @@ export function Sentence({ line, from, to, at, hrefOf }: { line: GraphLine; from
       {end(from)}{' '}
       {line.entry ? <ShellLink dir="auto" href={hrefOf(line.key)} className="text-secondary underline decoration-border underline-offset-2 hover:text-foreground" data-goes-to={line.key}>{word}</ShellLink> : <span className="text-secondary">{word}</span>}{' '}
       {end(to)}
-      {line.kind === 'link' && line.state !== 'approved' && <span className="text-secondary"> ({stateWord(t, line.state)})</span>}
+      {line.kind === 'link' && (line.state !== 'approved' || line.entry?.leaving) && <span className="text-secondary"> ({stateWord(t, line.state, line.entry)})</span>}
     </span>
   )
 }

@@ -66,6 +66,11 @@ export const CORNERS: Readonly<Record<string, readonly GraphEntry[]>> = {
   one: [entry('object', 'only', 'Customer', { sources: ['CRM'] })],
   /** Sixty others at one thing. */
   star: [entry('object', 'middle', 'Customer', { sources: ['CRM'] }), ...Array.from({ length: 60 }, (_, i) => [entry('object', `o${i}`, `${NOUNS[i % NOUNS.length]} ${i + 1}`, { sources: [i % 2 ? 'ERP' : 'CRM'] }), link(`l${i}`, WORDS[i % WORDS.length]!, `o${i}`, 'middle')]).flat()],
+  /** Two that no link joins with anything, of which one is spoken about, a word that speaks about nothing, and a way of four steps. */
+  alone: [
+    ...['Order', 'Delivery', 'Route', 'Driver', 'Parking space', 'Coffee machine'].map((title, i) => entry('object', `o${i}`, title, { sources: [i % 2 ? 'ERP' : 'CRM'] })), entry('number', 'per-route', 'Parcels per route', { about: ['object/o2'] }),
+    entry('word', 'car-park', 'Car park', { about: ['object/o4'] }), entry('word', 'weather', 'Weather'), ...[0, 1, 2].map((i) => link(`l${i}`, 'leads to', `o${i}`, `o${i + 1}`, i === 1 ? { state: 'draft' } : {})),
+  ],
   circle: [...['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => entry('object', id, NOUNS[i]!, { sources: ['ERP'] })), ...['ab', 'bc', 'cd', 'de', 'ef', 'fa'].map((id) => link(id, 'leads to', id[0]!, id[1]!))],
   /** Three links between the same two, one of them back, and one to itself. */
   twins: [entry('object', 'order', 'Order', { sources: ['ERP'] }), entry('object', 'customer', 'Customer', { sources: ['CRM'] }), entry('object', 'person', 'Employee', { sources: ['HR'] }), link('a', 'was placed by', 'order', 'customer'), link('b', 'is sent to', 'order', 'customer'), link('c', 'may change', 'customer', 'order', { state: 'draft' }), link('d', 'reports to', 'person', 'person'), link('e', 'takes care of', 'person', 'customer')],

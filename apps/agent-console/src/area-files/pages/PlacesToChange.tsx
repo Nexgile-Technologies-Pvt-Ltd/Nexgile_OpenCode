@@ -7,6 +7,7 @@ import type { Proposal, Setting } from '../../settings/words.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed } from '../../ui/Page.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { draftOf, emptyDraft, type LinkPlace, type LinkWay, missingIn, nameOfPlace, type PlaceDraft, type PlaceField, valueOf } from '../link-places.ts'
@@ -43,7 +44,7 @@ export function PlacesToChange({ area, me, links: { places, over }, refresh }: P
         </ul>
       )}
       {waiting.length > 0 && <p className="text-label">{t('areaFiles.links.waits', { count: waiting.length })}</p>}
-      {settings.error && !settings.data && <ErrorNotice error={settings.error} />}
+      {!settings.data && <Failed error={settings.error} />}
       {over.length === 0 ? <p className="text-label text-secondary">{t('areaFiles.links.noWay')}</p> : settings.data && <NewPlace over={over} settings={all} rest={rest} />}
     </div>
   )

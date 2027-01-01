@@ -2,7 +2,7 @@ import type { DesignedWords } from '../draw.ts'
 import type { MailDesign } from '../design.ts'
 
 /** One green point. */
-export const POINT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqPpfDwAECQHfYyI2ZQAAAABJRU5ErkJggg=='
+export const POINT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mOQr/L9DwADiAHmw1tgUgAAAABJRU5ErkJggg=='
 export const LINK = 'https://agents.northwind.test/answer/finance#0197f0.1.c2VjcmV0'
 export const design: MailDesign = {
   colours: { header: '#0b3d2e', button: '#1f7a4d' },

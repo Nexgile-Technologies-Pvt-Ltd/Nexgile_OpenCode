@@ -39,6 +39,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { sendWithKeys } from '../components/send-with-keys'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { sendUnlessSo } from '../hooks/already-so'
 import { HeldVersion } from '../hooks/held-version'
 import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WhatFollows } from '../outside-actions/WhatFollows'
@@ -543,7 +544,8 @@ function Point({ org, project, number, client, first, takesFocus, onDetail, onGo
   }
   const updatedAt = version.current.of(point.updatedAt, dialog !== null)
   const decide = (body: Outcome, idempotencyKey: string) => change(() => client.call('specs.openPoints.decide', { params, body: { ...body, updatedAt } }, { idempotencyKey }))
-  const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt } })
+  const update = (body: TextChange | Pick<UpdateOpenPointBody, 'ownerId' | 'dueOn'>) =>
+    sendUnlessSo(body, () => client.call('specs.openPoints.update', { params, body: { ...body, updatedAt } }), () => client.call('specs.openPoints.get', { params }))
   const done = (what: string) => {
     setDialog(null)
     setProblem(null)

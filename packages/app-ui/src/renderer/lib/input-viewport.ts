@@ -48,6 +48,15 @@ export function getInputAvailableHeight(
   return Math.max(0, Math.floor((bottom - top) / viewport.cssZoom - reservedHeight))
 }
 
+/** Whether `bounds` stand in something that scrolls as a whole, as the pane of a thread does in a low window. How much of them is in
+ * sight changes with each scroll there, so it is no measure. */
+export function standsInScroller(bounds: HTMLElement): boolean {
+  for (let at = bounds.parentElement; at; at = at.parentElement) {
+    if (at.scrollHeight > at.clientHeight + 1 && /auto|scroll/.test(window.getComputedStyle(at).overflowY)) return true
+  }
+  return false
+}
+
 /** Read stable panel and outer-zone geometry. Insets on #root are safe areas;
  * child chat panels are already inside those insets, so do not subtract twice. */
 export function measureInputAvailableHeight(element: HTMLElement): number {
@@ -56,9 +65,11 @@ export function measureInputAvailableHeight(element: HTMLElement): number {
   const rect = bounds?.getBoundingClientRect()
   const style = bounds ? window.getComputedStyle(bounds) : undefined
   const pixels = (value: string | undefined) => Number.parseFloat(value ?? '') || 0
+  // As if all of it were in sight, where it can be scrolled there
+  const from = bounds && rect && standsInScroller(bounds) ? rect.top - viewport.top : 0
   const parentBounds = rect ? {
-    top: rect.top + (pixels(style?.paddingTop) + pixels(style?.borderTopWidth)) * viewport.cssZoom,
-    bottom: rect.bottom - (pixels(style?.paddingBottom) + pixels(style?.borderBottomWidth)) * viewport.cssZoom,
+    top: rect.top - from + (pixels(style?.paddingTop) + pixels(style?.borderTopWidth)) * viewport.cssZoom,
+    bottom: rect.bottom - from - (pixels(style?.paddingBottom) + pixels(style?.borderBottomWidth)) * viewport.cssZoom,
   } : undefined
   const inputRect = element.getBoundingClientRect()
   const zoneRect = element.parentElement?.getBoundingClientRect()

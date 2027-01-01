@@ -42,13 +42,16 @@ const cloud = {
   /** `GET /api/v1/orgs/:orgId/workspaces` (HND-05): the bearer tokens it saw, and an answer per organisation. */
   listed: [] as string[],
   workspaces: {} as Record<string, unknown[] | number>,
+  /** `POST …/workspaces/:workspaceId/tunnels` (CLI-4): what came, and the answer. */
+  tunnelsAsked: [] as Array<{ path: string; bearer: string; body: unknown }>,
+  tunnels: null as Response | null,
 }
 
 let server: ReturnType<typeof Bun.serve>
 let base = ''
 
 function resetCloud(): void {
-  Object.assign(cloud, { authorizes: [], exchanges: [], refreshes: [], revoked: [], live: '', n: 0, inFlight: 0, maxInFlight: 0, refreshDelayMs: 0, refuseRefresh: false, listed: [], workspaces: {} })
+  Object.assign(cloud, { authorizes: [], exchanges: [], refreshes: [], revoked: [], live: '', n: 0, inFlight: 0, maxInFlight: 0, refreshDelayMs: 0, refuseRefresh: false, listed: [], workspaces: {}, tunnelsAsked: [], tunnels: null })
 }
 
 async function token(form: URLSearchParams): Promise<Response> {
@@ -98,7 +101,13 @@ beforeAll(() => {
         cloud.listed.push(req.headers.get('authorization') ?? '')
         const answer = cloud.workspaces[list[1]!] ?? []
         if (typeof answer === 'number') return Response.json({ error: { code: answer === 401 ? 'unauthenticated' : 'forbidden', message: 'Refused.', requestId: 'r-1' } }, { status: answer })
-        return Response.json({ items: answer, nextCursor: null })
+        // pages, as the platform has them
+        const [from, limit] = [Number(url.searchParams.get('cursor') ?? 0), Number(url.searchParams.get('limit') ?? 50)]
+        return Response.json({ items: answer.slice(from, from + limit), nextCursor: answer.length > from + limit ? String(from + limit) : null })
+      }
+      if (/^\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/tunnels$/.test(url.pathname) && req.method === 'POST') {
+        cloud.tunnelsAsked.push({ path: url.pathname, bearer: req.headers.get('authorization') ?? '', body: await req.json() })
+        return cloud.tunnels!
       }
       if (url.pathname === '/api/v1/oauth/revoke' && req.method === 'POST') {
         cloud.revoked.push(new URLSearchParams(await req.text()))
@@ -134,6 +143,9 @@ let whoamiTokens: string[]
 let refusedTokens: (token: string) => boolean
 /** Set: `whoami` cannot reach the cloud (a network failure). */
 let whoamiDown: Error | null
+/** Nothing that is asked about tunnels gets an answer. */
+let tunnelsDown: boolean
+const logged: string[] = []
 
 function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileCloudAccount {
   let answer!: (value: { query: Record<string, string> }) => void
@@ -161,6 +173,11 @@ function makeAccount(onSignOut?: (address: string) => Promise<void>): NexgileClo
       return whoamiProfile
     },
     now: () => clock,
+    fetch: ((input: Request | string | URL, init?: RequestInit) => {
+      if (tunnelsDown && String(input instanceof Request ? input.url : input).endsWith('/tunnels')) return Promise.reject(new TypeError('fetch failed'))
+      return fetch(input, init)
+    }) as typeof fetch,
+    log: { info: (message) => void logged.push(message), warn: (message) => void logged.push(message) },
     onSignOut,
     onChanged: () => { changes += 1 },
   })
@@ -177,6 +194,8 @@ beforeEach(() => {
   whoamiTokens = []
   refusedTokens = () => false
   whoamiDown = null
+  tunnelsDown = false
+  logged.length = 0
   whoamiProfile = EDITH
 })
 
@@ -690,5 +709,55 @@ describe('cloud workspaces (HND-05)', () => {
     whoamiDown = new TypeError('fetch failed')
     expect(await again.listWorkspaces(base)).toEqual({ state: 'unreachable', address: base, message: `Could not reach Nexgile Cloud at ${base}.` })
     expect(again.status()).toMatchObject({ signedIn: true, needsSignIn: false })
+  })
+
+  it('listWorkspaces: all pages, and the repositories that are still there', async () => {
+    whoamiProfile = { email: 'editor@acme.test', name: 'Edith', organisations: [{ id: ORG_A, slug: 'acme-dev', name: 'Acme Dev' }] }
+    const many = Array.from({ length: 230 }, (_, i) => workspaceJson(`01936f3c-7a2b-7c4d-8e5f-${String(i).padStart(12, '0')}`, `shop-${i}`, 'editor'))
+    const repository = (id: string, fullName: string, removed: boolean) => ({ id: `01936f3c-7a2b-7c4d-8e5f-60718293a4${id}`, fullName, removed })
+    cloud.workspaces[ORG_A] = [...many, { ...workspaceJson('01936f3c-7a2b-7c4d-8e5f-60718293a4c3', 'last', 'owner'), repositories: [repository('d1', 'acme/shop', false), repository('d2', 'acme/gone', true)] }]
+    const account = makeAccount()
+    await account.signIn(base)
+    const list = await account.listWorkspaces(base)
+    const workspaces = list.state === 'ok' ? list.organisations[0]!.workspaces : []
+    expect(workspaces.map(({ name }) => name)).toEqual([...many.map(({ name }) => name), 'last'])
+    expect([workspaces[0], workspaces.at(-1)]).toEqual([
+      { id: many[0]!.id, name: 'shop-0', state: 'running', role: 'editor' }, { id: '01936f3c-7a2b-7c4d-8e5f-60718293a4c3', name: 'last', state: 'running', role: 'owner', repositories: ['acme/shop'] },
+    ])
+    expect(cloud.listed).toHaveLength(3)
+  })
+
+  it('openTunnel (CLI-4): a ticket in the name of the person, and for each refusal why', async () => {
+    const at = { orgId: ORG_A, workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1' }
+    const port = { kind: 'port' as const, port: 5432 }
+    expect(await makeAccount().openTunnel(base, at, port)).toMatchObject({ state: 'needs_sign_in', address: base })
+    const account = makeAccount()
+    await account.signIn(base)
+    const given = { ticket: 'made-up-ticket-'.repeat(8), seconds: 900, workspace: { id: at.workspaceId, name: 'Shop Demo' } }
+    cloud.tunnels = Response.json(given)
+    expect(await account.openTunnel(base, at, port)).toEqual({ state: 'open', address: base, ...given })
+    expect(cloud.tunnelsAsked).toEqual([{ path: `/api/v1/orgs/${ORG_A}/workspaces/${at.workspaceId}/tunnels`, bearer: 'Bearer ngat_api_1', body: { to: port } }])
+
+    const refused = (status: number, code: string, message: string, details?: unknown) => Response.json({ error: { code, message, requestId: 'r-1', ...(details !== undefined && { details }) } }, { status })
+    cloud.tunnels = refused(403, 'forbidden', 'This organisation lets nobody reach its workspaces with SSH.', { reason: 'rules' })
+    expect(await account.openTunnel(base, at, port)).toMatchObject({ state: 'refused', address: base, code: 'forbidden', message: 'This organisation lets nobody reach its workspaces with SSH.', reason: 'rules' })
+    cloud.tunnels = refused(404, 'not_found', 'Not found.')
+    const gone = await account.openTunnel(base, at, port)
+    expect([gone.state, 'reason' in gone]).toEqual(['refused', false])
+    // nothing of it is written down
+    expect(logged.join('\n')).not.toContain('made-up-ticket')
+
+    cloud.tunnels = refused(401, 'unauthenticated', 'Sign in.')
+    expect(await account.openTunnel(base, at, port)).toEqual({ state: 'needs_sign_in', address: base })
+    expect(account.status()).toMatchObject({ needsSignIn: true })
+  })
+
+  it('openTunnel: a cloud that does not answer is unreachable, and the sign-in stays', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    tunnelsDown = true
+    const answer = await account.openTunnel(base, { orgId: ORG_A, workspaceId: '01936f3c-7a2b-7c4d-8e5f-60718293a4c1' }, { kind: 'port', port: 5432 })
+    expect(answer).toEqual({ state: 'unreachable', address: base, message: `Could not reach Nexgile Cloud at ${base}.` })
+    expect(account.status()).toMatchObject({ signedIn: true, needsSignIn: false })
   })
 })

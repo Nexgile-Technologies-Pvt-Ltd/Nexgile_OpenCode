@@ -20,6 +20,7 @@ import { Link } from '../../ui/Link.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { Failed as NotRead } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { useHeard } from '../../ui/Voice.tsx'
 import { amountIn, clockOf, lengthIn } from '../lengths.ts'
@@ -50,7 +51,7 @@ export interface WorkbenchViewProps {
 }
 
 /** Only when its agent waits for a person, and that person can say yes or no right here. */
-const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'inbox.agent', 'inbox.change', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.when', 'runs.content', 'workbenches')).AsksOnBench }
+const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'inbox.agent', 'inbox.change', 'inbox.data', 'inbox.done', 'inbox.now', 'inbox.problem', 'inbox.when', 'inbox.why', 'runs.content', 'workbenches')).AsksOnBench }
 
 /** As often as it does something, about once a second. */
 const WATCHED_MS = 1000
@@ -64,7 +65,7 @@ export function WorkbenchView({ area, run, isGoing, stop, ...rest }: WorkbenchVi
   useEffect(() => {
     if (!isGoing) void known.refresh()
   }, [isGoing])
-  if (known.error && !known.data) return <ErrorNotice error={known.error} />
+  if (known.error && !known.data) return <NotRead error={known.error} />
   if (!known.data) return <p className="text-label text-secondary">{t('workbenches.loads')}</p>
   const { workbenches } = known.data
   // it stands beside what is at work now
@@ -152,10 +153,10 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
               <p className="mt-2"><Link to={areaPath(area.id, 'inbox', asked.id)} className="font-medium underline underline-offset-2">{t(workbench.mayDecide ? 'workbenches.asks.decide' : 'workbenches.asks.look')}</Link></p>
             </Notice>
           )}
-          <WorkFolder area={area.id} run={run} workbench={workbench} times={times} />
+          <WorkFolder of={id} area={area.id} run={run} workbench={workbench} times={times} />
         </div>
       </div>
-      <DoneOnIt area={area.id} run={run} files={workbench.files} times={times} {...done} />
+      <DoneOnIt of={id} area={area.id} run={run} files={workbench.files} times={times} {...done} />
     </section>
   )
 }

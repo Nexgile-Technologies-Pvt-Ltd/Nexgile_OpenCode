@@ -117,4 +117,16 @@ describe('cron-matcher', () => {
     expect(firings('30 2 * * *', 'Europe/Berlin', '2027-10-30T23:00:00Z', 5)).toEqual(['00:30']);
     expect(firings('*/15 * * * *', 'Europe/Berlin', '2027-10-30T23:00:00Z', 4)).toHaveLength(16);
   });
+
+  it('runs it once too where the process has the zone of the task, as a cloud workspace has', () => {
+    const before = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin';
+    try {
+      expect(firings('30 2 * * *', 'Europe/Berlin', '2027-10-30T23:00:00Z', 5)).toEqual(['00:30']);
+      expect(firings('*/15 * * * *', 'Europe/Berlin', '2027-10-30T23:00:00Z', 4)).toHaveLength(16);
+      expect(firings('30 2 * * *', 'Europe/Berlin', '2027-03-27T23:00:00Z', 5)).toEqual(['01:30']);
+    } finally {
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+    }
+  });
 });

@@ -70,7 +70,7 @@ export function SkillTable({ skills, projects, shown, pathOf }: SkillTableProps)
     <div className="min-w-0">
       <table role="table" className={`w-full table-fixed border-collapse ${PHONE_TABLE}`} data-skills={skills.length}>
         <caption className="sr-only">{t('studio.skills.title')}</caption>
-        <colgroup><col /><col className="w-20" /><col className="w-40" /></colgroup>
+        <colgroup><col /><col className="w-20 lg:max-xl:w-16" /><col className="w-40 lg:max-xl:w-24" /></colgroup>
         <thead role="rowgroup" className={PHONE_HEAD}><tr role="row"><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.skill')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.version')}</th><th role="columnheader" scope="col" className={HEAD}>{t('studio.skills.column.usedBy')}</th></tr></thead>
         <tbody role="rowgroup" ref={body} className={PHONE_BODY}>{skills.slice(0, most).map((skill) => <Row key={skill.id} skill={skill} all={projects} isShown={skill.id === shown} href={pathOf(skill)} />)}</tbody>
       </table>

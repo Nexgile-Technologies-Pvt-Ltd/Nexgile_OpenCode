@@ -98,12 +98,26 @@ describe('GuestOrgsStore', () => {
     const { calls, client: c } = client([[ACME], [ACME, GLOBEX]])
     const store = new GuestOrgsStore(c, session('ann'))
     expect(store.snapshot().status).toBe('unknown')
-    await Promise.all([store.load(), store.load(), store.refresh()])
+    await Promise.all([store.load(), store.load(), store.load()])
     await store.load()
     expect({ calls, items: store.snapshot().items }).toEqual({ calls: ['guest.orgs'], items: [ACME] })
     expect(store.bySlug('globex')).toBeUndefined()
     await store.refresh()
     expect([store.bySlug('globex'), store.byId(ACME.orgId)]).toEqual([GLOBEX, ACME])
+  })
+
+  test('an invitation that was accepted while the list was on its way is in it: the answer from before is not the last one (#2493)', async () => {
+    let answer: (value: { items: GuestOrg[] }) => void = () => {}
+    const { calls, client: c } = client([new Promise(resolve => (answer = resolve)), [ACME, GLOBEX]])
+    const store = new GuestOrgsStore(c, session('ann'))
+    const opened = store.load()
+    const accepted = [store.refresh(), store.refresh()]
+    expect(calls).toHaveLength(1)
+    answer({ items: [ACME] })
+    await opened
+    await Promise.all(accepted)
+    expect(calls).toHaveLength(2)
+    expect(store.bySlug('globex')).toEqual(GLOBEX)
   })
 
   test('a failed read keeps what the tab knew and is tried again by the next one who asks', async () => {

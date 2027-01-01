@@ -10,12 +10,11 @@ import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Field } from '../ui/PageField.tsx'
 import { momentIn } from '../ui/time.ts'
+import { isTooSoon } from '../ui/too-soon.ts'
 import { PartOfPaper } from './Paper.tsx'
 import type { PageView, WordView } from './recognised.ts'
 
 const LONGEST = 200
-/** The second press on Enter was meant for the word before: nobody has looked at this one yet. */
-const TOO_SOON_MS = 700
 
 export interface WordFormProps {
   area: string
@@ -59,7 +58,7 @@ export function WordForm({ area, file, page, at, sheet, word, refresh, onDone, o
   // somebody else was here meanwhile: the next press is about what they have said
   const isOther = isNew && !isSending && !(failure instanceof Lost && word.text === state?.sent)
   const send = async (now: string): Promise<void> => {
-    if (isSending || performance.now() - cameAt.current < TOO_SOON_MS) return
+    if (isSending || isTooSoon(cameAt.current)) return
     if (isOther) seen.current = { was: word.text, since: corrected?.at ?? null }
     setState({ sent: now, failure: null })
     try {

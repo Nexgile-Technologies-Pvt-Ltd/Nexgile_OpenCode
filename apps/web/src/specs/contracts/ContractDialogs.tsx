@@ -4,7 +4,7 @@
  * compared with, and delete it. Values stay after a failure; a new contract is sent with one `Idempotency-Key` per
  * submission (`Submitter`), so a double click or a retry makes one.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CreateContractBody, SpecContract, SpecProjectRepository, UpdateContractBody } from '@nexgile/platform-client'
 import { contractNameFor, sniffContractFormat, type ContractFormat } from '@nexgile/spec-model/contracts/files'
@@ -12,6 +12,7 @@ import { unlessGone } from '../specs-errors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { NotRead, useChoices, type Choices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
 import { allRepositories } from '../every-page'
@@ -39,21 +40,9 @@ function useOpen(): { readonly current: boolean } {
   return open
 }
 
-/** The project's connected repositories, those that left their installation without; null while they are read. */
-function useRepositories(client: SpecsClient, orgId: string, projectId: string): SpecProjectRepository[] | null {
-  const [repositories, setRepositories] = useState<SpecProjectRepository[] | null>(null)
-  useEffect(() => {
-    let live = true
-    allRepositories(client, { orgId, projectId }).then(
-      (items) => live && setRepositories(hostedRepositories(items).filter((r) => !r.removed)),
-      () => live && setRepositories([]),
-    )
-    return () => {
-      live = false
-    }
-  }, [client, orgId, projectId])
-  return repositories
-}
+/** The project's connected repositories, those that left their installation without. */
+const useRepositories = (client: SpecsClient, orgId: string, projectId: string): Choices<SpecProjectRepository> =>
+  useChoices('repositories', useCallback(async () => hostedRepositories(await allRepositories(client, { orgId, projectId })).filter((r) => !r.removed), [client, orgId, projectId]))
 
 function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error: string | null; children(attrs: { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string }): ReactNode }) {
   const described = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ')
@@ -126,7 +115,8 @@ export function AddContractDialog({ client, orgId, projectId, spec, taken, onClo
   const { t } = useTranslation()
   const id = useId()
   const open = useOpen()
-  const repositories = useRepositories(client, orgId, projectId)
+  const choices = useRepositories(client, orgId, projectId)
+  const repositories = choices.items
   const [way, setWay] = useState<Way>('file')
   const [format, setFormat] = useState<ContractFormat>('openapi')
   const [name, setName] = useState('')
@@ -250,6 +240,7 @@ export function AddContractDialog({ client, orgId, projectId, spec, taken, onClo
               </span>
             </label>
           ))}
+          <NotRead choices={choices} />
         </fieldset>
         {way === 'file' && (
           <>
@@ -407,7 +398,8 @@ export function RenameContractDialog({ client, orgId, contract, onClose, onChang
 export function RepositoryFileDialog({ client, orgId, contract, onClose, onChanged }: ContractDialogProps & { onChanged(contract: SpecContract): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const repositories = useRepositories(client, orgId, contract.projectId)
+  const choices = useRepositories(client, orgId, contract.projectId)
+  const repositories = choices.items
   const [file, setFile] = useState<RepositoryFileValue>({ repositoryId: contract.repository?.repositoryId ?? '', path: contract.repository?.path ?? '' })
   const repositoryId = file.repositoryId || repositories?.[0]?.id || ''
   const empty = file.path.trim() === ''
@@ -428,6 +420,8 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
       {({ busy, touched, problem, clear }) =>
         none ? (
           <Notice tone="info">{t('specs.contracts.path.noRepository')}</Notice>
+        ) : choices.problem ? (
+          <NotRead choices={choices} />
         ) : (
           <>
             <RepositoryFileFields

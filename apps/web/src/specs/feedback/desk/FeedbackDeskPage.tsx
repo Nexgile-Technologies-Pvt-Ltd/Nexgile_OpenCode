@@ -25,7 +25,7 @@ import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { typingIn, usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../../shell/router'
 import { useSession } from '../../../shell/session'
 import { useNow } from '../../../shell/use-now'
 import { useAppliedFeedback } from '../../agent/chat/applied'
@@ -367,13 +367,14 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
               problem={themeForm.problem}
               onCancel={() => setComposing(null)}
               onSubmit={(values) => {
+                const leadOn = wayFromHere()
                 setThemeForm({ busy: true, problem: null })
                 client.call('specs.themes.create', { params, body: values }).then(
                   ({ theme }) => {
                     setThemeForm({ busy: false, problem: null })
                     setComposing(null)
                     refresh()
-                    navigateShell(themePath(org.slug, project.key, theme.key))
+                    leadOn(themePath(org.slug, project.key, theme.key))
                   },
                   (error: unknown) => setThemeForm({ busy: false, problem: feedbackProblem(error) }),
                 )

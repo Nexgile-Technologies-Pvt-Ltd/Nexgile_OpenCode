@@ -211,6 +211,8 @@ describe('what is refused', () => {
   })
 
   test('files that no package has, with what is possible', () => {
+    // a kind of the map that came after this version
+    expect(onlyMessage(smallest({ 'ontology/matches/debtor-account.yaml': 'title: A' }))).toBe('This version of the program does not know the folder "ontology/matches/". It knows "ontology/objects/", "ontology/links/", "ontology/things/", "ontology/words/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "ontology/numbers/", "ontology/examples/". If a newer version made this package, install that version here too.')
     expect(onlyMessage(smallest({ 'README.md': 'Hello' }))).toMatch(/^A package has no file here\. Possible are: agent-package\.yaml, agents\/<id>\.yaml, .*tests\/<id>\.yaml, judges\/<id>\.yaml, personas\/<id>\.yaml, wishes\/<id>\.yaml, notes\/<id>\.yaml\.$/)
     expect(onlyMessage(smallest({ 'agents/other.yml': reader }))).toBe('Files in agents/ are called "agents/<id>.yaml".')
     expect(onlyMessage(smallest({ 'templates/letters/claim.docx': 'x' }))).toBe('Files in templates/ are called "templates/<id>.docx" or "templates/<id>.xlsx" or "templates/<id>.pptx" or "templates/<id>.html" or "templates/<id>.xml".')

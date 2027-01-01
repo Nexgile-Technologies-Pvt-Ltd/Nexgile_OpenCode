@@ -1,6 +1,6 @@
 /** The pieces of the page of a program whose source is lost (DBR-10): the agent's session, what is still to be looked at, a screen, the questions. */
 import { SPECS_LIST as LIST } from '../components/specs-styles'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, ChevronDown, CircleDashed, Eye, EyeOff, Hourglass, ImageOff, MessageCircleQuestion, Pencil, Play, Plus, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { isAttachmentVideoType, type AttachmentSummary, type LostProgram, type ProgramNote, type ProgramScreenJson, type ProgramTryJson, type WantedThingJson } from '@nexgile/platform-client'
@@ -11,6 +11,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { JobTrouble } from '../agent/JobTrouble'
 import { MostCost, useWithoutPrice, WithoutPrice } from '../agent/without-price'
+import { useLastWords } from '../hooks/last-words'
 import { usd } from '../tests/agent-run'
 import { AgentRunProblemNotice } from '../tests/RunWithAgent'
 import { FIELD_KIND_KEYS, lostProblem, marksOf, sessionLive, sessionWords, WANTED_ACTION_KEYS, wantedWords, type LostProblem, type Mark } from './model'
@@ -28,18 +29,13 @@ export function useChange(onStale: () => void) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<LostProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const { open, failed } = useLastWords()
   async function run(action: () => Promise<void>, onError?: (error: unknown) => void) {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       await action()
     } catch (error) {
@@ -48,6 +44,7 @@ export function useChange(onStale: () => void) {
         setProblem(found)
         onError?.(error)
       }
+      failed(found, error)
       if (found.stale) onStale()
     } finally {
       running.current = false

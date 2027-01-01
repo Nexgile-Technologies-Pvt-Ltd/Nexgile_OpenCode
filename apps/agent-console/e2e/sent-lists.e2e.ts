@@ -106,7 +106,7 @@ test('whoever may not see the values sees the numbers alone', async ({ bench, co
   await other.close()
 })
 
-test('a list with a thousand rows is there in less than a second, and all of them are when somebody wants them', async ({ bench, context }) => {
+test('a list with a thousand rows is there in less than a second, and all of them are when somebody wants them', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const address = await planned(bench, context, 'listed-three', { count: 1_000, supplier: 'Lamps', ofAll: true })
   const page = await context.newPage()

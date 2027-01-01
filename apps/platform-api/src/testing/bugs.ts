@@ -297,6 +297,11 @@ export async function recordResult(tx: OrgTx, env: TestsEnv, actor: TestsActor, 
   return { execution, bug }
 }
 
+/** Holds several bugs, in one order for everybody. */
+export async function lockBugs(tx: OrgTx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await tx.named('tests.bugs_lock')`select id from test_bugs where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
+}
+
 // ---- update ----
 
 async function versionConflict(tx: OrgTx, row: BugRow): Promise<ApiError> {
@@ -536,6 +541,7 @@ export async function settleBugsOfItem(tx: OrgTx, env: TestsEnv, workItemId: str
           and a.verb = 'specs.test_bug.updated' and a.object_type = 'test_bug' and a.object_id = l.bug_id::text
           and a.data->>'workItemId' = ${workItemId}))
     order by b.number`
+  await lockBugs(tx, rows.map((r) => r.bugId))
   let changed = 0
   for (const r of rows) if (await settleBug(tx, env, r.bugId, cause)) changed++
   return changed

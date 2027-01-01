@@ -73,6 +73,7 @@ import { CompactAcceptPlanDrawer } from './CompactAcceptPlanDrawer'
 import { PlanDocumentReview, PlanExitChoices, PlanExitDecision, PlanExitReviewEcho, PlanExitReviewPanel, type PlanExitChoice, type PlanExitComment, type PlanExitReview } from './PlanExitChoices'
 import { ResponseFooter } from './turn/ResponseFooter'
 import { NextSteps, PassageHint } from './next-steps'
+import { hostNow } from '../../lib/host-clock'
 import { withoutPassages } from '../../lib/passage'
 import { ChatReplyContext } from './reply'
 import { buildReplyRef } from '@nexgile/shared/sessions/reply-to'
@@ -400,7 +401,7 @@ function shouldShowContent(
     return { shouldShow: true, reason: 'complete', wordCount }
   }
 
-  const elapsed = streamStartTime ? Date.now() - streamStartTime : 0
+  const elapsed = streamStartTime ? hostNow() - streamStartTime : 0
 
   // Minimum buffer time - always wait at least 500ms
   if (elapsed < BUFFER_CONFIG.MIN_BUFFER_MS) {

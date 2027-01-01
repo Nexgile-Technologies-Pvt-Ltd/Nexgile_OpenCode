@@ -225,14 +225,17 @@ class Column(Reference):
 
     __slots__ = ()
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, table: str | None = None) -> None:
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or len(name) > 100:
             raise WrongExpression(
                 f'{name!r} is no field of an object. It has at most 100 letters a to z, digits and "_", and does not begin with a digit.'
             )
         super().__init__(name)
         # a word of the language needs the sign that it is a column
-        object.__setattr__(self, "_text", f"${{row.{name}}}" if name.lower() in _KEPT else name)
+        text = f"${{row.{name}}}" if name.lower() in _KEPT else name
+        # a column of another table stands behind the name of this table, in a number over a thing
+        object.__setattr__(self, "_text", text if table is None else f"{table}.{name}")
+        object.__setattr__(self, "_path", (name,) if table is None else (name, table))
 
     def __reduce__(self) -> tuple[object, ...]:
         return Column, self._path

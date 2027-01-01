@@ -98,8 +98,8 @@ func TestAccUnknownKind(t *testing.T) {
 func TestAccForeseen(t *testing.T) {
 	theWorld(t)
 	p := newPlace(t, "foreseen")
-	group := func(name string) string {
-		return needs + "resource \"nexgile_group\" \"x\" {\n  name = \"" + name + "\"\n}\n"
+	set := func(name string) string {
+		return needs + "resource \"nexgile_rule_set\" \"x\" {\n  name  = \"" + name + "\"\n  rules = { mode = \"ask\" }\n}\n"
 	}
 	// the tool warns of the provider that is taken from a folder
 	warnings := func(out string) int {
@@ -117,26 +117,26 @@ func TestAccForeseen(t *testing.T) {
 			}
 		}
 	}
-	p.write("main.tf", group("Foreseen"))
+	p.write("main.tf", set("Foreseen"))
 	plan()
 
-	made := fmt.Sprint(byHand(t, "make", map[string]any{"kind": "groups", "value": map[string]any{"name": "FORESEEN"}})["id"])
-	plan("There is one by this name", "somebody made Foreseen by hand", "import nexgile_group.<name> "+made)
+	made := fmt.Sprint(byHand(t, "make", map[string]any{"kind": "rule-sets", "value": map[string]any{"name": "FORESEEN", "rules": map[string]any{"mode": "ask"}}})["id"])
+	plan("There is one by this name", "somebody made Foreseen by hand", "import nexgile_rule_set.<name> "+made)
 
-	t.Cleanup(func() { byHand(t, "turn", map[string]any{"key": "studio.enabled", "on": true}) })
-	byHand(t, "turn", map[string]any{"key": "studio.enabled", "on": false})
-	plan("This part of the platform is off", "nexgile_group: the organisation has it not switched on")
+	t.Cleanup(func() { byHand(t, "turn", map[string]any{"key": "cloud.rule_sets", "on": true}) })
+	byHand(t, "turn", map[string]any{"key": "cloud.rule_sets", "on": false})
+	plan("This part of the platform is off", "nexgile_rule_set: the organisation has it not switched on")
 	if out := p.good(1, "apply", "-no-color", "-auto-approve"); !strings.Contains(out, "This feature is turned off for now.") {
 		t.Error(out)
 	}
-	byHand(t, "turn", map[string]any{"key": "studio.enabled", "on": true})
+	byHand(t, "turn", map[string]any{"key": "cloud.rule_sets", "on": true})
 
 	// what the files have already is no second one, also while it is made anew
-	if err := asked(t).Delete(context.Background(), "groups", made); err != nil {
+	if err := asked(t).Delete(context.Background(), "rule-sets", made); err != nil {
 		t.Fatal(err)
 	}
 	p.good(0, "apply", "-no-color", "-auto-approve")
-	if out := p.good(2, "plan", "-no-color", "-detailed-exitcode", "-replace=nexgile_group.x"); warnings(out) > 0 {
+	if out := p.good(2, "plan", "-no-color", "-detailed-exitcode", "-replace=nexgile_rule_set.x"); warnings(out) > 0 {
 		t.Errorf("no warning is expected:\n%s", out)
 	}
 	p.good(0, "destroy", "-no-color", "-auto-approve")

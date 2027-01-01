@@ -82,11 +82,21 @@ test('a full map takes no more, and a decision is as fast as in a small map', as
     insert into company_map_entries select (jsonb_populate_record(e, jsonb_build_object('entry_id', 'filler-' || n))).* from company_map_entries e, generate_series(1, ${COMPANY_MAP_LIMITS.entries - N}::int) n
     where e.org_id = ${m.c.orgA.id} and e.kind = 'object' and e.entry_id = 'customer-1'`
   expect((await m.w.call(m.editor, 'POST', m.url('/entries'), { kind: 'object', content: { ...WORDS.object('more'), source: from('crm', 'more') } })).body.error.code).toBe('limit_reached')
-  const draft = (await m.list('?state=draft&kind=object')).entries[0]!
+  // nor by a program, and nor by the way back of something that was taken out
+  const found = await m.w.call(m.editor, 'POST', m.url('/drafts'), { from: 'from-sql', entries: [{ kind: 'object', content: { ...WORDS.object('more'), id: 'more', source: from('crm', 'more') } }] })
+  expect([found.status, found.body.error?.code]).toEqual([(await m.w.call(m.editor, 'POST', m.url('/entries'), { kind: 'object', content: { ...WORDS.object('more'), source: from('crm', 'more') } })).status, 'limit_reached'])
+  const [out, draft] = (await m.list('?state=draft&kind=object')).entries
+  await m.decide(`object/${out!.id}`, { decision: 'take_out', revision: out!.revision, note: '' })
+  const taken = await m.w.call(m.editor, 'POST', m.url('/entries'), { kind: 'object', content: { ...WORDS.object('last'), id: 'last', source: from('crm', 'last') } })
+  expect(taken.status).toBe(201)
+  const back = { decision: 'bring_back', revision: (await m.entry(`object/${out!.id}`)).revision } as const
+  expect((await m.send(`object/${out!.id}`, back)).body.error.code).toBe('limit_reached')
+  await m.decide('object/last', { decision: 'take_out', revision: 1, note: '' })
+  expect((await m.decide(`object/${out!.id}`, back)).entry.state).toBe('draft')
   const started = performance.now()
-  await m.approve(`${draft.kind}/${draft.id}`)
+  await m.approve(`object/${draft!.id}`)
   const ms = performance.now() - started
   console.info(`reading and approving one: ${Math.round(ms)} ms`)
   expect(ms).toBeLessThan(1_000)
-  expect(await digestOf({ kind: 'object', content: (await m.entry(`${draft.kind}/${draft.id}`)).content as never })).toBeString()
+  expect(await digestOf({ kind: 'object', content: (await m.entry(`object/${draft!.id}`)).content as never })).toBeString()
 })

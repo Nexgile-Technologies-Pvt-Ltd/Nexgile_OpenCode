@@ -240,6 +240,21 @@ describe('what the page asks for', () => {
     expect(asked()).toEqual(['POST /decide', 'PUT ', 'DELETE '])
     expect(store.getSnapshot()).toEqual({ git: { connection: null }, error: null })
   })
+  test('a decision whose answer got lost goes out again with the same key, and the next one with another', async () => {
+    const keys: string[] = []
+    let isAway = true
+    const store = new GitStore({ call: (async (_id: string, _input: unknown, { idempotencyKey }: { idempotencyKey: string }) => {
+      keys.push(idempotencyKey)
+      if (isAway) throw { code: 'network' }
+      return { connection: connection() }
+    }) as never }, IDS.acme, IDS.created)
+    const body = decisionOf(problem('folder_gone'), 'studio')
+    await expect(store.decide(body)).rejects.toEqual({ code: 'network' })
+    isAway = false
+    await store.decide(body)
+    await store.decide(body)
+    expect([keys[0] === keys[1], keys[1] === keys[2], keys.every(Boolean)]).toEqual([true, false, true])
+  })
   test('an answer from before a decision, that arrives after it, changes nothing', async () => {
     const waiting: ((answer: unknown) => void)[] = []
     const store = new GitStore({ call: (() => new Promise((resolve) => waiting.push(resolve))) as never }, IDS.acme, IDS.created)

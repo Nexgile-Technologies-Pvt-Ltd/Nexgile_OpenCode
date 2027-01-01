@@ -62,6 +62,8 @@ export interface SharedAppHostExtras {
   browserSignIns?: AppHost['browserSignIns']
   /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
   webEditor?: AppHost['webEditor']
+  /** CLI-4: the editor on the person's own computer (`cloud/tunnels/`). */
+  computerEditor?: AppHost['computerEditor']
   /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
   sourceSignIns?: AppHost['sourceSignIns']
   /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
@@ -74,9 +76,13 @@ export interface SharedAppHostExtras {
   ownComputers?: AppHost['ownComputers']
   /** CLI-8: the way to the list of all work (`cloud/all-work/waiting.ts`). */
   allWork?: AppHost['allWork']
+  overviews?: AppHost['overviews']
   /** EVR-4: a talk with the agent about one of its chats (`talk/host.ts`). */
   talk?: AppHost['talk']
 }
+
+/** Written out, so that the app does not load the reader of guides for it (`../guides/guides.ts`); `starts-guide.test.tsx` holds the two together. */
+export const GOAL_GUIDE = '/guides/automations#a-goal-for-a-workstream'
 
 export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uploads'>, extras: SharedAppHostExtras = {}): AppHost {
   const endpointHosts = extras.devEndpointHosts ?? devEndpointHosts()
@@ -97,6 +103,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(extras.PullRequestReview ? { PullRequestReview: extras.PullRequestReview } : {}),
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
     ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
+    goalGuide: GOAL_GUIDE,
     ...(extras.ownUse ? { ownUse: extras.ownUse } : {}),
     ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
@@ -105,6 +112,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(extras.computer ? { computer: extras.computer } : {}),
     ...(extras.browserSignIns ? { browserSignIns: extras.browserSignIns } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
+    ...(extras.computerEditor ? { computerEditor: extras.computerEditor } : {}),
     ...(host.uploads ? { fileUploads: host.uploads } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),
@@ -112,6 +120,7 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uplo
     ...(extras.rules ? { rules: extras.rules } : {}),
     ...(extras.ownComputers ? { ownComputers: extras.ownComputers } : {}),
     ...(extras.allWork ? { allWork: extras.allWork } : {}),
+    ...(extras.overviews ? { overviews: extras.overviews } : {}),
     ...(extras.talk ? { talk: extras.talk } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),

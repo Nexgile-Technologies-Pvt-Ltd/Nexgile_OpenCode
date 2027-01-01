@@ -21,6 +21,7 @@ import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { reasonOf } from '../../shell/errors'
 import { platform } from '../../shell/platform'
+import { useStillHere } from '../../shell/use-still-here'
 import { useStep } from '../use-step'
 import { chatProblem, fieldProblems, programName, wayHint, wayLabel } from './model'
 
@@ -91,6 +92,7 @@ export function ConnectDialog({ orgId, kinds, again, onClose, onConnected }: { o
   const [isChecked, setChecked] = useState(false)
   const form = useRef<HTMLDivElement>(null)
   const { busy, error, run, clear } = useStep()
+  const stillHere = useStillHere()
   // what is there already stays as it was when its field is left empty
   const keeps = again !== null && again.way === way.way
   const missing = keeps ? [] : way.fields.filter(({ name }) => !fields[name]?.trim()).map(({ name }) => name)
@@ -115,6 +117,7 @@ export function ConnectDialog({ orgId, kinds, again, onClose, onConnected }: { o
       return
     }
     if (!prepared) return
+    const isHere = stillHere()
     run(async () => {
       try {
         const given = Object.fromEntries(way.fields.map(({ name }) => [name, fields[name]?.trim() ?? '']).filter(([, value]) => value !== ''))
@@ -122,6 +125,7 @@ export function ConnectDialog({ orgId, kinds, again, onClose, onConnected }: { o
         if (item) return onConnected(item)
         const there = safeLinkUrl(open ?? '')
         if (!there) throw new Error('no address')
+        if (!isHere()) return
         window.location.assign(there)
         // the browser is on its way out. Whoever comes back with Back can press again
         await new Promise((resolve) => window.addEventListener('pageshow', resolve, { once: true }))

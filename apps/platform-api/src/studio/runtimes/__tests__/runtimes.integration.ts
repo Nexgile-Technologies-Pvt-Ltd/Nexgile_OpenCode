@@ -132,6 +132,18 @@ describe('who may do what', () => {
     expect((await w.call(c.members.A.admin, 'POST', runtimes(), {})).status).toBe(400)
   })
 
+  test('two people give another name at the same moment: the second one is told what stands there now', async () => {
+    const { runtime } = await made('Werk Kiel')
+    const rename = (who: 'owner' | 'admin', name: string, was?: string) => w.call(c.members.A[who], 'PATCH', `${runtimes()}/${runtime.id}`, { name, ...(was !== undefined && { was: { name: was } }) })
+    const both = await Promise.all([rename('owner', 'Kiel North', 'Werk Kiel'), rename('admin', 'Kiel South', 'Werk Kiel')])
+    expect(both.map(({ status }) => status).sort()).toEqual([200, 409])
+    const kept = both.find(({ status }) => status === 200)!.body.name
+    expect(both.find(({ status }) => status === 409)!.body.error.details).toEqual({ reason: 'changed_meanwhile', now: { name: kept } })
+    expect((await w.call(c.members.A.admin, 'GET', `${runtimes()}/${runtime.id}`)).body.name).toBe(kept)
+    // the same request twice, and one that does not say what it saw
+    expect([(await rename('admin', kept, 'Werk Kiel')).status, (await rename('admin', 'Kiel')).body.name]).toEqual([200, 'Kiel'])
+  })
+
   test('an organisation has at most as many as the limit says, also when two people make the last one at the same moment', async () => {
     const [{ have }] = (await w.t.admin`select count(*)::int as have from studio_runtimes where org_id = ${A}`) as [{ have: number }]
     await w.t.admin`insert into studio_runtimes (id, org_id, name) select gen_random_uuid(), ${A}, 'Filler ' || i from generate_series(1, ${L.runtimes - 1 - have}) i`

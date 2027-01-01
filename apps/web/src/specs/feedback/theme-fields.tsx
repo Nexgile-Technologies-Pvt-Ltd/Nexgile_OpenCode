@@ -12,7 +12,7 @@
  * Every name, title, label and the brief are shown as text: the brief as Markdown drawn as elements (the comments'
  * parser), never as HTML.
  */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   checkThemeFields,
@@ -33,6 +33,7 @@ import { ListChecks } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { documentsApart } from '../by-name'
 import { CommentMarkdown } from '../comments/markdown'
+import { NotRead, notRead } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { changesDocuments, changesPeople, useChoicesRound } from '../hooks/use-choices'
@@ -44,6 +45,7 @@ import { namesToldApart } from '../people-order'
 import { withOrgAdmins } from '../project-people'
 import { featurePath } from '../paths'
 import { FEEDBACK_TRIAGERS, roleThatCounts } from '../permissions'
+import type { SpecsProblem } from '../specs-errors'
 import { parseLabelLine } from '../tests/model'
 import { fieldProblem, THEME_TYPE_KEYS, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, TEXTAREA } from './parts'
@@ -65,22 +67,27 @@ export interface ThemeChoices {
   people: readonly ThemePerson[]
   /** The project's live features, depth first. */
   features: readonly FeatureTreeNode[]
+  /** The lists that could not be read, or not whole: `ThemeChoicesNotRead` says so. */
+  unread?: { people: SpecsProblem | null; features: SpecsProblem | null }
+  again?(): void
 }
 
 /**
- * The selects' choices; each list stays empty when it cannot be read (the theme's own values still show). They are read again
+ * The selects' choices; a list that cannot be read stays as it was, and is named in `unread` (the theme's own values still show). They are read again
  * when people or features of the project change, and with a new `round` (after a refused feature or assignee, which the lists
  * may still offer).
  */
 export function useThemeChoices(client: SpecsClient, orgId: string, projectId: string, round = 0): ThemeChoices {
   const [people, setPeople] = useState<readonly ThemePerson[]>([])
   const [features, setFeatures] = useState<readonly FeatureTreeNode[]>([])
+  const [unread, setUnread] = useState<NonNullable<ThemeChoices['unread']>>({ people: null, features: null })
+  const [turn, setTurn] = useState(0)
   const changed = useChoicesRound(orgId, projectId, (event) => changesPeople(event) || changesDocuments(event))
   useEffect(() => {
     let live = true
     void (async () => {
       const out: ThemePerson[] = []
-      let isPart = false
+      let problem: SpecsProblem | null = null
       // a guest of the project does not see who is in the organisation: the project's own members then
       const known: Parameters<typeof namesToldApart>[0][number][] = []
       const orgPeople = readOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), () => [])
@@ -93,26 +100,41 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
           if (!answer.nextCursor || answer.nextCursor === cursor) break
           cursor = answer.nextCursor
         }
-      } catch {
+      } catch (error) {
         // the choices stay as read
-        isPart = true
+        problem = notRead('people', error)
       }
       const inOrg = await orgPeople
       const told = namesToldApart([...known, ...inOrg])
       const everybody = withOrgAdmins(out, inOrg).map((p) => (told.has(p.userId) ? { ...p, displayName: told.get(p.userId)! } : p))
-      if (live) setPeople((now) => (isPart && now.length > 0 ? now : everybody))
+      if (!live) return
+      setPeople((now) => (problem !== null && now.length > 0 ? now : everybody))
+      setUnread((now) => ({ ...now, people: problem }))
     })()
     void client.call('specs.features.tree', { params: { orgId, projectId } }).then(
       (answer) => {
-        if (live) setFeatures(answer.items)
+        if (!live) return
+        setFeatures(answer.items)
+        setUnread((now) => ({ ...now, features: null }))
       },
-      () => {},
+      (error: unknown) => live && setUnread((now) => ({ ...now, features: notRead('features', error) })),
     )
     return () => {
       live = false
     }
-  }, [client, orgId, projectId, round, changed])
-  return { people, features }
+  }, [client, orgId, projectId, round, turn, changed])
+  return { people, features, unread, again: useCallback(() => setTurn((now) => now + 1), []) }
+}
+
+/** Under the selects: which of their lists could not be read, with Retry. Nothing while all is well. */
+export function ThemeChoicesNotRead({ choices }: { choices: ThemeChoices | undefined }) {
+  const again = choices?.again ?? (() => {})
+  return (
+    <>
+      <NotRead choices={{ problem: choices?.unread?.features ?? null, again }} />
+      <NotRead choices={{ problem: choices?.unread?.people ?? null, again }} />
+    </>
+  )
 }
 
 type T = (key: string, values?: Record<string, unknown>) => string
@@ -314,6 +336,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
         ),
       )}
       </div>
+      {canTriage && <ThemeChoicesNotRead choices={choices} />}
       {canTriage && theme.feature && (
         <p className="text-label-sm">
           <ShellLink href={featurePath(orgSlug, projectKey, theme.feature.name)} className="underline underline-offset-2" data-theme-feature-link="">{t('specs.feedback.themes.field.openFeature', { name: theme.feature.title || theme.feature.name })}</ShellLink>

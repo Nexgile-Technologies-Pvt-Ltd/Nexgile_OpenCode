@@ -449,7 +449,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). To merge a new Craft Agents release from
 
 Settings > App > Sandbox. Off by default; once on, commands cannot change anything outside the session's working directory, even when you approve them.
 
-- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile-opencode`, the OS keyring, …) are hidden.
+- Each session's shell commands (the Pi `bash` tool and the Claude `Bash` tool) run in an isolated environment: the computer's files are read-only, only the session's working directory, its session folder and package caches (`~/.npm`, `~/.cache`, …) are writable, `/tmp` is private to the session, and credential folders (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.nexgile-opencode`, the OS keyring, …) are hidden, also where a link leads to them (`~/.ssh` into `~/dotfiles`).
 - Network for those commands: **Blocked** (no network), **Limited** (only hosts on the allow-list, enforced by a per-session proxy) or **Open**. This is separate from the app's proxy under Network; allowed traffic still goes through that proxy.
 - Optionally, local (stdio) MCP servers start inside the same sandbox.
 - If no sandbox is available, commands run on the computer and Settings says so, unless "Never run commands outside the sandbox" is on.

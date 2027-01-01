@@ -94,6 +94,8 @@ export interface App {
   objects(signal: AbortSignal): Promise<AppObject[]>
   /** Null: there is none with this name, or none for this account. */
   object(name: { schema: string | null; name: string }, signal: AbortSignal): Promise<AppTable | null>
+  /** The same for many, in fewer calls than one for each. Those that are not there are left out. Without it, each one is asked for. */
+  several?(names: ReadonlyArray<{ schema: string; name: string }>, signal: AbortSignal): Promise<AppTable[]>
   /** Null: the system has no words for it. */
   worded(table: AppTable, test: Test): Worded | null
   /** Whether the system can add up like this. */
@@ -113,6 +115,8 @@ export interface App {
   /** So many keys go into one question, for records that belong to others. */
   keysAtOnce: number
   account(signal: AbortSignal, isThorough: boolean): Promise<AccountReport>
+  /** The name with which it signs in there. Null: the system does not say it. */
+  whoAmI?(signal: AbortSignal): Promise<string | null>
 }
 
 /** The name of a field or a table, from wherever it comes. It is written into questions and addresses, where a "/" or a space would be a part of them. */

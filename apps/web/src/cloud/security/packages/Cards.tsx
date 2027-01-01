@@ -8,14 +8,13 @@ import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { ShellLink } from '../../../shell/ShellLink'
-import { shortName } from '../../repositories'
 import { useStep } from '../../use-step'
 import { packagesPath } from '../asked'
 import { CARD, LINK, Refused } from '../parts'
 import type { SecurityClient } from '../use-findings'
 import { severityWord } from '../words'
 import type { RepositoryRow } from './use-packages'
-import { ageWords, counted, placeWords, whenWithin } from './words'
+import { ageWords, counted, namesOf, placeWords, whenWithin } from './words'
 
 function Mark({ icon: Icon, look, children, name }: { icon: LucideIcon; look: string; children: ReactNode; name: string }) {
   return <span className={`inline-flex max-w-full shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium ${look}`} data-mark={name}><Icon aria-hidden="true" className="size-3.5 shrink-0" />{children}</span>
@@ -58,8 +57,9 @@ export function Lists({ client, orgId, answer, overview, rows, onSaid }: { clien
   const id = useId()
   const step = useStep()
   const [withMarked, setWithMarked] = useState(false)
-  const ofAnswer = [...new Map((answer?.items ?? []).map(({ repository, place }) => [place.id, { id: place.id, name: shortName(repository.fullName), place: placeWords(t, place) }])).values()]
-  const ofRows = rows.flatMap(({ repository, places }) => places.filter(({ readAt, kind }) => readAt !== null && kind === 'main').map((place) => ({ id: place.id, name: shortName(repository.fullName), place: placeWords(t, place) })))
+  const nameOf = namesOf([...(answer?.items ?? []), ...rows].map(({ repository }) => repository))
+  const ofAnswer = [...new Map((answer?.items ?? []).map(({ repository, place }) => [place.id, { id: place.id, name: nameOf(repository.fullName), place: placeWords(t, place) }])).values()]
+  const ofRows = rows.flatMap(({ repository, places }) => places.filter(({ readAt, kind }) => readAt !== null && kind === 'main').map((place) => ({ id: place.id, name: nameOf(repository.fullName), place: placeWords(t, place) })))
   const offered = (ofAnswer.length > 0 ? ofAnswer : ofRows).slice(0, OFFERED)
   return (
     <section aria-labelledby={id} className={`${CARD} flex flex-col gap-2 p-4`} data-lists={offered.length}>

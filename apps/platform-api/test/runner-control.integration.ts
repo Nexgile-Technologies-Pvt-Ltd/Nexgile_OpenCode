@@ -1069,7 +1069,7 @@ describe('git-credentials', () => {
     expect(r.answer.workspace.repositories.map((x: { cloneUrl: string }) => x.cloneUrl)).toEqual(g.names.slice(0, 2).map((name) => `http://runner-gateway.test:${port}/${name}.git`))
     const res = await rc('POST', 'git-credentials', r.session, {})
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
-    const bot = await app.deps.git.botIdentity()
+    const bot = await app.deps.git.botIdentity(res.body.credentials[0].token)
     expect(res.body.credentials).toEqual([
       {
         provider: 'github',

@@ -1,6 +1,6 @@
 /** One entry of the company map from a draft to a text that counts, and back (CMP-1): what it says, who decides, what is refused, and what the audit log has of it. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
+import { BIDI_CONTROLS_MESSAGE, CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
 import { companyWorld, from, type CompanyWorld } from './company-world.ts'
 
 let m: CompanyWorld
@@ -74,7 +74,11 @@ describe('from a draft to what counts', () => {
     expect([back.version, back.entry.state, back.entry.title, await version()]).toEqual([null, 'approved', 'Number net-sales', before])
     expect((await m.refused(m.send('number/net-sales', { decision: 'reject', revision: back.entry.revision, note: 'No', means: 'out' }))).reason).toBe('nothing_to_reject')
 
-    const draft = await m.add('number/margin', { source: from('crm') })
+    const draft = await m.add('number/margin', { source: from('crm') }, m.owner)
+    // whoever only writes takes back what they wrote alone, and turns nobody else down
+    expect((await m.send('number/margin', { decision: 'reject', revision: draft.revision, note: 'Mine is better', means: 'out' }, m.editor)).status).toBe(403)
+    const own = await m.add('number/own-draft', { source: from('crm') })
+    expect((await m.decide('number/own-draft', { decision: 'reject', revision: own.revision, note: 'Not needed', means: 'out' }, m.editor)).entry.state).toBe('removed')
     const out = await m.decide('number/margin', { decision: 'reject', revision: draft.revision, note: 'Nobody uses it', means: 'out' })
     expect([out.entry.state, out.version]).toEqual(['removed', null])
     expect((await m.list('?state=all')).entries.map(({ id }) => id)).not.toContain('margin')
@@ -192,13 +196,36 @@ describe('what keeps an entry from counting', () => {
     const tried = async (key: string, content: Record<string, unknown>) => {
       await m.add(key, content)
       const now = await m.entry(key)
+      if (now.blocks.length === 0) return [now.blocks]
       return [now.blocks, (await m.refused(m.send(key, { decision: 'approve', ...seenOf(now), note: '' }))).reason]
     }
     expect(await tried('number/half', { source: from('crm'), formula: undefined })).toEqual([['not_complete'], 'not_complete'])
     expect(await tried('number/old', { source: from('crm'), valid: { from: '2020-01-01', until: '2020-12-31' } })).toEqual([['last_day_is_over'], 'last_day_is_over'])
     expect(await tried('number/unclear', { source: from('crm'), formula: 'sum(nothing)' })).toEqual([['not_complete'], 'not_complete'])
+    // a case that no order can be: the value is not one of its field
+    const field = { type: 'object', properties: { total: { type: 'integer' } }, required: ['total'] }
+    const gives = { type: 'object', properties: { free: { type: 'boolean' } }, required: ['free'] }
+    expect(await tried('rule/postage', { source: from('crm'), input: field, output: gives, table: { rows: [{ id: 'big', when: { total: 'a lot' }, then: { free: true } }], otherwise: { free: false } } })).toEqual([['not_complete'], 'not_complete'])
+    expect(await tried('rule/postage-over-100', { source: from('crm'), input: field, output: gives, table: { rows: [{ id: 'big', when: { total: { more: 100 } }, then: { free: true } }], otherwise: { free: false } } })).toEqual([[]])
     const now = await m.entry('number/net-sales')
     expect((await m.refused(m.send('number/net-sales', { decision: 'approve', seen: `sha256:${'0'.repeat(64)}`, revision: now.revision, note: '' }))).reason).toBe('changed')
+    expect(await tried('number/from-nowhere', { source: [] })).toEqual([['no_source'], 'no_source'])
+    // whoever types one in and says nothing about it is the source, and responsible
+    const typed = await m.add('number/typed')
+    expect([typed.origins.map(({ kind }) => kind), typed.ownerPerson?.id]).toEqual([['person'], m.editor.userId])
+    // whoever writes and does not approve hears that, and not what else is missing
+    const draft = await m.add('number/by-the-owner', { source: from('crm') }, m.owner)
+    const no = await m.send('number/by-the-owner', { decision: 'approve', ...seenOf(draft), note: '' }, m.editor)
+    expect([no.status, no.body.error.code, no.body.error.details?.reason]).toEqual([403, 'forbidden', undefined])
+  })
+
+  test('the id of an entry stays what it is', async () => {
+    const now = await m.entry('number/by-the-owner')
+    const change = (id: string | undefined) => m.send('number/by-the-owner', { decision: 'change', revision: now.revision, content: { ...now.content, id, title: 'Another name' }, note: '' } as CompanyMapDecide, m.editor)
+    const no = await change('another-id')
+    expect([no.status, no.body.error.details?.[0]?.path]).toEqual([400, 'body.content.id'])
+    expect((await m.w.call(m.admin, 'GET', m.url('/entries/number/another-id'))).status).toBe(404)
+    expect((await change(undefined)).status).toBe(200)
   })
 
   test('a file or a page that says "approved" does not make it so', async () => {
@@ -264,8 +291,15 @@ describe('trying', () => {
     const attempt = async (body: unknown, who = m.editor) => CompanyMapTried.parse((await m.w.call(who, 'POST', m.url('/try'), body)).body)
     const good = await attempt({ kind: 'number', content: { ...(await m.entry('number/net-sales')).content, source: from('crm', 'sales.it') } })
     expect([good.problems, good.risk, good.alone, good.checks.map(({ name, outcome }) => [name, outcome])]).toEqual([[], 'high', 'money', [['complete', 'passed'], ['names', 'passed'], ['tables', 'not_run'], ['days', 'passed']]])
+    // a form that changes an entry does not speak of its source: the one of the entry stays, and nothing is missing
+    const { source: _source, ...form } = (await m.entry('number/net-sales')).content as Record<string, unknown>
+    expect((await attempt({ kind: 'number', id: 'net-sales', content: form })).problems).toEqual([])
+    expect((await attempt({ kind: 'number', content: form })).problems.map(({ path }) => path)).toEqual([['source']])
     const bad = await attempt({ kind: 'number', content: { title: 'x' } })
     expect([bad.problems.length > 0, bad.checks[0]]).toEqual([true, { name: 'complete', outcome: 'failed', note: expect.any(String) }])
+    // signs that turn the words around are said as what they are, before anything else is looked at
+    const turned = await attempt({ kind: 'number', content: { ...(await m.entry('number/net-sales')).content, description: 'The sum \u202E rebmun' } })
+    expect([turned.problems.map(({ message }) => message), turned.checks]).toEqual([[BIDI_CONTROLS_MESSAGE], []])
     expect((await m.w.call(m.viewer, 'POST', m.url('/try'), { kind: 'number', content: { title: 'x' } })).status).toBe(403)
   })
 
@@ -307,6 +341,19 @@ describe('the list', () => {
     expect(await found('sent  back net')).toEqual(['net-sales'])
     expect(await found('100%')).toEqual([])
     expect(await found('_')).toEqual([])
+  })
+  test('whoever searches for a name gets what is called so first, and then the riskiest of what speaks of it, over the pages too', async () => {
+    for (const [id, title, description] of [['lamps', 'Lamps', 'They light a room.'], ['lamps-of-shops', 'Worth of the lamps in all shops', 'In euros.'], ['profit', 'Profit', 'What is left of the money for lamps, in euros.'], ['lamps-lit', 'How many lamps are lit', 'Counted at noon.']] as const) await m.add(`word/${id}`, { title, description, stands_for: undefined })
+    await m.add('number/lamp-sales', { title: 'Sold', description: 'What we got for lamps.', unit: 'EUR' })
+    const order = ['lamps', 'lamps-lit', 'lamps-of-shops', 'lamp-sales', 'profit']
+    expect((await m.list('?state=all&search=LAMPS')).entries.map(({ id }) => id)).toEqual(order)
+    const pages: string[] = []
+    for (let after: string | null = ''; after !== null;) {
+      const page: Awaited<ReturnType<typeof m.list>> = await m.list(`?state=all&search=lamps&limit=1${after && `&after=${encodeURIComponent(after)}`}`)
+      pages.push(...page.entries.map(({ id }) => id))
+      after = page.next
+    }
+    expect(pages).toEqual(order)
   })
   test('the history goes on where the entry ends', async () => {
     const entry = await m.entry('number/net-sales')

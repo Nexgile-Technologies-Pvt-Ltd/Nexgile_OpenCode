@@ -518,6 +518,10 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
         const given = body()
         if (given.version !== pr.version) return outOfDate()
         if (pr.state !== 'OPEN') return error(409, 'This pull request has already been closed.', 'pull.IllegalPullRequestStateException')
+        // PRQ-10: it goes into another branch
+        const into = given.toRef === undefined ? pr.target : String(given.toRef.id ?? '').replace(/^refs\/heads\//, '')
+        if (!into || !r.git.head(into)) return none('The target branch does not exist.', 'commit.NoSuchBranchException')
+        pr.target = into
         Object.assign(pr, { title: given.title ?? pr.title, description: given.description ?? '', version: pr.version + 1, updatedAt: now(), draft: given.draft ?? pr.draft })
         // what is not sent is taken away
         pr.reviewers = pr.reviewers.filter((x) => (given.reviewers ?? []).some((y: { user: { name: string } }) => y.user.name === x.user.name))
@@ -611,6 +615,11 @@ export function createFakeBitbucketServer(options: { host?: string; basePath?: s
       if (refused) return refused
       pr.messages++
       return { status: 200, body: { user: userJson(token.user), role: roleOf(token.user), approved: status === 'APPROVED', status, lastReviewedCommit: headOf(r, pr) } }
+    }
+    if (at.sub === 'reopen' && !at.third && method === 'POST') {
+      if (pr.state !== 'DECLINED' || Number(query.get('version')) !== pr.version) return error(409, 'This pull request is not declined, or somebody changed it.', 'pull.PullRequestOutOfDateException')
+      Object.assign(pr, { state: 'OPEN', closedAt: null, version: pr.version + 1 })
+      return { status: 200, body: pullRequestJson(r, pr) }
     }
     if (at.sub === 'decline' && !at.third && method === 'POST') {
       if (pr.state !== 'OPEN' || Number(query.get('version')) !== pr.version) return error(409, 'This pull request has already been closed, or somebody changed it.', 'pull.PullRequestOutOfDateException')

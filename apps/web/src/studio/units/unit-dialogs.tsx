@@ -10,6 +10,7 @@ import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { LoadingRows } from '../../shell/LoadingState'
+import type { Press } from '../meanwhile'
 import { useOnce } from '../once'
 import { nameOf } from '../project/name'
 import { FIELD, LABEL, useStep } from '../release/parts'
@@ -205,7 +206,7 @@ export function MoveUnitDialog({ client, orgId, orgName, list, unit, onClose, on
 }
 
 /** Its projects go one level higher or are deleted. Everything else of it, and the units below, go one level higher. */
-export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, onDone, onRefused }: DialogProps & { orgName: string; list: StudioUnitList; unit: StudioUnit; onDone(): void; onRefused(): void }) {
+export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, onDone, onRefused }: DialogProps & { orgName: string; list: StudioUnitList; unit: StudioUnit; onDone(go: Press['go']): void; onRefused(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const hasWords = useHasWords()
@@ -228,9 +229,9 @@ export function CloseUnitDialog({ client, orgId, orgName, list, unit, onClose, o
       onSubmit={() => {
         if (!value) return
         const body: StudioUnitClose = { projects: isDeleting ? 'delete' : 'up', saw: inIt }
-        void run('close', async () => {
+        void run('close', async ({ go }) => {
           await once(body, (idempotencyKey) => client.call('studio.units.close', { params: { orgId, unitId: unit.id }, body }, { idempotencyKey }))
-          onDone()
+          onDone(go)
         })
       }}
       actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('common.cancel')}</SecondaryButton><Button type="submit" disabled={busy !== null || value === null} data-unit-close-send="">{t(isDeleting ? 'studio.unit.close.buttonDelete' : 'studio.unit.close.button')}</Button></>}

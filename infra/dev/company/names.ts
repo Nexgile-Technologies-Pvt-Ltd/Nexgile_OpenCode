@@ -8,7 +8,8 @@
 import { type Dice, filled } from './numbers.ts'
 
 export type Country = 'DE' | 'FR' | 'NL' | 'PL' | 'GB' | 'US'
-export type Region = 'North' | 'South' | 'East' | 'West'
+export const REGIONS = ['North', 'South', 'East', 'West'] as const
+export type Region = (typeof REGIONS)[number]
 export interface Town { name: string; code: string; region: Region; /** The start of a phone number. */ phone: string }
 
 export const TOWNS: Readonly<Record<Country, readonly Town[]>> = {

@@ -184,7 +184,7 @@ test('the banner lists what was done outside after the moment, for whoever compa
   await expect(banner).toContainText('Nothing was done outside after that moment.')
 })
 
-test('a thousand of them come at once, can be searched, and show every name as it was written', async ({ browser, context, bench }) => {
+test('a thousand of them come at once, can be searched, and show every name as it was written', { tag: '@speed' }, async ({ browser, context, bench }) => {
   const many = actions(1_000)
   const long = `Müller & Söhne <b>🚲</b> שלום ${'x'.repeat(170)}`
   Object.assign(many[0]!, { about: [long], at: '2026-10-25T00:30:00Z' })

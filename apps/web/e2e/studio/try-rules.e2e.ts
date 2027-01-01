@@ -362,13 +362,13 @@ test('what must not get lost: the text after a refusal and a slow answer, a doub
   await open(page, org)
   await field(page).fill('Pay DE89 3704 0044 0532 0130 00.')
 
-  // The service has a mistake, then its database is away, then it has too much to do, and the fourth time it works
+  // The service has a mistake, then its database is away, then it has too much to do, and the fourth press works. While it is away the page asks twice more by itself
   let calls = 0
   await page.route(/content-rules\/try$/, async (route) => {
     calls += 1
     if (calls === 1) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'no', requestId: 'req_e2e_try' } }) })
-    if (calls === 2) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'req_e2e_try' } }) })
-    if (calls === 3) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'busy', requestId: 'req_e2e_try', details: { reason: 'texts_waiting' } } }) })
+    if (calls <= 1 + 3) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'req_e2e_try' } }) })
+    if (calls <= 1 + 3 + 3) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'busy', requestId: 'req_e2e_try', details: { reason: 'texts_waiting' } } }) })
     return route.fallback()
   })
   await page.locator('[data-rules-check]').click()

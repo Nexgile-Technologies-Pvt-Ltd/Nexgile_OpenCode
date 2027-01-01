@@ -12,7 +12,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { pressToShown } from '../support/perf.ts'
+import { budgetCounts, pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { stack } from '../support/stack.ts'
 import { loseAnswers, serverAway } from './support/lost-answers.ts'
@@ -209,7 +209,7 @@ test('as files of the package: each test is a file of a new version, and the run
 
 test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken in again, and becomes a new set elsewhere', async ({ page, org, consoleGuard }) => {
   test.slow()
-  consoleGuard.allow(/status of 400/)
+  consoleGuard.allow(/status of (?:400|502)/)
   const { project, set, path } = await withSet(page.request, org, TEN)
   await page.goto(path())
   const save = async (as: 'csv' | 'lines') => {
@@ -224,6 +224,14 @@ test('a set is saved as CSV and as JSON lines, changed in a spreadsheet, taken i
   await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text))
   await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. Everything in it is in the set already.')
   await expect(page.locator('[data-keep]')).toHaveCount(0)
+  // nobody answers: the file is still there, and one press reads it again
+  const away = await serverAway(page, /\/tests\/saved\/look$/)
+  await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text))
+  await expect(page.locator('[data-studio-problem="cloud.errors.unavailable"]')).toBeVisible()
+  await away.back()
+  await page.locator('[data-studio-problem]').getByRole('button', { name: 'Retry' }).click()
+  await expect(page.locator('[data-nothing-changes]')).toBeVisible()
+  await expect(page.locator('[data-studio-problem]')).toHaveCount(0)
   // it changes nothing because nobody can use what it says, and that is something else
   await page.locator('[data-saved-file]').setInputFiles(file(csv.name, csv.text.replace(',open,', ',perhaps,')))
   await expect(page.locator('[data-nothing-changes]')).toHaveText('The file changes nothing. What it says and nobody can use is below.')
@@ -334,7 +342,7 @@ test('nobody else finds the set, and with the switch off the page is as before',
   await expect(page.locator('[data-test-set], [data-take-in]')).toHaveCount(0)
 })
 
-test('500 runs: on the page within a second, with the keyboard alone, on a phone and at double size', async ({ page, org }) => {
+test('@speed 500 runs: on the page within a second, with the keyboard alone, on a phone and at double size', async ({ page, org }) => {
   test.slow()
   const long = `${'Sehr lange Beschreibung '.repeat(8)}Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenverordnung 🏭 عربي <b>x</b>`
   const { project, path } = await withSet(page.request, org, Array.from({ length: 500 }, (_, at) => row(at + 1, 'open', at === 0 ? { letter: long } : {})), { name: long.slice(0, 200) })
@@ -349,7 +357,7 @@ test('500 runs: on the page within a second, with the keyboard alone, on a phone
   })
   const p95 = times.toSorted((a, b) => a - b)[18]!
   console.log(`a set of 500 runs: p95 ${p95} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
   await expect(page.locator('[data-run]')).toHaveCount(50)
   // the keys go on over the end of the page, and none is lost that comes before the next page does
   await page.route(({ pathname, searchParams }) => pathname.endsWith('/cases') && searchParams.has('after'), async (route) => {

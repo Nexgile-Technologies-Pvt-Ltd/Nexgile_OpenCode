@@ -21,6 +21,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { CompanyMapVersionMark } from './company-map.ts'
 import { DATA_LIMITS } from './data-connections.ts'
 import { TimeZone } from './workspaces.ts'
 
@@ -61,15 +62,31 @@ export const DataAnswerCard = z.strictObject({
   points: z.strictObject({ labels: z.array(Text).max(DATA_PAGE_LIMITS.points), series: z.array(z.strictObject({ name: Text, values: z.array(NumberText.nullable()).max(DATA_PAGE_LIMITS.points) })).max(8), isCut: z.boolean() }).nullable(),
   why: Text.nullable(), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), tables: z.array(z.string().max(600)).max(200), bytes: z.number().min(0).nullable(), usd: z.number().min(0).nullable(),
   check: z.strictObject({ state: z.enum(['same', 'differs', 'none']), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), value: NumberText.nullable(), how: Text.nullable(), because: Text.nullable() }),
-  notes: z.array(z.strictObject({ id: Id.optional(), about: Text, note: Text, by: z.string().max(200).nullable() })).max(20), asked: Id.nullable(), checked: Id.nullable(), look: DataAnswerLook.nullable(),
+  notes: z.array(z.strictObject({ id: Id.optional(), about: Text, note: Text, by: z.string().max(200).nullable(), entry: z.string().max(200).optional() })).max(20), asked: Id.nullable(), checked: Id.nullable(), look: DataAnswerLook.nullable(),
+  /** There can be rows that this person may not see, and nothing here counts them (ACR-5). */
+  ownRows: z.literal(true).optional(),
+  /** ONE-5: systems that do not say the same about it: both values, which one counts, and who can decide where nobody has. */
+  differs: z.array(Text).max(20).optional(),
+  /** ACR-3: it was asked with the names of the company map, over the sources that `connection` names. `id`: the whole question, whose plan can be opened. */
+  across: z.strictObject({ id: Id }).optional(),
+  /** There is a company map, and this statement is not out of it. */
+  outsideMap: z.literal(true).optional(),
+  /** What of the company map it rests on (USE-1). `isNew`: approved after the last answer of the chat that rested on it. */
+  counted: z.array(z.strictObject({ kind: z.string().max(40), id: z.string().max(200), title: z.string().max(300), approvedAt: z.string().max(40).optional(), sources: z.number().int().min(0).optional(), isNew: z.literal(true).optional() })).max(40).optional(),
+  /** When the version of the map was approved with which it was asked. */
+  mapAt: z.string().max(40).optional(),
+  /** The approved number of the map that stands there as it is. */
+  checkedNumber: z.string().max(200).optional(),
+  /** Approved numbers that the question names and that were not taken. */
+  notTaken: z.strictObject({ numbers: z.array(z.strictObject({ id: z.string().max(200), title: z.string().max(300) })).max(20), why: Text.nullable() }).optional(),
 })
 export type DataAnswerCard = z.infer<typeof DataAnswerCard>
 
 /**
  * Why there is no number. `away`: the database did not answer, and it can be tried again. `limit`: the question or the day is over a limit. `closed`: something in it may
- * not be seen any more, or is gone. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
+ * not be seen any more. `changed`: a table or a column is not there any more, or has another name (CMP-8); `message` says which. `stopped`: what it rests on, such as a number of the company map, gives no answer now, and `message` says why. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
  */
-export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'no_rows', 'no_value', 'other'] as const
+export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const
 export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text })
 export type DataNoAnswer = z.infer<typeof DataNoAnswer>
 
@@ -105,7 +122,9 @@ const RoomOf = z.strictObject({ id: Id, name: z.string().max(300).nullable(), pr
 export const DataGoesTo = z.union([z.strictObject({ to: z.literal('me') }), z.strictObject({ to: z.literal('chat'), program: z.strictObject({ id: Id, name: z.string().max(300) }).nullable() }), z.strictObject({ to: z.literal('channel'), room: RoomOf.nullable() })])
 export type DataGoesTo = z.infer<typeof DataGoesTo>
 
-export const DataScheduleRun = z.strictObject({ id: Id, dueAt: Timestamp, state: z.enum(DATA_RUN_STATES), reason: z.string().max(40).nullable(), message: Text.nullable(), endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable() })
+/** CMP-7: with which version of the company map it was worked out. Not there: with words of its own. */
+const mapVersion = CompanyMapVersionMark.optional()
+export const DataScheduleRun = z.strictObject({ id: Id, dueAt: Timestamp, state: z.enum(DATA_RUN_STATES), reason: z.string().max(40).nullable(), message: Text.nullable(), endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable(), mapVersion })
 export type DataScheduleRun = z.infer<typeof DataScheduleRun>
 export const DataSchedule = z.strictObject({
   id: Id, when: DataWhen, time: Time, timeZone: z.string().max(100), goesTo: DataGoesTo, whenAway: z.enum(DATA_WHEN_AWAY),
@@ -122,6 +141,9 @@ export const DataPage = Entry.extend({
   mySchedules: z.array(DataSchedule).max(DATA_PAGE_LIMITS.schedules),
   /** For whoever may change the page: how many orders of other people go with it. */
   othersSchedules: z.number().int().min(0),
+  mapVersion,
+  /** CMP-8: what these numbers rest on gives no answer now, such as a number of the company map whose column is gone. */
+  stopped: DataNoAnswer.optional(),
 })
 export type DataPage = z.infer<typeof DataPage>
 

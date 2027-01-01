@@ -11,7 +11,8 @@ import type { Row } from './list.ts'
 import type { FieldRow } from './values-store.ts'
 import type { NoteNow } from './values.ts'
 
-export const CSV_COLUMNS = ['name', 'id', 'kind', 'project', 'description', 'owner', 'folder', 'tags', 'does', 'model', 'tools', 'state', 'release', 'starts', 'answer', 'can', 'language', 'versions', 'made', 'changed', 'places', 'runs', 'failed', 'costUsd', 'lastUsed', 'asked', 'address', 'sees', 'contractUntil'] as const
+/** A new one goes to the end: programs outside read some of them by their place. */
+export const CSV_COLUMNS = ['name', 'id', 'kind', 'project', 'description', 'owner', 'folder', 'tags', 'does', 'model', 'tools', 'state', 'release', 'places', 'runs', 'failed', 'costUsd', 'lastUsed', 'asked', 'address', 'sees', 'contractUntil', 'starts', 'answer', 'can', 'language', 'versions', 'made', 'changed'] as const
 type Column = (typeof CSV_COLUMNS)[number]
 /** More of the names that only single agents have are left out, those with the fewest agents. */
 const NOTES = 200

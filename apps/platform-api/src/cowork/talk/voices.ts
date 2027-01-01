@@ -12,6 +12,8 @@
  */
 import { TALK_SPEECH_RATE } from '@nexgile/platform-client'
 import type { SpeechRow } from '../../modules/dictation/place.ts'
+import { fetchOut } from '../../modules/installation/gate.ts'
+import { throughProxy } from '../../modules/installation/way-out.ts'
 
 type Protocol = 'mistral' | 'xai' | 'minimax' | 'google' | 'groq' | 'openai'
 
@@ -124,7 +126,7 @@ async function post({ route, options }: Call, path: string, body: object, header
   let answer: Response
   try {
     // No redirect: the key would go with it
-    answer = await (options.fetch ?? fetch)(`${route.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), redirect: 'error', signal: options.signal })
+    answer = await (options.fetch ?? fetchOut('model'))(`${route.base}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), redirect: 'error', signal: options.signal })
   } catch {
     throw new VoiceProblem(null, 'it was not reached')
   }
@@ -304,7 +306,7 @@ const SPEAK: Readonly<Record<Protocol, (call: Call) => AsyncGenerator<Uint8Array
       wake()
     }
     // The sockets of Bun take headers, which the types of a browser do not know
-    const socket = new WebSocket(address, { headers: { Authorization: `Bearer ${options.apiKey}` } } as never)
+    const socket = new WebSocket(address, { headers: { Authorization: `Bearer ${options.apiKey}` }, ...throughProxy(address) } as never)
     socket.onmessage = ({ data }) => tell(eventIn(`data:${String(data)}`) ?? {})
     socket.onerror = () => tell(new VoiceProblem(null, 'it was not reached'))
     socket.onclose = () => tell(new VoiceProblem(null, 'it closed the line'))

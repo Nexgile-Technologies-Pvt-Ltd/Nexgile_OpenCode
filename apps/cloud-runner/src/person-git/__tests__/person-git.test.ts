@@ -693,6 +693,39 @@ describe.skipIf(process.platform === 'win32')('a session acts for the person who
       expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
     })
 
+    test('whoever lost the access to their account in the middle of a turn is asked for it, although they had one a moment ago', async () => {
+      await session('s1', person(OLIVIA))
+      accounts.set(OLIVIA, { ...LINKED, needs: 'ended' })
+      botRefusal = refusedBy('account_needed', 'Your access at GitHub has ended.')
+      expect((await credential('s1', PUSH)).err).toContain('Your access at GitHub has ended.')
+      expect(asks.map(([state, { needs, isBots }]) => [state, needs, isBots])).toEqual([['needed', 'ended', true]])
+    })
+
+    test('the organisation chooses the rights of each person: what was heard of somebody a moment before is not used any more', async () => {
+      checks = false
+      expect((await session('s1', person(OLIVIA)))[0]).not.toHaveProperty('hasAccount')
+      checks = true
+      accounts.set(EDDIE, { person: null, needs: 'not_linked' })
+      await session('s2', person(EDDIE))
+      expect((await session('s1', person(OLIVIA)))[0]).toHaveProperty('hasAccount', true)
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+    })
+
+    test('the rule is chosen a moment after a turn: it holds for the next message, a shell and a button of the same person', async () => {
+      checks = false
+      await session('s1', person(OLIVIA))
+      checks = true
+      clock += 3_000
+      expect((await session('s1', person(OLIVIA)))[0]).toHaveProperty('hasAccount', true)
+      expect((await credential('s1', PUSH)).password).toBe(BOT_TOKEN)
+      for (const begins of [() => git.shellOpened('s1', OLIVIA), () => git.handsOf(OLIVIA)]) {
+        asked.length = 0
+        clock += 3_000
+        await begins()
+        expect(asked).toEqual(['person-git'])
+      }
+    })
+
     test('the organisation goes back to the list: what waited goes on, and our bot pushes straight to the Git server', async () => {
       accounts.set(EDDIE, { person: null, needs: 'not_linked' })
       await session('s1', person(EDDIE))

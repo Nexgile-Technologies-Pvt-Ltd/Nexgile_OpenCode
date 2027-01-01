@@ -376,7 +376,7 @@ export async function findingOf(tx: OrgTx, upgradeId: string, object: { reposito
 /** Holds the upgrade's row, so that what is said and what is compared do not cross; null when it is gone. */
 export async function lockUpgrade(tx: OrgTx, projectId: string, id: string): Promise<{ inventoryId: string | null; state: string } | null> {
   const [row] = await tx.named('specs.platform_upgrades.hold')<{ inventoryId: string | null; state: string }>`
-    select inventory_id as "inventoryId", state from vendor_upgrades where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${id} for update`
+    select inventory_id as "inventoryId", state from vendor_upgrades where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${id} for no key update`
   return row ?? null
 }
 

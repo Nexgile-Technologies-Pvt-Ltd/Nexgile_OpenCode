@@ -126,7 +126,7 @@ code, and `permission-sets.test.ts` checks the two agree.
 | `GITHUB_APP_PRIVATE_KEY` or `GITHUB_APP_PRIVATE_KEY_FILE` | the App's PEM private key (RSA, as GitHub downloads it; a key pasted on one line with `\n` works too) |
 | `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | the webhook secret; at least 32 characters in staging and production |
 | `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | the previous webhook secret, accepted too while it is rotated |
-| `GITHUB_API_URL` / `GITHUB_WEB_URL` | default `https://api.github.com` / `https://github.com`; https only in staging and production. A GitHub Enterprise Server is configured here (`https://<host>/api/v3`, `https://<host>`), but it is not tested |
+| `GITHUB_API_URL` / `GITHUB_WEB_URL` | default `https://api.github.com` / `https://github.com`; https only in staging and production. A GitHub Enterprise Server is configured here (`https://<host>/api/v3`, `https://<host>`); tried with a made-up one at a name of a closed network ([the walk](single-customer.md#the-walk)), not with a real one |
 
 Set all six `GITHUB_APP_*` settings or none: with none, the GitHub routes answer 503 `unavailable`
 with `details.reason: 'github_app_not_configured'` and the rest of the service runs; with some,

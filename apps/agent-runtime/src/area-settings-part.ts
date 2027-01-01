@@ -1,6 +1,7 @@
 /** The settings that administrators change in the Console: the reader that every part of the program asks, and the desk where a change is made (BAS-2, #1981). */
 import { isDeepStrictEqual } from 'node:util'
 import { kindOf, LiveSettings, type NamedKind, type SettingKind, SettingsDesk, withChange, withoutChange } from '@nexgile/agent-runtime/area-settings'
+import { whyNotAcross } from '@nexgile/agent-runtime/connectors'
 import type { Clock, ServiceState } from '@nexgile/agent-runtime/contracts'
 import { listPartsFromStart, listPeopleFor, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -93,7 +94,7 @@ export async function createAreaSettings({ settings, store, clock, log, serverRu
     inUse: aroundParts?.inUse ?? (async () => []),
   }
   const partsAround: AroundParts = {
-    needs: needsNow({ settings, areaSettings: () => areaSettings, boxes: aroundParts?.boxes ?? (async () => null), outside: (areaId, place) => {
+    needs: needsNow({ settings, areaSettings: () => areaSettings, boxes: aroundParts?.boxes ?? (async () => null), closed: whyNotAcross, outside: (areaId, place) => {
       if (Object.hasOwn(areaSettings.of(areaId, 'outsidePlaces'), place)) return 'connected'
       const area = byId.get(areaId)
       return area && whyNotPlace(area, place, organizationAbove?.outside ?? (() => null)) === null ? 'possible' : null

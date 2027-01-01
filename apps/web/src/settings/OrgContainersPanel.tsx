@@ -18,6 +18,7 @@ import { platform } from '../shell/platform'
 import { LoadFailed } from './components/LoadFailed'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
+import { SettingsGuide } from './components/SettingsGuide'
 import { SettingsLoading } from './components/SettingsLoading'
 import { SettingsSwitch } from './components/SettingsSwitch'
 import { reportSettingsProblem } from './settings-crash'
@@ -56,7 +57,7 @@ export function OrgContainersView({ stored, canEdit, busy, saved, problem, onSwi
   const isChanged = memoryMb !== stored.memoryMb || diskGb !== stored.diskGb
   return (
     <div className="flex flex-col gap-4" data-org-containers={stored.isOn ? 'on' : 'off'}>
-      <p id={`${id}-help`} className="text-label-sm leading-relaxed text-secondary">{t('web.settings.workspaces.containers.help')}</p>
+      <p id={`${id}-help`} className="text-label-sm leading-relaxed text-secondary">{t('web.settings.workspaces.containers.help')} <SettingsGuide guide="workspace-machines" section="docker-and-system-packages" /></p>
       {canEdit ? (
         <label className="flex cursor-pointer items-center gap-3 border-t border-border pt-4 text-label-sm font-medium">
           <SettingsSwitch

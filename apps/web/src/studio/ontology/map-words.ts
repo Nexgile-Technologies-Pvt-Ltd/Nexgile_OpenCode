@@ -6,6 +6,9 @@ import { detailsOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
 
 const MAP_LIMIT = 'studio_map_entries_per_project'
+/** The same of the company map, whose page has the words for it. */
+const COMPANY_MAP_LIMIT = 'company_map_entries'
+const FULL: CompanyMapConflict['reason'] = 'full'
 
 /** `entry`: of the company map, how it is now. */
 type Conflict = StudioMapConflict | (CompanyMapConflict & { last?: undefined })
@@ -31,5 +34,6 @@ export function mapProblem(t: TFunction, error: unknown): StudioProblem | { text
   const { limit, max, reason } = detailsOf(error)
   if (reason === 'variant_only') return { text: t('studio.map.refused.variant_only') }
   if (limit === MAP_LIMIT) return { text: t('studio.map.refused.limit', { max: String(max) }) }
+  if (limit === COMPANY_MAP_LIMIT) return { text: t(`studio.map.refused.${FULL}`) }
   return studioProblem(error)
 }

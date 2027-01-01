@@ -1,4 +1,5 @@
 /** What somebody wanted to change and was not done (SEE-6): another administrator refused it, or the setting was changed before anybody had decided. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { timesIn } from '../../runs/times.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -18,7 +19,7 @@ export function NotDoneList({ area, asked }: { area: string; asked: Asked }) {
   const known = useAnswer('changes.not_done', { params: { area }, query: { ...timeQuery(asked), ...whichQuery(asked), ...(asked.before && { before: asked.before }) } })
   const { data } = known
   const proposals = data?.proposals ?? []
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, data?.timeZone ?? 'UTC', proposals.reduce((first, { at }) => (at < first ? at : first), now), now)
   return (
     <KnownPart known={known} isSecond>

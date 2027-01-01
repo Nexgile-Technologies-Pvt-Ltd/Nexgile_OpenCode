@@ -19,6 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { steady } from '../support/waits.ts'
 import { ADMIN, AUDITOR, EDITOR, FINANCE, foundCompany, openConsole, type Company, type Has, type Place } from './support/company.ts'
 import { askForRules, rulesNow, rulesPath } from './support/content-rules.ts'
+import { Hands } from './support/hands.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
 
 const GROUPS = ['org', 'obs', 'opn', 'saf', 'lib', 'qua'] as const
@@ -402,13 +403,8 @@ test('a rule in words and the topics of an agent, from Studio to a conversation 
     })
 
     await test.step('With the keyboard alone', async () => {
-      const tabTo = async (on: Page, what: Locator, key = 'Tab') => {
-        for (let i = 0; i < 150; i++) {
-          if (await what.evaluate((element) => element === document.activeElement).catch(() => false)) return
-          await on.keyboard.press(key)
-        }
-        await expect(what).toBeFocused()
-      }
+      // forward or back: after the last button of a page Firefox goes on into its own window
+      const tabTo = (on: Page, what: Locator) => new Hands(on, false).reach(what)
       // from the overview of Studio to a second rule in words, and to a sentence that it is tried on
       await page.goto(rulesPath(org))
       await ready(page)

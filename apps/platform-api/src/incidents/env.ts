@@ -1,5 +1,5 @@
 /** What the incidents need of the process around them (AUT-6): the platform's parts, or a test's. */
-import type { Db } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
 import type { AppDeps } from '../http/deps.ts'
 import type { SafeFetchOptions } from '../http/safe-fetch.ts'
@@ -49,8 +49,10 @@ export interface IncidentsEnv {
   encrypt: EncryptForOrg
   decrypt: DecryptForOrg
   times: IncidentTimes
+  /** The most that one thread may cost in this organisation: its own limit, or the platform's. */
+  mostUsd: (tx: OrgTx) => Promise<number>
   /** Rules for the network of a webhook. */
-  fetch: Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>
+  fetch: Omit<SafeFetchOptions, 'headers' | 'method' | 'body' | 'out'>
 }
 
 export const incidentsOn = ({ flags }: Pick<AppDeps, 'flags'>, orgId: string): boolean => flags.isEnabled(INCIDENT_AGENT_FLAG, { orgId }) && flags.isEnabled('cloud.start_outside', { orgId })

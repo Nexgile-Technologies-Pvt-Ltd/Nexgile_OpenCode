@@ -2,7 +2,7 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { answerOf, invoice, talking } from './support/talk.ts'
 
@@ -216,7 +216,7 @@ test('on a phone in German, with the keyboard, and with a name that is long', as
   await fits(page)
   for (const control of [page.getByRole('button', { name: 'Mit 1 vergleichen' }), page.getByRole('combobox', { name: 'Version' }), page.getByRole('link', { name: /^Herunterladen/ }).first(), page.getByRole('link', { name: /^Herunterladen/ }).last()]) {
     const box = await control.boundingBox()
-    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
+    expect(Math.min(box!.width, box!.height)).toBeGreaterThan(THUMB)
   }
   await expectAccessible(page)
   await page.getByRole('button', { name: 'Mit 1 vergleichen' }).focus()
@@ -291,7 +291,7 @@ test('where files went, on a phone in German and at twice the size, with a folde
   await expect(line).toContainText(`Abgelegt in SharePoint, Ordner ${folder}, um `)
   await expect(line).toContainText('dort lag schon eine mit diesem Namen')
   const box = await line.getByRole('link', { name: /^Öffnen/ }).boundingBox()
-  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44)
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThan(THUMB)
   await fits(page)
   await expectAccessible(page)
   await context.close()

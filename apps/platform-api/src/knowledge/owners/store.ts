@@ -83,7 +83,7 @@ export async function storeSourceOwner(tx: OrgTx, fileId: string, owner: SourceO
         and case when ${ref}::text is not null then owner_source_ref is distinct from ${ref}::text
           when ${name}::text is not null then owner_source_ref is not null or owner_source_label is distinct from ${name}::text
           else owner_source_ref is distinct from ${TEAM} and (owner_source_ref is not null or owner_source_label is not null) end
-      for update
+      for no key update
     ), n as (select null::uuid as user_id, ${name}::text as label)
     update knowledge_files f set owner_source_ref = ${ref}::text, owner_source_user_id = n.user_id, owner_source_label = n.label, owner_source_at = null, ${COUNTS(tx)}
     from before b, n where f.id = b.id and f.org_id = ${tx.orgId}
@@ -134,7 +134,7 @@ export async function storeTeam(tx: OrgTx, sourceId: string, name: string | null
 async function storeFound(tx: OrgTx, files: Fragment, to: { ref: string | null; userId: string | null; label: string | null }, at: Date): Promise<number> {
   const rows = await tx.named('knowledge.owners.found')<{ n: number }>`
     with n as (select ${to.userId}::uuid as user_id, ${to.label}::text as label),
-    before as (select f.id, f.owner_user_id, f.owner_label from knowledge_files f where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${files} order by f.id for update),
+    before as (select f.id, f.owner_user_id, f.owner_label from knowledge_files f where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${files} order by f.id for no key update),
     changed as (
       update knowledge_files f set owner_source_ref = ${to.ref}::text, owner_source_user_id = n.user_id, owner_source_label = n.label, owner_source_at = ${at}, ${COUNTS(tx)}
       from before b, n where f.id = b.id and f.org_id = ${tx.orgId}

@@ -82,6 +82,8 @@ export interface EmailSenderOptions {
   replyTo: string | null
   /** PLATFORM_PUBLIC_URL: every link of every email is on it. */
   publicUrl: string
+  /** CTL-10 (`RenderContext.isSingleOrg`). */
+  isSingleOrg?: boolean
   maxPerMinute: number
   now(): Date
   limits?: Partial<EmailLimits>
@@ -140,13 +142,15 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
 
   const system = <T>(name: string, fn: (tx: Tx) => Promise<T>) => o.db.system('email.send', fn, { name })
 
+  /** CTL-9: of an organisation whose own key was taken away go out only the mail that says so and the one about its deletion. Its others wait, as its jobs do: they say what nobody may read now. */
   async function claim(n: number, now: Date): Promise<OutboxRow[]> {
     const lease = new Date(now.getTime() + limits.leaseMs)
     return system('email.claim', (tx) =>
       tx.named('email.claim')<OutboxRow>`
         with due as (
           select id from email_outbox
-          where (status = 'pending' and send_after <= ${now}) or (status = 'sending' and locked_until < ${now})
+          where ((status = 'pending' and send_after <= ${now}) or (status = 'sending' and locked_until < ${now}))
+            and (template in ('customer_key.locked', 'org.deletion_scheduled') or org_id is null or org_id not in (select l.id from organizations l where l.key_locked_at is not null))
           order by send_after, id
           limit ${n}
           for update skip locked
@@ -422,6 +426,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       const ctx: RenderContext = {
         ...inLanguage(languageToWrite(o.speaks, { orgId: row.org_id, userId: row.user_id }, leaderCheck.languages, org.language)),
         publicUrl: o.publicUrl,
+        ...(o.isSingleOrg && { isSingleOrg: true }),
         orgName: org.name,
         orgSlug: org.slug,
         personal: org.personal,

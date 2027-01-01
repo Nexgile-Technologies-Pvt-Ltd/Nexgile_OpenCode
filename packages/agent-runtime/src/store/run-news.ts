@@ -133,6 +133,8 @@ export async function listRunsWithNews(tx: AreaTx, after: number, limit: number)
 /** Deletes what is older. Whoever has read less far hears that something is missing. */
 export async function deleteOldRunNews(tx: AreaTx, before: Date, limit = 10_000): Promise<number> {
   const sql = sqlOf(tx)
+  // first, as whoever writes news and whoever begins a new series after a restore
+  await sql`select 1 from run_news_areas where area_id = ${tx.area} for no key update`
   const rows = await sql<{ position: string }>`
     delete from run_news where area_id = ${tx.area} and position in (select position from run_news where area_id = ${tx.area} order by position limit ${limit}) and at < ${before} returning position`
   if (rows.length === 0) return 0

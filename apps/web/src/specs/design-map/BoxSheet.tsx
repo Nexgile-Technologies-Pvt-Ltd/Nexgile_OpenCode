@@ -18,10 +18,11 @@ import { openConnections } from '../connections/open-connections'
 import { useWords } from '../connections/ConnectionsMap'
 import { KIND_ICONS as CONNECTION_ICONS } from '../connections/kind-icons'
 import { useConnections } from '../connections/use-connections'
+import { WarningNotRead } from '../components/choices'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SideSheet, type SheetContent } from '../components/SideSheet'
 import { openSheet, type SheetRef } from '../components/sheet-address'
-import { useDocumentLinks } from '../design-docs/links-store'
+import { loadLinks, useDocumentLinks } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { MarkButton } from '../do-not-touch/MarkButton'
 import { MarksBlock } from '../do-not-touch/MarksBlock'
@@ -208,11 +209,17 @@ function Code({ org, project, client, box }: { org: CurrentOrg; project: SpecPro
   return document ? <Linked org={org} project={project} client={client} documentId={document.id}>{list}</Linked> : list(new Map())
 }
 
-/** The links of the document say where on the Git host a place is, and whether it was found there. */
+/** The links of the document say where on the Git host a place is, and whether it was found there. That this could not be read is said: a place without a note counts as found. */
 function Linked({ org, project, client, documentId, children }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; documentId: string; children(hrefs: ReadonlyMap<string, { url: string | null; isMissing: boolean }>): ReactNode }) {
-  const { list } = useDocumentLinks(org.orgId, project.id, documentId, client)
+  const view = useDocumentLinks(org.orgId, project.id, documentId, client)
+  const { list } = view
   const hrefs = useMemo(() => new Map((list?.items ?? []).flatMap((l) => (l.kind === 'code' ? [[l.href.replace(/^\.?\/+|\/+$/g, ''), { url: l.url ?? null, isMissing: l.status === 'missing' }] as const] : []))), [list])
-  return <>{children(hrefs)}</>
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {view.status === 'error' && list === null && <WarningNotRead of="codePlaces" error={view.error} again={() => void loadLinks(client, org.orgId, documentId)} />}
+      {children(hrefs)}
+    </div>
+  )
 }
 
 const IS_WORK = new Set<OpenConnectionNode['kind']>(['work_item', 'pull_request', 'test'])

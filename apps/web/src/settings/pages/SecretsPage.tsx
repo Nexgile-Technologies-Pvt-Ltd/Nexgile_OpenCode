@@ -11,12 +11,13 @@
  * - Add secret and Replace value: `SecretDialog`. Delete: `ConfirmByTyping` with the name; running workspaces lose the
  *   secret at their next secrets refresh or start, and a command already running keeps what it read.
  * - The table reads the list again after each change, so two people changing one name both see the final time.
+ * - Below it, where people have secrets of their own (CTL-8, `cloud.personal_secrets`), what the organisation says to those, and who has which.
  * - On a workspace's tab a 404 (the workspace was deleted) closes the tab (`onWorkspaceGone`).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Clock3, Info, KeyRound, Layers, LockKeyhole, Plus, ShieldCheck, Terminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { memberAllows, type SecretMeta } from '@nexgile/platform-client'
+import { memberAllows, PERSONAL_SECRETS_FLAG, type SecretMeta } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { useFlag, useSetFlag } from '../../shell/flags'
@@ -33,6 +34,7 @@ import { formatShortDateTime } from '../format'
 import { settingsPath } from '../registry'
 import { reportSettingsProblem } from '../settings-crash'
 import { SecretDialog, SECRET_KIND_KEYS } from './SecretDialog'
+import { PersonalSecretsCards } from './personal-secrets/PersonalSecretsCard'
 import { deleteSecret, listSecrets } from './secret-form'
 import { hintText, isExpired, ORG_SCOPE, secretMatches, secretsProblem, sortSecrets, type SecretProblem, type SecretScope } from './secret-rules'
 
@@ -77,6 +79,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
   const org = useCurrentOrg()
   const usesAi = useFlag('cloud.ai', org.orgId)
   const builtAhead = useSetFlag('cloud.environments', org.orgId)
+  const hasOwn = useSetFlag(PERSONAL_SECRETS_FLAG, org.orgId)
   const locale = i18n.language || 'en'
   const scopeKey = scope.kind === 'org' ? 'org' : `workspace:${scope.workspaceId}`
   const [snapshot, list] = usePagedList<SecretMeta>(`secrets:${org.orgId}:${scopeKey}`, async () => ({ items: sortSecrets(await listSecrets(platform, org.orgId, scope)), nextCursor: null }))
@@ -254,6 +257,7 @@ export function SecretsPanel({ scope, onWorkspaceGone }: { scope: SecretScope; o
           />
         </div>
       </SettingsCard>
+      {hasOwn && scope.kind === 'org' && !org.personal && <PersonalSecretsCards orgId={org.orgId} mayChange={mayChange} />}
       <SecretUsage workspace={workspace} orgSlug={org.slug} usesAi={usesAi} />
 
       {(dialog?.kind === 'add' || dialog?.kind === 'replace') && (

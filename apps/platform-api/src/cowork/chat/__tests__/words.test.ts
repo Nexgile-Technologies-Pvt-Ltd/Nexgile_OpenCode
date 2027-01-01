@@ -143,6 +143,8 @@ describe('the end', () => {
 
   test('says who stopped it, or why it failed, and where the work is', () => {
     expect(end({ state: 'stopped', stoppedBy: 'Eddie', branch: 'cowork/total' }).text).toBe('**Stopped: Repair the total**\n\nEddie stopped it.\n\nWhat was done until then is in the branch cowork/total.')
+    expect(end({ state: 'stopped', errorCode: 'access_lost' }).text).toContain('It was stopped: the person who asked for it may no longer work in the workspace.')
+    expect(end({ state: 'stopped', errorCode: 'thread_stopped' }).text).toContain('\n\nIt was stopped.')
     expect(end({ state: 'failed' }).text).toContain('It could not be finished')
     expect(labels(end({ pullRequest: { ...pullRequest!, url: 'javascript:alert(1)' } }))).toEqual(['Open in Cowork'])
   })

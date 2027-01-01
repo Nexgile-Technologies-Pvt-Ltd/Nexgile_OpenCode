@@ -24,6 +24,7 @@ import { insertCredential, newRunnerToken } from '../src/modules/runners/credent
 import { callWith, mintToken } from './helpers/api-tokens.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runner-calls.ts'
 import { guestRows } from './helpers/guests.ts'
+import { ownAnswer } from './helpers/own-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(60_000)
@@ -181,6 +182,20 @@ describe('sharing one', () => {
     for (const [method, more] of [['GET', ''], ['GET', '/events?limit=10'], ['GET', '/shared-chats/chat-1'], ['POST', '/shared-chats/chat-1/look']] as const) {
       expect([403, 404]).toContain((await app.call(P.viewer, method, `/api/v1/orgs/${A}/workspaces/${ws}${more}`, method === 'POST' ? { hides: NOTHING_HIDDEN } : undefined)).status)
     }
+  })
+
+  test('a chat with an answer that only whoever asked may see is not shared, and the one beside it is (ACR-5)', async () => {
+    const ws = await workspace()
+    await ownAnswer(w.t.admin, { orgId: A, workspaceId: ws, personId: P.owner.userId, chatId: 'chat-2' })
+    await shared(ws, P.viewer, 'read')
+    await ownAnswer(w.t.admin, { orgId: A, workspaceId: ws, personId: P.owner.userId, chatId: 'chat-1' })
+    const refused = await give(P.owner, ws, to(P.vera))
+    expect([refused.status, refused.body.error.details]).toEqual([409, { reason: 'own_rows', table: 'erp.invoices' }])
+    expect(refused.body.error.message).toContain('Start a new chat for what others can read')
+    const { share: now } = SharedChatOfChat.parse((await app.call(P.owner, 'GET', chatPath(ws))).body)
+    expect(now!.people.map(({ to: whom }) => whom)).toEqual([to(P.viewer)])
+    // who is on it already reads it, and that can be changed and ended
+    await shared(ws, P.viewer, 'write', { was: { can: 'read', until: null } })
   })
 
   test('two people of the workspace share it at the same time: one chat, both on it, and the one who came later to the same person hears that', async () => {

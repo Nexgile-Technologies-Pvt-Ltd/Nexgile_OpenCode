@@ -373,7 +373,8 @@ export class InboxStore {
       case 'unread':
         if (this.snap.status === 'idle') return
         this.isTold = this.loading !== null
-        if (this.scope.orgId !== null) return void this.refreshCount()
+        // none in any organisation is none in this one: the stream says so when it opens, on nearly every page
+        if (this.scope.orgId !== null && event.count > 0) return void this.refreshCount()
         // newer than the answer of a question that is on its way
         this.countSeq++
         this.countIs(event.count)

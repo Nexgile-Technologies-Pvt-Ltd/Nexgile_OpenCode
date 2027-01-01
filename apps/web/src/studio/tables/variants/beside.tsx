@@ -105,6 +105,7 @@ export function RowInAll({ draft, view, columns, part, row, column, hrefOf }: { 
 /** Where a variant holds its own value against a cell that the basis has changed since then, until somebody has looked. */
 export function HeldValues({ held, draft, columns, mayEdit, onLook, onKeep, onTake }: { held: readonly Held[]; draft: TableDraft; columns: readonly TableColumn[]; mayEdit: boolean; onLook(one: Held): void; onKeep(one: Held): void; onTake(one: Held): void }) {
   const { t } = useTranslation()
+  const id = useId()
   const [shown, setShown] = useState(MOST_SHOWN)
   const list = useRef<HTMLHeadingElement>(null)
   const numbers = numbersOf(draft.rows)
@@ -118,13 +119,13 @@ export function HeldValues({ held, draft, columns, mayEdit, onLook, onKeep, onTa
     <section className="mx-3 mb-3 flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-sunken p-3 sm:mx-4" data-held-values={held.length}>
       <h4 ref={list} tabIndex={-1} className="flex items-start gap-2 font-semibold outline-none"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" />{t('studio.tables.variants.held.title', { count: held.length })}</h4>
       <ul role="list" className="flex min-w-0 flex-col gap-2.5">
-        {held.slice(0, shown).map((one) => {
+        {held.slice(0, shown).map((one, nth) => {
           const { variant, title, row, column, was, now, own } = one
           const named = { row: rowWords(t, numbers, row), column: columns[column]?.title ?? '', was: cellText(t, was), now: cellText(t, now), variant: title || variant, own: cellText(t, own) }
           return (
             <li key={`${variant} ${row} ${column}`} className="flex min-w-0 flex-col items-start gap-1.5" data-held={`${variant} ${row} ${column}`}>
-              <p dir="auto" className="wrap-anywhere">{t('studio.tables.variants.held.says', named)}</p>
-              <span className="flex flex-wrap gap-2">
+              <p id={`${id}-${nth}`} dir="auto" className="wrap-anywhere">{t('studio.tables.variants.held.says', named)}</p>
+              <span role="group" aria-labelledby={`${id}-${nth}`} className="flex flex-wrap gap-2">
                 <SecondaryButton onClick={() => onLook(one)} className="h-8" data-held-look="">{t('studio.tables.variants.held.look')}</SecondaryButton>
                 {mayEdit && <SecondaryButton onClick={done(() => onKeep(one))} className="h-8" data-held-keep="">{t('studio.tables.variants.held.keep', named)}</SecondaryButton>}
                 {mayEdit && <SecondaryButton onClick={done(() => onTake(one))} className="h-8" data-held-take="">{t('studio.tables.variants.held.take', named)}</SecondaryButton>}

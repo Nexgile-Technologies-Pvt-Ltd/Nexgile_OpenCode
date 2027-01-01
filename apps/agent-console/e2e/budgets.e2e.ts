@@ -681,7 +681,7 @@ test('in an area without the part, the page is as it was: no budget is shown and
   expect((await page.request.get(`${bench.address}/api/v1/areas/garden/budgets`)).status()).toBe(404)
 })
 
-test('a thousand limits: the page opens as quickly as with one, shows the first ones, and finds the others', async ({ context, bench }) => {
+test('a thousand limits: the page opens as quickly as with one, shows the first ones, and finds the others', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'coffer')
   await expect(budgets(page).getByRole('rowheader')).toHaveCount(20)
   await expectAccessible(page)

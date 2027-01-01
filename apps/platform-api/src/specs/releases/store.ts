@@ -96,9 +96,9 @@ export function releaseJson(r: ReleaseRow): Release {
   }
 }
 
-/** A release that is not deleted, or null. `forUpdate` locks its row. */
+/** A release that is not deleted, or null. `forUpdate` locks its row; what only names the release (a page of its code, a theme) does not wait for it. */
 export async function readRelease(tx: OrgTx, releaseId: string, opts: { forUpdate?: boolean } = {}): Promise<ReleaseRow | null> {
-  if (opts.forUpdate) await tx.named('specs.releases.lock')`select 1 from spec_releases where org_id = ${tx.orgId} and id = ${releaseId} for update`
+  if (opts.forUpdate) await tx.named('specs.releases.lock')`select 1 from spec_releases where org_id = ${tx.orgId} and id = ${releaseId} for no key update`
   const rows = await tx.named('specs.releases.get')<ReleaseRow>`select ${COLUMNS(tx)} from ${FROM(tx)} where r.org_id = ${tx.orgId} and r.id = ${releaseId} and r.deleted_at is null`
   return rows[0] ?? null
 }

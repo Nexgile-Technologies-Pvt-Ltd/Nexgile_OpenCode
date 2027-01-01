@@ -22,6 +22,7 @@ export type FindingCode =
   | 'other_decision'
   | 'other_rule'
   | 'other_answer'
+  | 'not_added_up'
 
 /** Something about the data that a person should know, also when the check passed. */
 export interface Finding {
@@ -51,7 +52,7 @@ export const WHY_NOT: Record<NoAnswer, string> = {
   too_slow: 'The database did not answer in time.',
   gone: 'It is not there any more.',
   failed: 'The database could not answer.',
-  too_much: 'It goes through more documents than the connection allows for one question ("most_megabytes").',
+  too_much: 'It goes through more records than the connection allows for one question.',
 }
 
 export interface FieldAt {

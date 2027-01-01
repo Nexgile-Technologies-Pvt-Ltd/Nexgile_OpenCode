@@ -143,10 +143,12 @@ export function matching(tx: OrgTx, f: AuditFilters) {
   const m = actionMatch(f.actions)
   const kind = f.kind === null ? null : actionsOfKind(f.kind)
   const ofKind = textArray(kind?.actions ?? [])
+  // what somebody did or was refused in a workspace is written by its runner in their name (`isPerson`): it is theirs here too
+  const ofOne = f.actorId !== null && (f.actorType === 'user' || f.actorType === 'runner')
   return tx.fragment`(${m.one}::text is null or e.action = ${m.one}::text)
         and (not ${m.set}::boolean or e.action = any(${m.exact}::text[])
              or exists (select 1 from unnest(${m.prefixes}::text[]) as pre(p) where starts_with(e.action, pre.p)))
-        and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text)
+        and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text or ${ofOne}::boolean and e.actor_type in ('user', 'runner'))
         and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
         and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
         and (${f.targetId}::text is null or left(e.target_id, 200) = left(${f.targetId}::text, 200) and e.target_id = ${f.targetId}::text)

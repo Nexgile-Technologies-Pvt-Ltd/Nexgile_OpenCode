@@ -3,7 +3,7 @@
  * An example that fails here is told to no agent, so its owner writes a new query or takes it out.
  */
 import { askableOf, checkQuestion, type Askable } from '@nexgile/agent-spec/asked'
-import { ExampleSchema, LinkSchema, NumberSchema, ObjectSchema, type PackageExample } from '@nexgile/agent-spec/schema'
+import { ExampleSchema, LinkSchema, MapThingSchema, NumberSchema, ObjectSchema, type PackageExample } from '@nexgile/agent-spec/schema'
 import type { EntryContent, MapEntry } from '../entry/entry.ts'
 import { failed, passed, whatIsWrong, withoutPapers, type Checked } from './look.ts'
 
@@ -18,7 +18,10 @@ export function askableMap(entries: readonly MapEntry[]): Askable {
   const objects = read('object', (content) => ObjectSchema.safeParse(content))
   const links = read('link', (content) => LinkSchema.safeParse(content))
   const numbers = read('number', (content) => NumberSchema.safeParse(content))
-  return askableOf({ objects, links, numbers, examples: {} }, Object.keys(objects), () => true)
+  const things = read('thing', (content) => MapThingSchema.safeParse(content))
+  // an example can go over several sources. Whoever may ask only one of them is not told about it
+  const connections = [...new Set(Object.values(objects).flatMap(({ questions }) => (questions ? [questions.connection] : [])))]
+  return askableOf({ objects, links, numbers, things, examples: {} }, Object.keys(objects), () => true, undefined, { things: Object.keys(things), connections })
 }
 
 export function checkExampleEntry(content: EntryContent, askable: Askable, today: string): Checked[] {

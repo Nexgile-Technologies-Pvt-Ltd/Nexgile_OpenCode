@@ -19,6 +19,7 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListEmpty, ListSearch } from '../components/SettingsList'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { useLoaded } from '../components/use-loaded'
@@ -37,7 +38,7 @@ export default function PreviewsPage() {
   const [round, setRound] = useState(0)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.previews.title')}>{t('web.settings.previews.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.previews.title')}>{t('web.settings.previews.description')} <SettingsGuide guide="show-others" section="show-an-app-that-runs" /></SettingsPageHeading>
       <OpenOnes orgId={org.orgId} orgName={org.name} round={round} />
       <Rules orgId={org.orgId} isPersonal={org.personal} onSaved={() => setRound((n) => n + 1)} />
     </SettingsColumn>

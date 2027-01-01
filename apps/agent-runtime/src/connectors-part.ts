@@ -23,7 +23,7 @@ import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/serv
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { type Mirror, type WebBrowser, WebSettingsSchema } from '@nexgile/agent-runtime/connectors/web'
 import { SftpSettingsSchema } from '@nexgile/agent-runtime/connectors/sftp'
-import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
+import { isApp, SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
@@ -174,6 +174,10 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (files) ctx.addIssue({ code: 'custom', path: ['connections', name, ...(files === 'kind' ? ['kind'] : ['settings', 'files'])], message: `is about files${files === 'kind' ? ' on a server' : ' in SharePoint'}, and those are off in this area. Write "features: [files]" beside "connections" to switch them on`, input: undefined })
     const chosen = features.includes('organization_rules') || !Array.isArray(settings.hide) ? -1 : settings.hide.findIndex((one: unknown) => (SHAPES_BY_CHOICE as readonly unknown[]).includes(one))
     if (chosen !== -1) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'hide', String(chosen)], message: 'is found by a part that is off in this area. Write "features: [organization_rules]" beside "connections" to switch it on', input: undefined })
+    if (kind === 'sql' && isApp(String(settings.system)) && !(features.includes('connections') && features.includes('app_sources'))) {
+      ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'system'], message: 'is a business system that is asked like a database, and those are off in this area. Write "features: [connections, app_sources]" beside "connections" to switch them on', input: undefined })
+      continue
+    }
     if (features.includes('connections')) continue
     if (kind === 'git') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a server of Git repositories, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
@@ -568,8 +572,8 @@ export async function createConnectors({ now, botOf, settings, store, network, s
 export const connectorsToTry = ({ settings, store, network, clock, office, documentsFetch, web, testIndex, testGraph, testDocuments }: Omit<ConnectorsBase, 'now' | 'worker' | 'secrets' | 'log'>, secrets: Pick<AreaSecrets, 'toTry'>): Connectors =>
   connectorsOf({ store, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), testIndex, testGraph, testDocuments })
 
-/** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), which files are read (FIL-3, #2024), and the web (CNX-10, #2018). */
-const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'mayReadWeb' | 'sign' | 'readsEveryKind'> => ({ mayReadWeb: (area) => hasFeature(settings, area, 'web'), readsEveryKind: (area) => hasFeature(settings, area, 'files'), hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
+/** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), which files are read (FIL-3, #2024), the web (CNX-10, #2018), and systems that are no database (ACR-8, #2463). */
+const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'mayAskApps' | 'mayReadWeb' | 'sign' | 'readsEveryKind'> => ({ mayReadWeb: (area) => hasFeature(settings, area, 'web'), mayAskApps: (area) => hasFeature(settings, area, 'app_sources'), readsEveryKind: (area) => hasFeature(settings, area, 'files'), hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
 
 /** How this program reaches the pages of the web. */
 const webOf = (network: Pick<OpenNetwork, 'proxyOf'>): NonNullable<ConnectorsParts['web']> => ({ reach: { isOpen: false, isOverProxy: (host) => network.proxyOf(host) !== null } })

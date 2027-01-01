@@ -10,7 +10,7 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
-import type { AnswerCard } from '@nexgile/shared/databases/answer'
+import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
 import type { ComponentType, ReactNode } from 'react'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
@@ -156,9 +156,10 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
  * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
- * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7), `cloud.memory_tidy` (WIS-7) and `cloud.look_back` (WIS-6) are off until somebody turns them on.
+ * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7), `cloud.memory_tidy` (WIS-7), `cloud.look_back` (WIS-6) and `cloud.personal_secrets` (CTL-8) are off
+ * until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy' | 'cloud.look_back'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy' | 'cloud.look_back' | 'cloud.personal_secrets'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -338,6 +339,12 @@ export interface HostWebEditor {
   open(place?: HostEditorPlace): void
 }
 
+/** CLI-4: the same in the editor on the person's own computer, which reaches the workspace with SSH. The host says what is needed for it. */
+export interface HostComputerEditor {
+  useIsOffered(): boolean
+  open(place?: HostEditorPlace): void
+}
+
 /**
  * CTL-7: sources that people sign in to with their own account (docs/cloud/personal-sign-ins.md). Who does, and how, only the platform knows, so the
  * host draws it.
@@ -369,12 +376,19 @@ export interface HostDatabases {
   /** The same, as it is known. */
   useIsOffered(): boolean
   /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
-  Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+  Panel: ComponentType<{
+    sessionId: string | undefined
+    isWorking: boolean
+    /** ACR-3: the answer over several sources whose way somebody asked for, and how often. Null: nobody did, so the panel shows the last one. */
+    worked: { id: string; turn: number } | null
+  }>
   /**
    * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
    * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
    */
-  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
+  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null; /** ACR-3: shows how an answer over several sources was worked out. Null: there is no panel where this answer stands. */ onWorkedOut: ((id: string) => void) | null }>
+  /** USE-1: draws what an entry of the company map said when a number was worked out with it (`at`), and who approved it. Null: there is no map to read here. */
+  useMapEntry(): ComponentType<{ entry: CountedOnCard; at: string | null }> | null
   /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
   KeptPage: ComponentType<{ pageId: string; title: string }>
 }
@@ -397,6 +411,15 @@ export interface HostAllWork {
   useWaiting(): number | null
   /** `goesToNext`: to the next one that waits. */
   open(goesToNext: boolean): void
+}
+
+/**
+ * LST-6: the host's pages that go over all workspaces of the organisation, such as its pull requests and the wikis of its repositories. The side bar and the menu of a
+ * phone lead to them under one name. Not set on desktop, which has none.
+ */
+export interface HostOverviews {
+  /** A React hook: what is on in the organisation now, for this person. None: the side bar says nothing of them. */
+  useItems(): ReadonlyArray<{ id: string; title: string; Icon: ComponentType; open(): void }>
 }
 
 /** EVR-4: a talk with the agent by voice (docs/cloud/talk-with-the-agent.md), where the host has a page for it. */
@@ -543,6 +566,8 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** Where the guide says how the goal of a workstream works (AUT-7). Not set on desktop, which has no such goals. */
+  goalGuide?: string
   /** CTL-12: the person's own use beside the box and the costs. Not set on desktop, where nobody but the person pays. */
   ownUse?: HostOwnUse
   /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */
@@ -559,6 +584,8 @@ export interface AppHost {
   browserSignIns?: HostBrowserSignIns
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
   webEditor?: HostWebEditor
+  /** CLI-4: the editor on the person's own computer, which reaches the workspace with SSH. Not set on desktop, whose files are on that computer. */
+  computerEditor?: HostComputerEditor
   /** SHW-8: adding files from the person's computer to the folders of the workspace. Not set on desktop, whose folders are the computer's own. */
   fileUploads?: HostFileUploads
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
@@ -573,6 +600,8 @@ export interface AppHost {
   ownComputers?: HostOwnComputers
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */
   allWork?: HostAllWork
+  /** LST-6: the pages that go over all workspaces. Not set on desktop. */
+  overviews?: HostOverviews
   /** EVR-4: a talk with the agent, by voice. Not set on desktop. */
   talk?: HostTalk
   /**

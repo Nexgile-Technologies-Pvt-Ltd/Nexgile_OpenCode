@@ -133,3 +133,24 @@ describe('instrumentRequest', () => {
     expect(contexts.map(c => c.traceparent)).toEqual([TRACEPARENT, TRACEPARENT, undefined, undefined])
   })
 })
+
+describe('argumentsFor (MCH-11)', () => {
+  it('gives the handler other arguments, and knows who asks', async () => {
+    const asked: string[] = []
+    const s = await start({
+      argumentsFor: (ctx, args) => {
+        asked.push(ctx.clientId)
+        return args.map(one => typeof one === 'string' ? one.replace('/data/workspace', '/opt/w') : one)
+      },
+    })
+    s.handle('test:echo', async (ctx, ...args) => [ctx.clientId === asked.at(-1), ...args])
+    const ask = await connect()
+    expect((await ask('test:echo', '/data/workspace/shop', 3)).result).toEqual([true, '/opt/w/shop', 3])
+    expect((await ask('test:echo')).result).toEqual([true])
+  })
+  it('without it the arguments are those that came', async () => {
+    const s = await start({})
+    s.handle('test:echo', async (_ctx, ...args) => args)
+    expect((await (await connect())('test:echo', '/data/workspace/shop')).result).toEqual(['/data/workspace/shop'])
+  })
+})

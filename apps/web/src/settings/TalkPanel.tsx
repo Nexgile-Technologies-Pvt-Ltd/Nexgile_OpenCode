@@ -15,6 +15,7 @@ import { ChoiceCards } from './components/ChoiceCards'
 import { LoadFailed } from './components/LoadFailed'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
+import { SettingsGuide } from './components/SettingsGuide'
 import { SettingsLoading } from './components/SettingsLoading'
 import { reportSettingsProblem } from './settings-crash'
 
@@ -182,7 +183,7 @@ function TalkCard({ orgId, reads }: { orgId: string; reads: number }) {
 
   return (
     <SettingsCard icon={AudioLines} id="settings-ai-talk" title={t('web.settings.ai.talk.title')}>
-      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.talk.about')} {t('web.settings.ai.talk.heard')}</p>
+      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.talk.about')} {t('web.settings.ai.talk.heard')} <SettingsGuide guide="phone-voice-languages" section="talking-with-the-agent" /></p>
       {failed !== null && <LoadFailed error={failed} onRetry={() => setRound((n) => n + 1)} />}
       {failed === null && !now && <SettingsLoading />}
       {failed === null && now && (

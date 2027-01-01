@@ -4,9 +4,10 @@
  * Each source is asked over the connection that was opened for it, with its limits. No key leaves this file.
  */
 import type { Answer } from '../checks/rows.ts'
+import { columnOf } from '../from-sql/describe.ts'
 import { findRules, type Found, type NoRule } from './find-rule.ts'
 import type { KeyCount, KeyEnds, KeyPlace, KeyQuestions, SomeKeys } from './keys.ts'
-import { keyBy, type KeyRule } from './rule.ts'
+import { keyBy, type SideRule } from './rule.ts'
 import { examplesOf, type ExamplePair } from './examples.ts'
 import { heard, type NotHeard } from './heard.ts'
 import { endsFor, waysOf, type EndWay } from './slice.ts'
@@ -25,6 +26,8 @@ export interface KeyEnd extends KeyPlace {
   /** The name of the source, for whoever reads the result. */
   source: string
   ask: KeyQuestions
+  /** What the map says. Then no other rule is looked for, and with one on both sides only the keys are counted. */
+  rule?: SideRule
 }
 
 export type { NotHeard }
@@ -44,8 +47,9 @@ export interface SideCount {
   one: number
   none: number
   several: number
-  /** Keys that the rule makes the same as another one of their side. */
+  /** Keys that the rule makes the same as another one of their side, where each key is a row of its own, and among how many that was counted: those that were compared, or all of them. */
   same: number
+  sameOf: number
 }
 export interface Proof {
   lead: SideCount
@@ -57,7 +61,7 @@ export interface Proof {
 export interface CommonKey { lead: RawKey; other: RawKey }
 export type Meeting =
   /** `split`: with a rule for each shape of one side more keys would meet. */
-  | { ok: true; lead: KeyRule; other: KeyRule; byChance: number; proof: Proof; examples: ExamplePair[]; split?: Split; common?: CommonKey[] }
+  | { ok: true; lead: SideRule; other: SideRule; byChance: number; proof: Proof; examples: ExamplePair[]; split?: Split; common?: CommonKey[] }
   | ({ ok: false; proof?: Proof; split?: Split } & (NoRule | { why: 'not_asked'; source: string; because: NotHeard } | { why: 'no_keys'; source: string } | { why: 'no_ends' }))
 
 class NotAsked extends Error {
@@ -120,24 +124,46 @@ async function meetAll(own: Side, others: readonly Side[], most: number, common:
   for await (const compared of comparisons(own, others, most)) {
     const found = findRules(sideOf(compared.lead, own), compared.others.map((keys, at) => sideOf(keys, others[at]!)), { sameEnd: compared.sameEnd })
     const now = found.map((one, at) => meetingOf(one, own, others[at]!, compared, at, common))
-    best = best === undefined ? now : best.map((before, at) => (before.ok || !now[at]!.ok ? before : now[at]!))
+    best = best === undefined ? now : best.map((before, at) => (isBetter(now[at]!, before) ? now[at]! : before))
     if (best.every(({ ok }) => ok)) break
   }
-  return best ?? others.map(() => ({ ok: false, why: 'no_ends' }))
+  if (best === undefined) return others.map(() => ({ ok: false, why: 'no_ends' }))
+  return Promise.all(best.map((one, at) => (one.ok && !one.proof.all ? withWhole(one, own, others[at]!) : one)))
 }
 
-const sideOf = ({ keys }: SomeKeys, { end, count: { isKey } }: Side): KeySide => ({ keys: keys.map(({ key }) => key), isKey, ...(end.day === undefined ? {} : { days: keys.map(({ day }) => day ?? null) }) })
+/** Of a part of the keys nobody sees that two of the rest become one. So each database says it for all of them. */
+async function withWhole(meeting: Extract<Meeting, { ok: true }>, lead: Side, other: Side): Promise<Meeting> {
+  const wholeOf = async ({ end, count }: Side, rule: SideRule, side: SideCount): Promise<SideCount> => {
+    if (!count.isKey || changesNothing(rule)) return side
+    const whole = await heard(end.ask.joined(end, rule))
+    return whole.ok ? { ...side, same: whole.value.same, sameOf: whole.value.rows } : side
+  }
+  const { proof, lead: mine, other: theirs, byChance } = meeting
+  const [left, right] = await Promise.all([wholeOf(lead, mine, proof.lead), wholeOf(other, theirs, proof.other)])
+  if (left.same === 0 && right.same === 0) return { ...meeting, proof: { ...proof, lead: left, other: right } }
+  const found = (side: SideCount, rule: SideRule) => ({ rule, keys: side.looked, found: side.one + side.several, same: side.same, empty: 0 })
+  return { ok: false, why: 'joins', pair: { lead: found(left, mine), other: found(right, theirs), byChance }, proof: { ...proof, lead: left, other: right } }
+}
+const changesNothing = ({ columns: _, numbers: _numbers, join: _join, by_field, ...rule }: SideRule): boolean => Object.values(rule).every((one) => one === undefined) && Object.keys(by_field ?? {}).length === 0
+
+const sideOf = ({ keys }: SomeKeys, { end, count: { isKey } }: Side): KeySide => ({ keys: keys.map(({ key }) => key), isKey, numbers: numbersIn(end), ...(end.rule === undefined ? {} : { rule: { ...end.rule, ...(numbersIn(end).length > 0 ? { numbers: numbersIn(end) } : {}) } }), ...(end.day === undefined ? {} : { days: keys.map(({ day }) => day ?? null) }) })
+
+/** Of a number a database gives a text, and `4711.00` is `4711`. */
+const numbersIn = ({ table, columns }: KeyEnd): number[] => columns.flatMap((name, at) => (['integer', 'decimal'].includes(columnOf(table, name)?.kind ?? '') ? [at] : []))
 
 /** The keys to compare: all of them, or slices of both sides in one way after the other, until a rule fits. */
-async function* comparisons(own: Side, others: readonly Side[], most: number): AsyncGenerator<Compared> {
+async function* comparisons(own: Side, others: readonly Side[], wanted: number): AsyncGenerator<Compared> {
   const sides = [own, ...others]
+  // one more than are compared is asked for, which shows that there are more
+  const allowed = Math.min(...sides.map(({ end }) => end.ask.most ?? Number.POSITIVE_INFINITY))
+  const most = Math.min(wanted, allowed - 1)
   const ask = async (side: Side, ends?: KeyEnds): Promise<SomeKeys> => must(side.end, side.end.ask.keys(side.end, most, ends))
   if (sides.every(({ count }) => count.keys <= most)) {
     const [lead, ...rest] = await Promise.all(sides.map((side) => ask(side)))
     yield { lead: lead!, others: rest, all: true, sameEnd: 0 }
     return
   }
-  const looks = await Promise.all(sides.map((side) => must(side.end, side.end.ask.look(side.end, LOOKED_AT))))
+  const looks = await Promise.all(sides.map((side) => must(side.end, side.end.ask.look(side.end, Math.min(LOOKED_AT, allowed)))))
   const columnsOf = (at: number) => sides[at]!.end.columns.map((_, column) => column).toReversed()
   const ways = looks.map((keys, at) => columnsOf(at).flatMap((column) => waysOf(textsOf(keys, column)).map((way) => ({ column, way }))))
   const largest = Math.max(...sides.map(({ count }) => count.keys))
@@ -160,16 +186,22 @@ function meetingOf(found: Found, own: Side, other: Side, compared: Compared, at:
   const [lead, side] = [sideOf(compared.lead, own), sideOf(theirs, other)]
   const shareOf = ({ one, several, looked }: SideCount) => (looked === 0 ? 0 : (one + several) / looked)
   const split = (proof?: Proof) => { const two = splitOf(lead, side, proof ? { lead: shareOf(proof.lead), other: shareOf(proof.other) } : { lead: 0, other: 0 }); return two ? { split: two } : {} }
-  const proofOf = (left: KeyRule, right: KeyRule): Proof => prove({ ...own, keys: compared.lead, rule: left }, { ...other, keys: theirs, rule: right }, compared.all)
+  const proofOf = (left: SideRule, right: SideRule): Proof => prove({ ...own, keys: compared.lead, rule: left }, { ...other, keys: theirs, rule: right }, compared.all)
   if (found.ok) {
     const [mine, rule] = [found.lead.rule, found.other.rule]
     const proof = proofOf(mine, rule)
     return { ok: true, lead: mine, other: rule, byChance: found.byChance, proof, examples: examplesOf({ keys: lead.keys, rule: mine }, { keys: side.keys, rule }), ...split(proof), ...(common > 0 ? { common: commonOf({ keys: lead.keys, rule: mine }, { keys: side.keys, rule }, common) } : {}) }
   }
-  return found.why === 'joins' ? { ...found, proof: proofOf(found.pair.lead.rule, found.pair.other.rule) } : found.why === 'no_rule' ? { ...found, ...split() } : found
+  return found.why === 'joins' || found.why === 'few_partners' ? { ...found, proof: proofOf(found.pair.lead.rule, found.pair.other.rule) } : found.why === 'no_rule' ? { ...found, ...split() } : found
 }
 
-function commonOf(lead: { keys: readonly RawKey[]; rule: KeyRule }, other: { keys: readonly RawKey[]; rule: KeyRule }, most: number): CommonKey[] {
+/** One part of two large tables says more than another one: a rule that fits, one that makes two keys the same, or the one by which more keys meet. */
+function isBetter(now: Meeting, before: Meeting): boolean {
+  const worth = (one: Meeting) => (one.ok ? 3 : one.why === 'joins' ? 2 : one.why === 'few_partners' ? Math.max(...[one.pair.lead, one.pair.other].map(({ found, keys }) => found / keys)) : -1)
+  return worth(now) > worth(before)
+}
+
+function commonOf(lead: { keys: readonly RawKey[]; rule: SideRule }, other: { keys: readonly RawKey[]; rule: SideRule }, most: number): CommonKey[] {
   const there = new Map<string, RawKey>()
   for (const key of other.keys) { const common = keyBy(other.rule, key); if (common !== null && !there.has(common)) there.set(common, key) }
   const all = lead.keys.flatMap((key) => { const partner = there.get(keyBy(lead.rule, key) ?? ''); return partner ? [{ lead: key, other: partner }] : [] })
@@ -178,7 +210,7 @@ function commonOf(lead: { keys: readonly RawKey[]; rule: KeyRule }, other: { key
 }
 
 /** How many keys of each side find one row, none or several on the other one. */
-function prove(lead: Side & { keys: SomeKeys; rule: KeyRule }, other: Side & { keys: SomeKeys; rule: KeyRule }, all: boolean): Proof {
+function prove(lead: Side & { keys: SomeKeys; rule: SideRule }, other: Side & { keys: SomeKeys; rule: SideRule }, all: boolean): Proof {
   const commonOf = ({ keys: { keys }, rule }: typeof lead) => keys.map(({ key, rows }) => ({ common: keyBy(rule, key), rows }))
   const [left, right] = [commonOf(lead), commonOf(other)]
   const rowsOf = (keys: typeof left) => { const rows = new Map<string, number>(); for (const { common, rows: n } of keys) if (common !== null) rows.set(common, (rows.get(common) ?? 0) + n); return rows }
@@ -187,7 +219,7 @@ function prove(lead: Side & { keys: SomeKeys; rule: KeyRule }, other: Side & { k
     const different = new Set(keys.flatMap(({ common }) => (common === null ? [] : [common])))
     return {
       source: end.source, rows: count.rows, ...(end.part === undefined ? {} : { partOf: end.table.rows.count! }), empty: count.empty, long: count.long, keys: count.keys, looked: keys.length,
-      one: partners.filter((n) => n === 1).length, none: partners.filter((n) => n === 0).length, several: partners.filter((n) => n > 1).length, same: keys.filter(({ common }) => common !== null).length - different.size,
+      one: partners.filter((n) => n === 1).length, none: partners.filter((n) => n === 0).length, several: partners.filter((n) => n > 1).length, same: count.isKey ? keys.filter(({ common }) => common !== null).length - different.size : 0, sameOf: keys.length,
     }
   }
   return { lead: countOf(lead, left, rowsOf(right)), other: countOf(other, right, rowsOf(left)), all: all && [lead, other].every(({ end, keys }) => keys.all && end.part === undefined) }

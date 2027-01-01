@@ -14,6 +14,7 @@ import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSentMark } from '../sent-mark'
 import { untilGone } from '../studio-errors'
 import { useKept } from '../tests/use-kept'
 import { FIELD, Labelled, Refused } from './parts'
@@ -41,7 +42,7 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   const id = useId()
   const read = useCallback((signal: AbortSignal) => client.call('studio.judges.answer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }, { signal }), [client, orgId, judge.id, answer.id])
   const { value, error, again } = useKept(read)
-  const { busy, error: refused, run } = useStep(again, judgesProblem)
+  const { busy, error: failed, run } = useStep(again, judgesProblem)
   const shown = value?.answer ?? answer
   const mark = shown.markIsOld ? null : shown.mark
   const [chosen, setChosen] = useState<number | null>(mark)
@@ -62,14 +63,20 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   const isThere = value !== null
   useEffect(() => { if (isThere && (document.activeElement === start.current || isFocusLost())) first.current?.focus() }, [isThere])
   const counts = { kind: kindOfScale(scale) }
-  const send = (next: number) => run('mark', async () => {
-    await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
-    setIsChanged(true)
+  const goOn = () => {
     if (nextOf.length > 0) onNext(nextOf[0]!)
     else onMarked()
+  }
+  const { onSend, error: refused } = useSentMark(mark, failed, goOn)
+  const send = (next: number) => run('mark', async () => {
+    // also when no answer comes: the list behind the dialog is read again
+    setIsChanged(true)
+    onSend(next)
+    await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
+    goOn()
   })
   const remove = () => run('delete', async () => {
-    await untilGone(client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }))
+    await untilGone(client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }), () => read(AbortSignal.timeout(10_000)))
     onClose(true)
   })
   const isWaiting = nextOf.length > 0

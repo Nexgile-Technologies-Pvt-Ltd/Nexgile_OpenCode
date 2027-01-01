@@ -65,8 +65,9 @@ the field does (`packages/ui/src/lib/input-method.ts`).
 ## A computer whose clock is wrong
 
 "5 minutes ago", "until 14:00" and the seconds of an answer are counted with the server's clock, which every answer of the
-platform names (`apps/web/src/server-clock.ts`). A computer that is some minutes, or a day, off shows the same as every
-other one. Dates and times are shown in the time zone that the computer is set to.
+platform names (`packages/ui/src/lib/server-clock.ts`). So is what a page works out and sends, such as the last day of a
+token. A computer that is some minutes, or a day, off shows the same as every other one. Dates and times are shown in the
+time zone that the computer is set to. The Console of the Runtime does the same with the clock of the Runtime.
 
 ## Printing
 
@@ -179,7 +180,8 @@ above the keyboard and the page does not zoom. Then rotate the phone: the compos
 - A contrast theme of Windows (Settings > Accessibility > Contrast themes): open the shell pages, Studio and the Console. The
   automated tests ask Chromium and Firefox to draw as if there was one.
 - Text spacing: apply the text spacing bookmarklet's rules (line height 1.5, paragraph spacing 2, letter spacing 0.12,
-  word spacing 0.16) on the shell pages. No text is cut off or overlaps.
+  word spacing 0.16) on the shell pages. No text is cut off or overlaps. For Studio and the Console
+  a test does it on every page (`packages/ui/src/lib/wide-text.ts`).
 
 **Contrast.** In light and in dark mode, open the custom themes (Settings > Appearance) and check text, icons and focus
 rings against their backgrounds. axe judges colours as they are drawn, but not every theme a person can pick.

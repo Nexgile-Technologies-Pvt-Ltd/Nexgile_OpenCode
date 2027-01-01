@@ -419,6 +419,8 @@ async function askedDocument(
       // (the other sections of the template would only say that they are empty)
       else if (fullDepth) ruleIds.markdown = await inFormOfTemplate(tx, made.title)
       if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
+        // the answer before the numbers of its rules, as the next piece of a page has them (`joinPage`)
+        await readMessage(tx, place.turn.messageId, { lock: true })
         ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: ruleIds.markdown, fullDepth })
         if (ruleIds.markdown.length > mostChars()) throw new McpToolFailure('invalid_input', `markdown: is longer than ${mostChars()} characters once its rules have ids of their own. Shorten it.`)
       }

@@ -404,7 +404,7 @@ test('the first page of an area asks the Runtime each thing once, however many o
   expect(asked.toSorted()).toEqual([...new Set(asked)].toSorted())
 })
 
-test('with a thousand databases the list is there at once, and finds one by a word', async ({ page, context, bench }) => {
+test('with a thousand databases the list is there at once, and finds one by a word', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada Admin', { brickworks: ['administrator'] })
   const took: number[] = []
   for (let n = 0; n < 20; n++) {

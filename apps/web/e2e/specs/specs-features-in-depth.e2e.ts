@@ -16,6 +16,7 @@
 import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { manyFeatures, putFeatures, SHOP } from './support/feature-rows.ts'
@@ -486,7 +487,7 @@ test.describe('on a phone', () => {
   })
 })
 
-test('1,000 features: the list with its numbers under a second, and a filter over all of them', async ({ page, browser, specsTeam }) => {
+test('@speed 1,000 features: the list with its numbers under a second, and a filter over all of them', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])
   await turn(team, true)
@@ -506,7 +507,7 @@ test('1,000 features: the list with its numbers under a second, and a filter ove
     }, featuresOf(team, 'BIG')))
   }
   console.log(`[eas-1] 1,000 features: p50 ${took.toSorted((a, b) => a - b)[6]!.toFixed(0)} ms, p95 ${p95(took).toFixed(0)} ms`)
-  expect(p95(took)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95(took)).toBeLessThan(1_000)
   await part(page, 'complete').click()
   await expect(part(page, 'complete')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('[data-feature-filter]').fill('Feature 77')

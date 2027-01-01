@@ -10,6 +10,7 @@
  * The file is read again with the import and is not kept. When something else than the person's choice stands in the way,
  * the dialog stays open with everything as it was.
  */
+import { serverNow } from '../../server-clock'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -61,7 +62,7 @@ export function ImportTableDialog({ orgId, projectId, client, before, kind: ofNe
   const kind = before?.kind ?? ofNew
   const words = IMPORT_WORDS[kind]
   const problemOf = (error: unknown) => tablesProblem(error, kind, !!before)
-  const [today] = useState(() => todayOf(new Date()))
+  const [today] = useState(() => todayOf(new Date(serverNow())))
   const input = useRef<HTMLInputElement>(null)
   const [read, setRead] = useState<Read | null>(null)
   const [form, setForm] = useState<ImportForm>({ name, system: '', takenOn: today, stored: [], key: [], reason: '', environment: environmentBefore(before), live: [] })

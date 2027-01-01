@@ -61,8 +61,8 @@ function createMockServer(): RpcServer {
 
 function createMockDeps(): HandlerDeps {
   return {
-    // Handlers that listen for the end of a chat (WIS-7) ask for this at registration; nothing ends here.
-    sessionManager: { onSessionComplete: () => () => {} } as unknown as HandlerDeps['sessionManager'],
+    // Handlers that listen for the end of a chat (WIS-7), or wait until the chats are loaded (plugins of an organisation), ask for this at registration; nothing ends or is loaded here.
+    sessionManager: { onSessionComplete: () => () => {}, waitForSessionsLoaded: () => new Promise<void>(() => {}) } as unknown as HandlerDeps['sessionManager'],
     platform: {
       appRootPath: '',
       resourcesPath: '',
@@ -154,6 +154,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     chatToComputer,
     terminalProgram,
     memoryTidy,
+    lookBack,
     workItems,
     cloudSpecs,
     coworkSpecs,
@@ -217,6 +218,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/chat-to-computer'),
     import('@nexgile/server-core/handlers/rpc/terminal-program'),
     import('@nexgile/server-core/handlers/rpc/memory-tidy'),
+    import('@nexgile/server-core/handlers/rpc/look-back'),
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
     import('@nexgile/server-core/handlers/rpc/work-items'),
     import('@nexgile/server-core/handlers/rpc/cloud-specs'),
@@ -256,6 +258,7 @@ async function getExpectedCoreChannels(): Promise<Set<string>> {
     ...chatToComputer.HANDLED_CHANNELS,
     ...terminalProgram.HANDLED_CHANNELS,
     ...memoryTidy.HANDLED_CHANNELS,
+    ...lookBack.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,
     ...cloudSpecs.HANDLED_CHANNELS,
     ...coworkSpecs.HANDLED_CHANNELS,

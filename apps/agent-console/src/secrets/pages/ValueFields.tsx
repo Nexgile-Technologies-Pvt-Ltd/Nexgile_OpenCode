@@ -53,7 +53,7 @@ export function ValueFields({ label, hint, fields, given, change, wrong, isInFil
                 take(text)
               }}
             />
-            {isInFile && <TextOfFile set={take} longest={LONGEST} />}
+            {isInFile && <TextOfFile of={shared.id} set={take} longest={LONGEST} />}
           </>
         )
       }

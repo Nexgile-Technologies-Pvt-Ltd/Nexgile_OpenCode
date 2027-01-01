@@ -1,4 +1,5 @@
 /** Asks the Runtime what would come of a schedule while somebody writes it, a moment after the last key. It changes nothing there. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { useConsole } from '../../state/console.tsx'
@@ -34,7 +35,7 @@ export function useLook(area: string, name: string, value: ScheduleValue | null 
         setLast({ asked, look })
         // once the first of them is over, there are five others: also on a page that stays open
         const first = look.next[0]
-        if (first) timer = setTimeout(() => void ask(), Math.min(Math.max(Date.parse(first.at) - Date.now() + 1000, AGAIN_MS), DAY_MS))
+        if (first) timer = setTimeout(() => void ask(), Math.min(Math.max(Date.parse(first.at) - serverNow() + 1000, AGAIN_MS), DAY_MS))
       } catch (error) {
         if (!isOver && !(error instanceof ApiError && error.status < 500)) timer = setTimeout(() => void ask(), AGAIN_MS)
       }

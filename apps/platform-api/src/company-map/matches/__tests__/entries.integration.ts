@@ -9,25 +9,14 @@ import type { Reader } from '../lists.ts'
 import { digestOf } from '../resolve.ts'
 import { runMatch } from '../run.ts'
 import { NoMatch } from '../why.ts'
-import { type ListsWorld, listsWorld } from './lists-world.ts'
+import { COLUMNS, type ListsWorld, listsWorld, matchEntry as match, objectEntry as object } from './lists-world.ts'
 
-const COLUMN = { name: 'name', street: 'street', postalCode: 'postal_code', town: 'town', country: 'country', phone: 'phone', mail: 'mail', born: 'born', number: 'vat' } as const
 let w: ListsWorld
 let sources: SourcesEnv
 /** The store of the map in these tests: what counts, and what somebody has written since. */
 const texts: Record<'counts' | 'now', Map<string, unknown>> = { counts: new Map(), now: new Map() }
 const store: MapTexts = { text: async (_tx, _reader, kind, id, which) => texts[which].get(`${kind}:${id}`) ?? null }
 
-const HEAD = { description: 'Made up.', state: 'approved', source: { kind: 'person', ref: 'Adam' }, owner: 'role:support-lead', valid: { from: '2026-12-01', until: null } }
-const field = (more: object = {}) => ({ type: 'string', description: 'A field.', personal: true, agents_may: ['join'], ...more })
-const object = (id: string, table: string, connection: string) => ({
-  id, title: id === 'customer' ? 'Customer' : 'Client of Support', ...HEAD, table, key: ['number'], questions: { connection, rows: [] },
-  fields: { number: { type: 'string', description: 'Its number.', column: 'No', agents_may: ['show', 'join'] }, changed_at: { type: 'string', format: 'date-time', description: 'When.', agents_may: ['show'] }, ...Object.fromEntries(FIELDS.map((as) => [`f_${COLUMN[as]}`, field({ column: COLUMN[as] })])) },
-})
-const match = (more: object = {}) => ({
-  id: 'clients', title: 'Clients of Support with Customer', ...HEAD, from: { object: 'client', changed: 'changed_at' }, to: { object: 'customer' },
-  compare: FIELDS.map((as) => ({ as, from: [`f_${COLUMN[as]}`], to: [`f_${COLUMN[as]}`] })), ...more,
-})
 const put = (kind: string, text: { id: string } & Record<string, unknown>, which: 'counts' | 'now' = 'counts') => texts[which].set(`${kind}:${text.id}`, text)
 
 beforeAll(async () => {
@@ -60,7 +49,7 @@ describe('a match of the map', () => {
 
   test('is there with the text that counts, and with the one that somebody is writing only for whoever asks for it', async () => {
     begin()
-    put('match', match({ sure: 0.97 }), 'now')
+    put('match', match({ sure: '0.97' }), 'now')
     put('object', { ...object('client', 'sales.other', 'support') }, 'now')
     const [counts, now] = [(await find())!, (await find('now'))!]
     expect([counts.match.borders.sure, now.match.borders.sure]).toEqual([0.92, 0.97])
@@ -90,7 +79,7 @@ describe('a match of the map', () => {
     for (const agents_may of ['never', undefined, ['show', 'group']]) {
       begin()
       const client = object('client', 'sales.clients', 'support')
-      put('object', { ...client, fields: { ...client.fields, f_mail: field({ column: 'mail', agents_may }) } })
+      put('object', { ...client, fields: { ...client.fields, f_mail: { ...(client.fields as Record<string, object>).f_mail, agents_may } } })
       expect(await why(find())).toEqual(['closed_field', { list: 'Client of Support', field: 'f_mail' }])
     }
   })
@@ -112,7 +101,8 @@ describe('a match of the map', () => {
     begin()
     const { x, crm, crmDb } = w
     const second = await x.connected(crm.body({ name: 'CRM for reports' }), { seen: { schemas: ['sales'], tables: [] } })
-    await x.env.db.withOrg(x.A, async (tx) => join(sources, tx, ITSELF, (await sourceByKey(tx, 'crm', { userId: x.P.admin.userId, manages: true }))!, { kind: 'cowork', connectionId: second.id }), { name: 'test' })
+    // it is a source of its own from the moment on that somebody connected it
+    await x.env.db.withOrg(x.A, async (tx) => join(sources, tx, ITSELF, (await sourceByKey(tx, 'crm', { userId: x.P.admin.userId, manages: true }))!, { kind: 'source', key: 'crm-for-reports' }), { name: 'test' })
     const to = async () => (await find())!.match.to.connectionId
     const before = await to()
     const [one, other] = before === crmDb.id ? [crmDb.id, second.id] : [second.id, crmDb.id]

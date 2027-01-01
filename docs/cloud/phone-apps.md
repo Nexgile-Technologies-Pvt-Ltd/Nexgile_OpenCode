@@ -29,6 +29,8 @@ there: the button is grey and the panel says why. The state of December 2026:
 | --- | --- | --- |
 | [A machine of your own](own-machines.md) with a processor by Intel or AMD | **Yes**, with `"phones": true` in its settings | Its Docker passes `/dev/kvm` on to workspaces from the size `large` on. The machine is a real one, or a virtual one whose host passes virtualisation on ([which ones](#a-machine-for-it)). |
 | The same with `"isolation": "microvm"` | No | Each workspace is a virtual machine itself, and its kernel has no virtualisation to pass on. |
+| [A Mac of your own](own-machines-windows-macos.md#an-iphone-in-the-phone-panel) | **An iPhone**, with Xcode | No Android phone: the workspace runs without a container there, and the emulator needs one. |
+| [A Windows computer of your own](own-machines-windows-macos.md) | No | It has neither: Apple allows its simulator on a Mac only, and the emulator needs a container. |
 | Docker on a developer's computer (Linux) | **Yes**, with `RUNNER_DOCKER_KVM=on` | As above. |
 | Fly.io | No | Its Machines are virtual machines without virtualisation inside: ["we currently don't support nested virtualisation"](https://community.fly.io/t/nested-virtualization-on-fly-io/11778). |
 | Google Kubernetes Engine | No | The nodes can have it ([nested virtualisation](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/nested-virtualization)), but each workspace there is a virtual machine of its own (GKE Sandbox), which has none inside. |
@@ -81,6 +83,8 @@ seconds.
 - **Two at once** in one workspace, with 3.2 GB of free memory for each start.
 - **720 × 1280.** The buttons beside the picture: back, home, the open apps, turn, dark theme, network off, language, and a
   place on the map.
+- **Another language** is for the whole phone. Android reads it while its services start, so they start again: what was open
+  closes, and the app that was in front opens again from its beginning.
 - **What is kept.** The apps, their data and the language are there again at the next start. An agent's `reset` makes a new phone.
   They lie in the hidden folder `.phones` of the workspace's volume, up to 8 GB for each, not in the workspace's files.
 - **The end.** Ten minutes after its last use it ends, and at once when the workspace sleeps. Use is somebody who looks at it,
@@ -113,19 +117,18 @@ taken over for itself.
 `ANDROID_HOME`, `adb` and the accepted licence are there for every command as soon as the organisation accepted it.
 
 - **Gradle** fetches the platform and the build tools of the project itself, from `dl.google.com` and `maven.google.com`: both are
-  in the network preset **Android builds** ([network-access.md](network-access.md)). A JDK is not in the image; the project's
-  [setup](environment-setup.md) installs it, or an agent.
-- `./gradlew connectedDebugAndroidTest` runs the project's instrumentation tests on the phone that runs. Maestro and Appium find it
-  by `adb`, when the repository brings them.
+  in the network preset **Android builds** ([Network access](organisation-settings.md#network-access)). A JDK is not in the image; the project's
+  [setup](environments.md) installs it, or an agent.
+- `./gradlew connectedDebugAndroidTest` runs the project's instrumentation tests on the phone that runs. Other
+  tools that speak with a phone through `adb`, which a repository may bring, were not tried here.
 - **A server in the workspace.** An app finds a dev server that listens in the workspace at `10.0.2.2:<port>`, as with an
   emulator on a computer, and at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`.
-- Everything else the phone reaches goes through the workspace's [network rules](network-access.md), as everything in the workspace does.
+- Everything else the phone reaches goes through the workspace's [network rules](organisation-settings.md#network-access), as everything in the workspace does.
 
 ## iPhones
 
-Apple allows its simulator only on a Mac. No Mac of ours exists, so there are no iPhones in the cloud. A Mac that you
-connect yourself is a task of its own ([#2336](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2336)),
-with the same panel and the same tool.
+Apple allows its simulator only on a Mac. No Mac of ours exists, so there are no iPhones in the cloud. They run on
+[a Mac that you connect yourself](own-machines-windows-macos.md#an-iphone-in-the-phone-panel), with the same panel and the same tool.
 
 ## What a command can reach
 

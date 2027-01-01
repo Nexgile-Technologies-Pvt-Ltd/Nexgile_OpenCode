@@ -1,12 +1,12 @@
 /** WIS-4: the form of a connection, for each kind of database and each way to sign in. */
 import { describe, expect, test } from 'bun:test'
-import { DATA_FORMS, DATA_SHOWN, DATA_CHECKS, DATA_QUESTION_STATES, DATA_REASONS, DATA_SYSTEMS, type DataConnection, type NetworkSystem } from '@nexgile/platform-client'
+import { DATA_APPS, DATA_CHECKS, DATA_FORMS, DATA_QUESTION_STATES, DATA_REASONS, DATA_SHOWN, DATA_STATES, DATA_SYSTEMS, type DataConnection, type NetworkSystem } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { fieldKey, hintKey } from '../ConnectDialog'
 import { countIn, gigabytesIn, priceIn } from '../LimitsCard'
 import { changedBody, EMPTY_FORM, fieldsOf, formOf, keepsSecret, newBody, NONE_CHOSEN, wayOf, wrongIn, type PlaceForm } from '../place-form'
 import { databasesOf } from '../RelayPlace'
-import { wrongKey } from '../words'
+import { endOf, stateOf, wordsOf, wrongKey } from '../words'
 
 const words = en as Readonly<Record<string, string>>
 const FORM: PlaceForm = { ...EMPTY_FORM, name: ' Sales ', system: 'postgresql', values: { host: 'db.acme.test', port: '', database: 'shop', user: 'reads' }, secrets: { password: ' a word ' } }
@@ -16,7 +16,7 @@ const edit = (change: Partial<PlaceForm>): PlaceForm => ({ ...formOf(CONNECTION)
 describe('every field of every form', () => {
   const all = DATA_SYSTEMS.flatMap((system) => DATA_FORMS[system].ways.map(({ way }) => ({ system, way })))
   test.each(all)('$system with $way is asked for once, and has its words', ({ system, way }) => {
-    const { place, signIn, secret, more } = fieldsOf({ system, ways: { [system]: way } })
+    const { place, signIn, secret, more } = fieldsOf({ system, ways: { [system]: way }, saysWho: true })
     const names = [...place, ...signIn, ...more, ...secret].map(({ name }) => name)
     expect(new Set(names).size).toBe(names.length)
     const form = DATA_FORMS[system]
@@ -30,6 +30,34 @@ describe('every field of every form', () => {
   test('there are words for each end of a question, each check and each part of a column', () => {
     const keys = [...DATA_REASONS.map((one) => `web.data.reason.${one}`), ...DATA_CHECKS.map((one) => `web.data.check.step.${one}`), ...DATA_QUESTION_STATES.map((one) => `web.data.record.state.${one}`), ...DATA_SHOWN.map((one) => `web.data.shown.${one}`)]
     expect(keys.filter((key) => words[key] === undefined)).toEqual([])
+  })
+})
+
+describe('a system that is no database (ACR-8)', () => {
+  test('every field that could be misread has a hint, and what is needed is there before "More settings"', () => {
+    for (const system of DATA_APPS) for (const { way } of DATA_FORMS[system].ways) {
+      const { place, signIn, more } = fieldsOf({ system, ways: { [system]: way } })
+      for (const { name } of [...place, ...signIn, ...more]) expect([system, name, hintKey(system, name) === null]).toEqual([system, name, false])
+      expect(place[0]!.name).toBe('host')
+    }
+  })
+
+  test('the services of SAP go as they were typed, one in each line, and another list is another place for no password', () => {
+    const form: PlaceForm = { ...EMPTY_FORM, name: 'ERP', system: 'sap', values: { host: 'erp.acme.test', services: ' /sap/opu/odata/sap/A_SRV\n/sap/opu/odata/sap/B_SRV ', user: 'READS', client: ' ' }, secrets: { password: 'x' } }
+    expect(newBody(form).settings).toEqual({ host: 'erp.acme.test', services: '/sap/opu/odata/sap/A_SRV\n/sap/opu/odata/sap/B_SRV', user: 'READS' })
+    const before = { ...CONNECTION, system: 'sap', settings: { ...newBody(form).settings, sign_in: 'password' } } as unknown as DataConnection
+    expect(keepsSecret({ ...formOf(before), values: { ...formOf(before).values, services: '/sap/opu/odata/sap/A_SRV' } }, before)).toBe(true)
+  })
+
+  test('its state, its end and its words', () => {
+    const said = (state: DataConnection['state'], confirmed: DataConnection['confirmed'] = null) => stateOf({ state, isChecking: false, confirmed })
+    expect(said('confirm')).toEqual({ key: 'web.data.state.confirm', tone: 'warn' })
+    expect(said('ready', { by: { id: '0190a0a0-0000-7000-8000-000000000001', name: 'Olivia' }, at: '2027-01-01T10:00:00.000Z' }).key).toBe('web.data.state.confirmed')
+    expect(said('ready').key).toBe('web.data.state.ready')
+    expect(DATA_STATES.filter((state) => words[said(state).key] === undefined)).toEqual([])
+    expect(endOf({ state: 'refused', reason: 'calls' })).toEqual({ key: 'web.data.reason.calls', tone: 'warn' })
+    expect(words[wordsOf({ system: 'postgresql' }).seen]).toBe('May be seen')
+    expect(Object.values(wordsOf({ system: 'sap' })).map((key) => words[key])).toEqual(['Objects that may be seen', 'Hidden fields', 'No field'])
   })
 })
 
@@ -50,6 +78,20 @@ describe('what is sent', () => {
   test('each kind keeps the way that was chosen for it', () => {
     const form: PlaceForm = { ...EMPTY_FORM, ways: { redshift: 'access_key' } }
     expect([wayOf(form), wayOf({ ...form, system: 'redshift' }), wayOf({ ...form, system: 'postgresql' })]).toEqual(['key_pair', 'access_key', 'password'])
+  })
+})
+
+describe('how the database hears who asks (ACR-5)', () => {
+  const names = (form: PlaceForm) => Object.values(fieldsOf(form)).flat().map(({ name }) => name)
+  test('is asked for only where the database has rules of its own about it, or where it was given', () => {
+    for (const system of DATA_SYSTEMS) expect(names({ ...EMPTY_FORM, system })).not.toContain('person_setting')
+    const ruled = { ...CONNECTION, rows: { by: 'database', tables: [] } } as unknown as DataConnection
+    const given = { ...CONNECTION, settings: { ...CONNECTION.settings, person_setting: 'app.person' } } as DataConnection
+    expect([names(formOf(CONNECTION)), names(formOf(ruled)), names(formOf(given))].map((all) => all.includes('person_setting'))).toEqual([false, true, true])
+    // one that nobody sees is not lost by a change beside it
+    expect(changedBody({ ...formOf(given), values: { ...formOf(given).values, user: 'other' } }, given)?.place?.settings).toEqual({ host: 'db.acme.test', database: 'shop', user: 'other', person_setting: 'app.person' })
+    expect(changedBody(formOf(given), given)).toBeNull()
+    expect(keepsSecret({ ...formOf(given), values: { ...formOf(given).values, person_setting: 'app.asks' } }, given)).toBe(true)
   })
 })
 
@@ -131,7 +173,7 @@ describe('behind a relay', () => {
     const one = (over: Partial<NetworkSystem>) => ({ id: ID, kind: 'tcp', signsIn: false, problem: null, ...over }) as NetworkSystem
     const systems = [one({}), one({ problem: 'gone' }), one({ problem: 'name_taken' }), one({ kind: 'postgres' }), one({ kind: 'postgres', signsIn: true }), one({ kind: 'https' }), one({ kind: 'https', signsIn: true }), one({ kind: 'http' })]
     const counted = Object.fromEntries(DATA_SYSTEMS.map((system) => [system, databasesOf({ systems }, system).length]))
-    expect(counted).toEqual({ snowflake: 3, bigquery: 3, databricks: 3, redshift: 3, postgresql: 4, sqlserver: 2 })
+    expect(counted).toEqual({ snowflake: 3, bigquery: 3, databricks: 3, redshift: 3, postgresql: 4, sqlserver: 2, salesforce: 3, sap: 3, servicenow: 3, dynamics: 3 })
   })
 })
 
@@ -139,5 +181,6 @@ test('limits are read as people type them, and nothing outside of what the platf
   expect(['20', '0.001', '0,5', ' 100000 ', '٣'].map(gigabytesIn)).toEqual([20_000_000_000, 1_000_000, 500_000_000, 100_000_000_000_000, null])
   expect(['', '0', '0.0001', '100001', '-1', '1e3', 'x'].map(gigabytesIn)).toEqual([null, null, null, null, null, null, null])
   expect(['5', '60', '4', '61', '5.5', ''].map((typed) => countIn(typed, 5, 60))).toEqual([5, 60, null, null, null, null])
+  expect(['1000000', '1000001', '20', '0'].map((typed) => countIn(typed, 1, 1_000_000))).toEqual([1_000_000, null, 20, null])
   expect(['', '6.25', '$5', '0', '10000', '10001', 'x', '-1'].map(priceIn)).toEqual([null, 6.25, 5, 0, 10_000, undefined, undefined, undefined])
 })

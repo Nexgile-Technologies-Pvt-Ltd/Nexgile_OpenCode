@@ -41,6 +41,7 @@ import { useProjectActions } from './ProjectActions'
 import { canDeleteProject, isProjectArchived, projectsForView, type ProjectListView } from './project-archive'
 import { useThreadsEnabled } from '@/hooks/useThreadsSettings'
 import { projectLineParts, type ProjectThreadsSummary } from '@nexgile/shared/threads/state'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 /** Each project's thread counts while Threads is on, kept current from `threads:changed`. */
 function useProjectThreadSummaries(workspaceId: string | null | undefined, enabled: boolean, projectCount: number) {
@@ -109,7 +110,7 @@ export function ProjectsHome() {
     [i18n.resolvedLanguage],
   )
   const formatDate = (ts: number) =>
-    (new Date(ts).getFullYear() === new Date().getFullYear() ? dateFormat : yearDateFormat).format(ts)
+    (new Date(ts).getFullYear() === new Date(hostNow()).getFullYear() ? dateFormat : yearDateFormat).format(ts)
 
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -129,7 +130,7 @@ export function ProjectsHome() {
   const setPinned = async (project: LoadedProject, pinnedNext: boolean) => {
     if (!activeWorkspaceId) return
     try {
-      await window.electronAPI.updateProject(activeWorkspaceId, project.config.slug, { pinnedAt: pinnedNext ? Date.now() : null })
+      await window.electronAPI.updateProject(activeWorkspaceId, project.config.slug, { pinnedAt: pinnedNext ? hostNow() : null })
     } catch (err) {
       console.error('[ProjectsHome] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
@@ -248,7 +249,7 @@ export function ProjectsHome() {
                 <div className="grid grid-cols-1 gap-3 @min-[40rem]/panel:grid-cols-2">
                   <DraftCard
                     name={draft.name.trim() || t('newProject.untitled')}
-                    date={formatDate(draft.savedAt || Date.now())}
+                    date={formatDate(draft.savedAt || hostNow())}
                     onResume={() => requestNewProject({ resume: true, nonce: Date.now() })}
                     onDelete={deleteDraft}
                   />

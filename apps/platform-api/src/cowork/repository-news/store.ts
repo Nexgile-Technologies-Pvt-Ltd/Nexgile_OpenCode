@@ -86,6 +86,13 @@ export async function keepLook(tx: OrgTx, { repositoryId, part }: LookKey, done:
   return row?.again === true
 }
 
+/** Before a look starts tasks: what the next one compares with when this one ends here. One that took too long writes nothing over what another one saw. */
+export async function keepFirst(tx: OrgTx, { repositoryId, part }: LookKey, { lookedAt, seen }: Pick<LookDone, 'lookedAt'> & { seen: PullsSeen }): Promise<void> {
+  await tx.named('cowork.repository_look_first')`
+    update cowork_repository_looks set seen = ${seen as never}::jsonb
+    where org_id = ${tx.orgId} and repository_id = ${repositoryId} and part = ${part} and coalesce(looked_at, created_at) = ${lookedAt}`
+}
+
 /** The host did not answer, or may not: the next look begins where this one did. */
 export async function keepFailure(tx: OrgTx, { repositoryId, part }: LookKey, f: { problem: LookProblem; about: string | null; nextLookAt: Date }, now: Date): Promise<void> {
   await tx.named('cowork.repository_look_failed')`

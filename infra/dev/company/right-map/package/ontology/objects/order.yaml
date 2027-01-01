@@ -12,7 +12,7 @@ fields:
   sales_office: { type: string, title: Sales office, column: VKBUR, enum: [N, S, O, W], agents_may: [show, group, join] }
   state: { type: string, title: State, column: GBSTK, enum: [A, C, X], value_words: [{ word: open, values: [A] }, { word: done, values: [C] }, { word: cancelled, values: [X] }], agents_may: [show, group] }
   currency: { type: string, title: Currency, column: WAERK, enum: [EUR, USD], agents_may: [show, group] }
-  net_amount: { type: string, format: decimal, title: Net amount, column: NETWR, description: "In the currency of the order.", agents_may: [show, add_up] }
+  net_amount: { type: string, format: decimal, currency_field: currency, title: Net amount, column: NETWR, description: "In the currency of the order.", agents_may: [show, add_up] }
   promised_on: { type: string, format: date, title: Promised for, column: VDATU, agents_may: [show, group] }
   sent_on: { type: string, nullable: true, format: date, title: Left our house on, column: WADAT, agents_may: [show, group] }
 questions:

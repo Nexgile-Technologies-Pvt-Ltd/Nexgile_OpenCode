@@ -19,7 +19,8 @@ export interface MapTexts {
 export function matchEntries(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, map: MapTexts): MatchEntries & { entry(tx: OrgTx, reader: Reader, id: string, which: 'counts' | 'now'): Promise<MatchEntry | null> } {
   const entry = async (tx: OrgTx, reader: Reader, id: string, which: 'counts' | 'now'): Promise<MatchEntry | null> => {
     const text = await map.text(tx, reader, 'match', id, which)
-    return text === null ? null : MatchEntrySchema.parse(text)
+    // the map keeps its state beside what an entry says
+    return text === null ? null : MatchEntrySchema.parse({ ...(text as object), state: 'draft' })
   }
   return {
     entry,
@@ -32,7 +33,7 @@ export function matchEntries(env: Pick<SourcesEnv, 'isDataOn' | 'now'>, map: Map
         // an approved match stands on approved objects. Before that it can be tried with what somebody has written
         const text = (await map.text(tx, reader, 'object', id, 'counts')) ?? (which === 'now' ? await map.text(tx, reader, 'object', id, 'now') : null)
         if (text === null) continue
-        const object = ObjectSchema.parse(text)
+        const object = ObjectSchema.parse({ ...(text as object), state: 'draft' })
         objects.set(id, object)
         const source = object.questions?.connection
         if (source === undefined || connections.has(source)) continue

@@ -32,7 +32,7 @@ describe('authors of versions', () => {
 
   test('a version write locks the row, collects, writes the version with the lists, then empties them', () => {
     const write = body(source('versions.ts'), 'writeDocumentVersion')
-    order(write, 'for update', 'collectAuthorsInTx(tx, documentId)', 'insert into spec_document_versions', 'resetAuthorsInTx(tx, documentId)')
+    order(write, 'for no key update', 'collectAuthorsInTx(tx, documentId)', 'insert into spec_document_versions', 'resetAuthorsInTx(tx, documentId)')
     expect(write).toContain('authors_since_version')
   })
 

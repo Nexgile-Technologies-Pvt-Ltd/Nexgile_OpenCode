@@ -39,10 +39,10 @@ export async function repositoryOf(tx: OrgTx, id: string): Promise<Repository> {
   return { ...repo, gitRepositoryId: id }
 }
 
-/** The connected repository with this page, when there is one whose files can be read. */
+/** The connected repository with this page, when there is one whose files can be read. An address is read as `https`; a Git server inside a company may speak only `http`. */
 export async function connectedAt(tx: OrgTx, page: string): Promise<Repository | null> {
   const rows = await tx.named('studio.skills.connected_at')<Repository>`
-    select id as "gitRepositoryId", ${COLUMNS(tx)} from repositories where org_id = ${tx.orgId} and removed_at is null and lower(html_url) = lower(${page}) order by id`
+    select id as "gitRepositoryId", ${COLUMNS(tx)} from repositories where org_id = ${tx.orgId} and removed_at is null and lower(html_url) = any(${[page, page.replace(/^https:/i, 'http:')].map((one) => one.toLowerCase())}) order by (html_url ilike 'https:%') desc, id`
   return rows.find(({ provider }) => syncsWith(provider)) ?? null
 }
 
@@ -124,7 +124,7 @@ export class ConnectedPlace implements SkillPlace {
   async tree(commit: string, folder: string): Promise<OpenTree> {
     if (!this.roots.has(commit) && (await this.commit(commit)) === null) throw new ApiError('not_found', `This repository has no branch, tag or commit "${commit}".`, { details: { reason: 'no_ref' } })
     const { entries, truncated } = await this.asked(() => this.client.readTreeListing(this.ref, this.roots.get(commit)!, folder === '' ? undefined : [folder]))
-    if (truncated) throw conflict('repository_too_large', 'This repository has more files than its host lists at once. Name the folder of the skill.')
+    if (truncated) throw conflict('repository_too_large', 'This repository has more files than its host lists at once. Name a folder in it.')
     if (folder === '') return { entries, above: [], tree: commit, isFile: false }
     const own = entries.filter(({ path }) => path.startsWith(`${folder}/`))
     return { entries: own, above: [], tree: own.length > 0 ? commit : null, isFile: entries.some(({ path, type }) => path === folder && type !== 'tree') }

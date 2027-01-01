@@ -18,7 +18,6 @@ import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
-import { useShellTitle } from '../../../shell/titles'
 import { FileChooser } from '../../changes/InFiles'
 import { Problem } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
@@ -33,6 +32,7 @@ import { useWhileOn } from '../../while-on'
 import { noteFor, OneNewer, ownWords, pairsOf, useSides } from '../from/OneNewer'
 import { Refused } from '../parts'
 import { inProjectProblem, skillProblem } from '../skill-words'
+import { useEntryTitle } from '../../project/title'
 
 /** The page of the copy. */
 const placeOf = (slug: string, at: ReadyCopyAt): string => (at.in === 'library' ? studioSkillPath(slug, at.textId) : studioProjectPath(slug, at.projectId))
@@ -94,12 +94,12 @@ function OpenNewer({ client, at }: { client: StudioClient; at: ReadyCopyAt }) {
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.from.next.short')
   const [where, id, name] = at.in === 'library' ? ['library', at.textId, ''] as const : ['project', at.projectId, at.name] as const
   const read = useCallback((signal: AbortSignal) => (where === 'library'
     ? client.call('studio.readySkills.newer', { params: { orgId, textId: id } }, { signal })
     : client.call('studio.readySkills.newerIn', { params: { orgId, projectId: id, name } }, { signal })), [client, orgId, where, id, name])
   const { value, error, reading, again } = useRead(read)
+  useEntryTitle(at.in === 'library' ? value?.title : at.name, t('studio.skills.from.next.short'))
   /** Another answer starts with new choices. */
   const [turn, setTurn] = useState(0)
   const off = useWhileOn(error, orgId)

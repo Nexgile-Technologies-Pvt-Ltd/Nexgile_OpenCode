@@ -1,13 +1,15 @@
 /** All tests of a project at a glance (EVL-4): those of the package, the sets of settled cases, and what no test touches. */
-import { lazy, Suspense, useState, type RefObject } from 'react'
+import { Suspense, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioTests, StudioTestsMade, StudioTestSet } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { useOnce } from '../once'
 import { Waiting } from '../proposed/Waiting'
 import { LINK, SaidHere } from '../changes/parts'
 import { Refused, resultWords, Section, SUMMARY } from './parts'
@@ -15,8 +17,8 @@ import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { Untouched } from './Untouched'
 
-const FitHint = lazy(() => import('../judges/Fit').then((module) => ({ default: module.FitHint })))
-const Trend = lazy(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
+const FitHint = lazyPart(() => import('../judges/Fit').then((module) => ({ default: module.FitHint })), { isQuiet: true })
+const Trend = lazyPart(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
 
 interface OverviewProps {
   client: StudioClient
@@ -146,13 +148,14 @@ function OfPackage({ client, params, checkHref, tests, mayEdit, onChanged, onRel
   const [made, setMade] = useState<StudioTestsMade | null>(null)
   const { byHand, made: byProgram, old, without, unreadable } = tests.package
   const press = usePress(testsProblem)
+  const once = useOnce()
   const make = async () => {
     const now = press()
     setBusy(true)
     setError(null)
     setMade(null)
     try {
-      const report = await client.call('studio.tests.make', { params, body: { base: tests.version } })
+      const report = await once(tests.version, (idempotencyKey) => client.call('studio.tests.make', { params, body: { base: tests.version } }, { idempotencyKey }))
       setMade(report)
       if (report.saved) await onReload()
     } catch (caught) {

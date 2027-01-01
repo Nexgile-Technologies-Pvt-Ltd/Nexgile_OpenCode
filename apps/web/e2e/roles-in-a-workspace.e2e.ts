@@ -221,7 +221,9 @@ test('the agent merges for whoever may, and for nobody else, also after its cont
   let tries = 0
   // written at the moment in which the page loads again for the new right: it is sent, or it is back in the box
   const at = results.length
-  await write(her.page, 'Run: echo at-this-moment')
+  // `fill` waits for ever when the page goes while it looks at the box
+  await expect(() => composer(her.page).fill('Run: echo at-this-moment', { timeout: 3_000 })).toPass({ timeout: 30_000 })
+  await her.page.keyboard.press('Enter')
   await expect.poll(async () => results.length > at || (await composer(her.page).textContent().catch(() => ''))?.includes('at-this-moment'), { timeout: 60_000, intervals: [500] }).toBe(true)
   await expect.poll(() => her.page.evaluate(() => performance.timeOrigin), { timeout: 60_000 }).toBeGreaterThan(from)
   await expect(async () => {

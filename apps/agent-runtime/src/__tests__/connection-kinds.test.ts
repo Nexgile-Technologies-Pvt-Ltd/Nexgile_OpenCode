@@ -176,7 +176,7 @@ describe('a document system from which sources of knowledge bases read', () => {
 })
 
 test('the answer about the forms leaves out no field, however deep it lies', () => {
-  const all = formsOfArea({ hasFiles: true, hasBrowser: true, hasKnowledge: true, hasComputers: true, hasWorkbench: true })
+  const all = formsOfArea({ hasFiles: true, hasBrowser: true, hasKnowledge: true, hasApps: true, hasComputers: true, hasWorkbench: true })
   expect(ConnectionForms.parse(all) as unknown).toEqual(all)
   const web = all.forms.find(({ kind }) => kind === 'web')!
   const at = (fields: typeof web.fields, [name, ...rest]: string[]): unknown => {

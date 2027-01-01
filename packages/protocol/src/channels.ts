@@ -513,6 +513,10 @@ export const RPC_CHANNELS = {
     UPDATE: 'plugins:update',
     /** (workspaceId, name, contentHash) → LoadedPlugin: accept the scan of an agent-registered plugin and turn it on (#66) */
     APPROVE_REVIEW: 'plugins:approveReview',
+    /** (workspaceId) → OrganizationPlugins | null: what the organisation allows, and its list (CTL-14) */
+    LIST_OF_ORGANIZATION: 'plugins:listOfOrganization',
+    /** (workspaceId, name, { overwrite? }?) → PluginInstallResult: one from that list (CTL-14) */
+    INSTALL_FROM_ORGANIZATION: 'plugins:installFromOrganization',
     /** push: (workspaceId, plugins: LoadedPlugin[]) */
     CHANGED: 'plugins:changed',
   },
@@ -1536,6 +1540,8 @@ export const RPC_CHANNELS = {
     PR_ACTION: 'threads:prAction',
     /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
     SET_PR_SWITCH: 'threads:setPrSwitch',
+    /** PRQ-10: merge a stack of pull requests from below, stop that, or say how a part goes on whose part below was closed. */
+    STACK_ACTION: 'threads:stackAction',
     /** PRQ-8: the lines around the failure of a job that a PR card names. */
     GET_PR_JOB_LOG: 'threads:getPrJobLog',
     /** PRQ-11: what a pull request says, and whether it follows the team's template. */
@@ -1775,6 +1781,8 @@ export const RPC_CHANNELS = {
     SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
     /** How that sign-in stands; answers when it ends, or after a while */
     WAIT_FOR_CODE: 'cloudAccount:waitForCode',
+    /** A ticket for SSH into a cloud workspace, or for one of its ports, as the person who is signed in (CLI-4) */
+    OPEN_TUNNEL: 'cloudAccount:openTunnel',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */

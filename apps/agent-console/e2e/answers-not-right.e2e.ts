@@ -63,6 +63,7 @@ test('the normal way: thumb down, what was wrong, and the owner of the number ha
   // no word of the case
   await expect(main(inbox)).not.toContainText('June')
   await looksRight(inbox)
+  await expect(turnover.getByRole('button', { name: 'I have looked at it' })).toHaveAccessibleDescription(/Number turnover of figures/)
   await turnover.getByRole('button', { name: 'I have looked at it' }).dblclick()
   await expect(turnover).toHaveCount(0)
   await expect.poll(() => voiceOf(inbox)).toContain('You have looked at it. When somebody says it again, it comes back.')

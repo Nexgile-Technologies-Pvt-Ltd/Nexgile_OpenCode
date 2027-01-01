@@ -9,6 +9,7 @@ import { EDITOR_SLASH_COMMANDS, parseEditorCommand } from '@nexgile/shared/slash
 import { PROMPT_SLASH_COMMANDS } from '@nexgile/shared/slash-commands/prompt-commands'
 import type { McpPromptGroup, SessionCheckpoint } from '@nexgile/shared/protocol'
 import { MODE_NAMES } from '../args'
+import type { SentFiles } from '../chat/chat'
 import { choicesOf, findModel, usable, type ModelChoice } from '../engine/models'
 import { clean, wrap, type Line } from '../screen/text'
 import { t } from '../words'
@@ -66,7 +67,7 @@ function pickMode(talk: Talk, args: string): unknown {
     talk.show({
       id: 'allow-all',
       body: (cells) => wrap([{ text: `${t('mode.allow-all')}: `, style: { tone: 'bad', bold: true } }, { text: 'the agent runs every command and changes every file that you can, without asking. Use it only in a container or on a machine that can be lost.' }], cells),
-      options: [{ label: 'No, keep asking', run: () => talk.show(null) }, { label: 'Yes, run everything', run: () => { talk.show(null); return talk.setMode(mode) } }],
+      options: [{ label: 'No, keep asking', means: 'no', run: () => talk.show(null) }, { label: 'Yes, run everything', run: () => { talk.show(null); return talk.setMode(mode) } }],
       cancel: () => talk.show(null),
     })
     return undefined
@@ -280,7 +281,7 @@ export function fitting(menu: MenuItem[], looked: string): MenuItem[] {
 export type Outcome = 'done' | 'unknown'
 
 /** Sends a line of the message box where it belongs. `unknown`: it looks like a command and is none; the person gets it back. */
-export async function submit(talk: Talk, text: string, face: Face): Promise<Outcome> {
+export async function submit(talk: Talk, text: string, face: Face, files?: SentFiles): Promise<Outcome> {
   const typed = /^\/([\w:.-]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
   if (typed) {
     const name = typed[1]!.toLowerCase()
@@ -304,6 +305,6 @@ export async function submit(talk: Talk, text: string, face: Face): Promise<Outc
       return 'unknown'
     }
   }
-  await talk.run(() => talk.send(text))
+  await talk.run(() => talk.send(text, files))
   return 'done'
 }

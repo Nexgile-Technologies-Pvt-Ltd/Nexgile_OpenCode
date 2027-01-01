@@ -192,7 +192,7 @@ export const RunnerHeartbeat = z.strictObject({
 export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
 
 /** The flags of features that are not for everybody yet and that begin inside the runner. */
-export const RUNNER_ROLLOUT_FLAGS = ['cloud.auto_approve', 'cloud.desktop_screen', 'cloud.environments', 'cloud.look_back', 'cloud.person_commits', 'cloud.repository_rights', 'cloud.side_services', 'cloud.signed_commits', 'cloud.public_code_check', 'cloud.thread_machines', 'cloud.workstream_goal', 'cloud.memory_tidy'] as const
+export const RUNNER_ROLLOUT_FLAGS = ['cloud.auto_approve', 'cloud.desktop_screen', 'cloud.environments', 'cloud.look_back', 'cloud.person_commits', 'cloud.repository_rights', 'cloud.side_services', 'cloud.signed_commits', 'cloud.stacked_prs', 'cloud.public_code_check', 'cloud.thread_machines', 'cloud.workstream_goal', 'cloud.memory_tidy'] as const
 export type RunnerRolloutFlag = (typeof RUNNER_ROLLOUT_FLAGS)[number]
 
 export const RunnerHeartbeatResponse = z.object({

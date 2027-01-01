@@ -23,6 +23,9 @@
  * - **Shared terminals:** a terminal belongs to the workspace, so any editor may type into it. A write from a member
  *   other than the one who opened it is logged as `terminal.shared_write` with both `sub` values, at most once a
  *   minute for each terminal and writer, never the input.
+ * - **Own terminals (CTL-8):** where people have secrets of their own, each of them has a shell of their own in a session, which nobody else can open, read or write
+ *   into. The app names both by the id of the session; here the own one has an id of its own ({@link ownShellId}), which never leaves the runner. A shell that was
+ *   everybody's before stays so until it ends, and has nobody's secrets; so do dev servers, which everybody sees.
  * - **Kill switch:** while OPS-16 switches `cloud.terminal` off (RUN-08's heartbeat), `terminal:open`,
  *   `terminal:restart` and every dev-server start are refused with {@link TERMINAL_SWITCHED_OFF}, and every running
  *   shell and dev server is stopped as soon as the heartbeat's answer says so.
@@ -33,20 +36,21 @@
  * A development runner without the forced sandbox (no launcher) runs `/bin/bash -l` and its dev servers as the
  * sandbox settings say, as the desktop does.
  */
-import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { DevServerHost, DevServerStartRequest } from '@nexgile/shared/dev-servers'
-import { CodedError, RPC_CHANNELS, type TerminalSummary } from '@nexgile/shared/protocol'
+import { CodedError, type PushTarget, RPC_CHANNELS, type TerminalInfo, type TerminalOutput, type TerminalSummary } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { withoutDeniedEnv } from '@nexgile/shared/sandbox/command-env'
-import type { WrapSpawnExtra } from '@nexgile/shared/sandbox'
+import { OWN_SECRETS_ENV, OWN_SECRETS_FILES, type WrapSpawnExtra } from '@nexgile/shared/sandbox'
 import type { InboundSocket } from '@nexgile/server-core/dev-servers/port-router'
 import { registerTerminalHandlers, type TerminalHandlerManager, type TerminalHandlers } from '@nexgile/server-core/handlers/rpc/terminal'
 import {
   buildShellEnv,
   CLOUD_TERMINAL_LIMITS,
   createDevServerHost,
+  isTaskTerminalId,
   TerminalLimitError,
   TerminalManager,
   type ShellCommand,
@@ -58,7 +62,9 @@ import {
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent, type LogLevel, type RunnerLogEvent } from './log.ts'
+import type { OwnSecrets } from './own-secrets/index.ts'
 import type { PersonGitSessions } from './person-git/index.ts'
+import { ownHistoryFolder } from './sandbox-launcher.ts'
 import type { MetricsRegistry } from './telemetry/metrics.ts'
 import { redactText } from './telemetry/redact.ts'
 
@@ -81,6 +87,18 @@ export const TERMINAL_SHELL: ShellCommand = Object.freeze({ file: '/bin/bash', a
 export function historyFolder(homeDir: string): string {
   return join(homeDir, '.terminal')
 }
+
+const OWN = ':own:'
+/** The terminal of one person in a session (CTL-8). */
+export const ownShellId = (sessionId: string, personId: string): string => `${sessionId}${OWN}${personId}`
+/** The session of a shell, whether it is one person's own or everybody's. */
+export const sessionOfShell = (terminalId: string): string => terminalId.split(OWN)[0]!
+/** Whose own it is; null: everybody's. */
+export const personOfShell = (terminalId: string): string | null => terminalId.split(OWN)[1] ?? null
+
+const OWN_FILE = `$${OWN_SECRETS_ENV}/${OWN_SECRETS_FILES.shell}`
+/** At each prompt: a secret that was saved, changed or ended since is so in a shell that is open, too. */
+export const PROMPT_WITH_OWN_SECRETS = `history -a; [ ! -r "${OWN_FILE}" ] || . "${OWN_FILE}"`
 
 /** The parts of the session manager the terminals use. */
 export interface TerminalSessions {
@@ -115,7 +133,11 @@ export interface RunnerTerminalsOptions {
   /** Whether a dev server answers on a port (the port router's answer: each is on a network of its own). */
   portAnswers?: (port: number) => Promise<boolean>
   /** Whose name a shell's commits get, where an organisation chose the person's (PRQ-6). */
-  personGit?: Pick<PersonGitSessions, 'shellOpened' | 'shellTyped'>
+  personGit?: Pick<PersonGitSessions, 'shellOpened' | 'shellTyped'> & Partial<Pick<PersonGitSessions, 'forget'>>
+  /** Where people have secrets of their own (CTL-8); while it is on, each of them has a shell of their own. */
+  ownSecrets?: Pick<OwnSecrets, 'isOn' | 'shellOpens' | 'shellClosed' | 'mask'>
+  /** A person's own shell is gone. */
+  onOwnClosed?: (terminalId: string) => void
   /** Somebody else types into a shell of this session now (MCH-13): what happens there is their work, too. */
   onJoined?: (sessionId: string) => void
   appVersion?: string
@@ -140,12 +162,14 @@ export interface RunnerTerminals {
   activeShells(): number
   /** RUN-08's `dev_server`: dev servers that are running. */
   runningDevServers(): number
-  /** MCH-12: who opened the terminals of a session that run now; null when it was not one person alone. */
-  openedBy(sessionId: string): string | null
-  /** CTL-6: everybody who opened one of them, or wrote into one, and whoever opens one at this moment. */
-  peopleAt(sessionId: string): string[]
-  /** A shell or a dev server of it runs now. */
-  runs(sessionId: string): boolean
+  /** MCH-12: who opened the terminals of a session that run now; null when it was not one person alone. Of an own terminal, by its id: whose it is. */
+  openedBy(id: string): string | null
+  /** CTL-6: everybody who opened one of them, or wrote into one, and whoever opens one at this moment. Of an own terminal: whose it is. */
+  peopleAt(id: string): string[]
+  /** A shell or a dev server of it runs now, or this own terminal. */
+  runs(id: string): boolean
+  /** The person may not work here any more: their own terminals end. */
+  endThoseOf(personId: string): void
   /** RUN-17: the inbound sockets of the dev servers and (RUN-22) the shells that run now (the port router's source). */
   inboundSockets(): InboundSocket[]
   /** SHW-1: the command of the newest dev server of an owner, without the secrets in it; null when none was started. */
@@ -181,7 +205,7 @@ export function terminalCwd(sessionId: string, sessions: TerminalSessions | null
 /** A shell's environment before the launcher's: the commands' environment, `HOME`, the terminal and the history. */
 export function terminalEnv(
   base: Readonly<Record<string, string | undefined>>,
-  options: { homeDir: string; sessionId?: string; appVersion?: string },
+  options: { homeDir: string; sessionId?: string; appVersion?: string; history?: string; hasOwnSecrets?: boolean },
 ): Record<string, string> {
   const env = buildShellEnv(withoutDeniedEnv(base), {
     ...(options.appVersion ? { appVersion: options.appVersion } : {}),
@@ -191,12 +215,12 @@ export function terminalEnv(
   env.SHELL = TERMINAL_SHELL.file
   // en_US.UTF-8 (buildShellEnv's default off Linux) may not be installed in the image; C.UTF-8 always is
   if (!base.LANG && !base.LC_ALL && !base.LC_CTYPE) env.LANG = 'C.UTF-8'
-  env.HISTFILE = join(historyFolder(options.homeDir), 'bash_history')
+  env.HISTFILE = join(options.history ?? historyFolder(options.homeDir), 'bash_history')
   env.HISTSIZE = String(HISTORY_LINES)
   env.HISTFILESIZE = String(HISTORY_LINES)
   // Each command reaches the history at the next prompt: a stop hangs up the shell inside bubblewrap, which dies
   // with its parent, so bash's own write at exit is not sure to happen
-  env.PROMPT_COMMAND = 'history -a'
+  env.PROMPT_COMMAND = options.hasOwnSecrets ? PROMPT_WITH_OWN_SECRETS : 'history -a'
   return env
 }
 
@@ -227,7 +251,12 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
   const { ptyHost, homeDir, workspaceRoot } = options
   let stopping = false
 
-  const resolveCwd = (sessionId: string) => terminalCwd(sessionId, options.sessions(), workspaceRoot)
+  const resolveCwd = (id: string) => terminalCwd(sessionOfShell(id), options.sessions(), workspaceRoot)
+  /** What a person typed in their own terminals is theirs, too: a value may stand in it. */
+  const historyOf = (terminalId: string): string => {
+    const person = personOfShell(terminalId)
+    return person === null ? historyFolder(homeDir) : join(ownHistoryFolder(homeDir), createHash('sha256').update(person).digest('hex').slice(0, 20))
+  }
 
   /**
    * RUN-22: each session shell's inbound socket, by its terminal id (the session id). Set once the launcher made the
@@ -271,16 +300,21 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     await ptyHost.ready()
     // Switched off while the host started: nothing starts
     assertOn()
-    const history = historyFolder(homeDir)
+    const person = personOfShell(context.sessionId)
+    const history = historyOf(context.sessionId)
     try {
       mkdirSync(history, { recursive: true, mode: 0o700 })
+      // The first of a person's own begins with what everybody's had
+      const before = join(historyFolder(homeDir), 'bash_history')
+      if (person !== null && !existsSync(join(history, 'bash_history')) && existsSync(before)) copyFileSync(before, join(history, 'bash_history'))
     } catch {
       // Without it the shell keeps its history in memory only
     }
     const launch = launcher()
     if (!launch) return { ...TERMINAL_SHELL, args: [...TERMINAL_SHELL.args] }
-    // its id is the session's (PRQ-6)
-    await options.personGit?.shellOpened(context.sessionId, opening.get(context.sessionId) ?? null)
+    // its id is the session's (PRQ-6), or the own terminal's
+    if (person !== null) await options.ownSecrets?.shellOpens(context.sessionId, sessionOfShell(context.sessionId), person)
+    await options.personGit?.shellOpened(context.sessionId, person ?? opening.get(context.sessionId) ?? null)
     const plan = await launch({
       command: TERMINAL_SHELL.file,
       args: [...TERMINAL_SHELL.args],
@@ -288,7 +322,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       env: context.env,
       purpose: 'terminal',
       interactive: true,
-      sessionId: context.sessionId,
+      sessionId: sessionOfShell(context.sessionId),
+      ...(person !== null ? { terminalId: context.sessionId } : {}),
       writable: [history],
       // RUN-22: the shell's inbound socket, for the port router (a folder of its own each start)
       inbound: { id: `sh-${randomBytes(6).toString('hex')}` },
@@ -307,13 +342,17 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true, shell: TERMINAL_SHELL.file }
   }
 
+  const limits = options.limits ?? CLOUD_TERMINAL_LIMITS
   const manager = new TerminalManager({
     spawn: ptyHost.spawn,
     resolveCwd,
     resolveShell,
-    env: sessionId => terminalEnv(baseEnv(), { homeDir, sessionId, ...(options.appVersion ? { appVersion: options.appVersion } : {}) }),
+    env: id => terminalEnv(baseEnv(), {
+      homeDir, sessionId: sessionOfShell(id), ...(options.appVersion ? { appVersion: options.appVersion } : {}),
+      ...(personOfShell(id) !== null ? { history: historyOf(id), hasOwnSecrets: true } : {}),
+    }),
     ...(options.appVersion ? { appVersion: options.appVersion } : {}),
-    limits: options.limits ?? CLOUD_TERMINAL_LIMITS,
+    limits,
     ...(options.flushIntervalMs ? { flushIntervalMs: options.flushIntervalMs } : {}),
   })
 
@@ -321,11 +360,13 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
   const tracked = new Map<string, Tracked>()
   /** Who is opening a terminal now (set around `terminal:open` and `terminal:restart`) */
   const opening = new Map<string, string | null>()
+  /** Whether a terminal is meant by this id: of a session all of its, of an own terminal that one. */
+  const isOf = (entry: Pick<Tracked, 'sessionId'>, id: string): boolean => entry.sessionId === id || sessionOfShell(entry.sessionId) === id
   /** Whose shells of a session run now: who opened them, and who wrote into them. Null: nobody knows whose. */
   const atShells = (sessionId: string): Set<string | null> => {
     const people = new Set<string | null>()
     for (const entry of tracked.values()) {
-      if (entry.sessionId !== sessionId || entry.kind !== 'shell' || !entry.running) continue
+      if (!isOf(entry, sessionId) || entry.kind !== 'shell' || !entry.running) continue
       people.add(entry.openedBy)
       for (const writer of entry.sharedLogged.keys()) people.add(writer)
     }
@@ -342,6 +383,16 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     log('terminal.exited', { terminalId, sessionId: entry.sessionId, kind: entry.kind, code, reason }, reason === 'pty_host_lost' ? 'warn' : 'info')
   }
 
+  /** A person's own terminal is gone, and what was made for it with it. */
+  const ownGone = (terminalId: string): void => {
+    options.ownSecrets?.shellClosed(terminalId)
+    options.personGit?.forget?.(terminalId)
+    options.onOwnClosed?.(terminalId)
+    launcher()?.release?.({ purpose: 'terminal', sessionId: sessionOfShell(terminalId), interactive: true, terminalId })
+  }
+  /** People's own terminals, those too that are opening. */
+  const ownShells = (): string[] => [...new Set([...manager.ids(), ...opening.keys()])].filter(id => personOfShell(id) !== null)
+
   let forward: TerminalManagerEvents | null = null
   manager.setEvents({
     onData: (terminalId, data) => forward?.onData(terminalId, data),
@@ -353,6 +404,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
         exited(terminalId, entry, exitCode, reason)
       }
       ending.delete(terminalId)
+      if (personOfShell(terminalId) !== null) options.ownSecrets?.shellClosed(terminalId)
       forward?.onExit(terminalId, exitCode)
     },
     onListChanged: (sessionId, list) => {
@@ -381,6 +433,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
         if (entry.running) exited(terminalId, entry, null, ending.get(terminalId) ?? 'closed')
         tracked.delete(terminalId)
         ending.delete(terminalId)
+        if (personOfShell(terminalId) !== null && !manager.isStarting(terminalId)) ownGone(terminalId)
       }
       // RUN-22: an ended or closed shell's port is reached no more (an exit changes the list too)
       pruneShellInbound()
@@ -405,6 +458,35 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
 
   const subOf = (ctx: RequestContext): string | null => ctx.principal?.sub ?? null
 
+  /**
+   * CTL-8: the terminal that somebody means by the id of a session. Where people have secrets of their own it is this person's, which nobody else can name. A shell that
+   * was everybody's before goes on until it ends or is started again, and an own one does so when they are switched off: nobody loses what runs there.
+   */
+  const meant = (ctx: RequestContext, id: string, isRestart: boolean): string => {
+    if (personOfShell(id) !== null) throw new Error('This terminal was closed')
+    const { principal } = ctx
+    if (isTaskTerminalId(id) || !principal || principal.kind !== 'person') return id
+    const own = ownShellId(id, principal.sub)
+    if (manager.has(own) || manager.isStarting(own)) return own
+    if (!options.ownSecrets?.isOn || (!isRestart && (runningShell(id) || manager.isStarting(id)))) return id
+    return own
+  }
+  /** What the app hears of it: the id that it knows, and whose secrets are there. */
+  const told = <T extends { terminalId: string; sessionId: string }>(one: T): T => ({ ...one, terminalId: sessionOfShell(one.terminalId), sessionId: sessionOfShell(one.sessionId) })
+  const secretsAt = (terminalId: string): Pick<TerminalInfo, 'secrets'> => (options.ownSecrets?.isOn ? { secrets: personOfShell(terminalId) === null ? 'shared' : 'own' } : {})
+  /** An own terminal takes the place of what nobody can go on with: everybody's shell of the session, and, when there are too many, those of others that ended. */
+  const makeRoom = (own: string, isRestart: boolean): void => {
+    const everybodys = sessionOfShell(own)
+    if (manager.has(everybodys) && (isRestart || !runningShell(everybodys))) {
+      ending.set(everybodys, 'restarted')
+      manager.close(everybodys)
+    }
+    for (const id of ownShells()) {
+      if (manager.stats().terminals < (limits.maxTerminals ?? Infinity) || manager.has(own)) return
+      if (!runningShell(id) && !manager.isStarting(id)) manager.close(id)
+    }
+  }
+
   /** A write into a terminal: RUN-08's input time, and the shared-write line when the writer did not open it */
   const wrote = (terminalId: string, writer: string | null): void => {
     const entry = tracked.get(terminalId)
@@ -427,6 +509,37 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
   }
 
   const wrapHandler = (channel: string, handler: HandlerFn): HandlerFn => {
+    const inner = wrapped(channel, handler)
+    const isRestart = channel === RPC_CHANNELS.terminal.RESTART
+    return async (ctx, id: unknown, ...rest: unknown[]) => {
+      if (typeof id !== 'string') return inner(ctx, id, ...rest)
+      const terminalId = meant(ctx, id, isRestart)
+      const isOwn = terminalId !== id
+      if (isOwn && (isRestart || channel === RPC_CHANNELS.terminal.OPEN)) makeRoom(terminalId, isRestart)
+      if (channel === RPC_CHANNELS.terminal.LIST) {
+        const everybodys = await inner(ctx, id, ...rest) as TerminalSummary[]
+        const shells = isOwn ? manager.list(terminalId).map(told) : everybodys.filter(one => one.kind === 'shell')
+        return [...shells.map(one => ({ ...one, ...secretsAt(terminalId) })), ...everybodys.filter(one => one.kind !== 'shell')]
+      }
+      const answer: unknown = await inner(ctx, terminalId, ...rest)
+      if (typeof answer !== 'object' || answer === null) return answer
+      switch (channel) {
+        case RPC_CHANNELS.terminal.OPEN:
+        case RPC_CHANNELS.terminal.RESTART:
+          return { ...told(answer as TerminalInfo), ...secretsAt(terminalId) }
+        case RPC_CHANNELS.terminal.GET_OUTPUT: {
+          // It goes into a chat, which others read
+          const output = told(answer as TerminalOutput)
+          return { ...output, text: options.ownSecrets?.mask(output.text) ?? output.text }
+        }
+        case RPC_CHANNELS.terminal.STOP:
+          return told(answer as TerminalSummary)
+        default:
+          return answer
+      }
+    }
+  }
+  const wrapped = (channel: string, handler: HandlerFn): HandlerFn => {
     switch (channel) {
       case RPC_CHANNELS.terminal.OPEN:
       case RPC_CHANNELS.terminal.RESTART:
@@ -439,6 +552,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
             return await handler(ctx, terminalId, ...rest)
           } finally {
             opening.delete(terminalId)
+            if (personOfShell(terminalId) !== null && !manager.has(terminalId) && !manager.isStarting(terminalId)) ownGone(terminalId)
             // RUN-22: a shell that did not start (closed meanwhile, or its spawn failed) leaves no socket folder
             pruneShellInbound()
           }
@@ -539,14 +653,22 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     manager,
     devServers,
     register(server) {
-      const wrapped = new Proxy(server, {
+      const forTerminals = new Proxy(server, {
         get(target, property, receiver) {
+          if (property === 'push') {
+            return (channel: string, to: PushTarget, id: unknown, ...rest: unknown[]) => {
+              const isOwn = typeof id === 'string' && personOfShell(id) !== null
+              // That somebody has a terminal open is nobody else's business
+              if (isOwn && channel === RPC_CHANNELS.terminal.LIST_CHANGED) return
+              target.push(channel, to, isOwn ? sessionOfShell(id) : id, ...rest)
+            }
+          }
           if (property === 'handle') return (channel: string, handler: HandlerFn) => target.handle(channel, wrapHandler(channel, handler))
           const value = Reflect.get(target, property, receiver) as unknown
           return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value
         },
       })
-      return registerTerminalHandlers(wrapped, { terminals: handlerManager, push: 'attached' })
+      return registerTerminalHandlers(forTerminals, { terminals: handlerManager, push: 'attached' })
     },
     activeShells() {
       const since = now() - inputKeepsBusyMs
@@ -558,22 +680,31 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       return manager.stats().runningTasks
     },
     openedBy(sessionId) {
+      if (personOfShell(sessionId) !== null) return personOfShell(sessionId)
       const people = atShells(sessionId)
       const [person = null] = people
       return people.size === 1 ? person : null
     },
     peopleAt(sessionId) {
-      return [...new Set([...atShells(sessionId), opening.get(sessionId) ?? null])].filter((person) => person !== null)
+      const comes = [...opening].flatMap(([id, person]) => (isOf({ sessionId: id }, sessionId) ? [person] : []))
+      return [...new Set([personOfShell(sessionId), ...atShells(sessionId), ...comes])].filter((person) => person !== null)
     },
     runs(sessionId) {
-      return [...tracked.values()].some((entry) => entry.sessionId === sessionId && entry.running)
+      return [...tracked.values()].some((entry) => isOf(entry, sessionId) && entry.running)
+    },
+    endThoseOf(personId) {
+      for (const id of ownShells()) {
+        if (personOfShell(id) !== personId) continue
+        ending.set(id, 'closed')
+        manager.closeSession(id)
+      }
     },
     inboundSockets() {
       pruneShellInbound()
       const shells: InboundSocket[] = []
       for (const [terminalId, socket] of shellInbound) {
         const shell = runningShell(terminalId)
-        if (shell) shells.push({ owner: shell.sessionId, terminalId, socket, startedAt: shell.startedAt })
+        if (shell) shells.push({ owner: sessionOfShell(shell.sessionId), terminalId, socket, startedAt: shell.startedAt })
       }
       return [...devHost.inboundSockets(), ...shells]
     },
@@ -584,7 +715,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     },
     devServerStoppedAt: owner => stoppedAt.get(owner) ?? null,
     closeSession(sessionId) {
-      for (const [terminalId, entry] of tracked) if (entry.sessionId === sessionId && entry.running) ending.set(terminalId, 'closed')
+      for (const [terminalId, entry] of tracked) if (isOf(entry, sessionId) && entry.running) ending.set(terminalId, 'closed')
+      for (const id of ownShells()) if (sessionOfShell(id) === sessionId) manager.closeSession(id)
       manager.closeSession(sessionId)
       devHost.closeSession(sessionId)
       dropShellInbound(sessionId)

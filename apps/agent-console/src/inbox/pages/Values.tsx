@@ -18,8 +18,10 @@ const MORE_ROWS = 200
 /** Characters of one text at first. */
 const FIRST_SIGNS = 400
 
-export function OutsideBox({ source, note, children }: { source: string; note?: ReactNode; children: ReactNode }) {
-  const id = useId()
+/** `captionId`: for a button inside of it that has the same words in the next box. */
+export function OutsideBox({ source, note, captionId, children }: { source: string; note?: ReactNode; captionId?: string; children: ReactNode }) {
+  const own = useId()
+  const id = captionId ?? own
   return (
     // `contain-paint`: marks above a letter can be piled up over the whole page
     <figure aria-labelledby={id} className="min-w-0 overflow-hidden rounded-lg border border-dashed border-control bg-fill-hover contain-paint">

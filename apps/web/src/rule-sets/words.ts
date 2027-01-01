@@ -25,6 +25,8 @@ export const KIND_WORDS: Readonly<Record<RuleKind, { name: string; hint: string 
   network: { name: 'web.settings.ruleSets.kind.network', hint: 'web.settings.ruleSets.hint.network' },
   sources: { name: 'web.settings.ruleSets.kind.sources', hint: 'web.settings.ruleSets.hint.sources' },
   skills: { name: 'web.settings.ruleSets.kind.skills', hint: 'web.settings.ruleSets.hint.skills' },
+  plugins: { name: 'web.settings.ruleSets.kind.plugins', hint: 'web.settings.ruleSets.hint.plugins' },
+  givenPlugins: { name: 'web.settings.ruleSets.kind.givenPlugins', hint: 'web.settings.ruleSets.hint.givenPlugins' },
   secrets: { name: 'web.settings.ruleSets.kind.secrets', hint: 'web.settings.ruleSets.hint.secrets' },
   threadsAtOnce: { name: 'web.settings.ruleSets.kind.threadsAtOnce', hint: 'web.settings.ruleSets.hint.threadsAtOnce' },
   threadsADay: { name: 'web.settings.ruleSets.kind.threadsADay', hint: 'web.settings.ruleSets.hint.threadsADay' },
@@ -38,6 +40,8 @@ export const LIST_WORDS: Readonly<Record<ListKind, { only: string; names: string
   network: { only: 'web.settings.ruleSets.form.only.network', names: 'web.settings.ruleSets.form.names.network', hint: 'web.settings.ruleSets.form.namesHint.network' },
   sources: { only: 'web.settings.ruleSets.form.only.sources', names: 'web.settings.ruleSets.form.names.sources', hint: 'web.settings.ruleSets.form.namesHint.sources' },
   skills: { only: 'web.settings.ruleSets.form.only.skills', names: 'web.settings.ruleSets.form.names.skills', hint: 'web.settings.ruleSets.form.namesHint.skills' },
+  plugins: { only: 'web.settings.ruleSets.form.only.plugins', names: 'web.settings.ruleSets.form.names.plugins', hint: 'web.settings.ruleSets.form.namesHint.plugins' },
+  givenPlugins: { only: 'web.settings.ruleSets.form.only.givenPlugins', names: 'web.settings.ruleSets.form.names.givenPlugins', hint: 'web.settings.ruleSets.form.namesHint.givenPlugins' },
   secrets: { only: 'web.settings.ruleSets.form.only.secrets', names: 'web.settings.ruleSets.form.names.secrets', hint: 'web.settings.ruleSets.form.namesHint.secrets' },
 }
 export const MODEL_WORDS_OF_SETS: Readonly<Record<ModelWord, string>> = { recommended: 'web.settings.ruleSets.word.recommended', strong: 'web.settings.ruleSets.word.strong', quick: 'web.settings.ruleSets.word.quick' }
@@ -90,6 +94,7 @@ export function namesInWords(names: readonly string[], words: Words, most: numbe
 const MOST = 3
 const only = (names: readonly string[] | null | undefined, words: Words, most: number): string =>
   !names ? words.t('web.settings.ruleSets.value.all') : names.length === 0 ? words.t('web.settings.ruleSets.value.none') : words.t('web.settings.ruleSets.value.only', { names: namesInWords(names, words, most) })
+const given = (names: readonly string[] | undefined, words: Words, most: number): string => (names?.length ? namesInWords(names, words, most) : words.t('web.settings.ruleSets.value.givenToAll'))
 const threads = (most: number | null | undefined, { t, locale }: Words): string => (most === null || most === undefined ? t('web.settings.ruleSets.value.noLimit') : most === 0 ? t('web.settings.ruleSets.value.none') : formatNumber(most, { locale }))
 const sizeWords = (size: keyof typeof RESOURCE_CLASS_SIZES, { t }: Words): string => t(SIZE_NAME_KEYS[size])
 
@@ -108,7 +113,8 @@ export function setWords(kind: RuleKind, rules: SetRules, words: Words, most = M
       const { packages, hosts } = rules.network
       return hosts.length === 0 ? t(packages ? 'web.settings.ruleSets.value.packagesOnly' : 'web.settings.ruleSets.value.gitOnly') : t(packages ? 'web.settings.ruleSets.value.hostsAndPackages' : 'web.settings.ruleSets.value.hostsOnly', { hosts: namesInWords(hosts, words, most) })
     }
-    case 'sources': case 'skills': case 'secrets': return only(rules[kind], words, most)
+    case 'sources': case 'skills': case 'plugins': case 'secrets': return only(rules[kind], words, most)
+    case 'givenPlugins': return given(rules.givenPlugins, words, most)
     case 'threadsAtOnce': case 'threadsADay': return threads(rules[kind], words)
     case 'mergeWhenReady': return t('web.settings.ruleSets.value.nobodySwitches')
     case 'sharing': return rules.sharing ? t(REACH_KEYS[rules.sharing], { org }) : ''
@@ -125,6 +131,8 @@ export function organizationWords(kind: RuleKind, says: OrganizationRules, words
     case 'network': return says.network.hosts.length === 0 ? t('web.settings.ruleSets.value.usual') : t('web.settings.ruleSets.value.usualAnd', { hosts: namesInWords(says.network.hosts, words, most) })
     case 'sources': return says.sources === null ? t('web.settings.ruleSets.value.allConnected') : only(says.sources, words, most)
     case 'skills': case 'secrets': return t('web.settings.ruleSets.value.all')
+    case 'plugins': return t('web.settings.ruleSets.value.allAllowed')
+    case 'givenPlugins': return given(undefined, words, most)
     case 'threadsAtOnce': case 'threadsADay': return threads(says[kind], words)
     case 'mergeWhenReady': return t('web.settings.ruleSets.value.aPersonSwitches')
     case 'sharing': return t(REACH_KEYS[says.sharing], { org })
@@ -147,6 +155,8 @@ export function heldWords(kind: RuleKind, value: unknown, says: OrganizationRule
     case 'models': return rules.models ? only(rules.models, words, most) : t('web.settings.ruleSets.value.allConnected')
     case 'approvals': return rules.approvals?.length ? setWords(kind, { approvals: rules.approvals }, words, most) : t('web.settings.ruleSets.value.asTheMode')
     case 'mergeWhenReady': return t(rules.mergeWhenReady === false ? 'web.settings.ruleSets.value.nobodySwitches' : 'web.settings.ruleSets.value.aPersonSwitches')
+    case 'plugins': return rules.plugins ? only(rules.plugins, words, most) : t('web.settings.ruleSets.value.allAllowed')
+    case 'givenPlugins': return given(rules.givenPlugins, words, most)
     case 'sources': case 'skills': case 'secrets': return rules[kind] ? only(rules[kind], words, most) : t(kind === 'sources' ? 'web.settings.ruleSets.value.allConnected' : 'web.settings.ruleSets.value.all')
     case 'threadsAtOnce': case 'threadsADay': return threads(rules[kind], words)
     case 'mode': case 'sharing': case 'size': return value ? setWords(kind, rules as SetRules, words, most) : ''

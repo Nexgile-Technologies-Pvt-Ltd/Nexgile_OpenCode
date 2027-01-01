@@ -152,7 +152,8 @@ export interface SessionCompletionEvent {
   errorCode?: string
   /**
    * Background agents and Workflows the session launched that are still running after the turn.
-   * Their completion wakes the session for another turn, so the work is not finished yet.
+   * Their completion wakes the session for another turn, so the work is not finished yet. One more when the next turn begins by itself at
+   * once, because somebody is signed in at a source now (CTL-7).
    * Background shells and other tasks (Monitor...) are not counted: they may never end.
    */
   backgroundWorkRunning?: number

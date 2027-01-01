@@ -43,6 +43,8 @@ export interface SystemPackagesOptions {
   launch: CommandLauncher
   folder: string
   program?: string
+  /** Why this machine can have none, whatever programs are there. */
+  unsupported?: string
   homeDir?: string
   timeScale?: number
 }
@@ -116,7 +118,7 @@ export class SystemPackages {
     this.program = o.program ?? SYSTEM_PROGRAM
     this.scale = o.timeScale ?? 1
     this.ready = join(o.folder, SYSTEM_READY_FILE)
-    this.unsupported = existsSync(this.program) ? null : SYSTEM_MESSAGES.image
+    this.unsupported = o.unsupported ?? (existsSync(this.program) ? null : SYSTEM_MESSAGES.image)
     // What a runner before this one left says nothing about this image
     this.withdraw()
     this.looker = setInterval(() => void this.look().then(() => this.goOnAgain()), Math.max(200, LOOK_MS * this.scale))

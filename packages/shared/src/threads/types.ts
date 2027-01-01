@@ -31,6 +31,7 @@ import { MEASURE_LIMITS, measurementSchema } from '../security-scan/measure.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
+import { plannedStackSchema, stackNewsSchema, stackPlaceSchema, stackSizeSchema } from './stack-place.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
 export const THREADS_STATE_VERSION = 1
@@ -267,6 +268,8 @@ export const threadPrSchema = z.object({
   review: z.enum(THREAD_PR_REVIEWS),
   /** Whether it merges into its base cleanly; absent or `unknown` while GitHub works it out. */
   mergeable: z.enum(['mergeable', 'conflicting', 'unknown']).optional(),
+  /** PRQ-10: the branch it goes into, as its host says. */
+  into: nonEmpty.optional().catch(undefined),
   /**
    * PRQ-8: what failed, while `checks` is `failing`: the jobs that have to be repaired, `count` of `of` (the first few by name; a host
    * without jobs says its checks).
@@ -782,6 +785,8 @@ export const threadRecordSchema = z.object({
    * newest of its commits that the branch has at the host.
    */
   landsOn: z.object({ branch: nonEmpty, from: nonEmpty.optional(), commit: nonEmpty.optional() }).optional().catch(undefined),
+  /** PRQ-10: its place in a stack of pull requests (`stacks.ts`). One that cannot be read is dropped: its branch and its pull request stay as they are. */
+  stack: stackPlaceSchema.optional().catch(undefined),
   /**
    * HND-02: the only sources its session may use (`enabledSourceSlugs` of its session, an automation's restrictions);
    * absent: the session's own default.
@@ -925,6 +930,9 @@ export type ThreadsIndex = z.infer<typeof threadsIndexSchema>
  * (the reference's `plannedThreadSchema`). `waitsFor` names other threads of the same card by key.
  */
 export const plannedThreadSchema = z.object({
+  /** PRQ-10: of a branch that is taken apart: the files that are this part's (`stack-parts.ts`), and how many lines they change. */
+  files: z.array(nonEmpty).max(5_000).optional().catch(undefined),
+  size: stackSizeSchema.optional().catch(undefined),
   key: nonEmpty,
   title: nonEmpty,
   task: nonEmpty,
@@ -1111,6 +1119,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     summary: z.string(),
     threads: z.array(plannedThreadSchema).min(1),
     replyTo: nonEmpty.optional(),
+    /** PRQ-10: the threads are the parts of a stack, from below: each one's pull request goes into the branch of the one before. */
+    stack: plannedStackSchema.optional().catch(undefined),
   }),
   /**
    * THR-08: a **Decision** card: one question, two to four options, one recommended. `threadId`: a
@@ -1236,8 +1246,10 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     event: z.enum([
       'first_look', 'coordinator_failed', 'update_from_base', 'coordinator_restarted', 'coordinator_stopped', 'insights_offer', 'folder_added', 'pr_watch', 'messaging_loop', 'moved_to_thread', 'moved_to_folder', 'folder_answer',
       'daily_cap', 'cost_limit', 'idle_wake', 'paused', 'resumed', 'continued_from_chat', 'attempt_kept',
-      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal', 'channel_report',
+      'rewound', 'rewind_undone', 'app_port', 'work_item_run', 'budget_end', 'goal', 'channel_report', 'stack',
     ]),
+    /** PRQ-10 `stack`: what happened to a part of a stack (`threadId`; `detail`: the same in words, for an app that is older). */
+    stack: stackNewsSchema.optional().catch(undefined),
     /** AUT-8 `channel_report`: what the platform reported in a channel in which the workstream lives (`detail`): its id there, the channel, and when that was. */
     channel: z.object({ home: nonEmpty, report: nonEmpty, room: nonEmpty, at: isoTime }).optional().catch(undefined),
     /**
@@ -1324,6 +1336,8 @@ export interface ProjectThreadsState {
   appsAvailable?: boolean
   /** MCH-2: threads may work on machines of their own here. */
   machines?: ThreadMachinesOffer
+  /** PRQ-10: stacks of pull requests are on here: their buttons are shown. */
+  stacks?: boolean
   /**
    * THR-09: the coordinator has worked on one turn for over 5 minutes: the chat shows "The
    * coordinator hasn't responded in over 5 minutes" with **Restart**.
@@ -1374,6 +1388,8 @@ export interface ProjectThreadsSettingsInfo {
   folder: { path: string; isGit: boolean; branches?: { default: string; names: string[] } } | null
   /** MCH-2: threads may work on machines of their own here (**Threads work on**). */
   machines?: ThreadMachinesOffer
+  /** PRQ-10: stacks of pull requests are on here: how their parts are kept up to date can be chosen. */
+  stacks?: boolean
   /** Why **New issues start threads** starts none now, in `gh`'s or the app's words (not translated); absent when it does. */
   issueThreadsProblem?: string
   /** AUT-8: the channels of chat programs in which it lives, as people read them. */

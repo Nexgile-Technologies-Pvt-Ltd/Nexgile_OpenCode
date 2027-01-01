@@ -11,12 +11,13 @@ import { ACCOUNT_TABS, accountTabOf, accountTabPath, hasRoute, visibleAccountTab
 import { DEPUTIES_PAGE } from '../../specs/deputies/model'
 
 describe('ACCOUNT_TABS', () => {
-  test("profile, notifications, CTL-1's usage, SGN-8's deputies, api-tokens, HND-06's connected-apps, BRN-4's git-accounts and OPS-07's privacy, each with its label key and page", () => {
+  test("profile, notifications, CTL-1's usage, SGN-8's deputies, CTL-8's secrets, api-tokens, HND-06's connected-apps, BRN-4's git-accounts and OPS-07's privacy, each with its label key and page", () => {
     expect(ACCOUNT_TABS.map(tab => [tab.id, tab.labelKey])).toEqual([
       ['profile', 'web.account.tabs.profile'],
       ['notifications', 'web.account.tabs.notifications'],
       ['usage', 'web.account.tabs.usage'],
       ['deputies', 'web.account.tabs.deputies'],
+      ['secrets', 'web.account.tabs.secrets'],
       ['api-tokens', 'web.account.tabs.apiTokens'],
       ['connected-apps', 'web.account.tabs.connectedApps'],
       ['terminal', 'web.account.tabs.terminal'],

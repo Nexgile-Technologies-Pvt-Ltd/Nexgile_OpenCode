@@ -121,6 +121,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   signInToCloudAccount: REPLACED,
   signInToCloudWithCode: REPLACED,
   waitForCloudCode: REPLACED,
+  openCloudTunnel: REPLACED,
   addCloudWorkspace: REPLACED,
   // setupImport (1): the home folder of the own computer (CLI-9); in the web app a person picks the folders
   collectHomeSetup: DESKTOP_ONLY,

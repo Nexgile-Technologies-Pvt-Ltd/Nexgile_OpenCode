@@ -243,9 +243,11 @@ export async function readingOfFile(tx: AreaTx, fileId: string): Promise<Reading
 /** From now on the files belong to this run and to its case. False: one of them is not there any more, or another run has begun with it. */
 export async function giveFilesToRun(tx: AreaTx, files: readonly FileOfField[], { runId, caseId }: { runId: string; caseId: string }): Promise<boolean> {
   if (files.length === 0) return true
+  // by their ids, so that two starts with the same files do not wait for each other
+  const inOrder = files.toSorted((one, other) => (one.id < other.id ? -1 : 1))
   const rows = await sqlOf(tx)`
     update files f set run_id = ${runId}, case_id = ${caseId}, field = n.field, reading = n.reading, until = null
-    from jsonb_to_recordset(${JSON.stringify(files)}::text::jsonb) as n (id text, field text, reading text)
+    from jsonb_to_recordset(${JSON.stringify(inOrder)}::text::jsonb) as n (id text, field text, reading text)
     where f.area_id = ${tx.area} and f.id = n.id and f.state = 'ready' and f.run_id is null and f.base_id is null returning f.id`
   return rows.length === files.length
 }
@@ -305,7 +307,7 @@ export type VersionKept = { kind: 'kept'; file: FileRow; isNew: boolean } | { ki
 
 /** The last version of a name in a case. */
 export async function lastWritten(tx: AreaTx, { caseId, name }: { caseId: string; name: string }): Promise<FileRow | null> {
-  const row = one(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null order by version desc limit 1`)
+  const row = one(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null and state <> 'gone' order by version desc limit 1`)
   return row ? fromRow(row) : null
 }
 
@@ -354,7 +356,7 @@ export async function keepPages(tx: AreaTx, { id, pages }: { id: string; pages: 
 
 /** All versions of a name in a case, the oldest first. */
 export async function listWritten(tx: AreaTx, { caseId, name }: { caseId: string; name: string }): Promise<FileRow[]> {
-  return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null order by version`).map(fromRow)
+  return all(await sqlOf(tx)<Row>`select ${columnsOf(tx)} from files where area_id = ${tx.area} and case_id = ${caseId} and name = ${name} and version is not null and state <> 'gone' order by version`).map(fromRow)
 }
 
 /** The PDFs that were made of this file, the newest first. */

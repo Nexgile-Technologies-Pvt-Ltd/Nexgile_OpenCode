@@ -446,6 +446,7 @@ export interface PodSettings {
 }
 
 const LIBRARIES_VOLUME = 'graphics-libraries'
+const TRUSTED_VOLUME = 'authorities'
 
 /** On which nodes a pod runs: a pool is for its own pods alone. */
 function nodesOf(pool: { key: string; value: string } | null, resource?: string): Record<string, unknown> {
@@ -498,6 +499,7 @@ export function checkSandboxRequest(r: HostSandboxRequest, s: PodSettings): void
   if (new Set(r.secrets.names).size !== r.secrets.names.length) invalid('a secret is named twice')
   const mount = r.secrets.mountPath
   if (typeof mount !== 'string' || !ABSOLUTE_PATH.test(mount) || mount.includes('..') || mount.includes('//') || mount.endsWith('/')) invalid('the secrets mount path must be an absolute path')
+  if (r.trusted && (!r.secrets.names.includes(r.trusted.secret) || !/^[a-z][a-z0-9.-]{0,60}$/.test(r.trusted.file) || !/^\/etc\/ssl\/[a-z0-9./-]+$/.test(r.trusted.mountPath) || r.trusted.mountPath.includes('..'))) invalid('the trusted authorities are a file of one of the secrets, mounted below /etc/ssl')
   try {
     checkPodSecurity(r.security)
   } catch (err) {
@@ -530,7 +532,8 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
   const env = Object.entries(r.env).map(([name, value]) => ({ name, value }))
   // The runner trusts platform-api's internal listener through the CA file the adapter mounts with the secrets.
   const ca = r.env.NEXGILE_RPC_TLS_CA
-  if (typeof ca === 'string' && ca.startsWith(`${r.secrets.mountPath}/`)) env.push({ name: 'NODE_EXTRA_CA_CERTS', value: ca })
+  if (r.trusted) env.push({ name: 'NODE_EXTRA_CA_CERTS', value: r.trusted.mountPath })
+  else if (typeof ca === 'string' && ca.startsWith(`${r.secrets.mountPath}/`)) env.push({ name: 'NODE_EXTRA_CA_CERTS', value: ca })
   env.push({ name: PIDS_LIMIT_ENV, value: String(r.resources.pids) })
   for (const [name, value] of Object.entries(bindingEnv)) env.push({ name, value })
   const quantities = { cpu: cpuQuantity(r.resources.cpus), memory: `${r.resources.memoryMiB}Mi`, 'ephemeral-storage': `${r.resources.ephemeralGiB}Gi`, ...(graphics && { [graphics.resource]: '1' }) }
@@ -599,6 +602,7 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
             ...tmpfs.map((t) => ({ name: t.name, mountPath: t.path })),
             { name: 'data', mountPath: r.volume.mountPath },
             { name: 'bootstrap', mountPath: r.secrets.mountPath, readOnly: true },
+            ...(r.trusted ? [{ name: TRUSTED_VOLUME, mountPath: r.trusted.mountPath, subPath: r.trusted.file, readOnly: true }] : []),
             ...(guest ? [{ name: GUEST_PROC_VOLUME, mountPath: GUEST_PROC_MOUNT, readOnly: true, mountPropagation: 'HostToContainer' }] : []),
             ...(graphics?.libraries ? [{ name: LIBRARIES_VOLUME, mountPath: GRAPHICS_LIBRARIES_FOLDER, readOnly: true, ...(graphics.libraries.folder && { subPath: graphics.libraries.folder }) }] : []),
           ],
@@ -609,6 +613,8 @@ export function podManifest(r: HostSandboxRequest, s: PodSettings, owner?: { nam
         ...tmpfs.map((t) => ({ name: t.name, emptyDir: { medium: 'Memory', sizeLimit: t.sizeLimit } })),
         { name: 'data', persistentVolumeClaim: { claimName: r.volume.name } },
         { name: 'bootstrap', projected: { defaultMode: 0o440, sources: r.secrets.names.map((name) => ({ secret: { name, optional: true } })) } },
+        // the one file of it, which every program in the workspace may read
+        ...(r.trusted ? [{ name: TRUSTED_VOLUME, secret: { secretName: r.trusted.secret, defaultMode: 0o444, items: [{ key: r.trusted.file, path: r.trusted.file }] } }] : []),
         ...(guest ? [{ name: GUEST_PROC_VOLUME, emptyDir: { medium: 'Memory', sizeLimit: '1Mi' } }] : []),
         ...(graphics?.libraries ? [{ name: LIBRARIES_VOLUME, image: { reference: graphics.libraries.image, pullPolicy: 'IfNotPresent' } }] : []),
       ],
@@ -1217,6 +1223,7 @@ export class KubernetesRunnerHost implements RunnerHost {
   readonly api: KubernetesApi
   private readonly ns: string
   readonly card: GraphicsCardKind | null
+  readonly trusts = true
   private readonly settings: PodSettings
   private readonly accessMode: 'ReadWriteOncePod' | 'ReadWriteOnce'
   private readonly restartWaitMs: number

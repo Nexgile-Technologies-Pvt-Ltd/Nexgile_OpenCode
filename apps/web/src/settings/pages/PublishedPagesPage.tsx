@@ -14,6 +14,7 @@ import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsSwitch } from '../components/SettingsSwitch'
 import { useLoaded } from '../components/use-loaded'
@@ -29,7 +30,7 @@ export default function PublishedPagesPage() {
   const [said, setSaid] = useState<string | null>(null)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.publishedPages.title')}>{t('web.settings.publishedPages.description')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.publishedPages.title')}>{t('web.settings.publishedPages.description')} <SettingsGuide guide="show-others" section="put-a-page-online" /></SettingsPageHeading>
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} />}
       {state.status === 'ready' && (

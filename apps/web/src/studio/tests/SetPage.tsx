@@ -11,6 +11,7 @@ import { useTypedSearch } from '../../shell/use-typed-search'
 import { MoreButton, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
+import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { studioProblem, untilGone } from '../studio-errors'
 import { CaseCard } from './CaseCard'
@@ -153,18 +154,23 @@ export function LockForm({ client, params, set, onLocked }: { client: StudioClie
   const { t } = useTranslation()
   const id = useId()
   const [share, setShare] = useState(String(SHARE))
+  /** What the last press has locked: after a new sign-in it is not called unsent (`shell/kept-typing.ts`). */
+  const [sent, setSent] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const number = /^\d{1,3}$/.test(share.trim()) ? Number(share) : 0
   const isWrong = number < 1 || number > 100
   const press = usePress(testsProblem)
+  const once = useOnce()
   const lock = async () => {
     if (isWrong || busy) return
     const now = press()
     setBusy(true)
     setError(null)
     try {
-      const { changed, locked } = await client.call('studio.tests.lock', { params: { ...params, setId: set.id }, body: { share: number } })
+      // the same press again, after an answer that got lost, says how many cases the first one has locked
+      const { changed, locked } = await once(['lock', number], (idempotencyKey) => client.call('studio.tests.lock', { params: { ...params, setId: set.id }, body: { share: number } }, { idempotencyKey }))
+      setSent(share)
       onLocked(changed > 0 ? t('studio.tests.done.locked', { count: changed, number: formatNumber(changed), all: formatNumber(locked) }) : t('studio.tests.done.lockedNone', { all: formatNumber(locked) }))
     } catch (caught) {
       setError(caught)
@@ -178,7 +184,7 @@ export function LockForm({ client, params, set, onLocked }: { client: StudioClie
       <form noValidate onSubmit={(event) => { event.preventDefault(); void lock() }} className="flex min-w-0 flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-share`} className={LABEL}>{t('studio.tests.lock.share')}</label>
-          <input id={`${id}-share`} inputMode="numeric" value={share} onChange={(event) => setShare(event.target.value)} aria-invalid={isWrong || undefined} aria-describedby={isWrong ? `${id}-wrong` : `${id}-about`} className={`${FIELD} h-9 w-24`} data-lock-share="" />
+          <input id={`${id}-share`} inputMode="numeric" data-is-stored={share === sent ? '' : undefined} value={share} onChange={(event) => setShare(event.target.value)} aria-invalid={isWrong || undefined} aria-describedby={isWrong ? `${id}-wrong` : `${id}-about`} className={`${FIELD} h-9 w-24`} data-lock-share="" />
         </div>
         <SecondaryButton type="submit" disabled={busy} data-lock="">{t('studio.tests.lock.lock')}</SecondaryButton>
       </form>

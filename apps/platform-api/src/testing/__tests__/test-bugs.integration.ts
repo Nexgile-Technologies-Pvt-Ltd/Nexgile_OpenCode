@@ -416,6 +416,22 @@ describe('filing a bug on its own, from an execution or a run', () => {
     expect(await bugCount(p.id)).toBe(3)
   })
 
+  test('with an Idempotency-Key, a result that is saved again after its answer was lost counts once, and its bug is filed once', async () => {
+    const p = await project()
+    const { execution } = await aRun(p)
+    const headers = { 'idempotency-key': `tsr-${Date.now()}-${Math.random()}` }
+    const body = { version: execution.version, result: 'fail', comment: 'x', fileBug: { description: 'The coupon is ignored' } }
+    const first = await call(P.editor, 'PATCH', execPath(execution.id), body, headers)
+    const again = await call(P.editor, 'PATCH', execPath(execution.id), body, headers)
+    expect([first.status, again.status, again.body.filedBug]).toEqual([200, 200, first.body.filedBug])
+    expect(again.body.execution.version).toBe(first.body.execution.version)
+    expect(await bugCount(p.id)).toBe(1)
+    // another request with that key, and the same one without it, are refused as before
+    expect((await call(P.editor, 'PATCH', execPath(execution.id), { ...body, comment: 'y' }, headers)).body.error.details.reason).toBe('idempotency_key_reused')
+    expect(errorOf(await call(P.editor, 'PATCH', execPath(execution.id), body))).toEqual([409, 'version_conflict'])
+    expect(await bugCount(p.id)).toBe(1)
+  })
+
   test('the evidence is what the execution had when the bug was filed; a file deleted since leaves the bug', async () => {
     const p = await project()
     const { execution } = await aRun(p)

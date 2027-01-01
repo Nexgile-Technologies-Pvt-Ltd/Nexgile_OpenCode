@@ -15,7 +15,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import { OutsideTalks, TalkTexts, type TalksElsewhere, talksElsewhere } from '@nexgile/agent-runtime/conversations'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import { type AreaSecrets, nameIn, usableAsSecret } from '@nexgile/agent-runtime/secrets'
-import { type AreaTx, getMemoryServices, getSetting, getSettingProposal, knownMemoryOutside, type MemoryServiceTried, noteMemoryServiceTried, type Store } from '@nexgile/agent-runtime/store'
+import { type AreaTx, getMemoryServices, getSetting, getSettingProposal, holdSettings, knownMemoryOutside, type MemoryServiceTried, noteMemoryServiceTried, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type Forbidden, type OrganizationAbove, whyNotHere, whyNotMachine } from './area-settings/memory-services.ts'
 import { hasFeature } from './features.ts'
@@ -403,6 +403,7 @@ export class MemoryServicePages {
       return { kind: answer.kind === 'waits' ? 'waits' : 'given' }
     }
     const isKept = await store.inArea(areaId, async (tx) => {
+      await holdSettings(tx)
       if (!(await getMemoryServices(tx)).some(({ id }) => id === open.row.id)) return false
       await putServiceKey(tx, { keys: settings.encryptionKeys, clock }, { kind: open.row.kind, value: usable.key, actor: { kind: 'person', id: by } })
       return true

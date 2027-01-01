@@ -54,6 +54,10 @@ export class StoreError extends Error {
    * the service or of the network, or which setting is wrong.
    */
   readonly objectStore: string | undefined
+  /** The database answers, and refuses each change: another server has taken its place, or its provider keeps it so because the disk is nearly full. */
+  get takesNoChanges(): boolean {
+    return this.code === 'unreachable' && takesNoChanges(this.cause)
+  }
 }
 
 const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full', 'login_refused', 'certificate_refused'])
@@ -87,6 +91,7 @@ export function storeError(err: unknown, work: string): unknown {
     if (err.reason === 'pool_timeout') return new StoreError('busy', `Every connection to the database is in use (${work}). Raise the number of connections, or look for work that holds one too long.`, { cause: err })
     if (err.reason === 'disk_full') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
     if (err.reason === 'statement_timeout') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
+    if (err.reason === 'deadlock') return new StoreError('busy', `Other work in the database was in the way (${work}). Nothing was written.`, { cause: err })
     return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
   }
   const state = sqlState(err)

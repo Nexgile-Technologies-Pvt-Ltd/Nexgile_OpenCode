@@ -304,7 +304,7 @@ const fits = async (page: Page) => expect(await sideways(page)).toEqual([])
 const heading = (page: Page) => page.getByRole('heading', { level: 1, name: p('title') })
 
 test.describe('Settings, Previews', () => {
-  test('nothing there; 1,000 in pages, searched, in under a second; one, all of one person and all are ended; names of every kind', async ({ page, org }) => {
+  test('@speed nothing there; 1,000 in pages, searched, in under a second; one, all of one person and all are ended; names of every kind', async ({ page, org }) => {
     test.setTimeout(180_000)
     await previewsOn(org)
     await expect(async () => {

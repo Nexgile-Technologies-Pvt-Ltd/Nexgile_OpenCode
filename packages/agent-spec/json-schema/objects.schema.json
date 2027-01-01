@@ -52,6 +52,10 @@
           },
           "description": "The fields by name."
         },
+        "rates": {
+          "description": "This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day.",
+          "$ref": "#/$defs/Rates"
+        },
         "questions": {
           "description": "Agents may answer questions out of this table. Without this field they may not.",
           "$ref": "#/$defs/Questions"
@@ -1050,6 +1054,47 @@
           "additionalProperties": false
         }
       ]
+    },
+    "Rates": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 64,
+          "description": "The field with the currency that is changed, such as USD."
+        },
+        "since": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 64,
+          "description": "The field with the first day on which the rate holds. It holds until the day of the next one."
+        },
+        "rate": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 64,
+          "description": "The field with the rate: how much one of this currency is worth in the currency of \"into\"."
+        },
+        "into": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "The currency into which amounts are changed, such as EUR."
+        },
+        "where": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Which rows are the ones that count, when the table has others too: kind == \"M\"."
+        }
+      },
+      "required": [
+        "currency",
+        "since",
+        "rate",
+        "into"
+      ],
+      "additionalProperties": false
     },
     "Questions": {
       "type": "object",

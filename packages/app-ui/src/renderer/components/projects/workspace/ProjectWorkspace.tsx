@@ -69,7 +69,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { useHostCapabilities } from '@/host'
 import { opensInBrowserPanel } from '@/lib/link-destination'
 import { showChatNotStarted } from '@/lib/chat-not-started'
-import { navigate, routes } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
@@ -109,6 +109,7 @@ import { LoadError, ProjectChatColumn, stopThread, useProjectThreads } from '@/c
 import { projectBrowserDockId } from '@nexgile/shared/projects/browser-dock'
 import { ProjectThreadsPanel, type ProjectChatRow } from '@/components/projects/threads/ProjectOverview'
 import { ThreadPane } from '@/components/projects/threads/ThreadPane'
+import { WorkedOutPlace } from '@/components/databases/WorkedOutPlace'
 import { ThreadAppsProvider } from '@/components/projects/threads/ThreadApp'
 import { ThreadMachinesContext } from '@/components/projects/threads/ThreadOwnMachine'
 import { ThreadsSideBySide } from '@/components/projects/threads/ProjectAttempts'
@@ -121,6 +122,7 @@ import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { localPort } from '@/lib/local-port'
 import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
 import { isListedChat } from '@/utils/session'
@@ -133,6 +135,7 @@ import {
   rowTooNarrow,
   useProjectPanelWidth,
 } from './ProjectPanelSash'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -177,7 +180,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const closeBrowser = useCallback(() => {
     toggleBrowserDock({ sessionId: browserDockId, open: false })
   }, [toggleBrowserDock, browserDockId])
-  const projectActions = useProjectActions(workspaceId, { onDeleted: () => navigate(routes.view.projects()) })
+  const projectActions = useProjectActions(workspaceId, { onDeleted: (_, goFromHere) => goFromHere(routes.view.projects()) })
   const pane = panes[slug]
   const panel = panels[slug]
   const archived = isProjectArchived(project)
@@ -366,12 +369,13 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
   }, [openSettings, showPanel, requestPicker, slug, name, requestFeedback, showContext, state?.pausedAt, workspaceId, t, clearGoals, goalThreads, goal])
 
-  const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th)).length : 0
+  const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th, hostNow())).length : 0
 
   const newChat = useCallback(async () => {
+    const goFromHere = navigateFromHere()
     try {
       const session = await onCreateSession(workspaceId, { projectId: project.config.id })
-      if (session?.id) navigate(routes.view.allSessions(session.id))
+      if (session?.id) goFromHere(routes.view.allSessions(session.id))
     } catch (err) {
       showChatNotStarted(t, err)
     }
@@ -379,7 +383,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
 
   const setPinned = async (next: boolean) => {
     try {
-      await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? Date.now() : null })
+      await window.electronAPI.updateProject(workspaceId, slug, { pinnedAt: next ? hostNow() : null })
     } catch (err) {
       console.error('[ProjectWorkspace] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
@@ -390,7 +394,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     if (!next) return
     try {
       await window.electronAPI.updateProject(workspaceId, slug, { name: next })
-      setRenaming(null)
+      setRenaming(unlessTypedOn(renaming, null))
       toast.success(t('projectInfo.saved'))
     } catch (err) {
       console.error('[ProjectWorkspace] Rename failed:', err)
@@ -738,6 +742,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath} onUrlClick={openProjectUrl}>
     <ThreadMachinesContext.Provider value={threadMachines}>
     <ThreadAppsProvider workspaceId={workspaceId} projectSlug={slug} available={state?.appsAvailable === true} openUrl={openThreadUrl}>
+    <WorkedOutPlace dockId={browserDockId} onOpen={closePanel}>
     <div className="@container/chatpage flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       {/* On a phone an open thread has the page to itself: its own header leads back here */}
@@ -846,6 +851,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
         placeholder={t('projectsList.createDialogNamePlaceholder')}
       />
     </div>
+    </WorkedOutPlace>
     </ThreadAppsProvider>
     </ThreadMachinesContext.Provider>
     </MarkdownLinkScope>

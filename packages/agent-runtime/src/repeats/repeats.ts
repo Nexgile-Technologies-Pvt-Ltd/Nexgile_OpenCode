@@ -19,7 +19,7 @@ import { type CheckedWorkflow, differsBefore, keyOfPlace, placeOfKey, takenOver 
 import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
 import {
-  addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
+  addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, holdRunsBefore, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
   type RepeatOf, type RunRow, type RunState, RUNTIME_FULL, startOfRun, stepsThatLeft,
 } from '../store/index.ts'
 import { classByWorkflow } from '../triggers/checked-start.ts'
@@ -274,6 +274,8 @@ export class Repeats {
     const asker: AskerOfBudget = personId !== null ? { personId } : accessKey !== null ? { accessKey } : null
     let waits = false
     const result = await store.inArea(areaId, async (tx): Promise<RepeatResult> => {
+      // the new run names the first one of them too
+      await holdRunsBefore(tx, outer.id)
       const held = await holdRun(tx, outer.id)
       // twice at the same moment, from two tabs or through two programs: the other one has it
       if (await beginner.isThere(tx)) throw new Taken()

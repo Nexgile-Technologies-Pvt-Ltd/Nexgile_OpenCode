@@ -9,6 +9,7 @@ import { useTexts } from '../state/console.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
 import { visible } from '../ui/outside.ts'
+import { Failed } from '../ui/Page.tsx'
 import { Switch } from '../ui/Switch.tsx'
 import type { AreaOfMe } from './index.ts'
 import { type FromOrganization, OfOrganization } from './organization.tsx'
@@ -171,7 +172,7 @@ function Form(props: CardProps) {
     if (tries > 0) box.current?.querySelector<HTMLElement>('fieldset[aria-invalid=true] input:enabled')?.focus()
   }, [tries])
   const fold = { isOpen, onOpen: setOpen }
-  if (form === null) return <Facts {...props} {...fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}</Facts>
+  if (form === null) return <Facts {...props} {...fold}>{isLocked ? <p className="mt-1 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}</Facts>
 
   const { now, file, draft, change, setting } = form
   const shown = draft ?? now

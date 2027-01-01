@@ -276,6 +276,16 @@ describe('the end', () => {
     expect(x.provider.volumes.has(x.provider.volumeRefOf(other.id))).toBe(false)
   })
 
+  test('a machine that somebody puts to sleep is in the audit log once, with who did it, and not for a second press', async () => {
+    const ws = await x.workspace()
+    const { id } = await x.start(ws, 'sleeps')
+    await x.running(ws, id)
+    for (let press = 0; press < 2; press++) expect((await send(owner(), 'POST', ws, `/${id}/stop`)).status).toBe(200)
+    await x.main.drain()
+    expect((await x.machine(ws, id))?.state).toBe('stopped')
+    expect(await auditOf('thread_machine.stopped', ws)).toEqual([{ actor_type: 'user', actor_id: owner().userId, outcome: 'success', details: { machine_id: id, reason: 'api_stop' } }])
+  })
+
   test('a machine that waits for its copy can be stopped and deleted; the copy goes with it', async () => {
     const ws = await x.workspace()
     const { id } = await x.start(ws, 'in-the-middle')

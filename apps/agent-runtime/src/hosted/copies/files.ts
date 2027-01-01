@@ -5,6 +5,7 @@
  * The names there say nothing: they are worked out from the name in the Runtime and a secret. The real name stands in the sealed file.
  */
 import { createHash, createHmac } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { ObjectStore } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from '../../log.ts'
 import type { StoredFiles } from '../export.ts'
@@ -106,7 +107,7 @@ export class FileCopies {
         if (tries === 0) this.o.log.warn('hosted_files_wait', { files: this.line.length, ...errorWords(err) })
         this.problem = err
         const again = this.o.againMs ?? AGAIN_MS
-        await Promise.race([Bun.sleep(again[Math.min(tries++, again.length - 1)]!), new Promise((resolve) => this.stopped.signal.addEventListener('abort', resolve, { once: true }))])
+        await sleep(again[Math.min(tries++, again.length - 1)]!, undefined, { signal: this.stopped.signal }).catch(() => {})
       }
     }
   }

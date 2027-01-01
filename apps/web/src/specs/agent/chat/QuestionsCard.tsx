@@ -26,7 +26,7 @@ import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { holdsTooLong, linesLeft, newTakenDraft, picturesToKeep, takenAnswer, withTyped, type TakenDraft } from '../../taken/model'
 import { TakenLists, type TakenListsProps } from '../../taken/TakenLists'
 import { InsteadLine, type PointHref } from './AnswerWords'
-import type { wentOnWith } from './course'
+import { unsentWords, type CourseDraft, type wentOnWith } from './course'
 import { OneQuestion, type OneQuestionProps } from './OneQuestion'
 import { answeredLine, checkDraft, initialDraft, isPreselected, OTHER, pickOf, skippedAnswers, submittedAnswers, type CardAnswers, type CardDraft, type CardStanding, type QuestionPick } from './questions'
 
@@ -69,6 +69,8 @@ export function QuestionsCard(props: QuestionsCardProps) {
   const isOneByOne = course !== undefined && taken === undefined && state === 'open' && !props.questions.every(isPreselected)
   // the buttons go with the answer: the focus stays in the card, from where the next question takes it
   const wasOneByOne = useRef(isOneByOne)
+  /** What was chosen and typed here while the card was open. */
+  const [typed, setTyped] = useState<CourseDraft | null>(null)
   useEffect(() => {
     if (wasOneByOne.current && !isOneByOne && isFocusLost()) card.current?.focus({ preventScroll: true })
     wasOneByOne.current = isOneByOne
@@ -76,9 +78,10 @@ export function QuestionsCard(props: QuestionsCardProps) {
   if (isOneByOne)
     return (
       <section ref={card} className="@container flex min-w-0 flex-col rounded-xl border border-border bg-raised p-3.5" aria-label={t('specs.agent.chat.questions.title', { count })} data-chat-questions={props.message.id} data-questions-state={state}>
-        <OneQuestion messageId={props.message.id} questions={props.questions} stand={course.stand} isPlan={course.isPlan} ask={course.ask} busy={props.busy} locale={props.locale} onAnswer={props.onAnswer} />
+        <OneQuestion messageId={props.message.id} questions={props.questions} stand={course.stand} isPlan={course.isPlan} ask={course.ask} busy={props.busy} locale={props.locale} onAnswer={props.onAnswer} onDraft={setTyped} />
       </section>
     )
+  const unsent = typed === null || state === 'open' ? [] : unsentWords(props.questions, typed, props.standing.kind === 'answered' ? props.standing.answers.answers : [])
   return (
     <section
       ref={card}
@@ -104,6 +107,16 @@ export function QuestionsCard(props: QuestionsCardProps) {
           {taken && <TakenLists {...taken} draft={null} />}
           <ClosedCard questions={props.questions} hasLists={taken !== undefined} by={course?.closedBy} />
         </>
+      )}
+      {unsent.length > 0 && (
+        <div role="status" className="flex min-w-0 flex-col gap-1 border-t border-border pt-2 text-label-sm" data-questions-unsent="">
+          <p className="font-medium">{t('specs.agent.chat.course.unsent')}</p>
+          {unsent.map((words, i) => (
+            <p key={i} className="whitespace-pre-wrap wrap-anywhere" data-typed-words="">
+              {words}
+            </p>
+          ))}
+        </div>
       )}
     </section>
   )

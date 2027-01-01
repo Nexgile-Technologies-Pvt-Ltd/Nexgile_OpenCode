@@ -14,6 +14,7 @@ import {
   type SpecProjectRepository,
 } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../format'
+import { serverNow } from '../../server-clock'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -92,7 +93,7 @@ function nameFault(value: string, required: string): string | null {
 export function uploadFaults(values: UploadValues, first: boolean): Partial<Record<keyof UploadValues, string>> {
   const name = first ? nameFault(values.name, 'specs.uploads.form.nameRequired') : null
   const named = nameFault(values.named, 'specs.uploads.form.namedRequired')
-  const day = /^\d{4}-\d\d-\d\d$/.test(values.dated) && values.dated >= '1970-01-02' && values.dated <= dayOf(new Date()) && Number.isFinite(Date.parse(values.dated))
+  const day = /^\d{4}-\d\d-\d\d$/.test(values.dated) && values.dated >= '1970-01-02' && values.dated <= dayOf(new Date(serverNow())) && Number.isFinite(Date.parse(values.dated))
   return { ...(name ? { name } : {}), ...(named ? { named } : {}), ...(day ? {} : { dated: 'specs.uploads.form.datedInvalid' }) }
 }
 

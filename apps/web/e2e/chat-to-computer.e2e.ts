@@ -184,26 +184,36 @@ test.describe('a chat of a workspace goes on at the computer', () => {
     await expect(button(page)).toBeVisible({ timeout: 60_000 })
     await (await menu()).click()
     await expect(question(page)).toBeVisible()
+    // on a busy computer the menu is still fading away, and takes the key for itself
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(question(page)).toHaveCount(0)
     const chatId = decodeURIComponent(new URL(page.url()).searchParams.get('route')!).split('/').at(-1)!
 
     // The platform is slow, and then it fails: the question is there at once, says it, and tries again
-    let answers: 'slow' | 'fails' | 'real' = 'slow'
+    let answers: 'slow' | 'outdated' | 'real' = 'slow'
     await page.route('**/chat-moves/look', async (route) => {
       if (answers === 'slow') await new Promise(resolve => setTimeout(resolve, 5_000))
       if (answers === 'real') return route.fallback()
+      if (answers === 'outdated') return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: { code: 'conflict', message: 'old', requestId: 'r-1', details: { reason: 'workspace_outdated' } } }) })
       return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'no' } }) })
     })
-    consoleGuard.allow(/500 \(Internal Server Error\)/)
+    consoleGuard.allow(/500 \(Internal Server Error\)|409 \(Conflict\)/)
     await button(page).click()
     await expect(page.getByTestId('to-computer-open')).toBeVisible()
     await expect(question(page)).toContainText(en('chat.toComputer.looking'))
     await expect(question(page)).toContainText(en('chat.toComputer.problem.folder'), { timeout: 40_000 })
+    const again = question(page).getByRole('button', { name: en('chat.toCloud.tryAgain') })
+    answers = 'outdated'
+    await again.click()
+    await expect(question(page)).toContainText(en('chat.toComputer.problem.workspaceOutdated'))
     answers = 'real'
-    await question(page).getByRole('button', { name: en('chat.toCloud.tryAgain') }).click()
     const branch = page.getByTestId('to-computer-branch')
-    await expect(branch).toContainText('fix/voucher', { timeout: 60_000 })
+    // the workspace hears of the switch with its next sign of life, and until then it does not know the question
+    await expect(async () => {
+      if (await again.isVisible()) await again.click()
+      await expect(branch).toContainText('fix/voucher', { timeout: 5_000 })
+    }).toPass({ timeout: 90_000 })
     await expect(branch.locator('pre')).toHaveText('git fetch\ngit switch fix/voucher')
     await expect(branch).toContainText(en('cloud.toComputer.onlyThere_one', { count: 1 }))
     await expect(branch).toContainText(en('cloud.toComputer.changedThere_one', { count: 1 }))

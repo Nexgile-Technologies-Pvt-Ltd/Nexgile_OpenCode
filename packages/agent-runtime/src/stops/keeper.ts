@@ -193,6 +193,7 @@ export class StopKeeper {
     return await store.inArea(
       areaId,
       async (tx) => {
+        await lockStops(tx)
         let reminded = 0
         for (const stop of await listOpenStops(tx)) {
           if (stop.covers === 'runtime' || stop.remindedAt !== null || stop.setAt > before) continue

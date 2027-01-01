@@ -15,6 +15,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import { PREVIEW_NAME, type OpenPreviewResponse } from '@nexgile/platform-client/schemas/previews'
 import { RETURN_TO_MAX_LENGTH } from '@nexgile/platform-client/schemas/auth'
+import { ContinueWithAccount } from '../pages/ContinueWithAccount'
 import { loadSignInMethods } from '../pages/email-sign-in'
 import { otherAccountUrl } from '../pages/invitation-link'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
@@ -201,7 +202,7 @@ export function PreviewCard({ look, email, visitor = null, isBusy = false, isGue
         )}
         {(look.status === 'signedOut' || look.status === 'failed' || look.status === 'refused' || asked?.state === 'first') && (
           <PrimaryButton onClick={onMain} disabled={isBusy}>
-            {t(look.status === 'signedOut' ? 'web.signIn.continue' : look.status === 'refused' ? 'web.addressRefused.again' : look.status === 'failed' ? 'web.shell.retry' : 'web.preview.first.open')}
+            {look.status === 'signedOut' ? <ContinueWithAccount /> : t(look.status === 'refused' ? 'web.addressRefused.again' : look.status === 'failed' ? 'web.shell.retry' : 'web.preview.first.open')}
           </PrimaryButton>
         )}
         {isOther && email && (

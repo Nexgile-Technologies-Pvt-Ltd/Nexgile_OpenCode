@@ -1,12 +1,18 @@
 /**
  * What stands before a program in the walk with many at once (LST-4): it hands each request on as it came, `Host` and all. While `fails` is set it
  * answers itself, as an object store or a Git host does that has too much to do. With several programs behind it, it goes to the next one when one does
- * not take the connection, as a load balancer does; what was handed on once is never handed on twice.
+ * not take the connection, as a load balancer does. What changes something, and a call that waits, is never handed on twice.
  */
 export interface Failure { status: number; headers?: Record<string, string>; body?: string }
 
 /** Nobody took the request: it did not begin. Bun says it in one of these ways. */
 export const isNotTaken = (error: unknown): boolean => ['ConnectionRefused', 'ECONNREFUSED', 'FailedToOpenSocket'].includes((error as { code?: string }).code ?? '')
+
+/**
+ * Whether the request may go over a connection that was used before. `fetch` sends it again on a new one when that connection breaks: when a program is
+ * killed, the next one would take it. So what changes something, and a call that waits for minutes, gets a connection of its own.
+ */
+export const mayShare = (method: string, path: string): boolean => (method === 'GET' || method === 'HEAD') && !path.includes('waitFor=')
 
 export interface WayOptions {
   /** Where it listens; without it, on a free port that only this machine reaches. */
@@ -49,7 +55,7 @@ export class Way {
     for (let n = 0; n < this.behind.length; n++) {
       try {
         // what is packed stays packed, or its length would be a lie
-        const answer = await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false })
+        const answer = await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false, keepalive: mayShare(request.method, search) })
         if (!instead || !answer.headers.get('content-type')?.includes('json')) return answer
         const own = new Headers(answer.headers)
         own.delete('content-length')

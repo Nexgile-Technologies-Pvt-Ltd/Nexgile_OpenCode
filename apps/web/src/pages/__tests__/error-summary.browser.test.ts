@@ -142,7 +142,7 @@ describe.skipIf(launchProblem !== null)('the error summary in a browser', () => 
       await summary(page).waitFor({ state: 'detached' })
       expect(await page.locator('#org-slug').inputValue()).toBe('acme-testing')
       expect(await page.locator('[aria-invalid="true"]').count()).toBe(0)
-      // It asked only whether the company leaves its people this; nothing was sent
+      // It asked only whether the company leaves its people this: who is signed in, the app around this page knows already; nothing was sent
       expect(requests).toEqual(['GET /api/v1/me/company'])
       expect(pageErrors).toEqual([])
     } finally {

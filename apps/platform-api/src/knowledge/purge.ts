@@ -39,9 +39,9 @@ export function createPurgeHandler(deps: PurgeDeps | (() => PurgeDeps)) {
         // a version refused for its personal data has no object any more
         const versions = await tx.named('knowledge.purge.versions')<{ objectId: string }>`
           select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and object_id is not null`
-        for (const v of versions) await d.objects.delete(tx, orgId, v.objectId)
-        // OLD-7: with its words go the files of published old systems that quote it
+        // OLD-7: with its words go the files of published old systems that quote it; before any bytes are given free, as in removal/job.ts
         const quoting = await dropFilesQuoting(tx, fileId)
+        for (const v of versions) await d.objects.delete(tx, orgId, v.objectId)
         for (const id of quoting) await d.objects.delete(tx, orgId, id)
         // DRD-14: a recording that is kept beside its transcript
         const recordings = await releaseRecordings(tx, d.objects, fileId)

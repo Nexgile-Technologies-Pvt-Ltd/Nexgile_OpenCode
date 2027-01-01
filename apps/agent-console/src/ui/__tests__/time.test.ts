@@ -5,7 +5,7 @@ import { momentOfDay } from '../../budgets/words.ts'
 import { edgeIn } from '../../runs/find-words.ts'
 import { spanIn, timesIn } from '../../runs/times.ts'
 import { clockAt, dayTime } from '../../schedules/clock.ts'
-import { agoIn, aheadIn, changedDayIn, clockIn, dayOf, endOfDay, momentIn, nearDayIn, sinceIn } from '../time.ts'
+import { agoIn, aheadIn, changedDayIn, clockIn, dayOf, endOfDay, momentIn, momentOfWall, nearDayIn, sinceIn } from '../time.ts'
 
 const BERLIN = 'Europe/Berlin'
 const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
@@ -25,6 +25,20 @@ test('a day ends at midnight in the area, wherever the reader sits', () => {
   expect(since('2027-06-15T21:30:00Z', '2027-06-15T22:30:00Z', 'Pacific/Auckland')).toBe('Today, 09:30')
 })
 
+test('whoever travels with the page open sees the clock of where they are, and not of where they opened it', () => {
+  const before = process.env.TZ
+  const clockOf = (zone: string): string => {
+    process.env.TZ = zone
+    return clockIn('en', Date.parse('2027-06-15T06:12:00Z'))
+  }
+  try {
+    expect([clockOf('Europe/Berlin'), clockOf('Asia/Tokyo'), clockOf('Europe/Berlin')]).toEqual(['08:12', '15:12', '08:12'])
+  } finally {
+    if (before === undefined) delete process.env.TZ
+    else process.env.TZ = before
+  }
+})
+
 test('a day of 23 or 25 hours is one day', () => {
   // the clocks go forward in the night of 28 March 2027, and back in that of 31 October
   expect([since('2027-03-27T23:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-27T22:30:00Z', '2027-03-28T21:30:00Z'), since('2027-03-28T21:30:00Z', '2027-03-28T22:10:00Z')]).toEqual(['Today, 00:30', 'Yesterday', 'Yesterday'])
@@ -38,7 +52,19 @@ test('the end that somebody chooses is the last minute of that day in the area, 
   expect(['2027-03-27', '2027-03-28', '2027-10-30', '2027-10-31'].map((day) => end(day))).toEqual(['2027-03-27T22:59', '2027-03-28T21:59', '2027-10-30T21:59', '2027-10-31T22:59'])
   // where they change at midnight itself
   for (const day of ['2027-03-27', '2027-03-28', '2027-10-30', '2027-10-31']) expect([day, dayOf(endOfDay(day, 'Asia/Beirut')!, 'Asia/Beirut')]).toEqual([day, day])
+  // 23:59 is there twice on the third of April, and there is no midnight on the fifth of September
+  expect([end('2027-04-03', 'America/Santiago'), end('2027-09-04', 'America/Santiago'), end('9999-12-31', 'UTC')]).toEqual(['2027-04-04T03:59', '2027-09-05T03:59', '9999-12-31T23:59'])
   expect(['', 'x', '2027-02-30', '2027-13-01', '15.06.2027'].map((day) => endOfDay(day, BERLIN))).toEqual([null, null, null, null, null])
+})
+
+test('a time that the clocks leave out comes as much later, and one that they show twice is the first, east and west of Greenwich', () => {
+  const at = (wall: string, zone: string) => momentIn('en', momentOfWall(wall, zone)!, zone)
+  expect([at('2027-03-28T02:30', BERLIN), at('2027-03-14T02:30', 'America/New_York'), at('2027-03-28T00:00', 'Atlantic/Azores'), at('2027-10-03T02:10', 'Australia/Lord_Howe')]).toEqual([
+    '28 March 2027 at 03:30', '14 March 2027 at 03:30', '28 March 2027 at 01:00', '3 October 2027 at 02:40',
+  ])
+  expect([at('2027-10-31T02:30', BERLIN), at('2027-11-07T01:30', 'America/New_York')]).toEqual(['31 October 2027 at 02:30 (GMT+2)', '7 November 2027 at 01:30 (GMT-4)'])
+  // the minutes before and after
+  expect([at('2027-03-28T01:59', BERLIN), at('2027-03-28T03:00', BERLIN), at('2027-10-31T03:00', BERLIN), at('2027-03-14T01:59', 'America/New_York')]).toEqual(['28 March 2027 at 01:59', '28 March 2027 at 03:00', '31 October 2027 at 03:00', '14 March 2027 at 01:59'])
 })
 
 test('a moment in the hour that comes twice says which of the two it is, and no other does', () => {

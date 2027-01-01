@@ -404,7 +404,7 @@ function tenStarts(real: TaskOverview): ShownTaskTrigger[] {
 }
 
 for (const look of [{ colorScheme: 'light', width: 1280 }, { colorScheme: 'dark', width: 1440 }, { colorScheme: 'light', width: 390 }, { colorScheme: 'dark', width: 360 }] as const) {
-  test(`long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
+  test(`@speed long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
     const id = await makeTask(page, ws, `Many ${hex()}`, 'Take note.')
     // one real project, so that what happens in one is offered
     await project(ws, 'Shop')

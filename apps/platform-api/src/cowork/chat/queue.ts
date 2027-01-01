@@ -7,6 +7,8 @@ import { IN_TX } from '../threads/service.ts'
 export const HEAR_JOB = 'cowork_chat.hear'
 /** Brings what the bot says in one place to the chat program: `{ programId, place }`. */
 export const SEND_JOB = 'cowork_chat.send'
+/** Answers a question for a number that stands in a chat (USE-4): `{ messageId }`. */
+export const DATA_JOB = 'cowork_chat.data'
 /** Each minute: what a process that was stopped has left behind goes on. */
 export const SWEEP_JOB = 'cowork_chat.sweep'
 /** Asks a chat program whether its login still holds: `{ programId }`. */
@@ -28,6 +30,9 @@ export const enqueueHear = async (tx: OrgTx, { programId, place }: PlaceOf, when
 }
 export const enqueueSend = async (tx: OrgTx, { programId, place }: PlaceOf, when?: Date): Promise<void> => {
   await IN_TX.enqueue({ kind: SEND_JOB, orgId: tx.orgId, payload: { programId, place }, ...at(SEND_JOB, { programId, place }, when) }, tx)
+}
+export const enqueueData = async (tx: OrgTx, messageId: string): Promise<void> => {
+  await IN_TX.enqueue({ kind: DATA_JOB, orgId: tx.orgId, payload: { messageId }, isSoon: true }, tx)
 }
 /** One check of a program for each minute: two processes that look at the same moment ask for the same one. */
 export const enqueueCheck = async (tx: OrgTx, programId: string, now: Date): Promise<void> => {

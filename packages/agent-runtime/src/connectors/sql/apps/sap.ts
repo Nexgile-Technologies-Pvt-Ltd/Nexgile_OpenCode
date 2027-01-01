@@ -15,6 +15,7 @@ import { SaidNo } from '../warehouse/session.ts'
 import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, hasForm, NEVER, strangeCell, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 import { MOST_FIELDS, type ODataField, type ODataService, type ODataSet, readMetadata, TooManyFields } from './odata-metadata.ts'
+import { isService, serviceName } from './service-path.ts'
 
 export const TITLE = 'SAP'
 const PAGE = 2_000
@@ -38,14 +39,6 @@ export interface SapOptions extends Pick<ClientOptions, 'base' | 'signIn'> {
 interface Service extends ODataService { name: string; path: string }
 interface SapField extends AppField { odata: ODataField }
 interface SapTable extends AppTable { service: Service; set: ODataSet; fields: readonly SapField[] }
-
-/** `API_SALES_ORDER_SRV` out of the address of a service of version 2, `purchaseorder` out of one of version 4. */
-export function serviceName(path: string): string {
-  const parts = path.split('/').filter((part) => part !== '').map((part) => part.replace(/;.*$/, ''))
-  return /^\d{4}$/.test(parts.at(-1)!) && parts.length > 1 ? parts.at(-2)! : parts.at(-1)!
-}
-const SERVICE = /^(?:\/[\w.~-]+(?:;[\w=.,-]+)?){2,10}$/
-export const isService = (path: string): boolean => path.length <= 300 && SERVICE.test(path) && !path.split('/').some((part) => part === '.' || part === '..')
 
 export class Sap implements App {
   readonly title = TITLE
@@ -134,7 +127,7 @@ export class Sap implements App {
         refusals.push(`SAP does not give the service "${name}" to this account.`)
       }
     }
-    return { version, refusal: refusals[0] ?? null, canChange: null, warnings: ['SAP does not tell over OData what an account may change. Nothing of this connection can send a change. Give the account only roles that display.'] }
+    return { version, refusal: refusals[0] ?? null, canChange: null, isUnproven: true, warnings: ['SAP does not tell over OData what an account may change. Nothing of this connection can send a change. Give the account only roles that display.'] }
   }
 
   // --- OData ---
@@ -263,7 +256,7 @@ function tableOf(service: Service, set: ODataSet): SapTable {
     // a file, or a part with fields of its own
     if (type === undefined) return []
     const [all, behind] = [precision ?? 38, scale ?? (precision === null ? 9 : 0)]
-    const said = `${edm.slice(4)}${type === 'decimal' ? `(${all}, ${behind})` : length !== null ? `(${length})` : ''}`
+    const said = `${type === 'day' ? 'Date' : edm.slice(4)}${type === 'decimal' ? `(${all}, ${behind})` : length !== null ? `(${length})` : ''}`
     const about = [label !== null && label !== name ? `${label}.` : '', hint !== null && hint !== label ? `${hint}.` : '', unit !== null && named.has(unit) ? `Its unit or currency is in ${unit}.` : '', words !== null && named.has(words) ? `In words it is in ${words}.` : '', type === 'local' ? 'SAP says no zone with this time.' : ''].filter((part) => part !== '').join(' ')
     const to = (links.get(name) ?? []).map((link) => ({ table: link.set, field: link.to }))
     return [{

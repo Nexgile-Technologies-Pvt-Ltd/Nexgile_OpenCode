@@ -169,11 +169,11 @@ describe('what an account may see', () => {
     expect((await report('olivia.owner')).canChange).toBe('with the roles itil, because it does not have the role snc_read_only')
     expect((await report('adam.admin')).canChange).toBe('with the roles admin, because it does not have the role snc_read_only')
     // one without a role can make an incident all the same
-    const { canChange, warnings } = await report('mia.member')
-    expect([canChange, warnings]).toEqual([null, ['ServiceNow does not say which roles this account has, so nobody can tell whether it may change something. Nothing of this connection can send a change. Give the account the role snc_read_only.']])
+    const { canChange, isUnproven, warnings } = await report('mia.member')
+    expect([canChange, isUnproven, warnings]).toEqual([null, true, ['ServiceNow does not say which roles this account has, so nobody can tell whether it may change something. Nothing of this connection can send a change. Give the account the role snc_read_only.']])
     // and the roles of others are not taken for its own
     const { fetch: by } = listening(async (address, answer) => (address.includes('sys_user_has_role') ? again(answer, { body: () => ({ result: [{ user: 'a', 'role.name': 'snc_read_only' }, { user: 'b', 'role.name': 'itil' }] }) }) : answer))
-    expect((await of(w.another({ fetch: by })).inspect(signal)).warnings).toHaveLength(1)
+    expect((await of(w.another({ fetch: by })).inspect(signal)).isUnproven).toBe(true)
   })
 })
 

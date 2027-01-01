@@ -31,9 +31,10 @@ export const SCREEN_LIMITS = {
 /**
  * - `off`: switched off, or this workspace's runner has none.
  * - `too-small`: the workspace has less memory than a screen and its programs need.
+ * - `not-here`: the screen of a company's Windows or Mac that cannot be used now; `reason` says why and what to do (MCH-11).
  * - `ready`: nothing runs yet; it starts by itself when a program opens a window, or with Start.
  */
-export type ScreenStatus = 'off' | 'too-small' | 'ready' | 'starting' | 'running'
+export type ScreenStatus = 'off' | 'too-small' | 'not-here' | 'ready' | 'starting' | 'running'
 
 export interface ScreenHolder {
   /** The member's user id (`principal.sub`). */
@@ -45,6 +46,10 @@ export interface ScreenHolder {
 export interface ScreenState {
   status: ScreenStatus
   size: ScreenSize
+  /** The system of the company's computer whose screen it is. It has a size of its own, and its programs go on when nobody looks. */
+  of?: 'windows' | 'macos'
+  /** With `not-here`. */
+  reason?: string
   /** The programs with a window on it, by name. */
   programs: string[]
   /** What the screen itself takes of the workspace's memory, in bytes, while it runs. */
@@ -71,4 +76,5 @@ export const SCREEN_MESSAGES = {
   tooSmall: 'A screen needs a workspace of size medium or larger.',
   notRunning: 'The screen is not running.',
   failed: 'The screen could not be started.',
+  ownSize: 'This is the screen of a computer, which has its own size.',
 } as const

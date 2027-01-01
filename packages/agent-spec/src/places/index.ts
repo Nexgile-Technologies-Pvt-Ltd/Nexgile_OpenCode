@@ -54,7 +54,7 @@ export { checkFileCall, folderProblem } from './file-calls.ts'
 export { howColumn, howHidden, isFileType } from '../protect/output.ts'
 export { checkGitCall } from './git-calls.ts'
 export { checkHttpCall, sentAs } from './http.ts'
-export { checkRowsOfRoles } from './meanings.ts'
+export { checkRatesOf, checkRowsOfRoles } from './meanings.ts'
 export { linksFiles, movesFiles } from './moves-files.ts'
 
 export type PlacePath = (string | number)[]
@@ -1047,6 +1047,8 @@ export interface PackageExprProblem extends ExprProblem {
   severity: 'error' | 'warning'
   file: string
   path: PlacePath
+  /** The id of another number of the map whose mistake this is. */
+  because?: string
 }
 
 /**

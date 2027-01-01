@@ -28,17 +28,19 @@ import { useNameFirst } from '../../guest/GuestName'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { copyText } from '../components/copy-text'
 import { KindChip, KIND_LOOK } from '../components/KindChip'
+import { tellUnsaved } from '../components/unsaved-elsewhere'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
-import { codeOf } from '../../shell/errors'
+import { codeOf, isHandledBySession } from '../../shell/errors'
+import { currentPath } from '../../shell/router'
 import { useNow } from '../../shell/use-now'
 import { DotsMenu } from '../feedback/desk/parts'
 import { ReturnedFileDialog } from '../doc-files/ReturnedFileDialog'
 import { RETURNED_FILES_FLAG } from '../doc-files/returned-model'
 import { uncoverText } from '../editor/document-frame'
 import { Said } from '../editor/DocumentFrame'
-import type { SpecDocumentContext } from '../editor/registries'
+import { nameOfDocument, type SpecDocumentContext } from '../editor/registries'
 import { attachmentFailureKey } from '../editor/attachments/upload'
 import { guestMayFollow } from '../editor/guest-links'
 import { shownText } from '../editor/shown-text'
@@ -336,22 +338,27 @@ export function CommentsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: C
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per thread opened unread
   }, [selected?.id, selected?.unread])
 
+  const documentWords = nameOfDocument(ctx)
   const run: Run = useCallback(
     async (action, problemOf = commentProblem, retry) => {
       setBusy(true)
       setError(null)
       // The same words are read out again, too
       setSaid(null)
+      const path = currentPath()
       try {
         return await action()
       } catch (err) {
-        if (alive.current) setError({ ...problemOf(err), retry: retry ?? (() => void run(action, problemOf)) })
+        const problem = problemOf(err)
+        if (alive.current) setError({ ...problem, retry: retry ?? (() => void run(action, problemOf)) })
+        // they went on before the answer was there. What they wrote waits in its box, so no second try from here
+        else tellUnsaved({ orgId: ctx.orgId, name: documentWords, problem: { ...problem, silent: isHandledBySession(err) }, path })
         return null
       } finally {
         if (alive.current) setBusy(false)
       }
     },
-    [],
+    [ctx.orgId, documentWords],
   )
 
   // Retry of words that did not go through is the box's own sending: it sends what stands in it now, and empties it after,

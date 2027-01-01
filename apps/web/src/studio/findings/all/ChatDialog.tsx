@@ -5,12 +5,13 @@ import { STUDIO_ALL_FINDINGS_LIMITS as L, STUDIO_CHAT_NEWS, STUDIO_FINDING_CHATS
 import { browserTimeZone, zoneName } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
+import { FieldMissing } from '../../changes/parts'
 import type { StudioClient } from '../../home-store'
 import { findingsProblem, Refused } from '../problems'
 import { FIELD, Labelled, saidOf, Segments } from '../../judges/parts'
 import { useOnce } from '../../once'
 import { useStep } from '../../release/parts'
-import { useUnits } from '../../units/Belongs'
+import { useUnitsAnswer } from '../../units/Belongs'
 import { inARow, treeOf, wayWords } from '../../units/unit-words'
 import { CHAT_KINDS, hourWords, NEWS_WORDS } from './words'
 
@@ -43,7 +44,8 @@ interface ChatDialogProps {
 export function ChatDialog({ client, orgId, chat, onClose, onSaved }: ChatDialogProps) {
   const { t } = useTranslation()
   const id = useId()
-  const units = useUnits(client)?.units ?? []
+  const allUnits = useUnitsAnswer(client)
+  const units = allUnits.value?.units ?? []
   const once = useOnce()
   const [kind, setKind] = useState<StudioFindingChatKind>(chat?.kind ?? 'teams')
   const [name, setName] = useState(chat?.name ?? '')
@@ -67,11 +69,13 @@ export function ChatDialog({ client, orgId, chat, onClose, onSaved }: ChatDialog
     void run('chat', async () => {
       const set = { name: name.trim(), unitId, tells: STUDIO_CHAT_NEWS.filter((news) => tells.includes(news)), atHour, timeZone, isOn }
       if (chat) {
-        await client.call('studio.findings.changeChat', { params: { orgId, chatId: chat.id }, body: { ...set, ...(address.trim() !== '' && { address: address.trim() }), version: chat.version } })
+        const body = { ...set, ...(address.trim() !== '' && { address: address.trim() }) }
+        await once(body, (idempotencyKey, version) => client.call('studio.findings.changeChat', { params: { orgId, chatId: chat.id }, body: { ...body, version } }, { idempotencyKey }), chat.version)
         onSaved(null)
       } else {
         const body = { kind, address: address.trim(), ...set }
-        const { secret } = await once(body, (idempotencyKey) => client.call('studio.findings.addChat', { params: { orgId }, body }, { idempotencyKey }))
+        // without a key, because the answer holds a secret: the service knows the same chat again
+        const { secret } = await client.call('studio.findings.addChat', { params: { orgId }, body })
         onSaved(secret)
       }
     })
@@ -90,10 +94,11 @@ export function ChatDialog({ client, orgId, chat, onClose, onSaved }: ChatDialog
       <Labelled id={`${id}-name`} label={t('studio.findings.chat.name')} problem={wrongName}>
         <input {...saidOf(`${id}-name`, null, wrongName)} type="text" dir="auto" autoComplete="off" maxLength={L.chatName} value={name} disabled={isBusy} onChange={({ target }) => setName(target.value)} className={`${FIELD} h-10 w-full`} data-chat-name="" />
       </Labelled>
-      <Labelled id={`${id}-address`} label={t(chat ? 'studio.findings.chat.newAddress' : 'studio.findings.chat.address')} hint={chat ? t('studio.findings.chat.newAddressHint', { host: chat.host }) : t(HINTS[kind])} problem={wrongAddress}>
-        <input {...saidOf(`${id}-address`, 'x', wrongAddress)} type="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={L.address} value={address} disabled={isBusy} onChange={({ target }) => setAddress(target.value)} className={`${FIELD} h-10 w-full`} data-chat-address="" />
+      <Labelled id={`${id}-address`} label={t(chat ? 'studio.findings.chat.newAddress' : 'studio.findings.chat.address')} hint={`${chat ? t('studio.findings.chat.newAddressHint', { host: chat.host }) : t(HINTS[kind])} ${t('studio.findings.chat.addressNotKept')}`} problem={wrongAddress}>
+        <input {...saidOf(`${id}-address`, 'x', wrongAddress)} type="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={L.address} value={address} disabled={isBusy} onChange={({ target }) => setAddress(target.value)} className={`${FIELD} h-10 w-full`} data-chat-address="" data-is-secret="" />
       </Labelled>
-      {(units.length > 0 || unitId !== null) && (
+      <FieldMissing answer={allUnits} label={t('studio.findings.chat.unit')} />
+      {allUnits.error === null && (units.length > 0 || unitId !== null) && (
         <Labelled id={`${id}-unit`} label={t('studio.findings.chat.unit')} hint={t('studio.findings.chat.unitHint')}>
           <select {...saidOf(`${id}-unit`, 'x', undefined)} value={unitId ?? ''} disabled={isBusy} onChange={({ target }) => setUnit(target.value || null)} className={`${FIELD} h-10 w-full truncate`} data-chat-unit="">
             <option value="">{t('studio.findings.chat.ofNoUnit')}</option>

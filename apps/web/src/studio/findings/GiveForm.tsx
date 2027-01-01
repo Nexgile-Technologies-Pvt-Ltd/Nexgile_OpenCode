@@ -11,12 +11,14 @@ import { browserTimeZone, formatDay } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { statusOf } from '../../shell/errors'
-import { SaidHere } from '../changes/parts'
+import { Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { findingsProblem, Refused } from './problems'
 import { FIELD, Labelled } from '../judges/parts'
+import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSeen } from '../seen'
 import { useKept } from '../tests/use-kept'
 import { useUnsentText } from '../unsent'
 import { useSettled } from './use-settled'
@@ -47,6 +49,8 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
   const [note, setNote] = useUnsentText(`finding.note.${finding.id}`)
   const [isSaved, setSaved] = useState(false)
   const { busy, error, run } = useStep(onChanged, findingsProblem)
+  const [seen, orTold] = useSeen(finding, (one) => `${one.givenTo?.id} ${one.until}`, to !== undefined || until !== undefined || note !== '')
+  const once = useOnce()
   const form = useRef<HTMLFormElement>(null)
   // the button that was pressed goes with what was changed
   useEffect(() => {
@@ -86,10 +90,9 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
   const save = () => {
     if (wrongDay) return
     void run('give', async () => {
-      await client.call('studio.findings.give', {
-        params: { ...params, findingId: finding.id },
-        body: { ...(isOther && { to: chosen }), ...(isOtherDay && { until: day || null }), ...(note.trim() !== '' && { note: note.trim() }), timeZone: browserTimeZone() ?? 'UTC', version: finding.version },
-      })
+      await orTold(once({ finding: finding.id, to, until, note: note.trim() }, (idempotencyKey, body) => client.call('studio.findings.give', { params: { ...params, findingId: finding.id }, body }, { idempotencyKey }), {
+        ...(isOther && { to: chosen }), ...(isOtherDay && { until: day || null }), ...(note.trim() !== '' && { note: note.trim() }), timeZone: browserTimeZone() ?? 'UTC', version: seen.version,
+      }))
       reset()
       setFind('')
       setSaved(true)
@@ -124,7 +127,7 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
           <SecondaryButton onClick={reset} disabled={isBusy}>{t('cloud.common.cancel')}</SecondaryButton>
         </div>
       )}
-      {people.error !== null && <Refused error={people.error} />}
+      {people.error !== null && <Problem error={people.error} reading={people.reading} onRetry={people.again} />}
       <Refused error={error} />
       <SaidHere>{isSaved && <p className="text-label-sm" data-give-saved="">{t('studio.findings.give.saved')}</p>}</SaidHere>
     </form>

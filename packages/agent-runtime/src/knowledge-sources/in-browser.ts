@@ -4,6 +4,7 @@
  * for each script and each piece of data too. What comes back is read as every other page is (`page.ts`).
  */
 import { type PageReaders, type PageSeen, type PartGiven, type PartWanted, READER_LANES, type ReaderAnswer } from '../contracts/index.ts'
+import { Taken } from './ending.ts'
 import { type Got, type Site, type SitePart, type SiteWhy, USER_AGENT } from './site.ts'
 
 /** What a page may take from its site, with its scripts. */
@@ -81,6 +82,8 @@ interface Reader {
 export class InBrowser {
   private current: Promise<Reader> | null = null
   private readonly all = new Set<Reader>()
+  /** Asked for, and nobody has heard yet that it is there. It begins also when whoever waited for it was stopped. */
+  private readonly coming = new Set<string>()
   private going = 0
   private readonly line: Array<() => void> = []
   private count = 0
@@ -106,7 +109,8 @@ export class InBrowser {
 
   async close(): Promise<void> {
     this.current = null
-    await Promise.all([...this.all].map(({ id }) => this.parts.readers.close(id)))
+    await Promise.all([...this.coming, ...[...this.all].map(({ id }) => id)].map((id) => this.parts.readers.close(id)))
+    this.coming.clear()
     this.all.clear()
   }
 
@@ -117,7 +121,9 @@ export class InBrowser {
     // two pages at the same moment take the same one
     if (this.current && (await this.current.catch(() => null)) !== known) return this.reader(signal)
     const id = `${this.name}/${crypto.randomUUID()}`
+    this.coming.add(id)
     const opening = this.parts.readers.open({ id, language: this.parts.language, agent: USER_AGENT, keepSeconds: KEEP_SECONDS }, signal).then((opened) => {
+      this.coming.delete(id)
       if (opened.kind === 'refused') throw new NoBrowser(opened.message, opened.code === 'busy')
       const reader = { id, endsAt: performance.now() + opened.seconds * 1000 - Math.min(LAST_PAGES_MS, opened.seconds * 500), pages: 0, isOld: false }
       this.all.add(reader)
@@ -146,14 +152,16 @@ export class InBrowser {
     const fetching = AbortSignal.any([signal, over.signal])
     const parts: Array<{ wanted: PartWanted; part: SitePart }> = []
     let bytes = document.bytes.length
-    const busy = Promise.withResolvers<{ kind: 'busy'; waitMs: number | null }>()
+    const busy = Promise.withResolvers<{ kind: 'busy'; waitMs: number | null } | { kind: 'stopped' }>()
     const fetchOne = async (wanted: PartWanted): Promise<void> => {
       let part: SitePart = NOTHING
       try {
         if (bytes < MOST_BYTES) part = await this.site.part(wanted, fetching)
-      } catch {
+      } catch (err) {
         // the page is over, or the program is
         if (fetching.aborted) return
+        // without the part, the page would say less than it does
+        if (err instanceof Taken) return busy.resolve({ kind: 'stopped' })
       }
       bytes += part.given.bytes.length * 0.75
       parts.push({ wanted, part })
@@ -166,6 +174,7 @@ export class InBrowser {
       const { rules: { waitsFor, most } } = this
       let answer: ReaderAnswer | Awaited<typeof busy.promise> = await ask({ do: 'begin', address, waitsFor, most, withPicture, pauseMs: this.site.pauseOf(address), document: { status: 200, headers: { ...document.headers, 'content-type': `${document.type}${document.charset === null ? '' : `; charset=${document.charset}`}` }, bytes: Buffer.from(document.bytes).toString('base64') } })
       for (;;) {
+        if (answer.kind === 'stopped') throw new Taken()
         if (answer.kind === 'busy') return { kind: 'no', how: 'busy', why: 'busy', status: 429, waitMs: answer.waitMs, refused: [] }
         if (answer.kind !== 'said') {
           reader.isOld = true

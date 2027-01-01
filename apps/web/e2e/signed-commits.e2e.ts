@@ -13,6 +13,7 @@
  * Every key is made while the test runs.
  */
 import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,8 +22,8 @@ import { autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolRe
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
-import { signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
-import { STAGING_DIR } from './support/people.ts'
+import { GITHUB_ACCOUNTS, signedInAtGithub, unlinkGithub } from './support/git-accounts.ts'
+import { signInNew, STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, cardState, hasTools, landingPush, lastToolCallName, personSaid, SHOW_BRANCH, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
@@ -73,6 +74,8 @@ function ownKey(passphrase = ''): { privateHalf: string; publicHalf: string } {
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+test.use({ hasForItself: GITHUB_ACCOUNTS })
 
 test.beforeEach(async ({ org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -292,20 +295,15 @@ test('a person makes their own key for the commits in their name, and takes it a
 test('in a personal space no word is about an organisation', async ({ org, browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 800 } })
   const page = await context.newPage()
-  await signInAs(page, 'member@acme.test')
+  // Somebody of its own: in the space of a test person another test may have connected a Git server
+  const { email } = await signInNew(page, `signer-${randomBytes(4).toString('hex')}@example.test`)
   const client = platformClient(page.request)
   const { org: personal } = await client.call('me.personalSpace.create', {})
   const space: TestOrg = { ...org, id: personal.id, slug: personal.slug, name: personal.name }
-  const params = { orgId: space.id }
-  // the space stays from run to run
-  const empty = async () => {
-    const { key } = await client.call('git.signing.get', { params })
-    if (key) await client.call('git.signing.remove', { params: { ...params, keyId: key.id } })
-  }
   await setFlag(FLAG, '--allow-org', space.slug)
   try {
-    await expect(empty).toPass({ timeout: 30_000 })
-    const speaksOfNoOrganisation = async (part: Locator, where: string) => expect((await part.innerText()).replaceAll('Mia Member', ''), where).not.toMatch(/organi[sz]ation|colleague|\bteam\b|\bOwner|\bAdmin|\bmembers?\b/i)
+    await expect(() => client.call('git.signing.get', { params: { orgId: space.id } })).toPass({ timeout: 30_000 })
+    const speaksOfNoOrganisation = async (part: Locator, where: string) => expect((await part.innerText()).replaceAll(email, ''), where).not.toMatch(/organi[sz]ation|colleague|\bteam\b|\bOwner|\bAdmin|\bmembers?\b/i)
     await page.goto(gitPage(space))
     await expect(card(page)).toHaveAttribute('data-signed-commits', 'off')
     await speaksOfNoOrganisation(card(page), 'no key')
@@ -329,7 +327,6 @@ test('in a personal space no word is about an organisation', async ({ org, brows
       await page.keyboard.press('Escape')
       await expect(dialog(page, name)).toHaveCount(0)
     }
-    await empty()
   } finally {
     await setFlag(FLAG, '--remove-allow-org', space.slug)
     await context.close()

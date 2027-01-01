@@ -2,7 +2,7 @@
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
 import { settingsOf } from '../../containers/store.ts'
-import { STARTING_EGRESS_HOSTS } from '../../modules/runners/env.ts'
+import { usualHosts } from '../../modules/installation/workspaces.ts'
 import { hostOn, repoSyncHost } from '../../specs/repo-sync/hosts.ts'
 import { wikiModels, type WikiModels } from '../../wiki/model.ts'
 import type { SourceEnv } from '../../wiki/source.ts'
@@ -42,7 +42,7 @@ export function proposalsEnvOf(deps: AppDeps, env: EnvironmentsEnv = environment
       const secrets = await tx.named('environments.build_secrets')<{ name: string }>`
         select name from secrets where org_id = ${tx.orgId} and scope = 'org' and kind = 'env' and for_builds order by name limit 100`
       return {
-        hosts: [...new Set([...STARTING_EGRESS_HOSTS, ...allowed])],
+        hosts: [...new Set([...usualHosts(deps.config), ...allowed])],
         hasPackages: deps.flags.isEnabled('cloud.containers', { orgId: tx.orgId }) && (await settingsOf(tx)).isOn,
         hasDatabases: deps.flags.isEnabled('cloud.side_services', { orgId: tx.orgId }),
         secrets: secrets.map((s) => s.name),

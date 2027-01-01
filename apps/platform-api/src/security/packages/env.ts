@@ -1,6 +1,7 @@
 /** What the packages of repositories and the known weaknesses work with (SCN-4): the platform's parts, or a test's. */
 import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
 import type { AppDeps } from '../../http/deps.ts'
+import { fetchOut } from '../../modules/installation/gate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient } from '../../specs/repo-sync/git-host.ts'
 import { hostOn, repoSyncHost } from '../../specs/repo-sync/hosts.ts'
@@ -53,5 +54,5 @@ export const packagesEnv = (deps: AppDeps): PackagesEnv => ({
     readsFilesOf(provider) && hostOn(deps)(orgId, provider) ? repoSyncHost(deps, 'repository_read')(orgId, { provider, installationId, gitRepositoryId: id }) : null,
   limits: PACKAGE_LIMITS,
   advisoriesUrl: deps.config.advisoriesUrl,
-  fetch: globalThis.fetch,
+  fetch: fetchOut('weaknesses'),
 })

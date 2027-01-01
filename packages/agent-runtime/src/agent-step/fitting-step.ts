@@ -16,8 +16,8 @@ import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 export interface TopicsByMeaning {
   /** Whether the area has a model for the search by meaning. */
   has(areaId: string): boolean | Promise<boolean>
-  /** `problem`: `away` when its model does not answer now, `kept` when the rules of the area keep the text from it, `no_vector` when it can make nothing of it. */
-  judge(of: { areaId: string; forRelease?: string }, topics: OnlyTopics['topics'], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'kept' | 'no_vector' }>
+  /** `problem`: `away` when its model does not answer now, `stopped` when a person holds it back, `kept` when the rules of the area keep the text from it, `no_vector` when it can make nothing of it. */
+  judge(of: { areaId: string; forRelease?: string }, topics: OnlyTopics['topics'], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'stopped' | 'kept' | 'no_vector' }>
 }
 
 /** What came to the agent, as far as it is looked at here. */

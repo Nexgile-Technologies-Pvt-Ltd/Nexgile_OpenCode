@@ -295,6 +295,10 @@ test.describe('with the answers put in', () => {
     await expect(commands).toContainText(`sudo ./nexgile-machine pair ${KEY}`)
     await expect(commands).toContainText('/api/v1/machines/programs/nexgile-machine-linux-$(uname -m)')
     await page.getByRole('tab', { name: m('pair.linux') }).press('ArrowRight')
+    for (const next of ['system.windows', 'system.macos']) {
+      await expect(page.getByRole('tab', { name: m(next) })).toBeFocused()
+      await page.keyboard.press('ArrowRight')
+    }
     await expect(page.getByRole('tab', { name: m('pair.container') })).toBeFocused()
     await expect(commands).toContainText(`docker exec nexgile-machine nexgile-machine pair ${KEY}`)
     await expectNoSeriousViolations(page)

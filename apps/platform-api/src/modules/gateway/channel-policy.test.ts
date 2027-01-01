@@ -175,6 +175,16 @@ describe('the rights of an own role in the organisation (CTL-3)', () => {
     expect(decideRequest('threads:prAction', start, ['w', 'p', 't', 'fix_checks'])).toEqual({ allow: true })
     expect(decideRequest('threads:prAction', start, ['w', 'p', 't', 'merge_it'])).toMatchObject({ code: 'FORBIDDEN_ROLE', message: expect.stringContaining('cowork.merge') as never })
     expect(decideRequest('threads:prAction', with_('cowork.merge'), ['w', 'p', 't', 'merge_it'])).toEqual({ allow: true })
+    // PRQ-10: a whole stack is merged with the right to merge, and anybody of the two may stop that; the rest of a stack is work
+    const stack = (place: PersonPlace, action: string) => decideRequest('threads:stackAction', place, ['w', 'p', 't', action]).allow
+    expect(['merge', 'stop_merging', 'take_along', 'go_without'].map((action) => [stack(start, action), stack(with_('cowork.merge'), action), stack(with_('cowork.approve'), action), stack(AS.viewer, action)])).toEqual([
+      [false, true, false, false],
+      [true, true, false, false],
+      [true, false, false, false],
+      [true, false, false, false],
+    ])
+    // what this version does not know needs at least the right to start work
+    expect([stack(start, 'other'), stack(with_('cowork.merge'), 'other')]).toEqual([true, false])
   })
 
   test('a refusal says for the audit log what is missing: one right, the first where one of several would do, or that they only look on', () => {

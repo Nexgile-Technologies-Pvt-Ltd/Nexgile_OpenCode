@@ -359,6 +359,16 @@ describe('only what is new', () => {
     r.w.clock.now += 3_700_000
     await r.follow()
     expect((await r.get(s)).check!.state).toBe('done')
+    // an archived project is not compared, and does not pause for it: after a restore it goes on
+    await r.w.t.admin`update rule_reason_checks set spent_usd = 0 where project_id = ${s.projectId}`
+    await r.w.t.admin`update spec_projects set archived_at = now() where id = ${s.projectId}`
+    await r.follow()
+    await r.settle()
+    await r.w.t.admin`update spec_projects set archived_at = null where id = ${s.projectId}`
+    expect((await r.get(s)).check).toMatchObject({ state: 'done', follows: true })
+    await r.follow()
+    expect((await r.get(s)).check!.state).toBe('reading')
+    await r.settle()
     // stopping it ends the following
     await r.app.call(r.P.editor, 'POST', `${s.url}/stop`)
     expect((await r.get(s)).check).toMatchObject({ state: 'done', follows: false })

@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next'
 import { ListTodo } from 'lucide-react'
 import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -173,6 +174,13 @@ export interface ViewsWorkspaceProps {
   whenEmpty?: ReactNode
   /** Tests: today (the roadmap opens on it). */
   today?: string
+}
+
+/** The focus goes to an item: its button on the board, its bar or its line on the roadmap, its title in the table and in the list. */
+function focusItem(key: string): void {
+  const its = CSS.escape(key)
+  const found = document.querySelector<HTMLElement>(`[data-move-to="${its}"], [data-roadmap-bar="${its}"], [data-unscheduled="${its}"] a, [data-work-item-row="${its}"] [data-work-item-title]`)
+  ;(found?.closest<HTMLElement>('[data-grid-cell], [data-list-stop]') ?? found)?.focus()
 }
 
 function currentSearch(): string {
@@ -851,6 +859,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
 
   const failing = snap.failure ? store : sideSnap.failure ? side : null
   const failure = snap.failure ?? sideSnap.failure
+  // "Try again" and "Close" go away with their line: whoever pressed one goes on at the item that it was about
+  const wasAbout = useRef<string | null>(null)
+  const goingOn = (act: () => void) => () => {
+    wasAbout.current = failure?.keys[0] ?? null
+    act()
+  }
+  useEffect(() => {
+    const key = wasAbout.current
+    if (key === null || failure) return
+    wasAbout.current = null
+    if (isFocusLost()) focusItem(key)
+  }, [failure])
   const choices = myWork ? MY_WORK_CHOICES : TABLE_COLUMNS
   const itemCount = kind === 'table' ? baseRows.filter((r) => r.kind === 'item').length : snap.sections.reduce((n, s) => n + s.items.length, 0)
   const empty =
@@ -967,6 +987,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         myWork={myWork}
         people={lookups.people}
         phases={lookups.phases}
+        phasesUnread={phasesFailed || !phasesRead}
         columns={columns}
         choices={choices}
         onToggleColumn={(c) => setColumns((cols) => toggleColumn(cols, c))}
@@ -981,9 +1002,9 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         // in sight also far down in a long list, where the change was made
         <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md bg-background" data-views-failure={failure.kind}>
           <Notice>{failureWords(failure, snap.bulkBusy, t)}</Notice>
-          {failure.retry && <PrimaryButton onClick={failure.retry} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
-          {failure.withChildren && <PrimaryButton onClick={failure.withChildren} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
-          <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
+          {failure.retry && <PrimaryButton onClick={goingOn(failure.retry)} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
+          {failure.withChildren && <PrimaryButton onClick={goingOn(failure.withChildren)} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
+          <SecondaryButton onClick={goingOn(() => failing?.dismissFailure())} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
       <ItemSheet

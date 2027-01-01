@@ -57,6 +57,9 @@ export type RunnerLogEvent =
   // CTL-6: an answer with the sets of rules: taken, refused or not reached; and what holds from now on. Never their names
   | 'rules.answer'
   | 'rules.held'
+  // CTL-14: a plugin of the organisation that does not work here, by its version's number and never by its name; and how its sources were brought in line
+  | 'org_plugins.trouble'
+  | 'org_plugins.align'
   | 'person_sources.rules'
   | 'person_sources.for_all'
   | 'person_sources.file'
@@ -101,6 +104,9 @@ export type RunnerLogEvent =
   | 'github.token_refused'
   | 'cloud_sign_in.socket'
   | 'cloud_sign_in.tokens'
+  | 'own_secrets.fetch'
+  | 'own_secrets.files'
+  | 'own_secrets.withdrawn'
   | 'git.credential_request'
   | 'git.credential_socket'
   | 'git.host_tokens'
@@ -272,6 +278,9 @@ export type RunnerLogEvent =
   | 'setup.commands_allowed'
   // The editor in the browser (web-editor/, layers/, SHW-6): persons' ids, results, times and sizes, never a path, a setting or an extension's name
   | 'layer.fetch'
+  | 'ssh.connection'
+  | 'ssh.end'
+  | 'ssh.start'
   | 'web_editor.start'
   | 'web_editor.end'
   | 'web_editor.extensions'

@@ -18,6 +18,7 @@ import { spawnSync } from 'child_process';
 import { join } from 'path';
 import { debug } from '../utils/debug.ts';
 import type { CompiledBashPattern } from './mode-types.ts';
+import { getElsewhereReason } from './read-only-arguments.ts';
 
 // ============================================================
 // Module Root (set at Electron startup)
@@ -300,16 +301,10 @@ export function isPowerShellAvailable(): boolean {
 }
 
 /**
- * Get the path to the PowerShell parser script.
- * Requires setPowerShellValidatorRoot() to have been called at startup.
+ * Get the path to the PowerShell parser script, or null in a program that never called setPowerShellValidatorRoot().
  */
-function getParserScriptPath(): string {
-  if (!_validatorRoot) {
-    throw new Error(
-      'PowerShell validator root not set. Call setPowerShellValidatorRoot() at startup.'
-    );
-  }
-  return join(_validatorRoot, 'powershell-parser.ps1');
+function getParserScriptPath(): string | null {
+  return _validatorRoot ? join(_validatorRoot, 'powershell-parser.ps1') : null;
 }
 
 /**
@@ -321,7 +316,11 @@ function parseCommand(command: string): ParseResult {
     return { success: false, error: 'PowerShell not available' };
   }
 
+  // A command that cannot be read is refused or asked about, as any other of which the parser makes nothing; it does not end the turn
   const scriptPath = getParserScriptPath();
+  if (!scriptPath) {
+    return { success: false, error: 'The reader of PowerShell commands is not set up in this program' };
+  }
 
   try {
     const result = spawnSync(
@@ -649,6 +648,8 @@ function validateCommand(
   // Check against safe patterns (case-insensitive for PowerShell)
   // PowerShell cmdlets are case-insensitive, so Get-Process == get-process == GET-PROCESS
   const matchesPattern = patterns.some(pattern => {
+    // Its other words take it to another server or to other settings
+    if (getElsewhereReason(commandParts, pattern.named)) return false;
     // Try original pattern first
     if (pattern.regex.test(commandStr)) {
       return true;

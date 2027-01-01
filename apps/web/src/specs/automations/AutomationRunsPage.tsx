@@ -19,6 +19,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { byName, datesApart } from '../by-name'
+import { NotRead, useChoices } from '../components/choices'
 import type { RowWords } from '../components/ListRow'
 import { PageBar } from '../components/PageBar'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -46,7 +47,6 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
   const filter = runsFilterOf(search)
   const { of, month, automationId } = filter
   const [state, setState] = useState<State>({ status: 'loading' })
-  const [automations, setAutomations] = useState<ReadonlyArray<Pick<Automation, 'id' | 'name'>> | null>(null)
   const [more, setMore] = useState<{ busy: boolean; error: unknown }>({ busy: false, error: null })
   /** The question whose answer is shown: another one, or a page of it that came late, is dropped. */
   const asked = useRef(0)
@@ -88,16 +88,11 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
       if (mine === asked.current) setMore({ busy: false, error })
     }
   }
-  useEffect(() => {
-    let live = true
-    client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } }).then(
-      (answer) => live && setAutomations(byName(Array.from(datesApart(answer.items, (a) => a.name, 'created', (a) => a.createdAt), ([id, name]) => ({ id, name })), (a) => a.name)),
-      () => live && setAutomations([]),
-    )
-    return () => {
-      live = false
-    }
-  }, [client, org.orgId, project.id])
+  const choices = useChoices<Pick<Automation, 'id' | 'name'>>('automations', useCallback(async () => {
+    const { items } = await client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } })
+    return byName(Array.from(datesApart(items, (a) => a.name, 'created', (a) => a.createdAt), ([id, name]) => ({ id, name })), (a) => a.name)
+  }, [client, org.orgId, project.id]))
+  const automations = choices.items
 
   const show = (next: Partial<RunsFilter>) => navigateShell(automationRunsPath(org.slug, project.key, { ...filter, ...next }), { replace: true })
   const months = monthsKept(serverNow())
@@ -168,6 +163,7 @@ function ProjectRuns({ org, project, client }: { org: CurrentOrg; project: SpecP
             </select>
           </div>
         </div>
+        <NotRead choices={choices} />
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.automations.runsPage.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />}
         {state.status === 'ready' && (

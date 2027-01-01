@@ -18,6 +18,8 @@ export interface ConnectionOptions extends StartOptions {
 }
 
 type Listener = (...args: unknown[]) => void
+/** What the engine asks this program for, and waits for the answer */
+export type Service = (...args: unknown[]) => unknown
 
 /** The request reached no engine or got no answer; what it asked for may have happened. */
 export class EngineGoneError extends Error {
@@ -35,6 +37,7 @@ export class EngineConnection {
   private isClosed = false
   private workspaceId: string | null = null
   private readonly listeners = new Map<string, Set<Listener>>()
+  private readonly services = new Map<string, Service>()
   private readonly lostListeners = new Set<() => void>()
   private readonly backListeners = new Set<() => void>()
 
@@ -63,8 +66,9 @@ export class EngineConnection {
     for (let attempt = 1; ; attempt++) {
       // One that did not answer twice is no longer waited for, whatever its file says
       const at = await openEngine({ ...this.options, onAsking: () => { this.isAsking = true; this.onAsking() }, isSilent: (one) => (failed.get(one.token) ?? 0) >= 2 })
-      const client = new WsRpcClient(at.url, { token: at.token, autoReconnect: false, mode: 'local', clientCapabilities: [CLIENT_OPEN_EXTERNAL], ...(this.workspaceId ? { workspaceId: this.workspaceId } : {}) })
+      const client = new WsRpcClient(at.url, { token: at.token, autoReconnect: false, mode: 'local', clientCapabilities: [CLIENT_OPEN_EXTERNAL, ...this.services.keys()], ...(this.workspaceId ? { workspaceId: this.workspaceId } : {}) })
       client.handleCapability(CLIENT_OPEN_EXTERNAL, (url: string) => this.options.openPage?.(url))
+      for (const [channel, service] of this.services) client.handleCapability(channel, service)
       client.connect()
       try {
         await client.invoke(RPC_CHANNELS.workspaces.GET)
@@ -128,8 +132,11 @@ export class EngineConnection {
   }
 
   /** Called when the engine is gone, and again each time that no other one could be reached (`lastProblem` says why). */
-  onLost(callback: () => void): void { this.lostListeners.add(callback) }
-  onBack(callback: () => void): void { this.backListeners.add(callback) }
+  onLost(callback: () => void): () => void { this.lostListeners.add(callback); return () => { this.lostListeners.delete(callback) } }
+  onBack(callback: () => void): () => void { this.backListeners.add(callback); return () => { this.backListeners.delete(callback) } }
+
+  /** What this program does for every engine that answers. Said before the first one is opened: each is told when it is met. */
+  serve(channel: string, service: Service): void { this.services.set(channel, service) }
 
   private on(channel: string, callback: Listener): () => void {
     const known = this.listeners.get(channel)

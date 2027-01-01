@@ -116,7 +116,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
     setBusy('lock')
     setError(null)
     try {
-      await client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } })
+      await once(['lock', !one.locked], (idempotencyKey) => client.call('studio.tests.lock', { params, body: { cases: [one.id], locked: !one.locked } }, { idempotencyKey }))
       onChanged({ ...one, locked: !one.locked, revision: one.revision + 1 }, t(one.locked ? 'studio.tests.done.oneOpened' : 'studio.tests.done.oneLocked'))
     } catch (caught) {
       setError(caught)
@@ -219,7 +219,7 @@ export function RunRow({ client, params, one, number, choices, main, mayDecide, 
           {run.isCut && <p className="text-label-sm text-secondary" data-run-cut="">{t('studio.tests.runs.isCut')}</p>}
           <AboutRun one={one} note={mark === 'open' && cut(note) === note ? '' : note} codeHref={codeHref} />
           {mayChange && (
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-labelledby={`${id}-name`} className="flex flex-wrap gap-2">
               {mark !== 'open' && mark !== 'right' && <SecondaryButton onClick={() => void say('right')} disabled={busy !== null} data-say="right">{t('studio.tests.runs.say.rightAfterAll')}</SecondaryButton>}
               {mark !== 'open' && !isWriting && <SecondaryButton onClick={() => (mark === 'wrong' ? writeRight(focusLater()) : void say('wrong'))} disabled={busy !== null} data-say="wrong">{t(mark === 'wrong' ? 'studio.tests.runs.say.writeAgain' : 'studio.tests.runs.say.wrongAfterAll')}</SecondaryButton>}
               {mark !== 'left out' && <SecondaryButton onClick={() => void say('nobody')} disabled={busy !== null} data-say="nobody">{t('studio.tests.runs.say.leaveOut')}</SecondaryButton>}

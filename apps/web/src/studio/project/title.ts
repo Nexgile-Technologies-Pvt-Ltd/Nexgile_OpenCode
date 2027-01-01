@@ -33,3 +33,6 @@ export function useNameInTitle(name: string | null | undefined): void {
   if (name !== undefined && name !== kept) setKept(name)
   useStudioTitle(kept && view ? `${shortName(written(kept))} · ${view}` : null)
 }
+
+/** For a page of its own about one entry, such as an agent or a person: its name stands in front of what the page is, as soon as it is read. */
+export const useEntryTitle = (name: string | null | undefined, page: string): void => useStudioTitle(name ? `${shortName(written(name))} · ${page}` : page)

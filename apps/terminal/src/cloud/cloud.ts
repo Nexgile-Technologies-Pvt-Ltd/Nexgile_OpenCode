@@ -39,7 +39,13 @@ export async function cloud(argv: string[], env: Record<string, string>, output:
   }
 }
 
-const COMMANDS: Record<Exclude<CloudArgs['command'], 'help'>, (given: Given) => Promise<ExitCode>> = { run: runIt, list, watch: watchIt, send, stop, open: openIt, diff, apply: applyIt, logs }
+const COMMANDS: Record<Exclude<CloudArgs['command'], 'help'>, (given: Given) => Promise<ExitCode>> = { run: runIt, list, watch: watchIt, send, stop, open: openIt, diff, apply: applyIt, logs, ssh: sshIt, 'ssh-config': sshConfigIt, 'ssh-line': sshLineIt, forward: forwardIt }
+
+// Workspaces instead of threads: what is asked and answered stands in `place.ts` and `line.ts`, and is loaded for these alone
+async function sshIt({ here, args, output, org }: Given): Promise<ExitCode> { return (await import('./ssh')).cloudSsh(here, args, output, org) }
+async function sshConfigIt({ here, args, output }: Given): Promise<ExitCode> { return (await import('./ssh')).cloudSshConfig(here, args, output) }
+async function sshLineIt({ here, args, output }: Given): Promise<ExitCode> { return (await import('./ssh')).cloudSshLine(here, args, output) }
+async function forwardIt({ here, args, output, org }: Given): Promise<ExitCode> { return (await import('./forward')).cloudForward(here, args, output, org) }
 
 /** The one thread that a command is about, and the words after it. */
 async function named(given: Given, { hasWords = false } = {}): Promise<Found & { words: string }> {

@@ -30,7 +30,7 @@ import { textOf } from '../../releases/__tests__/releases-world.ts'
 import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.ts'
 import { lookAround } from '../../improve/looking.ts'
 import { improveEnv } from '../../improve/routes.ts'
-import { admin, arrived, business, c, closeRealWorld, closeStudio, command, company, DAY, environment, HOST, letImprove, LETTER, letterDesk, letTestsRun, link, LOGIN, makeRuntime, MINUTE, model, openRealWorld, openStudio, packageFiles, page, pairWith, pass, project, r, release, server, setApart, setSettings, settings, startRuntime, t, untilShown, w, withinADay } from './real-world.ts'
+import { admin, arrived, business, c, closeRealWorld, closeStudio, command, company, DAY, environment, HOST, letImprove, LETTER, letterDesk, letTestsRun, link, LOGIN, makeRuntime, MINUTE, model, openRealWorld, openStudio, packageFiles, page, pairWith, pass, project, r, release, server, setApart, setSettings, settings, startRuntime, t, untilShown, untilTold, w, withinADay } from './real-world.ts'
 
 setDefaultTimeout(180_000)
 beforeAll(async () => {
@@ -121,8 +121,7 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   const [day] = [new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)]
   const zero = { started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, costUsd: '0' }
   // the numbers are told every five minutes
-  await pass(6 * MINUTE)
-  await untilShown('the first day is told', async () => (await numbers()).days[0]?.started === 4)
+  await untilTold('the first day is told', async () => (await numbers()).days[0]?.started === 4)
   expect((await numbers()).days).toEqual([{ day, ...zero, started: 4, done: 2, failed: 1 }])
   await untilShown('the page says what is active', async () => (await shown()).areas[0]!.active.length === 1)
   expect((await shown()).areas[0]).toMatchObject({ open: 1, active: [{ package: 'refund', version: '1.0.0', digest: one.digest }] })
@@ -1087,10 +1086,10 @@ test.skipIf(!hasOpenssl)('a mistake since Monday is a finding on Tuesday morning
   for (let n = 1; n <= 10; n++) await desk.letter(`${FORM}, Beleg ${n}. Hans Kundenname, 0170 5551234`, n <= 6 ? `Das ist ein altes Formular, Hans Kundenname hat Seite 2 gemeint. (${n})` : null)
   // the numbers of the day arrive with the next hello
   await Bun.sleep(1_500)
-  /** Until seven in the morning of the next day, in the time zone of the look. */
+  /** Until seven in the morning of the next day, in the time zone of the look; also when it is before seven now, because there is one look a day. */
   const toMorning = async () => {
     const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' }).format(w.clock.now))
-    await pass(((31 - hour) % 24 || 24) * 60 * MINUTE)
+    await pass((31 - hour) * 60 * MINUTE)
     desk = await letterDesk(there)
     // it asks for work again as on every morning. Who looks before gives no order to a Runtime that said nothing all night
     await untilShown('the Runtime is there', async () => Date.parse((await shown()).lastSeenAt!) > w.clock.now - MINUTE)
@@ -1388,8 +1387,7 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
     return StudioUseReport.parse(body)
   }
   const mine = async () => (await use('by=runtime')).lines.find(({ key }) => key.by === 'runtime' && key.id === id)?.sums
-  await pass(6 * MINUTE)
-  await untilShown('the runs of today are told', async () => (await mine())?.allRuns === 3)
+  await untilTold('the runs of today are told', async () => (await mine())?.allRuns === 3)
   expect(await mine()).toMatchObject({ runs: 3, talks: null, people: null, worked: null, tokensIn: null })
   expect((await use('by=runtime')).tellsLess).toContainEqual({ runtime: { id, name: 'Nordstern IV' }, area: 'finance', tells: 'no', keepsBack: [] })
   expect(arrived.filter(({ path }) => path.endsWith('/use'))).toEqual([])
@@ -1408,8 +1406,7 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
   await there.stop('SIGKILL')
   await pass(2 * MINUTE)
   there = await startRuntime()
-  await pass(6 * MINUTE)
-  await untilShown('the use is told', async () => (await mine())?.people === 2, 60_000)
+  await untilTold('the use is told', async () => (await mine())?.people === 2)
 
   /** The file for programs of both: the same names of columns, and the same numbers. */
   const table = (text: string) => {
@@ -1435,14 +1432,12 @@ test.skipIf(!hasOpenssl)('the use of the agents: Studio has the same numbers as 
   await write(adele)
   await pass(6 * MINUTE)
   openStudio()
-  await pass(6 * MINUTE)
-  await untilShown('the run without Studio is told', async () => (await mine())?.allRuns === 4 && (await mine())?.worked?.runs === 4, 60_000)
+  await untilTold('the run without Studio is told', async () => (await mine())?.allRuns === 4 && (await mine())?.worked?.runs === 4)
   await same()
 
   // ── one administrator alone takes the names back, and Studio has none of them any more, also of the days before
   expect(await setTo(adele, 'numbers', 'Es reicht')).toMatchObject({ state: 'changed' })
-  await pass(6 * MINUTE)
-  await untilShown('the names are gone', async () => (await mine())?.people === null && (await mine())?.talks === 0, 60_000)
+  await untilTold('the names are gone', async () => (await mine())?.people === null && (await mine())?.talks === 0)
   expect((await mine())!.allRuns).toBe(4)
   const [{ rows }] = await w.t.admin<Array<{ rows: number }>>`select count(*)::int as rows from studio_runtime_use where runtime_id = ${id} and (who_kind is not null or who_name is not null or who_email is not null)`
   expect(rows).toBe(0)

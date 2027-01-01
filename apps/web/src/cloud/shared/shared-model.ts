@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next'
 import type { SharedChatCan, SharedChatListed, SharedChatPerson, SharedChatRule } from '@nexgile/platform-client'
 import { addressQueryOf } from '@nexgile/shared/all-work/cloud'
 import { dateTimeFormat, formatList, formatRelative } from '../../format'
+import { serverNow } from '../../server-clock'
 import { codeOf, statusOf } from '../../shell/errors'
 import { shortName } from '../../shell/display'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
@@ -12,7 +13,7 @@ import { workspacePath } from '../agents/agents-model'
 export const chatInWorkspacePath = (orgSlug: string, workspaceId: string, chatId: string): string => `${workspacePath(orgSlug, workspaceId)}?${addressQueryOf({ kind: 'chat', id: chatId, project: null })}`
 
 /** "13 January", with the year when it is another one. */
-export function dayWords(at: string, locale: string, now: Date = new Date()): string {
+export function dayWords(at: string, locale: string, now: Date = new Date(serverNow())): string {
   const day = new Date(at)
   return dateTimeFormat(locale, { day: 'numeric', month: 'long', ...(day.getFullYear() !== now.getFullYear() && { year: 'numeric' }) }).format(day)
 }

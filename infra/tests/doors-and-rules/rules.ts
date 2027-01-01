@@ -40,6 +40,8 @@ export interface Ground {
   comesBack(): Promise<void>
   /** The source of the workspace that asks for the account of each person (its short name there), and the person at its page: signs in, or not. */
   source?: { slug: string; signsIn(): Promise<void> }
+  /** The door is open only to whoever may make workspaces: a talk. */
+  mayMake?: boolean
 }
 
 export interface RuleSetter {
@@ -170,6 +172,24 @@ async function ownAccount({ office, who, source }: Ground, way: Way, signedIn: b
   })
 }
 
+/** The plugin that lies in the workspace of the walk. */
+export const PLUGIN = 'kestrel'
+/** Once it is forbidden by its name, and once only the list counts, on which it is not. */
+async function plugins({ office }: Ground, way: Way, isTight: boolean): Promise<void> {
+  const allowed = isTight && way === 'settings' ? 'list' : 'all'
+  const byName = isTight && way === 'pages'
+  if (way === 'settings') {
+    const api = config(office)
+    await api.set('plugin-rules', () => true, { allowed })
+    return api.gone('plugins', ({ value }) => value.name === PLUGIN)
+  }
+  const { revision } = await office.call('GET', '/plugin-rules')
+  await office.call('PATCH', '/plugin-rules', { allowed, expectedVersion: revision })
+  const there = (await office.call('GET', `/plugins?q=${PLUGIN}`)).plugins.find((one: any) => one.name === PLUGIN)
+  if (byName && there?.standing !== 'forbidden') await office.call('POST', '/plugins/forbidden', { name: PLUGIN })
+  else if (!byName && there) await office.call('DELETE', `/plugins/${there.id}?expectedVersion=${there.revision}`)
+}
+
 // ── a place, the membership, the sign-in ───────────────────────────────────
 
 /** The person works in this one workspace, which is somebody else's, and may make none of their own. */
@@ -179,6 +199,14 @@ async function placeIn(on: Ground, way: Way, isIn: boolean): Promise<void> {
   // only on the page: who works in a workspace is no setting of the organisation
   if (isIn) await office.call('PUT', `/workspaces/${who.workspaceId}/access/${who.userId}`, { role: 'editor' })
   else await office.call('DELETE', `/workspaces/${who.workspaceId}/access/${who.userId}`)
+}
+
+/** Each person sees what their own account may read at the Git host, and nothing says so of this one: the place stays theirs, and is closed. They may make no other workspace either, where the door does not ask for that right itself. */
+async function readable(on: Ground, way: Way, by: 'list' | 'person'): Promise<void> {
+  const { office } = on
+  await rightsOf(on, way, WORKS.filter((right) => on.mayMake || right !== 'workspaces.create'))
+  if (way === 'settings') return void (await config(office).set('git', () => true, { repositories: { by } }))
+  await office.call('PUT', '/git/settings', { repositories: { by } })
 }
 
 async function leaves({ office, who }: Ground, way: Way): Promise<void> {
@@ -194,11 +222,13 @@ export const RULES_SET: Partial<Record<RuleId, RuleSetter>> = {
   address: { tighten: (on, way) => addresses(on, way, 'on'), loosen: (on, way) => addresses(on, way, 'watch') },
   budget: { tighten: (on, way) => budget(on, way, 10), loosen: (on, way) => budget(on, way, 10_000) },
   place: { tighten: (on, way) => placeIn(on, way, false), loosen: (on, way) => placeIn(on, way, true) },
+  repository: { tighten: (on, way) => readable(on, way, 'person'), loosen: (on, way) => readable(on, way, 'list') },
   'sign-in': { tighten: (on) => signIn(on, true), loosen: (on) => signIn(on, false) },
   merge: { tighten: (on, way) => rightsOf(on, way, WORKS.filter((right) => right !== 'cowork.merge')), loosen: (on, way) => rightsOf(on, way, WORKS) },
   set: { tighten: (on, way) => strict(on, way, true), loosen: (on, way) => strict(on, way, false) },
   message: { tighten: (on, way) => forbiddenWords(on, way, true), loosen: (on, way) => forbiddenWords(on, way, false) },
   source: { tighten: (on, way) => ownAccount(on, way, false), loosen: (on, way) => ownAccount(on, way, true) },
+  plugin: { tighten: (on, way) => plugins(on, way, true), loosen: (on, way) => plugins(on, way, false) },
   // the last one: with the person go their roles, their budget and their place
   left: { tighten: leaves, loosen: (on) => on.comesBack() },
 }

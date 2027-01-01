@@ -13,6 +13,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ShellLink } from '../../shell/ShellLink'
 import { consolePath } from '../all-runtimes/words'
 import { LINK } from '../changes/parts'
+import { localDay } from '../findings/words'
 import { BADGE } from '../judges/parts'
 import { studioContentRulesPath, studioProjectPath, studioRuntimesPath } from '../paths'
 import { LABEL, WordsField } from '../release/parts'
@@ -33,7 +34,8 @@ export const State = ({ state }: { state: SetRuleState | 'outside' }) => {
 }
 
 type Edit = NonNullable<CardProps['edit']>
-const today = (): string => new Date(serverNow()).toISOString().slice(0, 10)
+/** Where the person is: an answer of this morning is none that is still to come, also in Auckland. */
+export const today = (): string => localDay(serverNow())
 
 /** One choice of a few, with what it says under it. */
 export const Radio = ({ name, value, isOn, onChoose, children, mark }: { name: string; value: string; isOn: boolean; onChoose(): void; children: ReactNode; mark: string }) => (

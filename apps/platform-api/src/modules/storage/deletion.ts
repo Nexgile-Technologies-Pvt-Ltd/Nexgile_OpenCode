@@ -125,8 +125,9 @@ export function createDeletionHooks(deps: DeletionDeps): DeletionHooks {
             orgId,
             async (tx) => {
               const removed = (await tx.sql`
-                delete from objects where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[])
-                returning class, state, size_bytes::text as size_bytes`) as Array<{ class: string; state: string; size_bytes: string }>
+                with gone as (delete from objects where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[]) returning id, class, state, size_bytes),
+                  seals as (delete from object_seals s using gone where s.org_id = ${orgId} and s.object_id = gone.id)
+                select class, state, size_bytes::text as size_bytes from gone`) as Array<{ class: string; state: string; size_bytes: string }>
               const freed = removed.filter((x) => counting.has(x.class) && counted.has(x.state)).reduce((n, x) => n + Number(x.size_bytes), 0)
               if (freed > 0) await tx.sql`update storage_usage set bytes = greatest(0, bytes - ${freed}), updated_at = now() where org_id = ${orgId}`
               return removed.length
@@ -173,7 +174,10 @@ export function createDeletionHooks(deps: DeletionDeps): DeletionHooks {
           for (const [orgId, orgIds] of byOrg) {
             n += await deps.db.withOrg(
               orgId,
-              async (tx) => (await tx.sql`delete from objects where org_id = ${orgId} and id = any(${uuidArray(orgIds)}::uuid[]) returning id`).length,
+              async (tx) => (await tx.sql`
+                with gone as (delete from objects where org_id = ${orgId} and id = any(${uuidArray(orgIds)}::uuid[]) returning id),
+                  seals as (delete from object_seals s using gone where s.org_id = ${orgId} and s.object_id = gone.id)
+                select id from gone`).length,
               { name: 'storage.delete_for_user.exports' },
             )
           }

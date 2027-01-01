@@ -6,7 +6,7 @@ import { SaveDraft, useSettingDraft, WaitingChange } from '../../pages/SettingDr
 import { type Shown, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { KnownPart } from '../../ui/Page.tsx'
+import { Failed, KnownPart } from '../../ui/Page.tsx'
 import type { Space } from '../look.ts'
 
 /** In MB, as the setting `fileSizes` has them. No start: nobody counts the files of one together. */
@@ -97,7 +97,7 @@ function Choice({ area, me, now, refresh }: Pick<HowLargeProps, 'area' | 'me' | 
     return (
       <>
         <Rows sizes={now} />
-        {isLocked ? <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p> : error && <ErrorNotice error={error} />}
+        {isLocked ? <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p> : <Failed error={error} />}
       </>
     )
   }

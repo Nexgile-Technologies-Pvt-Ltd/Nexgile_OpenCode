@@ -17,6 +17,7 @@ import type {
   MessageProjectToolInput,
   MessageThreadToolInput,
   PlanThreadsToolInput,
+  StackThreadsToolInput,
   ProposeThreadsToolInput,
   ReportStepToolInput,
   ReportToProjectToolInput,
@@ -238,6 +239,12 @@ export async function handleProposeThreads(ctx: SessionToolContext, args: Propos
 export async function handlePlanThreads(ctx: SessionToolContext, args: PlanThreadsToolInput): Promise<ToolResult> {
   const tools = ctx.threads;
   return cardTool('plan_threads', tools?.planThreads ? () => tools.planThreads!(args) : undefined);
+}
+
+/** PRQ-10: `stack_threads`: look at a large branch, post the card of a stack, start it, or add a part. */
+export async function handleStackThreads(ctx: SessionToolContext, args: StackThreadsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('stack_threads', tools?.stackThreads ? () => tools.stackThreads!(args) : undefined);
 }
 
 /** THR-17: `start_attempts`: an attempts card with each attempt's expected cost, or start one when the person says go. */

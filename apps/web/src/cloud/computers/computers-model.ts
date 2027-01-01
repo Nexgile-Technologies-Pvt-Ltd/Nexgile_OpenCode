@@ -2,6 +2,7 @@
 import type { TFunction } from 'i18next'
 import { type Computer, COMPUTER_REACHES, type ComputerList, type ComputerReach } from '@nexgile/platform-client'
 import { dateTimeFormat, formatRelative } from '../../format'
+import { serverNow } from '../../server-clock'
 import { reasonOf } from '../../shell/errors'
 import type { SettingsProblem } from '../../settings/settings-errors'
 import { agentsProblem } from '../agents/agents-errors'
@@ -19,7 +20,7 @@ export const SYSTEM_KEYS: Record<Computer['system'], string> = { windows: 'cloud
 const isDay = (at: Date, other: Date): boolean => at.getFullYear() === other.getFullYear() && at.getMonth() === other.getMonth() && at.getDate() === other.getDate()
 
 /** "today, 18:00", "tomorrow, 18:00", "7 January, 18:00". */
-export function untilWords(until: string, locale: string, t: TFunction, now: Date = new Date()): string {
+export function untilWords(until: string, locale: string, t: TFunction, now: Date = new Date(serverNow())): string {
   const at = new Date(until)
   const time = dateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at)
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)

@@ -177,7 +177,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
 - **Who can read it.** What came in is shown to everybody who may open the workspace, as with an address. Do not let a workspace that many people
   open listen to a project that only a few may read.
 - **From now on.** A trigger hears what happens after it was saved or switched on. An event that arrives late counts when it happened after that, and
-  a ticket's change when it is at most a day old.
+  a ticket's change when it is at most a day old. Nexgile compares a ticket with what it knew of it before: one that is made and moved to another status
+  before Nexgile has seen it for the first time is new, and did not change its status.
 - **One thing that happens starts a task once,** also when two of its triggers match and when a tool sends the same event twice. The first one that matches, in
   the order in which they were added, is the one that the run names, with the filters that matched.
 - **An alarm** starts a task when it goes off, and once more when it comes back after it was over. While it goes on it is the same alarm, however often the tool
@@ -185,6 +186,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
   the feedback of its project starts nothing any more.
 - **No loops.** A run does not start its own task again, and a chain of tasks and automations that start one another ends after three. When the same ticket,
   document or branch starts a task more than 10 times in an hour, the next ones are skipped, and **What came in** says why.
+  A new pull request and a new issue count for the account that opened them, so the eleventh of one account in an hour starts nothing. A program that
+  renews packages can reach that.
 - **Try it** takes the last event of this kind that really happened, or a made-up one when there was none, and shows whether it would start the task, which
   filter matched, and what the run would get. It starts nothing.
 
@@ -376,7 +379,8 @@ tell:
   when: on_failure
   image: curlimages/curl
   script:
-    - curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
+    - >-
+      curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
       --form-string "title=$CI_PROJECT_PATH failed on $CI_COMMIT_REF_NAME" --form-string "pipeline=$CI_PIPELINE_URL"
 ```
 

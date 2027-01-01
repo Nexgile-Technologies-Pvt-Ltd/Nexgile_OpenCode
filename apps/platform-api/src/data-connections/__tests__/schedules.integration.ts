@@ -404,3 +404,72 @@ test('four workers beside each other ask and say everything once', async () => {
   expect([(await told()).length, (await said()).length, await runs(a.id), await runs(b.id)]).toEqual([1, 1, ['sent'], ['sent']])
   expect((await x.audits(sales.id)).filter(({ action, details }) => action === 'data.answer_sent' && [a.id, b.id].includes(details.schedule as string))).toHaveLength(2)
 })
+
+// ACR-5 (#2460)
+describe('a page about rows of which each person sees their own', () => {
+  const [north, south] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const join = (group: string) => x.w.t.admin`insert into org_group_members (org_id, group_id, user_id) values (${x.A}, ${group}, ${x.P.editor.userId})`
+  const leave = (group: string) => x.w.t.admin`delete from org_group_members where group_id = ${group} and user_id = ${x.P.editor.userId}`
+  let deals: DataConnection
+  const rows = (sees: 'own' | 'all') => ({ rows: { by: 'column' as const, tables: [{ schema: 'sales', name: 'deals', sees, column: sees === 'own' ? 'team' : null, is: sees === 'own' ? ('groups' as const) : null, field: null }] } })
+  const keep = async (statement = 'select count(*) as n from sales.deals'): Promise<DataPage> => (await x.call(x.P.editor, 'POST', at(), { id: Bun.randomUUIDv7(), title: 'Deals', look: { ...LOOK, because: 'one table' }, asked: (await x.ask(deals.id, statement)).id, checked: null }, 200)).page
+
+  beforeAll(async () => {
+    await shop.admin.query(`create table sales.deals (id int primary key, team text); insert into sales.deals select n, case when n <= 10 then 'North' else 'South' end from generate_series(1, 30) n; grant select on sales.deals to ${shop.reader}; analyze sales.deals`)
+    for (const [id, name] of [[north, 'North'], [south, 'South']] as const) await x.w.t.admin`insert into org_groups (id, org_id, name, created_by) values (${id}, ${x.A}, ${name}, ${x.P.admin.userId})`
+    await x.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.company_map', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await x.w.deps.flags.refresh()
+    deals = await x.connected(shop.body({ name: 'deals' }), { seen: { schemas: ['sales'], tables: [] }, ...rows('own') })
+  })
+  beforeEach(async () => {
+    await leave(north)
+    await leave(south)
+    await join(north)
+  })
+
+  test('is sent to the person and their chat, and is never ordered for a channel', async () => {
+    const own = await keep()
+    expect(own.kept!.value).toBe('10')
+    const refused = { code: 400, text: expect.stringContaining('cannot be a channel. Each person sees only their own rows of') }
+    expect(await status(x.P.editor, 'POST', at(own.id, '/schedules'), { id: Bun.randomUUIDv7(), when: { days: [1] }, time: '08:00', timeZone: 'Europe/Berlin', goesTo: { to: 'channel', roomId: open }, whenAway: 'later' })).toMatchObject(refused)
+    const [mine, chat] = [await order({}, x.P.editor, own), await order({ goesTo: { to: 'chat', programId: program } }, x.P.editor, own)]
+    expect(await status(x.P.editor, 'PATCH', at(own.id, `/schedules/${mine.id}`), { expectedVersion: 1, goesTo: { to: 'channel', roomId: open } })).toMatchObject(refused)
+    await to(MONDAY)
+    await work()
+    expect([(await now(mine.id, x.P.editor, own)).runs[0]!.state, (await now(chat.id, x.P.editor, own)).runs[0]!.state]).toEqual(['sent', 'sent'])
+    expect((await told()).map(({ payload }) => payload.value)).toEqual(['10'])
+    expect((await said()).map(({ text }) => text)).toEqual([expect.stringContaining('**10** orders')])
+  })
+  test('whose person changes their group while it is due gets the rows of the group that they have then, and never a 0', async () => {
+    const own = await keep()
+    await order({}, x.P.editor, own)
+    await to(MONDAY)
+    await x.due()
+    await leave(north)
+    await join(south)
+    await work()
+    expect((await told()).map(({ payload }) => payload.value)).toEqual(['20'])
+    await to(NEXT_MONDAY)
+    await x.due()
+    await leave(south)
+    await work()
+    expect((await told()).slice(1)).toMatchObject([{ type: 'data.answer_missing', payload: { why: 'failed', message: expect.stringContaining('group') } }])
+  })
+  test('that went to a channel says nothing there any more from the moment on which each person sees their own', async () => {
+    await x.change(deals.id, rows('all'))
+    const everybody = await keep()
+    const one = await order({ goesTo: { to: 'channel', roomId: open } }, x.P.editor, everybody)
+    await to(MONDAY)
+    await work()
+    expect((await said()).map(({ text }) => text)).toEqual([expect.stringContaining('**30** orders')])
+    await to(NEXT_MONDAY)
+    await x.due()
+    await x.change(deals.id, rows('own'))
+    await work()
+    const [, now_] = await said()
+    expect(now_!.text).toContain('Whoever ordered it was told why')
+    expect(now_!.text).not.toMatch(/\d\d/)
+    expect((await told()).at(-1)).toMatchObject({ type: 'data.answer_missing', who: x.P.editor.userId, payload: { message: expect.stringContaining('such as a channel') } })
+    expect((await now(one.id, x.P.editor, everybody)).runs.map(({ state }) => state)).toEqual(expect.arrayContaining(['failed', 'sent']))
+  })
+})

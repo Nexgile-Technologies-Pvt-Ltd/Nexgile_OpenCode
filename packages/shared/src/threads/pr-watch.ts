@@ -232,6 +232,7 @@ export function summarizePr(view: PrView, last: ThreadPr, at: string): ThreadPr 
     // GitHub works mergeability out after a push; until then it is UNKNOWN.
     mergeable: mergeable === 'CONFLICTING' || (view.mergeStateStatus ?? '').toUpperCase() === 'DIRTY' ? 'conflicting' : mergeable === 'MERGEABLE' ? 'mergeable' : 'unknown',
     ...failingOf(view),
+    ...(view.baseRefName ? { into: view.baseRefName } : {}),
     ...(failing && view.logsLack ? { logsLack: view.logsLack } : {}),
     at,
   }

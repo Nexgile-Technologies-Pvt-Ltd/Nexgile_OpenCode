@@ -195,6 +195,39 @@ describe('what is read', () => {
     expect(JSON.stringify(said)).toContain('none')
   })
 
+  test('the comments are turned off while a page of tickets is stored: the person waits for the page, then the reading ends, and none of them stays (#2487)', async () => {
+    const { t, key, jira } = await discussed()
+    w.clock.now += 60 * 60_000
+    jira.comment(key, { text: 'One more remark.' })
+    await call(P.owner, 'POST', `${one(t.id)}/read`)
+    const waiting = async (n: number) => {
+      for (let i = 0; i < 200; i++) {
+        if (((await w.t.admin`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as unknown[]).length >= n) return
+        await Bun.sleep(25)
+      }
+      throw new Error(`fewer than ${n} wait`)
+    }
+    const [held, go] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    // somebody else has the ticket's row, so its page is stored slowly
+    const ticket = w.t.admin.begin(async (sql) => {
+      await sql`select 1 from tracker_items where tracker_id = ${t.id} for update`
+      held.resolve()
+      await go.promise
+    })
+    await held.promise
+    const reading = drain(t.id)
+    await waiting(1)
+    const saved = call(P.owner, 'PATCH', one(t.id), { readComments: 'none' })
+    await waiting(2)
+    go.resolve()
+    await ticket
+    expect(await saved).toMatchObject({ status: 200, body: { tracker: { comments: { read: 'none', kept: 0 } } } })
+    await reading
+    await drain(t.id)
+    expect((await get(t.id)).run).toMatchObject({ state: 'done' })
+    expect(await kept(t.id)).toEqual([])
+  })
+
   test('the list of programs: a name that is added is left out, one that is taken off is read', async () => {
     const { t } = await discussed('own')
     expect((await call(P.owner, 'PATCH', one(t.id), { bots: ['rosa lind'] })).status).toBe(200)

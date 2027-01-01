@@ -1467,6 +1467,12 @@ valid: { from: 2027-01-01, until: null }
 | `table` |  | text | Where it lies in its source, exactly as it is written there: "finance.invoices". |
 | `key` | yes | list: text | The fields that make one of them different from all others. An empty list, [], only for a table that agents are asked about and that has no key. |
 | `fields` | yes | by name: fields | The fields by name. |
+| `rates` |  | fields | This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day. |
+| `rates.currency` | yes | text | The field with the currency that is changed, such as USD. |
+| `rates.since` | yes | text | The field with the first day on which the rate holds. It holds until the day of the next one. |
+| `rates.rate` | yes | text | The field with the rate: how much one of this currency is worth in the currency of "into". |
+| `rates.into` | yes | text | The currency into which amounts are changed, such as EUR. |
+| `rates.where` |  | text | Which rows are the ones that count, when the table has others too: kind == "M". |
 | `questions` |  | fields | Agents may answer questions out of this table. Without this field they may not. |
 | `questions.connection` | yes | text | A database in connections.yaml. |
 | `questions.also` |  | list: text | Other words that people use for these rows. |
@@ -1583,6 +1589,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `in.<name>.source` |  | text | The connection in which it lies. Only needed when the name of the part is another one, such as for two parts that lie in one source. |
 | `in.<name>.object` | yes | text | What it is there: a file in ontology/objects/. |
 | `in.<name>.key` | yes | text or list: text | Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields. |
+| `in.<name>.match` |  | text | In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part. |
 | `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
 | `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
 | `leads` |  | by name: text | Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so. |
@@ -1592,6 +1599,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 - **The parts.** `in` has a part for each source, by the name of its connection. When two parts lie in one source, or the name should be another one, `source` names the connection.
 - **The common key** is the one that comes out after the rules: `4711`. All parts have to come to the same form. A part that fills its keys up with zeros and another one that takes them off never agree, and the check says so.
 - **The fields** of a thing are those of its objects. Two parts that call a field by the same name mean the same field. Where the names differ, `fields` says how the thing calls it: `{ name: account_name }`.
+- **No common number.** The support knows a customer only by a name and a phone number. In place of a rule, such a part names a match of the company map with `match`: `{ object: client, key: ref, match: client-account }`. The match goes from this object to the object of another part, and the pairs that it found are the way from the one key to the other ([matching](matching.md)). The leading part cannot have one.
 - **Who leads.** `leading` says which part knows which customers there are. `leads` says for a field that several parts have which one of them counts. As long as nobody decided that, an answer shows both values and says so.
 
 A Runtime from before January 2027 does not know things and words. It refuses a package that has one, and names the file.
@@ -2171,7 +2179,9 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables". |
+| `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables" or "things". |
+| `across` |  | list: text | The other connections that one question may ask beside "connection", by their names in connections.yaml. Each of them gets its own part of the question, and the answers are put together where the agent runs. Without it a question goes to one database. |
+| `things` |  | list: text | Only beside "across": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked. |
 | `given_tables` |  | `true` | The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
 | `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
 | `limit` | yes | whole number | The most lines of an answer. |
@@ -2309,10 +2319,13 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | --- | --- | --- | --- |
 | `object` | yes, without `thing` | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
 | `thing` |  | text | In place of an object: a thing that lies in several sources, a file in ontology/things/. Then the formula names fields of the thing, whichever source has them. |
-| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. |
+| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount). |
 | `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
 | `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
-| `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". |
+| `rates` |  | fields | For amounts in several currencies: each of them is changed with the rate of its day before it is added up. Without it, amounts of two currencies are never added up. Only for a number over a thing. |
+| `rates.object` | yes | text | The table of rates: an object with "rates", a file in ontology/objects/. |
+| `rates.day` |  | text | The field with the day whose rate counts, such as the day of the order. Without it, it is the "day" of the number. |
+| `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". Over a thing it can be one of another table, with its name in front: order.ordered_on. |
 | `also` |  | list: text | Other words that people use for it, such as "sales" and "revenue" for turnover. |
 | `known` |  | fields | One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare. |
 | `known.from` |  | day | The first day of the rows that count for this answer. |

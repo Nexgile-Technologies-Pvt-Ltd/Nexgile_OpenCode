@@ -1,4 +1,5 @@
 /** SHW-4: the copy of a chat that its readers get: whole, masked, and without what is left out. */
+import { withOutsideFiles } from '@nexgile/shared/threads/outside-files'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -305,6 +306,28 @@ describe('files', () => {
     expect(made.entries[1]!.entry.files![0]!.path).toBe(shot)
     expect(made.entries.flatMap(({ files }) => files.map(({ path }) => path))).toEqual([join(ownFolder, 'attachments', 'note.txt'), join(ownFolder, 'attachments', 'photo.png'), shot, join(ownFolder, 'film.webm'), shot, join(folder, 'page.png')])
     expect(await copier().preview(chat(messages), NOTHING_HIDDEN)).toMatchObject({ pictures: 3, films: 1, creations: 0 })
+  })
+
+  it('has what came along with words from outside as its files, without the path, and only from where such files are kept', async () => {
+    const kept = join(root, 'projects', 'shop', 'threads', 'pasted')
+    for (const one of [kept, join(ownFolder, 'pasted')]) mkdirSync(one, { recursive: true })
+    const at = (from: string) => join(from, '2027-01-01T02-38-50-736Z-2224a7-preview-comment.png')
+    for (const one of [at(kept), at(join(ownFolder, 'pasted')), join(folder, 'secret.png')]) writeFileSync(one, Buffer.concat([PNG, Buffer.from(one)]))
+    const outside = { door: 'preview', id: 'number' }
+    const said = async (content: string, more: Partial<Message> = {}, how: Partial<ChatToShare> = { outsideFolder: kept }) => {
+      const [made] = (await copy([message('user', content, { outside, ...more })], NOTHING_HIDDEN, how)).entries
+      return [made!.entry.content, (made!.entry.files ?? []).map(({ name, kind, key, why }) => [name, kind, key ? 'there' : why]), made!.files.length]
+    }
+    const there = ['Too small.', [['preview-comment.png', 'picture', 'there']], 1]
+    expect(await said(withOutsideFiles('Too small.', [at(kept)]))).toEqual(there)
+    expect(await said(withOutsideFiles('Too small.', [at(join(ownFolder, 'pasted'))]), {}, {})).toEqual(there)
+    expect(await said('The brief.', { hidden: true, shownAs: withOutsideFiles('Too small.', [at(kept)]) })).toEqual(there)
+    // A picture of the project, a chat that is no thread's, and the same line in somebody's own message
+    expect(await said(withOutsideFiles('Too small.', [join(folder, 'secret.png')]))).toEqual(['Too small.', [['secret.png', 'picture', 'gone']], 0])
+    expect(await said(withOutsideFiles('Too small.', [at(kept)]), {}, {})).toEqual(['Too small.', [['preview-comment.png', 'picture', 'gone']], 0])
+    const own = withOutsideFiles('Too small.', [at(kept)])
+    expect(await said(own, { outside: undefined })).toEqual([own, [], 0])
+    expect(await said(withOutsideFiles(own, []))).toEqual([own.replace('[Attached:', '[Attached :'), [], 0])
   })
 
   it('stay here with a key in them, and wait for a yes with personal data or when nobody can look into them', async () => {

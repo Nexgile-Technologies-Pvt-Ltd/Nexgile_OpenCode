@@ -10,6 +10,8 @@
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { agentChatHeadings } from '@nexgile/shared/specs/agent-chat-prompt'
 import { quoteThere, type PlaceNow } from '@nexgile/spec-model/feature-pair'
+import { getSpecRow } from '../store.ts'
+import { uuidArray } from '../work-items/rules.ts'
 
 export interface Moving {
   joinId: string
@@ -259,6 +261,19 @@ async function moveOne(tx: OrgTx, m: Moving, name: string, p: Place): Promise<nu
 }
 
 export type Moved = Record<string, number>
+
+/**
+ * Before the documents are held: the spec, and what other people hold first and then ask for a document. Whoever approves the spec, answers in a
+ * comment or changes a work item in the same moment is done first, or comes after it, and neither waits for the other. (While a suggestion is open
+ * nothing is joined, so nobody who decides one is in the way.)
+ */
+export async function holdWhatMoves(tx: OrgTx, specId: string, documentIds: readonly string[]): Promise<void> {
+  const of = tx.fragment`org_id = ${tx.orgId} and document_id = any(${uuidArray(documentIds)}::uuid[])`
+  await getSpecRow(tx, specId, { forUpdate: true, includeDeleted: true })
+  await tx.named('specs.one_page.join.hold_comments')`select 1 from spec_comment_threads where ${of} order by id for no key update`
+  await tx.named('specs.one_page.join.hold_items')`
+    select 1 from work_items where org_id = ${tx.orgId} and (spec_id = ${specId} or id in (select item_id from work_item_context_links where ${of})) order by id for no key update`
+}
 
 async function moveAll(tx: OrgTx, m: Moving, places: Record<string, Place>): Promise<Moved> {
   const out: Moved = {}

@@ -399,8 +399,9 @@ export class EngineTables {
         [input.runId, input.step, input.firstRecord, input.lastRecord, input.by, withoutNull(input.reason)],
       )
       if (!rowCount) return
-      await client.query(`delete from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = any($2)`, [input.runId, input.undone.waits])
+      // the steps before the waits, as in `forgetRun`
       await client.query(`delete from ${ENGINE_SCHEMA}.steps where run_id = $1 and step_key = any($2)`, [input.runId, input.undone.steps])
+      await client.query(`delete from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = any($2)`, [input.runId, input.undone.waits])
     })
   }
 

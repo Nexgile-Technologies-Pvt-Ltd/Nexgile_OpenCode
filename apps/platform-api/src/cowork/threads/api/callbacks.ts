@@ -362,7 +362,7 @@ async function post(address: string, body: string, headers: Record<string, strin
   const { env, fetch: ownFetch, resolve } = callbacksEnv()
   const url = new URL(address)
   if (!(url.protocol === 'http:' && localProvidersAllowed(env) && LOCAL.test(url.host))) {
-    return (await safeFetch(url, { method: 'POST', body, headers, readBody: false, pinned: true, timeoutMs: ANSWER_MS, ...(ownFetch && { fetch: ownFetch }), ...(resolve && { resolve }) })).status
+    return (await safeFetch(url, { out: 'addresses', method: 'POST', body, headers, readBody: false, pinned: true, timeoutMs: ANSWER_MS, ...(ownFetch && { fetch: ownFetch }), ...(resolve && { resolve }) })).status
   }
   const timeout = AbortSignal.timeout(ANSWER_MS)
   try {

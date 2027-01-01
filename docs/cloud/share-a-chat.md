@@ -38,7 +38,7 @@ With **Can write** there is a box for your message. It goes into the chat in you
 Nobody gets a place in the workspace by it. Each look at the copy asks anew whether the person may (`placeOf` in `apps/platform-api/src/cowork/shares/store.ts`), so it is over in the same moment when
 
 - the day comes that was named, or somebody ends it;
-- the person leaves the group, or the organisation;
+- the person leaves the [group](groups.md), or the organisation;
 - whoever shared it may not work in the workspace any more. What others shared of the same chat stays;
 - the organisation does not allow it any more, by its rule or by a [set of rules](rule-sets.md) with **Sharing** below **People**;
 - the chat or its workspace is deleted.
@@ -53,7 +53,7 @@ A reader never reads from the workspace. Its runner sends a copy of the shared c
 
 1. **The runner asks what is shared** (`runner.sharedChats.list`) when it starts, every 30 seconds, and when the platform says that something changed (`sharedChats:follow`).
 2. **It compares** each message and step of the chat with what the platform has (`runner.sharedChats.copy`: the ids and a digest of each), and sends what differs (`runner.sharedChats.tell`), at most 100 in a call. Each call names the state of the copy that it goes on from. Another state than the platform's is answered with `again`, and the runner compares once more. So nothing is missing and nothing is there twice, wherever one of the two dies.
-3. **Files** (pictures, attachments, films, creations) go after the message that shows them, by their SHA-256 (`runner.sharedChats.file`), so that a large one keeps no words back. Until it is there the message says that it is on its way.
+3. **Files** (pictures, attachments, films, creations, what came along with words from outside) go after the message that shows them, by their SHA-256 (`runner.sharedChats.file`), so that a large one keeps no words back. Until it is there the message says that it is on its way.
 4. **A page follows** with `GET …/shared-chats/:id/entries?after=<n>&mark=<mark>&waitFor=change`: the answer comes with the next change, or after 25 seconds. It has the last 200 messages at first, and older ones with `before`.
 
 `apps/platform-api/test/shared-chats.integration.ts` loses thirty answers in the middle of a copy and compares every message at the end.

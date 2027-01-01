@@ -144,7 +144,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
         onRetry={() => {}}
       />
       {isFull && <p className="text-label-sm text-secondary">{t('web.settings.messages.problem.tooManyRules', { max: formatNumber(list.limit) })}</p>}
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-label-sm">
+      <p className="flex flex-wrap gap-x-4 gap-y-2 text-label-sm">
         {wholeHref && <ShellLink href={wholeHref} className={LINK} data-rules-whole="">{t('web.settings.messages.whole')}</ShellLink>}
         <a href={guidePath('message-rules')} target="_blank" rel="noreferrer noopener" className={LINK} data-rules-guide="">{t('web.settings.messages.guide')}</a>
       </p>

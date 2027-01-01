@@ -3,6 +3,7 @@
  * that it cannot be taken back, so that whoever listens to the page has heard both before a button. A yes can say when it goes out: until then the
  * same place says so, with the ways to stop it and to name another time.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts, type TextKey } from '../../i18n/index.ts'
@@ -107,7 +108,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
 
   /** `isMove`: they have said yes for a later time, and name another one. */
   const yes = (isMove: boolean): void => {
-    const read = readWhen(when, view, Date.now(), times.timeZone)
+    const read = readWhen(when, view, serverNow(), times.timeZone)
     if ('wrong' in read) return setWrongTime(read.wrong)
     const { goesAt } = read
     void tell(
