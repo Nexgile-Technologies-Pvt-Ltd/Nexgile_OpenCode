@@ -54,6 +54,15 @@ describe('the table', () => {
     expect(render(<CanSetTable catalogue={catalogue([], many.slice(2))} personal={false} />)).not.toContain('data-can-set-all')
   })
 
+  test('marks the sentences of the platform as English, for a page in another language that is read aloud', () => {
+    const html = render(<CanSetTable catalogue={catalogue([], [person(1)])} personal={false} />)
+    for (const text of ['Thing 1', 'The reason 1.']) {
+      const around = html.split(text).slice(0, -1).map((before) => before.slice(before.lastIndexOf('<')))
+      expect(around.length).toBeGreaterThan(0)
+      for (const tag of around) expect(tag).toContain('lang="en"')
+    }
+  })
+
   test('speaks of the space of one person, not of an organisation', () => {
     const not = [person(1, { name: 'Closing the organisation', why: 'the organisation would be gone' })]
     expect(textOf(render(<CanSetTable catalogue={catalogue([], not)} personal={false} />))).toContain('Closing the organisation')

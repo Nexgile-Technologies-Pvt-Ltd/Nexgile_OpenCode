@@ -459,7 +459,8 @@ test('every page of the account and of the settings is in German, fits a phone a
       expect(await tabs.count()).toBeGreaterThan(5)
       for (let n = 0; n < await tabs.count(); n++) {
         await tabs.nth(n).click()
-        await looksRightEverywhere(new URL(one.url()).pathname.slice(1).replaceAll('/', '-'))
+        // a button that copies a command has the command in its name, and one of them says what an agent is told
+        await looksRightEverywhere(new URL(one.url()).pathname.slice(1).replaceAll('/', '-'), { except: '[data-terminal-command] button' })
       }
       await one.goto(`/o/${org.slug}/settings`)
       const links = one.locator(`a[href^="/o/${org.slug}/settings/"]`)
