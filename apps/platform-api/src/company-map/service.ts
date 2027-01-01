@@ -106,7 +106,7 @@ export async function lookingFor(env: MapEnv, tx: OrgTx, viewer: Viewer): Promis
 export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.output<typeof CompanyMapQuery>): Promise<CompanyMapList> {
   const place = placeOf(query.after)
   const { open, people, head } = await lookingFor(env, tx, viewer)
-  const filter: ListFilter = { states: statesOf(query.state), leaving: query.state === 'open' && seesDrafts(viewer), kind: query.kind ?? null, risk: query.risk ?? null, owner: query.owner ?? null, source: query.source ?? null, area: query.area ?? null, search: query.search }
+  const filter: ListFilter = { states: statesOf(query.state), leaving: query.state === 'open' && seesDrafts(viewer), kind: query.kind ?? null, risk: query.risk ?? null, owner: query.owner ?? null, source: query.source ?? null, area: query.area ?? null, draft: query.draft === undefined ? null : { id: query.draft, group: query.group ?? null }, search: query.search }
   const { page: rows, facets: { total, states, leaving, ...facets } } = await listEntries(tx, viewer, open, filter, place, query.limit + 1)
   const page = rows.slice(0, query.limit)
   const last = rows.length > query.limit ? page.at(-1) : undefined

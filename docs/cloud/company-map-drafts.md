@@ -8,7 +8,7 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 
 **What you need.** The right to write in the map (`company_map.write`) and the right to ask databases, with at least one [source](company-map-sources.md) that you may ask. A model is not needed: without one the programs alone make a smaller draft. What the model adds is words for tables and columns that nobody described, links that no name suggests, and the decision what belongs in the map at all.
 
-**How to start.** You choose the sources, the areas that you care about (or none, for everything), and the most that it may cost. It works on the platform and not in your browser: close the page, and it goes on. It also goes on after a restart of the platform, where it stopped, without doing something twice. One draft at a time works with a source.
+**How to start.** Open **Map**, **Drafts**, and press **Let the agent draft**. You choose the sources, the areas that you care about (or none, for everything), the model, and the most that it may cost. You also say who is responsible for what it finds and from which day on that holds, because no program can know it, and nobody can approve an entry without. Leave it, and it is you, from today on. It works on the platform and not in your browser: close the page, and it goes on. It also goes on after a restart of the platform, where it stopped, without doing something twice. One draft at a time works with a source.
 
 **In whose name it asks.** In yours, and the page says so. It sees the tables and the columns that you may see, and each of its questions stands in the record of the [database](data-connections.md) with your name. When somebody takes a right of yours away in the middle, it stops before the next step, and what it wrote until then stays.
 
@@ -17,13 +17,13 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 1. It reads what the catalogue of each source says: tables, columns, types, comments and keys.
 2. It leaves out what is no business of the map: copies, logs, tables of rights, empty tables. You see each one with the reason, and can bring it in.
 3. It tries links against the data: how many of the different values have a partner in the other table. The less a name says, the more of them have to. A table without a row cannot show it, so there only a clear name counts. The source compares the values itself and gives back two numbers.
-4. It compares the sources with each other, and proposes [what several of them know as one thing](company-map-same-things.md), with what speaks for it and against it.
+4. It compares the sources with each other, and proposes [what several of them know as one thing](company-map-same-things.md), with what speaks for it and against it. Two systems can count different things with the same numbers, such as a parcel that came back and the money that was paid back for it. When names and comments say so, the agent keeps them apart, and you read its reason.
 5. Where a model is connected, the agent goes through what was found, gives it words, looks for what is missing, and tries each link that it finds the same way. What it did not get to is written in the words of the programs.
 6. It lists what it could not find out.
 
 **What it asks you.** A question has two to four answers to press, and "I do not know". The most common one: a source has two tables of the same things, such as `KNA1` and `CUST_ALL`. Which one counts? It goes on with everything that does not hang on your answer, and with the rest when you have answered. Nobody has to hurry: after 14 days without an answer it is "I do not know", and the table that looks better is taken.
 
-**When you come back** you see groups, not single lines: a thing with its objects and links together, then the rest of each source. Decide on a group at a time.
+**When you come back** you see what it did, step by step in numbers, what it cost, and what it wrote, in groups that belong together: a thing with its objects and links, then each area, then the rest of each source. **Decide on 5 entries** opens the entries of one group, one after the other, in the order in which none has to wait for a later one. The line above that list leads back to the draft. Below the groups stand what it could not find out, and each table that it left out, with the reason.
 
 **Once more, later.** A second draft over the same sources brings only what is new. What somebody wrote or approved stays as it is, and what was rejected or taken out does not come back.
 
@@ -64,6 +64,8 @@ Whoever may not ask one of its sources does not see the draft at all, because it
 | Who works on it, and what happens when something fails | `work.ts` there, with the jobs `company_map.draft` and `company_map.draft_due` |
 | The routes | `companyMap.draftRuns.*` in `packages/platform-client/src/schemas/company-map-draft-runs.ts`, under `/api/v1/orgs/:orgId/company-map/draft-runs`, for a person who is signed in and for no token |
 | What is kept | `company_draft_*` ([database](database.md)), for 90 days after the end. What only the work needs goes when a draft ends |
+| The page | `apps/web/src/company-map/drafts/agent/`: the form, one draft, and its words in `run-words.ts` |
+| The list of the entries, only those of one draft or one of its groups | `GET /company-map?draft={id}&group={id of the group}`. For somebody who may not see the draft the list is empty |
 
 **A further tool for the agent** is a `DraftTool` of `@nexgile/agent-ontology/drafting`: a name, a description, its parameters, and `run(desk, args)`, which gives back a `Deed`. It is put into `tools` of `draftEnv` (`env.ts`). What a tool may do is in its type: say something to the agent (`tell`), change a decision that is kept (`decide`), write drafts (`write`), ask the person (`ask`). It writes nothing by itself, and all that it changes is kept together with the answer that the agent gets, so nothing happens twice after a restart. A text of the model goes through `desk.sentence` before it may stand anywhere: it throws away what names a table or a number that is not there.
 

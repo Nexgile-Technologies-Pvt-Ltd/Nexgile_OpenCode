@@ -16,7 +16,8 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
-import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS } from './company-map.ts'
+import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_STATES, CompanyMapOwner, CompanyMapValid } from './company-map.ts'
+import { STUDIO_MAP_ALONE, STUDIO_MAP_RISKS } from './studio-map.ts'
 import { StudioPerson } from './studio-projects.ts'
 
 export const MAP_DRAFT_LIMITS = {
@@ -26,6 +27,8 @@ export const MAP_DRAFT_LIMITS = {
   /** US dollars. */
   mostUsd: 100,
   usualUsd: 10,
+  /** Questions to the model in one run. It ends at them, whatever a model costs. */
+  rounds: 80,
   /** Runs on one page. */
   page: 20,
   /** Answers to choose from. "I do not know" is always one more. */
@@ -118,12 +121,18 @@ export const MAP_DRAFT_UNKNOWN = 'unknown'
 
 /** One that it wrote, as it stands in the map now. One that is not there any more, or not for this person, is left out. */
 export const CompanyMapDraftEntry = z.strictObject({
-  kind: z.enum(COMPANY_MAP_KINDS), id: z.string(), title: z.string(),
+  kind: z.enum(COMPANY_MAP_KINDS), id: z.string(), title: z.string(), state: z.enum(COMPANY_MAP_STATES), risk: z.enum(STUDIO_MAP_RISKS),
+  /** Why it is decided by itself, and not together with others. */
+  alone: z.enum(STUDIO_MAP_ALONE).nullable(),
+  /** Which sources of this draft it comes from, such as `database crm`: two systems call their customers by the same word. */
+  sources: z.array(z.string()),
   /** Nobody has decided about it yet. */
   isOpen: z.boolean(),
 })
 export type CompanyMapDraftEntry = z.infer<typeof CompanyMapDraftEntry>
 export const CompanyMapDraftGroup = z.strictObject({
+  /** For the list of the entries: `GET /company-map?draft=…&group=…`. */
+  id: z.string(),
   /** `thing`: what several sources know, with its tables. `area`: what belongs to one part of the company. `source`: the rest of a source. In their order nothing waits for a later one. */
   kind: z.enum(['thing', 'area', 'source']), title: z.string(), entries: z.array(CompanyMapDraftEntry),
 })
@@ -195,6 +204,9 @@ export const CompanyMapDraftStart = z.strictObject({
   /** Null: the programs alone. */
   model: z.string().min(1).max(200).nullable(),
   mostUsd: z.number().min(0).max(L.mostUsd).default(L.usualUsd),
+  /** Who is responsible for what it finds, and from which day on that holds: no program can know it, and nobody can approve an entry without. Usually the person who starts it, from today on. */
+  owner: CompanyMapOwner.optional(),
+  valid: CompanyMapValid.optional(),
   /** In which language the agent writes: `de`. */
   language: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/).default('en'),
 })

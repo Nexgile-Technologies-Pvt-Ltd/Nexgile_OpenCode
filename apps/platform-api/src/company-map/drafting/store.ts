@@ -17,6 +17,8 @@ export interface DraftAbout {
   language: string
   /** The connection of a model that somebody chose, as `chatConnection` takes it. */
   modelId?: string
+  /** Who is responsible for each draft, and from which day on it holds: what the person said at the start, or they themselves from that day on. */
+  standing: { owner: string; valid: { from: string; until: string | null } }
 }
 export interface DraftPause { why: 'source' | 'day'; source: string }
 export interface DraftRun {
@@ -248,6 +250,13 @@ export async function putEntries(tx: OrgTx, runId: string, entries: readonly Wri
     insert into company_draft_entries (org_id, run_id, kind, entry_id, part, title, place, written_at)
     select ${tx.orgId}, ${runId}, e.kind, e.id, e.part, e.title, e.place, ${at} from jsonb_to_recordset(${json(entries)}::text::jsonb) as e (kind text, id text, part text, title text, place integer)
     on conflict (org_id, run_id, kind, entry_id) do nothing`
+}
+/** Entries that belong to another group by now. */
+export async function regroup(tx: OrgTx, runId: string, entries: readonly WrittenEntry[]): Promise<void> {
+  if (entries.length === 0) return
+  await tx.named('company_map.draft_entries_regroup')`
+    update company_draft_entries d set part = e.part, title = e.title, place = e.place from jsonb_to_recordset(${json(entries)}::text::jsonb) as e (kind text, id text, part text, title text, place integer)
+    where d.org_id = ${tx.orgId} and d.run_id = ${runId} and d.kind = e.kind and d.entry_id = e.id`
 }
 export async function entriesOfRun(tx: OrgTx, runId: string): Promise<WrittenEntry[]> {
   const rows = await tx.named('company_map.draft_entries')<WrittenEntry>`

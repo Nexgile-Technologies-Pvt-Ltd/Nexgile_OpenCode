@@ -7,7 +7,7 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import {
-  type CompanyMapDraftEntry, type CompanyMapDraftGroup, type CompanyMapDraftRun, type CompanyMapDraftRuns, type CompanyMapDraftRunSummary, type CompanyMapKind, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN,
+  type CompanyMapDraftEntry, type CompanyMapDraftGroup, type CompanyMapDraftRun, type CompanyMapDraftRuns, type CompanyMapDraftRunSummary, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN,
 } from '@nexgile/platform-client'
 import type { AuditEventInput } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
@@ -15,6 +15,7 @@ import { memberAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { chatConnection, modelsOffered } from '../../modules/ai-settings/cowork.ts'
 import { askerOf, DATABASE, isVisible, mayWrite, type OpenSources, openSources, seesDrafts, type Viewer } from '../access.ts'
+import { responsible } from '../drafts.ts'
 import { facesOfKeys, pageOfSources } from '../sources/store.ts'
 import { waysFor, waysTo } from '../sources/ways.ts'
 import { areasOf } from '../store.ts'
@@ -22,7 +23,7 @@ import type { DraftEnv } from './env.ts'
 import * as store from './store.ts'
 import { enqueueDraft } from './work.ts'
 
-export interface DraftOrder { id: string; sources: readonly string[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string }
+export interface DraftOrder { id: string; sources: readonly string[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string; owner?: string; valid?: { from: string; until: string | null } }
 type Audit = Pick<AuditEventInput<'company_map.draft_started'>, 'ip' | 'userAgent' | 'requestId'>
 type Person = Viewer & { userId: string }
 
@@ -43,10 +44,10 @@ async function facesFor(tx: OrgTx, viewer: Viewer, runs: readonly store.DraftRun
 }
 const isFor = (viewer: Viewer, run: store.DraftRun, faces: ReadonlyMap<string, unknown>): boolean => seesDrafts(viewer) && run.sources.length === run.about.sources.length && run.about.sources.every((key) => faces.has(key))
 
-type Written = { runId: string; kind: CompanyMapKind; id: string; title: string; isOpen: boolean; part: string; partTitle: string }
+type Written = CompanyMapDraftEntry & { runId: string; part: string; partTitle: string }
 /** What these runs wrote and this person sees, as it stands in the map now. */
 const written = (tx: OrgTx, open: OpenSources, runIds: readonly string[]): SqlFragment => tx.fragment`
-  select d.run_id, d.part, d.title as part_title, d.place, e.kind, e.entry_id, e.title,
+  select d.run_id, d.part, d.title as part_title, d.place, e.kind, e.entry_id, e.title, e.state, e.risk, e.alone, e.sources,
     e.state in ('draft', 'tested') or coalesce(json_array_length(e.about -> 'proposals'), 0) > 0 as is_open from company_draft_entries d join company_map_entries e on e.org_id = d.org_id and e.kind = d.kind and e.entry_id = d.entry_id
   where d.org_id = ${tx.orgId} and d.run_id = any(${runIds}::uuid[]) and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}`
 
@@ -71,15 +72,21 @@ async function ofPerson(tx: OrgTx, viewer: Viewer, id: string, { lock = false } 
   return { run, faces }
 }
 
+/** Whether this person may know of it. */
+export async function seesDraft(tx: OrgTx, viewer: Viewer, id: string): Promise<boolean> {
+  const run = await store.runById(tx, id)
+  return run !== null && isFor(viewer, run, await facesFor(tx, viewer, [run]))
+}
+
 export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promise<CompanyMapDraftRun> {
   const { run, faces } = await ofPerson(tx, viewer, id)
   const [summary] = await summaries(tx, viewer, [run], faces)
   const rows = await tx.named('company_map.draft_written')<Written>`
-    select w.run_id as "runId", w.part, w.part_title as "partTitle", w.kind, w.entry_id as id, w.title, w.is_open as "isOpen" from (${written(tx, await openSources(tx, viewer), [id])}) w order by w.place, w.part, w.kind = 'link', w.kind, w.title, w.entry_id limit ${L.entries}`
+    select w.run_id as "runId", w.part, w.part_title as "partTitle", w.kind, w.entry_id as id, w.title, w.state, w.risk, w.alone, w.sources, w.is_open as "isOpen" from (${written(tx, await openSources(tx, viewer), [id])}) w order by w.place, w.part, w.kind = 'link', w.kind, w.title, w.entry_id limit ${L.entries}`
   const groups = new Map<string, Omit<CompanyMapDraftGroup, 'entries'> & { entries: CompanyMapDraftEntry[] }>()
-  for (const { part, partTitle, kind, id: entry, title, isOpen } of rows) {
-    if (!groups.has(part)) groups.set(part, { kind: part.slice(0, part.indexOf(' ')) as CompanyMapDraftGroup['kind'], title: partTitle, entries: [] })
-    groups.get(part)!.entries.push({ kind, id: entry, title, isOpen })
+  for (const { runId: _run, part, partTitle, ...entry } of rows) {
+    if (!groups.has(part)) groups.set(part, { id: part, kind: part.slice(0, part.indexOf(' ')) as CompanyMapDraftGroup['kind'], title: partTitle, entries: [] })
+    groups.get(part)!.entries.push({ ...entry, sources: entry.sources.filter((one) => one.startsWith(DATABASE) && faces.has(one.slice(DATABASE.length))) })
   }
   const may = isActive(run) && mayWrite(viewer)
   return {
@@ -148,8 +155,9 @@ export async function startDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, order
   const at = new Date(env.now())
   const isFree = new Set(order.areas.map((area) => area.toLowerCase())).size === order.areas.length
   if (!isFree) throw invalid('areas', 'Each area once.')
+  const standing = { owner: (await responsible(tx, order.owner)) ?? `person:${viewer.userId}`, valid: order.valid ?? { from: at.toISOString().slice(0, 10), until: null } }
   const made = await store.insertRun(tx, {
-    id: order.id, personId: viewer.userId, about: { sources: [...sources.keys()], areas: [...order.areas], language: order.language, ...(selected && { modelId: selected.model }) }, model: selected?.model ?? null, mostUsd: order.mostUsd, sources: [...sources.values()], phase: 'look', at,
+    id: order.id, personId: viewer.userId, about: { sources: [...sources.keys()], areas: [...order.areas], language: order.language, standing, ...(selected && { modelId: selected.model }) }, model: selected?.model ?? null, mostUsd: order.mostUsd, sources: [...sources.values()], phase: 'look', at,
   })
   // the same request at the same moment
   if (made === 'there') return

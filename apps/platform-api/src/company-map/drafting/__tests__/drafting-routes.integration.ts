@@ -55,6 +55,26 @@ describe('who may do what with a draft', () => {
     expect(await only(['company_map.read', 'company_map.write', 'data.ask'])).toEqual({ list: 200, start: 409, get: 200, answer: 200, stop: 200 })
   }, 60_000)
 
+  test('the list of the entries shows what one draft wrote, or one group of it, and nothing of a draft that is not for this person', async () => {
+    const run = await w.start()
+    await w.work(run.id)
+    const of = async (who: typeof w.P.editor, query: string) => {
+      const { status, body } = await w.app.call(who, 'GET', `/api/v1/orgs/${w.A}/company-map?${query}`)
+      return status === 200 ? { total: body.total, entries: body.entries.map(({ kind, id }: { kind: string; id: string }) => `${kind}/${id}`).sort() } : status
+    }
+    const { groups } = await w.get(run.id)
+    const all = groups.flatMap(({ entries }) => entries.map(({ kind, id }) => `${kind}/${id}`)).sort()
+    expect(all.length).toBe(11)
+    expect(await of(w.P.editor, `draft=${run.id}`)).toEqual({ total: 11, entries: all })
+    for (const { id, entries } of groups) expect(await of(w.P.editor, `draft=${run.id}&group=${encodeURIComponent(id)}`)).toMatchObject({ total: entries.length, entries: entries.map((one) => `${one.kind}/${one.id}`).sort() })
+    const nothing = { total: 0, entries: [] }
+    expect([await of(w.P.editor, `draft=${run.id}&group=nothing`), await of(w.P.editor, `draft=${Bun.randomUUIDv7()}`), await of(w.P.editor, 'draft=mine')]).toEqual([nothing, nothing, 400])
+    // a reader has no drafts at all, and somebody who may not ask the ERP does not learn which entries of the CRM came with it
+    expect(await of(w.P.viewer, `draft=${run.id}`)).toEqual(nothing)
+    await w.x.change(w.erp.id, { audience: { of: 'people', people: [w.P.admin.userId] } } as never)
+    try { expect(await of(w.P.editor, `draft=${run.id}`)).toEqual(nothing) } finally { await w.x.change(w.erp.id, { audience: { of: 'everyone', people: [] } } as never) }
+  }, 60_000)
+
   test('somebody for whom one of its sources is closed: no list, no run, no question and no count says that there is one', async () => {
     const run = await w.start()
     await w.work(run.id)

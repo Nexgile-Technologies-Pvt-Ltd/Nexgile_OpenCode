@@ -102,6 +102,33 @@ describe('each tool, and what it may not', () => {
     expect(finds.find(({ find }) => find.kind === 'thing')!.find.content).toMatchObject({ title: 'Customer' })
     expect(new Set(finds.map(({ part }) => part.title))).toEqual(new Set(['Customer']))
   })
+  test('write_things: a table whose names say something else is left out of the thing, however well the numbers meet, and a person reads why', async () => {
+    answered()
+    const no = (why?: string) => call('write_things', { things: [{ thing: 'crm sales.accounts', title: 'Customer', parts: [{ source: 'erp', table: 'dbo.KNA1', same: 'no', ...(why !== undefined && { why }) }] }] })
+    for (const why of [undefined, 'It holds 4,711 other things.']) expect(textOf(await no(why))).toContain('say in why, in one sentence, what erp dbo.KNA1 holds instead')
+    expect([pool.openThings.length, pool.decisions.notes]).toEqual([1, []])
+    const deed = await no('The one holds companies that buy, and the other one those that sell to us.')
+    expect([deed.do, textOf(deed)]).toEqual(['decide', expect.stringContaining('then it is no thing of several systems')])
+    expect([pool.openThings, pool.decisions.notes]).toEqual([[], [{ text: 'The one holds companies that buy, and the other one those that sell to us.', source: 'erp', of: 'dbo.KNA1' }]])
+    // each table is a thing of its own, and both can be in the map
+    expect(pool.finds({ tables: ['crm sales.accounts', 'erp dbo.KNA1'], things: 'all' }, AT).finds.map(({ find }) => find.kind).filter((kind) => kind !== 'link')).toEqual(['object', 'object'])
+    expect(pool.partOf('erp dbo.KNA1').kind).toBe('source')
+    // the same said with note is nothing new
+    expect(textOf(await call('note', { text: 'Nobody knows whether accounts and KNA1 hold the same companies.' }))).toContain('That is written down already')
+    expect(pool.decisions.notes.length).toBe(1)
+  })
+  test('partsNow: what was written before a thing got its name, or turned out to be two, goes to its new group', async () => {
+    answered()
+    const { finds } = pool.finds({ tables: ['crm sales.accounts', 'erp dbo.KNA1', 'erp dbo.VBAK'], things: 'all' }, AT)
+    pool.knows({ ...EMPTY_MAP, entries: finds.map(({ find: { kind, content } }) => ({ kind, content, state: 'draft' })) } as unknown as BusinessMap)
+    const keys = finds.map(({ find: { kind, content } }) => `${kind}/${content.id}`)
+    const now = () => [...pool.partsNow([...keys, 'object/nobody'])].map(([key, { kind, title }]) => [key, kind, title])
+    expect(now()).toEqual(finds.map(({ part: { kind, title } }, at) => [keys[at], kind, title]))
+    pool.decisions.things['crm sales.accounts'] = { title: 'Company' }
+    expect(new Set(now().filter(([, kind]) => kind === 'thing').map(([, , title]) => title))).toEqual(new Set(['Company']))
+    pool.decisions.things['crm sales.accounts'] = { said: { 'erp dbo.KNA1': { same: 'no', why: 'x' } } }
+    expect(now().filter(([key]) => String(key).startsWith('object/'))).toEqual([['object/account', 'source', 'CRM'], ['object/kna1', 'source', 'ERP'], ['object/vbak', 'source', 'ERP']])
+  })
   test('leave_out and bring_in: one table with its reason, and back', async () => {
     expect((await call('leave_out', { source: 'crm', tables: [{ table: 'sales.deals', why: 'Nobody needs it.' }] })).do).toBe('decide')
     expect(pool.leftOut.find(({ table: name }) => name === 'sales.deals')).toEqual({ connection: 'crm', table: 'sales.deals', why: 'agent', said: 'Nobody needs it.' })
@@ -127,6 +154,12 @@ describe('each tool, and what it may not', () => {
     expect(pool.decisions.tried - before).toBeLessThan(2)
     expect(pool.decisions.across).toEqual([])
   })
+  test('try_link: the keys of two tables that are the same things are no link', async () => {
+    answered()
+    const link = { from_source: 'erp', from_table: 'dbo.KNA1', from_columns: ['KUNNR'], to_source: 'crm', to_table: 'sales.accounts' }
+    expect(textOf(await call('try_link', link))).toContain('are the same things already')
+    expect(pool.decisions.across).toEqual([])
+  })
   test('ask_person: two to four answers of its own words, and not more than five questions', async () => {
     const question = { question: 'Is a deal that is lost still a deal?', because: 'Both are in the table deals.', options: ['Yes', 'No', 'Yes'] }
     expect(await call('ask_person', question)).toMatchObject({ do: 'ask', question: { text: question.question, options: ['Yes', 'No'], source: null } })
@@ -140,6 +173,13 @@ describe('each tool, and what it may not', () => {
     expect(pool.decisions.notes).toEqual([{ text: 'Nobody says what ZZ1 is for.', source: 'erp', of: 'dbo.VBAK' }])
     expect(isNo(await call('note', { text: 'There are 987,654 orders without a customer.' }))).toBe(true)
   })
+  test('note: nothing about what a person was asked already', async () => {
+    const wondered = { text: 'KNA1 and CUST_ALL hold the same companies, and nobody said which one counts.', source: 'erp' }
+    expect(textOf(await call('note', wondered))).toContain('a person was asked about KNA1, CUST_ALL already')
+    expect(pool.decisions.notes).toEqual([])
+    answered()
+    expect(isNo(await call('note', wondered))).toBe(false)
+  })
   test('look_at_tables and find_tables say names, types and counts', async () => {
     expect(textOf(await call('look_at_tables', { source: 'crm', tables: ['deals', 'nothing'] }))).toMatch(/"belongs".*nothing: there is no such table/s)
     expect(textOf(await call('find_tables', { source: 'erp', words: 'kunnr' }))).toContain('dbo.VBAK (')
@@ -147,6 +187,9 @@ describe('each tool, and what it may not', () => {
   })
   test('finish says once what has no words yet, and then it ends', async () => {
     expect((await call('finish', {})).do).toBe('tell')
+    expect((await call('finish', {})).do).toBe('finish')
+    answered()
+    expect(textOf(await call('finish', {}))).toContain('you have said nothing about them: crm sales.accounts')
     expect((await call('finish', {})).do).toBe('finish')
   })
   test('a name that no tool has, and arguments of any other shape: said, and nothing breaks', async () => {

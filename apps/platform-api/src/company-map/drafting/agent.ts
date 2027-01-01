@@ -10,6 +10,7 @@
 import type { Message, Tool } from '@earendil-works/pi-ai'
 import { type Deed, Desk } from '@nexgile/agent-ontology/drafting'
 import { type OrgTx, throughOutage } from '@nexgile/db'
+import { MAP_DRAFT_LIMITS as L } from '@nexgile/platform-client'
 import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
 import { askOnce, ChatProblem, costOfChars, talkOf } from '../../modules/ai-settings/cowork-models.ts'
@@ -23,7 +24,7 @@ import * as store from './store.ts'
 /** What every question to a model here is counted under in the use of AI. */
 export const DRAFT_SOURCE = 'company_map_draft'
 /** Questions to the model in one run, and characters of everything that was said: more than that is no draft any more, but a loop. */
-export const MOST_ROUNDS = 80
+export const MOST_ROUNDS = L.rounds
 const MOST_CHARS = 900_000
 const MOST_TOKENS = 12_000
 /** Answers in a row with which nothing can be done. */

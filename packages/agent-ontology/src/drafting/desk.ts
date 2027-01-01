@@ -19,10 +19,10 @@ import { decideLinks, linkName } from '../from-sql/links.ts'
 import { checkAnswer, commentForModel, listOf, tableForModel } from '../from-sql/model.ts'
 import type { TableMeaning } from '../from-sql/objects.ts'
 import type { DraftSource } from './inside.ts'
-import { type Pool, type Ref, refOf, type Selection } from './pool.ts'
+import { type Note, partsOfRef, type Pool, type Ref, refOf, type Selection } from './pool.ts'
 
 /** Goes into the source of each draft. A change of the instructions or of a tool gets another number. */
-export const DRAFTING_PROMPT_VERSION = 'drafting/1'
+export const DRAFTING_PROMPT_VERSION = 'drafting/2'
 
 export interface ToolFace { name: string; description: string; parameters: Record<string, unknown> }
 export interface PersonQuestion { text: string; because: string; source: string | null; options: string[] }
@@ -107,7 +107,7 @@ Programs have read the catalogues, found the keys, tried the links against the v
 3. Leave out what is no thing of the business, with leave_out: a table that a program keeps for itself, a list for one evening, sums out of other tables. ${areas.length > 0 ? `This draft is only about: ${areas.join(', ')}. Each table that you write belongs to one of them. Leave out every other table.` : 'When you are not sure, keep the table: a person can take it out.'}
 4. Look for a link that no name shows: a column that holds the key of another table and has no link yet. Try it with try_link. Only one that holds is written.
 5. Ask a person with ask_person, only when two readings are possible and the data cannot decide it, at most ${MOST_QUESTIONS} times. Go on with everything else meanwhile.
-6. Write down with note what you could not find out and somebody should know.
+6. Write down with note what you could not find out and a person has to decide or look up: what is open, and what hangs on it. Not what you did, what you did not check, or what a person was asked already.
 When nothing is left, call finish.
 
 Rules:
@@ -296,8 +296,14 @@ Rules:
         const why = this.sentence(part.why, 300, tables)
         verdicts[ref] = { same: part.same as ModelSays['same'], ...(why !== null && { why }) }
       }
+      const unlike = Object.entries(verdicts).filter(([, { same }]) => same === 'no')
+      const silent = unlike.filter(([, { why }]) => why === undefined).map(([ref]) => ref)
+      if (silent.length > 0) { problems.push(`${lead}: say in why, in one sentence, what ${some(silent)} holds instead. Names and numbers have to stand in the data`); continue }
       pool.decisions.things[lead] = { ...(title !== null && { title }), said: verdicts }
       pool.decisions.model = { model: this.o.model, prompt: DRAFTING_PROMPT_VERSION }
+      // the numbers meet and the names do not: a person hears of it, once
+      for (const [ref, { why }] of unlike) if (!pool.decisions.notes.some((note) => namesBoth(note.text, lead, ref))) this.writeDown({ text: why!, source: partsOfRef(ref).connection, of: partsOfRef(ref).place })
+      if (!pool.thing(lead)) { problems.push(`${lead}: then it is no thing of several systems. Your reason is written down for a person`); continue }
       if (!pool.isWhole(pool.thing(lead)!)) { problems.push(`${lead}: one of its tables waits for a person. Your words are kept`); continue }
       leads.push(lead)
     }
@@ -389,6 +395,7 @@ Rules:
     const [left, right] = [from, to].map(({ connection }) => pool.sources.get(connection)!) as [DraftSource, DraftSource]
     // the keys of a thing are those of its leading part, and each link to it goes there
     const thing = pool.thingWith(to.ref)
+    if (thing?.parts.some((part) => pool.refIn(part) === from.ref && part.table.primaryKey?.join() === columns.join())) return no(`${placeOf(from.table)} and ${placeOf(to.table)} are the same things already, and the thing says how their numbers meet.`)
     const goal = thing ? { ...thing.parts[0]!, source: pool.sources.get(pool.connectionOf(thing.parts[0]!.source))! } : { source: right, table: to.table, key }
     if (goal.source === left) return no(`${placeOf(to.table)} belongs to the same things as ${placeOf(goal.table)} in the source of your column. Try the link to that table.`)
     if (pool.linksAcross.some((link) => pool.refIn(link.from) === from.ref && link.from.columns.join() === columns.join())) return no('This column has its link already.')
@@ -417,16 +424,33 @@ Rules:
     const table = connection === null || said(args, 'table') === '' ? null : this.tableNamed(connection, said(args, 'table'))
     const words = this.sentence(args.text, 400, table ? [table] : [])
     if (words === null) return no('That was not written down: it is too long, or it has a name or a number that is not in the data.')
-    if (!notes.some((one) => one.text === words)) notes.push({ text: words, source: connection, of: table && placeOf(table) })
+    const waiting = [...this.pool.sources.values()].flatMap((source) => source.tables.filter((one) => words.includes(one.name) && this.pool.stateOf(refOf(source.connection, placeOf(one))) === 'waits').map(({ name }) => name))
+    if (waiting.length > 0) return no(`That was not written down: a person was asked about ${some(waiting)} already, and the rest follows from the answer.`)
+    if (Object.entries(this.pool.decisions.things).some(([lead, { said: verdicts = {} }]) => Object.entries(verdicts).some(([ref, { same }]) => same === 'no' && namesBoth(words, lead, ref)))) return no('That is written down already, with your reason.')
+    this.writeDown({ text: words, source: connection, of: table && placeOf(table) })
     return { do: 'decide', text: 'Written down.' }
   }
+  private writeDown(note: Note): void {
+    const { notes } = this.pool.decisions
+    if (notes.length < MOST_NOTES && !notes.some(({ text: words }) => words === note.text)) notes.push(note)
+  }
   finish(): Deed {
-    const free = this.pool.free.length
-    if (free > 0 && !this.isSureToEnd) { this.isSureToEnd = true; return no(`${free} tables have no words of yours: ${some(this.pool.free)}. Write them or leave them out. Call finish again when they ${this.o.areas.length > 0 ? 'belong to none of the areas' : 'can stay as the programs call them'}.`) }
+    const { free, openThings, leadOf, decisions } = this.pool
+    const unsaid = openThings.map(leadOf).filter((lead) => decisions.things[lead] === undefined)
+    if ((free.length > 0 || unsaid.length > 0) && !this.isSureToEnd) {
+      this.isSureToEnd = true
+      return no([
+        unsaid.length > 0 && `Several systems know these things, and you have said nothing about them: ${some(unsaid)}. Call write_things, with "no" for a table that holds other things.`,
+        free.length > 0 && `${free.length} tables have no words of yours: ${some(free)}. Write them or leave them out.`,
+        `Call finish again when they ${this.o.areas.length > 0 ? 'belong to none of the areas' : 'can stay as the programs call them'}.`,
+      ].filter(Boolean).join(' '))
+    }
     return { do: 'finish', text: 'Done.' }
   }
 }
 interface End { connection: string; table: TableDescription; ref: Ref }
+const nameIn = (ref: Ref): string => { const { place } = partsOfRef(ref); return place.slice(place.lastIndexOf('.') + 1) }
+const namesBoth = (words: string, ...refs: [Ref, Ref]): boolean => refs.every((ref) => words.includes(nameIn(ref)))
 const STATE = { free: 'not written yet', in_map: 'the map has it already', waits: 'a person was asked about it, so it waits', out: 'it was left out', not_looked: 'left out, or nobody looked at it' } as const
 
 const COLUMN = object(['column', 'title'], { column: text('The column, exactly as in the data.'), title: text('One to four words.'), meaning: text('A few words, when they are needed.') })
@@ -447,7 +471,7 @@ const TOOLS: readonly DraftTool[] = [
     parameters: object(['things'], {
       things: list(object(['thing', 'title', 'parts'], {
         thing: text('As it stands in the data, such as "crm public.accounts".'), title: text('What one of them is, in the singular, as people in a company say it: "Customer".'),
-        parts: list(object(['source', 'table', 'same', 'why'], { source: SOURCE, table: TABLE, same: { type: 'string', enum: [...VERDICTS], description: '"no": names and comments say that it holds other things, or that it is a copy. "not_sure": they leave it open.' }, why: text('One sentence of at most 25 words: what both hold, and by which names you know it.') }), 'Each of its tables but the one that leads.'),
+        parts: list(object(['source', 'table', 'same', 'why'], { source: SOURCE, table: TABLE, same: { type: 'string', enum: [...VERDICTS], description: '"no": names and comments say that it holds other things, although the numbers meet: it is left out of the thing, and a person reads why. "not_sure": they leave it open.' }, why: text('One sentence of at most 25 words: what both hold, and by which names you know it.') }), 'Each of its tables but the one that leads.'),
       }), 'One or more.'),
     }),
     run: (desk, args) => desk.writeThings(args),
@@ -477,7 +501,7 @@ const TOOLS: readonly DraftTool[] = [
   },
   {
     name: 'note', description: 'Writes down what you could not find out and a person should know, for the list on the page.',
-    parameters: object(['text'], { text: text('One or two sentences.'), source: SOURCE, table: TABLE }), run: (desk, args) => desk.note(args),
+    parameters: object(['text'], { text: text('One sentence in plain words: what is open, and what hangs on it. Somebody who knows the company and not the database has to understand it.'), source: SOURCE, table: TABLE }), run: (desk, args) => desk.note(args),
   },
   { name: 'finish', description: 'Ends your work. Call it when nothing is left.', parameters: object([], {}), run: (desk) => desk.finish() },
 ]

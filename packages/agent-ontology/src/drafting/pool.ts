@@ -144,9 +144,10 @@ export class Pool {
     if (this.cut?.gone !== gone) this.cut = {
       gone,
       things: this.proposals.things.flatMap((thing) => {
-        const parts = thing.parts.filter((part) => !this.isOut(this.refIn(part)))
-        if (parts.length < 2 || parts[0] !== thing.parts[0]) return []
         const words = this.decisions.things[this.leadOf(thing)]
+        // two systems can count different things with the same numbers, such as a parcel that came back and the money that was paid back for it. Names and comments say it, and no number does
+        const parts = thing.parts.filter((part) => !this.isOut(this.refIn(part)) && words?.said?.[this.refIn(part)]?.same !== 'no')
+        if (parts.length < 2 || parts[0] !== thing.parts[0]) return []
         const sources = new Set(parts.map(({ source }) => source))
         return [{
           ...thing, ...(words?.title !== undefined && { title: words.title }), parts: parts.map((part) => { const said = words?.said?.[this.refIn(part)]; return said ? { ...part, said } : part }),
@@ -195,9 +196,8 @@ export class Pool {
     }
     const withArea = (ref: Ref) => ({ part: this.partOf(ref), ...(ref in this.decisions.areas && { area: this.decisions.areas[ref]! }) })
     const addLink = (find: AcrossFind): void => {
-      const { from, to } = find.content as unknown as Record<'from' | 'to', { object?: string; thing?: string }>
-      const ends = [from, to].flatMap((end) => placed.get(end.thing !== undefined ? entryKey('thing', end.thing) : entryKey('object', end.object ?? '')) ?? [])
-      const last = ends.toSorted((a, b) => b.part.place - a.part.place || (a.part.title < b.part.title ? 1 : -1))[0]
+      const ends = endsOf(find.content).flatMap((end) => placed.get(end) ?? [])
+      const last = lastOf(ends)
       if (last) add(find, { part: last.part, ...(ends[0]!.area !== undefined && { area: ends[0]!.area }) })
     }
 
@@ -231,6 +231,24 @@ export class Pool {
     }
     return { finds: found, not: across.not }
   }
+  /** Where entries of the map belong now, by `object/accounts`: a thing can have got its name since they were written, or have turned out to be two. One of which nobody knows it is not there. */
+  partsNow(keys: readonly string[]): Map<string, Part> {
+    const placed = new Map([...this.inMap].map(([ref, id]) => [entryKey('object', id), { part: this.partOf(ref) }]))
+    const wanted = new Set(keys)
+    for (const { kind, content } of this.map.entries) {
+      if (kind !== 'thing') continue
+      const own = Object.values((content.in ?? {}) as Record<string, { object?: string }>).flatMap(({ object }) => placed.get(entryKey('object', object ?? '')) ?? [])
+      // one that only one system keeps, and others only name, belongs where its table does
+      const part = own.find((one) => one.part.kind === 'thing') ?? lastOf(own)
+      if (part) placed.set(entryKey('thing', content.id!), part)
+    }
+    for (const { kind, content } of this.map.entries) {
+      const key = entryKey(kind, content.id!)
+      const last = kind === 'link' && wanted.has(key) ? lastOf(endsOf(content).flatMap((end) => placed.get(end) ?? [])) : undefined
+      if (last) placed.set(key, last)
+    }
+    return new Map(keys.flatMap((key) => { const one = placed.get(key); return one ? [[key, one.part] as const] : [] }))
+  }
   /** Things of the map with this table. */
   private holders(ref: Ref): MapEntry[] {
     const id = this.inMap.get(ref)
@@ -245,4 +263,11 @@ export class Pool {
   get openThings(): ThingProposal[] { return this.things.filter((thing) => this.isWhole(thing) && !this.hasThing(thing)) }
 }
 
+/** What a link joins. */
+const endsOf = (content: object): string[] => {
+  const { from, to } = content as Record<'from' | 'to', { object?: string; thing?: string }>
+  return [from, to].map((end) => (end.thing !== undefined ? entryKey('thing', end.thing) : entryKey('object', end.object ?? '')))
+}
+/** A link belongs where the later one of its ends does, so that nobody decides about a link before both of its ends. */
+const lastOf = <T extends { part: Part }>(ends: readonly T[]): T | undefined => ends.toSorted((a, b) => b.part.place - a.part.place || (a.part.title < b.part.title ? 1 : -1))[0]
 const firstLarge = (word: string): string => (word === '' ? word : word[0]!.toUpperCase() + word.slice(1))

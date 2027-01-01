@@ -21,7 +21,7 @@ export function StateChip({ item }: { item: Pick<MapItem, 'state' | 'leaving'> }
 }
 
 /** What a row of the list says below the name: what it is, and where it comes from. */
-export function useRowWords(): (item: MapItem) => string {
+export function useRowWords(): (item: Pick<MapItem, 'kind' | 'sources'>) => string {
   const t = useMapText()
   const nameOf = useSourceName()
   return ({ kind, sources }) => {

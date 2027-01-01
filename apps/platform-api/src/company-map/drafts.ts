@@ -168,7 +168,7 @@ export async function compareWith(env: MapEnv, tx: OrgTx, viewer: Viewer, { from
 }
 
 /** `person:` and the id of somebody who is here, or a role, for what a person says once for all drafts. */
-async function responsible(tx: OrgTx, owner: string | undefined): Promise<string | undefined> {
+export async function responsible(tx: OrgTx, owner: string | undefined): Promise<string | undefined> {
   if (owner === undefined || !owner.startsWith('person:')) return owner
   const person = await memberNamed(tx, owner)
   if (!person) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.owner', message: 'Nobody in this organisation is called that.' }] })

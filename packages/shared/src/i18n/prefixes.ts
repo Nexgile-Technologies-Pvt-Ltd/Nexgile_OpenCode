@@ -589,6 +589,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // The direct Cowork chat: the names of the buttons and small windows of its heading and of its message box.
   'cloud.cowork.direct.*': 'apps/web/src/cloud/agents/DirectChatHeader.tsx',
   // USE-10: Ask of the company map: an example by its kind, a step by what it does, what is missing before one can ask, and why there is no answer.
+  'companyMap.agent.asks.sign.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
+  'companyMap.agent.count.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
+  'companyMap.agent.group.*': 'apps/web/src/company-map/drafts/agent/RunView.tsx',
+  'companyMap.agent.leftOut.why.*': 'apps/web/src/company-map/drafts/agent/LeftOver.tsx',
+  'companyMap.agent.pause.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
+  'companyMap.agent.point.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
+  'companyMap.agent.state.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
+  'companyMap.agent.step.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
+  'companyMap.agent.why.*': 'apps/web/src/company-map/drafts/agent/run-words.ts',
   'companyMap.ask.example.*': 'apps/web/src/company-map/ask/ask-words.ts',
   'companyMap.ask.step.*': 'apps/web/src/company-map/ask/ask-words.ts',
   'companyMap.ask.why.*': 'apps/web/src/company-map/ask/ask-words.ts',

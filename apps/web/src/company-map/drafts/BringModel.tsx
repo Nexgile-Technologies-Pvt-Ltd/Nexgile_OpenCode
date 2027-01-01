@@ -3,7 +3,7 @@
  * what comes in, and each number tried in its source. The files are read on this page and never leave it.
  */
 import { ArrowLeft } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { COMPANY_MODEL_CHOICES, memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
@@ -31,6 +31,7 @@ import { FilesStep } from './FilesStep'
 import { ModelStore, type KeptChoices } from './model-store'
 import { FORMATS, formatWord, modelProblem } from './model-words'
 import { useSayCounts } from './say-counts'
+import { useRoles } from './use-roles'
 import { TriedStep } from './TriedStep'
 
 /** A model with 2,000 numbers takes some seconds on a slow computer. */
@@ -155,16 +156,4 @@ function Steps({ again }: BringModelProps) {
 /** The address of the list of entries. */
 function entriesPath(slug: string, query: Record<string, string>): string {
   return mapPath(slug, 'entries', new URLSearchParams(query).toString())
-}
-
-/** Roles that other entries belong to. Without an answer the name of a role is typed. */
-function useRoles(orgId: string): readonly string[] {
-  const [read, setRead] = useState<{ of: string; roles: string[] } | null>(null)
-  useEffect(() => {
-    const stop = new AbortController()
-    platform.call('companyMap.list', { params: { orgId }, query: { limit: 1 } }, { signal: stop.signal })
-      .then(({ facets }) => { if (!stop.signal.aborted) setRead({ of: orgId, roles: facets.owners.flatMap(({ value }) => (value?.startsWith('role:') ? [value] : [])) }) }, () => {})
-    return () => stop.abort()
-  }, [orgId])
-  return read?.of === orgId ? read.roles : []
 }

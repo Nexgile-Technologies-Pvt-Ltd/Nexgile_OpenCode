@@ -560,9 +560,11 @@ export interface ListFilter {
   owner: string | null
   source: string | null
   area: string | null
+  /** What the agent wrote in one piece of work, or one group of it. */
+  draft: { id: string; group: string | null } | null
   search: string
 }
-export const NO_FILTER: Omit<ListFilter, 'states'> = { kind: null, risk: null, owner: null, source: null, area: null, search: '' }
+export const NO_FILTER: Omit<ListFilter, 'states'> = { kind: null, risk: null, owner: null, source: null, area: null, draft: null, search: '' }
 
 /** The last entry of the page before. */
 export interface ListPlace {
@@ -631,6 +633,7 @@ const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => t
   and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
   and (${f.area}::text is null or case when ${f.area}::text = 'none' then e.area is null else e.area = ${f.area} end)
   and ${f.source === null ? tx.fragment`true` : isOpenName(open, f.source) ? tx.fragment`${f.source}::text = any(e.sources)` : tx.fragment`false`}
+  and ${f.draft === null ? tx.fragment`true` : tx.fragment`(e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))`}
   and ${searched(tx, f.search)}`
 
 export const itemJson = ({ rank: _rank, updatedAt, ownerName, ownerIsHere, sources, ...row }: ItemRow, open: OpenSources): CompanyMapItem => ({

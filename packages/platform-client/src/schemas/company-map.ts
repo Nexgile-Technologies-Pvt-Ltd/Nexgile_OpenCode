@@ -127,6 +127,9 @@ export const CompanyMapQuery = z.strictObject({
   source: z.string().min(1).max(1_100).optional(),
   /** `none`: entries without an area. */
   area: z.string().min(1).max(L.areaChars).optional(),
+  /** Only what the agent wrote in this piece of work (DRF-1), and of that only the entries of one of its groups. Of one that the caller may not see it is nothing, as of one that is not there. */
+  draft: Id.optional(),
+  group: z.string().min(1).max(200).optional(),
   /** Words of the name, the id, the description, or of what people also say for it. */
   search: z.string().trim().max(L.searchChars).default(''),
   /** `next` of the page before. */

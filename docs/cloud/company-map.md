@@ -65,7 +65,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 
 | Route | What it does | Right | Token |
 | --- | --- | --- | --- |
-| `GET /` | the list, with filters, search and counts | see | `company_map:read` |
+| `GET /` | the list, with filters, search and counts. `draft` and `group` name what [the agent wrote](company-map-drafts.md) in one draft | see | `company_map:read` |
 | `GET /entries/{kind}/{id}` | one entry with what is wrong in it, its checks and its last decisions | see | `company_map:read` |
 | `GET /entries/{kind}/{id}/history` | older decisions | see | `company_map:read` |
 | `GET /events` | what changed, as it happens (Server-Sent Events) | see | no |

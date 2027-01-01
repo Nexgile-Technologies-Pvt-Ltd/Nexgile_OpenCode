@@ -12,7 +12,7 @@
  * Each source is asked in the name of the person who started the run, the one way that every question goes (across/source.ts). What they may do is read again before each step.
  */
 import { proposeThings, type Proposals } from '@nexgile/agent-ontology/across'
-import { type Decisions, type Double, type DraftSource, type Inside, linksInstead, lookInside, noDecisions, objectsIn, type Outcome, partsOfRef, Pool, type Ref, refOf, type Selection, without } from '@nexgile/agent-ontology/drafting'
+import { type Decisions, type Double, type DraftSource, type Inside, linksInstead, lookInside, noDecisions, objectsIn, type Outcome, type Part, partsOfRef, Pool, type Ref, refOf, type Selection, without } from '@nexgile/agent-ontology/drafting'
 import { type DraftProgress, linkName, placeOf } from '@nexgile/agent-ontology/from-sql'
 import { type OrgTx, throughOutage } from '@nexgile/db'
 import { type CompanyMapDraftLeftOut, type CompanyMapDraftPoint, type CompanyMapDraftStep, type CompanyMapDraftWhy, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN } from '@nexgile/platform-client'
@@ -20,6 +20,7 @@ import { askerOf, type Viewer } from '../access.ts'
 import { namesOf, viewerNow } from '../across/propose.ts'
 import { type PersonSource, sourceOfPerson } from '../across/source.ts'
 import { type CompanyFind, mapSeenBy, putFinds } from '../drafts.ts'
+import { memberNamed } from '../people.ts'
 import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
@@ -39,6 +40,7 @@ export const ANSWER_MS = 14 * 86_400_000
 const OUTAGE_MS = 60_000
 /** Tables of one source that are written in one go, without a model. */
 const IN_A_GROUP = 40
+const rowOf = (part: Part) => ({ part: part.id, title: [...part.title].slice(0, 200).join(''), place: part.place })
 /** So long a worker has a run after it was last seen. */
 export const HELD_MS = 60_000
 
@@ -363,13 +365,23 @@ export class DraftWork {
     const { finds } = this.pool.finds(selection, at.toISOString())
     if (finds.length === 0) return { tables: 0, links: 0, things: 0 }
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
-    const { placed, news } = await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: finds.map(({ find }) => find as CompanyFind), writer: null })
-    const written = finds.flatMap(({ part }, index) => { const key = placed[index]; return key && news.has(key) ? [{ kind: key.slice(0, key.indexOf('/')) as store.WrittenEntry['kind'], id: key.slice(key.indexOf('/') + 1), part: part.id, title: [...part.title].slice(0, 200).join(''), place: part.place }] : [] })
+    const { owner, valid } = run.about.standing
+    // whoever was responsible may have left since the start: then it is the person in whose name the sources are asked
+    const standing = { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid }
+    const { placed, news } = await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: finds.map(({ find }) => find as CompanyFind), standing, writer: null })
+    const written = finds.flatMap(({ part }, index) => { const key = placed[index]; return key && news.has(key) ? [{ kind: key.slice(0, key.indexOf('/')) as store.WrittenEntry['kind'], id: key.slice(key.indexOf('/') + 1), ...rowOf(part) }] : [] })
     await store.putEntries(tx, run.id, written, at)
     this.map = await mapSeenBy(tx, viewer)
     this.pool.knows(this.map)
     const of = (kind: string) => written.filter((one) => one.kind === kind).length
     return { tables: of('object'), links: of('link'), things: of('thing') }
+  }
+
+  /** Tables are written before anybody says what the things are called, or that two of them are no thing together. */
+  private async regroup(tx: OrgTx): Promise<void> {
+    const entries = await store.entriesOfRun(tx, this.run.id)
+    const now = this.pool.partsNow(entries.map(({ kind, id }) => `${kind}/${id}`))
+    await store.regroup(tx, this.run.id, entries.flatMap((entry) => { const part = now.get(`${entry.kind}/${entry.id}`); return part && (part.id !== entry.part || rowOf(part).title !== entry.title) ? [{ ...entry, ...rowOf(part) }] : [] }))
   }
 
   /** What no agent wrote and nobody left out, in the order in which a person decides: first what several sources know. */
@@ -400,7 +412,9 @@ export class DraftWork {
     return [...all, ...areas].slice(0, L.leftOut)
   }
   private openPoints(): CompanyMapDraftPoint[] {
-    const points: CompanyMapDraftPoint[] = this.decisions.notes.map(({ text, source, of }) => ({ why: 'said', source, of, count: null, said: text }))
+    // which of two tables counts is decided by now, so what the model wondered about the other one is over
+    const decided = Object.entries(this.decisions.out).filter(([, { why }]) => why === 'same_as').map(([ref]) => partsOfRef(ref).place)
+    const points: CompanyMapDraftPoint[] = this.decisions.notes.filter(({ text, of }) => !decided.some((place) => place === of || text.includes(place.slice(place.lastIndexOf('.') + 1)))).map(({ text, source, of }) => ({ why: 'said', source, of, count: null, said: text }))
     const isLate = this.agent.state === 'ended' && this.run.about.areas.length > 0
     for (const [connection, { drafts, later }] of this.insides) {
       const isHere = (table: { schema: string; name: string }) => ['in_map', 'free'].includes(this.pool.stateOf(refOf(connection, placeOf(table))))
@@ -420,6 +434,7 @@ export class DraftWork {
     const [leftOut, openPoints] = [this.leftOut(), this.openPoints()]
     this.step('rest', { isDone: true, points: openPoints.length })
     return this.save('end', async (tx) => {
+      await this.regroup(tx)
       // somebody may have answered since
       const questions = await store.questionsOf(tx, this.run.id)
       const at = new Date(this.env.now())

@@ -80,11 +80,16 @@ function NamesForParts({ children }: { children: ReactNode }) {
 /** A source that was joined with another one is known by its old key too. */
 export const sourceOf = (all: readonly KnownSource[] | null, key: string): KnownSource | null => all?.find((one) => one.key === key || one.otherKeys.includes(key)) ?? null
 
+const Brought = createContext<readonly { key: string; name: string }[]>([])
+/** Names that a page has brought along with what it shows: they count as long as the list is not there, or does not have them. */
+export const BroughtNames = Brought.Provider
+
 /** What people call the source that an entry names: `database crm` or the key alone. What no list knows, such as a document or a person, is called as the entry calls it. */
 export function useSourceName(): (source: string) => string {
   const { all } = useSources()
+  const brought = useContext(Brought)
   return useMemo(() => (source) => {
     const [, kind, ref] = /^(\S+) (.*)$/s.exec(source) ?? [null, 'database', source]
-    return written((kind === 'database' ? sourceOf(all, ref!)?.name : null) ?? ref!)
-  }, [all])
+    return written((kind === 'database' ? sourceOf(all, ref!)?.name ?? brought.find(({ key }) => key === ref)?.name : null) ?? ref!)
+  }, [all, brought])
 }

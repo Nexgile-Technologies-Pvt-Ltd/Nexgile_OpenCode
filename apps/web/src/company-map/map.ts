@@ -18,6 +18,7 @@ const queryOf = ({ kind, ...filters }: CompanyFilters): CompanyMapQuery => {
     ...asked,
     ...(isCompanyKind(kind) && { kind }),
     ...(filters.area && { area: filters.area }),
+    ...(filters.draft && { draft: filters.draft, ...(filters.group && { group: filters.group }) }),
   }
 }
 
