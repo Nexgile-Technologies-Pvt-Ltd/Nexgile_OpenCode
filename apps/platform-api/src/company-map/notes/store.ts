@@ -286,13 +286,13 @@ export async function tablesSeen(tx: OrgTx, connectionId: string, names: readonl
 }
 
 export interface WordRow extends CompanyMapKey { title: string; also: string[] | null }
-/** The words of the map that somebody sees, without their texts. `written`: also those of drafts. */
+/** The words of the map that somebody sees, without their texts: a word first, then a number, then a thing that is called so. `written`: also those of drafts. */
 export async function wordsOfMap(tx: OrgTx, open: OpenSources, written: boolean): Promise<WordRow[]> {
   const table = written ? 'entries' : 'texts'
   const rows = await tx.named('company_notes.words')<WordRow>`
     select x.kind, x.entry_id as id, x.title, x.content->'also' as also from ${tableOf(tx, table)} x
-    where x.org_id = ${tx.orgId} and x.kind in ('word', 'number') and ${written ? tx.fragment`x.state <> 'removed'` : tx.fragment`x.to_version is null and x.state = 'approved'`} and ${isVisible(tx, open, table, tx.fragment`x.needs`)}
-    order by x.kind desc, x.entry_id`
+    where x.org_id = ${tx.orgId} and x.kind in ('word', 'number', 'thing') and ${written ? tx.fragment`x.state <> 'removed'` : tx.fragment`x.to_version is null and x.state = 'approved'`} and ${isVisible(tx, open, table, tx.fragment`x.needs`)}
+    order by case x.kind when 'word' then 0 when 'number' then 1 else 2 end, x.entry_id`
   return rows.map((row) => ({ ...row }))
 }
 /** What is kept of a term, whoever may see it: the caller has asked whether the person may change the term (USE-5). */
