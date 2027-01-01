@@ -6,6 +6,7 @@ export { writeFormula, writeNumber, type FormulaValues, type NumberQuery, type N
 export { canBeKey, commonKeySql, keyIsOneOf, NoKeyColumn, type KeyColumn, type KeyEngine } from './key-sql.ts'
 export { writeQuestion, type QuestionTable, type WrittenQuestion } from './question.ts'
 export { partRead } from './read.ts'
+export { duckdb } from './duckdb.ts'
 export { QUESTION_SQL, type QuestionSql, type TimeSort } from './sql.ts'
 export { NotWritten, RowsWriter, type AskedRows, type Asking } from './write.ts'
 export { placeIn, writePipeline, type Stage, type WrittenPipeline } from './pipeline.ts'

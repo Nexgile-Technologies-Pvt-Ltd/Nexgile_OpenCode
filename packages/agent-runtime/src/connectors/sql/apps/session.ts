@@ -3,9 +3,9 @@
  * records there are before one of them is read, and a question that needs too many calls or records is not asked. What comes back lies in memory until the
  * engine has worked out the answer, and then it is gone.
  */
-import { type AskDocuments, type DocumentService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import { type AppService, SqlFailed, type TableDescription } from '@nexgile/agent-ontology/from-sql'
 import type { AccountReport, Around, Column, Question, RawAnswer, ReadRequest, Session, TablePath } from '../driver.ts'
-import { noQueries, SqlFailure } from '../failure.ts'
+import { SqlFailure } from '../failure.ts'
 import { Rows, tooLarge } from '../guard.ts'
 import { ALWAYS, ANY_VALUE, type App, type AppField, type AppTable, both, type Cell, hasCellForm, NEVER, strangeCell, type Sums, type Test, type Wanted } from './app.ts'
 import { MOST_CALLS, tooManyCalls } from './client.ts'
@@ -357,27 +357,37 @@ export class AppSession implements Session {
     return Promise.reject(refused('read_only', `Nothing is ever changed in ${this.app.title} over this connection.`))
   }
 
-  catalog(): Promise<never> {
-    return Promise.reject(new SqlFailed('no_queries', noQueries(this.app.title).message))
+  /** A number of the checks of the map, in the SQL of `QUESTION_SQL`. */
+  async catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = this.options.readMs): Promise<Array<Record<string, unknown>>> {
+    // every second part is the number of a place
+    const parts = text.split(/\$(\d+)/).map((part, at) => (at % 2 === 0 ? part : { parameter: part }))
+    const question: Question = { kind: 'query', parts, values: new Map(values.map((value, at) => [String(at + 1), value])) }
+    try {
+      const { columns, rows } = await this.read({ question, person: null, limit: MOST_RECORDS, timeoutMs, withinMs: timeoutMs, label: { area: '', agent: null, run: null } }, signal)
+      return rows.map((row) => Object.fromEntries(columns.map(({ name }, at) => [name, row[at] ?? null])))
+    } catch (error) {
+      throw error instanceof SqlFailure ? new SqlFailed(error.code, error.message) : error
+    }
   }
 
   readonly service: NonNullable<Session['service']> = {
     place: () => ({ database: this.app.title, schema: this.app.schema }),
     ask: ({ path, body = {} }, signal) => {
-      const answer = this.answers[path as keyof DocumentService] as ((sent: object, signal: AbortSignal) => Promise<unknown>) | undefined
+      const answer = this.answers[path as keyof AppService] as ((sent: object, signal: AbortSignal) => Promise<unknown>) | undefined
       if (!answer) return Promise.reject(new Error(`Nothing of ${this.app.title} is at "${path}".`))
       return this.within(signal, 60_000, (inTime) => { this.app.client.begin(); return answer(body, inTime) }).catch((error: unknown) => { throw error instanceof SqlFailure ? new SqlFailed(error.code, error.message) : error })
     },
   }
 
   /** For the reader of the map and its checks (`from-sql/documents.ts`). */
-  private readonly answers: { [Path in keyof DocumentService]: (sent: DocumentService[Path]['sent'], signal: AbortSignal) => ReturnType<AskDocuments> & Promise<DocumentService[Path]['answer']> } = {
+  private readonly answers: { [Path in keyof AppService]: (sent: AppService[Path]['sent'], signal: AbortSignal) => Promise<AppService[Path]['answer']> } = {
     '/account': async (_, signal) => {
       const { version, refusal, canChange } = await this.app.account(signal, false)
       return { name: version, tooMuch: [refusal, canChange === null ? null : `The account can change something (${canChange}).`].filter((one) => one !== null) }
     },
-    '/tables': async (_, signal) => ({ tables: (await this.app.objects(signal)).map(({ schema, name }) => ({ schema, name, kind: 'table' as const })) }),
+    '/tables': async (_, signal) => ({ tables: (await this.app.objects(signal)).map(({ schema, name, about }) => ({ schema, name, kind: 'table' as const, ...(about !== null && { comment: about }) })) }),
     '/table': async ({ table }, signal) => { const found = await this.table(table, signal); return found && this.described(found) },
+    '/described': async ({ tables }, signal) => ({ tables: (await (this.app.several?.(tables, signal) ?? eachOf(tables, (table) => this.app.object(table, signal)))).filter((table) => table !== null).map((table) => this.described(table)) }),
     '/find': async ({ names }, signal) => ({
       found: await eachOf(names, async (parts) => {
         const [name, schema = null] = [...parts].reverse() as [string, string?]

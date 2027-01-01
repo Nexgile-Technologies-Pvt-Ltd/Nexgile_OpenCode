@@ -8,7 +8,7 @@
 import { availableParallelism } from 'node:os'
 import { type DuckDBConnection, DuckDBInstance, type DuckDBPreparedStatement, type DuckDBType, DuckDBTypeId, type DuckDBValue, JsonDuckDBValueConverter } from '@duckdb/node-api'
 import { FRAME, framesOf, type GivenColumn, type SaidAnswer, type SaidAnswers, type SaidFacts, type SaidNo, type StatementFrame, type StatementsFrame, type TableFacts, type TablesFrame } from './frames.ts'
-import { CLOSED, giveUp, lock, WALLS } from './lock.ts'
+import { CLOSED, giveUp, inZone, lock, WALLS } from './lock.ts'
 import { QUOTIENT } from './quotient.ts'
 import { MOST_DIGITS, sqlType } from './types.ts'
 
@@ -75,7 +75,7 @@ class Table {
   private cast(value: string, type: GivenColumn['type']): string {
     // an order of letters belongs to the column
     if (type === 'number' || type.startsWith('varchar')) return value
-    // what comes without a zone is a time of UTC, because that is the clock here
+    // what comes without a zone is a time of that of the question, which is UTC where nobody says another one
     return type === 'instant' ? `cast(${value} as timestamptz) at time zone 'UTC'` : `cast(${value} as ${sqlType(type)!})`
   }
 
@@ -208,6 +208,7 @@ for await (const { kind, table, body } of framesOf(Bun.stdin.stream() as unknown
     case FRAME.tables: {
       const given = JSON.parse(text.decode(body)) as TablesFrame
       mostAnswerBytes = given.mostAnswerBytes
+      await work(async () => { if (given.zone !== 'UTC') await inZone(connection, given.zone) })
       await work(async () => { for (const [at, one] of given.tables.entries()) tables.push(await new Table(connection, at, one).begin()) })
       break
     }

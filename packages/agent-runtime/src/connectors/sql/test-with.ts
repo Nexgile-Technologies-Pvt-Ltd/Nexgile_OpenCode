@@ -11,7 +11,7 @@ import type { Around, Session } from './driver.ts'
 import { askingWith } from './asking.ts'
 import { NoProof, SqlFailure } from './failure.ts'
 import type { DatabaseSecret } from './secret.ts'
-import { isOfDocuments, type SqlSettings } from './settings.ts'
+import { isApp, isOfDocuments, type SqlSettings } from './settings.ts'
 import { type DatabaseSystem, howToReadWith, refusalWith } from './system.ts'
 
 const TEST_MS = 15_000
@@ -76,7 +76,9 @@ export async function testWith(system: DatabaseSystem, settings: SqlSettings, se
     // a database of documents names every right itself, and an account that can make a table there cannot always take it away again
     const canWrite = isOfDocuments(settings) && report.canChange !== null ? false : await session.tryToWrite(table, signal)
     const change = canWrite ? `it could make the table ${table}, which was taken away again` : report.canChange
-    if (change === null) set('no_write', 'yes', 'It can only read. The server refused to make a table.')
+    // nothing is ever tried there: the system itself says what the account may do
+    if (change === null && report.isUnproven) set('no_write', 'not_tested', `${system.title} does not say whether the account may change something. Nothing of this connection can send a change.`)
+    else if (change === null) set('no_write', 'yes', isApp(settings.system) ? `${system.title} says that the account has no right to change anything.` : 'It can only read. The server refused to make a table.')
     else if (canWrite && report.canChange === null && system.whenNothingIsChecked) set('no_write', 'no', `The account has only rights to read, and still ${change}. ${system.whenNothingIsChecked}`, 'too_many_rights')
     else set('no_write', 'no', refusalWith(system, settings, { ...report, canChange: change }) ?? `The account can change something (${change}). ${howToReadWith(system, settings)}`, 'too_many_rights')
   } catch (error) {

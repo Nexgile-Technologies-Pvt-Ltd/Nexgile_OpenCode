@@ -15,6 +15,8 @@ export interface TablesFrame {
   tables: Array<{ name: string[]; columns: GivenColumn[] }>
   /** The answers of all statements have so many bytes at the most. */
   mostAnswerBytes: number
+  /** In which zone a day begins for a `timestamptz`. */
+  zone: string
 }
 export interface StatementFrame {
   sql: string

@@ -2,12 +2,12 @@
 import { expect, test } from 'bun:test'
 import type { KeyReading } from '@nexgile/agent-spec/key-rules'
 import type { SqlConnection } from '../../from-sql/connection.ts'
-import type { SqlEngine, TableDescription } from '../../from-sql/describe.ts'
+import type { AskedEngine, TableDescription } from '../../from-sql/describe.ts'
 import { commonKeyQuestions } from '../../checks/common-keys.ts'
 import { commonKeySql, type KeyEngine } from '../key-sql.ts'
 import { QUESTION_SQL } from '../sql.ts'
 
-const ENGINES = Object.keys(QUESTION_SQL) as SqlEngine[]
+const ENGINES = Object.keys(QUESTION_SQL) as AskedEngine[]
 const ODD = [`' or 1=1 --`, `'; drop table accounts; --`, `"; drop table accounts; --`, '\\', `\\' or 1=1 --`, '`x`', '] or 1=1 --', '’ or 1=1 --', 'ʼ or 1=1 --', '/* x */', '$1', '$$', ':1', '?', '@p1', '%s', '\uFEFF$&']
 const ruleWith = (text: string): KeyReading => ({ strip: text, strip_end: text, after: '-', before: '/', zeros: 10, join: text, values: [{ from: text, to: text }] })
 const columns = [{ field: 'no', name: 'f.a', sort: { kind: 'text', type: 'varchar(20)' } }, { field: 'position', name: 'f.b', sort: { kind: 'integer', type: 'integer' } }] as const

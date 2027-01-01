@@ -102,7 +102,7 @@ export interface RowQuestions {
 }
 
 /** The same for each database: how it is written lies in its `QuestionSql`. */
-export const numberFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: WhyOf) => ({ write }: ValuesQuestion): Promise<Answer<Exact | null>> => {
+export const numberFrom = (connection: SqlConnection, sql: QuestionSql, whyOf: (error: SqlFailed) => NoAnswer | null) => ({ write }: ValuesQuestion): Promise<Answer<Exact | null>> => {
   const { text, values, columns, read } = write(sql)
   return answered(async () => {
     const [row] = await connection.query(text, values)

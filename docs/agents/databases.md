@@ -1,6 +1,6 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, the warehouses Snowflake, Databricks, BigQuery and Redshift, and MongoDB and DynamoDB, which keep documents. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, the warehouses Snowflake, Databricks, BigQuery and Redshift, and MongoDB and DynamoDB, which keep documents. Salesforce, SAP, ServiceNow and Dynamics 365 are asked in the same way, and have [a page of their own](app-sources.md). This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
@@ -21,6 +21,7 @@ The rules that make this safe do not depend on a model:
 | [Redshift](#prepare-redshift) | Amazon keeps the version, for a cluster and for Redshift Serverless | Password, or a role or an access key of AWS | No |
 | [MongoDB](#prepare-mongodb), also Atlas | 4.4 or later | Password, or a certificate of its own | No |
 | [DynamoDB](#prepare-dynamodb) | Amazon keeps one version for all | A role of AWS, without a key, or an access key | No |
+| [Salesforce, SAP, ServiceNow, Dynamics 365](app-sources.md), with the part `app_sources` | Their makers keep one for all. SAP: OData 2 and 4 | An app with OAuth, a password (SAP, ServiceNow), or a certificate (Dynamics 365) | No |
 
 The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and so are the ways into SQL Server without a password. An area has them with the part `connections`, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or with [`features: [connections]`](runtime.md#new-parts-of-an-area) in its settings. They were tried with servers in containers, the oldest of these versions and the newest one of December 2026: SQL Server 2017, 2019, 2022 and 2025 (there is no image of 2016), MySQL 8.0 and 9.7, MariaDB 10.6 and 12.3, MongoDB 4.4 and 8.3, and not in Atlas. Oracle was tried only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there. **DynamoDB** was tried with the program that AWS gives to developers (3.3), behind a made-up service that checks the signatures and the rights as AWS describes them, and not yet with an account. The identities of **Microsoft Entra** come from a made-up service too, and a door before a real SQL Server looks at their tokens. The tickets of **Kerberos** come from a real one, that of MIT, and not from a Windows domain.
 

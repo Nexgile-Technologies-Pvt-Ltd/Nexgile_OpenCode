@@ -25,7 +25,7 @@ import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { needsNoSecret } from './settings.ts'
 import { areaSignInOf, digestOf, personSignInOf, settingsAt } from './sign-in.ts'
-import { createSqlConnector, type SqlConnector } from './sql/index.ts'
+import { createSqlConnector, isApp, type SqlConnector } from './sql/index.ts'
 import { rowNow, secretFor, together } from './together.ts'
 import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
 
@@ -50,6 +50,8 @@ export interface ConnectorsParts {
   callBackAt?: A2aConnectorOptions['callBackAt']
   /** Whether the web may be read from this area (CNX-10). Without it, from none. */
   mayReadWeb?(areaId: string): boolean
+  /** Whether a system that is no database may be asked like one from this area (ACR-8). Without it, from none. */
+  mayAskApps?(areaId: string): boolean
   /** How the program reaches the internet. Without it, by the names that this machine knows and by the proxy of its environment. */
   web?: Pick<WebConnectorOptions, 'browserFor' | 'fetch' | 'lookUp' | 'pagesFor' | 'reach'>
   /** What workbenches have prepared for a push (TOL-5). Without it, nothing is pushed. `fetch`: in the tests of a package, the server that stands in the test. */
@@ -174,11 +176,13 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, mayAskApps, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
     const row = await rowNow(store, areaId, name)
+    // whatever asks it: with its part off, it is not there
+    if (row?.kind === 'sql' && isApp(String(row.settings.system)) && !mayAskApps?.(areaId)) return null
     return row && url !== undefined ? { ...row, settings: settingsAt(row.settings, url) } : row
   }
   const secretsOf = (areaId: string, row: ConnectionRow, name: string) => secretFor(row, { secretOf, again: () => rowOf(areaId, row.name) }, areaId, name)

@@ -624,15 +624,16 @@ export function createDynamics(around: Around): AppService {
     })
     return { status: 200, body: { '@odata.context': `${RESOURCE}${BASE}/$metadata#Microsoft.Dynamics.CRM.RetrieveMetadataChangesResponse`, ServerVersionStamp: `${around.next()}!12/28/2026 08:00:00`, DeletedMetadata: { Count: 0, IsReadOnly: false, Keys: [], Values: [] }, EntityMetadata: all } }
   }
-  interface Criteria { FilterOperator?: string; Conditions?: Array<{ ConditionOperator: string; PropertyName: string; Value: { Type: string; Value: string } }> }
-  function holds({ FilterOperator: how = 'And', Conditions: conditions = [] }: Criteria = {}, one: Record<string, unknown>): boolean {
+  interface Criteria { FilterOperator?: string; Conditions?: Array<{ ConditionOperator: string; PropertyName: string; Value: { Type: string; Value: string } }>; Filters?: Criteria[] }
+  function holds({ FilterOperator: how = 'And', Conditions: conditions = [], Filters: filters = [] }: Criteria = {}, one: Record<string, unknown>): boolean {
     const each = conditions.map(({ ConditionOperator: operator, PropertyName: name, Value: { Type: type, Value: value } }) => {
       if (!(name in one)) throw new No(400, '0x80044351', `The property ${name} does not exist.`)
       if (type !== (typeof one[name] === 'boolean' || isRecord(one[name]) ? 'System.Boolean' : 'System.String')) throw new No(400, '0x80044352', `The value of ${name} has another type.`)
       const there = String(isRecord(one[name]) ? (one[name] as { Value: unknown }).Value : one[name]).toLowerCase()
       return operator === 'Equals' ? there === value.toLowerCase() : there !== value.toLowerCase()
     })
-    return conditions.length === 0 || (how === 'Or' ? each.some(Boolean) : each.every(Boolean))
+    each.push(...filters.map((filter) => holds(filter, one)))
+    return each.length === 0 || (how === 'Or' ? each.some(Boolean) : each.every(Boolean))
   }
   /** What nobody has asked for comes as null. */
   const only = (one: Record<string, unknown>, names: readonly string[]): Record<string, unknown> => Object.fromEntries(Object.entries(one).map(([name, value]) => [name, ['@odata.type', 'LogicalName', 'SchemaName', 'MetadataId', 'HasChanged', ...names].includes(name) ? value : null]))

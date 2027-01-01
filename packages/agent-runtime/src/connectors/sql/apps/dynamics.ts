@@ -23,6 +23,9 @@ const PAGE = 5_000
 const PAGE_OF_ELASTIC = 500
 /** It adds up no more records than this at once. */
 export const MOST_ADDED = 50_000
+/** What is asked about a table, and about so many of them in one call. */
+const DESCRIBED = ['EntitySetName', 'DisplayName', 'Description', 'PrimaryIdAttribute', 'TableType', 'IsRetentionEnabled', 'Privileges'] as const
+const DESCRIBED_AT_ONCE = 40
 /** Into so many parts a sum is taken apart at once. */
 const MOST_PARTS = 12
 /** An address has 32,768 letters at the most. */
@@ -102,9 +105,11 @@ export class Dynamics implements App {
   // --- what there is ---
 
   /** The description of tables, with nothing in it that nobody has asked for. */
-  private async tables(more: ReadonlyArray<readonly [name: string, type: 'String' | 'Boolean', value: string]>, names: readonly string[], columns: readonly string[] | null, signal: AbortSignal): Promise<TableSaid[]> {
+  private async tables(called: readonly string[], names: readonly string[], columns: readonly string[] | null, signal: AbortSignal): Promise<TableSaid[]> {
+    const equal = ([name, type, value]: readonly [name: string, type: 'String' | 'Boolean', value: string]) => ({ ConditionOperator: 'Equals', PropertyName: name, Value: { Type: `System.${type}`, Value: value } })
+    const named = called.map((name) => equal(['LogicalName', 'String', name]))
     const query = {
-      Criteria: { FilterOperator: 'And', Conditions: [...more, ...SHOWN].map(([name, type, value]) => ({ ConditionOperator: 'Equals', PropertyName: name, Value: { Type: `System.${type}`, Value: value } })) },
+      Criteria: { FilterOperator: 'And', Conditions: [...(named.length === 1 ? named : []), ...SHOWN.map(equal)], ...(named.length > 1 && { Filters: [{ FilterOperator: 'Or', Conditions: named }] }) },
       Properties: { AllProperties: false, PropertyNames: [...names, ...(columns === null ? [] : ['Attributes'])] },
       ...(columns !== null && { AttributeQuery: { Properties: { AllProperties: false, PropertyNames: [...columns] } } }),
     }
@@ -123,8 +128,22 @@ export class Dynamics implements App {
   async object({ schema, name: asked }: { schema: string | null; name: string }, signal: AbortSignal): Promise<DyTable | null> {
     const name = asked.toLowerCase()
     if ((schema !== null && schema.toLowerCase() !== this.schema) || !NAME.test(name)) return null
-    const [said] = await this.tables([['LogicalName', 'String', name]], ['EntitySetName', 'DisplayName', 'Description', 'PrimaryIdAttribute', 'TableType', 'IsRetentionEnabled', 'Privileges'], COLUMN, signal)
-    if (!said?.EntitySetName || !SET.test(said.EntitySetName) || said.LogicalName !== name) return null
+    const [said] = await this.tables([name], DESCRIBED, COLUMN, signal)
+    return said?.LogicalName === name ? this.tableOf(said, signal) : null
+  }
+
+  async several(names: ReadonlyArray<{ name: string }>, signal: AbortSignal): Promise<DyTable[]> {
+    const all: DyTable[] = []
+    for (let from = 0; from < names.length; from += DESCRIBED_AT_ONCE) {
+      const said = await this.tables(names.slice(from, from + DESCRIBED_AT_ONCE).map(({ name }) => name), DESCRIBED, COLUMN, signal)
+      for (const one of said) { const table = await this.tableOf(one, signal); if (table) all.push(table) }
+    }
+    return all
+  }
+
+  private async tableOf(said: TableSaid, signal: AbortSignal): Promise<DyTable | null> {
+    const name = said.LogicalName
+    if (!said.EntitySetName || !SET.test(said.EntitySetName) || !NAME.test(name)) return null
     const { privileges, secured } = await this.rights(signal)
     if (!mayRead(said, privileges)) return null
     const columns = (said.Attributes ?? []).filter((one) => one.IsValidForRead !== false && one.IsValidODataAttribute !== false && !one.AttributeOf)
@@ -198,6 +217,7 @@ export class Dynamics implements App {
       version: `${TITLE} (Web API ${VERSION})`,
       refusal: all.some((one) => mayRead(one, privileges)) ? null : 'The account may not read any table of Dynamics 365. Give its user a role that reads.',
       canChange: changed ? `${has(changed).join(', ')} records of ${changed.LogicalName}` : null,
+      ...(!isKnown && { isUnproven: true as const }),
       warnings: isKnown ? [] : ['Dynamics 365 does not say what this account may do, so nobody can tell whether it may change something. Nothing of this connection can send a change. Give its user only roles that read.'],
     }
   }

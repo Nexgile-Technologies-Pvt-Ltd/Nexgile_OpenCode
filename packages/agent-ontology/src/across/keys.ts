@@ -3,10 +3,11 @@
  *
  * The keys that come back stay in memory and are compared there. They stand in no message, and whoever calls this gives on only what was counted.
  */
-import { asNumber, SqlFailed, type SqlConnection, type WhyOf } from '../from-sql/connection.ts'
+import { asNumber, SqlFailed, type SqlConnection } from '../from-sql/connection.ts'
+import { appsWhyOf } from '../from-sql/apps.ts'
 import { bigquerySql } from '../from-sql/bigquery.ts'
 import { databricksSql } from '../from-sql/databricks.ts'
-import { columnOf, isUnique, type SqlEngine, type TableDescription } from '../from-sql/describe.ts'
+import { APP_ENGINES, type AskedEngine, columnOf, isUnique, type TableDescription } from '../from-sql/describe.ts'
 import { mysqlSql } from '../from-sql/mysql.ts'
 import { oracleSql } from '../from-sql/oracle.ts'
 import { UNKNOWN_SORT } from '../from-sql/plain.ts'
@@ -91,24 +92,26 @@ const MOST_ROWS = 5_000
 const LARGE = 1_000_000
 const LOOKED_AMONG = 200_000
 /** These take the same part each time, from all over the table. */
-const PART_IS_STEADY: ReadonlySet<SqlEngine> = new Set(['postgresql', 'sqlserver', 'oracle'])
+const PART_IS_STEADY: ReadonlySet<AskedEngine> = new Set(['postgresql', 'sqlserver', 'oracle'])
 /** Letters of a text that are compared. */
 const LETTERS = 100
 
 /** They let nobody write a row whose key is there already. A warehouse keeps a primary key as a note only. */
-const HOLDS_KEYS: ReadonlySet<SqlEngine> = new Set(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'])
+const HOLDS_KEYS: ReadonlySet<AskedEngine> = new Set(['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle', ...APP_ENGINES])
 
-const WHY_OF: Readonly<Record<SqlEngine, WhyOf>> = {
+type WhyNot = (error: SqlFailed) => NoAnswer | null
+const WHY_OF: Readonly<Record<AskedEngine, WhyNot>> = {
   postgresql: whyOfPostgres, sqlserver: whyOfSqlServer, mysql: mysqlSql.whyOf, mariadb: mysqlSql.whyOf, oracle: oracleSql.whyOf, snowflake: snowflakeSql.whyOf, databricks: databricksSql.whyOf, bigquery: bigquerySql.whyOf, redshift: redshiftSql.whyOf,
+  salesforce: appsWhyOf, sap: appsWhyOf, servicenow: appsWhyOf, dynamics: appsWhyOf,
 }
 
-export const whyOfEngine = (engine: SqlEngine): WhyOf => WHY_OF[engine]
+export const whyOfEngine = (engine: AskedEngine): WhyNot => WHY_OF[engine]
 
 /** `20260331` as `2026-03-31` */
 const dayFrom = (value: unknown): string => String(asNumber(value)).padStart(8, '0').replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3')
 
 /** `most`: rows that one answer of the connection may have, where it has such a limit. `whyOf`: for a connection whose failures have codes of its own. */
-export function keyQuestions(connection: SqlConnection, engine: SqlEngine, { most, whyOf = WHY_OF[engine] }: { most?: number; whyOf?: (error: SqlFailed) => NoAnswer | null } = {}): KeyQuestions {
+export function keyQuestions(connection: SqlConnection, engine: AskedEngine, { most, whyOf = WHY_OF[engine] }: { most?: number; whyOf?: WhyNot } = {}): KeyQuestions {
   const [sql, keySql] = [QUESTION_SQL[engine], KEY_SQL[engine]]
   const as = (name: string) => sql.quoted(name)
   const isOnce = ({ table, columns }: KeyPlace): boolean => HOLDS_KEYS.has(engine) && isUnique(table, columns)

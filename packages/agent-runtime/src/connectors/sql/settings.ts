@@ -7,6 +7,7 @@ import { usualWay } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
 import { isTimeZone, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { AwsSignInSchema } from '../http/sign-ins/settings.ts'
+import { isService } from './apps/service-path.ts'
 import { AuthoritySchema, addressSchema, line as wordSchema, problemIn, TlsSchema } from '../settings.ts'
 
 /** The limits of one question at a warehouse when nothing is written. */
@@ -209,7 +210,58 @@ const DynamoSettings = z.strictObject({
   ...overHttps,
 })
 
-const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings, MongoSettings, DynamoSettings] as const
+/**
+ * Systems that are no database (apps/, ACR-8). They are asked over HTTPS, and each call takes a part of what the company may send them in a day. `most_calls`: of one
+ * question, its counts among them. One that needs more is refused before.
+ */
+export const MOST_CALLS_OF_A_QUESTION = 20
+const ofApps = { most_calls: z.int().min(1).max(MOST_CALLS_OF_A_QUESTION).meta({ usual: MOST_CALLS_OF_A_QUESTION }).optional(), most_seconds: mostSeconds, ...mostRows, ...overHttps }
+const SalesforceSettings = z.strictObject({
+  system: z.literal('salesforce'),
+  host: machine.describe('The address of your organisation at Salesforce, such as acme.my.salesforce.com.'),
+  /** With a user of its own behind it ("Run As"), which can only read. */
+  sign_in: z.enum(['oauth']).optional(),
+  client_id: wordSchema.describe('The consumer key of the app that you have made there.'),
+  ...ofApps,
+})
+const SERVICES = /[\s,]+/
+/** One in each line, or with commas. */
+export const servicesIn = (text: string): string[] => [...new Set(text.split(SERVICES).filter((one) => one !== ''))]
+const SapSettings = z.strictObject({
+  system: z.literal('sap'),
+  host: machine.describe('The machine that answers for SAP over HTTPS, such as sap.example.com.'),
+  services: z.string().min(1).max(8_000).refine((text) => { const all = servicesIn(text); return all.length >= 1 && all.length <= 20 && all.every(isService) }, 'Write the paths of up to 20 services, one in each line, such as /sap/opu/odata/sap/API_SALES_ORDER_SRV.')
+    .describe('The services whose records may be seen, each by its path, one in each line, such as /sap/opu/odata/sap/API_SALES_ORDER_SRV.'),
+  client: z.string().regex(/^\d{3}$/, 'Write the three digits of the client, such as 100.').optional(),
+  /** Of the names of the fields. */
+  language: z.string().regex(/^[a-z]{2}$/, 'Write two letters, such as en or de.').meta({ usual: 'en' }).optional(),
+  sign_in: z.enum(['password', 'oauth']).optional(),
+  user: line(128).optional(),
+  token_url: addressSchema('https://sap.example.com/sap/bc/sec/oauth2/token').optional(),
+  client_id: wordSchema.optional(),
+  scope: wordSchema.optional(),
+  ...ofApps,
+})
+const ServiceNowSettings = z.strictObject({
+  system: z.literal('servicenow'),
+  host: machine.describe('The address of your instance, such as acme.service-now.com.'),
+  sign_in: z.enum(['password', 'oauth']).optional(),
+  user: line(128).optional(),
+  client_id: wordSchema.optional(),
+  ...ofApps,
+})
+const DynamicsSettings = z.strictObject({
+  system: z.literal('dynamics'),
+  host: machine.describe('The address of the environment, such as acme.crm4.dynamics.com.'),
+  /** A service principal of Microsoft Entra, with a user of its own in the environment that can only read. */
+  sign_in: z.enum(['oauth', 'certificate']).optional(),
+  tenant: z.string().max(255).regex(/^[A-Za-z0-9][A-Za-z0-9.-]*$/, 'Write the ID of the tenant, or one of its domains.'),
+  client_id: wordSchema,
+  sign_in_url: addressSchema('https://login.microsoftonline.com').optional(),
+  ...ofApps,
+})
+
+const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings, BigQuerySettings, RedshiftSettings, MongoSettings, DynamoSettings, SalesforceSettings, SapSettings, ServiceNowSettings, DynamicsSettings] as const
 const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
 
 /** `asks.abc123.eu-central-1.redshift.amazonaws.com`, or with the number of the account for a workgroup. Behind an address of one's own network nobody sees it. */
@@ -232,6 +284,8 @@ export const FIELDS_OF_WAYS: Readonly<Record<string, Readonly<Record<string, Rea
   snowflake: { key_pair: { user: true }, oauth: { token_url: true, client_id: true, scope: false } },
   redshift: { password: { user: true }, machine: OF_AWS, access_key: OF_AWS },
   mongodb: { password: { user: true, auth_database: false }, certificate: {} },
+  sap: { password: { user: true }, oauth: { token_url: true, client_id: true, scope: false } },
+  servicenow: { password: { user: true }, oauth: { client_id: true } },
 }
 
 export const SqlSettingsSchema = z
@@ -265,6 +319,10 @@ export type SqlSettings = z.infer<typeof SqlSettingsSchema>
 export type SystemName = SqlSettings['system']
 /** Those that keep documents, each with fields of its own. They are read by a table and conditions, and take no SQL (documents/). */
 export type DocumentSystem = 'mongodb' | 'dynamodb'
+/** Those that are no database. Questions to them are SQL all the same, in the words of DuckDB (apps/). */
+export const APP_SYSTEMS = ['salesforce', 'sap', 'servicenow', 'dynamics'] as const satisfies readonly SystemName[]
+export type AppSystem = (typeof APP_SYSTEMS)[number]
+export const isApp = (system: string): system is AppSystem => (APP_SYSTEMS as readonly string[]).includes(system)
 export const isOfDocuments = (settings: SqlSettings): settings is SettingsOf<DocumentSystem> => settings.system === 'mongodb' || settings.system === 'dynamodb'
 
 /** How the account signs in. */

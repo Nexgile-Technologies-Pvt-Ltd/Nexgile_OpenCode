@@ -106,12 +106,17 @@ describe('Servicely: signing in', () => {
     expect((await read(again.body.access_token)).status).toBe(401)
     expect((await form({ grant_type: 'refresh_token', ...client, refresh_token: token.body.refresh_token })).status).toBe(200)
 
+    // the client by itself works for the user whom an administrator has named for it, and who changes nothing
+    const own = (await form({ grant_type: 'client_credentials', ...client })).body.access_token
+    expect((await read(own)).status).toBe(200)
+
     const refused: Array<[Record<string, string>, number, string]> = [
       [{ grant_type: 'password', client_id: clientId, client_secret: 'wrong', username: 'rita.requester', password: DEV_SERVICELY.users['rita.requester'].password }, 401, 'invalid_client'],
       [{ grant_type: 'password', ...client, username: 'rita.requester', password: 'wrong' }, 401, 'access_denied'],
       [{ grant_type: 'password', ...client, username: 'lee.left', password: '' }, 401, 'access_denied'],
       [{ grant_type: 'refresh_token', ...client, refresh_token: 'made-up' }, 401, 'invalid_grant'],
-      [{ grant_type: 'client_credentials', ...client }, 400, 'unsupported_grant_type'],
+      [{ grant_type: 'client_credentials', client_id: clientId, client_secret: 'wrong' }, 401, 'invalid_client'],
+      [{ grant_type: 'device_code', ...client }, 400, 'unsupported_grant_type'],
     ]
     for (const [fields, status, error] of refused) {
       const got = await form(fields)

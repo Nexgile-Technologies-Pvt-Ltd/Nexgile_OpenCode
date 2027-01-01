@@ -14,11 +14,11 @@
  */
 import { BLANKS, CAPITAL_LETTERS, LONGEST_KEY, OTHER_DIGITS, ruleOfField, SIGNS, SMALL_LETTERS, UNSEEN, type KeyReading, type KeyRule } from '@nexgile/agent-spec/key-rules'
 import type { ColumnSort } from '../from-sql/plain.ts'
-import type { ColumnKind, SqlEngine } from '../from-sql/describe.ts'
+import type { AskedEngine, ColumnKind } from '../from-sql/describe.ts'
 import { QUESTION_SQL } from './sql.ts'
 
-/** DuckDB is the closed process that puts the parts of a question together (`@nexgile/data-across`). */
-export type KeyEngine = SqlEngine | 'duckdb'
+/** DuckDB is the closed process that puts the parts of a question together (`@nexgile/data-across`), and that works out what a system says that is no database. */
+export type KeyEngine = AskedEngine | 'duckdb'
 
 export interface KeyColumn {
   /** How the map calls the field. `by_field` of a rule speaks of it. */
@@ -274,7 +274,7 @@ const duckdb = usual({
   digits: "'', 'g'", withNothing: true,
 })
 
-const DIALECTS: Readonly<Record<KeyEngine, KeyDialect>> = { postgresql, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, duckdb }
+const DIALECTS: Readonly<Record<KeyEngine, KeyDialect>> = { postgresql, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, duckdb, salesforce: duckdb, sap: duckdb, servicenow: duckdb, dynamics: duckdb }
 
 /** One field of the key by its rule. Not one letter of a rule is in it. */
 function fieldSql(engine: KeyEngine, { field, name, sort }: KeyColumn, rule: KeyRule, put: Text): string {

@@ -8,7 +8,11 @@ import { type Edit, edited, low, quoted, wordsIn } from './tree.ts'
 
 const KINDS: Readonly<Record<FieldType, SimpleKind>> = { text: 'text', whole: 'integer', decimal: 'decimal', double: 'float', yes_no: 'boolean', day: 'date', clock: 'clock', moment: 'moment', local: 'local_moment' }
 export const kindOf = ({ type }: Pick<AppField, 'type'>): SimpleKind => KINDS[type]
-const inText = (text: string): string => `'${text.replaceAll("'", "''")}'`
+/** DuckDB reads its statement up to the first sign 0, so a value with one is put together there. */
+export const inText = (text: string): string => {
+  const parts = text.split('\u0000').map((part) => `'${part.replaceAll("'", "''")}'`)
+  return parts.length === 1 ? parts[0]! : `(${parts.join(' || chr(0) || ')})`
+}
 
 /** A value has its place in the text by this name until it stands there itself. */
 const PLACE = 'nx_value_'
