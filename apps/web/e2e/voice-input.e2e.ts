@@ -69,7 +69,7 @@ async function speechService() {
 async function toneAsMicrophone(page: Page): Promise<void> {
   await page.addInitScript(() => {
     if (!navigator.mediaDevices) return // a frame that is no secure context
-    navigator.mediaDevices.getUserMedia = async () => {
+    MediaDevices.prototype.getUserMedia = async () => {
       const context = new AudioContext()
       const tone = context.createOscillator()
       const out = context.createMediaStreamDestination()
