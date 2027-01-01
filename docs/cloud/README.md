@@ -69,6 +69,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Runner gateway](runner-gateway.md)
 - [Runner hosting](runner-hosting.md)
 - [Environments that are built ahead](environments.md)
+- [What a workspace runs on](workspace-machines.md), for administrators
 - [Machines of your own](own-machines.md)
 - [Preview addresses](previews.md)
 

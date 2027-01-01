@@ -25,6 +25,7 @@ import { LoadFailed } from '../components/LoadFailed'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { ListCount, ListEmpty } from '../components/SettingsList'
 import { SettingsTableSkeleton } from '../components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -215,7 +216,7 @@ export default function MachinesPage() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.settings.machines.heading')}>{t('web.settings.machines.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.settings.machines.heading')}>{t('web.settings.machines.description')} <SettingsGuide guide="workspace-machines" section="your-own-machines" /></SettingsPageHeading>
         {answer && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={isMaking} onClick={() => void makeKey(null)} data-machine-pair="">
             <Plus aria-hidden="true" className="size-4" />

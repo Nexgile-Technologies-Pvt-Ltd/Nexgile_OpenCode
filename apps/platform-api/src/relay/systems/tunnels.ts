@@ -29,15 +29,12 @@ import { RELAY_ANSWERS_CHANNEL, RELAY_ORDERS_CHANNEL } from '../signals.ts'
 import { isSilent } from '../store.ts'
 import { isServed, standingOf } from '../versions.ts'
 import { CrossingLine, type CrossingDeps, type End, type Line, type LineEvents } from './crossing.ts'
-import { hostOf, refusals, sentenceOf, sinceWords, SYSTEM_LIMITS, type Refusal } from './rules.ts'
+import { hostOf, refusals, sentenceOf, sinceWords, SYSTEM_LIMITS, SYSTEMS_CHANNEL, type Refusal } from './rules.ts'
 import {
   addUse, countTunnels, dropTunnel, insertTunnel, isDatabase, keepDatabaseTunnels, keepTunnels, ofProgram, personAt, systemOfDatabase, systemsFor, tunnelElsewhere, whoOpens, type AskedDatabase, type PersonAt, type Program, type Runner, type SystemFor, type Used,
   type UsedBy,
 } from './store.ts'
 export type { AskedDatabase, Runner } from './store.ts'
-
-/** Payload: an organisation's id. What is open there for whom is something else than before. */
-export const SYSTEMS_CHANNEL = 'relay_systems'
 
 /** The relay's line came to the wrong copy of this service so often: from now on the other one is reached through the database. */
 const LINE_TRIES = 3

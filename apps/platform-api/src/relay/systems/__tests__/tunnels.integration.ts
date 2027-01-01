@@ -7,7 +7,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { SYSTEMS_TUNNEL_PATH } from '@nexgile/platform-client/internal'
 import { TUNNEL_LIMITS, TunnelStream } from '@nexgile/tunnel'
 import { SYSTEM_LIMITS } from '../rules.ts'
-import { A, anotherCopy, call, clearSystems, closeSystemsWorld, DATABASE, dial, echo, first, flip, FLAG, list, machineOfThread, offering, open, openSystemsWorld, P, PACKAGES, read, refusalOf, relays, serving, tell, until, w, workspace, type Copy, type Serving } from './systems-world.ts'
+import { A, anotherCopy, call, clearSystems, closeSystemsWorld, DATABASE, dial, echo, first, flip, FLAG, list, machineOfThread, offering, open, openSystemsWorld, P, PACKAGES, read, refusalOf, relays, ruleSet, serving, tell, until, w, workspace, type Copy, type Serving } from './systems-world.ts'
 
 const HOST = 'db.acme.internal'
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
@@ -210,6 +210,20 @@ describe('who gets one', () => {
     await open('orders-db', { openFor: 'nobody' })
     const err = await ended
     expect([err.code, err.note]).toEqual(['closed', 'The connection to db.acme.internal was ended: it is not open for this workspace any more.'])
+    expect(performance.now() - began).toBeLessThan(2000)
+    await until(isClean)
+  })
+
+  test('a workspace that has the set of rules for which the system is open: taking the set away cuts what is open', async () => {
+    const { id, session } = await ready()
+    const set = await ruleSet('Payments', { kind: 'workspace', id })
+    await open('orders-db', { openFor: 'some', ruleSetIds: [set.id] })
+    const line = await dial(session, HOST, 5432)
+    await line.opened
+    const ended = new Promise<any>((resolve) => line.once('error', resolve))
+    const began = performance.now()
+    await set.takeAll()
+    expect((await ended).code).toBe('closed')
     expect(performance.now() - began).toBeLessThan(2000)
     await until(isClean)
   })

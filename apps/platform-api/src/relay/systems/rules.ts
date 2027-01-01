@@ -8,6 +8,8 @@ import { runnersApiBase } from '../../specs/code-imports/token.ts'
 import providerHostsFile from '../../../../../infra/runner/security/provider-hosts.json' with { type: 'json' }
 
 export const PRIVATE_NETWORK_FLAG = 'cloud.private_network'
+/** Payload: an organisation's id. What is open there for whom is something else than before. */
+export const SYSTEMS_CHANNEL = 'relay_systems'
 
 export const SYSTEM_LIMITS = {
   /** Connections that are open at the same time from one workspace, to all systems together; or to one database that chats ask. */

@@ -17,6 +17,7 @@ import { platform } from '../shell/platform'
 import { LoadFailed } from './components/LoadFailed'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
+import { SettingsGuide } from './components/SettingsGuide'
 import { SettingsLoading } from './components/SettingsLoading'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
@@ -47,7 +48,7 @@ export function OrgPhonesView({ stored: { accepted }, canEdit, busy, saved, prob
   const [hasRead, setHasRead] = useState(false)
   return (
     <div className="flex flex-col gap-4" data-org-phones={accepted ? 'accepted' : 'not-accepted'}>
-      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.workspaces.phones.help')}</p>
+      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.workspaces.phones.help')} <SettingsGuide guide="workspace-machines" section="phone-apps" /></p>
       <ul className="flex list-disc flex-col gap-1 ps-5 text-label-sm leading-relaxed text-secondary">
         <li>{t('web.settings.workspaces.phones.whereAndroid')}</li>
         <li>{t('web.settings.workspaces.phones.whereIphone')}</li>

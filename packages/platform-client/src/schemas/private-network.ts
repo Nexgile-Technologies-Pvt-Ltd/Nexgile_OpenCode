@@ -16,7 +16,7 @@ import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { RELAY_LIMITS, RELAY_SYSTEM_KINDS } from './relay.ts'
 
 export const NETWORK_LIMITS = {
-  /** Workspaces, and repositories, that one system is open for. */
+  /** Workspaces, repositories, and sets of rules, that one system is open for. */
   openings: 200,
   searchChars: 200,
   /** The use of so many days is summed up in the list. */
@@ -51,6 +51,8 @@ export const NetworkSystemAccess = z.strictObject({
   workspaces: z.array(z.strictObject({ id: Id, name: z.string().max(200) })).max(NETWORK_LIMITS.openings),
   /** Open for each workspace that has one of these. */
   repositories: z.array(z.strictObject({ id: Id, name: z.string().max(600) })).max(NETWORK_LIMITS.openings),
+  /** Open for each workspace that has one of these sets of rules (rule-sets.ts), itself or through a repository. A set of a group, a task, an automation or a door opens nothing. */
+  ruleSets: z.array(Named).max(NETWORK_LIMITS.openings),
   /** The relay's file changed its address, its names or its port after it was opened: it is closed until somebody opens it again. */
   changed: z.boolean(),
   by: Person.nullable(),
@@ -99,16 +101,17 @@ const Ids = z.array(Id).max(NETWORK_LIMITS.openings).default([])
 export const SetSystemAccessBody = z
   .strictObject({
     openFor: z.enum(OPEN_FOR),
-    /** With `some`: at least one workspace or repository. */
+    /** With `some`: at least one workspace, repository or set of rules. */
     workspaceIds: Ids,
     repositoryIds: Ids,
+    ruleSetIds: Ids,
     /** The `version` of the system that the person looked at; another one by now: 409 `conflict` with the system of now. */
     version: z.number().int().min(1),
   })
   .superRefine((body, ctx) => {
-    const named = body.workspaceIds.length + body.repositoryIds.length
-    if (body.openFor === 'some' && named === 0) ctx.addIssue({ code: 'custom', path: ['workspaceIds'], message: 'name at least one workspace or repository' })
-    if (body.openFor !== 'some' && named > 0) ctx.addIssue({ code: 'custom', path: ['openFor'], message: 'must be "some" when workspaces or repositories are named' })
+    const named = body.workspaceIds.length + body.repositoryIds.length + body.ruleSetIds.length
+    if (body.openFor === 'some' && named === 0) ctx.addIssue({ code: 'custom', path: ['workspaceIds'], message: 'name at least one workspace, repository or set of rules' })
+    if (body.openFor !== 'some' && named > 0) ctx.addIssue({ code: 'custom', path: ['openFor'], message: 'must be "some" when workspaces, repositories or sets of rules are named' })
   })
 export type SetSystemAccessBody = z.infer<typeof SetSystemAccessBody>
 

@@ -26,7 +26,7 @@ const cloudSignIn = ({ id, name, settings, audience, minutes, outside, ...s }: C
 type System = RouteResponse<Routes['network.systems.list']>['items'][number]
 const system = (s: System): Found<SettingsValue<'network-systems'>> => ({
   id: s.id,
-  value: { openFor: s.access.openFor, workspaceIds: s.access.workspaces.map((w) => w.id).sort(), repositoryIds: s.access.repositories.map((r) => r.id).sort() },
+  value: { openFor: s.access.openFor, workspaceIds: s.access.workspaces.map((w) => w.id).sort(), repositoryIds: s.access.repositories.map((r) => r.id).sort(), ruleSetIds: s.access.ruleSets.map((r) => r.id).sort() },
   about: { name: s.name, relayId: s.relayId, kind: s.kind, address: s.address, isChanged: s.access.changed },
   seen: s.version,
 })

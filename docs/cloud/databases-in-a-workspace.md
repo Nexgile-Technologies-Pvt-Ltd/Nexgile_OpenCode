@@ -56,7 +56,7 @@ Commands in the folder of a thread have a database of their own, named after the
 a small one. So two threads that migrate at the same moment do not meet. What a thread changed goes with the thread; the main database stays as it is until somebody works in it.
 
 Whoever drops the database of a thread (`dropdb`, `DROP DATABASE`) and makes it anew keeps an empty one: that is how test programs begin from nothing. A thread on
-[its own machine](threads.md) has servers of its own there, which are filled as at the beginning.
+[its own machine](working-in-a-workspace.md#threads-on-machines-of-their-own) has servers of its own there, which are filled as at the beginning.
 
 ## What stays, and what goes
 

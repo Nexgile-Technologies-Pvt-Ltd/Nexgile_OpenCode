@@ -119,7 +119,7 @@ belongs in the folder of the project. A step that tries it fails with a sentence
 
 Settings, **Environments** lists the builds of the chosen environment as its versions, with what each one was made for and how it ended.
 
-- **Use this version again** goes back to an older good one. New workspaces start from it until somebody presses **Take the pin out**, however many
+- **Use again** goes back to an older good one. New workspaces start from it until somebody presses **Take the pin out**, however many
   newer builds go well. The nights go on meanwhile, so that the newest one is ready then. The copy of a chosen version is never cleaned up. Is it gone
   already, the page says so, and nothing changes. **Keep version 14 instead** does the same with the one that is in use now.
 - **What changed.** Below the versions one line compares the one that is shown with the good one before it: "14 against 13: vite 6.0.1 → 6.0.3, 12 packages

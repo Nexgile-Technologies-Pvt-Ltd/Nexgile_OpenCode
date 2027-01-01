@@ -1028,8 +1028,8 @@ export const AUDIT_ACTIONS = {
   },
   'network.system_access_changed': {
     targetType: 'network_system',
-    details: z.strictObject({ host: Host, port: Count, open_for_was: z.enum(OPEN_FOR), open_for: z.enum(OPEN_FOR), added: z.array(Uuid).max(2 * NETWORK_LIMITS.openings), removed: z.array(Uuid).max(2 * NETWORK_LIMITS.openings) }),
-    description: "MCH-12: an Owner or Admin said for whom a system in the company's own network is open, which programs in a workspace reach through a relay: for `nobody`, for `all` workspaces, or for `some`. `added` and `removed`: the ids of the workspaces and repositories that it is open for since, and no more. `open_for_was` is `nobody` too when the relay's file had changed the system, which closed it.",
+    details: z.strictObject({ host: Host, port: Count, open_for_was: z.enum(OPEN_FOR), open_for: z.enum(OPEN_FOR), added: z.array(Uuid).max(3 * NETWORK_LIMITS.openings), removed: z.array(Uuid).max(3 * NETWORK_LIMITS.openings) }),
+    description: "MCH-12: an Owner or Admin said for whom a system in the company's own network is open, which programs in a workspace reach through a relay: for `nobody`, for `all` workspaces, or for `some`. `added` and `removed`: the ids of the workspaces, repositories and sets of rules that it is open for since, and no more. `open_for_was` is `nobody` too when the relay's file had changed the system, which closed it.",
     sample: { host: 'packages.acme.internal', port: 443, open_for_was: 'nobody', open_for: 'some', added: ['0197f3a2-7c1e-7b3a-9d2f-1a2b3c4d5e6f'], removed: [] },
   },
   // CTL-7: never the name of an account, a key or a token

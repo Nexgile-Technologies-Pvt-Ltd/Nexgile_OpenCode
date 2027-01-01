@@ -16,6 +16,7 @@ const named = (n: number, name: string) => ({ id: id(n), name })
 const SHOP = named(1, 'shop-demo')
 const PAYMENTS = named(2, 'payments')
 const REPOSITORY = named(3, 'acme/shop')
+const SET = named(4, 'Payments')
 
 const system = (over: Partial<NetworkSystem> = {}, access: Partial<NetworkSystem['access']> = {}): NetworkSystem =>
   NetworkSystem.parse({
@@ -34,7 +35,7 @@ const system = (over: Partial<NetworkSystem> = {}, access: Partial<NetworkSystem
     used: { connections: 0, requests: 0, bytes: 0 },
     version: 3,
     ...over,
-    access: { openFor: 'nobody', workspaces: [], repositories: [], changed: false, by: null, at: null, ...access },
+    access: { openFor: 'nobody', workspaces: [], repositories: [], ruleSets: [], changed: false, by: null, at: null, ...access },
   })
 const relay = (name: string, state: NetworkRelay['state'], lastSeenAt: string | null = '2026-12-31T09:05:00.000Z'): NetworkRelay => ({ id: id(20), name, state, lastSeenAt, systems: 1 })
 
@@ -67,6 +68,7 @@ describe('for whom it is open', () => {
     expect(said(system())).toBe('Closed')
     expect(said(system({}, { openFor: 'all' }))).toBe('All workspaces')
     expect(said(system({}, { openFor: 'some', workspaces: [SHOP, PAYMENTS], repositories: [REPOSITORY] }))).toBe('shop-demo, payments, and acme/shop')
+    expect(said(system({}, { openFor: 'some', repositories: [REPOSITORY], ruleSets: [SET] }))).toBe('acme/shop and Payments')
   })
 
   test('many are counted, and "1 more" is never said where the name fits as well', () => {
@@ -115,24 +117,26 @@ describe('the use of the last days', () => {
 })
 
 describe('the choice', () => {
-  const open = system({}, { openFor: 'some', workspaces: [SHOP], repositories: [REPOSITORY] })
+  const open = system({}, { openFor: 'some', workspaces: [SHOP], repositories: [REPOSITORY], ruleSets: [SET] })
 
   test('what is sent is what the server takes', () => {
     for (const openFor of ['nobody', 'all', 'some'] as const) expect(SetSystemAccessBody.safeParse(bodyOf({ ...choiceOf(open), openFor }, 3)).success).toBe(true)
     // the names stay on the page when a person looks at another choice, and are not sent with it
-    expect(bodyOf({ ...choiceOf(open), openFor: 'all' }, 3)).toEqual({ openFor: 'all', workspaceIds: [], repositoryIds: [], version: 3 })
-    expect(bodyOf(choiceOf(open), 7)).toEqual({ openFor: 'some', workspaceIds: [SHOP.id], repositoryIds: [REPOSITORY.id], version: 7 })
+    expect(bodyOf({ ...choiceOf(open), openFor: 'all' }, 3)).toEqual({ openFor: 'all', workspaceIds: [], repositoryIds: [], ruleSetIds: [], version: 3 })
+    expect(bodyOf(choiceOf(open), 7)).toEqual({ openFor: 'some', workspaceIds: [SHOP.id], repositoryIds: [REPOSITORY.id], ruleSetIds: [SET.id], version: 7 })
   })
 
   test('"only some" without one is not finished', () => {
-    expect(isUnfinished({ openFor: 'some', workspaces: [], repositories: [] })).toBe(true)
-    expect(isUnfinished({ openFor: 'some', workspaces: [], repositories: [REPOSITORY] })).toBe(false)
-    expect(isUnfinished({ openFor: 'nobody', workspaces: [], repositories: [] })).toBe(false)
+    expect(isUnfinished({ openFor: 'some', workspaces: [], repositories: [], ruleSets: [] })).toBe(true)
+    expect(isUnfinished({ openFor: 'some', workspaces: [], repositories: [], ruleSets: [SET] })).toBe(false)
+    expect(isUnfinished({ openFor: 'some', workspaces: [], repositories: [REPOSITORY], ruleSets: [] })).toBe(false)
+    expect(isUnfinished({ openFor: 'nobody', workspaces: [], repositories: [], ruleSets: [] })).toBe(false)
   })
 
   test('nothing is sent when nothing changed, except to open one again whose address changed', () => {
     expect(isSame(choiceOf(open), open)).toBe(true)
     expect(isSame({ ...choiceOf(open), workspaces: [SHOP, PAYMENTS] }, open)).toBe(false)
+    expect(isSame({ ...choiceOf(open), ruleSets: [] }, open)).toBe(false)
     expect(isSame({ ...choiceOf(open), openFor: 'all' }, open)).toBe(false)
     const two = system({}, { openFor: 'some', workspaces: [SHOP, PAYMENTS] })
     expect(isSame({ ...choiceOf(two), workspaces: [PAYMENTS, SHOP] }, two)).toBe(true)

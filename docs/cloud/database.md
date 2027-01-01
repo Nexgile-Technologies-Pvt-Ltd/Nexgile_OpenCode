@@ -2804,6 +2804,9 @@ The base tables:
   somebody ordered, how far it is, what it cost, what it left out and could not find out. `company_draft_sources`: its sources, each free for one draft at a time. `company_draft_questions`: what it
   asked a person, and the answer. `company_draft_entries`: which entries it wrote, in groups. `company_draft_work`: what a worker that was stopped has found already; it is gone when the draft ends. No
   row of a source is in any of them. Expand only: new tables.
+- `0812_system_openings_for_rule_sets.sql` (MCH-12 with CTL-6, [systems in your own network](inner-systems.md)) adds `rule_set_id` to `relay_system_openings`: a system is open for a set of
+  rules, besides for workspaces and repositories, and the opening goes with the set. `0813_system_openings_for_rule_sets_index.sql` builds its index. Expand only: a column that may be null,
+  and a check that took the place of a narrower one.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -15,8 +15,8 @@ Nexgile has this behind a switch and turns it on for one organisation after the 
 - **Only what your file names.** A command in a workspace reaches a system of the file by its name, and nothing else in your network: no
   other server, no other port, no address. Nexgile cannot change that, and neither can somebody who took over an account at Nexgile.
 - **Only for whom it is open.** A system that you add is closed. An Owner or Admin of your organisation at Nexgile opens it, for all
-  workspaces, for some, or for those with a repository. When you give a system another address, name or port, it is closed again until
-  somebody opened it.
+  workspaces, for some, for those with a repository, or for those with a [set of rules](rule-sets.md). When you give a system another
+  address, name or port, it is closed again until somebody opened it.
 - **The relay calls out.** It opens a line to Nexgile over HTTPS, port 443, for each connection. Your firewall needs no rule for anything
   that comes in from the internet.
 - **The password stays with you.** When your file says what the relay signs in with, the relay does it. A workspace and Nexgile never have
@@ -100,6 +100,10 @@ leave the relay.
 
 An Owner or Admin opens **Settings**, **Network access**. Each system stands there under **Systems in your network**, closed. **Open** asks for whom.
 Commands in those workspaces reach it within seconds.
+
+Where sets of rules are turned on, a system can be open for a set, such as "Payments". Then it is open in each workspace that has this set, itself
+or through one of its repositories, and it is closed there within 20 seconds when the set is taken away or deleted. A set that somebody has through
+a group, and one of a scheduled task, an automation or a door, opens nothing: a system is open for everybody in a workspace, or for nobody.
 
 A database can also be asked by chats, without any workspace that reaches it: whoever connects databases chooses it under **Settings**, **Databases**.
 It is open for that one connection then, and **Network access** shows its name.

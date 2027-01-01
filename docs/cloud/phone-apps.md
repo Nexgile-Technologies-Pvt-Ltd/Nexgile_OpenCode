@@ -117,13 +117,13 @@ taken over for itself.
 `ANDROID_HOME`, `adb` and the accepted licence are there for every command as soon as the organisation accepted it.
 
 - **Gradle** fetches the platform and the build tools of the project itself, from `dl.google.com` and `maven.google.com`: both are
-  in the network preset **Android builds** ([network-access.md](network-access.md)). A JDK is not in the image; the project's
-  [setup](environment-setup.md) installs it, or an agent.
+  in the network preset **Android builds** ([Network access](organisation-settings.md#network-access)). A JDK is not in the image; the project's
+  [setup](environments.md) installs it, or an agent.
 - `./gradlew connectedDebugAndroidTest` runs the project's instrumentation tests on the phone that runs. Other
   tools that speak with a phone through `adb`, which a repository may bring, were not tried here.
 - **A server in the workspace.** An app finds a dev server that listens in the workspace at `10.0.2.2:<port>`, as with an
   emulator on a computer, and at `localhost:<port>` after `adb reverse tcp:<port> tcp:<port>`.
-- Everything else the phone reaches goes through the workspace's [network rules](network-access.md), as everything in the workspace does.
+- Everything else the phone reaches goes through the workspace's [network rules](organisation-settings.md#network-access), as everything in the workspace does.
 
 ## iPhones
 

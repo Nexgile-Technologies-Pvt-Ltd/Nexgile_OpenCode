@@ -7,6 +7,7 @@ import { RULE_KINDS, RULE_SET_LIMITS as L, type ReadySet, type RuleKind, type Ru
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { setChangesPlaces } from '../../relay/systems/store.ts'
 import { deleteRulesOfSet } from '../message-rules/service.ts'
 import type { Actor } from '../orgs/store.ts'
 import { beyond, countSets, deleteSetRow, getSet, holdSet, insertPlace, insertSet, placesThere, refKey, removePlace, saveSet, type SetRow } from './store.ts'
@@ -105,6 +106,7 @@ export async function deleteSet(env: RuleSetsEnv, tx: OrgTx, actor: RuleActor, i
   const places = countOf(await answer(tx, id))
   if (places > 0 && !evenInUse) throw new ApiError('conflict', 'This set holds somewhere. Say that it may be deleted anyway.', { details: { reason: 'rule_set_in_use', places } })
   await deleteRulesOfSet(env, tx, actor, id)
+  await setChangesPlaces(tx, id)
   await deleteSetRow(tx, id)
   await record(env, tx, actor, 'rule_set.deleted', id, { set: set.name, places })
 }
@@ -126,6 +128,7 @@ export async function giveSet(env: RuleSetsEnv, tx: OrgTx, actor: RuleActor, id:
     given++
     await record(env, tx, actor, 'rule_set.given', id, { set: set.name, kind: ref.kind, to: refKey(ref) })
   }
+  if (given > 0) await setChangesPlaces(tx, id)
   return given
 }
 
@@ -133,5 +136,6 @@ export async function takeSet(env: RuleSetsEnv, tx: OrgTx, actor: RuleActor, id:
   const set = await held(tx, id, null, 'share')
   const gone = await removePlace(tx, id, placeId)
   if (!gone) throw new ApiError('not_found', 'It does not have this set any more.', { details: { reason: 'place_gone' } })
+  await setChangesPlaces(tx, id)
   await record(env, tx, actor, 'rule_set.taken', id, { set: set.name, kind: gone.kind, from: gone.id })
 }

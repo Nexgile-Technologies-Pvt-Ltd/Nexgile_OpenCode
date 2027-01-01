@@ -8,7 +8,7 @@ import { Authority } from '../../../../../relay/src/systems/authority.ts'
 import { markFromMachine } from '../../../modules/own-machines/origin.ts'
 import { watchRelays } from '../../jobs.ts'
 import { addUse } from '../store.ts'
-import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, tell, w, workspace, workspaceWith } from './systems-world.ts'
+import { A, app, B, call, clearSystems, closeSystemsWorld, DATABASE, first, flip, FLAG, list, log, machineOfThread, offering, ok, open, openSystemsWorld, P, PACKAGES, paired, ruleSet, SETS, tell, w, workspace, workspaceWith } from './systems-world.ts'
 
 beforeAll(() => openSystemsWorld('systems'))
 afterAll(closeSystemsWorld)
@@ -32,7 +32,7 @@ describe('what a relay offers', () => {
       ['Package server', 'http', 'http://packages.acme.internal:8081', ['packages.acme.internal'], 8081, true, true, null, id],
       ['orders-db', 'tcp', 'db.acme.internal:5432', ['db.acme.internal', '10.1.2.3'], 5432, false, false, null, id],
     ])
-    for (const s of page.items) expect(s.access).toEqual({ openFor: 'nobody', workspaces: [], repositories: [], changed: false, by: null, at: null })
+    for (const s of page.items) expect(s.access).toEqual({ openFor: 'nobody', workspaces: [], repositories: [], ruleSets: [], changed: false, by: null, at: null })
     // a relay that has nothing but systems works
     expect((await call('GET', `/knowledge-connections/${id}`)).body.connection.state).toBe('ok')
   })
@@ -180,6 +180,8 @@ describe('an administrator', () => {
       [{ openFor: 'some', workspaceIds: ['x'], version: s.version }, 'workspaceIds'],
       [{ openFor: 'some', workspaceIds: [crypto.randomUUID()], version: s.version }, 'workspaceIds'],
       [{ openFor: 'some', repositoryIds: [crypto.randomUUID()], version: s.version }, 'repositoryIds'],
+      [{ openFor: 'some', ruleSetIds: [crypto.randomUUID()], version: s.version }, 'ruleSetIds'],
+      [{ openFor: 'nobody', ruleSetIds: [crypto.randomUUID()], version: s.version }, 'openFor'],
       [{ openFor: 'some', workspaceIds: Array.from({ length: NETWORK_LIMITS.openings + 1 }, () => crypto.randomUUID()), version: s.version }, 'workspaceIds'],
     ] as const) {
       const sent = await put(body)
@@ -224,6 +226,88 @@ describe('an administrator', () => {
     expect((await list(`?q=${encodeURIComponent('100 % <b>_')}`)).items.map((s: any) => s.name)).toEqual(['Größe 100 % <b>_x</b>'])
     expect((await list('?q=DB-42.')).total).toBe(1)
     expect((await list('?q=nothing-like-this'))).toMatchObject({ total: 0, items: [], nextCursor: null })
+  })
+})
+
+describe('a set of rules', () => {
+  const names = async (session: string) => (await systemsOf(session)).open.map((s: any) => s.hosts[0])
+
+  test('opens a system for the workspaces that have it, themselves or through a repository that they work in; taken away, it is closed there', async () => {
+    await offering(PACKAGES, DATABASE)
+    const [one, two, third] = [await workspace(), await workspace(2), await workspace()]
+    const thread = await machineOfThread(one.id)
+    const set = await ruleSet('Payments', { kind: 'workspace', id: one.id })
+    const opened = await open('Package server', { openFor: 'some', ruleSetIds: [set.id] })
+    expect(opened.access).toMatchObject({ openFor: 'some', workspaces: [], repositories: [], ruleSets: [{ id: set.id, name: 'Payments' }] })
+    expect((await audits()).at(-1)!.details).toMatchObject({ open_for: 'some', added: [set.id], removed: [] })
+    const open3 = () => Promise.all([one, two, third].map(({ session }) => names(session)))
+    expect(await open3()).toEqual([['packages.acme.internal'], [], []])
+    expect(await names(thread.session)).toEqual(['packages.acme.internal'])
+    const before = (await beat(two.session)).systemsVersion
+    await set.give({ kind: 'repository', id: two.repositoryIds[1]! })
+    expect((await beat(two.session)).systemsVersion).not.toBe(before)
+    expect(await open3()).toEqual([['packages.acme.internal'], ['packages.acme.internal'], []])
+    // one to read in is not one that it works in
+    await w.t.admin`update workspace_repositories set reading = true where workspace_id = ${two.id} and repository_id = ${two.repositoryIds[1]!}`
+    expect(await names(two.session)).toEqual([])
+    await w.t.admin`update workspace_repositories set reading = false where workspace_id = ${two.id}`
+    await set.takeAll()
+    expect(await open3()).toEqual([[], [], []])
+    expect((await shown('Package server')).access.ruleSets).toHaveLength(1)
+  })
+
+  test('that holds only for some of the work in a workspace opens nothing there', async () => {
+    await offering(PACKAGES)
+    const mine = await workspace()
+    const group = crypto.randomUUID()
+    await w.t.admin`insert into org_groups (org_id, id, name) values (${A}, ${group}, 'Payments people')`
+    const set = await ruleSet('Of some', { kind: 'group', id: group }, { kind: 'door', id: 'address' })
+    await open('Package server', { openFor: 'some', ruleSetIds: [set.id] })
+    await w.t.admin`insert into org_rule_set_places (org_id, id, set_id, workspace_id, task) values (${A}, ${crypto.randomUUID()}, ${set.id}, ${mine.id}, ${crypto.randomUUID()})`
+    expect(await names(mine.session)).toEqual([])
+  })
+
+  test('that is deleted takes its opening with it, and what was open for it alone is open for nobody', async () => {
+    await offering(PACKAGES)
+    const mine = await workspace()
+    const set = await ruleSet('Short', { kind: 'workspace', id: mine.id })
+    await open('Package server', { openFor: 'some', ruleSetIds: [set.id] })
+    expect(await names(mine.session)).toHaveLength(1)
+    await set.remove()
+    expect(await names(mine.session)).toEqual([])
+    expect((await shown('Package server')).access).toMatchObject({ openFor: 'some', workspaces: [], repositories: [], ruleSets: [] })
+    // a new one of that name is another one
+    await ruleSet('Short', { kind: 'workspace', id: mine.id })
+    expect(await names(mine.session)).toEqual([])
+  })
+
+  test('of another organisation is not known here', async () => {
+    await offering(PACKAGES)
+    const s = await shown('Package server')
+    const theirs = ok(await call('POST', '/rule-sets', { name: 'Theirs', rules: { mergeWhenReady: false } }, P.outsider, B), 201) as { id: string }
+    const sent = await call('PUT', `/network/systems/${s.id}/access`, { openFor: 'some', ruleSetIds: [theirs.id], version: s.version })
+    expect([sent.status, sent.body.error.details]).toEqual([400, [expect.objectContaining({ path: 'ruleSetIds', reason: 'unknown' })]])
+    expect((await shown('Package server')).access.openFor).toBe('nobody')
+  })
+
+  test('opens nothing while sets of rules are turned off, and the page names none; whoever saves the system then closes it for the set', async () => {
+    await offering(PACKAGES)
+    const [mine, other] = [await workspace(), await workspace()]
+    const set = await ruleSet('Payments', { kind: 'workspace', id: mine.id })
+    await open('Package server', { openFor: 'some', workspaceIds: [other.id], ruleSetIds: [set.id] })
+    expect(await names(mine.session)).toHaveLength(1)
+    await flip(SETS, false)
+    expect([await names(mine.session), await names(other.session)]).toEqual([[], ['packages.acme.internal']])
+    const s = await shown('Package server')
+    expect(s.access).toMatchObject({ workspaces: [{ id: other.id }], ruleSets: [] })
+    const refused = await call('PUT', `/network/systems/${s.id}/access`, { openFor: 'some', ruleSetIds: [set.id], version: s.version })
+    expect([refused.status, refused.body.error.details.flag]).toEqual([403, SETS])
+    await flip(SETS, true)
+    expect(await names(mine.session)).toHaveLength(1)
+    await flip(SETS, false)
+    await open('Package server', { openFor: 'some', workspaceIds: [other.id] })
+    await flip(SETS, true)
+    expect([await names(mine.session), (await shown('Package server')).access.ruleSets]).toEqual([[], []])
   })
 })
 

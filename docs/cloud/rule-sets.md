@@ -14,6 +14,8 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
 - **Where several sets meet, the strictest counts for each single rule.** A workspace can hold the set of its repository, one of the group of the person who
   writes, and one of the scheduled task that runs. "What holds here?" shows for each rule what counts, and which set makes it so.
 - **A set of a repository or a workspace** counts for everything in the workspace: chats, threads, sub-tasks, scheduled runs and its own machine for a thread.
+- **A set of a repository or a workspace can open [a system of your own network](inner-systems.md)**, which an Owner or Admin chose under **Network access**. This is the one thing that a
+  workspace has more through a set, and it is not a rule of the set: **Network access** names the sets, and a deleted set opens nothing.
 - **A set of a [group](groups.md)** counts for the work of the people in it, in every workspace. Where several people write to one chat, the sets of all of them count. A sub-task
   and a thread have the people of the chat that started them. What nobody started counts as the work of the owner of the workspace.
 - **A set of a task, an automation or a door** counts for the work that comes from it, and for all threads and sub-tasks that it starts.

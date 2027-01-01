@@ -6,6 +6,7 @@
  *   npm and pip install the company's packages, a program reads the orders API and the orders database, and none of them needs a password. All of it in
  *   the workspace that ran before, without a restart, for the agent and for the person's own terminal.
  * - What the relay's file does not name stays out of reach: other hosts, a redirect, another method or path, an address, another port.
+ * - A system that is open for a set of rules is open while the workspace's repository has this set (CTL-6).
  * - The relay stops: a sentence within seconds. The system is closed: the next command hears it. Who used what is on the settings page.
  * - `@slow`: Maven, .NET, yarn, pnpm and the PostgreSQL client that people use, each with an empty cache, from the company's own servers.
  */
@@ -13,6 +14,7 @@ import type { Page } from '@playwright/test'
 import { AgentShell } from './support/agent-shell.ts'
 import { CompanySystems, turnSystemsOn } from './support/company-systems.ts'
 import { gotoReady } from './support/load.ts'
+import { giveSet, makeSet, ruleSetsOn } from './support/rule-sets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -32,9 +34,9 @@ async function newChat(page: Page): Promise<void> {
 
 const systems = async (team: SpecsTeam) => (await clientOf(team).call('network.systems.list', { params: { orgId: team.orgId }, query: {} })).items
 /** Opens (or closes) systems as the Owner's page does. */
-async function open(team: SpecsTeam, names: readonly string[], openFor: 'nobody' | 'all' | 'some', repositoryIds: string[] = []): Promise<void> {
+async function open(team: SpecsTeam, names: readonly string[], openFor: 'nobody' | 'all' | 'some', repositoryIds: string[] = [], ruleSetIds: string[] = []): Promise<void> {
   for (const system of (await systems(team)).filter(({ name }) => names.includes(name)))
-    await clientOf(team).call('network.systems.setAccess', { params: { orgId: team.orgId, systemId: system.id }, body: { openFor, workspaceIds: [], repositoryIds, version: system.version } })
+    await clientOf(team).call('network.systems.setAccess', { params: { orgId: team.orgId, systemId: system.id }, body: { openFor, workspaceIds: [], repositoryIds, ruleSetIds, version: system.version } })
 }
 
 /** PostgreSQL's protocol by hand (https://www.postgresql.org/docs/current/protocol-flow.html), so that nothing has to be installed: it signs in as anybody, without a password. */
@@ -147,7 +149,19 @@ test('npm, pip, an API and a database of the company, in a workspace that was th
     // it comes back, and one that is closed is closed at once for the next command
     await company.startAgain()
     await expect.poll(() => sh(`curl -sS -m 10 -o /dev/null -w '%{http_code}' ${packages}/npm/@acme%2fprices`), { timeout: 90_000, intervals: [3_000] }).toContain('200')
-    await open(team, ['Packages'], 'nobody')
+
+    // open for a set of rules that the repository has, and closed when the set is taken from it
+    const [client, org] = [clientOf(team), { id: team.orgId, slug: team.orgSlug }]
+    await ruleSetsOn(org)
+    await expect.poll(async () => (await client.call('flags.org', { params: { orgId: org.id } })).flags['cloud.rule_sets'], { timeout: 30_000 }).toBe(true)
+    const set = await makeSet(client, org, { name: 'Payments', rules: { mergeWhenReady: false } })
+    const reaches = () => sh(`curl -sS -m 10 -o /dev/null -w '%{http_code}' ${packages}/npm/@acme%2fprices 2>&1`)
+    await open(team, ['Packages'], 'some', [], [set.id])
+    await expect.poll(reaches, { timeout: 60_000, intervals: [2_000] }).not.toContain('200')
+    await giveSet(client, org, set.id, [{ kind: 'repository', id: installed.repositories[0]!.id }])
+    await expect.poll(reaches, { timeout: 60_000, intervals: [2_000] }).toContain('200')
+    const [place] = (await client.call('ruleSets.places', { params: { orgId: org.id, setId: set.id }, query: {} })).items
+    await client.call('ruleSets.take', { params: { orgId: org.id, setId: set.id, placeId: place!.placeId } })
     await expect.poll(() => sh(`curl -sS -m 10 ${links}/npm/x`), { timeout: 60_000, intervals: [2_000] }).toContain('is not open for this workspace')
 
     // who used what

@@ -1926,6 +1926,20 @@
      "default": [],
      "ref": "repositories",
      "more": "Such as `data.nexgile_repository.x.id`. At most 200."
+    },
+    {
+     "name": "ruleSetIds",
+     "as": "rule_set_ids",
+     "words": "With `some`: the ids of the sets of rules that a workspace or one of its repositories has.",
+     "type": "set",
+     "of": {
+      "type": "string",
+      "pattern": "id"
+     },
+     "maxItems": 200,
+     "default": [],
+     "ref": "rule-sets",
+     "more": "Such as `nexgile_rule_set.x.id`. At most 200."
     }
    ]
   },

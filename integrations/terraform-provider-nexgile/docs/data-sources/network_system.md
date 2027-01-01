@@ -29,4 +29,5 @@ data "nexgile_network_system" "x" {
 - `details` (Any) What the platform says besides, and nobody can set.
 - `open_for` (String) For whom the system behind the relay is open.
 - `repository_ids` (Set of String) With `some`: the ids of the repositories.
+- `rule_set_ids` (Set of String) With `some`: the ids of the sets of rules that a workspace or one of its repositories has.
 - `workspace_ids` (Set of String) With `some`: the ids of the workspaces.

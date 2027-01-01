@@ -1,7 +1,7 @@
 /**
  * The guides for a customer's administrators (SRC-2, #896): `docs/specs/connect-sharepoint.md`,
  * `connect-google-drive.md` and `connect-notion.md` (SRC-12), `connect-confluence.md`, `connect-jira.md` (JSY-1.1), `connect-azure-boards.md` (JSY-4), `connect-figma.md` (DSI-5), `connect-relay.md` (SRC-10), `connect-slack.md` and `connect-teams.md` (SRC-13), `connect-teams-meetings.md`, `connect-zoom.md` and `connect-google-meet.md` (KNW-6) and
- * `docs/cloud/azure-devops.md` (RPO-3.1), `bitbucket.md` and `bitbucket-server.md` (RPO-4), `gitlab.md` and `git-server.md` (PLT-06), `git-relay.md` (RPO-9), `show-others.md` (the epic #2298), `signed-commits.md` (PRQ-7), `inner-systems.md` (MCH-12), `allowed-addresses.md` (CTL-4), `message-rules.md` (CTL-13), `plugin-rules.md` (CTL-14), `cloud-sign-in.md` (MCH-13), `customer-keys.md` (CTL-9), `benefit.md` (CTL-11), `api-threads.md` (DOR-2), `terminal/cloud.md` of `docs` (CLI-2), `settings-api.md` (CLI-10), `slack.md` (DOR-5), for the people who run an API gateway `export-api-logs.md` (IMP-4), for the people who know the test system `test-accounts-file.md` (#1740), and for those who build the application that gets a feedback button `feedback-button.md` (BTN-3), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
+ * `docs/cloud/azure-devops.md` (RPO-3.1), `bitbucket.md` and `bitbucket-server.md` (RPO-4), `gitlab.md` and `git-server.md` (PLT-06), `git-relay.md` (RPO-9), `show-others.md` (the epic #2298), `signed-commits.md` (PRQ-7), `inner-systems.md` (MCH-12), `workspace-machines.md` (the epic #2297), `allowed-addresses.md` (CTL-4), `message-rules.md` (CTL-13), `plugin-rules.md` (CTL-14), `cloud-sign-in.md` (MCH-13), `customer-keys.md` (CTL-9), `benefit.md` (CTL-11), `api-threads.md` (DOR-2), `terminal/cloud.md` of `docs` (CLI-2), `settings-api.md` (CLI-10), `slack.md` (DOR-5), for the people who run an API gateway `export-api-logs.md` (IMP-4), for the people who know the test system `test-accounts-file.md` (#1740), and for those who build the application that gets a feedback button `feedback-button.md` (BTN-3), which the app shows at `/guides/<name>` without signing in, so that a person can send the address to their IT.
  * One text for the documentation and the app: the build reads the files (build/guides.ts).
  *
  * A guide starts with its title (`# …`) and is written in the Markdown of `../legal/markdown.ts`, with code blocks and pictures.
@@ -40,6 +40,7 @@ export const GUIDE_FILES = {
   'signed-commits': 'docs/cloud/signed-commits.md',
   'repository-rights': 'docs/cloud/repository-rights.md',
   'inner-systems': 'docs/cloud/inner-systems.md',
+  'workspace-machines': 'docs/cloud/workspace-machines.md',
   'allowed-addresses': 'docs/cloud/allowed-addresses.md',
   'message-rules': 'docs/cloud/message-rules.md',
   'plugin-rules': 'docs/cloud/plugin-rules.md',
