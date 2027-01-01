@@ -28,8 +28,8 @@ curl localhost:8081/metrics              # Prometheus text
 ```
 
 Startup needs the database (see [database.md](database.md)): the service refuses to start when PostgreSQL cannot be
-reached (`database_unavailable`) or a migration of its release is not applied (`migrations_missing`, "run bun run
-db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
+reached (`database_unavailable`), when its address leads to a pooler (`database_behind_pooler`), or when a migration
+of its release is not applied (`migrations_missing`, "run bun run db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
 `BYPASSRLS` and owns no table (`database_role_unsafe`).
 
 Always start the service from `apps/platform-api` (the scripts above do). Bun reads `bunfig.toml` only from the

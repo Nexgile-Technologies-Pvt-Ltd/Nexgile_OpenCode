@@ -3291,6 +3291,10 @@ Channels in use:
   sees what others have finished (`read committed`). So the administrator of the server may give the database the time zone of the company or
   a stricter order of transactions (`OWN_SETTINGS` in `packages/db/src/pool.ts`). Migrations say the same. A connection that you open yourself,
   with `psql` or a tool for reports, has the settings of the server.
+- `DATABASE_URL` and `DATABASE_SYSTEM_URL` have the address of the server itself, and not that of a pooler in front of it, such as PgBouncer
+  (often port 6432). The service has a pool of its own, and hears through its connections what other instances do. A pooler refuses the settings
+  above, and the service ends at its start with `database_behind_pooler`. Do not make the pooler ignore them
+  (`ignore_startup_parameters`): then they are lost without a word.
 - Two transactions that each wait for a row that the other holds: PostgreSQL ends one of them (SQLSTATE `40P01`), and that is
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The

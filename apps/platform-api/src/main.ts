@@ -16,7 +16,7 @@
  * database pools close, then the process exits 0. A second signal exits 1.
  */
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
-import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
+import { DbUnavailableError, isBehindPooler, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { HEALTH_ROUTES, PERSONAL_SECRETS_FLAG, ROUTES, type FlagKey, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -2049,6 +2049,12 @@ function startupFailure(err: unknown): { msg: string; fields: Record<string, unk
   if (err instanceof KeyProviderProbeError) return { msg: err.message, fields: { event: 'key_provider_unusable', key_provider: err.provider, kek_id: err.kekId, reason: err.reason } }
   if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (err instanceof DockerEgressWiringError) return { msg: err.message, fields: { event: 'runner_docker_egress_unavailable' } }
+  if (isBehindPooler(err)) {
+    return {
+      msg: 'DATABASE_URL or DATABASE_SYSTEM_URL leads to a pooler, such as PgBouncer. Give the address of the PostgreSQL server itself: the service has a pool of its own (see docs/cloud/database.md)',
+      fields: { event: 'database_behind_pooler' },
+    }
+  }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {

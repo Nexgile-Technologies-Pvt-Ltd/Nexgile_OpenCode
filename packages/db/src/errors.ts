@@ -158,6 +158,15 @@ export function isConnectionError(err: unknown): boolean {
 }
 
 /**
+ * True when not the server has answered but a pooler in front of it, such as PgBouncer, which takes none of the settings with which a connection
+ * begins. The service needs connections of its own, to hear from other instances for example, and has a pool itself.
+ */
+export function isBehindPooler(err: unknown): boolean {
+  if (err instanceof DbUnavailableError) return isBehindPooler(err.cause)
+  return sqlState(err) === '08P01' && /^unsupported startup parameter/.test(String((err as { message?: unknown }).message))
+}
+
+/**
  * True when the server takes no changes (25006 read_only_sql_transaction): another one has taken its place and it is the copy now, or its
  * provider has stopped all changes because its disk is nearly full.
  */
@@ -171,6 +180,7 @@ export function mapDbError(err: unknown, queryName: string): unknown {
   if (isNewShape(err)) return new DbNewShapeError(queryName, err)
   if (lacksSharedMemory(err)) return new DbUnavailableError('connection', 'The database server has too little shared memory (/dev/shm) for this', queryName, { cause: err })
   if (sqlState(err) === '53100') return new DbUnavailableError('disk_full', 'The disk of the database is full', queryName, { cause: err })
+  if (isBehindPooler(err)) return new DbUnavailableError('connection', 'The address of the database leads to a pooler, such as PgBouncer, and not to the server itself', queryName, { cause: err })
   if (isConnectionError(err)) return new DbUnavailableError('connection', 'The database connection failed', queryName, { cause: err })
   if (takesNoChanges(err)) return new DbUnavailableError('connection', 'The database takes no changes now', queryName, { cause: err })
   return err
