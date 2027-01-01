@@ -126,7 +126,8 @@ Whoever may work in the thread's workspace can answer.
 An **approval** comes with **Approve once**, **Allow for this thread** and **Deny**, when all of these are true:
 
 - the channel shows code, and the message holds everything that would be done, not a part of it;
-- it is no merge, no push by force and nothing that removes a branch: those are approved in the app, or not at all;
+- it is no merge, no push to the main branch, no push by force and nothing that removes a branch, also not through the API or a tool of a connected
+  Git server: those are approved in the app, or not at all. **Allow for this thread** does not cover them either when it was chosen here: the thread asks again;
 - whoever presses may approve in this workspace in the app.
 
 Everything else says that it is answered in the app, with the link. **The bot never offers to merge.** Writing "yes" approves nothing: only the button does.

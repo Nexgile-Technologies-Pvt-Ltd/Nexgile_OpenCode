@@ -29,7 +29,6 @@ import { isRuledOut, lookAtWords } from '../message-rules/words'
 import { savePastedFile } from './attached-files'
 import type { ProjectCoordinator } from './coordinator'
 import { readGoal } from './goal-store'
-import { isNeverCovered } from './outside'
 import { ThreadEvents, type ThreadTelling } from './outside-events'
 import { ThreadTakesNoWords, type ThreadRunner } from './runner'
 import type { WorkItemEventTimers } from './work-item-events'
@@ -131,7 +130,7 @@ export class ChannelWorkstreams {
     const index = readThreadsIndex(project.workspaceRootPath, project.config.slug)
     if (call.do === 'asks') {
       const thread = index.threads.find((one) => one.id === call.threadId)
-      return thread ? { ok: true, do: 'asks', asks: outsideAsks(thread.asks ?? [], isNeverCovered) } : this.refuse('thread_gone', 'The thread is no longer in the workstream.')
+      return thread ? { ok: true, do: 'asks', asks: outsideAsks(thread.asks ?? []) } : this.refuse('thread_gone', 'The thread is no longer in the workstream.')
     }
     if (project.config.archivedAt) return this.refuse('archived', `"${project.config.name}" is archived.`)
     const key = `${workspaceId}/${call.projectId}/${call.key}`

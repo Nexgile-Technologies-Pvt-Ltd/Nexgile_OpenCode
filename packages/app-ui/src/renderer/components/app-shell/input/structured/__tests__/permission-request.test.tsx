@@ -55,6 +55,20 @@ describe('the permission card (#1113)', () => {
     expect(html).toContain('Always asks (rule: ask mcp memory)<')
   })
 
+  it('says the call of an API once, and what goes along with it', () => {
+    const html = card({
+      toolName: 'mcp__shop__api_shop', type: 'api_mutation', command: 'POST /refunds/7', description: 'API: shop POST /refunds/7',
+      arguments: [{ name: 'method', value: 'POST' }, { name: 'path', value: '/refunds/7' }, { name: 'params', value: '{"amount":5}' }],
+    })
+    expect(html).toContain('api_shop (shop)')
+    expect(times(html, '/refunds/7')).toBe(1)
+    expect(html).toContain('amount')
+    // A path that the command does not say stays among the values
+    expect(card({ toolName: 'mcp__shop__api_shop', type: 'api_mutation', command: 'POST /refunds', description: '', arguments: [{ name: 'path', value: '/refunds/7' }] })).toContain('/refunds/7')
+    // A rule that asks is said, and not the call again
+    expect(card({ toolName: 'mcp__shop__api_shop', type: 'api_mutation', command: 'POST /refunds/7', description: 'Always asks (rule: ask api shop) · API: shop POST /refunds/7' })).toContain('Always asks (rule: ask api shop)<')
+  })
+
   it('cuts a long rule inside its button, which stays in the card, and writes it out in full below', () => {
     const rule = `node scripts/release.ts ${'--exclude=packages/a-long-name '.repeat(8)}`.trim()
     const html = card({ toolName: 'Bash', command: rule, description: '', allowRule: { capability: 'shell', match: rule, effect: 'allow' } })
