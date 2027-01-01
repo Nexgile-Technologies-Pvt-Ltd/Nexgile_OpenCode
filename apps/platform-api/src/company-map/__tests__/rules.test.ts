@@ -23,8 +23,8 @@ const bodyOf = (path: string, name: string): string => {
 
 test('the tables of the map are written in one file, and read by few', () => {
   expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/store.ts'])
-  // whoever deletes, exports or removes what an organisation has names them too
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
+  // whoever deletes, exports or removes what an organisation has names them too, and the job of the matches asks whether one still counts
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/matches/store.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
 
@@ -80,11 +80,11 @@ test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'idsOf', 'insertDecisions', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'touch', 'writeAbout', 'writeEntries'])
+  expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'idsOf', 'insertDecisions', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'tellUpTo', 'touch', 'writeAbout', 'writeEntries'])
   // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
   const versions = code.get('company-map/versions/store.ts')!
   const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
-  expect(unasked.sort()).toEqual(['changedAfter', 'deleteUses', 'namedFrom', 'restsOn', 'usedVersions', 'usesOf', 'versionAt', 'writeUse'])
+  expect(unasked.sort()).toEqual(['changedAfter', 'changedBy', 'deleteUses', 'namedFrom', 'restsOn', 'toldVersion', 'usedVersions', 'usesOf', 'versionAt', 'versionRow', 'writeUse'])
 })
 
 /** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */

@@ -242,11 +242,6 @@ export async function toldVersion(tx: OrgTx): Promise<number> {
   const [row] = await tx.named('company_map.told')<{ told: number }>`select told_version as told from company_maps where org_id = ${tx.orgId}`
   return row?.told ?? 0
 }
-/** False: another worker has told it. */
-export async function tellUpTo(tx: OrgTx, from: number, to: number): Promise<boolean> {
-  const rows = await tx.named('company_map.tells_up_to')`update company_maps set told_version = ${to} where org_id = ${tx.orgId} and told_version = ${from} returning org_id`
-  return rows.length > 0
-}
 
 /** Who changed each of these entries last, in the versions after `from` up to `to`. Null: a program, or somebody who is gone. */
 export async function changedBy(tx: OrgTx, names: readonly string[], { from, to }: { from: number; to: number }): Promise<Map<string, string | null>> {

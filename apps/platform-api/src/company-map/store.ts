@@ -738,3 +738,9 @@ export const isContent = (content: unknown): boolean => {
     return false
   }
 }
+
+/** The people who use what changed were told of every version up to this one (versions/tell.ts). False: another worker was faster. */
+export async function tellUpTo(tx: OrgTx, from: number, to: number): Promise<boolean> {
+  const rows = await tx.named('company_map.tells_up_to')`update company_maps set told_version = ${to} where org_id = ${tx.orgId} and told_version = ${from} returning org_id`
+  return rows.length > 0
+}
