@@ -281,7 +281,9 @@ export class ThreadMachinesWorld {
     machine.problem = null
     machine.starting = (async () => {
       if (isRunning(machine.runner)) await machine.runner!.exited
-      const runner = await this.run(machine)
+      let runner = await this.run(machine)
+      // With many of them at once another program may have taken the free port that was found for it
+      for (let tries = 0; tries < 3 && !(await runner.waitReady(90_000).then(() => true, () => !/cannot listen/.test(runner.output()))); tries++) runner = await this.run(machine)
       // The platform calls a machine as soon as its connection stands
       await runner.waitReady(90_000).catch((error: unknown) => {
         if (machine.runner === runner && machine.state === 'starting') Object.assign(machine, { state: 'failed', problem: 'start_timeout' })
@@ -355,6 +357,13 @@ export class ThreadMachinesWorld {
     await machine.runner!.stop('SIGKILL')
     machine.state = 'stopped'
     if (startsAgain) this.wake(machine)
+  }
+
+  /** Its thread is over for so long that the platform deleted the machine, with its disk. Nobody tells the workspace. */
+  async delete(threadId: string): Promise<void> {
+    const machine = this.machines.get(threadId)!
+    await machine.starting
+    await this.remove(machine)
   }
 
   /** It starts for somebody else than the workspace, as for a visitor of its app. */

@@ -23,12 +23,15 @@ describe('a machine that starts again', () => {
     const onDisk = [{ id: 'm1', role: 'user', content: 'Go on.' }, { id: 'm2', role: 'assistant', content: 'I am back.' }] as unknown as Message[]
     let isListed = false
     let isRead = false
+    let isHere = false
     let listed = () => {}
     const gate = new Promise<void>(resolve => { listed = () => { isListed = true; resolve() } })
     const told: Array<Extract<HomeMessage, { kind: 'told' }>> = []
     const chats = {
       waitForSessionsLoaded: () => gate,
       sessionIdsOf: () => (isListed ? ['chat'] : []),
+      // A chat that came from the workspace is one of the machine before anything is sent to it
+      keepFarSession: async () => { isHere = true },
       getSession: async () => { isRead = true; return null },
       sessionPicture: () => (isRead ? { picture: { id: 'chat', fields: {}, isProcessing: false }, messages: onDisk } : undefined),
     }
@@ -48,6 +51,7 @@ describe('a machine that starts again', () => {
       listed()
       await started
       await until(() => told.length > 0)
+      expect(isHere).toBe(true)
       expect(told[0]!.chats?.map(chat => [chat.picture.id, chat.from, chat.messages.map(message => message.content)])).toEqual([['chat', 0, ['Go on.', 'I am back.']]])
     } finally {
       await guest.close(200)
