@@ -7,6 +7,7 @@
 import type { TableAt } from '@nexgile/agent-ontology/from-models'
 import { COMPANY_MODEL_LIMITS, type COMPANY_MODEL_ROUTES, type CompanyModel, type CompanyModelChoice, type CompanyModelCompared, type CompanyModelFrom, type CompanyModelTables, type CompanyModelTake, type CompanyModelTaken, type CompanyModelTried, type PlatformClient } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { serverNow } from '../../server-clock'
 import { codeOf, detailsOf } from '../../shell/errors'
 import { makeOnce } from '../../studio/once'
 import type { ModelAnswer, ModelDrafted, ModelQuestion, ModelRead, ModelRefused } from './answers'
@@ -229,7 +230,7 @@ export class ModelStore {
     if (read === null) return this.set({ reading: null })
     if (!read.ok) return this.set({ reading: null, notRead: { by: 'files', code: read.code, file: read.file, line: read.line, message: read.message } })
     if (read.do !== 'read') return
-    const readAt = this.deps.now?.() ?? new Date().toISOString()
+    const readAt = this.deps.now?.() ?? new Date(serverNow()).toISOString()
     const isTyped = this.snapshot.name.trim() !== '' && this.snapshot.name !== this.given
     if (!isTyped) this.given = name
     this.set({ reading: null, taken: { turn, from, readAt, read, others: others + read.others, unread: [...unread, ...read.unread] }, name: isTyped ? this.snapshot.name : name })

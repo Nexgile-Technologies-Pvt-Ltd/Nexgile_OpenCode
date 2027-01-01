@@ -498,7 +498,7 @@ export class BaseDesks {
 
 const OF = new WeakMap<Client, BaseDesks>()
 
-/** Those of this page. The browser asks before it closes a page from which files are still being sent. */
+/** Those of this window, by the `lasting` client of the Console. The browser asks before it closes a page from which files are still being sent. */
 export function desksOf({ client, connection }: Pick<BaseDeskOptions, 'client' | 'connection'>): BaseDesks {
   let desks = OF.get(client)
   if (!desks) {

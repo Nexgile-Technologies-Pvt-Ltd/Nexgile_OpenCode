@@ -7,6 +7,7 @@ import type { MapMark, Place } from '@nexgile/agent-picture/map'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '@nexgile/ui/ui/styled-dropdown'
 import { formatDate, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { useMedia } from '../../specs/hooks/use-media'
 import '../../specs/components/print-sheet.css'
 import { useSayFacts } from '../facts'
@@ -161,10 +162,10 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
   // --- What is taken along ---------------------------------------------------------------------------------------------------------------------
   const title = t('companyMap.title')
   const foot = (): string[] => [
-    `${title}, ${t('companyMap.graph.take.foot', { org: name, date: formatDate(new Date().toISOString()) })}`,
+    `${title}, ${t('companyMap.graph.take.foot', { org: name, date: formatDate(new Date(serverNow()).toISOString()) })}`,
     [...(isFiltered(wanted) ? [t('companyMap.graph.take.shows', { shown: formatNumber(shownCount), all: formatNumber(entries.length) })] : []), ...(graph.boxes.some(({ state }) => state !== 'approved') || graph.lines.some(({ state }) => state !== 'approved') ? [t('companyMap.graph.take.broken')] : [])].join('. '),
   ].filter(Boolean)
-  const fileName = `${t('companyMap.graph.take.fileName')}-${new Date().toISOString().slice(0, 10)}`
+  const fileName = `${t('companyMap.graph.take.fileName')}-${new Date(serverNow()).toISOString().slice(0, 10)}`
   const take = async (as: 'png' | 'svg' | 'print'): Promise<void> => {
     setProblem(null)
     if (as === 'png') {

@@ -4,6 +4,7 @@ import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '
 import { type ActionDescription, type AppDescription, isList, leavesRecord, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -50,7 +51,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
   const [kind, setKind] = useState<Kind>('all')
   const [part, setPart] = useState('')
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
-  const now = Date.now()
+  const now = serverNow()
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
   const shown = actions.filter(([id, one]) => isShown('action', id) && IS_OF[kind](one, now) && (part === '' || one.part === part))
   // a start is no action, so it stands there only when nobody asked for a kind of action

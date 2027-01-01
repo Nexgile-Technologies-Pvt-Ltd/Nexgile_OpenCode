@@ -150,17 +150,17 @@ function rememberedBy(client: Client): Map<string, Remembered> {
 function Tester({ known, ...of }: OfGroup & { known: Groups }) {
   const { area, me, group, bases, timeZone } = of
   const { t } = useTexts()
-  const { client, address } = useConsole()
+  const { client, address, lasting } = useConsole()
   const query = address.query()
   const [run, read] = [query.get('run'), query.get('read')]
   const place = JSON.stringify([me, area.id, wordOf(group)])
-  const before = useRef(rememberedBy(client).get(place)).current
+  const before = useRef(rememberedBy(lasting).get(place)).current
   const may = { search: bases.some(({ maySearch }) => maySearch), set: bases.some(({ maySet }) => maySet) }
   const [question, setQuestion] = useState(before?.question ?? '')
   const [as, setAs] = useState<SearchAs>(before?.as ?? (may.search || !may.set ? 'me' : 'nobody'))
   const [state, setState] = useState<State | null>(before?.state && (before.state.answer || before.state.failure) ? { ...before.state, isBusy: false } : null)
   const [written, setWritten] = useState<WrittenAge | null>(before?.written ?? null)
-  useEffect(() => void rememberedBy(client).set(place, { question, as, written, state }), [client, place, question, as, written, state])
+  useEffect(() => void rememberedBy(lasting).set(place, { question, as, written, state }), [lasting, place, question, as, written, state])
   const ages = useAnswer('knowledge_groups.days', { params: { area: area.id }, query: inQuery(group) })
   const isWrongAge = written !== null && wrongAge(written) !== undefined
   const age = written === null || isWrongAge ? undefined : ageOf(written)

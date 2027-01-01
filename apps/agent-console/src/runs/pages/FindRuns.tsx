@@ -3,6 +3,7 @@
  * what it finds, the table itself with the columns that somebody has chosen, one run beside it, and the views that people keep. It stands in areas that have
  * the part `runs`; the others have `RunList`.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { isHere, isInNavigation, maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
@@ -109,7 +110,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
 
   const rows = list.data?.rows ?? []
   const timeZone = list.data?.timeZone ?? numbers.data?.timeZone ?? 'UTC'
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const ends = rows.flatMap(({ firstAt, lastAt }) => [firstAt, lastAt]).sort()
   const times = timesIn(language, timeZone, ends[0] ?? now, ends.at(-1) ?? now)
   const found = numbers.data

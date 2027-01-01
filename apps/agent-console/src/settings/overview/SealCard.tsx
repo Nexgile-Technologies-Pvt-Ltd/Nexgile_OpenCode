@@ -1,4 +1,5 @@
 /** Whether the record of what people changed is as it was written (SEE-6). The Runtime reads it as a whole for the answer. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey, Texts } from '../../i18n/index.ts'
@@ -24,7 +25,7 @@ export const useSeal = (area: string) => useAnswer('changes.seal', { params: { a
 
 /** `today, 09:40`, for the middle of a sentence. */
 function untilIn(language: Texts['language'], at: string, timeZone: string): string {
-  const words = sinceIn(language, Date.parse(at), Date.now(), timeZone)
+  const words = sinceIn(language, Date.parse(at), serverNow(), timeZone)
   return words.charAt(0).toLocaleLowerCase(language) + words.slice(1)
 }
 

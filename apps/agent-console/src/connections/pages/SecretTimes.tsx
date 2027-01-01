@@ -1,4 +1,5 @@
 /** Of a secret that is kept: when it ends, and until when the one of before still goes on beside it. An administrator changes the one, and ends the other. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useRef, useState } from 'react'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -77,7 +78,7 @@ export function SecretTimes({ area, name, times: { endsAt, oldUntil }, part, tim
   }
   const setEnd = (day: string): void => {
     const end = day === '' ? null : endOfDay(day, timeZone)
-    if (day !== '' && (end === null || end <= Date.now())) return setWrong(true)
+    if (day !== '' && (end === null || end <= serverNow())) return setWrong(true)
     const next = end === null ? null : new Date(end).toISOString()
     void send({ what: 'set', isDone: (times) => times.endsAt === next }, () => client('connections.set_secret_end', { params, body: { endsAt: next, was, ...(part !== null && { part }) } }))
   }

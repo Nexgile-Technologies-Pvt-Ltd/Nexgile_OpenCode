@@ -8,6 +8,7 @@
  * hundreds of times a second. So the first "it is back" is passed on at once, and each one that follows soon waits longer.
  */
 
+import { serverNow } from '@nexgile/ui/server-clock'
 export interface ConnectionState {
   /** Since when the Runtime does not answer, in the time of the browser. Null: it answers. */
   awaySince: number | null
@@ -110,7 +111,7 @@ export class Connection {
     this.backListeners.clear()
   }
 
-  private readonly now = (): number => (this.options.now ?? Date.now)()
+  private readonly now = (): number => (this.options.now ?? serverNow)()
 
   private isBack(): void {
     const now = this.now()

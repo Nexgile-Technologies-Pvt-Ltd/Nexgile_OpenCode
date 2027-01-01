@@ -887,7 +887,7 @@ function ProposalCard({
           )}
         </div>
       ) : null}
-      {onTakeBack && mayTakeBack(proposal, Date.now(), testsWrite) && (
+      {onTakeBack && mayTakeBack(proposal, serverNow(), testsWrite) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={once(() => onTakeBack(message.id, proposal.id))} aria-describedby={`${aboutId} ${backId}`} data-proposal-take-back={proposal.id}>
             {t('specs.agent.chat.proposal.takeBack')}

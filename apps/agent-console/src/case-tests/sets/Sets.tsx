@@ -1,4 +1,5 @@
 /** `areas/<area>/quality/test-sets`: every set of tests that somebody has made out of many runs, the newest first, with a search by its name (EVA-6). */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -74,7 +75,7 @@ export function Sets({ area }: ConsolePageProps) {
                   </RowName>
                   <Cell of="state" className="tabular-nums">{stateText(texts, set)}</Cell>
                   <Cell of="tests" className="tabular-nums">{set.state === 'making' ? null : set.counts.made.toLocaleString(language)}</Cell>
-                  <Cell of="by">{byName(texts, set.made)}<span className="block text-secondary">{sinceIn(language, Date.parse(set.made.at), Date.now(), data.timeZone)}</span></Cell>
+                  <Cell of="by">{byName(texts, set.made)}<span className="block text-secondary">{sinceIn(language, Date.parse(set.made.at), serverNow(), data.timeZone)}</span></Cell>
                 </Row>
               ))}
             </Table>

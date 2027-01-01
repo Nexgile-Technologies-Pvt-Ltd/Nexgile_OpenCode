@@ -3,6 +3,7 @@
  * through the runs of the list. In a narrow window it lies over the page, as a dialog.
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -144,7 +145,7 @@ function Inside({ area, run, ofMany, seesAll, hasScores, timeZone, id, around, o
   const row = facts.data?.rows.find((one) => one.run.id === run)
   const known = useAnswer('runs.get', { params: { ...params, run } }, { every: EVERY_MS })
   const name = known.data && visible(nameOfRun(known.data))
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, timeZone, known.data?.createdAt ?? now, known.data?.lastEventAt ?? now)
   useHeard(() => (name === undefined ? null : t('runs.panel.heard', { name, state: t(`runs.state.${known.data!.state}`) })), { when: run, isAnswer: true })
   return (

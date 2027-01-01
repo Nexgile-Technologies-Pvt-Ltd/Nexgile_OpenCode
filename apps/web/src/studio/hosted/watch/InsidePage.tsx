@@ -9,6 +9,7 @@ import type { HostedLookInside, StudioHostedLookAt } from '@nexgile/platform-cli
 import { formatDateTime } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import { statusOf } from '../../../shell/errors'
 import { LoadingRows } from '../../../shell/LoadingState'
 import NotFoundPage from '../../../shell/NotFoundPage'
@@ -67,7 +68,7 @@ export function InsidePage({ client, doorId, back }: { client: StudioClient; doo
   const { again } = answer
   useEffect(() => {
     if (!until) return
-    const timer = setTimeout(again, Math.max(Date.parse(until) - Date.now(), 0) + 1_000)
+    const timer = setTimeout(again, Math.max(Date.parse(until) - serverNow(), 0) + 1_000)
     return () => clearTimeout(timer)
   }, [until, again])
   if ((error !== null && statusOf(error) === 404) || (isOver && !seen)) return <NotFoundPage />

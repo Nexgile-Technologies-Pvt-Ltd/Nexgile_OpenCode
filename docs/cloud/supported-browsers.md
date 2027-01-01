@@ -65,8 +65,9 @@ the field does (`packages/ui/src/lib/input-method.ts`).
 ## A computer whose clock is wrong
 
 "5 minutes ago", "until 14:00" and the seconds of an answer are counted with the server's clock, which every answer of the
-platform names (`apps/web/src/server-clock.ts`). A computer that is some minutes, or a day, off shows the same as every
-other one. Dates and times are shown in the time zone that the computer is set to.
+platform names (`packages/ui/src/lib/server-clock.ts`). So is what a page works out and sends, such as the last day of a
+token. A computer that is some minutes, or a day, off shows the same as every other one. Dates and times are shown in the
+time zone that the computer is set to. The Console of the Runtime does the same with the clock of the Runtime.
 
 ## Printing
 

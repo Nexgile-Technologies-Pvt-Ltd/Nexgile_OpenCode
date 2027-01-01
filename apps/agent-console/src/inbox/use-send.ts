@@ -2,6 +2,7 @@
  * Sends what a person decided, once. A second click changes nothing while the first is on its way, nor until the page shows what holds then. When the connection breaks, nobody knows
  * whether it arrived: then the page asks what holds, and lets nobody send again before it knows.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client.ts'
 import { isHeard } from '../state/lost.ts'
@@ -42,7 +43,7 @@ export function useSend(refresh: () => Promise<void>): Send {
         answer = await ask()
       } catch (error) {
         isBusy.current = false
-        setState(error instanceof ApiError ? { kind: 'error', error } : { kind: 'unsure', since: Date.now() })
+        setState(error instanceof ApiError ? { kind: 'error', error } : { kind: 'unsure', since: serverNow() })
         void refresh()
         return
       }

@@ -88,6 +88,19 @@ what somebody meets who types, chooses or presses while a page still loads: a wo
 which something else is chosen, a button that says too early that there is nothing. The same works for the tests of the Console
 (`apps/agent-console/e2e`). A test that measures time fails with it, and so does one that says itself what an answer is and when it comes.
 
+### With a wrong clock
+
+```bash
+NEXGILE_E2E_WRONG_CLOCK=120 bun run test:e2e:web -- studio/hosted.e2e.ts --project=chromium
+NEXGILE_E2E_WRONG_CLOCK=-4320 bun run test:e2e:web -- studio/hosted.e2e.ts --project=chromium
+```
+
+The computer of the person is then two hours ahead, or three days behind (`packages/ui/src/lib/wrong-clock.ts`). Both are common: somebody
+has set the hour by hand where the time zone was wrong, or the battery was empty. The server keeps the right time, and a page takes it from
+there (`serverNow()` of `packages/ui/src/lib/server-clock.ts`) for everything that it counts or sends: "5 minutes ago", when it asks again,
+and the last day of a key. The same works for the tests of the Console. A test that works out a day or a time with its own clock and types it into
+the browser's own field is right all the same; one that stops the page's clock itself (`page.clock`) has that clock.
+
 ### Every press once more
 
 ```bash

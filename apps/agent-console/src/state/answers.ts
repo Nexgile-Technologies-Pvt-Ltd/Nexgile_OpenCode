@@ -2,12 +2,13 @@
  * What the Runtime answered last, by route and input. A page shows it at once when somebody comes back to it, and goes on to show it while
  * the Runtime does not answer, with its age.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { ApiError, newsIn, type Answer, type CallInput, type CallOptions, type Client } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
 
 export interface Known<T> {
   data: T | undefined
-  /** When `data` came, in the time of the browser. */
+  /** When `data` came, by the clock of the Runtime. */
   at: number | null
   /** When the Runtime last answered this question, also with a no. */
   heardAt: number | null
@@ -50,7 +51,7 @@ export class Answers {
 
   constructor(
     private readonly client: Client,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = serverNow,
     /** Nobody asks to sign in again here, so a page hears that its session is over, and keeps its data for the time after the next one. */
     private readonly saysItIsOver = false,
     /** Answers with what says that the page shows it now (`Voice.hold`). */

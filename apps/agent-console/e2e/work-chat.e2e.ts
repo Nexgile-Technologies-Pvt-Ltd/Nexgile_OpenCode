@@ -2,6 +2,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { later } from './support/clock.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { signInEnds } from './support/sign-in-ends.ts'
 import { atWork, fits, heightOf, leadsOnlyToWork, PHOTO, WIDTHS } from './support/work.ts'
@@ -303,7 +304,7 @@ test('a conversation says from which day its messages are, as soon as that is no
   await expect(day).toHaveCount(0)
   const today = await page.evaluate(() => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(Date.now()))
   // the same window on the next morning
-  await page.clock.setSystemTime(Date.now() + 86_400_000)
+  await later(page, 86_400_000)
   await page.reload()
   await expect(day).toHaveText([today])
   await expect(messages(page).getByRole('listitem').first()).toContainText(new RegExp(`^${today}Where does the green parcel stand`))

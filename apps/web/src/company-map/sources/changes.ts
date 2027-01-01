@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { activeLanguage, dateTimeFormat, formatNumber } from '../../format'
 import type { DataProblem } from '../../cloud/data/words'
+import { serverNow } from '../../server-clock'
 import { reasonOf } from '../../shell/errors'
 import { sourceProblem } from './words'
 
@@ -24,7 +25,7 @@ export interface Sentence {
   names: Readonly<Record<string, string>>
 }
 /** "30 December", and with its year when that is another one. */
-export function dayOf(at: string, now = new Date()): string {
+export function dayOf(at: string, now = new Date(serverNow())): string {
   const day = new Date(at)
   return dateTimeFormat(activeLanguage(), { day: 'numeric', month: 'long', ...(day.getFullYear() !== now.getFullYear() && { year: 'numeric' }) }).format(day)
 }

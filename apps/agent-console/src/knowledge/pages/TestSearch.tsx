@@ -102,17 +102,17 @@ function Tester({ settings, ...of }: TesterProps) {
   const { area, me, base, known } = of
   const texts = useTexts()
   const { t } = texts
-  const { client, address } = useConsole()
+  const { client, address, lasting } = useConsole()
   usePlace()
   const query = address.query()
   const [run, read] = [query.get('run'), query.get('read')]
   const { may } = base
   const place = JSON.stringify([me, area.id, base.id])
-  const before = useRef(rememberedBy(client).get(place)).current
+  const before = useRef(rememberedBy(lasting).get(place)).current
   const [question, setQuestion] = useState(before?.question ?? '')
   const [as, setAs] = useState<SearchAs>(before?.as ?? (may.search ? 'me' : 'nobody'))
   const [state, setState] = useState<State | null>(before?.state && (before.state.answer || before.state.failure) ? { ...before.state, isBusy: false } : null)
-  useEffect(() => void rememberedBy(client).set(place, { question, as, state }), [client, place, question, as, state])
+  useEffect(() => void rememberedBy(lasting).set(place, { question, as, state }), [lasting, place, question, as, state])
   const [isMissing, setMissing] = useState(false)
   const [marks, setMarks] = useState(0)
   const field = useRef<HTMLInputElement>(null)

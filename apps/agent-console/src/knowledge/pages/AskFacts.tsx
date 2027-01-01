@@ -40,12 +40,12 @@ function rememberedBy(client: Client): Map<string, Pick<AskedFacts, 'question' |
 
 /** `onAnswer`: the picture shows what the question has gone over. */
 export function useAskedFacts(area: string, base: string, me: string, onAnswer: (answer: FactsAnswer) => void): AskedFacts {
-  const { client } = useConsole()
+  const { client, lasting } = useConsole()
   const place = JSON.stringify([me, area, base])
-  const before = useRef(rememberedBy(client).get(place)).current
+  const before = useRef(rememberedBy(lasting).get(place)).current
   const [question, write] = useState(before?.question ?? '')
   const [state, setState] = useState<State | null>(before?.state && (before.state.answer || before.state.failure) ? { ...before.state, isBusy: false } : null)
-  useEffect(() => void rememberedBy(client).set(place, { question, state }), [client, place, question, state])
+  useEffect(() => void rememberedBy(lasting).set(place, { question, state }), [lasting, place, question, state])
   const last = useRef<AbortController | null>(null)
   useEffect(() => () => last.current?.abort(), [])
   const ask = async (sent: string): Promise<void> => {

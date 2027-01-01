@@ -2,6 +2,7 @@
  * `areas/<area>/quality/judge-runs?…`: the runs of a filter, or ticked ones, and the judges that look at them now. What it costs and how long it takes stands there before
  * anybody pays for it (EVA-4, docs/agents/quality.md#judge-the-runs-that-you-choose).
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { ApiError } from '../../api/client.ts'
@@ -98,7 +99,7 @@ function Choosing({ area, me, query }: Pick<ConsolePageProps, 'area' | 'me'> & {
         ) : (
           look && (
             <div aria-busy={isOld || undefined} className="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-              <Judges area={area.id} look={look} isOld={isOld} asked={{ which: look.filter ? { filter: look.filter } : which, agents, judges: asked.judges, most }} usualName={t('rounds.name.usual', { at: momentIn(language, Date.now(), zone) })} />
+              <Judges area={area.id} look={look} isOld={isOld} asked={{ which: look.filter ? { filter: look.filter } : which, agents, judges: asked.judges, most }} usualName={t('rounds.name.usual', { at: momentIn(language, serverNow(), zone) })} />
               <div className="min-w-0 space-y-6">
                 <WhichRuns look={look} all={whole?.agents ?? look.agents} agents={agents} most={most} go={go} />
                 <MoneyOfRounds area={area} me={me} money={look.money} refresh={known.refresh} />

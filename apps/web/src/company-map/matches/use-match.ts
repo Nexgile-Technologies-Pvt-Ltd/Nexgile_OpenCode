@@ -1,6 +1,7 @@
 /** One match, as its page shows it (ONE-3): what came out, read again while one is on its way, and the three things that somebody can press. */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MAP_MATCH_ROUTES, MapMatch, MapMatchPairs, PlatformClient } from '@nexgile/platform-client'
+import { serverNow } from '../../server-clock'
 
 export type MatchClient = Pick<PlatformClient<typeof MAP_MATCH_ROUTES>, 'call'>
 
@@ -63,7 +64,7 @@ export function useMatch(client: MatchClient, orgId: string, entryId: string, re
   useEffect(() => void read(), [read, orgId, entryId, revision])
 
   useEffect(() => {
-    const again = readAgainIn(match, Date.now())
+    const again = readAgainIn(match, serverNow())
     if (again === null) return
     const timer = setTimeout(() => { if (document.visibilityState === 'visible') void read() }, again)
     const onVisible = () => { if (document.visibilityState === 'visible') void read() }

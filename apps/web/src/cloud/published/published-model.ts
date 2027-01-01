@@ -2,6 +2,7 @@
 import type { TFunction } from 'i18next'
 import { PUBLICATION_AUDIENCES, type Publication, type PublicationAudience, type PublicationLook, type PublicationMay, type PublicationNeed, publicationAudiencesWithin } from '@nexgile/platform-client'
 import { formatList, dateTimeFormat, formatNumber, formatRelative } from '../../format'
+import { serverNow } from '../../server-clock'
 import { codeOf, detailString } from '../../shell/errors'
 import { KIND_KEYS } from '../../specs/personal-data/model'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
@@ -9,7 +10,7 @@ import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 const sameYear = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear()
 
 /** "7 January", with the year when it is another one. */
-export function dayWords(at: string, locale: string, now: Date = new Date()): string {
+export function dayWords(at: string, locale: string, now: Date = new Date(serverNow())): string {
   const day = new Date(at)
   return dateTimeFormat(locale, { day: 'numeric', month: 'long', ...(!sameYear(day, now) && { year: 'numeric' }) }).format(day)
 }

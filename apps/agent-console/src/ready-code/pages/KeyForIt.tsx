@@ -1,4 +1,5 @@
 /** "Make a key" (TLK-3): a key with exactly the rights that the example needs, for a while, shown once. The example names only the variable that holds it. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useId, useState } from 'react'
 import { type Chosen, CODE_VARIABLES, type CodeRight } from '@nexgile/agent-spec/program-code'
 import { useSend } from '../../inbox/use-send.ts'
@@ -38,7 +39,7 @@ export function KeyForIt({ area, found, way, needs }: { area: AreaOfMe; found: F
   const make = (): void => {
     if (state.kind !== 'sends') setBefore(list.data?.keys.map((one) => one.id) ?? [])
     void send(
-      () => client('access_keys.create', { params: { area: area.id }, body: { name: called, role: 'program', endsAt: endAfter(days, new Date()).toISOString(), program: { package: pkg, kind, name, may: [...needs] } } }),
+      () => client('access_keys.create', { params: { area: area.id }, body: { name: called, role: 'program', endsAt: endAfter(days, new Date(serverNow())).toISOString(), program: { package: pkg, kind, name, may: [...needs] } } }),
       async ({ key, endsAt }) => {
         setMade({ key: key!, name: called, endsAt })
         await list.refresh()

@@ -1,4 +1,5 @@
 /** "Worth a look" (SEE-6): what is unusual in the record of the area, each with why, and who has seen it. It never says that somebody did wrong. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useRef, useState } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -36,7 +37,7 @@ export function WorthALook({ area, me, asked, known, onList }: { area: AreaOfMe;
   const heading = useRef<HTMLHeadingElement>(null)
   const { data } = known
   const looks = data?.looks ?? []
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, data?.timeZone ?? 'UTC', looks.reduce((first, { at }) => (at < first ? at : first), now), now)
   const isCut = data !== undefined && asked.from === '' && asked.days !== '7' && asked.days !== '30' && asked.days !== '90'
   return (

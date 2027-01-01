@@ -1,5 +1,6 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
 import { Leaving, type LeavingWindow } from '@nexgile/ui/leaving'
+import { serverNow, serverTime } from '@nexgile/ui/server-clock'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ApiError, createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream, Unreachable } from '../api/client.ts'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
@@ -16,6 +17,8 @@ export interface Console {
   client: Client
   /** For what is shown while it happens, such as an answer that is being written. */
   openStream: OpenStream
+  /** The same one for as long as the Console is open, where each page has a `client` of its own (`FromHere`): for what goes on, or is remembered, after its person has left the page. */
+  lasting: Client
   /** For a file that the Runtime makes when somebody asks for it. */
   fetchFile: FetchFile
   connection: Connection
@@ -56,7 +59,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()
   const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
-  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, memory, voice, missed: new MissedOnes() }
+  return { client, lasting: client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, memory, voice, missed: new MissedOnes() }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -225,7 +228,7 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
     }, every)
     const seen = () => {
       const last = answers.get(key).at
-      if (document.visibilityState === 'visible' && (last === null || Date.now() - last > every)) askForAll()
+      if (document.visibilityState === 'visible' && (last === null || serverNow() - last > every)) askForAll()
     }
     document.addEventListener('visibilitychange', seen)
     const off = connection.onBack(askForAll)
@@ -238,12 +241,13 @@ export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, opt
   return { ...known, refresh: ask }
 }
 
-/** The time of the browser, anew every `everyMs`: for ages such as "3 minutes ago". */
+/** The time of the Runtime (`@nexgile/ui/server-clock`), anew every `everyMs`: for ages such as "3 minutes ago". */
 export function useNow(everyMs = 10_000): number {
-  const [now, setNow] = useState(() => Date.now())
+  const [own, setOwn] = useState(Date.now)
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs)
+    const timer = setInterval(() => setOwn(Date.now()), everyMs)
     return () => clearInterval(timer)
   }, [everyMs])
-  return now
+  // the first answer says how wrong the clock of the computer is, and a page can count before it
+  return serverTime(own)
 }

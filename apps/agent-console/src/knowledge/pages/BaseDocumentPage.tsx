@@ -303,7 +303,7 @@ function Compared({ area, base, name, from, document, texts }: { area: string; b
 function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; onSaved(): void }) {
   const { area, me, base, document: { name, title, source }, at, refresh } = of
   const { t } = useTexts()
-  const { client, connection, address } = useConsole()
+  const { client, lasting, connection, address } = useConsole()
   const chooser = useRef<HTMLInputElement>(null)
   const params = { area: area.id, base: base.id }
   const toBase = (): void => address.go(basePath(area.id, base.id))
@@ -337,7 +337,7 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
         onChange={({ currentTarget }) => {
           const [file] = currentTarget.files ?? []
           if (!file) return
-          desksOf({ client, connection }).of(area.id, base.id, me).add({ chosen: [{ name, file }], leftOut: 0, lost: 0 }, base.mostOfAFile)
+          desksOf({ client: lasting, connection }).of(area.id, base.id, me).add({ chosen: [{ name, file }], leftOut: 0, lost: 0 }, base.mostOfAFile)
           // the page of the base says how far it is, and why it was not taken
           toBase()
         }}

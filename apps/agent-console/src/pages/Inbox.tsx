@@ -2,6 +2,7 @@
  * `areas/<area>/inbox`: what waits for the person. `inbox/<id>`: one approval or one question; emails point there. `inbox/unknown` and
  * `inbox/unknown/<attempt>`: results that nobody knows. `inbox/classes`: who wants a lower class of information for a case (docs/agents/console.md).
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useRef, useState } from 'react'
 import type { Client } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
@@ -77,7 +78,7 @@ function One({ place, id }: { place: InboxPlace; id: string }) {
 /** The first one that this person can do something about, also of those that the filter leaves out when it has no more. */
 async function nextOf(client: Client, area: string, filter: Filter, done: readonly string[]): Promise<string | null> {
   for (const one of [filter, EVERYTHING]) {
-    const { entries } = await client('inbox.list', { params: { area }, query: queryOf(one, null, Date.now()) })
+    const { entries } = await client('inbox.list', { params: { area }, query: queryOf(one, null, serverNow()) })
     // of what goes out later nobody has to do anything. Whoever looks through these goes on to the next of them
     const next = entries.find(({ id, isOwn, hasSaidYes }) => (one.isLater || (!isOwn && !hasSaidYes)) && !done.includes(id))
     if (next) return next.id

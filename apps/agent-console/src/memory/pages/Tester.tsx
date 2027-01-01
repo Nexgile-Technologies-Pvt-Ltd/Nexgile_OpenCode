@@ -58,12 +58,12 @@ export function Tester({ area, isInCard = false }: { area: string; isInCard?: bo
 
 function Form({ area, agents, timeZone, isInCard }: { area: string; agents: readonly AgentToTry[]; timeZone: string; isInCard: boolean }) {
   const { t } = useTexts()
-  const { client } = useConsole()
+  const { client, lasting } = useConsole()
   const id = useId()
-  const before = useRef(rememberedBy(client).get(area)).current
+  const before = useRef(rememberedBy(lasting).get(area)).current
   const [written, setWritten] = useState<Written>(before?.written ?? NOTHING)
   const [state, setState] = useState<State | null>(before?.state?.answer ? before.state : null)
-  useEffect(() => void rememberedBy(client).set(area, { written, state }), [client, area, written, state])
+  useEffect(() => void rememberedBy(lasting).set(area, { written, state }), [lasting, area, written, state])
   const [isMissing, setMissing] = useState(false)
   const about = useRef<HTMLInputElement>(null)
   // a package that is not active any more has no agent here

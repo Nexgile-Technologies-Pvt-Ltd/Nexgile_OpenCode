@@ -4,6 +4,7 @@ import type { SharedChat, SharedChatHides, SharedChatLook, SharedChatLookItem, S
 import { SHARED_CHAT_LIMITS } from '@nexgile/platform-client'
 import type { PersonalDataKind } from '@nexgile/shared/personal-data'
 import { dateTimeFormat, formatList } from '../../format'
+import { serverNow } from '../../server-clock'
 import { shortName } from '../../shell/display'
 import { dayWords } from './shared-model'
 
@@ -97,7 +98,7 @@ export function untilOf(choice: EndChoice, day: string, now: Date): string | nul
 }
 
 /** "Victor Viewer reads along since 10:12", or everybody by name. */
-export function readingWords(reading: readonly SharedChatReader[], locale: string, t: TFunction, now: Date = new Date()): string | null {
+export function readingWords(reading: readonly SharedChatReader[], locale: string, t: TFunction, now: Date = new Date(serverNow())): string | null {
   if (reading.length === 0) return null
   const nameOf = ({ name }: SharedChatReader) => (name ? shortName(name, 60) : t('cloud.sharedChat.unnamed'))
   const [first] = reading

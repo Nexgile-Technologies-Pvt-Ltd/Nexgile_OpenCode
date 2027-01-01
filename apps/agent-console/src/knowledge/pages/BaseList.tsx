@@ -32,9 +32,9 @@ const lookIn = (query: URLSearchParams): Look => ({ search: query.get('search') 
 
 export function BaseList({ area, me }: { area: AreaOfMe; me: string }) {
   const { t } = useTexts()
-  const { client, connection } = useConsole()
+  const { lasting, connection } = useConsole()
   const known = useAnswer('knowledge_bases.list', { params: { area: area.id } }, { every: (last) => (last?.bases.some(({ state }) => state === 'reads') ? 5_000 : 30_000) })
-  const desks = desksOf({ client, connection })
+  const desks = desksOf({ client: lasting, connection })
   useSyncExternalStore(desks.subscribe, desks.getRound, desks.getRound)
   const { bases = [], mayMake = false, timeZone } = known.data ?? {}
   return (

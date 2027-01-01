@@ -2,6 +2,7 @@
  * Renewing a secret: the new value stands beside the one that holds, every place that uses it says whether it takes the new one, and only then it holds. Whoever
  * may not renew it sees who uses it.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -62,7 +63,7 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
   /** An answer that never came: the next one of the Runtime says whether it was done, and the page goes on as after the answer. */
   const lost = useRef<{ what: Doing; since: number; before: OneSecret } | null>(null)
   const isLost = (what: Doing, error: unknown): void => {
-    if (!(error instanceof ApiError)) lost.current = { what, since: Date.now(), before: one }
+    if (!(error instanceof ApiError)) lost.current = { what, since: serverNow(), before: one }
   }
   const fail = (what: Doing, error: unknown): void => {
     isLost(what, error)

@@ -2,6 +2,7 @@
  * A button that asks once more before it does something large: what will happen, a reason, and one confirmation. When it fails, the dialog
  * stays with everything that was written, and says so loudly.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ApiError } from '../api/client.ts'
 import { useConsole } from '../state/console.tsx'
@@ -187,7 +188,7 @@ export function Asking({ look, title, confirm, leave, reasonLabel, longest = 2_0
       done()
     } catch (error) {
       wasSent.current = !(error instanceof ApiError)
-      setLast({ error: error instanceof ApiError ? error : null, reason: why, since: Date.now() })
+      setLast({ error: error instanceof ApiError ? error : null, reason: why, since: serverNow() })
       refresh()
     } finally {
       isBusy.current = false

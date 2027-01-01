@@ -10,8 +10,8 @@ export interface DeskOfBase {
 }
 
 export function useBaseDesk(area: string, base: string, me: string): DeskOfBase {
-  const { client, connection } = useConsole()
-  const desk = desksOf({ client, connection }).of(area, base, me)
+  const { lasting, connection } = useConsole()
+  const desk = desksOf({ client: lasting, connection }).of(area, base, me)
   const adding = useSyncExternalStore(desk.subscribe, desk.get, desk.get)
   const arrived = useSyncExternalStore(desk.subscribe, desk.getArrived, desk.getArrived)
   return { desk, adding, arrived }
