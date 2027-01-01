@@ -101,11 +101,11 @@ describe('where there is no value, it says why, and the other side still has its
     await m.approve('number/gaps')
   })
 
-  test('a text that is not complete, and one over several sources', async () => {
+  test('a text that is not complete, and a thing in two tables, whose number is asked once', async () => {
     expect(await both(await m.change('number/gaps', { formula: 'sum(nothing_like_it)' }))).toEqual(['523.523', 'not_complete', 'The formula does not fit the object "Invoice". This table has no column "nothing_like_it". It has no, amount, state, paid_at, country, paid_on.'])
     await m.add('object/posting', { title: 'Posting' })
     await m.add('thing/bill', { in: { crm: { object: 'invoice', key: 'no' }, second: { source: 'crm', object: 'posting', key: 'no', zeros: 'none' } } })
-    expect(await both(await over('bill'))).toEqual(['523.523', 'several_sources', 'This number is counted over several sources. Ask for it in a chat, which asks each of them.'])
+    expect(await both(await over('bill'))).toEqual(['523.523', null, null])
   })
 
   /** The number of this block, counted over a thing. */
@@ -121,9 +121,9 @@ describe('where there is no value, it says why, and the other side still has its
     expect(await m.short({ id: 'gaps', before: { at: LATER }, after: { revision: (await m.entry('number/gaps')).revision } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 523.523', 'year 2026-01-01..2026-12-31: 760000.76 -> 760000.76'])
     // the name that the table has for it is none of the thing
     expect((await both(await over('one-bill', 'sum(amount)'))).slice(0, 2)).toEqual(['523.523', 'not_complete'])
-    // a country has many invoices: each row would be counted as a country
+    // a country has many invoices, and is counted once
     await m.add('thing/place', { in: { crm: { object: 'invoice', key: 'country' } } })
-    expect(await both(await over('place', 'count()'))).toEqual(['523.523', 'other', 'In its source, one "Bill" can stand in several rows, and this page counts rows. Ask for the number in a chat.'])
+    expect(await m.short({ id: 'gaps', before: { at: LATER }, after: { revision: await over('place', 'count()') } })).toEqual(['month 2027-02-01..2027-02-28: 523.523 -> 2', 'year 2026-01-01..2026-12-31: 760000.76 -> 1'])
     await m.add('thing/away', { in: { crm: { object: 'posting', key: 'no' } } })
     expect(await both(await over('away'))).toEqual(['523.523', null, null])
     await m.approve('object/posting')

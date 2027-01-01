@@ -31,7 +31,7 @@ import type { Viewer } from '../access.ts'
 import { tableOf } from '../matches/lists.ts'
 import { waysTo } from '../sources/ways.ts'
 import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type NewAcross, type PartRecord, type UseRecord } from './asked.ts'
-import { type OpenMap, objectsOf, openMap, type Rests, restsOn, stillSay, stoppedIn, whyStopped } from './map.ts'
+import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped } from './map.ts'
 import { type AskOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
 import { describeTable } from './source.ts'
 
@@ -57,6 +57,8 @@ export interface AskingAcross {
   lines?: number
   /** PRV-2: with the map of this moment, for a measurement of a version that does not count yet. Undefined: what counts now. */
   mapAt?: string | undefined
+  /** Another map than what counts today, for whoever compares two texts of it (versions/side.ts). It is opened once more before the answer is given. */
+  map?: (tx: OrgTx, viewer: Viewer) => Promise<OpenMap>
 }
 export interface AcrossAnswer {
   columns: CheckedColumn[]
@@ -142,7 +144,7 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
     const before = await acrossById(tx, id)
     if (before) return { before }
     const who = await askerNow(tx, asking)
-    return who && { who, map: await openMap(tx, who, at, asking.mapAt) }
+    return who && { who, map: await (asking.map ? asking.map(tx, who) : openMap(tx, who, at, asking.mapAt)) }
   }, { name: 'data_across.begin' })
   if (begin === null) throw new ApiError('forbidden')
   if ('before' in begin) return same(begin.before!)
@@ -345,7 +347,8 @@ async function asked(env: DataEnv, asking: AskingAcross, outside: AbortSignal): 
       if (!isThere(env, orgId, row) || !(await mayStillAsk(tx, row, userId))) return new No('stopped', 'map_changed', CHANGED)
     }
     for (const { row, of, now: before } of given) if (before !== (await givenHere(tx, row, of, now.manages))) return new No('stopped', 'map_changed', CHANGED)
-    return (await stillSay(tx, now, env.now(), rests, asking.mapAt)) ? null : new No('stopped', 'map_changed', CHANGED)
+    const isSame = asking.map ? sayTheSame(rests, (await asking.map(tx, now)).entries) : await stillSay(tx, now, env.now(), rests, asking.mapAt)
+    return isSame ? null : new No('stopped', 'map_changed', CHANGED)
   }
   function same(question: AcrossRow): AskedAcross {
     if (question.person.id !== userId) throw new ApiError('conflict', 'Another question has this id.')
@@ -372,7 +375,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   const checked = checkQuestion(asking.question, askable, how)
   if (!checked.ok) {
     // it can name something that gives no answer since its source changed: that is no mistake in the question
-    const stop = await env.db.withOrg(orgId, (tx) => stoppedIn(tx, who, map), { name: 'data_across.stopped' })
+    const stop = asking.map ? null : await env.db.withOrg(orgId, (tx) => stoppedIn(tx, who, map), { name: 'data_across.stopped' })
     const meant = stop && checkQuestion(asking.question, stop.askable, how)
     const why = meant?.ok ? whyStopped(meant.question, stop!) : null
     if (why !== null) throw new No('refused', 'not_possible', `${why}${SAY_SO}`)

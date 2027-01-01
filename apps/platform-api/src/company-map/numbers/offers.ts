@@ -128,7 +128,7 @@ export interface Wanted {
   by: readonly string[]
 }
 /** The question, in the names of the map. Everything in it comes out of the map, but for the days, which are days by then. */
-export function questionFor(offer: NumberOffer, { from, to, by }: Wanted): string {
+export function questionFor(offer: Pick<NumberOffer, 'name' | 'table' | 'day' | 'splits'>, { from, to, by }: Wanted): string {
   const splits = by.map((one) => (isUnit(one) ? null : offer.splits.find((split) => split.by === one)!))
   const day = offer.table === null || offer.day === null ? '' : `, ${queryName(offer.table)}.${offer.day}`
   const keys = by.map((one, at) => splits[at]?.written ?? `date_trunc('${one}'${day})`)

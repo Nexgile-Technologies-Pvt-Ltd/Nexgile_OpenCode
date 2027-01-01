@@ -7406,7 +7406,6 @@
   "companyMap.values.why.not_complete": "값 없음: 누락된 항목이 있습니다",
   "companyMap.values.why.not_there": "당시에는 집계되지 않았습니다",
   "companyMap.values.why.other": "값 없음",
-  "companyMap.values.why.several_sources": "여기서는 값 없음: 여러 소스에 걸쳐 집계됩니다. 채팅에서 조회하세요.",
   "companyMap.values.why.too_long": "값 없음: 시간이 너무 오래 걸렸습니다",
   "companyMap.versions.back": "모든 버전",
   "companyMap.versions.backOne": "이것만 되돌리기",

@@ -7406,7 +7406,6 @@
   "companyMap.values.why.not_complete": "値なし: 不足しているものがあります",
   "companyMap.values.why.not_there": "その時点では数えられませんでした",
   "companyMap.values.why.other": "値なし",
-  "companyMap.values.why.several_sources": "ここには値がありません。複数のソースにまたがって集計されるためです。チャットで尋ねてください。",
   "companyMap.values.why.too_long": "値なし: 時間がかかりすぎました",
   "companyMap.versions.back": "すべてのバージョン",
   "companyMap.versions.backOne": "この1件だけ戻す",

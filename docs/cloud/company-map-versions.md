@@ -41,13 +41,17 @@ A side without a value says why:
 | `closed` | The person may not ask for something in it, such as a hidden column |
 | `away` | The source did not answer. It is not asked for the other values then |
 | `too_long` | A limit of the connection for time or reading, or 40 seconds for all values together |
-| `several_sources` | It is counted over a thing that lies in several sources: ask for it in a chat |
-| `no_day` | The text does not say on which day a row counts, and the other side has one |
+| `no_day` | The text does not say on which day a row counts, or the days of its sources begin by different clocks, and the other side has a month |
 | `other` | The message says it, such as: questions to databases are switched off |
 
-A number for which no row counts, or in which something is divided by zero, has no value and no reason.
+A number over the rows of one object for which no row counts, or a number in which something is divided by zero, has no value and no reason.
 
-A number over a thing that lies in one source alone is counted in the table there, by the names that the thing has for its fields. Where one thing can stand in several rows of that table, no value is shown, because the rows are not the things.
+A number over a thing is asked as one question of all its sources, as in a chat ([One question over several sources](questions-over-several-sources.md)), and has the same value there. It is all or nothing: when one source does not answer, there is no value, and the reason names the source. Each side goes by its own map:
+
+- **A version** is the map as it counted then: the number, the numbers inside of it, its things with their key rules, the links and the tables.
+- **A text that waits** is the map of today with this text. What the text names is taken as it counts, and where nothing of it counts yet, as somebody has written it. So the numbers of a new map have a value before anybody approves the first entry. What was stopped is not taken.
+
+In the record such a question stands once, with a part for each question to a source. With a text that waits it names no version of the map. A sum of no row is 0 there, as in every question. Where only words were changed, in the number or in what it goes over, the sources are asked once for both sides. When somebody changes one of the texts while the sources are asked, there is no value, and the page says so.
 
 **Approving stays possible without values.** When the source did not say them, or has not said them yet, the button asks for a second, clear yes, and says why. What is missing in a text is no reason to ask twice: that stands at the text itself.
 

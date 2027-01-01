@@ -26,19 +26,22 @@ export interface OpenMap {
   /** Something of an entry is missing here, because it is not for this person. Said only to people who may write in the map. */
   isCut: boolean
   entries: ReadonlyMap<string, Rests>
-  /** As it was read. */
+  /** As it was read. Empty for another map than that of today. */
   counting: readonly CountingEntry[]
 }
 
 const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', thing: 'things' } as const satisfies Partial<Record<CompanyMapKind, keyof MapEntries>>
 type AskedKind = keyof typeof PARTS
-const ASKED_KINDS = Object.keys(PARTS) as AskedKind[]
+export const ASKED_KINDS = Object.keys(PARTS) as AskedKind[]
 const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema } as const
+
+/** An entry as a question needs it. */
+export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' | 'content' | 'more' | 'missing'>
 
 /** What was read of a text, by its digest: the same text says the same, and an organisation asks it again and again. Null: it has a mistake. */
 const kept = new Map<string, object | null>()
 const MOST_KEPT = 5_000
-function readOf({ kind, digest, content, more }: Pick<CountingEntry, 'kind' | 'digest' | 'content' | 'more'>): object | null {
+function readOf({ kind, digest, content, more }: Pick<EntryToAsk, 'kind' | 'digest' | 'content' | 'more'>): object | null {
   // of a text that was cut for this person there are as many as people
   const key = more ? null : `${kind} ${digest}`
   const known = key === null ? undefined : kept.get(key)
@@ -54,11 +57,16 @@ function readOf({ kind, digest, content, more }: Pick<CountingEntry, 'kind' | 'd
   return read
 }
 
+/** Why nothing can be asked out of this text, in sentences. None: it can. */
+export const mistakesIn = ({ kind, content }: Pick<EntryToAsk, 'kind' | 'content'>): string[] => SCHEMAS[kind as AskedKind].safeParse(withoutPapers(content)).error?.issues.map(({ message }) => message) ?? []
+
 /** Everything that this person may ask about now. `mapAt`: with the map of that moment, for a measurement of a version that does not count yet (PRV-2, quality/gate.ts). */
 export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, mapAt?: string): Promise<OpenMap> {
   const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, ...(mapAt !== undefined && { at: mapAt }) })
-  return { ...askableFrom(entries), counting: entries, version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) }
+  return { ...mapOf(viewer, { version, entries }), counting: entries }
 }
+/** The same of these entries, for a question about what counted once, or about a text that waits (versions/side.ts). */
+export const mapOf = (viewer: Viewer, { version, entries }: { version: CompanyMapVersionMark | null; entries: readonly EntryToAsk[] }): OpenMap => ({ ...askableFrom(entries), counting: [], version, isCut: mayWrite(viewer) && entries.some(({ more }) => more) })
 
 /** The same map as if what was stopped still gave answers: for whoever has to know which of its names a question means. Nothing is asked with it. */
 export interface StoppedMap extends Pick<OpenMap, 'askable' | 'entries'> {
@@ -90,7 +98,7 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
   return entries.filter(({ missing, content }) => missing.length === 0 && typeof content.questions === 'object' && content.questions !== null).length
 }
 
-function askableFrom(entries: readonly CountingEntry[]): Pick<OpenMap, 'askable' | 'entries'> {
+function askableFrom(entries: readonly EntryToAsk[]): Pick<OpenMap, 'askable' | 'entries'> {
   const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in keyof Required<MapEntries>]: Record<string, unknown> }
   // nothing is answered out of an entry that names something which does not count
   const good = entries.filter(({ missing }) => missing.length === 0)
@@ -139,6 +147,6 @@ export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries
 export async function stillSay(tx: OrgTx, viewer: Viewer, now: number | Date, rests: readonly Rests[], mapAt?: string): Promise<boolean> {
   if (rests.length === 0) return true
   const { entries } = await countingEntries(tx, viewer, { now, keys: rests.map(({ kind, id }) => ({ kind, id })), ...(mapAt !== undefined && { at: mapAt }) })
-  const today = new Map(entries.map((entry) => [nameOf(entry), entry]))
-  return rests.every((one) => { const entry = today.get(nameOf(one)); return entry?.digest === one.digest && entry.missing.length === 0 })
+  return sayTheSame(rests, new Map(entries.filter(({ missing }) => missing.length === 0).map((entry) => [nameOf(entry), entry])))
 }
+export const sayTheSame = (rests: readonly Rests[], now: ReadonlyMap<string, Pick<Rests, 'digest'>>): boolean => rests.every((one) => now.get(nameOf(one))?.digest === one.digest)

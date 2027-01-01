@@ -52,14 +52,14 @@ const dayOf = (at: number | Date): string => new Date(at).toISOString().slice(0,
  * A version that waits to be measured, or came out worse, does not count yet (PRV-2, quality/gate.ts). A measurement asks for it by its moment (`at`).
  *
  * `at`: the moment of an earlier version, as an answer of then has it. It gives what counted then, so that the answer can be worked out again with the same words, for whoever may see all of
- * it today. `now` is the time of that answer then.
+ * it today. `now` is the time of that answer then. Null: on whichever day it holds, for whoever compares two texts.
  */
-export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: { now: number | Date; at?: string; keys?: readonly CompanyMapKey[]; kinds?: readonly CompanyMapKind[] }): Promise<Counting> {
+export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: { now: number | Date | null; at?: string; keys?: readonly CompanyMapKey[]; kinds?: readonly CompanyMapKind[] }): Promise<Counting> {
   const open = await openSources(tx, viewer)
   const head = await headAt(tx, moment)
   if (!head) return { version: null, entries: [] }
-  const at = { today: dayOf(now), version: head.version, stillCounts: head.waits }
-  const rows = await readTexts(tx, open, { ...which, ...at })
+  const at = { ...(now !== null && { today: dayOf(now) }), version: head.version, stillCounts: head.waits }
+  const rows = await approvedTexts(tx, open, { ...which, ...at })
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
   const missing = await missingIn(tx, open, at, rows.map(({ kind }, index) => ({ kind, content: cut[index]!.content })), which.keys === undefined && which.kinds === undefined)
   return {
@@ -107,15 +107,18 @@ async function headAt(tx: OrgTx, moment: string | undefined): Promise<Awaited<Re
   return then && { version: then.version, versionAt: then.at, waits: false }
 }
 
+/** One that is outdated is no text of any day. */
+const approvedTexts = async (...which: Parameters<typeof readTexts>): Promise<TextRow[]> => (await readTexts(...which)).filter(({ state }) => state === 'approved')
+
 /** What each of these names and what does not count. `isAll`: these are all that count. */
-async function missingIn(tx: OrgTx, open: OpenSources, at: { today: string; version: number; stillCounts: boolean }, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>, isAll: boolean): Promise<CompanyMapKey[][]> {
+async function missingIn(tx: OrgTx, open: OpenSources, at: { today?: string; version: number; stillCounts: boolean }, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>, isAll: boolean): Promise<CompanyMapKey[][]> {
   const counted = asNodes(entries)
   const notHere = (keys: readonly CompanyMapKey[]) => [...new Map(keys.filter((key) => !counted.has(nameOf(key))).map((key) => [nameOf(key), key])).values()]
-  const others = isAll ? [] : await readTexts(tx, open, { keys: notHere(entries.flatMap(({ kind, content }) => namesIn(kind, content))), ...at })
+  const others = isAll ? [] : await approvedTexts(tx, open, { keys: notHere(entries.flatMap(({ kind, content }) => namesIn(kind, content))), ...at })
   for (const [name, node] of asNodes(others)) counted.set(name, node)
   // the columns of a thing are those of its objects
   const parts = entries.flatMap(({ kind, content }) => (kind === 'example' ? partsBehind(kind, content, counted).map(keyOfName) : []))
-  for (const [name, node] of asNodes(isAll ? [] : await readTexts(tx, open, { keys: notHere(parts), ...at }))) counted.set(name, node)
+  for (const [name, node] of asNodes(isAll ? [] : await approvedTexts(tx, open, { keys: notHere(parts), ...at }))) counted.set(name, node)
   const named = entries.map(({ kind, content }) => notHere(namesIn(kind, content, counted)))
   // where the table of a query does not count, nobody knows its columns: a word of the query is a number when the map has one with this name
   const words = notHere(named.flatMap((keys, index) => (entries[index]!.kind === 'example' ? keys.filter(({ kind }) => kind === 'number') : [])))

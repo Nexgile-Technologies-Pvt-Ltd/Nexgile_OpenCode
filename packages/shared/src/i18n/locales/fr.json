@@ -8139,7 +8139,6 @@
   "companyMap.values.why.not_complete": "aucune valeur, car il manque quelque chose",
   "companyMap.values.why.not_there": "cela ne comptait pas alors",
   "companyMap.values.why.other": "aucune valeur",
-  "companyMap.values.why.several_sources": "aucune valeur ici, car c’est compté sur plusieurs sources. Demandez-le dans un chat.",
   "companyMap.values.why.too_long": "aucune valeur, car cela a pris trop de temps",
   "companyMap.versions.back": "Toutes les versions",
   "companyMap.versions.backOne": "Revenir à celle-ci uniquement",

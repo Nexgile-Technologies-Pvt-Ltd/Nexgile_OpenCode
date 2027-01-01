@@ -7406,7 +7406,6 @@
   "companyMap.values.why.not_complete": "没有值，因为缺少某些内容",
   "companyMap.values.why.not_there": "当时没有计入",
   "companyMap.values.why.other": "没有值",
-  "companyMap.values.why.several_sources": "此处没有值，因为它是跨多个来源统计的。请在对话中询问。",
   "companyMap.values.why.too_long": "没有值，因为耗时过长",
   "companyMap.versions.back": "所有版本",
   "companyMap.versions.backOne": "仅回退这一项",

@@ -92,8 +92,8 @@ function Said({ of }: { of: CompanyMapValue }) {
   return of.why === null ? <span className="text-secondary" data-no-value="none">{t('companyMap.values.why.none')}</span> : <Why of={of} />
 }
 
-/** Here the platform knows more than the reason: what is missing, or what the source said. Every other reason has words of its own. */
-const SAYS_MORE: ReadonlySet<CompanyMapValue['why']> = new Set(['not_complete', 'other'])
+/** Here the platform knows more than the reason: what is missing, what the source said, and which one of several it was. Every other reason has words of its own. */
+const SAYS_MORE: ReadonlySet<CompanyMapValue['why']> = new Set(['not_complete', 'closed', 'away', 'no_day', 'other'])
 function Why({ of: { why, message } }: { of: CompanyMapValue }) {
   const t = useMapText()
   return (
