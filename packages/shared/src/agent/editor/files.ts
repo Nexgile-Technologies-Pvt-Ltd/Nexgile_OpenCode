@@ -3,8 +3,9 @@
  * editor, saved or not, and what the agent changes is there at once.
  *
  * The agent's own tools work on the disk, as everywhere: so rights, questions, going back and the review of a change stay what they are. Around
- * them the editor is asked. Before a change it saves what the person typed; after it, the editor gets the new text. Nothing that the person typed
- * is ever written over: where the editor and a command of the agent changed the same file, the editor's text stays as it is.
+ * them the editor is asked. Before a change it saves what the person typed; then it makes the change itself where our own engine writes the file,
+ * so that nobody writes behind its back and has it ask the person which text counts. After a change by anybody else it gets the new text. Nothing
+ * that the person typed is ever written over: where the editor and a command of the agent changed the same file, the editor's text stays as it is.
  */
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
@@ -186,6 +187,26 @@ export class EditorFiles {
       this.working.set(path, (this.working.get(path) ?? new Set()).add(callId))
       this.callBegins(callId)
       return { isSaved: saved === 'saved' }
+    })
+  }
+
+  /**
+   * The change itself, by the editor. False: whoever asks writes the file on the disk, as without an editor. A new file, one in another character set,
+   * and one in which somebody typed since are left to them.
+   */
+  async write(callId: string, path: string, text: string): Promise<boolean> {
+    return this.inTurn(path, async () => {
+      if (!this.editor.write || !this.working.get(path)?.has(callId) || this.apart.has(`${callId} ${path}`)) return false
+      const before = await onDisk(path)
+      if (!before?.isPlain || this.known.get(path) !== hashOf(before.text)) return false
+      const shown = await this.editor.read(path).catch(() => null)
+      if (shown === null || plain(shown) !== plain(before.text)) return false
+      await this.editor.write(path, text).catch(() => {})
+      // What counts is the disk: one that said no may have written, and one that said yes may keep the text to itself. A formatter may have changed it
+      const now = await onDisk(path)
+      if (!now || (now.text === before.text && plain(now.text) !== plain(text))) return false
+      await this.compare(path)
+      return true
     })
   }
 

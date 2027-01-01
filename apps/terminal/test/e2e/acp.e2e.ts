@@ -52,6 +52,7 @@ describe('nexgile acp', () => {
     expect(JSON.parse(world.asked[1]!).at(-1).content).toStartWith(NOT_SAVED)
     expect(editor.saved).toEqual([{ path, text: NOT_SAVED }, { path, text: changed }])
     expect(world.read('total.ts')).toBe(changed)
+    expect(editor.surprises).toEqual([])
     const change = editor.questions.find((one) => one.kind === 'edit')!
     expect(change.content[0]).toMatchObject({ type: 'diff', path })
     const command = editor.questions.find((one) => one.kind === 'execute')!
@@ -120,6 +121,28 @@ describe('nexgile acp', () => {
     expect(again.editor.terminals).toEqual([])
     expect(await again.close()).toBe(0)
   }, 60_000)
+
+  it('stops at once while the editor takes its time to write, and nobody else writes then', async () => {
+    const script: ScriptedToolCall[] = []
+    const world = await World.make({ files: { 'total.ts': ON_DISK }, script })
+    const path = join(world.folder, 'total.ts')
+    script.push(read(path), edit(path, '=> 0', '=> 1'), reply('Gone on.'))
+    const slow = gate()
+    const { editor, close } = startEditor(world, { files: new Map([[path, ON_DISK]]), onRequest: async (method) => { if (method === 'fs/write_text_file') await slow.passed; return undefined } }, { args: ['--mode', 'bypass'] })
+    await editor.start()
+    const { id } = await editor.begin(world.folder)
+    const turn = editor.prompt(id, 'Change it')
+    await until('the editor was asked to write', () => editor.saved.length === 1, STARTS_WITHIN)
+    const from = Date.now()
+    editor.cancel(id)
+    expect(await turn).toBe('cancelled')
+    expect(Date.now() - from).toBeLessThan(5_000)
+    expect(world.read('total.ts')).toBe(ON_DISK)
+    slow.open()
+    expect(await editor.prompt(id, 'Go on')).toBe('end_turn')
+    expect(world.read('total.ts')).toBe(ON_DISK)
+    expect(await close()).toBe(0)
+  })
 
   it('does the same with the Claude engine: the texts, and the terminals', async () => {
     const calls: ClaudeCall[] = []

@@ -6,7 +6,7 @@
  */
 import { expect } from 'bun:test'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 import Ajv, { type ValidateFunction } from 'ajv/dist/2020'
 import schema from './schema.json'
@@ -97,6 +97,9 @@ export class MadeUpEditor {
   readonly wrongs: string[] = []
   readonly shown = new Map<string, Shown>()
   readonly questions: Question[] = []
+  /** Files that somebody else had written when the editor was asked about them (`isOnDisk`). Emacs asks the person then whether to read them again. */
+  readonly surprises: string[] = []
+  private readonly sawOnDisk = new Map<string, string>()
   readonly forms: Form[] = []
   /** What the agent asked for: method and parameters */
   readonly asked: Array<{ method: string; params: Json }> = []
@@ -256,7 +259,7 @@ export class MadeUpEditor {
       }
       case 'tool_call': {
         const id = String(update.toolCallId)
-        this.lookAtTerminals([], update)
+        this.lookAtTerminals(update)
         if (shown.steps.has(id)) this.wrong(`The step ${id} begins twice.`)
         shown.steps.set(id, { id, title: String(update.title), kind: String(update.kind ?? 'other'), status: String(update.status ?? 'pending'), content: (update.content as Json[]) ?? [], locations: (update.locations as Json[]) ?? [], rawInput: update.rawInput })
         break
@@ -264,7 +267,7 @@ export class MadeUpEditor {
       case 'tool_call_update': {
         const step = shown.steps.get(String(update.toolCallId))
         if (!step) { this.wrong(`The step ${String(update.toolCallId)} was never announced.`); break }
-        this.lookAtTerminals(step.content, update)
+        this.lookAtTerminals(update)
         for (const key of ['title', 'kind', 'status', 'content', 'locations', 'rawInput'] as const) if (update[key] !== undefined && update[key] !== null) Object.assign(step, { [key]: update[key] })
         break
       }
@@ -281,12 +284,20 @@ export class MadeUpEditor {
     }
   }
 
-  private lookAtTerminals(before: Json[], { content }: Json): void {
+  private lookAtDisk(path: string): void {
+    if (!this.options.isOnDisk || !existsSync(path)) return
+    const now = readFileSync(path, 'utf8')
+    if ((this.sawOnDisk.get(path) ?? now) !== now) this.surprises.push(path)
+    this.sawOnDisk.set(path, now)
+  }
+
+  private lookAtTerminals({ content }: Json): void {
     for (const one of (content as Json[] | null | undefined) ?? []) {
-      if (one.type !== 'terminal' || before.some((other) => other.terminalId === one.terminalId)) continue
+      if (one.type !== 'terminal') continue
       const terminal = this.terminals.find(({ id }) => id === one.terminalId)
       if (!terminal) this.wrong(`A step shows a terminal that there is not: ${String(one.terminalId)}`)
-      else if (terminal.isReleased) this.wrong(`A terminal goes into a step after it was released: ${terminal.id}`)
+      // Zed leaves out the whole message then, also where the step has the terminal already
+      else if (terminal.isReleased) this.wrong(`A step names a terminal after it was released: ${terminal.id}`)
     }
   }
 
@@ -355,6 +366,7 @@ export class MadeUpEditor {
       }
       case 'fs/read_text_file': {
         if (!files) this.wrong('The editor did not say that it reads files.')
+        this.lookAtDisk(String(params.path))
         const text = files?.get(String(params.path))
         if (text === undefined) throw Object.assign(new Error('There is no such file here.'), { code: -32002 })
         return { content: text }
@@ -363,7 +375,11 @@ export class MadeUpEditor {
         if (!files || this.options.isReadOnly) this.wrong('The editor did not say that it changes files.')
         files?.set(String(params.path), String(params.content))
         this.saved.push({ path: String(params.path), text: String(params.content) })
-        if (this.options.isOnDisk) writeFileSync(String(params.path), String(params.content))
+        if (this.options.isOnDisk) {
+          this.lookAtDisk(String(params.path))
+          writeFileSync(String(params.path), String(params.content))
+          this.sawOnDisk.set(String(params.path), String(params.content))
+        }
         await this.options.onRequest?.(method, params)
         return {}
       }

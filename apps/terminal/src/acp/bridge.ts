@@ -252,12 +252,13 @@ export class Bridge {
   private step(step: ActivityItem): void {
     const id = idOf(step)
     const title = this.title(step)
-    const sign = [step.status, title, step.content?.length ?? 0, step.error?.length ?? 0, this.terminalOf(step), this.nowIn(step)].join('|')
+    const sign = [step.status, title, step.content?.length ?? 0, step.error?.length ?? 0, this.terminalOf(step)?.id, this.nowIn(step)].join('|')
     const before = this.steps.get(id)
     if (before === sign) return
     this.steps.set(id, sign)
+    const content = this.content(step)
     const told: ToolCallUpdate & { title: string } = {
-      toolCallId: id, title, kind: kindOf(step.toolName), status: STATES[step.status], content: this.content(step),
+      toolCallId: id, title, kind: kindOf(step.toolName), status: STATES[step.status], ...(content ? { content } : {}),
       ...(step.toolName ? { name: step.toolName } : {}), ...this.locations(step), ...(step.toolInput ? { rawInput: step.toolInput } : {}),
     }
     this.send(before === undefined ? { sessionUpdate: 'tool_call', ...told } : { sessionUpdate: 'tool_call_update', ...told })
@@ -281,16 +282,18 @@ export class Bridge {
 
   private nowIn(step: ActivityItem): string | undefined { return this.place.talk.chat?.nowIn(step) }
 
-  private terminalOf(step: ActivityItem): string | null {
+  private terminalOf(step: ActivityItem): { id: string; isReleased: boolean } | null {
     return commandOf(step) === null ? null : this.place.terminals?.of(idOf(step), step.status === 'completed' || step.status === 'error') ?? null
   }
 
-  private content(step: ActivityItem): ToolContent[] {
+  /** Undefined: it stays what the editor has. */
+  private content(step: ActivityItem): ToolContent[] | undefined {
     const command = commandOf(step)
-    const terminalId = this.terminalOf(step)
-    if (terminalId) {
+    const terminal = this.terminalOf(step)
+    if (terminal?.isReleased) return undefined
+    if (terminal) {
       const why = step.status === 'error' ? this.place.terminals!.notIn(idOf(step), clean(step.error || step.content || '')) : ''
-      return [{ type: 'terminal', terminalId }, ...(why ? [textContent(fenced(shortened(why)))] : [])]
+      return [{ type: 'terminal', terminalId: terminal.id }, ...(why ? [textContent(fenced(shortened(why)))] : [])]
     }
     const whole = command?.trim().includes('\n') ? [textContent(fenced(clean(command.trim()), 'sh'))] : []
     if (step.status === 'error') {

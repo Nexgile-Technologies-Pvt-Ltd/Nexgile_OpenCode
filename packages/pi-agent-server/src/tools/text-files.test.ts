@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { editorWrites } from '../through-editor';
 import { createTextEditTool, createTextReadTool, createTextWriteTool } from './text-files';
 
 const root = mkdtempSync(join(tmpdir(), 'text-files-'));
@@ -99,5 +100,27 @@ describe("the agent's file tools on a file that is not UTF-8", () => {
     expect(none()).toEqual(Buffer.from('b\nc\n'));
     expect(await write('fresh.cs', 'a\n')).not.toContain('kept');
     expect(readFileSync(join(root, 'fresh.cs'))).toEqual(Buffer.from('a\n'));
+  });
+});
+
+describe('a file that the person may have open in an editor', () => {
+  test('is written by the editor, and by the tool where the editor does not', async () => {
+    const bytes = file('open.ts', Buffer.from('one\r\ntwo\r\n'));
+    const asked: unknown[] = [];
+    const inEditor = <T>(answer: boolean, what: () => Promise<T>) => editorWrites.run(async (path, text) => { asked.push([path, text]); return answer; }, what);
+    await inEditor(true, () => edit('open.ts', 'two', 'three'));
+    expect(bytes().toString()).toBe('one\r\ntwo\r\n');
+    await inEditor(false, () => edit('open.ts', 'two', 'three'));
+    expect(bytes().toString()).toBe('one\r\nthree\r\n');
+    await inEditor(true, () => write('open.ts', 'four\n'));
+    expect(asked).toEqual(['one\r\nthree\r\n', 'one\r\nthree\r\n', 'four\r\n'].map((text) => [join(root, 'open.ts'), text]));
+    // What an editor cannot write in its form, and what is not there yet, it is not asked for
+    asked.length = 0;
+    file('old.properties', latin('a=Pr\xfcfung\n'));
+    await inEditor(true, () => edit('old.properties', 'a=', 'b='));
+    await inEditor(true, () => write('not-there.ts', 'x'));
+    expect(asked).toEqual([]);
+    await expect(editorWrites.run(async () => { throw new Error('The turn was stopped'); }, () => edit('open.ts', 'one', 'five'))).rejects.toThrow('The turn was stopped');
+    expect(bytes().toString()).toBe('one\r\nthree\r\n');
   });
 });

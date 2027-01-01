@@ -150,6 +150,7 @@ import { createProfileBashToolDefinition } from './profile-shell.ts';
 import { withHookCommandEnv } from './hook-env-bash.ts';
 import { shownIn, withOutputInEditor } from './shown-in-editor.ts';
 import { asJudged, toJudge } from './known-arguments.ts';
+import { editorWrites } from './through-editor.ts';
 import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
@@ -240,7 +241,9 @@ type InboundMessage =
   /** The whole proxy tool set: it replaces the previous one. */
   | { type: 'register_tools'; tools: ProxyToolDef[]; disabledTools?: string[] }
   | { type: 'tool_execute_response'; requestId: string; result: ProxyToolExecResult }
-  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean; showsIn?: string }
+  | { type: 'pre_tool_use_response'; requestId: string; action: 'allow' | 'block' | 'modify'; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; hookContext?: string; postToolHooks?: boolean; looksAtResults?: boolean; showsIn?: string; writesInEditor?: boolean }
+  /** Whether the editor that the chat is used from wrote the file (CLI-3). */
+  | { type: 'write_in_editor_response'; requestId: string; isWritten: boolean }
   /** What the answer of a tool is under the organisation's rules for messages (CTL-13); `error`: nobody could say it. */
   | { type: 'look_at_result_response'; requestId: string; value?: unknown; error?: string }
   /** Post Tool Use hooks' output for a call (E7-2), appended to its result. */
@@ -312,6 +315,8 @@ interface OutboundPostToolUseReq {
 }
 /** After a call whose pre_tool_use_response asked for it (`looksAtResults`): what of the answer goes on (CTL-13). */
 interface OutboundLookAtResultReq { type: 'look_at_result_request'; requestId: string; toolName: string; toolCallId: string; input: Record<string, unknown>; value: unknown }
+/** A call whose pre_tool_use_response said `writesInEditor` writes a file: the editor may do it (CLI-3). */
+interface OutboundWriteInEditorReq { type: 'write_in_editor_request'; requestId: string; toolCallId: string; path: string; text: string }
 interface OutboundToolExecReq { type: 'tool_execute_request'; requestId: string; toolName: string; toolCallId?: string; args: Record<string, unknown> }
 interface OutboundSessionToolCompleted { type: 'session_tool_completed'; toolName: string; args: Record<string, unknown>; isError: boolean }
 interface OutboundMiniResult { type: 'mini_completion_result'; id: string; text: string | null }
@@ -363,6 +368,7 @@ type OutboundMessage =
   | OutboundPreToolUseReq
   | OutboundPostToolUseReq
   | OutboundLookAtResultReq
+  | OutboundWriteInEditorReq
   | OutboundToolExecReq
   | OutboundSessionToolCompleted
   | OutboundMiniResult
@@ -432,10 +438,11 @@ let initConfig: Extract<InboundMessage, { type: 'init' }> | null = null;
 let currentUserMessage = '';
 
 // Pending promises for async handshakes
-type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; showsIn?: string } & ToolHooks;
+type PreToolUseResponse = { action: string; input?: Record<string, unknown>; reason?: string; ignoreFilter?: PiIgnoreResultFilter; showsIn?: string; writesInEditor?: boolean } & ToolHooks;
 const pendingPreToolUse = new Map<string, { resolve: (response: PreToolUseResponse) => void }>();
 const pendingPostToolUse = new Map<string, { resolve: (context: string | undefined) => void }>();
 const pendingLooks = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+const pendingEditorWrites = new Map<string, { resolve: (isWritten: boolean) => void; reject: (error: Error) => void }>();
 const pendingToolExecutions = new Map<string, { resolve: (result: ProxyToolExecResult) => void }>();
 
 // Pending session MCP tool calls for completion detection
@@ -1018,7 +1025,7 @@ async function requestPreToolUseApproval(
   toolCallId?: string,
   onIgnoreFilter?: (filter: PiIgnoreResultFilter) => void,
   onHooks?: (hooks: ToolHooks) => void,
-  onShown?: (folder: string) => void,
+  onEditor?: (editor: { showsIn?: string; writesInEditor?: boolean }) => void,
 ): Promise<Record<string, unknown>> {
   const requestId = `pi-ptu-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -1038,7 +1045,7 @@ async function requestPreToolUseApproval(
     throw new Error(response.reason || `Tool "${sdkToolName}" is not allowed`);
   }
   if (response.ignoreFilter) onIgnoreFilter?.(response.ignoreFilter);
-  if (response.showsIn) onShown?.(response.showsIn);
+  onEditor?.(response);
   if (response.hookContext || response.postToolHooks || response.looksAtResults) {
     onHooks?.({ hookContext: response.hookContext, postToolHooks: response.postToolHooks, looksAtResults: response.looksAtResults });
   }
@@ -1084,6 +1091,16 @@ function underMessageRules<T>(toolName: string, input: Record<string, unknown>, 
   });
   send({ type: 'look_at_result_request', requestId, toolName, toolCallId, input, value });
   return looked as Promise<T>;
+}
+
+/** The editor that the chat is used from writes the file; false: it did not, and the tool does. */
+function writeInEditor(toolCallId: string, path: string, text: string): Promise<boolean> {
+  const requestId = `pi-editor-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const written = new Promise<boolean>((resolve, reject) => {
+    pendingEditorWrites.set(requestId, { resolve, reject });
+  });
+  send({ type: 'write_in_editor_request', requestId, toolCallId, path, text });
+  return written;
 }
 
 /** Hook output (E7-2) added after a tool's result: a Pre Tool Use hook's, then the Post Tool Use hooks'. */
@@ -1149,14 +1166,14 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
     let toolHooks: ToolHooks | undefined;
-    let showsIn: string | undefined;
+    let editor: { showsIn?: string; writesInEditor?: boolean } = {};
     inputObj = await requestPreToolUseApproval(
       sdkToolName,
       inputObj,
       toolCallId,
       (filter) => { ignoreFilter = filter; },
       (hooks) => { toolHooks = hooks; },
-      (folder) => { showsIn = folder; },
+      (answer) => { editor = answer; },
     );
 
     if (isOwn) inputObj = asJudged(inputObj, tool.parameters);
@@ -1177,7 +1194,8 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     let latest: typeof rawResult | undefined;
     const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
     try {
-      const execute = () => shownIn.run(showsIn, () => originalExecute(toolCallId, inputObj, signal, update, ctx));
+      const inEditor = editor.writesInEditor ? (path: string, text: string) => writeInEditor(toolCallId, path, text) : undefined;
+      const execute = () => shownIn.run(editor.showsIn, () => editorWrites.run(inEditor, () => originalExecute(toolCallId, inputObj, signal, update, ctx)));
       rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
       if (mask) rawResult = maskTexts(rawResult, mask);
     } catch (error) {
@@ -2063,7 +2081,7 @@ function handlePreToolUseResponse(msg: Extract<InboundMessage, { type: 'pre_tool
   const pending = pendingPreToolUse.get(msg.requestId);
   if (pending) {
     pendingPreToolUse.delete(msg.requestId);
-    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks, looksAtResults: msg.looksAtResults, showsIn: msg.showsIn });
+    pending.resolve({ action: msg.action, input: msg.input, reason: msg.reason, ignoreFilter: msg.ignoreFilter, hookContext: msg.hookContext, postToolHooks: msg.postToolHooks, looksAtResults: msg.looksAtResults, showsIn: msg.showsIn, writesInEditor: msg.writesInEditor });
   } else {
     debugLog(`No pending pre_tool_use for requestId: ${msg.requestId}`);
   }
@@ -2108,6 +2126,9 @@ async function endAbortedRun(): Promise<void> {
   // nobody looks at them any more
   for (const [, pending] of pendingLooks) pending.reject(new Error('The turn was stopped before the answer of this tool was looked at.'));
   pendingLooks.clear();
+  // and the tool must not write as well what the editor may be writing now
+  for (const [, pending] of pendingEditorWrites) pending.reject(new Error('The turn was stopped while the editor wrote this file.'));
+  pendingEditorWrites.clear();
   for (const [, pending] of pendingToolExecutions) pending.resolve({ content: 'Aborted', isError: true });
   pendingToolExecutions.clear();
   chatStepGate.letGo();
@@ -2410,6 +2431,9 @@ function handleShutdown(): void {
   // nobody looks at them any more
   for (const [, pending] of pendingLooks) pending.reject(new Error('The turn was stopped before the answer of this tool was looked at.'));
   pendingLooks.clear();
+  // and the tool must not write as well what the editor may be writing now
+  for (const [, pending] of pendingEditorWrites) pending.reject(new Error('The turn was stopped while the editor wrote this file.'));
+  pendingEditorWrites.clear();
 
   for (const [, pending] of pendingToolExecutions) {
     pending.resolve({ content: 'Server shutting down', isError: true });
@@ -2451,6 +2475,11 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'look_at_result_response':
       handleLookAtResultResponse(msg);
+      break;
+
+    case 'write_in_editor_response':
+      pendingEditorWrites.get(msg.requestId)?.resolve(msg.isWritten);
+      pendingEditorWrites.delete(msg.requestId);
       break;
 
     case 'large_result_gate_response':

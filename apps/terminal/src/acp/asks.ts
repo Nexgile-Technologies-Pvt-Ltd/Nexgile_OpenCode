@@ -22,6 +22,8 @@ import type { ElicitationAnswer, PermissionAnswer, PermissionOption, SessionUpda
 /** More choices than this are a list to read, and no row of buttons */
 const MOST_BUTTONS = 8
 const LINGERS_MS = 1_500
+/** A command without a sign that an editor may take for Markdown, short enough to be read at once */
+const PLAIN = /^[\p{L}\p{N} ./:=@,+-]{1,80}$/u
 
 export interface AsksPlace {
   talk: Talk
@@ -197,8 +199,8 @@ export class Asks {
         kind: request.change ? 'edit' : command ? 'execute' : kindOf(request.toolName),
         status: 'pending',
         content: [
-          // All of it, sign by sign: whoever says yes must be able to read what runs
-          ...(command ? [textContent(fenced(cleanVisibly(command), 'sh'))] : []),
+          // All of it, sign by sign: whoever says yes must be able to read what runs. One that the title shows as it is stands there once
+          ...(command && !PLAIN.test(command.trim()) ? [textContent(fenced(cleanVisibly(command), 'sh'))] : []),
           ...(request.change ? this.change(request, request.change) : []),
           ...(facts.length ? [textContent(fenced(facts.join('\n')))] : []),
           ...(risks.length || words.length ? [textContent([...(risks.length ? [`**${escaped(risks.join(' · '))}**`] : []), ...words].join('\n\n'))] : []),

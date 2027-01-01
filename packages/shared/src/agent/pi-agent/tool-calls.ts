@@ -38,7 +38,7 @@ import { TASK_COMPLETED_ACK } from '../../modes/completion/index.ts'
 import { mcpResultImagesFor } from '../../mcp/mcp-pool.ts'
 import { fileChangePreview } from '../core/file-change-preview.ts'
 import { callWithValues, messageRulesOf, resultUnderRules } from '../../message-rules/index.ts'
-import { beforeCallInEditor, copyFromEditor, isForEditor, shownInEditor } from '../editor/index.ts'
+import { beforeCallInEditor, copyFromEditor, isForEditor, shownInEditor, writesInEditor } from '../editor/index.ts'
 
 /**
  * Handle a pre_tool_use_request from the subprocess.
@@ -345,8 +345,9 @@ export async function handlePreToolUseRequest(
     if (own && 'refusal' in own) this.send({ type: 'pre_tool_use_response', requestId, action: 'block', reason: own.refusal });
     else {
       // An editor shows in a terminal what a command writes, while it runs (CLI-3). Values that have to be hidden are taken out before it is written there
-      const showsIn = shownInEditor({ sessionId, toolName, callId: toolCallId, input: response.input ?? input, cwd: this.resolvedCwd() });
-      this.send({ ...response, ...(own ? { action: 'modify', input: own.input } : {}), ...(showsIn ? { showsIn } : {}) } as Parameters<typeof this.send>[0]);
+      const call = { sessionId, toolName, callId: toolCallId, input: response.input ?? input, cwd: this.resolvedCwd() };
+      const showsIn = shownInEditor(call);
+      this.send({ ...response, ...(own ? { action: 'modify', input: own.input } : {}), ...(showsIn ? { showsIn } : {}), ...(writesInEditor(call) ? { writesInEditor: true } : {}) } as Parameters<typeof this.send>[0]);
     }
   };
 

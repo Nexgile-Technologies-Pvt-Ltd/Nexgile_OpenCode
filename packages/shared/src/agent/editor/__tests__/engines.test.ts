@@ -158,7 +158,14 @@ describe('the other engine', () => {
     }
     const ran = (toolName: string, input: Record<string, unknown>, toolCallId = toolName) =>
       (one as unknown as { handlePostToolUseRequest(request: object): Promise<void> }).handlePostToolUseRequest({ requestId: toolCallId, toolName, toolCallId, input, output: '', isError: false })
-    return { run, ran }
+    /** The process of the engine asks for the editor */
+    const asked = async (question: { toolCallId: string; path: string; text: string }) => {
+      const before = sent.length
+      ;(one as unknown as { handleLine(line: string): void }).handleLine(JSON.stringify({ type: 'write_in_editor_request', requestId: 'w', ...question }))
+      for (const until = Date.now() + 5_000; sent.length === before && Date.now() < until;) await Bun.sleep(5)
+      return sent.at(-1)!
+    }
+    return { run, ran, asked }
   }
 
   it('reads a copy of the text that is not saved, which nobody else can open', async () => {
@@ -190,6 +197,24 @@ describe('the other engine', () => {
     writeFileSync(at('a.ts'), 'changed')
     await ran('Edit', input)
     expect(await editor.read(at('a.ts'))).toBe('changed')
+  })
+
+  it('has the editor make a change that was allowed, and only that', async () => {
+    initializeModeState(CHAT, 'allow-all')
+    aged(at('a.ts'), 'one')
+    editor.type(at('a.ts'))
+    const { run, asked } = agent()
+    const input = { file_path: at('a.ts'), old_string: 'one', new_string: 'two' }
+    expect(await asked({ toolCallId: 'Edit', path: at('a.ts'), text: 'before the yes' })).toMatchObject({ isWritten: false })
+    expect(await run('Edit', input)).toMatchObject({ action: 'allow', writesInEditor: true })
+    expect(await asked({ toolCallId: 'Edit', path: at('b.ts'), text: 'another file' })).toMatchObject({ isWritten: false })
+    expect(await asked({ toolCallId: 'Edit', path: at('a.ts'), text: 'two' })).toMatchObject({ type: 'write_in_editor_response', isWritten: true })
+    expect([await editor.read(at('a.ts')), readFileSync(at('a.ts'), 'utf8')]).toEqual(['two', 'two'])
+    expect(await run('Read', { file_path: at('a.ts') }, 'r')).not.toHaveProperty('writesInEditor')
+    editor.write = undefined
+    expect(await run('Edit', input, 'e2')).not.toHaveProperty('writesInEditor')
+    isThere = false
+    expect(await run('Edit', input, 'e3')).not.toHaveProperty('writesInEditor')
   })
 
   it('does not run an edit before the person allowed it, and refuses it where the text cannot be saved', async () => {

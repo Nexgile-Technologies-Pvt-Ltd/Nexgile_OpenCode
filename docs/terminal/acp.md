@@ -9,11 +9,14 @@ the same agent with the same chats, rights, limits and audit log as in the deskt
 - [What an editor cannot show](#what-an-editor-cannot-show) · [When something does not work](#when-something-does-not-work)
 - [For whoever looks after it](#for-whoever-looks-after-it) · [How it is tested](#how-it-is-tested)
 
-> **Where it was tried so far.** With the real program and the real engine, and an editor that the tests make up and
-> that refuses every message which is not in the published schema, on Linux. Nobody has used it from Zed, a JetBrains
-> program or Xcode yet: the steps below come from the guides of these editors. Doing it once by hand is on the list of
-> #2294. The cloud commands of the program are behind the switch `cloud.terminal_program`, which is **off** by default
+> **Where it was tried so far.** By hand on 1 January 2027, on Linux: in **Zed 1.33.0** and in **Emacs 29.3** (package
+> `agent-shell` 1.1.21), with the real program, the real engine and a made-up model. In the tests: with an editor that
+> they make up, which refuses every message that is not in the published schema. Nobody has used it from a JetBrains
+> program or Xcode yet: those steps come from their guides, and doing them once is on the list of #2294. The cloud
+> commands of the program are behind the switch `cloud.terminal_program`, which is **off** by default
 > ([feature flags](../cloud/feature-flags.md)).
+
+![Zed with the agent at the left: what it read, the change as a difference, and the question whether npm test may run, with four answers. At the right the file with the change in it](assets/acp-zed.webp)
 
 ## Which editors
 
@@ -25,7 +28,8 @@ guide is the one that counts.
 | Zed | Agent Settings → External Agents → Add Agent → Add Custom Agent | [External agents](https://zed.dev/docs/ai/external-agents) |
 | JetBrains (IntelliJ IDEA, PyCharm, GoLand, …) with AI Assistant | AI Chat → ⋯ → Add Custom Agent, which opens `~/.jetbrains/acp.json`. Not for projects in WSL | [Agent Client Protocol](https://www.jetbrains.com/help/ai-assistant/acp.html) |
 | Xcode 27 or later | Settings → Intelligence → Agents → Add an Agent | [Coding intelligence](https://developer.apple.com/documentation/xcode/setting-up-coding-intelligence) |
-| Neovim, Emacs and others | a plugin for the protocol; the protocol keeps a [list of clients](https://agentclientprotocol.com/get-started/clients) | that of the plugin |
+| Emacs 29 or later | the package `agent-shell`, see below | [agent-shell](https://github.com/xenodium/agent-shell) |
+| Neovim and others | a plugin for the protocol; the protocol keeps a [list of clients](https://agentclientprotocol.com/get-started/clients) | that of the plugin |
 
 ## Set it up
 
@@ -55,7 +59,22 @@ guide is the one that counts.
    }
    ```
 
-3. Open a folder, choose **Nexgile** in the chat panel, and write what should be done.
+   Emacs, in its init file, then `M-x nexgile`:
+
+   ```elisp
+   (defun nexgile ()
+     (interactive)
+     (agent-shell-start
+      :config (agent-shell-make-agent-config
+               :identifier 'nexgile :mode-line-name "Nexgile" :buffer-name "Nexgile"
+               :shell-prompt "Nexgile> " :shell-prompt-regexp "Nexgile> "
+               :client-maker (lambda (buffer)
+                               (acp-make-client :command "nexgile" :command-params '("acp") :context-buffer buffer)))))
+   ```
+
+3. Open a folder, choose **Nexgile** in the chat panel, and write what should be done. In Zed that is the **+** of the
+   agent panel (Ctrl+Shift+/, on a Mac Cmd+Shift+/), under **External Agents**; your earlier chats are under **⋯ → Toggle
+   Threads Sidebar**.
 
 Options of `nexgile` go behind `acp`: `["acp", "--mode", "plan"]` begins each chat with reading only, `--model`,
 `--effort` and `--max-cost` work as in the terminal ([all options](README.md)).
@@ -63,9 +82,9 @@ Options of `nexgile` go behind `acp`: `["acp", "--mode", "plan"]` begins each ch
 ## What you can do there
 
 - **Work on a text that you have not saved.** Where the editor lets an agent read and write its files, the agent sees a
-  file as it stands in the editor. Before it changes that file the editor saves it, and then it gets the new text. What
-  you typed is never written over: if you and a command of the agent changed the same file, yours stays and the agent is
-  told.
+  file as it stands in the editor. Before it changes that file the editor saves it, and then the editor makes the change,
+  so that you can take it back there. What you typed is never written over: if you and a command of the agent changed the
+  same file, yours stays and the agent is told.
 - **See each step** with what was read, run or found, and each **change as a difference** of the whole file. A task in the
   background says so, and what it does at the moment.
 - **Watch a command while it runs**, in a terminal of the editor where it has some. Closing that terminal, or Ctrl+C in it,
@@ -114,6 +133,7 @@ ours. When a source needs a key, the agent says which one, and where to type it:
 | The editor says that the agent ended, or cannot find it | The full path of `nexgile` as `command`; on Windows also try the path of `nexgile.exe` |
 | The agent asks whether you trust the folder | Yes lets it use what the folder itself brings: hooks, servers, instructions. No works without them |
 | A mode jumps back, a model is not in the list, a server of yours is not there | Your organisation does not allow it. The chat names the server |
+| Emacs asks "… has changed on file. Reload?" | A command, a formatter or the Claude engine wrote a file that you have open. Yes reads it again. `(global-auto-revert-mode 1)` in the init file does it by itself |
 | Something else | `/doctor` in the chat. The editor keeps what the program says: in Zed `dev: open acp logs`, in JetBrains ⋯ → Get ACP Logs |
 
 ## For whoever looks after it
@@ -136,6 +156,10 @@ ours. When a source needs a key, the agent says which one, and where to type it:
   that the organisation allows, the rules of the chat, *Enable MCP Servers* and the switch for servers of this computer
   hold for them, when they start and at each call. What the editor sends of them (commands, environment, headers) is
   kept in memory only.
+- **Who writes a file.** Our own engine gives the new text of a file to the editor, and looks at the disk afterwards: where
+  the editor did not write it, the engine does. New files, files that are not UTF-8, and what the Claude engine or a
+  command changes go to the disk first, and the editor gets the text then. Rights, the question, the way back and the
+  review of a change are the same in both.
 - **The terminals of the editor only show.** A command of the agent runs where it always does, as a child of the engine, with
   its sandbox, its time limit and its environment. What it writes also goes into a folder of its own under `/tmp` that
   only this person can read (`nexgile-command-…`, gone a few seconds after the turn), and the terminal runs a small
@@ -167,4 +191,7 @@ ours. When a source needs a key, the agent says which one, and where to type it:
   afterwards.
 - `packages/shared/src/agent/editor/__tests__/`: both engines around a call, and the commands for the terminals in real
   shells.
-- By hand, in real editors: #2294.
+- By hand, in Zed and in Emacs, as the box at the top says. Three mistakes that no made-up editor had shown were
+  repaired after that, and the made-up one is as strict now: a terminal that a step names after its release, a file that
+  somebody else wrote while the editor has it open, and a file that a model names twice in one call. JetBrains and
+  Xcode: #2294.

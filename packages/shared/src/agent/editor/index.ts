@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { resolveEditedPaths } from '../../checkpoints/capture.ts'
 import { messageRulesOf } from '../../message-rules/in-force.ts'
 import { resolveToolFilePath } from '../../review/file-baselines.ts'
@@ -53,6 +53,10 @@ export async function beforeCallInEditor({ sessionId, toolName, callId, input, c
   }
   return { isSaved }
 }
+
+/** Our own engine is about to write a file that it changes, and asks the editor to do it. The Claude engine writes by itself. */
+export const writesInEditor = ({ sessionId, toolName, callId, input, cwd }: EditorCall): boolean => !!callId && editorOf(sessionId)?.canWrite === true && resolveEditedPaths(toolName, { ...input }, cwd).length > 0
+export const writeInEditor = async (sessionId: string | undefined, callId: string, path: string, text: string): Promise<boolean> => await editorOf(sessionId)?.write(callId, resolve(path), text) ?? false
 
 const terminalsOf = (sessionId: string | undefined) => (sessionId ? getSessionScopedToolCallbacks(sessionId)?.editorTerminalsFn?.() ?? null : null)
 

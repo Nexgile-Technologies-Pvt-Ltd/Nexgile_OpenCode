@@ -45,22 +45,23 @@ export class CommandTerminals {
     this.release(terminal)
   }
 
-  /** A step that had the terminal goes on showing it; one that will not get it does not need it. */
+  /** A step that had the terminal goes on showing it. But an editor does not know it any more, and leaves out what names it: so it goes after the step's last words. */
   private release(terminal: Terminal): void {
-    if (terminal.isReleased || !terminal.hasExited || (!terminal.isShown && !terminal.end)) return
+    if (terminal.isReleased || !terminal.hasExited || !terminal.end) return
     terminal.isReleased = true
     void this.place.peer.request('terminal/release', { sessionId: this.place.sessionId, terminalId: terminal.id }).catch(() => {})
   }
 
-  /** The terminal that the step of this call shows. */
-  of(callId: string, isOver: boolean): string | null {
+  /** The terminal that the step of this call shows. `isReleased`: the editor was told about it for the last time. */
+  of(callId: string, isOver: boolean): { id: string; isReleased: boolean } | null {
     const terminal = this.byCall.get(callId)
     if (!terminal) return null
     if (!isOver) terminal.isShown = true
     // One that opened after the step had its text comes too late; and where nothing can be written beside the command, as in a sandbox, it stayed empty
     else terminal.end ??= terminal.isShown && existsSync(join(terminal.folder, 'out')) ? 'terminal' : 'text'
-    this.release(terminal)
-    return terminal.end === 'text' ? null : terminal.id
+    // Whoever asks sends the step at once
+    if (isOver) queueMicrotask(() => this.release(terminal))
+    return terminal.end === 'text' ? null : terminal
   }
 
   /** What an answer says that the terminal does not show, such as that the time was over. */

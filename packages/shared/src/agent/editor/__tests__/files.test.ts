@@ -257,3 +257,73 @@ describe('the answer of a tool that reads', () => {
     expect(await read(response)).toBeNull()
   })
 })
+
+describe('a change that the editor makes itself', () => {
+  /** Before the change, and then its writing, as our own engine asks for it */
+  async function write(name: string, text: string, meanwhile = () => {}, call = 'call') {
+    await files.beforeChange(call, at(name))
+    meanwhile()
+    return files.write(call, at(name), text)
+  }
+
+  it('is on the disk and in the editor at once, and nothing is left to be told', async () => {
+    aged(at('a.ts'), 'one\n')
+    editor.type(at('a.ts'), 'two\n')
+    editor.isWatching = false
+    expect(await write('a.ts', 'three\n')).toBe(true)
+    expect([disk('a.ts'), await editor.read(at('a.ts'))]).toEqual(['three\n', 'three\n'])
+    editor.calls.length = 0
+    await files.afterChange('call', at('a.ts'))
+    expect(editor.calls).toEqual([])
+    expect(await files.look(at('a.ts'))).toEqual({ kind: 'same' })
+  })
+
+  it('counts as made where the editor has a form of its own for it, or says no and made it all the same', async () => {
+    aged(at('a.ts'), 'one\n')
+    editor.type(at('a.ts'))
+    editor.format = (text) => text.toUpperCase()
+    expect(await write('a.ts', 'two\n')).toBe(true)
+    expect(disk('a.ts')).toBe('TWO\n')
+    await files.afterChange('call', at('a.ts'))
+    editor.format = (text) => text
+    const { write: real } = editor
+    editor.write = async (path, text) => { await real!(path, text); throw new Error('Too late to say') }
+    expect(await write('a.ts', 'three\n')).toBe(true)
+    expect(disk('a.ts')).toBe('three\n')
+  })
+
+  it('is left to the tool where the editor does not make it', async () => {
+    /** What the editor was asked to write */
+    const no = async (name: string, meanwhile?: () => void) => {
+      editor.calls.length = 0
+      expect(await write(name, 'by the tool\n', meanwhile)).toBe(false)
+      const calls = [...editor.calls]
+      await files.afterChange('call', at(name))
+      return calls
+    }
+    // A new file, one in another form, and one that the editor knows nothing of
+    expect(await no('new.ts')).toEqual([])
+    writeFileSync(at('mark.ts'), '\uFEFFone\n')
+    editor.type(at('mark.ts'), 'one\n')
+    expect(await no('mark.ts')).toEqual([])
+    aged(at('b.ts'), 'one\n')
+    expect(await no('b.ts')).toEqual([])
+    // Somebody typed between the yes and the change
+    aged(at('c.ts'), 'one\n')
+    editor.type(at('c.ts'))
+    expect(await no('c.ts', () => editor.type(at('c.ts'), 'typed\n'))).toEqual([])
+    expect([disk('c.ts'), await editor.read(at('c.ts'))]).toEqual(['one\n', 'typed\n'])
+    // A no, and a yes that wrote nothing
+    aged(at('d.ts'), 'one\n')
+    editor.type(at('d.ts'))
+    await no('d.ts', () => { editor.refuses = 'Not now' })
+    editor.refuses = null
+    const { write: real } = editor
+    editor.write = async () => {}
+    await no('d.ts')
+    editor.write = real
+    // A call that nobody allowed
+    expect(await files.write('other', at('d.ts'), 'x')).toBe(false)
+    expect(disk('d.ts')).toBe('one\n')
+  })
+})

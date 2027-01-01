@@ -480,6 +480,19 @@ describe('a question for permission', () => {
     await turn
   })
 
+  it('says a simple command once, and every other one sign by sign', async () => {
+    for (const [command, isTwice] of [['npm run test -- ./src/a.ts', false], ['rm *old*', true], ['cat __init__.py', true], ['echo "$(id)"', true], [`ls ${'a'.repeat(80)}`, true]] as const) {
+      const { engine, editor, turn } = await asked({ onQuestion: () => 'No' }, { command, description: 'For the work' })
+      await until('the answer', () => answers(engine).length)
+      const [{ title, content }] = editor.questions as [MadeUpEditor['questions'][number]]
+      expect(title).toBe(command)
+      expect(JSON.stringify(content).includes('```sh')).toBe(isTwice)
+      expect(JSON.stringify(content)).toContain('For the work')
+      done(engine)
+      await turn
+    }
+  })
+
   it('writes out signs that nobody would see', async () => {
     const { engine, editor, turn } = await asked({ onQuestion: () => 'No' }, { command: 'ls \u202egnp.sr' })
     await until('the answer', () => answers(engine).length)
@@ -896,7 +909,7 @@ describe('the terminals of the editor', () => {
   const isReleased = ({ terminals: [terminal] }: MadeUpEditor) => terminal?.isReleased
 
   it('show a command while it runs and afterwards, in its step', async () => {
-    const { editor, announce, start, end, step, finish } = await working()
+    const { engine, editor, announce, start, end, step, finish } = await working()
     const command = 'npm test\necho "$HOME"; rm -rf /nowhere'
     announce(command)
     await until('the step', step)
@@ -910,6 +923,10 @@ describe('the terminals of the editor', () => {
     expect(step().status).toBe('in_progress')
     appendFileSync(inFolder(place, 'out'), '1 fail\n')
     sayOver(place, 1)
+    // The program of the terminal ends before the engine says that the command is over, and the last words of the step name it once more
+    await terminal!.exit
+    await Bun.sleep(60)
+    expect(isReleased(editor)).toBe(false)
     end('12 pass\n1 fail\n\nCommand exited with code 1', true)
     await until('the step is over', () => step().status === 'failed')
     // What the terminal says already is not said twice
@@ -920,6 +937,9 @@ describe('the terminals of the editor', () => {
     // Nobody has the folder open any more, and the step still shows the terminal
     rmSync(place, { recursive: true })
     await finish()
+    // And whatever is said about the step later leaves the terminal where it is
+    engine.say({ type: 'tool_result', toolUseId: 'b', toolName: 'Bash', result: 'Something else, longer than before, of this command', isError: true, turnId: 't' })
+    await Bun.sleep(60)
     expect(step().content[0]).toEqual({ type: 'terminal', terminalId: terminal!.id })
     expect(editor.asked.filter((one) => one.method.startsWith('terminal/')).map((one) => one.method)).toEqual(['terminal/create', 'terminal/wait_for_exit', 'terminal/release'])
   })
@@ -939,10 +959,11 @@ describe('the terminals of the editor', () => {
     const { begin, end, step, finish, editor } = await working({ onRequest: (method) => (method === 'terminal/create' ? { terminalId: 'terminal-1' } : method === 'terminal/wait_for_exit' ? { exitCode: 127 } : method === 'terminal/release' ? {} : undefined) })
     editor.terminals.push({ id: 'terminal-1', child: spawn('true'), text: '', exit: Promise.resolve({}), isReleased: false })
     const place = begin('npm test')
+    await until('the editor was asked for its end', () => editor.asked.some((one) => one.method === 'terminal/wait_for_exit'))
+    end('fine')
+    await until('the step is over', () => step()?.status === 'completed')
     await until('it was released', () => editor.asked.some((one) => one.method === 'terminal/release'))
     expect(existsSync(inFolder(place, 'stop'))).toBe(false)
-    end('fine')
-    await until('the step is over', () => step().status === 'completed')
     await finish()
   })
 
