@@ -132,6 +132,14 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })
 
+  test('a button that was pressed with the mouse has no line, also when the next stop of Tab is in the bars of the browser', async () => {
+    // as in Firefox after the last stop of a page: the page hears nothing of the key
+    await found('<button class="faint">Checks</button>')
+    await page!.click('button')
+    expect(await palePartsOf({ evaluate: page!.evaluate.bind(page), keyboard: { press: async () => {} } }, { stops: 2 })).toEqual([])
+    await page!.mouse.move(0, 0)
+  })
+
   test('the name of a page that has just arrived, and the box of a menu that has just opened, need no line: nothing there can be pressed', async () => {
     const bare = '<style>:focus-visible { outline: none }</style>', goes = '<script>document.querySelector("[tabindex]").focus(); document.onkeydown = (event) => event.preventDefault()</script>'
     expect(await found(`${bare}<h1 tabindex="-1">Good afternoon</h1>${goes}`, 1)).toEqual([])

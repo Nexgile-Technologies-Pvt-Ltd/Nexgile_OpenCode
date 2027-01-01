@@ -121,6 +121,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
       return [...active.querySelectorAll('*')].filter((at) => { const box = at.getBoundingClientRect(); return [box.left - left, box.top - top, box.width - width, box.height - height].every((by) => Math.abs(by) <= 2) })
     }
     for (const one of named ? [active, named] : [active]) {
+      // the mouse pressed here, which draws no line, and the keyboard did not go on in the page: after the last stop Firefox goes to its own bars
+      if (one === active && !one.matches(':focus-visible, [role="option"], [role^="menuitem"]')) continue
       // the caret, and the part of a date that is written, say it themselves. A menu that has just opened has no entry yet on which one stands.
       // On a heading that a page gives the focus as it arrives, or that stands in for what is gone (`focus-when-gone.ts`), nothing can be pressed
       if (one.matches('[contenteditable="true"], [role="menu"], [role="dialog"]:has([role^="menuitem"]), [role="listbox"], [data-stand-in], :is(h1, h2, h3)[tabindex="-1"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
