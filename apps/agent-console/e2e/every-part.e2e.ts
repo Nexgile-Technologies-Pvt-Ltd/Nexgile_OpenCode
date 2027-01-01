@@ -81,6 +81,104 @@ for (const role of ['administrator', 'operator', 'builder', 'approver', 'auditor
     expect(Math.max(...times)).toBeLessThan(10_000)
   })
 
+/** What stands on a page, without what a minute later has other words: its headings and its buttons and fields. */
+const standsOn = async (page: Page): Promise<string[]> => {
+  await isThere(page)
+  return main(page).evaluate((all) => [...all.querySelectorAll('h1, h2, h3, button, input, select, [role=tab]')]
+    .filter((one) => one.checkVisibility())
+    .map((one) => `${one.tagName} ${(one.getAttribute('aria-label') ?? (one.tagName === 'SELECT' || one.tagName === 'INPUT' ? (one as HTMLInputElement).labels?.[0]?.textContent : one.textContent) ?? '').trim()}`))
+}
+
+test('Back, Forward, a reload in the middle and a second tab show each page as it was', async ({ context, bench }) => {
+  test.setTimeout(300_000)
+  const page = await open(bench, context, ['administrator', 'operator', 'auditor'])
+  const broken: string[] = []
+  page.on('pageerror', (error) => broken.push(`${page.url()}: ${error.message}`))
+  const links = await linksOf(page)
+  const seen = new Map<string, string[]>()
+  for (const path of links) {
+    await menu(page).locator(`a[href$="/${AREA}/${path}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`/${AREA}/${path}`))
+    seen.set(path, await standsOn(page))
+  }
+  const same = async (shown: Page, path: string, how: string) => {
+    await expect(shown, `${path}, ${how}`).toHaveURL(new RegExp(`/${AREA}/${path}(\\?|$)`))
+    await expect.poll(() => standsOn(shown), `${path}, ${how}`).toEqual(seen.get(path))
+  }
+  for (const path of links.slice(0, -1).toReversed()) {
+    await page.goBack()
+    await same(page, path, 'after Back')
+  }
+  const second = await context.newPage()
+  second.on('pageerror', (error) => broken.push(`${second.url()}: ${error.message}`))
+  for (const path of links.slice(1)) {
+    await page.goForward()
+    // it is asked for again before its answers are there
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.reload()
+    await same(page, path, 'after Forward and two reloads')
+    await second.goto(`${bench.address}/areas/${AREA}/${path}`)
+    await same(second, path, 'in a second tab')
+  }
+  expect(broken).toEqual([])
+})
+
+test('words that somebody looked for and a filter are still there after a reload, after Back and in a second tab', async ({ context, bench }) => {
+  test.setTimeout(240_000)
+  const page = await open(bench, context, ['administrator', 'operator', 'auditor'])
+  const fieldsOf = (shown: Page) => main(shown).locator('input[type=search]:visible')
+  const searched: string[] = []
+  for (const path of await linksOf(page)) {
+    await menu(page).locator(`a[href$="/${AREA}/${path}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`/${AREA}/${path}`))
+    await isThere(page)
+    if ((await fieldsOf(page).count()) === 0) continue
+    searched.push(path)
+    await fieldsOf(page).first().fill('refund')
+    await fieldsOf(page).first().press('Enter')
+    await expect.soft(page, path).toHaveURL(/refund/)
+    await isThere(page)
+    const address = page.url()
+    await page.reload()
+    await isThere(page)
+    await expect.soft(fieldsOf(page).first(), `${path}, after a reload`).toHaveValue('refund')
+    await menu(page).locator('a[href$="/overview"]').click()
+    await expect(page).toHaveURL(/overview/)
+    await page.goBack()
+    await isThere(page)
+    expect.soft(page.url(), `${path}, after Back`).toBe(address)
+    await expect.soft(fieldsOf(page).first(), `${path}, after Back`).toHaveValue('refund')
+    const second = await context.newPage()
+    await second.goto(address)
+    await isThere(second)
+    await expect.soft(fieldsOf(second).first(), `${path}, in a second tab`).toHaveValue('refund')
+    await second.close()
+  }
+  // a list with few entries has no search, so these are not all of them
+  expect(searched).toEqual(expect.arrayContaining(['inbox', 'runs', 'agents', 'changes']))
+})
+
+/** What slides, turns or grows: everything that moves beside a colour and a shadow. */
+const moving = (all: Element) => [...all.querySelectorAll('*')].flatMap((one) => ['', '::before', '::after'].flatMap((part) => {
+  const { transitionProperty, transitionDuration, animationName, animationDuration, scrollBehavior } = getComputedStyle(one, part)
+  const lasts = (times: string) => times.split(',').some((time) => Number.parseFloat(time) * (time.trim().endsWith('ms') ? 1 : 1000) > 1)
+  const isMoved = lasts(transitionDuration) && /all|transform|translate|rotate|scale|width|height|top|right|bottom|left|inset|margin|padding|grid|flex/.test(transitionProperty)
+  const words = [isMoved && `changes ${transitionProperty}`, animationName !== 'none' && lasts(animationDuration) && `plays ${animationName}`, scrollBehavior === 'smooth' && 'scrolls smoothly'].filter((word) => word !== false)
+  return words.length > 0 ? [`${one.tagName.toLowerCase()}${part}.${one.getAttribute('class') ?? ''}: ${words.join(', ')}`] : []
+}))
+test('nothing slides or turns on any page for somebody who wants less movement', async ({ browser, bench }) => {
+  test.setTimeout(180_000)
+  const page = await open(bench, await browser.newContext({ reducedMotion: 'reduce' }), ['administrator', 'operator', 'auditor'])
+  for (const path of await linksOf(page)) {
+    await menu(page).locator(`a[href$="/${AREA}/${path}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`/${AREA}/${path}`))
+    // also while the page waits for its answers
+    expect.soft(await page.locator('body').evaluate(moving), `${path}, while it waits`).toEqual([])
+    await isThere(page)
+    expect.soft(await page.locator('body').evaluate(moving), path).toEqual([])
+  }
+})
+
 /** Links with no other words beside them, and buttons, that are less than 24 pixels high. */
 const tooSmall = (main: Element) => [...main.querySelectorAll('a[href], button')].filter((one) => {
   const { width, height } = one.getBoundingClientRect()
