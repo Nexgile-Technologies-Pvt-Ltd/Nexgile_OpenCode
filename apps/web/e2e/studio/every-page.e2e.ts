@@ -151,14 +151,35 @@ for (const part of PARTS) {
   })
 }
 
+/**
+ * What stands only in the small box at the mouse is not there for a finger, for the keyboard and for most who listen, so the words of a `title` stand on the
+ * page as well. Four may be without that: the name of a button with a picture or a sign, the exact time behind "3 days ago", a picture whose numbers stand in
+ * a table beside it, and what stands behind this very link (`data-more-inside`). And two parts of a page with the same name are one and the same to whoever goes from part to part.
+ */
+const notForAll = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const plain = (words: string | null | undefined) => (words ?? '').replace(/\s+/g, '')
+    const main = document.querySelector('main')!
+    const all = plain(document.body.textContent)
+    const byMouse = [...main.querySelectorAll<HTMLElement>('[title]:not(time, svg *, iframe)')]
+      .filter((one) => one.checkVisibility() && /[\p{L}\p{N}]/u.test(one.textContent!) && !one.hasAttribute('aria-label') && !one.closest('[data-more-inside], [aria-hidden="true"]') && !all.includes(plain(one.title)))
+      .map((one) => `only at the mouse, "${one.textContent!.trim().slice(0, 60)}": ${one.title}`)
+    const wordsOf = (ids: string | null) => (ids?.split(' ') ?? []).map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
+    const names = [...main.querySelectorAll('section, aside, nav, form, [role="region"], [role="search"]')].filter((one) => one.checkVisibility())
+      .map((one) => [one.hasAttribute('aria-labelledby') ? wordsOf(one.getAttribute('aria-labelledby')) : (one.getAttribute('aria-label') ?? ''), one.tagName, wordsOf(one.getAttribute('aria-describedby'))])
+      .filter(([name]) => name!.trim() !== '').map((words) => words.join(' ').trim())
+    return [...byMouse, ...names.filter((one, at) => names.indexOf(one) !== at).map((one) => `two parts with the same name: ${one}`)]
+  })
+
 for (const part of PARTS) {
-  test(`${part}: on a phone each page is as wide as the window, without a broken word, and a thumb finds each button, field and link`, async ({ page, org }) => {
+  test(`${part}: on a phone each page is as wide as the window, without a broken word, a thumb finds each button, field and link, and nothing is said only at the mouse`, async ({ page, org }) => {
     test.setTimeout(900_000)
     const wrong: string[] = []
     for (const path of await pagesOf(page, org, part)) {
       await page.setViewportSize({ width: 390, height: 844 })
       await page.goto(path)
       await isThere(page, path)
+      wrong.push(...(await notForAll(page)).map((one) => `${path}: ${one}`))
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 844 })
         await expectNoSidewaysScroll(page, path).catch((error: Error) => wrong.push(`${path} at ${width}: ${error.message}`))

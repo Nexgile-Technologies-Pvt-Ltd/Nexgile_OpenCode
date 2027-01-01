@@ -90,9 +90,10 @@ test('two runs say where they part, which steps only one release has, and the li
   await expect(step(page, 'thanks')).toContainText('only here')
   // the branch that nobody took is left out until somebody wants to see it
   await expect(step(page, 'refused')).toHaveCount(0)
-  await button(page, 'Every step').click()
+  const whole = button(page, 'Every step (2 steps to which neither run came)')
+  await whole.click()
   await expect(step(page, 'refused')).toHaveCount(2)
-  await button(page, 'Every step').click()
+  await whole.click()
   await expect(step(page, 'refused')).toHaveCount(0)
   await button(page, 'Read the letter').click()
   await expect(sides(page, 'read-letter')).toContainText('Other values: amount, invoiceId, and reason')

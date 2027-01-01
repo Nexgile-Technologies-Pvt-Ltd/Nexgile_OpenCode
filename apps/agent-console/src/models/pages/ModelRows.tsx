@@ -211,9 +211,10 @@ function LastTest({ of, line, index, timeZone, writes, connection }: { of: strin
         <span className="min-w-0">
           {said}
           {at !== null && !isTesting && (
-            <span className="text-label text-secondary" title={`${clockIn(language, at, timeZone)}${test?.by ? `, ${visible(test.by.name ?? test.by.id)}` : ''}`}>
+            <span className="text-label text-secondary">
               {' '}
-              {agoIn(language, now - at)}
+              <time dateTime={test!.at} title={clockIn(language, at, timeZone)}>{agoIn(language, now - at)}</time>
+              {test?.by && `, ${visible(test.by.name ?? test.by.id)}`}
             </span>
           )}
         </span>

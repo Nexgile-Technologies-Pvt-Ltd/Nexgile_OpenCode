@@ -129,6 +129,7 @@ export function TableLook({ area, file: { id, name } }: { area: string; file: Pi
               </tbody>
             </table>
           </div>
+          {rows.some(({ cells }) => cells.includes(null)) && <p className="text-secondary">= {t('made.table.notCalculated')}</p>}
           <p className="text-secondary">{said}</p>
         </>
       )}

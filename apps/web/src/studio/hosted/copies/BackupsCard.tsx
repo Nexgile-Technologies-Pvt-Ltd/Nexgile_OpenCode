@@ -94,7 +94,7 @@ export function BackupsCard({ copies, orgSlug, mayAsk, mayOrder, onStep }: Backu
           {problem && <Notice><span data-hosted-copies-problem={problem}>{t(problem === 'full' ? 'studio.hosted.copies.full' : 'studio.hosted.copies.away')}</span></Notice>}
           <Rows>
             <Row name="last" label={t('studio.hosted.copies.last')}>
-              {copiedUntil ? <time dateTime={copiedUntil} title={formatDateTime(copiedUntil)}>{formatRelative(copiedUntil)}</time> : t('studio.hosted.copies.lastNone')}
+              {copiedUntil ? <time dateTime={copiedUntil}>{formatRelative(copiedUntil)} <span className="text-secondary">({formatDateTime(copiedUntil)})</span></time> : t('studio.hosted.copies.lastNone')}
             </Row>
             <Row name="moments" label={t('studio.hosted.copies.moments.label')}>
               <span>{reachOf(t, copies, C.everyMomentDays)}</span>
@@ -103,8 +103,9 @@ export function BackupsCard({ copies, orgSlug, mayAsk, mayOrder, onStep }: Backu
             <Row name="tried" label={t('studio.hosted.copies.tried.label')}>
               {tried ? (
                 <>
-                  <time dateTime={tried.askedAt} title={formatDateTime(tried.askedAt)}>{formatDate(tried.askedAt)}</time>
-                  <span className={`${TAG} ${triedOf(tried).look}`} title={foundWords(t, tried) || undefined} data-hosted-tried={tried.state}>{t(triedOf(tried).word)}</span>
+                  <time dateTime={tried.askedAt}>{formatDate(tried.askedAt)}</time>
+                  <span className={`${TAG} ${triedOf(tried).look}`} data-hosted-tried={tried.state}>{t(triedOf(tried).word)}</span>
+                  {tried.found && <More>{foundWords(t, tried)}</More>}
                   {tried.state === 'failed' && <More>{tried.problem ? t(RESTORE_PROBLEMS[tried.problem]) : null} {t('studio.hosted.copies.tried.weKnow')}</More>}
                 </>
               ) : t('studio.hosted.copies.tried.none')}

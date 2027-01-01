@@ -153,10 +153,10 @@ function OneWorkbench({ workbench, area, me, run, question, isGoing, isHeld, tim
               <p className="mt-2"><Link to={areaPath(area.id, 'inbox', asked.id)} className="font-medium underline underline-offset-2">{t(workbench.mayDecide ? 'workbenches.asks.decide' : 'workbenches.asks.look')}</Link></p>
             </Notice>
           )}
-          <WorkFolder area={area.id} run={run} workbench={workbench} times={times} />
+          <WorkFolder of={id} area={area.id} run={run} workbench={workbench} times={times} />
         </div>
       </div>
-      <DoneOnIt area={area.id} run={run} files={workbench.files} times={times} {...done} />
+      <DoneOnIt of={id} area={area.id} run={run} files={workbench.files} times={times} {...done} />
     </section>
   )
 }

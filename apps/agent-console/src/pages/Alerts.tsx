@@ -117,7 +117,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
       {data && (
         <div className={open.kind === 'nothing' ? 'max-w-5xl space-y-6' : 'grid items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-rows-[auto_1fr]'}>
           {data.seesAll && (
-            <section aria-label={t('alerts.title')} className="min-w-0 space-y-4">
+            <div className="min-w-0 space-y-4">
               <Said when={said} className="empty:hidden">
                 {said && <Notice kind="good">{t(said.text, said.values)}</Notice>}
               </Said>
@@ -146,7 +146,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                   onDone={({ made, waits }) => turnedOn({ made: made.length, waits: waits.length })}
                 />
               )}
-            </section>
+            </div>
           )}
           {open.kind !== 'nothing' && (
             <Box

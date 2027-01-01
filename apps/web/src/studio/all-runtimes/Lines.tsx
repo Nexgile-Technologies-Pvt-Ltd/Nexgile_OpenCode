@@ -94,8 +94,15 @@ function Line({ line, orgSlug, now, hasUnits, days, from }: { line: StudioAreaLi
       </Cell>
       <Cell name="quality" label={t('studio.allRuntimes.column.quality')}>
         <Told told={quality}>{(value) => {
-          const words = <span title={t('studio.allRuntimes.judged', { count: quality.judged, number: formatNumber(quality.judged) })}>{formatNumber(Number(value))}</span>
-          return isPoor(line) ? <Marked words={t('studio.allRuntimes.poor')}>{words}</Marked> : words
+          const judged = t('studio.allRuntimes.judged', { count: quality.judged, number: formatNumber(quality.judged) })
+          const words = <span title={judged}>{formatNumber(Number(value))}</span>
+          return (
+            <>
+              {isPoor(line) ? <Marked words={t('studio.allRuntimes.poor')}>{words}</Marked> : words}
+              {/* a narrow column of a wide table has no room for it */}
+              <span className="block text-secondary @min-[60rem]:sr-only" data-line-judged={quality.judged}>{judged}</span>
+            </>
+          )
         }}</Told>
       </Cell>
       <Cell name="owners" label={t('studio.allRuntimes.column.owners')} isWritten>

@@ -143,8 +143,9 @@ function OneLook({ area, me, asked, look, times, known, onList, toHeading }: One
           </ReasonDialog>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <p className="min-w-0 rounded-lg bg-fill-selected px-2.5 py-1 text-label wrap-anywhere" title={times.moment(seen.at)}>
+            <p className="min-w-0 rounded-lg bg-fill-selected px-2.5 py-1 text-label wrap-anywhere">
               {t('changes.over.look.seenBy', { name: seen.by ? actorIn(texts, seen.by) : t('shell.somebody'), note: visible(seen.note) })}
+              <span className="block text-label-sm text-secondary">{times.moment(seen.at)}</span>
             </p>
             {mayUnsee && (
               <Button

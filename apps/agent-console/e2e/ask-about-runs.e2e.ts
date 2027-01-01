@@ -153,7 +153,7 @@ test('while the answer comes: a waiting state, one question at a time in both ta
   await button(page, 'Ask again').click()
   await expect(questions(page).last()).toContainText(`There were ${await shown(page)}`)
   await expect(field(page)).toHaveValue('And before?')
-  await button(page, 'Start again').click()
+  await button(page, 'Delete my questions and start again').click()
   await expect(questions(page)).toHaveCount(0)
   await expect(questions(second)).toHaveCount(0, { timeout: 15_000 })
 })

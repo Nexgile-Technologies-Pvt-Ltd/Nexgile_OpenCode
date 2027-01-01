@@ -65,7 +65,8 @@ export function ComputerBox({ step, title, children }: { step: Pick<TryStep, 'co
         <div dir="auto" className="flex min-h-20 min-w-0 flex-col items-start gap-1.5 px-3 py-3">
           {page === null ? <p className="text-secondary">{t('studio.computer.noPage')}</p> : (
             <>
-              <p className="max-w-full font-medium wrap-anywhere" title={page.address}>{page.site}</p>
+              <p className="max-w-full font-medium wrap-anywhere">{page.site}</p>
+              <p dir="ltr" className="max-w-full text-label-sm text-secondary wrap-anywhere" data-computer-address="">{page.address}</p>
               {page.title && <p className="max-w-full text-label-sm text-secondary wrap-anywhere">{page.title}</p>}
               {page.lines.map((line, nth) => <p key={nth} className="max-w-full text-label-sm wrap-anywhere" data-computer-line="">{line}</p>)}
               {control !== null && <p className="mt-1 max-w-full rounded-md border-2 border-[color:var(--info-solid)] bg-background px-2 py-0.5 text-label-sm wrap-anywhere" data-computer-control="">{control}</p>}

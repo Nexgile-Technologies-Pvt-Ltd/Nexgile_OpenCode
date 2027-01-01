@@ -56,10 +56,10 @@ function Reaches({ hosted, mayChange, onAdd, onOpen }: { hosted: StudioHosted; m
             {shown.map(({ address, note }) => (
               <li key={address} className="min-w-0">
                 <button
-                  type="button" onClick={() => onOpen(address)} title={note || undefined} data-hosted-address={address}
+                  type="button" onClick={() => onOpen(address)} data-hosted-address={address}
                   className="inline-flex min-h-8 max-w-full items-center rounded-2xl border border-border bg-background px-3 py-1 text-start text-label-sm outline-none wrap-anywhere hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-10"
                 >
-                  {address}
+                  <span className="min-w-0">{address}{note && <span dir="auto" className="block text-secondary" data-address-note="">{note}</span>}</span>
                 </button>
               </li>
             ))}

@@ -642,10 +642,11 @@ export function TableEditor({ project, version, file, files, rules = NO_RULES, b
             <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
               <label className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-secondary">{t(hasAllWays ? 'studio.tables.ways.label' : 'studio.tables.fits.label')}</span>
-                <select value={draft.fits} disabled={!mayEdit || part !== null} title={part === null ? undefined : t('studio.tables.variants.told.ways')} onChange={(event) => chooseWay(event.target.value as Fits)} className={`min-h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-1 leading-tight ${FOCUS}`} data-table-fits="">
+                <select value={draft.fits} disabled={!mayEdit || part !== null} aria-describedby={part === null ? undefined : `${id}-ways`} onChange={(event) => chooseWay(event.target.value as Fits)} className={`min-h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-1 leading-tight ${FOCUS}`} data-table-fits="">
                   {waysFor(hasAllWays, draft.fits).map((fits) => <option key={fits} value={fits}>{wayWords(t, fits, hasAllWays)}</option>)}
                 </select>
               </label>
+              {part !== null && <p id={`${id}-ways`} className="min-w-0 text-secondary">{t('studio.tables.variants.told.ways')}</p>}
               {hasAllWays && hasInputs && <PrimaryButton onClick={goToTry} className="h-8" data-to-try="">{t('studio.tables.try.title')}</PrimaryButton>}
               {mayEdit && (
                 <>
