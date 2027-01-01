@@ -377,7 +377,8 @@ tell:
   when: on_failure
   image: curlimages/curl
   script:
-    - curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
+    - >-
+      curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
       --form-string "title=$CI_PROJECT_PATH failed on $CI_COMMIT_REF_NAME" --form-string "pipeline=$CI_PIPELINE_URL"
 ```
 

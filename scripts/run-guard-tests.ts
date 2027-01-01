@@ -61,6 +61,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/metric-catalogue.test.ts', keeps: 'the catalogue of metrics' },
   { path: 'scripts/__tests__/cloud-features-doc.test.ts', keeps: 'docs/cloud-features.md names every channel' },
   { path: 'scripts/__tests__/runbook-index.test.ts', keeps: 'docs/runbooks/README.md lists every runbook' },
+  { path: 'scripts/__tests__/guide-examples.test.ts', keeps: 'every YAML example of a guide can be read by a program, because people copy it as it stands' },
   { path: 'scripts/__tests__/runbook-links.test.ts', keeps: 'each alert has its runbook, and links lead somewhere' },
   { path: 'scripts/__tests__/adr-index.test.ts', keeps: 'docs/adr/README.md lists every record' },
   { path: 'scripts/__tests__/subprocessors.test.ts', keeps: 'the list of companies that process data' },
