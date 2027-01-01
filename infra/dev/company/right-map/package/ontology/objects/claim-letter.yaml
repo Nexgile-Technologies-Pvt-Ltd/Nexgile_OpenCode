@@ -1,0 +1,23 @@
+id: claim-letter
+title: Letters about claims
+description: One row for each letter. Letters with the same claim number are one claim.
+table: claims
+key: [id]
+fields:
+  id: { type: integer, title: Number of the letter, agents_may: [show] }
+  claim_no: { type: integer, title: Claim number, agents_may: [show, join] }
+  client_id: { type: integer, title: Client, agents_may: [show, join] }
+  order_ref: { type: string, nullable: true, title: Order, description: "Typed by hand: 1000123, 0001000123, #1000123 or A-1000123. Some are wrong or empty.", agents_may: [show, join] }
+  item: { type: string, nullable: true, title: Product, description: "Such as L-20. Empty when the client did not say.", agents_may: [show, join] }
+  reason: { type: string, title: Reason, enum: [broken, flickers, wrong colour, part missing, too late, other], agents_may: [show, group] }
+  written_at: { type: string, format: date-time, title: Written at, agents_may: [show, group] }
+  closed_at: { type: string, nullable: true, format: date-time, title: Closed at, description: "Empty as long as the claim is open.", agents_may: [show, group] }
+  stars: { type: integer, nullable: true, title: Stars, description: "1 to 5, from the client, when the claim was closed.", agents_may: [show, group, add_up] }
+questions:
+  connection: support
+  rows: [{ who: role:staff, all: true }]
+  time_zone: Europe/Berlin
+state: approved
+source: { kind: database, ref: support, place: claims }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

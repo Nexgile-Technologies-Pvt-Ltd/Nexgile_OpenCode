@@ -1,0 +1,10 @@
+id: order
+title: Order
+description: What a customer orders from us at once. The ERP has all of them.
+in:
+  # 0001000123 becomes 1000123
+  erp: { object: order, key: order_no, zeros: none }
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: Orders are counted in the ERP. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

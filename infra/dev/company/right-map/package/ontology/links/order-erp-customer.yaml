@@ -1,0 +1,9 @@
+id: order-erp-customer
+title: was placed by
+from: { object: order, fields: [customer_no] }
+to: { object: erp-customer, fields: [customer_no] }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.VBAK.KUNNR }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

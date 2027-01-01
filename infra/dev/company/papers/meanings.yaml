@@ -7,7 +7,7 @@
 #   old        what an old paper says about the same, and where. The newer paper counts
 - { id: customer, of: thing/customer, paper: sales-handbook.md, sentence: A customer is a company that has bought from us at least once and has not left us., old: { paper: old/sales-handbook-2023.md, sentence: A customer is a company with an account in the CRM. } }
 - { id: number-in-the-erp, of: thing/customer, paper: sales-handbook.md, sentence: In the ERP the same customer has the same number with zeros in front and without the C. }
-- { id: number-in-the-warehouse, of: thing/customer, paper: sales-handbook.md, sentence: 'The warehouse writes DE and the number, also for customers who do not live in Germany.' }
+- { id: number-in-the-warehouse, of: thing/customer, paper: sales-handbook.md, sentence: 'The warehouse writes the country and the number with zeros in front, such as DE0004711 or FR0000815.' }
 - { id: typed-in-twice, of: thing/customer, paper: sales-handbook.md, sentence: The account that counts is the one that the other one names in the field "merged into". }
 - { id: has-left, of: word/has-left, paper: sales-handbook.md, sentence: A customer has left us as soon as the CRM has a date of leaving. }
 - { id: tests, of: thing/customer, paper: sales-handbook.md, sentence: Accounts that are marked as a test in the CRM are our own and count nowhere. }

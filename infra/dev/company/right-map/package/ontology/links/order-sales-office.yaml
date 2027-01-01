@@ -1,0 +1,9 @@
+id: order-sales-office
+title: came over
+from: { object: order, fields: [sales_office] }
+to: { object: sales-office, fields: [sales_office] }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.VBAK.VKBUR }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

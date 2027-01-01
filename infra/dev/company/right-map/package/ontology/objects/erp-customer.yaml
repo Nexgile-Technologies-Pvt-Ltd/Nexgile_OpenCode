@@ -1,0 +1,25 @@
+id: erp-customer
+title: Customers of the ERP
+description: "Companies to which invoices go. Somebody who was moved to a new number has two rows, and the old one names the new number."
+table: dbo.KNA1
+key: [customer_no]
+fields:
+  customer_no: { type: string, title: Customer number, column: KUNNR, description: "Ten digits, such as 0000004711.", agents_may: [show, join] }
+  name: { type: string, title: Name, column: NAME1, description: "The CRM is right when the two differ.", agents_may: [show] }
+  street: { type: string, title: Street, column: STRAS, agents_may: [show] }
+  postal_code: { type: string, title: Postal code, column: PSTLZ, agents_may: [show, group] }
+  city: { type: string, title: Town, column: ORT01, agents_may: [show, group] }
+  country: { type: string, title: Country, column: LAND1, agents_may: [show, group] }
+  sales_office: { type: string, title: Sales office, column: VKBUR, enum: [N, S, O, W], agents_may: [show, group, join] }
+  phone: { type: string, nullable: true, title: Phone, column: TELF1, personal: true, agents_may: never }
+  person_in_charge: { type: string, title: Person in charge, column: VKGRP, personal: true, agents_may: [show] }
+  credit_limit: { type: string, format: decimal, currency: EUR, title: Credit limit, column: KLIMK, agents_may: [show, add_up] }
+  created_on: { type: string, format: date, title: Customer since, column: ERDAT, agents_may: [show, group] }
+  new_no: { type: string, nullable: true, title: New number, column: KONZS, description: "Only of a number that is no longer used.", agents_may: [show, join] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.KNA1 }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

@@ -1,0 +1,11 @@
+id: region
+title: Region
+description: "North, South, East or West: the office that looks after a customer, and not the country."
+also: [sales region]
+avoid: [territory]
+language: en
+stands_for: { thing: region }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "We have four regions: North, South, East and West." }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

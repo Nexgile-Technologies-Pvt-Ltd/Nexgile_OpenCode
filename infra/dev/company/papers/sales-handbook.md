@@ -8,7 +8,7 @@ This handbook says what our words mean. When two people say "customer" or "activ
 
 A customer is a company that has bought from us at least once and has not left us. A company that stands in the CRM and has never ordered is a contact, and no customer.
 
-Every company has one account in the CRM. Its number begins with a C: C-004711. In the ERP the same customer has the same number with zeros in front and without the C. The warehouse writes DE and the number, also for customers who do not live in Germany.
+Every company has one account in the CRM. Its number begins with a C: C-004711. In the ERP the same customer has the same number with zeros in front and without the C. The warehouse writes the country and the number with zeros in front, such as DE0004711 or FR0000815.
 
 Some companies were typed into the CRM twice. The account that counts is the one that the other one names in the field "merged into". Nobody deletes the second one, because old letters name it.
 

@@ -1,0 +1,19 @@
+id: customer
+title: Customer
+description: "A company that buys from us. Each system writes its number in another way, and all of them mean the same one."
+in:
+  # C-004711 becomes 4711
+  crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { since: customer_since } }
+  # 0000004711 becomes 4711
+  erp: { object: erp-customer, key: customer_no, zeros: none, fields: { since: created_on } }
+  # c4711, C-4711 and 4711 become 4711
+  support: { object: client, key: ref, only: digits, zeros: none, fields: { postal_code: zip, city: town } }
+  # C-004711 becomes 4711
+  salesforce: { object: sellers-account, key: account_number, strip: "C-", zeros: none }
+leading: crm
+# nobody has decided about the person in charge, so an answer shows both
+leads: { name: crm, region: crm, branch: crm, key_account: crm, since: crm, country: erp, credit_limit: erp }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "For the name, the region, the branch and the mark of a key account, the CRM is right." }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

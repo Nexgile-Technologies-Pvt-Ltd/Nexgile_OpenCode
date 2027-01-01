@@ -131,6 +131,30 @@ A test file that does this ends in `.integration.ts` and runs with `bun run test
 
 A test reads both models with the import of the product and sees that it takes in what can be said, and lists the rest.
 
+## The right map
+
+`infra/dev/company/right-map` holds the company map that Lumina Lamps would approve, written by hand before any program had drafted one. A draft is measured against it.
+
+| Part | What it holds |
+| --- | --- |
+| `package/` | The entries in the [format of a package](package-format.md): 6 things, 22 tables, 25 links, 31 numbers and 18 words, in English and German |
+| `left-out.yaml` | 9 tables and ready-made reports that belong in no map, and why. A draft that proposes one is wrong, also when everything in it is true |
+| `matches.yaml` | The two lists in which not everybody has a number: the clients of Support and the accounts of Salesforce |
+| `known.yaml` | For each number: which question holds its known answer, and what its formula alone does not say yet |
+
+- **The right pairs** are in no system. `rightPairs(company)` in `right-map.ts` says for each client of Support and each account of Salesforce which customer it is, and how hard it is to find: by its number, by its name and address, or only by somebody who looks. 142 clients are no customer at all.
+- **The known answers** in the files of the numbers are the ones of the whole company with the usual number. After a change of the company, `bun infra/dev/company/right-map.ts` works them out again.
+- **What the formulas lack**: a formula counts the rows of one table or one thing. That an order belongs to a test account is known only to the CRM, and the rate of a dollar stands in another table of the ERP. `needs` in `known.yaml` names what is missing, number by number, so that nobody takes the formula alone for the whole truth.
+- The tests let the [checks of the product](map-checks.md) look at every table, link and number of the map in the systems. They have nothing against it, except two numbers about invoices that are off behind the point because they count test accounts: that is what `needs: [tests]` says.
+
+To look at it with the product, check a copy of the folder at the command line. The command writes beside the entries what it found, so not the folder itself. Each system has its own call, and `--name` is its name:
+
+```sh
+cp -r infra/dev/company/right-map/package /tmp/lumina-map
+export LUMINA=postgres://lumina_reader:Made-up-reader-1@127.0.0.1:5446/lumina_crm
+bun packages/adk/src/cli/main.ts map check /tmp/lumina-map --from-sql LUMINA --name crm
+```
+
 ## More of the command
 
 | Command | What it does |
