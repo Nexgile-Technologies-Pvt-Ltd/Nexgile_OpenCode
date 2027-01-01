@@ -376,6 +376,31 @@ export function pasteTransaction(state: EditorState, slice: Slice): Transaction 
   return tr
 }
 
+/**
+ * After a paste: the list the caret is at the end of goes on with the one of its kind directly below it, and so do the lists around it. Read from
+ * Markdown they are one. A heading and half a list that were cut and pasted back left two, and the numbers of the criteria began again at 1. An item
+ * there that lost its text to the cut, and only holds what stood below it, gives that to the item before it.
+ */
+export function joinListsBelow(state: EditorState): Transaction | null {
+  const { $from } = state.selection
+  const tr = state.tr
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const list = $from.node(depth)
+    if (!(LISTS.has(list.type.name) || list.type.name === N.specTaskList) || $from.index(depth) < list.childCount - 1) continue
+    const end = $from.after(depth)
+    const below = state.doc.resolve(end).nodeAfter
+    if (below?.type !== list.type || below.attrs.marker !== list.attrs.marker || below.attrs.delimiter !== list.attrs.delimiter) continue
+    const between = tr.mapping.map(end) - 1
+    tr.join(between + 1)
+    const item = below.firstChild!
+    if (item.type.name !== N.listItem || item.childCount < 2 || !item.firstChild!.isTextblock || item.firstChild!.content.size > 0) continue
+    tr.join(between).delete(between - 1, between - 1 + item.firstChild!.nodeSize)
+    const { nodeBefore, nodeAfter } = tr.doc.resolve(between - 1)
+    if (nodeBefore && LISTS.has(nodeBefore.type.name) && nodeBefore.type === nodeAfter?.type) tr.join(between - 1)
+  }
+  return tr.docChanged ? tr : null
+}
+
 export const smartPasteKey = new PluginKey('specSmartPaste')
 
 /** Ctrl+Shift+V, or Cmd+Shift+V on macOS. */
@@ -416,6 +441,7 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
   return new Plugin({
     key: smartPasteKey,
     view: () => ({ destroy: () => clearTimeout(timer) }),
+    appendTransaction: (transactions, _before, state) => (!isSuggesting(state) && transactions.some(tr => tr.docChanged && tr.getMeta('paste') === true) ? joinListsBelow(state) : null),
     props: {
       handleDOMEvents: {
         keydown: (view, event) => {

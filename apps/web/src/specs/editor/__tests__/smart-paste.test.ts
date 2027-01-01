@@ -10,7 +10,7 @@ import { EditorState, TextSelection, type Plugin, type Transaction } from '@tipt
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutImages } from '../extensions'
 import { codeFromClipboard, codeOfHtml, fenceLanguage, type ClipboardLike } from '../pasted-code'
-import { looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteInPlan, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
+import { joinListsBelow, looksLikeMarkdown, markdownSlice, pasteBesideItem, pasteInPlan, pasteTransaction, smartPastePlugin, smartPasteSlice } from '../smart-paste'
 import { deleteInTasks } from '../task-ids'
 
 const schema = specSchema('design')
@@ -254,6 +254,40 @@ describe('pasted in an item of a list', () => {
     }
     expect(tries).toBeGreaterThan(3000)
     expect(wrong).toEqual([])
+  })
+
+  test('a heading and half a list cut and pasted back: one list again, whose numbers go on; also the list around it', () => {
+    const plugin = smartPastePlugin()
+    const back = (markdown: string, from: string, to: string, kind: 'requirements' | 'tasks' = 'requirements', meta = 'paste') => {
+      const schema = specSchema(kind)
+      const doc = schema.nodeFromJSON(parseSpecMarkdown(markdown, kind).doc)
+      const at = (text: string) => {
+        let found = -1
+        doc.descendants((node, pos) => {
+          if (found < 0 && node.isText && node.text!.includes(text)) found = pos + node.text!.indexOf(text)
+        })
+        return found
+      }
+      const state = EditorState.create({ schema, doc, plugins: [plugin], selection: TextSelection.create(doc, at(from), at(to) + to.length) })
+      const cut = state.apply(state.tr.deleteSelection())
+      return serializeSpecDoc(cut.applyTransaction(pasteTransaction(cut, state.selection.content()).setMeta(meta, true)).state.doc)
+    }
+    const criteria = '#### Acceptance Criteria\n\n1. one is paid\n2. two\n3. three\n'
+    expect(back(criteria, 'Criteria', 'one is')).toBe(criteria)
+    expect(back(criteria, 'Criteria', 'one is paid')).toBe(criteria)
+    const nested = '## Rules\n\n- one\n  - in one\n  - too\n- two\n'
+    expect(back(nested, 'les', 'in o')).toBe(nested)
+    // a cut that ends in a nested list leaves an item there without words of its own
+    const deep = '# Rules\n\n- one\n  - in one\n  - too\n    - far in\n- two\n'
+    expect(back(deep, 'les', 'far')).toBe(deep)
+    const plan = '# Plan\n\n- [ ] 1. Table\n  - Make it\n- [x] 2. Merge\n'
+    expect(back(plan, 'an', 'Tab', 'tasks')).toBe(plan)
+    // another change than a paste joins nothing
+    expect(back(criteria, 'Criteria', 'one is', 'requirements', 'other')).toContain('\n\n1. one is paid\n\n1. two\n')
+    // lists of another kind or with another sign are two in Markdown as well
+    const state = caret('- a\n\n* b\n\n1. c\n', 'a')
+    expect(joinListsBelow(state)).toBeNull()
+    expect(joinListsBelow(caret('- a\n\n* b\n\n1. c\n', 'b'))).toBeNull()
   })
 
   test('whole blocks pasted into the middle of an item: its second half stands below them, with what was under it', () => {
