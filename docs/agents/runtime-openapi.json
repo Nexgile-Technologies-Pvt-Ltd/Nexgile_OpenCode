@@ -90873,6 +90873,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -90882,7 +90906,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -91380,6 +91405,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -91389,7 +91438,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -91911,6 +91961,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -91920,7 +91994,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -92454,6 +92529,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -92463,7 +92562,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -92995,6 +93095,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -93004,7 +93128,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -93536,6 +93661,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -93545,7 +93694,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -94076,6 +94226,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -94085,7 +94259,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },

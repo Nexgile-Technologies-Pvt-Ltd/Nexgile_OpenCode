@@ -33,7 +33,7 @@ beforeAll(async () => {
   const program = await t.start({}, { ...settings, areas: ids.map((id, at) => ({ ...first!, id, name: `Plant ${at + 1}` })) })
   const { store } = program.runtime
   const { inArea } = store
-  store.inArea = (area, work, name, ...more) => {
+  store.inArea = (area, work, name = 'no name', ...more) => {
     const areas = asked.get(name) ?? asked.set(name, new Map()).get(name)!
     areas.set(area, [...(areas.get(area) ?? []), performance.now()])
     return inArea(area, work, name, ...more)

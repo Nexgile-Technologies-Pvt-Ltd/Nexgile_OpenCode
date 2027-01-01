@@ -2,6 +2,7 @@
 import { findFirstSteps, getArea, getStudioLink, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, KINDS_FOR_PEOPLE, limitsOf, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
+import { eachOf } from '@nexgile/agent-runtime/clock'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, kindsFound, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { JUDGE_ROLE } from '@nexgile/agent-runtime/evals'
@@ -16,6 +17,7 @@ import { HttpError } from '../http/errors.ts'
 import { Id, RoleName } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { rulesOfPackages } from '../package-rules.ts'
+import { AREAS_AT_ONCE } from '../parts.ts'
 import type { Runtime } from '../runtime.ts'
 import { isStudioOnPages } from '../studio-trust-part.ts'
 import { seesAllAlerts } from './alerts.ts'
@@ -311,7 +313,14 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].toSorted((a, b) => Number(isCheck(a.id)) - Number(isCheck(b.id))).map(async (one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id), ...choicesOf(runtime, one.id) }))), version, development }
+      const its = [...areas.values()].toSorted((a, b) => Number(isCheck(a.id)) - Number(isCheck(b.id)))
+      // whoever has a role in hundreds of areas leaves connections to the database for the others
+      const sees = new Map<string, Area['sees']>()
+      await eachOf(its, AREAS_AT_ONCE, async ({ id, roles }) => void sees.set(id, await whatTheySee(runtime, id, roles, caller.id)))
+      return {
+        kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, version, development,
+        areas: its.map((one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), sees: sees.get(one.id)!, ...featuresOf(runtime, one.id), ...choicesOf(runtime, one.id) })),
+      }
     },
   }),
   route({

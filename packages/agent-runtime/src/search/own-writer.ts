@@ -150,7 +150,7 @@ export class OwnIndexWriter {
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
       // a base with an index of its own is looked at each time: its documents can have changed
-      for (const areaId of await this.where.among(areas(), (one) => this.parts.places.all(one).size > 0)) void works.run(areaId, () => this.timed(areaId, signal))
+      for (const areaId of await this.where.among(areas(), this.parts.places.isIn)) void works.run(areaId, () => this.timed(areaId, signal))
       await pause(clock, Math.min(LOOK_EVERY_MS, Math.max(REST_MS, 4 * this.tookMs)), signal).catch(() => {})
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])

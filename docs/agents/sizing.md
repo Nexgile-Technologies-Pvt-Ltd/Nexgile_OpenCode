@@ -188,6 +188,21 @@ The large files of that run had 50 MB each. **[Files of 100 MB](files.md#how-lar
 
 The memory is what the program has for itself after ten minutes at rest. The start is the middle of ten, half of them on an empty database. The questions are those of one hour in which nobody did anything (`pg_stat_statements`). "Allowed" is what a change may not exceed: 150 MiB and 2 seconds more than without new parts, three times the questions, and a page within a second for 95 of 100. [How to measure it](#measure-it-yourself). A second machine, one Runtime after the other, said the same: 19 MB more, no longer start, and twice the questions ([What the parts cost](new-parts.md#what-the-parts-cost)).
 
+## With very many areas
+
+An area is a department, a country or a customer of its own. One Runtime can have hundreds of them. This is what they cost while nobody does anything, each with [every new part](new-parts.md) on and with a signed release of its own, and what people and cases notice of it. The program had one processor, PostgreSQL 16 stood on the same machine:
+
+<!-- areas -->
+| Measured on 2027-01-01 | 1 area | 20 areas | 100 areas | 300 areas |
+| --- | --- | --- | --- | --- |
+@@
+<!-- end -->
+
+- **What works in the background asks once for all areas** where something waits, and then works there alone (`packages/agent-runtime/src/waiting`). From time to time it looks into each area without that question, with up to 60 areas once a minute and with more of them no more than one in a second, so a mistake in the question leaves nothing undone for ever. Until the end of 2026 each part asked in each area every few seconds: 20 areas made 2.8 million questions in a quiet hour.
+- **What an area asks by itself** is four times a minute where it has an [alert](alerts.md), because each alert is asked of the runs, budgets and approvals of its own area.
+- **A start** takes six areas at a time: it puts what the settings say into the database, and looks at what each area had open.
+- **People** who have a role in more than twelve areas find one [by its name](console.md#what-it-does-by-itself). Studio hears of the first 200 areas of a Runtime ([what it says about it](connect-studio.md)).
+
 ## What takes the time
 
 - **The model.** The Runtime waits for it without using a processor. That is why one processor can have hundreds of cases at work at once.
@@ -296,6 +311,8 @@ TEST_DATABASE_URL=$AGENTS_LOAD_DATABASE_URL COMPANY_MAP_PROCESSORS=0-1 bun infra
 bun run load:run --scenario A8 --env local --scale 0.2 --duration 2h
 # What all new parts cost together: an hour and twenty minutes. It needs `shared_preload_libraries = 'pg_stat_statements'`
 bun infra/load/agents/parts-cost.ts --out=cost.json
+# One Runtime with very many areas: half an hour. It needs the same of PostgreSQL
+bun infra/load/agents/many-areas.ts --areas=1,20,100,300 --out=areas.json
 ```
 
 What each scenario does, and how to give PostgreSQL a processor of its own, is in [infra/load/README.md](../../infra/load/README.md#the-agent-runtime).

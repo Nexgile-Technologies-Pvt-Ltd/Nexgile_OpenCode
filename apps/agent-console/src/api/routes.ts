@@ -10700,6 +10700,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10776,6 +10781,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10852,6 +10862,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10930,6 +10945,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11007,6 +11027,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11084,6 +11109,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11161,6 +11191,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
