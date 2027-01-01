@@ -113,7 +113,8 @@ export function OwnSecretsCard({ spaces, chosen, onChoose }: { spaces: readonly 
         }
         footer={<p className="text-label-sm text-secondary">{t('web.ownSecrets.neverShown', { mark: '[secret NAME]' })}</p>}
       >
-        {notice && <Notice tone="info">{notice}</Notice>}
+        {/* In a place of its own: what comes together with the first row of the table is a part of it for the voice of the page, and not read out */}
+        <div className="contents">{notice && <Notice tone="info">{notice}</Notice>}</div>
         {state.status === 'loading' && <SettingsTableSkeleton />}
         {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="own-secrets" />}
         {mine && isOff && <Notice tone="info"><span data-own-secrets-off="">{t(mine.items.length > 0 ? 'web.ownSecrets.offKept' : 'web.ownSecrets.off', wording)}</span></Notice>}
