@@ -10,6 +10,7 @@ import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-hea
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { LoadFailed } from '../../settings/components/LoadFailed'
+import { guidePath } from '../../guides/guides'
 import { ListEmpty } from '../../settings/components/SettingsList'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -55,7 +56,10 @@ function Computers({ client }: { client: VisitClient }) {
       <ShellLink href={coworkPath(org.slug)} className={`${PROJECT_BACK} self-start max-sm:min-h-11`}><ArrowLeft aria-hidden="true" className="size-4" />{t('web.titles.cowork')}</ShellLink>
       <div className="flex min-w-0 flex-col gap-1">
         <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.titles.ownComputers')}</h1>
-        <p className={PAGE_DESCRIPTION}>{t('cloud.computers.lead')}</p>
+        <p className={PAGE_DESCRIPTION}>
+          {t('cloud.computers.lead')}{' '}
+          <a href={guidePath('own-computers')} target="_blank" rel="noreferrer noopener" className="font-medium text-accent underline underline-offset-4 max-sm:flex max-sm:min-h-11 max-sm:items-center" data-computers-guide="">{t('cloud.computers.guide')}</a>
+        </p>
       </div>
       <div role="status" className="empty:hidden">{notice && <Notice tone="info">{notice}</Notice>}</div>
       {isLate && <Notice tone="info">{t('cloud.computers.late')}</Notice>}

@@ -39,6 +39,7 @@ test('the setting: what it allows, less only after a question, a change of someb
   await ownKeys.click()
   await expect(page.getByText(word('rule.saved'))).toBeVisible()
   await expect(ownKeys).toBeChecked()
+  await expect(page.getByRole('link', { name: word('rule.guide') })).toHaveAttribute('href', '/guides/workspace-ssh')
   await expectNoSeriousViolations(page)
   await shot(page, 'setting')
 
