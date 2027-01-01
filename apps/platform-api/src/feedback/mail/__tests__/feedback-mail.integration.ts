@@ -10,7 +10,8 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FEEDBACK_ATTACHMENT_LIMITS, FeedbackAnswer, FeedbackMailAddressResult, KNOWLEDGE_MAIL_LIMITS, type FeedbackItem } from '@nexgile/platform-client'
-import type { MadeMessage } from '@nexgile/file-readers/testing/message-file'
+import { emlFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
+import { signedPackage, winmailFile } from '@nexgile/file-readers/testing/packed-email'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -156,6 +157,19 @@ describe('a forwarded email', () => {
     expect(body).toContain('basket')
     expect(body).toContain('Really.')
     expect(body).not.toContain('alert')
+  })
+
+  test('one that a mail program has signed, or packed into winmail.dat, comes with its words and its picture', async () => {
+    const whole = new TextDecoder('latin1').decode(emlFile({ text: 'My basket is empty.', attachments: [{ name: 'basket.png', type: 'image/png', bytes: png(1280, 800) }] }))
+    const signed = signedPackage(new Uint8Array(Buffer.from(whole.slice(whole.indexOf('Content-Type: ')), 'latin1')))
+    expect(await hand(P.editor.email, { text: undefined, attachments: [{ name: 'smime.p7m', type: 'application/pkcs7-mime', bytes: signed }] })).toEqual(TAKEN)
+    const winmail = winmailFile({ files: [{ title: 'basket.png', bytes: png(1280, 800) }] })
+    expect(await hand(P.editor.email, { text: 'My basket is empty.', attachments: [{ name: 'winmail.dat', type: 'application/ms-tnef', bytes: winmail }] })).toEqual(TAKEN)
+    for (const { id } of await list()) {
+      const item = await read(id)
+      expect(item).toMatchObject({ body: 'My basket is empty.', metadata: {} })
+      expect(item.attachments.map((a) => [a.name, a.contentType, a.status])).toEqual([['basket.png', 'image/png', 'ready']])
+    }
   })
 
   test('the same one twice, also at the same moment, is one message; one to Knowledge has no part in it', async () => {

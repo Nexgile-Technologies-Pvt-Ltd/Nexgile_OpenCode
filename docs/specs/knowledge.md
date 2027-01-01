@@ -1056,6 +1056,13 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   addresses, as they do at first, each email waits for a decision; values cannot be hidden in it. An organisation that
   stores many emails may want to allow email addresses ([personal-data.md](personal-data.md)).
 - An Outlook email that was written in rich text only is read from its plain text, without its tables.
+- **What a mail program packs around an email is opened.** Of an email with a digital signature you get the text and the files, and the
+  signature itself is not counted as a file. `winmail.dat`, which Outlook sends to other programs, gives the files that are in it. Nobody
+  checks here whether a signature is right.
+- **An encrypted email** says that it is encrypted, and nothing else of it can be read. Save it again without the encryption, and add that
+  file.
+- **An invitation** says the day, the time with its time zone, and the place: **Meeting** and **Where** under the date of the email. One that
+  was called off says that too. A whole calendar as a file (`.ics`) is not read.
 - To send an email in without saving it, [forward it](#emails-that-you-forward).
 
 ### Emails that you forward

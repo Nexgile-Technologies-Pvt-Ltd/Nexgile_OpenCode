@@ -22,6 +22,10 @@ export interface MadeMessage {
   text?: string
   html?: string
   attachments?: MadeAttachment[]
+  /** `.msg` only: what Outlook takes it for, where it is no ordinary email. */
+  kind?: string
+  /** `.msg` only: an invitation. */
+  meeting?: { start: string; end?: string; where?: string }
 }
 
 const bytesOf = (value: Uint8Array | string): Uint8Array => (typeof value === 'string' ? new TextEncoder().encode(value) : value)
@@ -71,7 +75,7 @@ const DIRECTORY = 1
 const DOCUMENT = 2
 const ROOT = 5
 
-const tagOf = (id: number, type: number) => `__substg1.0_${((id << 16) | type).toString(16).toUpperCase().padStart(8, '0')}`
+const tagOf = (id: number, type: number) => `__substg1.0_${(((id << 16) | type) >>> 0).toString(16).toUpperCase().padStart(8, '0')}`
 
 interface Folder {
   name: string
@@ -94,15 +98,25 @@ function storage(name: string, head: number, texts: Record<number, string | unde
   return { name, streams, folders: [] }
 }
 
+/** Properties of a meeting have no number of their own: a list in the file says which ones are meant (MS-OXMSG 2.2.3), in this order. */
+const [START, END, PLACE] = [0x8000, 0x8001, 0x8002]
+const MEETING_PROPERTIES = [0x820d, 0x820e, 0x8208]
+const OF_MEETINGS = '0220060000000000c000000000000046'
+/** The first set of names that the file itself brings. */
+const FIRST_SET = 3
+
 const windowsTime = (date: string) => (BigInt(Date.parse(date)) + 11_644_473_600_000n) * 10_000n
 
 function messageStorage(name: string, message: MadeMessage, head: number): Folder {
-  const { subject, from, to = [], cc = [], date, text, html, attachments = [] } = message
+  const { subject, from, to = [], cc = [], date, text, html, attachments = [], kind = 'IPM.Note', meeting } = message
   const out = storage(
     name,
     head,
-    { 0x001a: 'IPM.Note', 0x0037: subject, 0x0c1a: from?.[0], 0x0c1f: from?.[1], 0x5d01: from?.[1], 0x1000: text },
-    [...(date ? [[0x0039, TIME, windowsTime(date)] as [number, number, bigint]] : []), [0x3fde, LONG, 65001n]],
+    { 0x001a: kind, 0x0037: subject, 0x0c1a: from?.[0], 0x0c1f: from?.[1], 0x5d01: from?.[1], 0x1000: text, [PLACE]: meeting?.where },
+    [
+      ...[[0x0039, date] as const, [START, meeting?.start] as const, [END, meeting?.end] as const].flatMap(([id, at]) => (at ? [[id, TIME, windowsTime(at)] as [number, number, bigint]] : [])),
+      [0x3fde, LONG, 65001n],
+    ],
     html === undefined ? {} : { 0x1013: new TextEncoder().encode(html) },
   )
   const recipients = [...to.map((r) => [r, 1n] as const), ...cc.map((r) => [r, 2n] as const)]
@@ -129,8 +143,14 @@ export function msgFile(message: MadeMessage): Uint8Array {
     return at
   }
   const root = messageStorage('Root Entry', message, 32)
-  // the names of properties a program made up: none here
-  root.folders.push({ name: '__nameid_version1.0', streams: [['__substg1.0_00020102', new Uint8Array(0)], ['__substg1.0_00030102', new Uint8Array(0)], ['__substg1.0_00040102', new Uint8Array(0)]], folders: [] })
+  const list = new DataView(new ArrayBuffer(MEETING_PROPERTIES.length * 8))
+  MEETING_PROPERTIES.forEach((name, index) => {
+    list.setUint32(index * 8, name, true)
+    list.setUint16(index * 8 + 4, FIRST_SET << 1, true)
+    list.setUint16(index * 8 + 6, index, true)
+  })
+  const names = [new Uint8Array(Buffer.from(OF_MEETINGS, 'hex')), new Uint8Array(list.buffer), new Uint8Array()]
+  root.folders.push({ name: '__nameid_version1.0', streams: names.map((bytes, index) => [tagOf(2 + index, BINARY), bytes]), folders: [] })
   add(root, ROOT)
   return new Uint8Array(burn(entries))
 }

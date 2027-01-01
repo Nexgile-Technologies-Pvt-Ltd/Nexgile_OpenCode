@@ -375,6 +375,13 @@ A PDF can have files with it, such as the data of an electronic invoice (`factur
 
 An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
 
+What a mail program packs around an email is opened:
+
+- **A digital signature** (S/MIME or PGP). Many companies sign each email, and then a file `smime.p7m` can hold all of it. The agent gets the text and the files. Nobody checks here whether the signature is right.
+- **`winmail.dat`**, in which Outlook sends files to other programs. The agent gets the files that are in it.
+- **An invitation.** The agent hears the day, the time with its time zone, and the place.
+- **An encrypted email** cannot be opened here. The agent hears that it is encrypted.
+
 - **Photos and scans in it** are [recognised](#scans-and-photos) like others, and shown to a model that can see, where the area says so. In the Console a person chooses in the tab Files which file of the archive they look at, and corrects a word there.
 - **One file that cannot be read** is named with its reason, and all others are read: one with a password, one that is damaged, one of a kind that nothing here reads. A file that brings its reader down does not end the reading of the others.
 - **An archive in an archive** is opened. A third one in that is not, and then nothing of the whole archive is read.
