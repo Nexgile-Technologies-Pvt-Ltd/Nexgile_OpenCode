@@ -275,7 +275,8 @@ test('IMP-4: the next spec takes a field away: the change names whom it touches,
   await plan.locator('[data-api-plan-save]').click()
   await expect(plan.locator('[data-api-plan-version]')).toBeFocused()
   await plan.locator('[data-api-plan-version]').fill('3.0')
-  await plan.locator('[data-api-plan-due]').fill(day(1))
+  // over in every time zone
+  await plan.locator('[data-api-plan-due]').fill(day(2))
   await plan.locator('[data-api-plan-save]').click()
   await expect(plan).toContainText(en('specs.apiCallers.plan.duePast'))
   await plan.locator('[data-api-plan-due]').fill(day(-60))

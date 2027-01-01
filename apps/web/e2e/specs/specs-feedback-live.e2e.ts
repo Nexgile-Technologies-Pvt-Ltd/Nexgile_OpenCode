@@ -46,7 +46,8 @@ const field = (page: Page, name: 'subject' | 'words') => page.locator(`[data-des
 const send = (page: Page) => page.locator('[data-desk-send]')
 const said = (page: Page, key: string) => page.locator(`[data-desk-report="${key}"]`)
 const today = () => new Date().toISOString().slice(0, 10)
-const longDay = (iso: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
+/** As the page says a day: with its year when that is another one than now. */
+const longDay = (iso: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', ...(iso.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }), timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
 
 interface Shop {
   team: SpecsTeam

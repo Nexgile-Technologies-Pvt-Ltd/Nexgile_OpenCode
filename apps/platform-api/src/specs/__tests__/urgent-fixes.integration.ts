@@ -1134,37 +1134,43 @@ describe('the debt is paid', () => {
 
 describe('the dates, with the clock the test moves', () => {
   const at = (day: string, hour = 9): Promise<RemindersSent> => remindUrgentFixes({ ...env, now: () => Date.parse(`${day}T${String(hour).padStart(2, '0')}:00:00Z`) })
-  /** A debt due on Friday 12 March 2027. */
+  /** A day by its distance from a Friday to come, so that the test says the same in every year. */
+  const friday = (() => {
+    const first = Math.floor(Date.now() / 86_400_000 + 7) * 86_400_000
+    return first + ((5 - new Date(first).getUTCDay() + 7) % 7) * 86_400_000
+  })()
+  const day = (after: number): string => new Date(friday + after * 86_400_000).toISOString().slice(0, 10)
+  /** A debt due on that Friday. */
   async function dueOnFriday(o: { text?: string; ownerId?: string } = {}): Promise<{ project: Project; fix: UrgentFix }> {
     const project = await aProject()
     const fix = await recorded(project.id, { text: o.text ?? 'Due', ownerId: o.ownerId ?? P.editor.userId })
-    const res = await change(fix.id, { version: 1, dueOn: '2027-03-12' }, P.admin)
+    const res = await change(fix.id, { version: 1, dueOn: day(0) }, P.admin)
     expect(res.status).toBe(200)
     return { project, fix: UrgentFix.parse(res.body) }
   }
 
   test('the owner on the day, once; the Admins two working days later, once; and a new date starts over', async () => {
     const { project, fix } = await dueOnFriday()
-    await at('2027-03-11')
+    await at(day(-1))
     expect(await notices(project.id)).toEqual([])
     // the day starts at 06:00 UTC
-    await at('2027-03-12', 5)
+    await at(day(0), 5)
     expect(await told(project.id, 'due')).toEqual([])
-    await at('2027-03-12')
-    await at('2027-03-12', 10)
+    await at(day(0))
+    await at(day(0), 10)
     expect(await told(project.id, 'due')).toEqual([P.editor.userId])
-    expect((await notices(project.id))[0]!.payload).toEqual({ projectId: project.id, projectKey: project.key, fixId: fix.id, itemKey: fix.workItem!.key, dueOn: '2027-03-12' })
+    expect((await notices(project.id))[0]!.payload).toEqual({ projectId: project.id, projectKey: project.key, fixId: fix.id, itemKey: fix.workItem!.key, dueOn: day(0) })
     // a weekend is not two working days; Monday is one
-    for (const day of ['2027-03-13', '2027-03-14', '2027-03-15']) await at(day)
+    for (const after of [1, 2, 3]) await at(day(after))
     expect(await told(project.id, 'overdue')).toEqual([])
-    await at('2027-03-16')
-    await at('2027-03-17')
+    await at(day(4))
+    await at(day(5))
     expect((await told(project.id, 'overdue')).sort()).toEqual([P.owner.userId, P.admin.userId].sort())
     expect(await told(project.id, 'due')).toEqual([P.editor.userId])
-    expect((await change(fix.id, { version: fix.version, dueOn: '2027-04-01' }, P.admin)).status).toBe(200)
-    await at('2027-03-31')
+    expect((await change(fix.id, { version: fix.version, dueOn: day(20) }, P.admin)).status).toBe(200)
+    await at(day(19))
     expect(await told(project.id, 'due')).toHaveLength(1)
-    await at('2027-04-01')
+    await at(day(20))
     expect(await told(project.id, 'due')).toEqual([P.editor.userId, P.editor.userId])
   })
 
@@ -1172,16 +1178,16 @@ describe('the dates, with the clock the test moves', () => {
     const { project, fix } = await dueOnFriday()
     const quiet = await aProject()
     await recorded(quiet.id, { text: 'In time' })
-    expect((await change((await list(quiet.id)).items[0]!.id, { version: 1, dueOn: '2027-12-31' }, P.owner)).status).toBe(200)
-    await at('2027-03-15')
-    await at('2027-03-15', 14)
+    expect((await change((await list(quiet.id)).items[0]!.id, { version: 1, dueOn: day(200) }, P.owner)).status).toBe(200)
+    await at(day(3))
+    await at(day(3), 14)
     const weekly = (await notices(project.id)).filter((x) => x.type === 'specs.urgent_fix.weekly')
     expect(weekly.map((x) => x.userId).sort()).toEqual([P.owner.userId, P.admin.userId].sort())
     expect(weekly[0]!.payload).toEqual({ projectId: project.id, projectKey: project.key, overdue: 1, open: 1 })
-    await at('2027-03-22')
+    await at(day(10))
     expect(await told(project.id, 'weekly')).toHaveLength(4)
     expect((await post(fix.id, 'close', { as: 'withdrawn', version: fix.version, note: 'Paid' })).status).toBe(200)
-    await at('2027-03-29')
+    await at(day(17))
     expect(await told(project.id, 'weekly')).toHaveLength(4)
     expect(await told(quiet.id, 'weekly')).toEqual([])
   })
@@ -1194,9 +1200,9 @@ describe('the dates, with the clock the test moves', () => {
     const archived = await dueOnFriday()
     await w.t.admin`update spec_projects set archived_at = now() where id = ${archived.project.id}`
     flags.urgent = false
-    expect(await at('2027-03-12')).toMatchObject({ owners: 0, admins: 0 })
+    expect(await at(day(0))).toMatchObject({ owners: 0, admins: 0 })
     flags.urgent = true
-    await at('2027-03-12')
+    await at(day(0))
     expect((await told(project.id, 'due')).sort()).toEqual([P.owner.userId, P.admin.userId].sort())
     expect(await notices(closed.project.id)).toEqual([])
     expect(await notices(archived.project.id)).toEqual([])
