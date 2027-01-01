@@ -5,8 +5,9 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatHelper, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
+import { UNSEEN_MS } from '../../../../notifications/out-of-sight'
 import { StreamWay } from '../../../../notifications/stream-way'
-import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, pageOfAgent, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, UNSEEN_MS, type ChatClient } from '../store'
+import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, isProposalWaiting, pageOfAgent, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
 import { answer, ANSWER, at, helper, step, todo } from './progress-fixtures'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'

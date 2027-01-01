@@ -5,6 +5,7 @@
 import type {
   PlatformClient, StudioAnswerDelta, StudioAnswerDone, StudioAssistant, StudioChat, StudioChatMessage, StudioChatSend, StudioChatSummary, StudioDraft, StudioDraftAccepted,
 } from '@nexgile/platform-client'
+import { restUnseen, type Rest, type RestOptions } from '../../notifications/out-of-sight'
 import type { SseEvent } from '../../notifications/sse'
 import { streamWay } from '../../notifications/stream-way'
 import { codeOf, isHandledBySession, statusOf } from '../../shell/errors'
@@ -56,11 +57,14 @@ export class AssistantStore {
   /** What is on its way, by its chat: the person may look at another one meanwhile. */
   private readonly onWay = new Map<string | null, Doing>()
   private isOpen = true
+  /** A tab that nobody sees holds no stream. */
+  private rest: Rest | null = null
 
   /** `onMissed`: what the person pressed did not work, and its chat is not shown any more. */
   constructor(
     private readonly client: AssistantClient, private readonly orgId: string, private readonly projectId: string,
     private readonly onMissed: (error: unknown, chatId: string | null) => void = () => {}, private readonly way = streamWay,
+    private readonly unseen: RestOptions = {},
   ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -130,6 +134,8 @@ export class AssistantStore {
   /** The page is there. */
   begin(): void {
     this.isOpen = true
+    this.rest?.stop()
+    this.rest = restUnseen({ sleep: () => this.letGo(), wake: () => this.follow() }, this.unseen)
     void this.readAbout()
     // a view that was left and is shown again before the next one was there
     void this.readChat()
@@ -138,6 +144,8 @@ export class AssistantStore {
   /** The page is gone. What is still on its way is told by `onMissed` when it fails. */
   end(): void {
     this.isOpen = false
+    this.rest?.stop()
+    this.rest = null
     this.leave()
   }
 
@@ -147,13 +155,17 @@ export class AssistantStore {
 
   /** The chat is not shown any more. */
   private leave(): void {
+    this.letGo()
+    this.asked.chat++
+    this.asked.draft++
+  }
+
+  private letGo(): void {
     this.stream?.stop.abort()
     this.stream = null
     if (this.retry !== null) clearTimeout(this.retry)
     this.retry = null
     this.wait = RETRY_MS
-    this.asked.chat++
-    this.asked.draft++
   }
 
   // --- The answer while it is written ----------------------------------------------------------------------------------------------------
@@ -161,7 +173,7 @@ export class AssistantStore {
   private follow(): void {
     const { chatId, chat } = this.snapshot
     const answer = chat && writtenNow(chat.messages)
-    if (!chatId || !answer || this.stream) return
+    if (!chatId || !answer || this.stream || this.rest?.isAsleep()) return
     if (this.retry !== null) clearTimeout(this.retry)
     this.retry = null
     const mine = { chatId, stop: new AbortController() }

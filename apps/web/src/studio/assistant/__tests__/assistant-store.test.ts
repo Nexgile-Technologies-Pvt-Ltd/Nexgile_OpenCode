@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import type { StudioDraft } from '@nexgile/platform-client'
+import type { RestOptions } from '../../../notifications/out-of-sight'
 import { StreamWay, type WayTimes } from '../../../notifications/stream-way'
 import { AssistantStore, writtenNow, type AssistantClient } from '../assistant-store'
 import { assistant, CHAT, draft, idOf, message, summary, writing } from './made-up'
@@ -25,7 +26,7 @@ const stores: AssistantStore[] = []
 afterEach(() => { for (const store of stores.splice(0)) store.end() })
 
 /** Answers by the last word of the route. What the test changes in `answers` counts from the next call on. */
-function setUp(answers: Record<string, Answer> = {}, times: Partial<WayTimes> = {}) {
+function setUp(answers: Record<string, Answer> = {}, times: Partial<WayTimes> = {}, unseen: RestOptions = {}) {
   const calls: Call[] = []
   const streams: { chatId: string; from: string | undefined; send(event: string, data: unknown): void; end(): void; signal: AbortSignal }[] = []
   const world: Record<string, Answer> = { get: assistant(), chat: { chat: summary(), messages: [] }, draft: { draft: null }, events: null, ...answers }
@@ -47,7 +48,7 @@ function setUp(answers: Record<string, Answer> = {}, times: Partial<WayTimes> = 
     },
   } as unknown as AssistantClient
   const missed: { chatId: string | null; why: string }[] = []
-  const store = new AssistantStore(client, ORG, PROJECT, (why, chatId) => missed.push({ chatId, why: (why as Error).message }), new StreamWay(times))
+  const store = new AssistantStore(client, ORG, PROJECT, (why, chatId) => missed.push({ chatId, why: (why as Error).message }), new StreamWay(times), unseen)
   stores.push(store)
   return { store, world, calls, streams, missed, now: () => store.getSnapshot(), asked: () => calls.splice(0).map(({ route }) => route) }
 }
@@ -106,8 +107,8 @@ describe('opening a chat', () => {
 })
 
 describe('the answer while it is written', () => {
-  const open = async (more: Record<string, Answer> = {}, times: Partial<WayTimes> = {}) => {
-    const all = setUp({ chat: { chat: summary({ busy: true }), messages: [message(1, 'person', { text: 'Go' }), writing(2, { text: 'The', seq: 4 })] }, get: assistant({ chats: [summary({ busy: true })] }), ...more }, times)
+  const open = async (more: Record<string, Answer> = {}, times: Partial<WayTimes> = {}, unseen: RestOptions = {}) => {
+    const all = setUp({ chat: { chat: summary({ busy: true }), messages: [message(1, 'person', { text: 'Go' }), writing(2, { text: 'The', seq: 4 })] }, get: assistant({ chats: [summary({ busy: true })] }), ...more }, times, unseen)
     void all.store.readAbout()
     all.store.open(CHAT)
     await settled()
@@ -211,6 +212,33 @@ describe('the answer while it is written', () => {
     const { world, streams } = await open({}, { greetedMs: 30, askEveryMs: 5 })
     world.chat = error(0, 'network')
     await until(() => streams.length === 2)
+  })
+  test('a tab that nobody sees gives the stream back, and goes on from where the page is when somebody looks', async () => {
+    const looks = new Set<() => void>()
+    let [seen, later] = [true, null as (() => void) | null]
+    const look = (to: boolean) => { seen = to; for (const then of looks) then() }
+    const { store, streams, text } = await open({}, {}, {
+      sight: { isSeen: () => seen, onChange: (then) => (looks.add(then), () => void looks.delete(then)) },
+      setTimer: (fn) => { later = fn; return 1 },
+      clearTimer: () => { later = null },
+    })
+    store.begin()
+    await settled()
+    look(false)
+    expect(streams[0]!.signal.aborted).toBe(false)
+    later!()
+    expect(streams[0]!.signal.aborted).toBe(true)
+    await store.readChat()
+    await settled()
+    expect(streams.length).toBe(1)
+    look(true)
+    await settled()
+    expect(streams.map(({ from }) => from)).toEqual([`${idOf(2)}:4`, `${idOf(2)}:4`])
+    streams[1]!.send('delta', { messageId: idOf(2), seq: 5, offset: 3, text: ' order' })
+    await settled()
+    expect(text()).toBe('The order')
+    store.end()
+    expect(looks.size).toBe(0)
   })
   test('leaving the page stops the stream, and what still comes changes nothing', async () => {
     const { store, streams, text } = await open()

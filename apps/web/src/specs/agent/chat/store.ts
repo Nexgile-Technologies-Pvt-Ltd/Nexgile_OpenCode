@@ -76,6 +76,7 @@ import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChat
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/signed-request'
+import { restUnseen, SIGHT_OF_TAB } from '../../../notifications/out-of-sight'
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import { streamWay, type StreamWay } from '../../../notifications/stream-way'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
@@ -106,8 +107,6 @@ export const RECONNECT_MAX_MS = 15_000
 /** LIV-2: a break shorter than this is not said; and how long a stream may bring nothing before it counts as broken. */
 export const BREAK_SAID_AFTER_MS = 2_500
 export const STREAM_SILENCE_MS = 60_000
-/** Somebody who only goes past this tab on the way to another one finds its stream as it was. */
-export const UNSEEN_MS = 3_000
 /** AGT-4.3: how soon a file being converted is asked about again, at first and at most, and for how long in all. */
 export const FILE_POLL_MS = 1_000
 export const FILE_POLL_MAX_MS = 5_000
@@ -488,12 +487,6 @@ function fileNotice(refused: FileRefusal, name: string): AgentProblem {
   return { key: fileRefusalKey(refused), values: { name, max: refused === 'tooMany' ? AGENT_CHAT_LIMITS.attachmentsPerMessage : ATTACHMENT_MAX_MB } }
 }
 
-const onSightOfTab = (then: () => void): (() => void) => {
-  const page = typeof document === 'undefined' ? null : document
-  page?.addEventListener('visibilitychange', then)
-  return () => page?.removeEventListener('visibilitychange', then)
-}
-
 export function createChatStore(o: ChatStoreOptions): ChatStore {
   const way = o.way ?? streamWay
   const setTimer = o.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
@@ -544,9 +537,6 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   // LIV-2: a break of the stream is said once it lasts; a stream that brings nothing for long counts as broken
   let breakSaid: unknown = null
   let silence: unknown = null
-  /** A tab that nobody sees holds no stream. */
-  let unseen: unknown = null
-  let isAsleep = false
   const network = o.network !== undefined ? o.network : typeof window === 'undefined' ? null : window
   // AGT-9: the chat is read again while a message waits and nothing streams
   let queueFollow: unknown = null
@@ -556,7 +546,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   let memoryWait = MEMORY_RETRY_MS
   // AGT-5: the views that show the store now, the list's own reads, and the chats this page marked read
   let viewers = 0
-  const visible = o.visible ?? (() => typeof document === 'undefined' || document.visibilityState !== 'hidden')
+  const visible = o.visible ?? SIGHT_OF_TAB.isSeen
+  /** A tab that nobody sees holds no stream. */
+  const rest = restUnseen(
+    { sleep: () => closeStream(), wake: () => void (state.chatId && connect(state.chatId)) },
+    { sight: { isSeen: visible, onChange: o.onSight ?? SIGHT_OF_TAB.onChange }, setTimer, clearTimer },
+  )
   const viewing = () => viewers > 0 && visible()
   let listPoll: unknown = null
   let listGen = 0
@@ -823,7 +818,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
   const connect = (chatId: string) => {
     const answer = streamingAnswer(state.messages)
-    if (stopped || stream || isAsleep || !answer) return
+    if (stopped || stream || rest.isAsleep() || !answer) return
     const abort = new AbortController()
     stream = { chatId, abort }
     let hasCome = false
@@ -928,24 +923,6 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
   network?.addEventListener('offline', onOffline)
   network?.addEventListener('online', onOnline)
-  const looked = () => {
-    if (unseen !== null) clearTimer(unseen)
-    unseen = null
-    if (!visible()) {
-      unseen = setTimer(() => {
-        unseen = null
-        isAsleep = true
-        closeStream()
-      }, UNSEEN_MS)
-      return
-    }
-    if (!isAsleep) return
-    isAsleep = false
-    if (state.chatId) connect(state.chatId)
-  }
-  const offSight = (o.onSight ?? onSightOfTab)(looked)
-  // a tab that was opened behind another one
-  isAsleep = !visible()
 
   const scope = { orgId: o.orgId, projectId: o.projectId }
 
@@ -1938,9 +1915,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       network?.removeEventListener('focus', onFocus)
       network?.removeEventListener('offline', onOffline)
       network?.removeEventListener('online', onOnline)
-      offSight()
-      if (unseen !== null) clearTimer(unseen)
-      unseen = null
+      rest.stop()
       closeStream()
       for (const a of aborts.values()) a.abort()
       aborts.clear()
