@@ -309,6 +309,10 @@ test('LRN-5: a skill that was changed since, two proposals for one skill, a reas
   await field.fill('x'.repeat(600))
   expect((await field.inputValue()).length).toBe(500)
   await field.fill('We write as many as it needs. <b>No number.</b>')
+  // the page is loaded again in the middle of it: the reason is there
+  await reloadShown(page, team, button(card(page, criteria.id), 'reject.open'))
+  await button(card(page, criteria.id), 'reject.open').click()
+  await expect(field).toHaveValue('We write as many as it needs. <b>No number.</b>')
   await button(card(page, criteria.id), 'reject.do').click()
   await expect(card(page, criteria.id).locator('[data-proposal-reason]')).toHaveText('Reason: We write as many as it needs. <b>No number.</b>')
   await expect(box(page).locator('[data-proposals-count]')).toHaveCount(0)

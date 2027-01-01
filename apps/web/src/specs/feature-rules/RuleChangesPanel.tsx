@@ -19,6 +19,7 @@ import { nameProps } from '../../shell/display'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { isText, isTyped, keepUnsent, useUnsentForm } from '../../studio/unsent'
 import { ShellLink } from '../components/parts'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
@@ -76,7 +77,13 @@ async function readFeatureRules(client: Client, orgId: string, specId: string): 
   return items.map((f, i) => ({ id: f.id, title: f.title, rules: lists[i]!.items.filter((r) => r.inText).map(({ id, ref, text }) => ({ id, ref, text })) }))
 }
 
+/** Where what was begun is kept: another tab of the panel and the button of another link take the form away. */
+const placeOfForm = (specId: string, editing: SpecRuleChange | null) => `rule.change.${specId}.${editing?.id ?? 'new'}`
+const isDraft = (kept: unknown): kept is RuleChangeDraft => isTyped(kept) && RULE_CHANGE_ACTIONS.some((a) => a === kept.action) && [kept.criterionId, kept.ruleId, kept.reason].every(isText)
+
 export interface RuleChangeFormProps {
+  /** Under which name it is kept (`placeOfForm`). */
+  place: string
   criteria: SpecRuleChangeList['criteria']
   /** The rules to pick from, or how reading them stands. */
   features: ReadState<FeatureRulesOption[]>
@@ -97,10 +104,12 @@ const takeFreeFocus = (element: HTMLElement | null) => {
 }
 
 /** The form that links a criterion to a rule, or changes what a link says. */
-export function RuleChangeForm({ criteria, features, editing, busy, error, onSave, onCancel, onRetry }: RuleChangeFormProps) {
+export function RuleChangeForm({ place, criteria, features, editing, busy, error, onSave, onCancel, onRetry }: RuleChangeFormProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [draft, setDraft] = useState<RuleChangeDraft>({ criterionId: editing?.criterionId ?? criteria[0]?.id ?? '', ruleId: editing?.rule.id ?? '', action: editing?.action ?? 'change', reason: editing?.reason ?? '' })
+  const { form, change } = useUnsentForm<RuleChangeDraft>(place, JSON.stringify([editing?.action, editing?.reason]), { criterionId: editing?.criterionId ?? criteria[0]?.id ?? '', ruleId: editing?.rule.id ?? '', action: editing?.action ?? 'change', reason: editing?.reason ?? '' }, isDraft)
+  // the criterion can be gone from the text by now
+  const draft = editing || criteria.some((c) => c.id === form.criterionId) ? form : { ...form, criterionId: criteria[0]?.id ?? '' }
   const [query, setQuery] = useState('')
   const [tried, setTried] = useState(false)
   const all = useMemo(() => (features.status === 'ready' ? features.value : []), [features])
@@ -145,7 +154,7 @@ export function RuleChangeForm({ criteria, features, editing, busy, error, onSav
         <>
           <div className="flex min-w-0 flex-col gap-1">
             <label htmlFor={`${id}-criterion`} className="font-medium">{t('specs.rules.link.criterion')}</label>
-            <select ref={takeFreeFocus} id={`${id}-criterion`} className={RULE_FIELD_CLASS} value={draft.criterionId} onChange={(e) => setDraft({ ...draft, criterionId: e.target.value })} data-rule-field="criterion">
+            <select ref={takeFreeFocus} id={`${id}-criterion`} className={RULE_FIELD_CLASS} value={draft.criterionId} onChange={(e) => change({ criterionId: e.target.value })} data-rule-field="criterion">
               {criteria.map((c) => (
                 <option key={c.id} value={c.id}>{ruleLabel({ ref: c.id, text: c.text })}</option>
               ))}
@@ -166,7 +175,7 @@ export function RuleChangeForm({ criteria, features, editing, busy, error, onSav
               value={draft.ruleId}
               aria-invalid={(tried && noRule) || undefined}
               aria-describedby={tried && noRule ? `${id}-rule-error` : undefined}
-              onChange={(e) => setDraft({ ...draft, ruleId: e.target.value })}
+              onChange={(e) => change({ ruleId: e.target.value })}
               data-rule-field="rule"
             >
               <option value="">{t('specs.rules.link.pickRule')}</option>
@@ -193,7 +202,7 @@ export function RuleChangeForm({ criteria, features, editing, busy, error, onSav
           value={draft.action}
           disabled={editing?.landedAt != null}
           aria-describedby={`${id}-action-hint`}
-          onChange={(e) => setDraft({ ...draft, action: e.target.value as RuleChangeAction })}
+          onChange={(e) => change({ action: e.target.value as RuleChangeAction })}
           data-rule-field="action"
         >
           {RULE_CHANGE_ACTIONS.map((a) => (
@@ -212,7 +221,7 @@ export function RuleChangeForm({ criteria, features, editing, busy, error, onSav
           value={draft.reason}
           aria-invalid={(tried && noReason) || undefined}
           aria-describedby={tried && noReason ? `${id}-reason-error` : undefined}
-          onChange={(e) => setDraft({ ...draft, reason: e.target.value })}
+          onChange={(e) => change({ reason: e.target.value })}
           data-rule-field="reason"
         />
         {tried && noReason && <p id={`${id}-reason-error`} className="text-destructive">{t('specs.rules.link.reasonNeeded')}</p>}
@@ -363,6 +372,7 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
   // the button is there again after the form is gone
   const focusOpener = useFocusWhenFree(busy !== null, () => opener.current ?? box.current)
   const close = () => {
+    if (form) keepUnsent(placeOfForm(specId, form.editing), null)
     setForm(null)
     setFormError(null)
     focusOpener()
@@ -422,7 +432,7 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
       <p className="sr-only" role="status">{said}</p>
       {mayEdit &&
         (form ? (
-          <RuleChangeForm key={form.editing?.id ?? 'new'} criteria={state.value.criteria} features={features} editing={form.editing} busy={busy !== null} error={formError} onSave={(draft) => void save(draft)} onCancel={close} onRetry={() => void loadFeatures()} />
+          <RuleChangeForm key={form.editing?.id ?? 'new'} place={placeOfForm(specId, form.editing)} criteria={state.value.criteria} features={features} editing={form.editing} busy={busy !== null} error={formError} onSave={(draft) => void save(draft)} onCancel={close} onRetry={() => void loadFeatures()} />
         ) : (
           <div>
             <SecondaryButton ref={opener} onClick={() => open(null)} data-rule-link-open="">{t('specs.rules.link.open')}</SecondaryButton>

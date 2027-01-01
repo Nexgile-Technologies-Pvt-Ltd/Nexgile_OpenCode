@@ -179,6 +179,12 @@ test('Not a problem: a reason is needed; slow and pressed twice it is sent once;
   await expect(form.getByRole('alert')).toContainText('go through')
   await expect(reason).toHaveValue('The two baskets are counted in different ways on purpose')
   expect(await chipsInText(page)).toEqual(ALL)
+  // while the whole comment is open its card has no form: the reason is there again, in the comment and then on the card
+  await card.locator('[data-finding-open]').click()
+  await threadView(page).locator('[data-finding-dismiss]').click()
+  await expect(threadView(page).getByLabel('Why is it not a problem?')).toHaveValue('The two baskets are counted in different ways on purpose')
+  await threadView(page).locator('[data-comment-close]').click()
+  await expect(reason).toHaveValue('The two baskets are counted in different ways on purpose')
 
   sent = 0
   answer = async (route) => {

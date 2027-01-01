@@ -19,7 +19,7 @@ import { folded } from '../../shell/find-words'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
-import { draftHasSteps, freshStepId, listOfSteps, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
+import { broughtBack, draftHasSteps, freshStepId, listOfSteps, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type PutAside, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
 
 const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const SMALL_BUTTON = 'h-8 px-2.5 text-label-sm'
@@ -95,13 +95,16 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
   // a rule that is not on the page keeps Save off, so the page says which
   const unfinished = unfinishedScopes(draft).filter((s) => s !== scope)
 
+  // the names of steps are typed, and both presses that take them away have one beside them that leads back
+  const aside = useRef(new Map<string, PutAside>())
+  const idsAside = () => [...aside.current.values()].flatMap(({ was }) => was.steps?.map((s) => s.id) ?? [])
   const setRule = (next: RuleDraft) => onChange(scope === null ? { ...draft, rule: next } : { ...draft, phases: { ...draft.phases, [scope]: next } })
   const setOwn = (own: boolean) => {
     if (scope === null) return
-    const rest = { ...draft.phases }
-    delete rest[scope]
+    const { [scope]: before, ...rest } = draft.phases
+    if (!own && before) aside.current.set(`own ${scope}`, { was: before, became: draft.rule })
     const copy = (): RuleDraft => ({ ...draft.rule, steps: draft.rule.steps?.map((s) => ({ ...s })) ?? null })
-    onChange({ ...draft, phases: own ? { ...rest, [scope]: copy() } : rest })
+    onChange({ ...draft, phases: own ? { ...rest, [scope]: broughtBack(aside.current.get(`own ${scope}`), draft.rule) ?? copy() } : rest })
   }
 
   return (
@@ -140,7 +143,9 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
           onChange={setRule}
           candidates={candidates}
           stepsAllowed={stepsAllowed}
-          freshId={(more) => freshStepId(draft, [...savedStepIds, ...more])}
+          freshId={(more) => freshStepId(draft, [...savedStepIds, ...idsAside(), ...more])}
+          stepsBefore={() => broughtBack(aside.current.get(`steps ${scope}`), rule)}
+          onList={(became) => aside.current.set(`steps ${scope}`, { was: rule, became })}
           busy={busy}
           peopleHint={peopleHint}
         />
@@ -233,12 +238,15 @@ function Check({ checked, disabled, onChange, children, ...data }: { checked: bo
 }
 
 /** One rule: its list, or its steps with the buttons that change them. */
-function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, peopleHint }: {
+function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, stepsBefore, onList, busy, peopleHint }: {
   rule: RuleDraft
   onChange(rule: RuleDraft): void
   candidates: readonly PolicyCandidate[] | null
   stepsAllowed: boolean
   freshId(more: readonly string[]): string
+  /** The steps that this list was made of a moment ago, if nothing of it was changed since. */
+  stepsBefore(): RuleDraft | null
+  onList(list: RuleDraft): void
   busy: boolean
   peopleHint: string
 }) {
@@ -264,6 +272,11 @@ function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, p
   const nameField = (stepId: string) => `[data-policy-step="${stepId}"] [data-step-name]`
 
   const useSteps = () => {
+    const before = stepsBefore()
+    if (before?.steps?.[0]) {
+      focusNext.current = [nameField(before.steps[0].id)]
+      return onChange(before)
+    }
     const first = freshId([])
     focusNext.current = [nameField(first)]
     // the first step takes over the people of the list
@@ -271,7 +284,9 @@ function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, p
   }
   const useList = () => {
     focusNext.current = ['[data-policy-use-steps]', '[data-policy-role]']
-    onChange(listOfSteps(rule))
+    const list = listOfSteps(rule)
+    onList(list)
+    onChange(list)
   }
 
   if (!steps) {

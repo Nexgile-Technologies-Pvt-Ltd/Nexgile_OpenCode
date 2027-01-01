@@ -103,9 +103,14 @@ test('a page with its flags: from the card in the chat to the sentence, one pres
     // nobody here knows the third one: Victor is asked, and reads the question
     await rows(page).first().getByRole('button').click()
     await thread(page).locator('[data-flag-open="ask"]').click()
+    await thread(page).locator('[data-walk-ask-note]').fill('Until Friday, please')
+    // a look at the other way closes the form: the note is there again
+    await thread(page).locator('[data-flag-open="stays"]').click()
+    await expect(thread(page).locator('[data-walk-ask-note]')).toHaveCount(0)
+    await thread(page).locator('[data-flag-open="ask"]').click()
+    await expect(thread(page).locator('[data-walk-ask-note]')).toHaveValue('Until Friday, please')
     await thread(page).locator('[data-person-input]').fill('Victor')
     await page.getByRole('option', { name: /Victor/ }).first().click()
-    await thread(page).locator('[data-walk-ask-note]').fill('Until Friday, please')
     await thread(page).locator('[data-walk-ask-send]').click()
     await expect(thread(page).locator('[data-comment-list]')).toContainText('Until Friday, please')
     await expect(thread(page).locator('[data-comment-list]')).toContainText('What happens when the message to a partner fails?')

@@ -44,7 +44,7 @@ import { Submitter } from '../submission'
 import { draftWith } from '../tests/draft-with-agent'
 import { forgetProjectTerms } from './project-terms'
 import { type BesideMap, OnMapDialog, type OnMapAsked, TermBesideMap } from './TermBesideMap'
-import { INPUT, TermForm, type TermPerson } from './TermForm'
+import { forgetTermForm, INPUT, TermForm, type TermPerson } from './TermForm'
 import { TermMeanings } from './TermMeanings'
 import { bodyOf, EMPTY_TERM, sameList, shownTerms, TERM_LANGUAGE_KEYS, termProblem, valuesOfTerm, type ShownTerm, type TermProblem, type TermsScope, type TermValues } from './terms-model'
 
@@ -171,6 +171,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     show({ kind: 'add', values: { ...EMPTY_TERM, language }, title: null })
   }
 
+  const placeOf = (form: Open) => `term.${scope === 'project' ? projectId : orgId}.${form.kind === 'edit' ? form.from.id : `add.${form.title ?? ''}`}`
   const editing = open?.kind === 'edit'
   /** The agent or somebody else changed the project's terms (or this page did, whose list is then read already). */
   const follow = async () => {
@@ -195,6 +196,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     if (next?.kind === 'edit') setFocusOn(['[data-term-field="term"]'])
   }
   const close = (form: Open) => {
+    forgetTermForm(placeOf(form))
     show(null)
     setFocusOn(form.kind === 'edit' ? [buttonOf('edit', form.from)] : ['[data-term-add]'])
   }
@@ -342,7 +344,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
           {open?.kind === 'add' && editable && (
             <section aria-labelledby={`${id}-add`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`}>
               <h3 id={`${id}-add`} ref={formHeading} tabIndex={-1} className="text-label font-semibold outline-none">{open.title ?? t('specs.terms.addTitle')}</h3>
-              <TermForm key={`${open.title}:${open.values.term}`} name="add" initial={open.values} org={org} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+              <TermForm key={`${open.title}:${open.values.term}`} name="add" place={placeOf(open)} initial={open.values} org={org} people={people} busy={busy === 'add'} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
             </section>
           )}
 
@@ -361,7 +363,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
               {rows.map((row) => (
                 <li key={row.term.id} className="flex min-w-0 flex-col gap-3 p-4" data-term-id={row.term.id} data-term-row={row.term.term} data-term-scope={row.term.scope} data-term-state={row.term.state}>
                   {open?.kind === 'edit' && open.from.id === row.term.id && editable ? (
-                    <TermForm name={row.term.term} initial={open.values} map={open.from.map} org={org} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
+                    <TermForm name={row.term.term} place={placeOf(open)} initial={open.values} map={open.from.map} org={org} people={people} busy={busy === row.term.id} problem={problem} submitLabel={t('specs.terms.save')} onSubmit={(values) => void save(open, values)} onCancel={() => close(open)} />
                   ) : (
                     <TermRow
                       row={row}

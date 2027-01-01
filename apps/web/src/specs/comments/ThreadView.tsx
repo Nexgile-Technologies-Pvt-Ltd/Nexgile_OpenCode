@@ -646,7 +646,7 @@ export function ThreadView(props: ThreadViewProps) {
           <div>
             <NotAProblemButton name={props.finding.name} isOpen={isDismissing} onOpen={setIsDismissing} />
           </div>
-          {isDismissing && <NotAProblemForm name={props.finding.name} onOpen={setIsDismissing} onReason={props.finding.onNotAProblem} />}
+          {isDismissing && <NotAProblemForm key={thread.id} id={thread.id} name={props.finding.name} onOpen={setIsDismissing} onReason={props.finding.onNotAProblem} />}
         </div>
       )}
       <div ref={statusRow} className="flex flex-wrap gap-1.5">

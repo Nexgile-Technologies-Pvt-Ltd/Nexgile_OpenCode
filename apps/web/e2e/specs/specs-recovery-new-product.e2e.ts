@@ -191,6 +191,12 @@ test('WHL-7: from the brief through one approval to every page of a product that
     // a colleague writes their own answer to the same question: it stays with them, beside the one that was given first
     const ofEddie = eddie.locator('[data-tree-card="questions"]')
     await ofEddie.locator('[data-tree-question-own]').fill('Only for the first year')
+    // it is there again after a look at another question, which has an empty line of its own
+    await ofEddie.locator('[data-tree-question-open]').first().click()
+    await expect(ofEddie.locator('[data-tree-question]')).not.toContainText(ABOUT_IDEA.ask)
+    await expect(ofEddie.locator('[data-tree-question-own]')).toHaveValue('')
+    await ofEddie.locator('[data-tree-question-of]', { hasText: ABOUT_IDEA.ask }).locator('[data-tree-question-open]').click()
+    await expect(ofEddie.locator('[data-tree-question-own]')).toHaveValue('Only for the first year')
     await answers()
     await expect(ofEddie.locator('[data-tree-question-meanwhile]')).toContainText('Take your answer, and it counts instead.', { timeout: 15_000 })
     await expect(ofEddie.locator('[data-tree-question-own]')).toHaveValue('Only for the first year')

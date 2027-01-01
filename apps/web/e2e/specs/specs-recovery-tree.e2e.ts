@@ -263,6 +263,13 @@ test('WHL-2: a line that breaks and a sign-in that ends lose nothing', async ({ 
   const words = 'Put the returns under the orders, and leave the partner webhooks out of it.'
   await page.locator('[data-tree-change]').click()
   await page.locator('[data-tree-ask]').fill(words)
+  // the line is folded for a look at the tree: the words are there again
+  await page.locator('[data-tree-change]').click()
+  await expect(page.locator('[data-tree-ask]')).toHaveCount(0)
+  await page.locator('[data-tree-change]').click()
+  await expect(page.locator('[data-tree-ask]')).toHaveValue(words)
+  await page.locator('[data-tree-ask]').press('End')
+  await page.keyboard.type(' Thank you.')
   await signInEnds(page, page.locator('[data-tree-ask-send]'))
   await page.goto(signInPath(EDDIE, home))
   await expect(page.locator('[data-kept-typing]')).toContainText(words)
