@@ -16,10 +16,11 @@ import { checkableRules, ruleTextsNow, projectRuleCounts, rulesOfFeature, rulesO
 import { codeOf } from '../rule-evidence/rows.ts'
 import { countReworded } from '../rule-samples/store.ts'
 import { linesOfRules } from '../second-look/places.ts'
+import { rulesNamed, textsOfPage } from '../work-items/lines.ts'
 
 setDefaultTimeout(120_000)
 
-const [org, project, user, git, repo] = Array.from({ length: 5 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string]
+const [org, project, user, git, repo, product] = Array.from({ length: 6 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string, string]
 const documents = Array.from({ length: 20 }, () => Bun.randomUUIDv7())
 let t: TestDatabase
 let admin: SQL
@@ -27,6 +28,8 @@ let paths: string[]
 let ruleIds: string[]
 let sourceIds: string[]
 let drawnIds: string[]
+let page: string
+let named: Array<{ id: string; requirementIds: string[] }>
 
 beforeAll(async () => {
   t = await createTestDatabase()
@@ -64,6 +67,25 @@ beforeAll(async () => {
   paths = ((await admin`select path from requirement_source_code order by path limit 50`) as Array<{ path: string }>).map((r) => r.path)
   ruleIds = ((await admin`select id from feature_rules order by id limit 200`) as Array<{ id: string }>).map((r) => r.id)
   sourceIds = ((await admin`select id from requirement_sources`) as Array<{ id: string }>).map((r) => r.id)
+  // a product with requirements that have criteria, fifty pages of twenty with four each, and a work item for each requirement
+  await admin`insert into spec_projects (id, org_id, key, name, visibility, created_by) values (${product}, ${org}, 'NEW', 'New', 'organisation', ${user})`
+  await admin`
+    insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+    select gen_random_uuid(), ${org}, ${product}, 'feature', 'page-' || n, 'Page ' || n, '', ${'0'.repeat(64)}, 0 from generate_series(1, 50) n`
+  await admin`
+    insert into feature_rules (id, org_id, project_id, document_id, ref, section, text, position, text_key, has_criteria)
+    select gen_random_uuid(), ${org}, ${product}, d.id, 'REQ-' || upper(replace(d.name, '-', '')) || '-' || lpad(n::text, 3, '0'), 'requirements', 'Requirement ' || n, n * 10, encode(sha256(n::text::bytea), 'hex'), true
+    from spec_documents d cross join generate_series(1, 20) n where d.project_id = ${product}`
+  await admin`
+    insert into feature_rules (id, org_id, project_id, document_id, ref, section, text, position, text_key, requirement_id)
+    select gen_random_uuid(), ${org}, ${product}, r.document_id, replace(r.ref, 'REQ-', 'AC-') || '.' || c, 'requirements', 'Criterion ' || c, r.position + c, encode(sha256(c::text::bytea), 'hex'), r.id
+    from feature_rules r cross join generate_series(1, 4) c where r.project_id = ${product}`
+  page = ((await admin`select id from spec_documents where project_id = ${product} limit 1`) as [{ id: string }])[0].id
+  const refs = (await admin`select ref from feature_rules where project_id = ${product} and has_criteria order by ref`) as Array<{ ref: string }>
+  named = refs.map((r) => ({ id: Bun.randomUUIDv7(), requirementIds: [r.ref] }))
+  await admin`
+    insert into work_items (id, org_id, project_id, number, title, status, created_by)
+    select id, ${org}, ${product}, n, 'Build it', 'backlog', ${user} from unnest(${`{${named.map((i) => i.id).join(',')}}`}::uuid[]) with ordinality as x(id, n)`
 })
 afterAll(async () => {
   await admin?.end()
@@ -86,9 +108,12 @@ const READS: Record<string, [(tx: OrgTx) => Promise<number>, number, number?]> =
   'the rules of a sample that have other words by now': [(tx) => countReworded(tx, drawnIds), 10, 1_000],
   'the code of all rules at once': [async (tx) => (await codeOf(tx, sourceIds)).size, 2000],
   'what a feature is connected with': [async (tx) => (await walkConnections(tx, reader, project, { kind: 'document', id: documents[0]! }, { depth: 2 })).rows.length, 100],
+  'what one work item asks for': [async (tx) => [...(await rulesNamed(tx, named.slice(0, 1))).values()].flatMap((of) => [...of.values()].flatMap((r) => r?.ruleIds ?? [])).length, 5, 1_000],
+  'what a thousand work items ask for': [async (tx) => [...(await rulesNamed(tx, named)).values()].flatMap((of) => [...of.values()].flatMap((r) => r?.ruleIds ?? [])).length, 5000, 3_000],
+  'what a page asks for': [async (tx) => (await textsOfPage(tx, page)).size, 100, 1_000],
 }
 
-const TABLES = ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'rule_sample_rules'] as const
+const TABLES = ['feature_rules', 'requirement_sources', 'requirement_source_code', 'spec_documents', 'rule_sample_rules', 'work_items', 'work_item_context_links'] as const
 const inTime = async (name: string) => {
   for (const [what, [read, found, within = 10_000]] of Object.entries(READS)) {
     const start = performance.now()

@@ -29,6 +29,13 @@ export function areaSignInOf(settings: { sign_in?: unknown; app?: unknown }): Co
   return typeof signIn === 'object' && 'area' in signIn ? signIn.area : null
 }
 
+/** For which other interfaces of its vendor the account of an area needs a token of its own, each with what that is asked for with. Only what the settings allow counts. */
+export function otherScopesOf(settings: { sign_in?: unknown; app?: unknown }): string[] {
+  const open = isReady(settings) ? openApp(settings) : null
+  if (!open || Object.keys(areaSignInOf(settings)?.elsewhere?.asked ?? {}).length === 0) return []
+  return Object.values(open.own_tokens ?? {}).flatMap((one) => (typeof one === 'object' && one !== null && 'area' in one && one.area.forScope !== undefined ? [one.area.forScope] : []))
+}
+
 /**
  * The system of a ready connection whose company can have fields of its own, or things that an input names, when the connection signs in by itself:
  * then its account can say which. Else null. `choices`: what it can be asked for, by the names in the catalogue.
@@ -39,9 +46,9 @@ export function systemWithFields(settings: { app?: unknown }): { app: string; ch
   return { app: open.app.id, choices: Object.keys(open.app.choices ?? {}) }
 }
 
-/** What people read of a connection: "Google Workspace (team-mail)". A system that is no ready one has only the name of the connection. */
+/** What people read of a connection: "Google Workspace (team-mail)", and "Google Workspace" of the one that is called as the system. A system that is no ready one has only the name of the connection. */
 export const calledTo = (connection: string, { app }: { app?: unknown }): string =>
-  typeof app === 'string' && Object.hasOwn(APPS, app) ? `${APPS[app]!.name} (${connection})` : connection
+  typeof app === 'string' && Object.hasOwn(APPS, app) ? (connection === app ? APPS[app]!.name : `${APPS[app]!.name} (${connection})`) : connection
 
 /** What the connection needs and this access may not do, by the catalogue. Null: nothing, or nobody can say. */
 export function rightsLacking(settings: { app?: unknown }, granted: string | null): Lacking | null {

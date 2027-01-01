@@ -10,6 +10,7 @@ import { quotePieces } from '@nexgile/spec-model/quote-pieces'
 import { formatNumber } from '../../format'
 import { plainSnippet } from '../comments/read-markdown'
 import { commentAuthor } from '../comments/model'
+import { isNotTheirs, notRead } from '../components/choices'
 import { dayWords, hasColumn, rowName, tableName } from '../config-tables/model'
 import { shortened } from './model'
 import type { SourcesClient } from './store'
@@ -28,6 +29,19 @@ export interface Choices<T extends Choice = Choice> {
   items: T[]
   /** There are more than are shown: another search finds them. */
   more: boolean
+  /** Why one of the lists that this one is made of could not be read: what is looked for may be missing here. */
+  unread?: unknown
+}
+
+/**
+ * Of several lists that make one: the reason why one of them could not be read, so that nobody takes the rest for all of it. A list that the
+ * person may not see is none of these, and with nothing at all to show the whole list could not be read.
+ */
+function unreadOf(lists: ReadonlyArray<PromiseSettledResult<unknown>>, isEmpty: boolean): { unread?: unknown } {
+  const failed = lists.find((l) => l.status === 'rejected' && !isNotTheirs(notRead('files', l.reason))) as PromiseRejectedResult | undefined
+  if (!failed) return {}
+  if (isEmpty) throw failed.reason
+  return { unread: failed.reason }
 }
 
 export interface FileChoice extends Choice {
@@ -68,7 +82,7 @@ async function filesThatFit(read: (page: { limit: number; cursor?: string }) => 
   return { items: items.slice(0, PER_LIST), more: cursor !== null || items.length > PER_LIST }
 }
 
-/** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other; both failing is a failure. Without a project: only the organisation's files that count in every one. `isGuest` (SGN-10): only the project's. `accept`: only these files. */
+/** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other, and is named in `unread`; with nothing in the other it is a failure. Without a project: only the organisation's files that count in every one. `isGuest` (SGN-10): only the project's. `accept`: only these files. */
 export async function fileChoices(client: SourcesClient, at: { orgId: string; projectId: string | null; isGuest?: boolean }, query: string, t: Translate, accept: (file: KnowledgeFile) => boolean = () => true): Promise<Choices<FileChoice>> {
   const q = query.trim() ? { query: query.trim().slice(0, 200) } : {}
   const { orgId, projectId } = at
@@ -82,7 +96,7 @@ export async function fileChoices(client: SourcesClient, at: { orgId: string; pr
   const items = read.flatMap((list) =>
     list.items.map((f): FileChoice => ({ id: f.id, text: f.name, version: f.currentVersion, note: t(f.projectId === null ? 'specs.sources.add.fileOfOrg' : 'specs.sources.add.fileOfProject', { version: f.currentVersion }) })),
   )
-  return { items, more: read.some((list) => list.more) }
+  return { items, more: read.some((list) => list.more), ...unreadOf(lists, items.length === 0) }
 }
 
 /**
@@ -164,8 +178,8 @@ async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string;
 
 /**
  * The project's documents that hold the words of `query`, those of the specs it names first. A skill is none of them: it says how the
- * agent works, and Nexgile's own ones are in every project and hold many words. One of the two that fails leaves the other; both failing
- * is a failure.
+ * agent works, and Nexgile's own ones are in every project and hold many words. One of the two that fails leaves the other, and is named in
+ * `unread`; with nothing in the other it is a failure.
  */
 export async function documentChoices(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<Choices> {
   if (!query.trim()) return { items: [], more: false }
@@ -184,7 +198,7 @@ export async function documentChoices(client: SourcesClient, at: { orgId: string
         hits.add(hit.documentId)
         found.set(hit.documentId, { id: hit.documentId, text: hit.title, note: hit.specSlug ?? hit.documentName ?? '' })
       }
-  return { items: [...found.values()], more: (page.status === 'fulfilled' && page.value.nextCursor !== null) || (named.status === 'fulfilled' && named.value.length > PER_LIST) }
+  return { items: [...found.values()], ...unreadOf([named, page], found.size === 0), more: (page.status === 'fulfilled' && page.value.nextCursor !== null) || (named.status === 'fulfilled' && named.value.length > PER_LIST) }
 }
 
 /** The sentences of a document that hold every word of `query`, read from its text as it is stored. */

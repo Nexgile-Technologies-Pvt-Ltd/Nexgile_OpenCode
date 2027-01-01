@@ -6,6 +6,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { createProject } from '@nexgile/shared/projects'
 import { setRulesOfSessions } from '@nexgile/shared/rule-sets/in-force'
+import { onRefusedWork, type RefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { artifactPaths } from '@nexgile/shared/artifacts/store'
 import { EMPTY_MANAGED_SETTINGS_STATE, type ManagedSettings } from '@nexgile/shared/managed-settings/types'
 import { setManagedSettingsStateForTests } from '@nexgile/shared/managed-settings'
@@ -132,6 +133,8 @@ describe('artifacts policy (ART-37)', () => {
     const [erin, mia] = [harness('erin'), harness('mia')]
     const made = (await mia(RPC_CHANNELS.artifacts.CREATE, WORKSPACE_ID, doc())) as ArtifactConfig
     let most: 'workspace' | 'people' = 'workspace'
+    const told: RefusedWork[] = []
+    onRefusedWork(one => { told.push(one) })
     setRulesOfSessions(() => null, from => from.includes('person:erin') ? { rules: { sharing: most }, saidBy: { sharing: ['Outside help'] } } : null)
     try {
       const refused = 'The rules do not let you share this so far (set of rules: Outside help).'
@@ -145,8 +148,11 @@ describe('artifacts policy (ART-37)', () => {
       await expect(erin(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE, WORKSPACE_ID, made.id)).rejects.toThrow(refused)
       // Work inside the workspace goes on
       expect((await erin(RPC_CHANNELS.artifacts.GET_VERSION, WORKSPACE_ID, made.id)).content).toBe('# Notes\n')
+      // The administrators read of each of the four tries, and of nothing that was allowed (LST-3)
+      expect(told).toEqual(Array.from({ length: 4 }, () => ({ by: 'rules', what: 'sharing', from: expect.arrayContaining(['person:erin']) }) as never))
     } finally {
       setRulesOfSessions(null)
+      onRefusedWork(null)
     }
   })
 

@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { openBigQueryShop, openDatabricksShop, openRedshiftShop, openSnowflakeShop, startWarehouse, type WarehouseShop } from '../../../../../packages/agent-runtime/src/connectors/sql/__tests__/warehouses-world.ts'
-import { type AnyShop, bodyOf, goesTheWay, systemTests, type SystemWorld } from './systems-tests.ts'
+import { bodyOf, goesTheWay, type ShopOfPeople, systemTests, type SystemWorld } from './systems-tests.ts'
 
 const TB = 1e12
 interface Sized {
@@ -64,6 +64,8 @@ function ends(world: () => SystemWorld, fake: () => Sized, renew: (settings: Rec
     const asked = await x.ask(sales.id, 'select id from orders')
     expect(asked).toMatchObject({ state: 'failed', answer: null })
     await x.call(x.P.admin, 'POST', `${x.at(sales.id)}/check`, undefined, 202)
+    // one that did not let us in is tried once in half a minute (ACR-9), and with another key at once
+    await x.halfAMinute()
     await x.work()
     const { state, proof } = await x.get(sales.id)
     expect([state, proof!.steps.find((step) => step.state === 'no')?.name]).toEqual(['failing', 'sign_in'])
@@ -77,7 +79,7 @@ function ends(world: () => SystemWorld, fake: () => Sized, renew: (settings: Rec
     expect(asked.message).toMatch(/account|sign|password|key/i)
   }, 60_000)
 }
-const opened = async <F extends Sized & { close(): Promise<void> }>(fake: F, shop: WarehouseShop) => ({ shop: { ...shop, grant: (table: string) => shop.grant(table) } as unknown as AnyShop, close: () => fake.close() })
+const opened = async <F extends Sized & { close(): Promise<void> }>(fake: F, shop: WarehouseShop) => ({ shop: shop as unknown as ShopOfPeople, close: () => fake.close() })
 
 {
   let fake: Awaited<ReturnType<typeof startWarehouse.snowflake>>

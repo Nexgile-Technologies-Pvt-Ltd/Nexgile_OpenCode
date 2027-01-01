@@ -272,7 +272,7 @@ describe('for whom each chat works, over a restart', () => {
     store.write('three', null)
     expect(turnPersonsStore(configDir).read('one')).toEqual({ turn: [ANA], worksFor: null })
     expect(turnPersonsStore(configDir).read('two')).toBeUndefined()
-    expect(statSync(join(configDir, 'turn-persons.json')).mode & 0o777).toBe(0o600)
+    if (process.platform !== 'win32') expect(statSync(join(configDir, 'turn-persons.json')).mode & 0o777).toBe(0o600)
   })
 
   it('keeps the chats that worked last', () => {

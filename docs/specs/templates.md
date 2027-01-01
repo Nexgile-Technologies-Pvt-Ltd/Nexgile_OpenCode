@@ -30,10 +30,7 @@ off, and the server refuses a longer text too (422 `limit_reached`).
 
 ## The page of a feature
 
-Behind the switch [`specs.full_depth`](../runbooks/kill-switches.md#specsfull_depth), which is off at first (DPH-2, #2237). While it is off,
-the page above is as described, and a new feature starts with [five sections of its own](features.md#the-features-page).
-
-With it, **Settings**, **Templates** has a tab for each kind of page, in the order in which people write them: **Product page**,
+**Settings**, **Templates** has a tab (DPH-2) for each kind of page, in the order in which people write them: **Product page**,
 **Feature**, **Change** (the documents of a spec, with the writing standard above them), **Design**, **Work item** and **Test**. The tab is
 in the address (`?tab=feature`). Beside the tabs, an organisation's Owners and Admins choose **This project** or **The organisation**.
 Test cases have no template: their tab leads to the skill that says how the agent writes them. The Word template is on the first tab.
@@ -142,11 +139,11 @@ it stands in a skill's text, so a case that is switched off is not asked any mor
 answer is written sends the agent back to it: the next suggestion answers `rules_not_read` until the list was read again.
 A team that untied our requirements rules and tied a skill of its own to `requirements.write` has the list under that one.
 The words of an own case are the project's instructions, as a skill is: they ask about a requirement, and give the agent no
-tool and no right. All of this holds with the switch `specs.full_depth` on.
+tool and no right.
 
 ### Whose list it is
 
-Nobody has to choose: without a change every project has our list. With the switch `specs.full_depth` on, a project's
+Nobody has to choose: without a change every project has our list. A project's
 Admins and Owners change it under Settings, Templates: switch a case off, put the cases in another order, write a name,
 a question, an example or "not needed when" anew, and add up to 20 cases of their own (a name of at most 200 characters
 that no other case has, and a question). The Owners and Admins of the organisation do the same for the organisation's list.
@@ -222,7 +219,7 @@ Each placeholder is replaced wherever it appears, and nothing else in the text c
 | Problem and goals, Users and journeys, Measures of success, Constraints and non-goals (`product-*`) | the starter product documents, the same way |
 | System overview, Service, Module, Decision (`system-design-*`) | a new system design document of that scope; a Decision's template may hold `{{today}}`, the day the document is made (DOC-3) |
 | Work item description (`work-item`) | the Purpose of a new work item created without one |
-| Page of a feature (`feature`) | a new feature, with `specs.full_depth` ([The page of a feature](#the-page-of-a-feature)) |
+| Page of a feature (`feature`) | a new feature ([The page of a feature](#the-page-of-a-feature)) |
 
 The built-in text of each is exactly what the code writes when a project has no template of its own, with the
 placeholders where the title and the description go, so a project that never edits a template sees no change. The

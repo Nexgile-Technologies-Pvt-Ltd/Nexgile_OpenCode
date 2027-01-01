@@ -242,6 +242,12 @@ describe.skipIf(!hasTypeScriptServer)('what the editor asks (typescript-language
     expect(hover).toContain('gross(net: number): number')
     expect(hover).toContain('The price with tax.')
 
+    // SHW-7: the names in sight, the nearest first; a member of a name after its dot
+    const names = await manager.names(dir, card, { line: 2, column: 21 }, { most: 60, limitMs: 5_000 })
+    expect(names.some(name => name.startsWith('gross'))).toBe(true)
+    expect(names.length).toBeLessThanOrEqual(60)
+    expect(await manager.names(dir, page, { line: 1, column: 1 }, { most: 60, limitMs: 5_000 })).toEqual([])
+
     // Where it is only imported, it gets another name there and keeps its own elsewhere, as in VS Code
     const alias = await manager.ask({ ...asked, feature: 'rename', newName: 'withTax' })
     expect(alias.files!.map(file => [file.path, file.edits.map(edit => edit.text)])).toEqual([[card, ['gross as withTax', 'withTax']]])

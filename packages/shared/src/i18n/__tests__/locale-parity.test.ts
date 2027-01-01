@@ -1,12 +1,16 @@
 import { describe, it, expect } from "bun:test";
 import { readdirSync, readFileSync } from "fs";
 import { join } from "path";
+import { APP_LANGUAGES } from "../app-languages";
 
 // ---------------------------------------------------------------------------
-// Dynamic locale discovery — automatically picks up new languages
+// The languages of the registry: each has every text. The languages that are translated from English by a tool
+// (`app-languages.ts`) lack the texts that are new, and `translations.test.ts` holds each of their texts to its English one.
 // ---------------------------------------------------------------------------
 const LOCALES_DIR = join(import.meta.dir, "../locales");
-const localeFiles = readdirSync(LOCALES_DIR).filter((f) => f.endsWith(".json"));
+const localeFiles = readdirSync(LOCALES_DIR).filter(
+  (f) => f.endsWith(".json") && !Object.hasOwn(APP_LANGUAGES, f.replace(".json", "")),
+);
 
 const locales: Record<string, Record<string, string>> = {};
 for (const file of localeFiles) {

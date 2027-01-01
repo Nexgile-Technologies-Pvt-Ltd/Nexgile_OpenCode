@@ -36,6 +36,8 @@ export interface About {
   hidden?: string[]
   /** What the store says about its fields, in place of the usual ones. */
   look?: IndexField[]
+  /** Fields of the index beside the usual ones. */
+  also?: Record<string, IndexField['kind']>
   /** The index has none of these. */
   gone?: string[]
   isWhole?: boolean
@@ -57,7 +59,7 @@ export interface About {
 }
 /** An index, and the search that asks it. `asked`: each request that the store got. */
 export function world(about: About = {}) {
-  const asked: Array<{ what: string; filter?: Filter | null; words?: readonly string[]; index?: string; question?: string; as?: string }> = []
+  const asked: Array<{ what: string; filter?: Filter | null; words?: readonly string[]; most?: number; index?: string; question?: string; as?: string }> = []
   const told: { without: Array<[WithoutMeaning, string]>; strange: number[] } = { without: [], strange: [] }
   const models = madeUpModels(about.model === null ? null : madeUpVectorModel(about.model))
   models.sorter = about.sorter ?? null
@@ -65,7 +67,7 @@ export function world(about: About = {}) {
   const fields = (): IndexField[] => {
     const usual = { filters: true, words: false, shows: true }
     const all: IndexField[] = [
-      { name: 'content', kind: 'text', ...usual, words: true }, { name: 'title', kind: 'text', ...usual, words: true }, { name: 'url', kind: 'text', ...usual }, { name: 'groups', kind: 'texts', ...usual }, { name: 'changed', kind: 'day', ...usual }, { name: 'region', kind: 'text', ...usual },
+      { name: 'content', kind: 'text', ...usual, words: true }, { name: 'title', kind: 'text', ...usual, words: true }, { name: 'url', kind: 'text', ...usual }, { name: 'groups', kind: 'texts', ...usual }, { name: 'changed', kind: 'day', ...usual }, { name: 'region', kind: 'text', ...usual }, ...Object.entries(state.also ?? {}).map(([name, kind]) => ({ name, kind, ...usual })),
       { name: 'vector', kind: 'vector', ...usual, size: state.size === undefined ? SIZE : state.size, measure: 'cosine' },
     ]
     return (state.look ?? all).filter(({ name }) => !state.gone?.includes(name)).map((one) => ({ ...one, shows: !state.hidden?.includes(one.name) }))
@@ -85,7 +87,7 @@ export function world(about: About = {}) {
       return { parts: state.parts.length, fields: fields(), isWhole: state.isWhole ?? true, ...state.says }
     },
     some: (_, { fields, also }, most) => come('some', {}, () => state.parts.slice(0, most).map(({ id, values }) => ({ id, likeness: null, values: Object.fromEntries(Object.entries(values).filter(([name]) => [...Object.values(fields), ...also].includes(name))) }))),
-    byWords: (_, place, { words, filter, most }) => come('words', { words, filter }, () => {
+    byWords: (_, place, { words, filter, most }) => come('words', { words, filter, most }, () => {
       const count = ({ values }: { values: Values }): number => new Set(wordsOf(`${valuesOf(values[place.fields.text])?.join(' ')} ${String(values.title)}`).filter((one) => words.includes(one))).size
       return state.parts.filter((one) => fits(filter, one.values) && count(one) > 0).sort((a, b) => count(b) - count(a)).slice(0, most).map(({ id, values }) => ({ id, likeness: null, values }))
     }),

@@ -44,11 +44,13 @@ channels.app_file GET /api/v1/areas/{area}/channels/{channel}/app-file
 people.list GET /api/v1/areas/{area}/people
 people.roles GET /api/v1/areas/{area}/roles
 people.role_times GET /api/v1/areas/{area}/role-times
+people.leavers GET /api/v1/areas/{area}/people-who-left
 access_keys.list GET /api/v1/areas/{area}/access-keys
 identities.list GET /api/v1/areas/{area}/identities
 agents.list GET /api/v1/areas/{area}/agents
 agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
 costs.list GET /api/v1/areas/{area}/costs
+costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
 budgets.list GET /api/v1/areas/{area}/budgets
 alerts.list GET /api/v1/areas/{area}/alerts
 alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -91,6 +93,7 @@ releases.install POST /api/v1/areas/{area}/releases
 releases.get GET /api/v1/areas/{area}/releases/{release}
 releases.report GET /api/v1/areas/{area}/releases/{release}/report
 releases.changes GET /api/v1/areas/{area}/releases/{release}/changes
+releases.stands_still GET /api/v1/areas/{area}/releases/{release}/stands-still
 releases.activate POST /api/v1/areas/{area}/releases/{release}/activate
 releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
@@ -154,6 +157,7 @@ knowledge_bases.withdraw POST /api/v1/areas/{area}/knowledge-bases/{base}/withdr
 knowledge_bases.back POST /api/v1/areas/{area}/knowledge-bases/{base}/back
 knowledge_bases.settings GET /api/v1/areas/{area}/knowledge-bases/{base}/settings
 knowledge_bases.set_settings PATCH /api/v1/areas/{area}/knowledge-bases/{base}/settings
+knowledge_bases.days GET /api/v1/areas/{area}/knowledge-bases/{base}/days
 knowledge_bases.read_again POST /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.stop_rebuild DELETE /api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild
 knowledge_bases.search POST /api/v1/areas/{area}/knowledge-bases/{base}/search
@@ -164,6 +168,7 @@ knowledge_groups.list GET /api/v1/areas/{area}/knowledge-groups
 knowledge_groups.search POST /api/v1/areas/{area}/knowledge-groups/search
 knowledge_groups.choosing GET /api/v1/areas/{area}/knowledge-groups/choosing
 knowledge_groups.set_choosing PUT /api/v1/areas/{area}/knowledge-groups/choosing
+knowledge_groups.days GET /api/v1/areas/{area}/knowledge-groups/days
 knowledge_groups.measured GET /api/v1/areas/{area}/knowledge-groups/measured
 knowledge_groups.measure POST /api/v1/areas/{area}/knowledge-groups/measurements
 knowledge_groups.measurement GET /api/v1/areas/{area}/knowledge-groups/measurements/{id}
@@ -380,7 +385,7 @@ class MeAreasClasses(TypedDict):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
+    features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
 
@@ -618,7 +623,7 @@ class MemoryFound(TypedDict):
 
     entries: list[MemoryHit]
     more: bool
-    without: Literal["no_model", "not_ready", "away", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
+    without: Literal["no_model", "not_ready", "away", "stopped", "late", "kept", "no_vector", "only_codes", "too_many", "service_away"] | str | None
 
 
 class MemoryVersion(TypedDict):
@@ -1519,6 +1524,7 @@ class RunInfoNamesOthers(TypedDict):
 
 
 class _RunInfoNames(TypedDict, total=False):
+    connections: dict[str, str]
     others: dict[str, RunInfoNamesOthers]
 
 

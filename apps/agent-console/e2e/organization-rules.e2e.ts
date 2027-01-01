@@ -93,11 +93,11 @@ for (const [locale, words] of Object.entries(WORDS)) {
 
 test('a service of a cloud that the organization does not name is off, and nobody can switch it on or send it a text', async ({ browser, bench }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, reducedMotion: 'reduce' })
-  await bench.signInAs(context, 'Ada', { levee: ['administrator'] })
-  await bench.tell('settings', { area: 'levee', by: 'person-1', changes: [{ name: 'checks', value: { personal: { places: ['input'], away: 'stop', found: 'ask' } }, reason: 'For a test' }] })
+  await bench.signInAs(context, 'Ada', { floodgate: ['administrator'] })
+  await bench.tell('settings', { area: 'floodgate', by: 'person-1', changes: [{ name: 'checks', value: { personal: { places: ['input'], away: 'stop', found: 'ask' } }, reason: 'For a test' }] })
   await bench.tell('rules', { number: 8, rules: RULES, isTaken: true })
   const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/levee/overview`)
+  await page.goto(`${bench.address}/areas/floodgate/overview`)
   const clouds = page.getByRole('region', { name: 'Check of your cloud' })
   const [personal, amazon] = ['Azure AI Language', 'Amazon Bedrock Guardrails'].map((name) => clouds.getByRole('listitem').filter({ hasText: name })) as [Locator, Locator]
   // what the area has chosen stays, to be taken out or to hold again
@@ -154,6 +154,8 @@ test('who administers every area takes a version from its signed file, and a wro
   await rules.getByRole('button', { name: 'Take this version' }).click()
   await expect(rules.getByRole('alert')).toHaveText('Choose a file first.')
   await expectAccessible(page)
+  await take('empty.json', Buffer.alloc(0))
+  await expect(rules.getByRole('alert')).toHaveText('This file is empty.')
   await take('holiday.json', Buffer.from('{"what":"else"}'))
   await expect(rules.getByRole('alert')).toContainText('The file holds no version of the rules of an organization, or it is damaged.')
   const eight = await file(8)

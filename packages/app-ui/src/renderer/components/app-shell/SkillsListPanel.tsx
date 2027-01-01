@@ -16,6 +16,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { navigate, routes } from '@/lib/navigate'
 import { sortedByName } from '@/lib/sorted-by-name'
 import type { LoadedSkill } from '../../../shared/types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 
 export interface SkillsListPanelProps {
   skills: LoadedSkill[]
@@ -84,7 +85,7 @@ export function SkillsListPanel({
         icon: <SkillAvatar skill={skill} size="sm" workspaceId={workspaceId} />,
         title: skill.metadata.name,
         titleTrailing: skill.source === 'project' ? t('skillsList.projectBadge') : skill.source === 'plugin' ? skill.pluginName : undefined,
-        subtitle: skill.metadata.description || undefined,
+        subtitle: builtIn(skill.metadata.description) || undefined,
         menu: (
           <SkillMenu
             skillSlug={skill.slug}

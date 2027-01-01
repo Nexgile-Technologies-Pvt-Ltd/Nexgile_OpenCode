@@ -200,6 +200,13 @@ describe('all of a try at once', () => {
     expect(await whole).toBeNull()
     expect(signals[0]!.aborted).toBe(true)
   })
+  test('is null for somebody who had left before, and nothing is asked any more', async () => {
+    const { store, asked, signals } = setUp([])
+    expect(await store.readWhole(AbortSignal.abort())).toBeNull()
+    await settled()
+    expect(asked.length).toBeLessThanOrEqual(1)
+    expect(signals.every(({ aborted }) => aborted)).toBe(true)
+  })
   test('is an error at once for somebody who sits before it, and nothing is asked behind their back', async () => {
     const { store, asked } = setUp([error(503), look({ try: tried(DONE), at: 4 })])
     await expect(store.readWhole(new AbortController().signal, { isAwaited: true })).rejects.toMatchObject({ status: 503 })

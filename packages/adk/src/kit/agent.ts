@@ -355,7 +355,7 @@ export function document(id: string, spec: { /** What an answer names as its sou
   return makeEntry('documents', id, {}, () => {
     needs(spec, 'title', 'body')
     only(spec, 'A document', ['title', 'source', 'date', 'class', 'fields', 'body'])
-    return said({ id, title: spec.title, source: spec.source, date: spec.date, fields: spec.fields, body: spec.body })
+    return said({ id, title: spec.title, source: spec.source, date: spec.date, class: spec.class, fields: spec.fields, body: spec.body })
   })
 }
 

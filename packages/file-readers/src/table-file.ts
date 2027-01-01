@@ -7,6 +7,7 @@ import { columnLetter } from '@nexgile/sheet-cells'
 import { type FileBytes } from './bytes.ts'
 import { csvRows } from './csv.ts'
 import { decodeText } from './encoding.ts'
+import { hasLostDigits } from './long-numbers.ts'
 import { partSizes, xmlSize } from './office-package.ts'
 import { readWorkbook } from './xlsx-sheets.ts'
 import { allLines, oneLine, opensWith, openWorkbook, type Area, type WorkbookParts } from './xlsx-workbook.ts'
@@ -24,6 +25,8 @@ export interface RawRow {
   number: number
   /** From the first column on; the last ones can be missing. */
   cells: string[]
+  /** Of a workbook: the columns in which it has a long number whose last digits are gone (`long-numbers.ts`). */
+  rounded?: number[]
 }
 export interface RawSheet {
   /** Null for a CSV file. */
@@ -147,11 +150,13 @@ function excelSheets(bytes: Uint8Array, limits: TableFileLimits, lines: boolean)
     isStopped: sheet.stopped !== null,
     rows: sheet.rows.map((row): RawRow => {
       const cells: string[] = []
+      const rounded: number[] = []
       for (const cell of row.cells) {
         while (cells.length < cell.column) cells.push('')
         cells[cell.column] = cell.text
+        if (cell.kind === 'number' && hasLostDigits(cell.text)) rounded.push(cell.column)
       }
-      return { number: row.number, cells }
+      return { number: row.number, cells, ...(rounded.length > 0 && { rounded }) }
     }),
   }))
 }

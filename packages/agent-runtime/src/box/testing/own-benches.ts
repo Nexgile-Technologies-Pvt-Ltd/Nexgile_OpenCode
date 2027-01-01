@@ -17,7 +17,7 @@ import { RemoteBoxes } from '../remote.ts'
 import { serveBoxes } from '../service.ts'
 import { SiteLines, type SitesOptions } from '../sites.ts'
 
-const DRIVER = join(import.meta.dir, '../../../../../infra/agent-runtime/workbench/bench.py')
+export const BENCH_DRIVER = join(import.meta.dir, '../../../../../infra/agent-runtime/workbench/bench.py')
 export const LIMITS_OF_BENCH: BoxLimits = { seconds: 3600, memory: 2e9, processes: 500, disk: 1e9, output: 256 * 1024, files: 50 }
 export const hasOwnBenches = process.platform === 'linux' && existsSync('/bin/bash') && Bun.which('python3') !== null
 
@@ -106,7 +106,7 @@ export function ownBenches({ fetch = async () => Response.error(), sites: given,
     for (const name of ['work', 'run', 'tmp']) mkdirSync(join(home, name))
     last = join(home, 'work')
     writeFileSync(join(home, 'run/task.json'), call.program)
-    const child = Bun.spawn(['python3', '-I', '-S', '-B', DRIVER, join(home, 'run/task.json')], {
+    const child = Bun.spawn(['python3', '-I', '-S', '-B', BENCH_DRIVER, join(home, 'run/task.json')], {
       cwd: last, stdin: 'pipe', stdout: 'pipe', stderr: 'inherit',
       env: { PATH: process.env.PATH, LANG: 'C.UTF-8', NEXGILE_BENCH_WORK: last, NEXGILE_BENCH_RUN: join(home, 'run'), NEXGILE_BENCH_TMP: join(home, 'tmp'), NEXGILE_BENCH_DOOR: door.at },
     })

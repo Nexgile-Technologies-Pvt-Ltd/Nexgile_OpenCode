@@ -9,7 +9,7 @@
 import { wholeProject, type OrgTx } from '@nexgile/db'
 import { forFile, OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind, type CodeToday } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { expertKey } from '@nexgile/spec-model/verdict-words'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
 import { codeToday, placeKey } from '../code-today/read.ts'
@@ -287,7 +287,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
   // the reader of a file cannot look up in the project what is known of the code since. The same file is for everybody who reads the documents:
   // where the organisation shows code only to who may open the repository, it says that the code does something else, and not what
   const askedBy = parts.reasonsFor !== null ? new Map((await bestReasons(tx, system.projectId, { userId: parts.reasonsFor, forEverybody: true }, { documentIds: chosen.map((a) => a.id) })).map((r) => [r.ruleId, r])) : null
-  const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
+  const readable = (await isReadByPerson(tx)) ? new Set<string>() : null
   const today = await codeToday(tx, system.projectId, [...new Set(mine.map(({ rule }) => rule.documentId))], { readable, decisions: parts.decisions }, mine)
 
   const rules = mine.map(({ rule, checked }): DataRule => {

@@ -49,12 +49,19 @@ export interface MachineRunners {
   mayWait(tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'ownMachineId' | 'ownMachinePoolId'>): Promise<boolean>
   /** For one round of the line over these workspaces, in the order in which they are asked about. */
   forLine(tx: OrgTx, workspaceIds: readonly string[]): Promise<LineOnMachines>
-  /** The pool to which a rule sends an agent's workspace with these repositories; null: it runs in our cloud, as every other one. Throws while the switch is off. */
-  poolForAgent(tx: OrgTx, repositoryIds: readonly string[]): Promise<string | null>
+  /** Whether the installation has no cloud for workspaces and the organisation may have machines: then all of its workspaces run there. */
+  isOnlyPlace(orgId: string): boolean
+  /**
+   * Where an agent's workspace with these repositories goes: to our cloud as every other one, or to machines of the organisation, when a rule sends it there or
+   * there is no cloud. `poolId` null: to one that is in no pool. Throws while the switch is off.
+   */
+  placeForAgent(tx: OrgTx, repositoryIds: readonly string[]): Promise<'cloud' | { poolId: string | null }>
   /** Whether an agent's workspace may stay where it lies with these repositories in it. Throws when the rules leave no place for them at all. */
   mayHold(tx: OrgTx, workspaceId: string, repositoryIds: readonly string[]): Promise<boolean>
   /** 409 when a rule keeps these repositories out of our cloud. */
   mayRepositoriesLieInCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<void>
+  /** Those of them that a rule keeps out of our cloud. */
+  keptOutOfCloud(tx: OrgTx, repositoryIds: readonly string[]): Promise<ReadonlySet<string>>
   /** 409 when a rule keeps the workspace out of our cloud. The reconciler asks before it makes a runner there, however the workspace came to run. */
   mayLieInCloud(tx: OrgTx, ws: Pick<WorkspaceRow, 'id'>): Promise<void>
   /** Throws the same for one that should run already when nobody can reach it: its machine is away or was removed. */

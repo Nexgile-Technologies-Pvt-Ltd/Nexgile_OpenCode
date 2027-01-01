@@ -54,21 +54,37 @@ export interface SharedAppHostExtras {
   threadMachines?: AppHost['threadMachines']
   /** SHW-2: sharing its apps */
   previews?: AppHost['previews']
+  /** SHW-3: publishing its creations (`cloud/published/host-publishing.ts`) */
+  publishing?: AppHost['publishing']
   /** CLI-6: its chats go on at the person's computer (`cloud/chat-moves/host-computer.tsx`). */
   computer?: AppHost['computer']
+  /** SHW-9: a sign-in of its browser holds for the whole organisation (`cloud/browser-sign-ins/host.tsx`). */
+  browserSignIns?: AppHost['browserSignIns']
   /** SHW-6: the editor in the browser (`cloud/web-editor/`). */
   webEditor?: AppHost['webEditor']
+  /** CLI-4: the editor on the person's own computer (`cloud/tunnels/`). */
+  computerEditor?: AppHost['computerEditor']
   /** CTL-7: signing in to its sources with an account of one's own (`cloud/source-sign-ins/host-source-sign-ins.tsx`). */
   sourceSignIns?: AppHost['sourceSignIns']
   /** WIS-4: the databases that its chats ask (`cloud/data/host-databases.tsx`). */
   databases?: AppHost['databases']
+  /** SHW-4: sharing one of its chats (`cloud/shared/host-chat-shares.tsx`). */
+  chatShares?: AppHost['chatShares']
   /** CTL-6: the rules that hold in it, and what makes them so (`rule-sets/host-rules.tsx`). */
   rules?: AppHost['rules']
+  /** CLI-7: its person's own computers (`cloud/computers/host-computers.tsx`). */
+  ownComputers?: AppHost['ownComputers']
   /** CLI-8: the way to the list of all work (`cloud/all-work/waiting.ts`). */
   allWork?: AppHost['allWork']
+  overviews?: AppHost['overviews']
+  /** EVR-4: a talk with the agent about one of its chats (`talk/host.ts`). */
+  talk?: AppHost['talk']
 }
 
-export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extras: SharedAppHostExtras = {}): AppHost {
+/** Written out, so that the app does not load the reader of guides for it (`../guides/guides.ts`); `starts-guide.test.tsx` holds the two together. */
+export const GOAL_GUIDE = '/guides/automations#a-goal-for-a-workstream'
+
+export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities' | 'uploads'>, extras: SharedAppHostExtras = {}): AppHost {
   const endpointHosts = extras.devEndpointHosts ?? devEndpointHosts()
   return {
     api: host.api,
@@ -87,16 +103,25 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
     ...(extras.PullRequestReview ? { PullRequestReview: extras.PullRequestReview } : {}),
     ...(extras.useAnswerHandoffs ? { useAnswerHandoffs: extras.useAnswerHandoffs } : {}),
     ...(extras.taskStarts ? { taskStarts: extras.taskStarts } : {}),
+    goalGuide: GOAL_GUIDE,
     ...(extras.ownUse ? { ownUse: extras.ownUse } : {}),
     ...(extras.dictation ? { dictation: extras.dictation } : {}),
     ...(extras.threadMachines ? { threadMachines: extras.threadMachines } : {}),
     ...(extras.previews ? { previews: extras.previews } : {}),
+    ...(extras.publishing ? { publishing: extras.publishing } : {}),
     ...(extras.computer ? { computer: extras.computer } : {}),
+    ...(extras.browserSignIns ? { browserSignIns: extras.browserSignIns } : {}),
     ...(extras.webEditor ? { webEditor: extras.webEditor } : {}),
+    ...(extras.computerEditor ? { computerEditor: extras.computerEditor } : {}),
+    ...(host.uploads ? { fileUploads: host.uploads } : {}),
     ...(extras.sourceSignIns ? { sourceSignIns: extras.sourceSignIns } : {}),
     ...(extras.databases ? { databases: extras.databases } : {}),
+    ...(extras.chatShares ? { chatShares: extras.chatShares } : {}),
     ...(extras.rules ? { rules: extras.rules } : {}),
+    ...(extras.ownComputers ? { ownComputers: extras.ownComputers } : {}),
     ...(extras.allWork ? { allWork: extras.allWork } : {}),
+    ...(extras.overviews ? { overviews: extras.overviews } : {}),
+    ...(extras.talk ? { talk: extras.talk } : {}),
     // Development builds only: the fake model's addresses pass the AI connection form's address check (WEB-06)
     ...(endpointHosts.length > 0 ? { devEndpointHosts: endpointHosts } : {}),
   }

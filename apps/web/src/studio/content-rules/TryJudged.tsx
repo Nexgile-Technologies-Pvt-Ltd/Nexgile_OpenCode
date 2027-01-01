@@ -1,7 +1,8 @@
 /** The card "Try it" (GRD-4): a text goes to the model of an area for tests, with the rules that the page shows. Nobody keeps the text. */
 import { useId, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_RULE_TRY_LIMITS as L, type StudioWhichRules } from '@nexgile/platform-client'
+import { STUDIO_RULE_TRY_LIMITS as L, type StudioTriedText, type StudioWhichRules } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -12,7 +13,7 @@ import { useUnsentText } from '../unsent'
 import { triedWords } from './judged-words'
 import { JudgedFinds } from './JudgedFinds'
 import { Card, Choice, Refused } from './parts'
-import { endWords, foundLines, TEXT_FIELD, tryProblem } from './try-words'
+import { endWords, foundLines, gapLines, TEXT_FIELD, tryProblem } from './try-words'
 import type { AskedPlace } from './use-places'
 import { type Asked, isSameQuestion, useTry } from './use-try'
 
@@ -28,6 +29,10 @@ export interface TryJudgedProps {
   asks: boolean
   isSaving: boolean
 }
+
+/** The rules in words do not hold in this area, or it is too old to know them: whoever tries a text has to hear it. Else none of them is about such a text. */
+const whyNotAsked = (t: TFunction, { gaps }: Pick<StudioTriedText, 'gaps'>): string =>
+  gapLines(t, { gaps: gaps.filter(({ gap, name }) => gap === 'judged' || (gap === 'rule' && name?.startsWith('content.judged'))) }).map(({ text }) => text).join(' ') || t('studio.contentRules.judged.tried.notAsked')
 
 export function TryJudged({ client, orgId, slug, rules, revision, place, projectId, asks, isSaving }: TryJudgedProps) {
   const { t } = useTranslation()
@@ -47,7 +52,7 @@ export function TryJudged({ client, orgId, slug, rules, revision, place, project
     if (problem !== null) return field.current?.focus()
     setSaid('')
     const next = await ask(now, { runtimeId: place.runtimeId, area: place.area, name: place.name })
-    if (next) setSaid(next.answer.tried.judged ? triedWords(t, next.answer.tried.judged) : t('studio.contentRules.judged.tried.notAsked'))
+    if (next) setSaid(next.answer.tried.judged ? triedWords(t, next.answer.tried.judged) : whyNotAsked(t, next.answer.tried))
   }
   const tried = answered?.answer.tried
   const isOld = answered !== null && !isSameQuestion(answered.asked, now)
@@ -82,7 +87,7 @@ export function TryJudged({ client, orgId, slug, rules, revision, place, project
         <div className="flex min-w-0 flex-col gap-3">
           {isOld && <p className="text-label-sm text-secondary" data-rules-is-old="">{t('studio.contentRules.try.old')}</p>}
           {endWords(t, tried, answered.asked.place).map(({ key, text: words, tone }) => <p key={key} className={`text-label-sm font-medium ${tone === 'stop' ? 'text-destructive' : ''}`} data-rules-end={key}>{words}</p>)}
-          {tried.judged ? <JudgedFinds judged={tried.judged} /> : <p className="text-label-sm" data-judged-found="none">{t('studio.contentRules.judged.tried.notAsked')}</p>}
+          {tried.judged ? <JudgedFinds judged={tried.judged} /> : <p className="text-label-sm" data-judged-found="none">{whyNotAsked(t, tried)}</p>}
         </div>
       )}
       <p className="text-label-sm text-secondary">

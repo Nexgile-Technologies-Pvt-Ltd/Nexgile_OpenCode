@@ -29,7 +29,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, isFlatEnough, NAME_CURSOR_CHARS, noBidiControls, Timestamp, TOO_DEEP_MESSAGE } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 import { TimeZone } from './workspaces.ts'
@@ -67,7 +67,7 @@ export const STUDIO_MAP_LIMITS = {
 const L = STUDIO_MAP_LIMITS
 
 /** Each of these has a file of its own in the package. */
-export const STUDIO_MAP_FILE_KINDS = ['action', 'rule', 'number', 'example', 'link', 'read', 'object'] as const
+export const STUDIO_MAP_FILE_KINDS = ['action', 'rule', 'number', 'example', 'link', 'read', 'object', 'thing', 'word'] as const
 /** `variant`: what is different in a decision table for some regions, customers or plans. It stands in the file of its rule. */
 export const STUDIO_MAP_KINDS = [...STUDIO_MAP_FILE_KINDS, 'variant'] as const
 export type StudioMapKind = (typeof STUDIO_MAP_KINDS)[number]
@@ -156,6 +156,17 @@ export const StudioMapList = z.strictObject({
 })
 export type StudioMapList = z.infer<typeof StudioMapList>
 
+/** What a program counted for a guess: numbers, and keys that somebody made up in the shape of the real ones. */
+export const StudioMapEvidence = z.strictObject({
+  /** How sure it is, from 0 to 1. */
+  sure: z.number().min(0).max(1).optional(),
+  /** Of so many keys, so many have a partner. */
+  keys: z.strictObject({ found: z.number().int().min(0), of: z.number().int().min(1) }).optional(),
+  /** Here, on the other side, and what both become. None of these keys is there. */
+  examples: z.array(z.strictObject({ here: z.string().max(300), there: z.string().max(300), common: z.string().max(300) })).max(3).optional(),
+})
+export type StudioMapEvidence = z.infer<typeof StudioMapEvidence>
+
 /** What a machine could not know: a guess with its reason, a question that only a person can answer, or a warning. */
 export const StudioMapPoint = z.strictObject({
   kind: z.enum(['guess', 'question', 'warning']),
@@ -165,6 +176,7 @@ export const StudioMapPoint = z.strictObject({
   text: z.string(),
   value: z.unknown().optional(),
   reason: z.string().optional(),
+  evidence: StudioMapEvidence.optional(),
 })
 export type StudioMapPoint = z.infer<typeof StudioMapPoint>
 
@@ -173,7 +185,8 @@ export const StudioMapChange = z.strictObject({ path: z.array(z.string()), befor
 export type StudioMapChange = z.infer<typeof StudioMapChange>
 
 /** What is missing or wrong in an entry: the field, and a sentence. */
-export const StudioMapProblem = z.strictObject({ path: z.array(z.string()), message: z.string() })
+/** `at`: the place in the text of the field where it goes wrong, counted from 1, when the mistake is at one. */
+export const StudioMapProblem = z.strictObject({ path: z.array(z.string()), message: z.string(), at: z.number().int().positive().optional() })
 export type StudioMapProblem = z.infer<typeof StudioMapProblem>
 
 /**
@@ -190,6 +203,8 @@ export const StudioMapSource = z.strictObject({
   access: z.enum(STUDIO_MAP_SOURCE_ACCESS),
   /** The file in Knowledge, when the caller can open it. */
   file: Id.nullable(),
+  /** The place of these words in the text of that file, for its address. Absent when nobody has kept it. */
+  passage: Id.optional(),
   readAt: z.string().nullable(),
   /** How it was found: `key`, `match` with the share in percent, `description`, `model` with its name, or `person`. */
   foundBy: z.strictObject({ method: z.string(), share: z.number().nullable(), model: z.string().nullable() }).nullable(),
@@ -293,7 +308,7 @@ export const StudioMapDecide = z.discriminatedUnion('decision', [
   /** `means`: what the page said that this does (`rejectMeans`). */
   z.strictObject({ decision: z.literal('reject'), revision: Revision, note: note.min(1), means: z.enum(['back', 'out']) }),
   /** The whole content, as `StudioMapEntry.content` has it. The source stays. */
-  z.strictObject({ decision: z.literal('change'), revision: Revision, content: z.record(z.string().max(200), z.unknown()), note: note.default('') }),
+  z.strictObject({ decision: z.literal('change'), revision: Revision, content: z.record(z.string().max(200), z.unknown()).refine(isFlatEnough, TOO_DEEP_MESSAGE), note: note.default('') }),
   z.strictObject({ decision: z.literal('give'), revision: Revision, owner: z.string().min(1).max(300), note: note.default('') }),
   /** Takes what a machine found (`proposals`), or turns it down. */
   z.strictObject({ decision: z.literal('take'), revision: Revision, proposal: Digest }),
@@ -345,7 +360,7 @@ export type StudioMapApproved = z.infer<typeof StudioMapApproved>
 
 const ProgramName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const DraftPoint = StudioMapPoint.extend({ code: z.string().max(100), field: z.string().max(300).optional(), text: z.string().max(4_000), reason: z.string().max(4_000).optional() })
-const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) })
+const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) }).refine(isFlatEnough, TOO_DEEP_MESSAGE)
 const DraftEntries = z
   .array(z.strictObject({ kind: z.enum(STUDIO_MAP_FILE_KINDS), content: DraftContent, open: z.array(DraftPoint).max(L.points).optional() }))
   .min(1)
@@ -505,7 +520,7 @@ const ofEntry = z.strictObject({ orgId: Id, projectId: Id, kind: z.enum(STUDIO_M
 
 export const STUDIO_MAP_ROUTES = {
   'studio.map.list': defineRoute({ ...studioRead, id: 'studio.map.list', ...STUDIO_PACKAGE_WORK, method: 'GET', path: MAP, params: ofProject, query: StudioMapQuery, response: StudioMapList }),
-  'studio.map.settings': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
+  'studio.map.settings': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.settings', ...STUDIO_PACKAGE_WORK, method: 'PATCH', repeatable: true, path: MAP, params: ofProject, body: StudioMapSettings, response: StudioMapSettings }),
   'studio.map.reviewers': defineRoute({ ...studioRead, id: 'studio.map.reviewers', method: 'GET', path: `${MAP}/reviewers`, params: ofProject, response: StudioMapReviewers }),
   'studio.map.get': defineRoute({ ...studioRead, id: 'studio.map.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: ENTRY, params: ofEntry, response: StudioMapEntry }),
   /** `before`: the last decision that the caller has. */
@@ -515,8 +530,8 @@ export const STUDIO_MAP_ROUTES = {
   }),
   'studio.map.approve': defineRoute({ ...studioPeople('approve_rule'), id: 'studio.map.approve', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/approvals`, params: ofProject, body: StudioMapApprove, response: StudioMapApproved, idempotency: 'supported' }),
   'studio.map.drafts': defineRoute({ ...studioWrite, id: 'studio.map.drafts', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/drafts`, params: ofProject, body: StudioMapDrafts, response: StudioMapDrafted, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
-  'studio.map.compare': defineRoute({ ...studioWrite, id: 'studio.map.compare', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/drafts/compare`, params: ofProject, body: StudioMapCompare, response: StudioMapCompared, maxBodyBytes: L.draftBytes }),
+  'studio.map.compare': defineRoute({ ...studioWrite, id: 'studio.map.compare', ...STUDIO_PACKAGE_WORK, method: 'POST', repeatable: true, path: `${MAP}/drafts/compare`, params: ofProject, body: StudioMapCompare, response: StudioMapCompared, maxBodyBytes: L.draftBytes }),
   'studio.map.source': defineRoute({ ...studioRead, id: 'studio.map.source', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${MAP}/source`, params: ofProject, query: StudioMapSourceQuery, response: StudioMapSourceEntries }),
-  'studio.map.serviceFile': defineRoute({ ...studioWrite, id: 'studio.map.serviceFile', answerSeconds: L.serviceFileSeconds + 5, method: 'POST', path: `${MAP}/service-file`, params: ofProject, body: StudioServiceFileRead, response: StudioServiceFile }),
+  'studio.map.serviceFile': defineRoute({ ...studioWrite, id: 'studio.map.serviceFile', answerSeconds: L.serviceFileSeconds + 5, method: 'POST', repeatable: true, path: `${MAP}/service-file`, params: ofProject, body: StudioServiceFileRead, response: StudioServiceFile }),
   'studio.map.checks': defineRoute({ ...studioWrite, id: 'studio.map.checks', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${MAP}/checks`, params: ofProject, body: StudioMapChecks, response: StudioMapChecked, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
 } as const

@@ -135,7 +135,7 @@ lists it and asks once: **Start anyway**.
 
 ### Asked in a chat
 
-With `specs.full_depth` a question of the agent has **I do not know: ask somebody** ([one question at a
+A question of the agent has **I do not know: ask somebody** ([one question at a
 time](getting-started.md#one-question-at-a-time), EAS-2). You choose who may know it from the people of the project, and can write a sentence to
 them. The question then waits for them as an assumption:
 
@@ -165,7 +165,7 @@ off, and the side links them on the host. The agent names them; people do not ad
 - **From a test**: a test case of the rule did not pass on the system that runs today
   ([tests.md](tests.md#results-on-the-old-system)). **What the old system did** on the point's page has each such case with its
   result, its evidence and the run. Either the rule or the test is wrong. Later results are added to the same point.
-- **From the people who know the rules**: an answer "Not right" with **The code does it wrong too**
+- **From the people who know the rules**: an answer "Not right" with **What this rule says, so the software is wrong too**
   ([rule-checks.md](rule-checks.md#answering)). It suggests no new words, since the document says what the code does.
 
 **Three answers**, for people who may edit the project's documents. Each shows the rule as its document has it now; when

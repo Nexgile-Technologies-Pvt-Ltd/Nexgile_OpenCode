@@ -43,12 +43,15 @@ type OfArea = Pick<AreaSettings, 'connections' | 'connectionHosts' | 'features' 
 const NO_AREA: OfArea = { connections: [], connectionHosts: [], features: [], mcpServers: { offered: null, others: true, hosts: [] } }
 
 const nameIt = (kind: string): string => `Whoever runs the Runtime can name the host in the settings file, under "${kind === 'mcp' ? 'mcpServers.hosts' : 'connectionHosts'}" of the area`
-const WORDS: Record<NotOutside, (kind: string) => string> = {
+const WORDS: Record<NotOutside, (kind: string, host: string) => string> = {
   not_encrypted: (kind) => (kind === 'sql' || kind === DATABASE ? 'has to be "verify" for a database outside of the network of the Runtime: the certificate is what proves that it is the right one' : 'has to begin with "https:"'),
   inside: (kind) => `leads into the network of the Runtime. ${nameIt(kind)}`,
   never: () => 'leads to a place that the Runtime never calls',
-  unknown: (kind) => `leads to a host that nobody knows here. Look whether it is written right. ${nameIt(kind)}`,
+  // an address that a page puts together from the name of a company stands in no field, so the host is said
+  unknown: (kind, host) => `leads to a host that nobody knows here (${host}). Look whether it is written right. ${nameIt(kind)}`,
 }
+
+const hostIn = (address: string): string => (URL.canParse(address) ? plainHost(new URL(address).host) : address).slice(0, 253)
 
 /** The servers of the list that this area offers. */
 export const serversFor = ({ offered }: McpServersSettings): WellKnownServer[] => WELL_KNOWN_SERVERS.filter(({ id }) => offered?.includes(id) ?? true)
@@ -86,12 +89,12 @@ export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'de
     const { connectionHosts, mcpServers } = byId.get(areaId) ?? NO_AREA
     return { hosts: kind === 'mcp' ? [...connectionHosts, ...mcpServers.hosts] : connectionHosts, isOpen: development !== null, isOverProxy }
   }
-  const words = (problem: NotOutside | null, kind: string): string | null => problem && WORDS[problem](kind)
+  const words = (problem: NotOutside | null, kind: string, address: string): string | null => problem && WORDS[problem](kind, hostIn(address))
   return {
-    check: (areaId, address, kind = 'mcp') => words(whyNotOutside(address, reachOf(areaId, kind)), kind),
+    check: (areaId, address, kind = 'mcp') => words(whyNotOutside(address, reachOf(areaId, kind)), kind, address),
     async look(areaId, address, kind = 'mcp', servers) {
       const leads: LookUp = servers === undefined ? ask : async () => (await Promise.all((await serversOf(servers)).map((name) => ask(name)))).flat()
-      return words(await whereItLeads(address, reachOf(areaId, kind), leads), kind)
+      return words(await whereItLeads(address, reachOf(areaId, kind), leads), kind, servers ?? address)
     },
   }
 }

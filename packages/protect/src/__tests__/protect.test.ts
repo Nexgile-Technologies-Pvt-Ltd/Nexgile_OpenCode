@@ -364,8 +364,8 @@ describe('a key that an administrator gives', () => {
     expect(await withKey(madeUpKeyText('ours', 'rsa-sha256'), 'ed25519')).toBe('The key "payroll" is no key for Ed25519.')
     expect(await withKey(hex, 'rsa-sha256')).toBe('The key "payroll" is no key for RSA.')
     for (const [text, says] of [
-      ['hex:abc', 'not written in hex'], ['-----BEGIN PRIVATE KEY-----\nabc', 'was cut'], ['-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----', 'cannot be read'],
-      ['-----BEGIN ENCRYPTED PRIVATE KEY-----\nabc\n-----END ENCRYPTED PRIVATE KEY-----', 'locked with a password'], ['-----BEGIN PGP PUBLIC KEY BLOCK-----\nabc', 'one of its parts is not as it has to be'],
+      ['hex:abc', 'not written in hex'], ['-----BEGIN PRIVATE KEY-----\nabc', 'was cut'], ['-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----', 'cannot be read'], // gitleaks:allow: a test value, not a secret (OPS-05)
+      ['-----BEGIN ENCRYPTED PRIVATE KEY-----\nabc\n-----END ENCRYPTED PRIVATE KEY-----', 'locked with a password'], ['-----BEGIN PGP PUBLIC KEY BLOCK-----\nabc', 'one of its parts is not as it has to be'], // gitleaks:allow: a test value, not a secret (OPS-05)
     ] as const) expect(await saysOf(readProtectKey(text))).toContain(says)
   })
 

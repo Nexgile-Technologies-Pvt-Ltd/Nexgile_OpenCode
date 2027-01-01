@@ -164,7 +164,7 @@ const pairOf = (privateKey: KeyObject): SshKeyPair => {
 
 export const makeSshKey = (): SshKeyPair => pairOf(generateKeyPairSync('ed25519').privateKey);
 
-const OPENSSH = /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]*?)-----END OPENSSH PRIVATE KEY-----/;
+const OPENSSH = /-----BEGIN OPENSSH PRIVATE KEY-----([\s\S]*?)-----END OPENSSH PRIVATE KEY-----/; // gitleaks:allow: how such a file begins and ends, not a secret (OPS-05)
 const PEM = /-----BEGIN ((?:RSA |EC |DSA |ENCRYPTED )?)PRIVATE KEY-----[\s\S]*?-----END \1PRIVATE KEY-----/;
 
 /** A private half as people have it in a file. Throws `SshKeyError`. */

@@ -16,6 +16,7 @@ import type { ThinkingLevel } from '../thinking-levels.ts'
 import { getSystemPrompt, PI_PROMPT_BACKEND_NAME } from '../../prompts/system.ts'
 import { formatPreferencesForPrompt, getCoAuthorPreference } from '../../config/preferences.ts'
 import { mergeSessionScopedToolCallbacks } from '../session-scoped-tools.ts'
+import { delegatedTurnsLeft } from '../session-scoped-tool-callback-registry.ts'
 import { getPermissionModeDiagnostics } from '../mode-manager.ts'
 import { getSessionPath, getSessionPlansPath } from '../../sessions/storage.ts'
 import { messageRulesOf } from '../../message-rules/index.ts'
@@ -207,7 +208,10 @@ export async function* chatImpl(
     // re-stamp doesn't invalidate the prompt cache. buildVolatileContextParts
     // consumes the one-shot mode-change signal, so it is called exactly once.
     const plansFolderPath = getSessionPlansPath(this.config.workspace.rootPath, this._sessionId);
-    const { stableParts, volatileParts } = this.promptBuilder.withGit(await git, () => ({
+    const repository = await git;
+    // Stopped while the turn was prepared, when there was no run yet that could be aborted. Nothing waits from here on
+    if (this.wasStopped()) return;
+    const { stableParts, volatileParts } = this.promptBuilder.withGit(repository, () => ({
       stableParts: this.promptBuilder.buildStableContextParts(),
       volatileParts: this.promptBuilder.buildVolatileContextParts({ plansFolderPath }, sourceContext),
     }));
@@ -275,6 +279,7 @@ export async function* chatImpl(
       message: userMessage,
       systemPrompt: fullSystemPrompt,
       images: images.length > 0 ? images : undefined,
+      steps: delegatedTurnsLeft(this.config.session?.id),
     });
 
     // Yield events as they arrive. The source-activation drain controller

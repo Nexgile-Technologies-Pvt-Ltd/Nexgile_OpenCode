@@ -5,7 +5,7 @@
  * `work-items.e2e.ts`. The fake is Web-standard (`handle(Request): Promise<Response>`), so this only turns Node's
  * request into a `Request` and the `Response` back.
  */
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { FakeSpecsCloud } from '../../../../packages/server-core/src/work-items/__tests__/fake-specs-cloud'
 
@@ -15,6 +15,8 @@ export interface ServedFakeSpecsCloud {
   cloud: FakeSpecsCloud
   /** `http://127.0.0.1:<port>`, for NEXGILE_CLOUD_URL. */
   address: string
+  /** For a line that stays open (`folders-cloud.ts`). */
+  server: Server
   close(): Promise<void>
 }
 
@@ -61,6 +63,7 @@ export async function startFakeSpecsCloud(cloud = new FakeSpecsCloud()): Promise
   return {
     cloud,
     address: cloud.address,
+    server,
     close: () => new Promise<void>(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())

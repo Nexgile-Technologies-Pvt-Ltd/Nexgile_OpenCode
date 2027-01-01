@@ -49,7 +49,7 @@ const knowledge = (k: Knowledge): Found<SettingsValue<'knowledge-connections'>> 
     isPaused: k.state === 'paused',
   },
   about: { state: k.state, account: k.account, signIn: k.credential, lastCheckedAt: k.lastCheckedAt, problem: k.lastErrorCode, sources: k.sourceCount, files: k.fileCount, offers: (k.tools ?? []).map((t) => t.name), updatedAt: k.updatedAt },
-  stamp: k.credential,
+  stamp: k.updatedAt,
 })
 const forms = new Map(KnowledgeConnectionCreateBody.options.map((form) => [form.shape.kind.value as string, form.shape as Record<string, unknown>]))
 
@@ -185,6 +185,15 @@ export const tools = [
       return { value: { place }, about: { isGone, updatedAt }, seen: version }
     },
     set: (c, value, was) => c.call('ai.dictation.put', { body: { ...value, expectedVersion: was.seen as number } }),
+  }),
+  only('talk', {
+    read: 'talk.get',
+    write: 'talk.put',
+    async get(c) {
+      const { place, minutesPerDay, isGone, version, updatedAt } = await c.call('talk.get')
+      return { value: { place, minutesPerDay }, about: { isGone, updatedAt }, seen: version }
+    },
+    set: (c, value, was) => c.call('talk.put', { body: { ...value, expectedVersion: was.seen as number } }),
   }),
   only('helpers', { read: 'orgs.agentHelpers.get', write: 'orgs.agentHelpers.set', get: async (c) => ({ value: await c.call('orgs.agentHelpers.get') }), set: (c, value) => c.call('orgs.agentHelpers.set', { body: value }) }),
   aSwitch('cowork-specs', 'orgs.coworkSpecs'),

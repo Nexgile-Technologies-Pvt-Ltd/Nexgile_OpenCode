@@ -10,7 +10,11 @@ export async function withStreamsToCut(context: BrowserContext): Promise<void> {
       if (new Headers(init?.headers).get('accept') !== 'text/event-stream') return plain(url, init)
       const cut = new AbortController()
       cuts.add(cut)
-      return plain(url, { ...init, signal: AbortSignal.any([cut.signal, ...(init?.signal ? [init.signal] : [])]) })
+      // not with `AbortSignal.any`: Safari forgets its signal while the stream is read, and the stream would stay open
+      const own = init?.signal
+      if (own?.aborted) cut.abort(own.reason)
+      own?.addEventListener('abort', () => cut.abort(own.reason))
+      return plain(url, { ...init, signal: cut.signal })
     }
     Object.assign(globalThis, { fetch, cutStreams: () => cuts.forEach((cut) => cut.abort(new TypeError('network error'))) })
   })

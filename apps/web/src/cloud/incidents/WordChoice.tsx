@@ -45,7 +45,7 @@ export function WordChoice({ label, hint, options, chosen, max, maxLength = 100,
       )}
       {canAdd && (
         <div className="flex min-w-0 max-w-sm gap-2">
-          <input type="text" value={typed} maxLength={maxLength} disabled={disabled} dir="auto" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label={t('web.incidents.form.another', { what: label })} placeholder={t('web.incidents.form.anotherPlaceholder')} aria-invalid={isWrong || undefined}
+          <input type="text" enterKeyHint="done" value={typed} maxLength={maxLength} disabled={disabled} dir="auto" autoComplete="off" autoCapitalize="off" spellCheck={false} aria-label={t('web.incidents.form.another', { what: label })} placeholder={t('web.incidents.form.anotherPlaceholder')} aria-invalid={isWrong || undefined}
             onChange={({ target }) => { setTyped(target.value); setWrong(false) }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); add() } }} className={`${FIELD} h-9 w-full pointer-coarse:h-11`} data-word-typed="" />
           <SecondaryButton onClick={add} disabled={disabled || typed.trim() === ''} className="min-h-9 shrink-0" data-word-add="">{t('web.incidents.form.add')}</SecondaryButton>
         </div>

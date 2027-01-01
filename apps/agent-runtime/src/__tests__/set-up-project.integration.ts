@@ -162,6 +162,23 @@ test('a board: five lists, three labels and ten cards with their days, and nobod
   expect(lines[1]).toContain(`Trello: ${output.link}`)
 }, 120_000)
 
+test('an account in two workspaces: without a name nothing is made and the run says which ones there are, and the order that names one gets its board there', async () => {
+  says = () => ({ work: [], open: [] })
+  await does('trello', 'workspace', { workspace: 'Club', person: 'olivia', role: 'normal' })
+  try {
+    const without = await setUp({ name: 'Shop opening Bregenz', where: 'trello', template: undefined })
+    await until('the run stops', async () => (await run(without)).state === 'failed', 30_000)
+    expect((await run(without)).error).toEqual({ code: 'bad_input', step: 'make-board' })
+    expect(JSON.stringify(await events(without))).toContain('Say in which workspace: \\"Shops\\", \\"Club\\"')
+    expect(trello().boards.filter(({ name }: any) => name === 'Shop opening Bregenz')).toEqual([])
+
+    await ends(await setUp({ name: 'Shop opening Bregenz', where: 'trello', template: undefined, workspace: 'club' }))
+    expect(trello().boards.filter(({ name }: any) => name === 'Shop opening Bregenz').map(({ workspace }: any) => workspace)).toEqual(['Club'])
+  } finally {
+    await does('trello', 'workspace', { workspace: 'Club', person: 'olivia', role: 'none' })
+  }
+}, 120_000)
+
 test('the project lead says no: the project is there, nobody new is in it, and the page says so', async () => {
   says = () => ({ work: [], open: [] })
   const id = await setUp({ name: 'Shop opening Linz', people: ['Eddie Editor'], dates: [{ name: 'Opening day', day: '2030-05-06' }] })

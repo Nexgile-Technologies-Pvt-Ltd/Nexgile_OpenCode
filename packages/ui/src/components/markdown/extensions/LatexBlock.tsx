@@ -4,6 +4,7 @@ import * as React from 'react'
 import { MarkdownLatexBlock } from '../MarkdownLatexBlock'
 import { RichBlockShell } from '../RichBlockShell'
 import { RICH_BLOCK_EDIT_EVENT } from '../rich-block-events'
+import i18n from 'i18next'
 
 const LATEX_LANGUAGES = new Set(['latex', 'math', 'tex', 'katex'])
 
@@ -70,7 +71,7 @@ export const LatexBlock = Node.create({
             selectNode()
           }}
         >
-          <RichBlockShell onEdit={handleEditClick} editTitle="Edit LaTeX">
+          <RichBlockShell onEdit={handleEditClick} editTitle={i18n.t('markdownBlocks.editLatex')}>
             <MarkdownLatexBlock code={(node.attrs.code as string) ?? ''} />
           </RichBlockShell>
         </NodeViewWrapper>

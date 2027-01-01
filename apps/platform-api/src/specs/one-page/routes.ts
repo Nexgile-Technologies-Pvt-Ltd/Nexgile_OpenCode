@@ -5,7 +5,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { commentsEnv } from '../comments.ts'
-import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts } from '../document-facts.ts'
+import { catchUpInRequest } from '../document-facts.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../http.ts'
 import { joinPair, takeJoinBack, type JoinEnv } from './join.ts'
 import { featurePairs } from './join-list.ts'
@@ -41,7 +41,7 @@ export function onePageHandlers(deps: AppDeps): Handlers<typeof SPECS_ONE_PAGE_R
       async handle(ctx, { params }) {
         traceProject(ctx, params.projectId)
         // a list of tasks or a design that is the empty beginning only is none
-        await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+        await catchUpInRequest(deps.db, params.orgId, params.projectId)
         return featurePairs(orgScope(ctx).tx, params.projectId, deps.now())
       },
     },

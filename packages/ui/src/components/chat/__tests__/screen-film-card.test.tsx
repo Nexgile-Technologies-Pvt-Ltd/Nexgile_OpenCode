@@ -1,6 +1,6 @@
 /** The card of a try in a program on the workspace's screen (MCH-7): its steps in words, its film and its pictures. */
 import { describe, expect, test } from 'bun:test'
-import { COMPUTER_USE_DEEDS } from '@nexgile/shared/computer-use/types'
+import { COMPUTER_USE_DEEDS, PHONE_DEEDS } from '@nexgile/shared/computer-use/types'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
@@ -53,5 +53,15 @@ describe('a film of a program under an answer', () => {
         expect(card).toMatch(/Till|Save|Pressed/)
       }
     }
+  })
+  test('of a phone says so, and has words for all that a phone can do', () => {
+    const [made] = turnScreenFilms([call({ toolName: 'mcp__session__phone_tool', toolInput: { command: 'home; stop-film' } })])
+    expect(made).toEqual({ ...film, isPhone: true })
+    const card = show(made!, all)
+    for (const words of ['Tried on the phone', 'Touched “New sale”', 'Touched a place in Till']) expect(card).toContain(words)
+    const steps = PHONE_DEEDS.map(did => ({ did, what: 'Save' }))
+    const whole = show({ ...made!, steps }, {})
+    expect(whole).not.toContain('chat.screenFilm')
+    expect(whole.match(/<li>/g)).toHaveLength(PHONE_DEEDS.length)
   })
 })

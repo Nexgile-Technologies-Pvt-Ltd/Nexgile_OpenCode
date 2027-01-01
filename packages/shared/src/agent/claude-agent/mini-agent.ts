@@ -13,6 +13,7 @@ import type { FileAttachment } from '../../utils/files.ts'
 import { llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import { consumeLlmQueryMessages } from '../claude-llm-query.ts'
 import { withSideUsage } from '../side-usage.ts'
+import { forChat } from '../../rule-sets/in-force.ts'
 import { debug } from '../../utils/debug.ts'
 import { generateConversationSummary } from '../conversation-summary.ts'
 import type { AgentEvent } from '@nexgile/core/types'
@@ -57,7 +58,7 @@ export async function runMiniCompletion(this: ClaudeAgent, prompt: string): Prom
   const model = this.config.miniModel;
 
   const options = {
-    ...getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined),
+    ...forChat(this.config.session?.id, () => getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined, this.workspaceRootPath)),
     model,
     maxTurns: 1,
     systemPrompt: 'Reply with ONLY the requested text. No explanation.', // Minimal - no Claude Code preset
@@ -166,7 +167,7 @@ export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest, quer
   signal?.addEventListener('abort', onAbort, { once: true });
 
   const options = {
-    ...getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined),
+    ...forChat(this.config.session?.id, () => getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined, this.workspaceRootPath)),
     model,
     // Reasoning-model outputs (Opus extended thinking) can span multiple SDK-counted
     // turns even with no tools exposed. Tool surface here is empty (only the SDK's own

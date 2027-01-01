@@ -104,6 +104,7 @@ export const SLACK: ChatProgramKind = {
   ways: [ADDRESS, LINE],
   rights: SLACK_RIGHTS,
   placeOf: ({ outsideId }) => outsideId,
+  placeUnder: (place, message) => (place.includes('/') ? null : `${place}/${message}`),
   listens: { hasMarks: true, hasOpenRooms: true, rights: ({ isPrivate }, what) => [isPrivate ? 'groups:history' : 'channels:history', ...(what === 'marks' ? ['reactions:read'] : [])] },
   appPage: ({ settings }, at) => (typeof settings.app === 'string' && /^A[0-9A-Z]{4,30}$/.test(settings.app) ? `${hostAt('api.slack.com', at)}/apps/${settings.app}/oauth` : null),
   greets,

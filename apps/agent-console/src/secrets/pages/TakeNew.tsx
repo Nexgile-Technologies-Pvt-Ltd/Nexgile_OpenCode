@@ -6,6 +6,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayOf } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { keepWords, type OneSecret, titleOf, type Use, useWords } from '../words.ts'
 import { Refused } from './Refused.tsx'
 
@@ -34,15 +35,19 @@ export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone
   const [isPast, setPast] = useState(false)
   const [done, setDone] = useState<Answer<'secrets.take'> | null>(null)
   const { next } = one
+  /** The one that was tested before their eyes: another one that somebody has put there since is not taken with it. */
+  const saw = useSaw(next.id)
   const newOnly = one.uses.filter(({ takesOld }) => !takesOld)
   const words = new Intl.ListFormat(useTexts().language)
   const shared = {
     confirmLook: 'main' as const,
     title: t('secrets.take.title', { name: titleOf(one) }),
-    failed: (failure: Parameters<typeof Refused>[0]['failure']) => <Refused failure={failure} />,
+    // it is here because a new value waits: then it is another one
+    failed: (failure: Parameters<typeof Refused>[0]['failure']) => (failure.error?.reason === 'nothing_waits' ? <Notice kind="bad">{t('secrets.refused.waitsAlready')}</Notice> : <Refused failure={failure} />),
     refresh: () => void refresh(),
     at,
     onOpen: () => {
+      saw.open()
       setDay('')
       setPast(false)
       setDone(null)
@@ -58,7 +63,7 @@ export function TakeNew({ area, one, missing, isOff, at, refresh, onLost, onDone
   }
   const send = async (anyway?: string): Promise<void> => {
     try {
-      setDone(await client('secrets.take', { params: { area, secret: one.name }, body: { id: next.id, ...(anyway && { anyway }), ...(day !== '' && { renewBy: day }) } }))
+      setDone(await saw.send((id) => client('secrets.take', { params: { area, secret: one.name }, body: { id, ...(anyway && { anyway }), ...(day !== '' && { renewBy: day }) } })))
     } catch (error) {
       onLost(error)
       throw error

@@ -3,7 +3,7 @@
  * chat is there, also after the app was closed, the computer slept or nobody answered. What it does is written into the app's folder before it is
  * done. One that is stopped leaves nothing in the cloud either; without a line that is told later.
  */
-import { PlatformApiError } from '@nexgile/platform-client'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
 import type { MoveProblem } from '@nexgile/shared/chat-moves/to-cloud'
 import { CloudLine, isAgainLater, KeptMoves, kindOf, PAUSES_MS, stoppedBy, type MovesAccount, type MovesLog } from './cloud-line'
 

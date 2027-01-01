@@ -206,4 +206,20 @@ describe('the interface', () => {
       await expect(api.make({ template: 'x', seconds: 1, mine: 'x' })).rejects.toThrow('The answer of E2B is not as its interface describes it.')
     }
   })
+
+  test('each refusal is heard, whatever was asked, and so is an answer that says nothing', async () => {
+    const [machine, build, never] = [{ id: 'x', token: 'x' }, { template: 'x', build: 'y' }, new AbortController().signal]
+    const all = (api: E2bApi): Record<string, () => Promise<unknown>> => ({
+      check: () => api.check(), find: () => api.find('x'), nameTemplate: () => api.nameTemplate({ name: 'x', processors: 1, memoryMb: 512 }), buildTemplate: () => api.buildTemplate(build, { base: 'x', steps: [] }),
+      templateState: () => api.templateState(build, 0), start: () => api.start(machine, { command: 'x', args: [] }, never), make: () => api.make({ template: 'x', seconds: 1, mine: 'x' }), end: () => api.end('x'),
+    })
+    const saying = (status: number, body: string) => all(new E2bApi({ address: 'https://api.e2b.app', key: async () => KEY, fetch: async () => new Response(body, { status }) }))
+    for (const [status, code] of [[401, 'key'], [429, 'busy'], [500, 'away']] as const) {
+      for (const [name, work] of Object.entries(saying(status, '{"message":"Their sentence"}'))) expect([name, await work().catch((error: PlaceProblem) => [error.code, error.status, error.message.includes('Their')])]).toEqual([name, [code, status, false]])
+    }
+    // the status of each answer that is right, with nothing in it that helps
+    for (const [status, names] of [[200, ['check', 'find', 'templateState']], [202, ['nameTemplate']]] as const) {
+      for (const body of ['<html>', '{}', '{"status":7,"templateID":7}']) for (const name of names) expect([name, body, await saying(status, body)[name]!().catch((error: PlaceProblem) => error.message)]).toEqual([name, body, 'The answer of E2B is not as its interface describes it.'])
+    }
+  })
 })

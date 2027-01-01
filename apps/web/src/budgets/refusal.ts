@@ -11,10 +11,14 @@ const KEYS = {
   group: { all: 'web.budgets.ended.group', one: 'web.budgets.ended.groupWork' },
 } as const
 
+type Words = { key: string; values: Record<string, string> }
+
 /** Null for every other refusal. */
-export function budgetWords(error: unknown): { key: string; values: Record<string, string> } | null {
-  if (codeOf(error) !== 'quota_exceeded' && statusOf(error) !== 402) return null
-  const end = budgetEndOf(detailsOf(error))
+export const budgetWords = (error: unknown): Words | null => (codeOf(error) !== 'quota_exceeded' && statusOf(error) !== 402 ? null : budgetEndWords(detailsOf(error)))
+
+/** The same for the end of a budget in the middle of an answer. Null: it says nothing of one. */
+export function budgetEndWords(details: unknown): Words | null {
+  const end = budgetEndOf(details)
   if (!end) return null
   const locale = activeLanguage()
   const at = dateTimeFormat(locale, { timeZone: end.timeZone, day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }).format(new Date(end.resetsAt))

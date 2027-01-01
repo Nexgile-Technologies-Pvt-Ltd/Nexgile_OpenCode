@@ -15,9 +15,8 @@ import { LoadingRows } from '../../../shell/LoadingState'
 import { useCurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
-import { useShellTitle } from '../../../shell/titles'
 import { FileChooser } from '../../changes/InFiles'
 import { LINK, Problem } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
@@ -33,9 +32,11 @@ import { FoundLines } from '../LookedAt'
 import { Refused } from '../parts'
 import { skillProblem } from '../skill-words'
 import { licenceName, refWords, shortCommit, sinceWords } from './from-words'
-import { OneNewer, ownWords, pairsOf, useSides } from './OneNewer'
+import { noteFor, OneNewer, ownWords, pairsOf, useSides } from './OneNewer'
+import { useEntryTitle } from '../../project/title'
 
 function Newer({ client, now, next, onAgain }: { client: StudioClient; now: StudioSkill; next: StudioSkillNewer; onAgain(): void }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const textId = now.skill.id
@@ -47,7 +48,7 @@ function Newer({ client, now, next, onAgain }: { client: StudioClient; now: Stud
   const { commit, url, ref, since, version, base, files, own, notices, licence, licenceBefore } = next
   const isBusy = busy !== null
   const params = { orgId, textId }
-  const back = () => navigateShell(studioSkillPath(slug, textId))
+  const back = () => leadOn(studioSkillPath(slug, textId))
   const take = () => void run('take', async () => {
     const body: StudioSkillTakeNewer = { base, commit, note: textOf(note), choices }
     await once({ ...params, ...body }, (idempotencyKey) => client.call('studio.skills.takeNewer', { params, body }, { idempotencyKey }))
@@ -55,7 +56,7 @@ function Newer({ client, now, next, onAgain }: { client: StudioClient; now: Stud
     back()
   })
   const leave = () => void run('leave', async () => {
-    await client.call('studio.skills.change', { params, body: { source: { do: 'leave', commit } } })
+    await once(['leave', commit], (idempotencyKey) => client.call('studio.skills.change', { params, body: { source: { do: 'leave', commit } } }, { idempotencyKey }))
     back()
   })
   const pairs = pairsOf(files)
@@ -73,7 +74,7 @@ function Newer({ client, now, next, onAgain }: { client: StudioClient; now: Stud
         <p className="text-label" data-newer-own-words="">{ownWords(t, own, against.length)}</p>
         {isOtherLicence && <Notice tone={licence.kind === 'none' || licence.kind === 'forbids' ? 'error' : 'info'}>{t('studio.skills.from.licence.changed', { before: licenceName(t, licenceBefore), after: licenceName(t, licence) })}</Notice>}
         {pairs.length === 0 ? <p className="text-label" data-equal="">{t('studio.skills.compare.equal')}</p> : (
-          <FileChooser files={pairs} file={query.get('file')} pathOf={({ file }) => studioSkillPath(slug, textId, { file: file ?? null }, '/newer')}>
+          <FileChooser files={pairs} file={query.get('file')} pathOf={({ file }) => studioSkillPath(slug, textId, { file: file ?? null }, '/newer')} noteOf={noteFor(t, files, sides)}>
             {({ path }) => <OneNewer key={path} file={files.find((one) => one.path === path)!} side={sides.get(path)} disabled={isBusy} onSide={(side) => setSide(path, side)} />}
           </FileChooser>
         )}
@@ -102,12 +103,12 @@ function OpenNewer({ client, textId }: { client: StudioClient; textId: string })
   const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.skills.from.next.short')
   const read = useCallback(async (signal: AbortSignal) => {
     const [now, next] = await Promise.all([client.call('studio.skills.get', { params: { orgId, textId }, query: {} }, { signal }), client.call('studio.skills.newer', { params: { orgId, textId } }, { signal })])
     return { now, next }
   }, [client, orgId, textId])
   const { value, error, reading, again } = useRead(read)
+  useEntryTitle(value?.now.skill.title, t('studio.skills.from.next.short'))
   const off = useWhileOn(error, orgId)
   if (off) return off
   const problem = error === null ? null : skillProblem(t, error)

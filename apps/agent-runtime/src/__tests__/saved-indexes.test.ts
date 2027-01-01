@@ -1,8 +1,10 @@
 /** What a page may save as the index of a company for a knowledge base (KBS-7, #2000): docs/agents/company-index.md. */
 import { describe, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { connectionsKind, serverRules, writeConnection } from '../area-settings/connections.ts'
+import { outsideOf } from '../company-indexes.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { ENV, SOUND } from './sound-settings.ts'
@@ -146,4 +148,9 @@ test('the settings file names an index in the same words, and one base has one',
   expect(problem(lines('one', 'help-desk') + lines('two', 'handbook'))).toBe('')
   expect(problem(lines('one', 'help-desk') + lines('two', 'help-desk'))).toMatch(/^areas\.finance\.connections\.two\.settings\.base: is the knowledge base "help-desk", which has its index at the connection "one" already$/)
   expect(problem(lines('one', 'help-desk'), 'connections')).toMatch(/connections\.one\.kind: is an index outside of the Runtime for a knowledge base, which is off/)
+})
+
+test('only a store that takes the whole question and has no vectors of ours compares the meaning itself', () => {
+  const of = (settings: object) => outsideOf('help-desk', { index: 'help-desk', fields: { text: 'content' }, ...settings } as CompanyIndexSettings, () => Promise.reject(new Error('Nobody asks it here.'))).comparesItself
+  expect([of({ store: 'vertex-ai-search' }), of({ store: 'rag-engine' }), of({ store: 'vertex-ai-search', fields: { text: 'content', vector: 'numbers' } }), of({ store: 'azure-ai-search' })]).toEqual([true, true, false, false])
 })

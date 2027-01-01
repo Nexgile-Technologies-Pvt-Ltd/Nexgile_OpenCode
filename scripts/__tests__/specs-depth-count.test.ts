@@ -135,6 +135,24 @@ describe('questions, comments, sources, names, requests', () => {
     expect(claimsOf(read!).map((s) => s.text)).toEqual(['THE system SHALL wait for 6 minutes.'])
   })
 
+  test('#2287: under "Not part of this" a sentence that only names the page where something stands is no claim, when the page is there', () => {
+    const names = ['Payments', 'Access, language and devices']
+    const markdown = (heading: string, lines: string[]) => `# Checking\n\n## Overview\nAn invoice that waits is shown in Payments.\n\n## ${heading}\n${lines.map((l) => `- ${l}`).join('\n')}\n\n## Rules\n- What was paid is in Payments.\n`
+    const left = (heading: string, lines: string[], others = names) => {
+      const { pages } = run({ pages: [{ id: 'c', name: 'Checking', kind: 'feature', markdown: markdown(heading, lines) }, ...others.map((name, i) => ({ id: `p${i}`, name, kind: 'feature', markdown: `# ${name}\n` }))] })
+      return claimsOf(pages[0]!, pages).map((s) => s.text).filter((text) => lines.includes(text) || !text.includes('Payments.'))
+    }
+    const pointers = ['Paying an invoice is in Payments.', 'Reminders and approval (see Payments).', 'Signing in is under Access, language and devices.', 'Wie bezahlt wird: siehe Payments.', 'Le paiement est dans Payments.', 'Paying an invoice is in [[Payments]].']
+    for (const heading of ['Not part of this', 'Gehört nicht dazu', "Ce qui n'en fait pas partie"]) expect(left(heading, pointers)).toEqual([])
+    // nobody wrote that page, or the sentence decides something, or says something behind the name, or the name is a part of a word
+    expect(left('Not part of this', pointers, ['Approvals'])).toHaveLength(6)
+    const claims = ['No message goes out for Payments.', 'Whoever has to pay in payments.', 'An invoice from outside the country is never paid.', 'Payments above 500 euros are made by hand.', 'Money that was sent back through Repayments.', 'Checking an invoice is in Checking.']
+    expect(left('Not part of this', claims)).toEqual(claims)
+    // everywhere else such a sentence says what the product does
+    const { pages } = run({ pages: [{ id: 'c', name: 'Checking', kind: 'feature', markdown: markdown('Not part of this', pointers) }, { id: 'p', name: 'Payments', kind: 'feature', markdown: '# Payments\n' }] })
+    expect(claimsOf(pages[0]!, pages).map((s) => s.line)).toEqual([4, 9, 15])
+  })
+
   test('DPH-4: a mark "concluded" is no source either, and what it marks stays a claim', () => {
     const markdown = '## Requirements\n### REQ-A-001: A\n#### Acceptance Criteria\n1. THE system SHALL wait for 5 minutes.\n2. THE system SHALL wait for 6 minutes.\n\n## Rules\n- THE system SHALL keep it for 7 years.\n'
     const sources = [{ place: 'AC-A-001.1', kind: 'conclusion', words: 'The agent named no source for it.' }, { place: 'AC-A-001.2', kind: 'knowledge', name: 'brief.md' }, { place: 'THE system SHALL keep it for 7 years.', kind: 'conclusion' }]

@@ -100,7 +100,7 @@ export function LimitDialog({ one, ...props }: RuleDialogProps & { one: OneLimit
 export function MoreDialog({ one, ...props }: RuleDialogProps & { one: OneLimit }) {
   const { t } = useTranslation()
   const id = useId()
-  const { limit } = one
+  const limit = setOf(props.now).rules.limits.find(sameLimit(one.limit)) ?? one.limit
   const typed = useTyped(`more.${props.orgId}.${one.id}`, () => ({ amount: '', until: endFor(one, serverNow()), why: '' }))
   const { amount: written, until } = typed.now
   const [isAsked, setIsAsked] = useState(false)

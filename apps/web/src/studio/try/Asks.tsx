@@ -9,8 +9,9 @@ import { FlaskConical } from 'lucide-react'
 import { STUDIO_TRY_FILE_LIMITS, type StudioTryFile } from '@nexgile/platform-client'
 import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { Step } from '@nexgile/agent-spec/schema'
 import { asksToPress, loadOf, pressOf, type TryAsk, type TryLoad, type TryPress } from '@nexgile/agent-spec/studio-link'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FilesField } from '../given/FilesField'
 import { asSent, isGiven, problemOf, type GivenFile, type Takes } from '../given/given'
@@ -35,6 +36,8 @@ interface AskProps {
   onSay: Say | null
   /** The step works on a computer: what it asks is done there, and nobody can take it over in a try. */
   isAtComputer?: boolean
+  /** The step of the package that asks the question. */
+  step?: Step | null
 }
 
 const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
@@ -45,10 +48,19 @@ const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.
 /** Why a person has to say yes before an agent presses something on its computer. */
 const PRESSES: Readonly<Record<TryPress['for'], string>> = { send: 'studio.try.press.send', buy: 'studio.try.press.buy', delete: 'studio.try.press.delete', terms: 'studio.try.press.terms' }
 
+/** How many people outside the company a real run asks: by the question of a step, or by the approval of an action. */
+function outsideOf({ ask: { about }, model, step }: Pick<AskProps, 'ask' | 'model' | 'step'>): number {
+  if (about.kind === 'question') return step?.kind === 'ask' ? (step.outside?.people.length ?? 0) : 0
+  // what a check of the area asks goes to people of the area alone
+  const approval = about.askedBy.startsWith('action:') && Object.hasOwn(model.actions, about.action) ? model.actions[about.action]!.approval : undefined
+  return approval && 'by' in approval ? (approval.outside?.people.length ?? 0) : 0
+}
+
 /** The frame of a question: marked as a test, so that nobody takes it for real work. */
-function Frame({ ask, title, children }: { ask: TryAsk; title: string; children: ReactNode }) {
+function Frame({ ask, model, step, children }: Pick<AskProps, 'ask' | 'model' | 'step'> & { children: ReactNode }) {
   const { t } = useTranslation()
   const id = useId()
+  const [outside, who, time] = [outsideOf({ ask, model, step }), roleWords(ask.role), formatDateTime(ask.until)]
   return (
     <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 rounded-md border p-3 ${isOpen(ask) ? 'border-accent bg-fill-selected' : 'border-border'}`} data-try-ask={ask.id} data-ask-state={ask.state}>
       <div className="flex min-w-0 flex-col gap-1">
@@ -56,8 +68,8 @@ function Frame({ ask, title, children }: { ask: TryAsk; title: string; children:
           <span className="inline-flex items-center gap-1 rounded-full border border-[color:var(--info-solid)] px-2 font-medium" data-marked-test=""><FlaskConical aria-hidden="true" className="size-3.5" />{t('studio.try.ask.test')}</span>
           <span dir="auto" className="text-secondary wrap-anywhere">{t(ASK_STATES[ask.state])}</span>
         </p>
-        <h4 id={id} dir="auto" className="font-semibold wrap-anywhere">{title}</h4>
-        <p dir="auto" className="text-secondary wrap-anywhere">{ask.own ? t('studio.try.ask.own', { time: formatDateTime(ask.until) }) : t('studio.try.ask.who', { who: roleWords(ask.role), time: formatDateTime(ask.until) })}</p>
+        <h4 id={id} dir="auto" className="font-semibold wrap-anywhere">{askTitle(t, ask, model)}</h4>
+        <p dir="auto" className="text-secondary wrap-anywhere">{ask.own ? t('studio.try.ask.own', { time }) : outside > 0 ? t('studio.try.ask.outside', { count: outside, number: formatNumber(outside), who, time }) : t('studio.try.ask.who', { who, time })}</p>
       </div>
       {children}
     </section>
@@ -137,7 +149,7 @@ export function Ask(props: AskProps) {
   return props.ask.about.kind === 'approval' ? <Approval {...props} about={props.ask.about} /> : <Question {...props} about={props.ask.about} />
 }
 
-function Approval({ ask, about: { action, input, shows, amount, effect, askedBy, because, given, needed }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'approval' }> }) {
+function Approval({ ask, about: { action, input, shows, amount, effect, askedBy, because, given, needed }, model, step, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'approval' }> }) {
   const { t } = useTranslation()
   const id = useId()
   const mine = about(said, ask.id)
@@ -161,7 +173,7 @@ function Approval({ ask, about: { action, input, shows, amount, effect, askedBy,
     void saying.say({ do: 'decide', ask: ask.id, answer: 'no', reason: reason.trim() }).then((isSent) => { if (isSent) keepUnsent(unsentAbout(ask), null) })
   }
   return (
-    <Frame ask={ask} title={askTitle(t, ask, model)}>
+    <Frame ask={ask} model={model} step={step}>
       {shows && <WhatComes shows={shows} />}
       {press ? <Press press={press} /> : load ? <Load load={load} /> : <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />}
       <ul className="flex list-disc flex-col gap-1 ps-5">
@@ -199,7 +211,7 @@ function Approval({ ask, about: { action, input, shows, amount, effect, askedBy,
   )
 }
 
-function Question({ ask, about: { text, form, details }, model, said, onSay, isAtComputer = false }: AskProps & { about: Extract<TryAsk['about'], { kind: 'question' }> }) {
+function Question({ ask, about: { text, form, details }, model, step, said, onSay, isAtComputer = false }: AskProps & { about: Extract<TryAsk['about'], { kind: 'question' }> }) {
   const { t } = useTranslation()
   const mine = about(said, ask.id)
   const saying = useSaying(onSay ?? nobody, mine)
@@ -235,7 +247,7 @@ function Question({ ask, about: { text, form, details }, model, said, onSay, isA
     })
   }
   return (
-    <Frame ask={ask} title={askTitle(t, ask, model)}>
+    <Frame ask={ask} model={model} step={step}>
       <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{text}</p>
       {isAtComputer && isOpen(ask) && <p data-nobody-takes-over="">{t('studio.try.ask.noHands')}</p>}
       {isOpen(ask) && onSay && (

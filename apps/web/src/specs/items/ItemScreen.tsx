@@ -28,6 +28,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import { ReadOn } from '../components/ReadOn'
+import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_AREA } from '../components/specs-styles'
 import { TextSave } from '../components/TextSave'
 import { offerLinking } from '../connections/pressed-place'
@@ -491,6 +492,7 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
       {canComment && (
         <form
           className="flex min-w-0 flex-col gap-2"
+          onKeyDown={sendWithKeys}
           onSubmit={(event) => {
             event.preventDefault()
             if (isSending || !comment.trim()) return

@@ -4,8 +4,9 @@
  */
 import type { DmnTable } from '@nexgile/agent-spec/dmn'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { serverNow } from '../../server-clock'
 import { draftKeeper, type DraftKeeper, type DraftOwner } from '../code/kept-drafts'
-import { today } from '../edit/new-things'
+import { startsOn } from '../edit/new-things'
 import { begunWith } from '../tables/DmnDialog'
 
 /** Asked before anything is made that would then stand there without its tables. */
@@ -22,10 +23,10 @@ export async function canKeepTables(owner: DraftOwner, keeper: DraftKeeper = dra
 
 export async function keepTables(owner: DraftOwner, tables: readonly DmnTable[], { name, files, version }: { /** Of the file. */ name: string; files: PackageFiles; version: number }, keeper: DraftKeeper = draftKeeper(owner)): Promise<void> {
   try {
-    const at = Date.now()
+    const at = serverNow()
     // The first table of the file is the first one that the page offers
     for (const [index, table] of tables.entries()) {
-      const { begun: { id, base, table: kept } } = begunWith(table, { name, files, version, day: today() })
+      const { begun: { id, base, table: kept } } = begunWith(table, { name, files, version, day: startsOn(files) })
       await keeper.keep({ id, base, changes: [], table: kept!, at: at - index })
     }
   } finally {

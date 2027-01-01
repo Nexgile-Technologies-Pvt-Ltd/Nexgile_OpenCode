@@ -431,6 +431,7 @@ export default function AppearanceSettingsPage() {
                   <SettingsMenuSelect
                     value={hasCustomTheme ? wsTheme : 'default'}
                     onValueChange={(value) => handleWorkspaceThemeChange(workspace.id, value)}
+                    changes="theme:setWorkspaceColorTheme"
                     options={[
                       { value: 'default', label: appDefaultLabel ? t("settings.appearance.useDefaultWithTheme", { theme: appDefaultLabel }) : t("settings.appearance.useDefault") },
                       ...presetThemes
@@ -525,6 +526,7 @@ export default function AppearanceSettingsPage() {
             description={t("settings.appearance.richToolDescriptionsDesc")}
             checked={richToolDescriptions}
             onCheckedChange={handleRichToolDescriptionsChange}
+            changes="appearance:setRichToolDescriptions"
           />
           <SettingsToggle
             label={t("settings.appearance.backgroundFinishedChip")}

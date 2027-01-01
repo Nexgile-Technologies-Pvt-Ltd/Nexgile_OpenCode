@@ -78,14 +78,14 @@ async function workspace(o: { owner?: Person; also?: Person[]; name?: string; th
   return id
 }
 
-interface Told { id?: string; type?: string; workspaceId: string; sessionId: string; threadId?: string; projectSlug?: string; userId?: string | null; title?: string; ms?: number; model?: string; at?: number }
+interface Told { id?: string; type?: string; workspaceId: string; sessionId: string; threadId?: string; projectSlug?: string; userId?: string | null; title?: string; ms?: number; model?: string | null; at?: number }
 /** What a runner says when a turn is over. */
 async function over(o: Told): Promise<void> {
   const type = o.type ?? 'session.turn_finished'
   const event = {
     id: o.id ?? crypto.randomUUID(), type, at: new Date(o.at ?? w.clock.now).toISOString(), sessionId: o.sessionId, userId: o.userId === undefined ? ctx.members.A.editor.userId : o.userId,
     ...(o.threadId ? { threadId: o.threadId } : {}), ...(o.projectSlug ? { projectSlug: o.projectSlug } : {}), ...(o.title ? { title: o.title } : {}),
-    data: type === 'session.turn_finished' ? { model: o.model ?? 'claude-sonnet-5-5', durationMs: o.ms ?? 60_000 } : {},
+    data: type === 'session.turn_finished' ? { ...(o.model === null ? {} : { model: o.model ?? 'claude-sonnet-5-5' }), durationMs: o.ms ?? 60_000 } : {},
   }
   await inOrg((tx) => app.deps.usage.runnerEventSink(event as never, { tx, orgId: A(), workspaceId: o.workspaceId } as never))
 }
@@ -226,6 +226,34 @@ describe('corner cases', () => {
     expect((await placesOf(editor)).items).toMatchObject([{ title: 'Round the total', workspace: { id: shop, isGone: false }, opens: null, usedUsd: 4 }])
   })
 
+  test('a chat of somebody else that was shared to write in: the use is there under the name that its readers see, and nothing else of the workspace is', async () => {
+    const { admin, editor } = ctx.members.A
+    const shop = await workspace({ name: 'Secret till', owner: admin })
+    const chat = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`insert into shared_chats (id, org_id, workspace_id, chat_id, title, hides, created_by, created_at, changed_at)
+      values (${chat}, ${A()}, ${shop}, 's-1', '', '{"files":false,"until":null,"steps":[],"shown":[]}'::jsonb, ${admin.userId}, ${at}, ${at})`
+    await w.t.admin`insert into shared_chat_people (id, org_id, shared_chat_id, user_id, can, given_by, given_at) values (${Bun.randomUUIDv7()}, ${A()}, ${chat}, ${editor.userId}, 'write', ${admin.userId}, ${at})`
+    await use({ usd: 4, workspaceId: shop, sessionId: 's-1' })
+    // the turn is over, and the workspace says what the chat is called there: words of a message that was left out for readers
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Pay of Mr Huber', projectSlug: 'pay' })
+    await over({ workspaceId: shop, sessionId: 's-1', userId: null, title: 'Pay of Mr Huber' })
+    const there = { kind: 'chat', work: 'chat', coordinatorOf: null, workspace: { id: shop, name: null, isGone: false }, opens: null, usedUsd: 4 }
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: null }])
+    expect((await useOf(editor)).workspaces).toMatchObject([{ id: shop, name: null, isGone: false, usedUsd: 4 }])
+    for (const word of ['Huber', 'till', 'pay']) expect((await placesOf(editor, `?q=${word}`)).items).toEqual([])
+    expect(await w.t.admin`select title from spend_places where workspace_id = ${shop}`).toHaveLength(0)
+
+    await w.t.admin`update shared_chats set title = 'Bills' where id = ${chat}`
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: 'Bills' }])
+    expect((await placesOf(editor, '?q=bills')).items).toHaveLength(1)
+    // over: the use stays theirs, its name does not
+    await w.t.admin`delete from shared_chat_people where shared_chat_id = ${chat}`
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: null }])
+    await w.t.admin`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = now() where id = ${shop}`
+    expect((await placesOf(editor)).items).toMatchObject([{ ...there, title: null, workspace: { id: shop, name: null, isGone: true } }])
+  })
+
   test('use in a workspace that was deleted keeps its name and the name of its chat, and does not open any more', async () => {
     const { editor } = ctx.members.A
     const old = await workspace({ name: 'Old till' })
@@ -249,6 +277,18 @@ describe('corner cases', () => {
     await over({ workspaceId: shop, sessionId: 's-1', title: 'With our own model', model: 'our-own-model', ms: 30_000 })
     expect((await useOf(editor)).models).toEqual([{ model: 'our-own-model', isRest: false, hasPrice: false, usedUsd: 0, seconds: 30 }])
     expect((await placesOf(editor)).items).toMatchObject([{ title: 'With our own model', hasPrice: false, usedUsd: 0, seconds: 30 }])
+  })
+
+  test('a message that a rule refused before it reached a model is no line of a model without a name; an answer that was stopped before its first word is', async () => {
+    const { editor } = ctx.members.A
+    const shop = await workspace()
+    await use({ usd: 1, workspaceId: shop, sessionId: 's-1' })
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Refused once', ms: 10_000 })
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Refused once', model: null, ms: 8 })
+    const models = async () => (await useOf(editor)).models.map((m) => [m.model, m.seconds])
+    expect(await models()).toEqual([['claude-sonnet-5-5', 10]])
+    await over({ workspaceId: shop, sessionId: 's-1', title: 'Refused once', model: null, ms: 40_000 })
+    expect(await models()).toEqual([['claude-sonnet-5-5', 10], ['unknown', 40]])
   })
 
   test('two people in one chat: each reads their own part, and the time of the turns that they asked for', async () => {

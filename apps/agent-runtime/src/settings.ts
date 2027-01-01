@@ -47,6 +47,8 @@ import { type SecretPlaces, secretPlacesSchema } from './secrets/places.ts'
 import { isFeature, notAFeature, type AreaFeature, WITH_CHOICES } from './features.ts'
 import { type FileSizesInMb, fileSizesSchema, filesSchema, type FilesSettings, fromProblems, USUAL_SIZES_IN_MB } from './files-settings.ts'
 import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
+import { slipIn } from './settings-doubts.ts'
+import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
@@ -143,6 +145,8 @@ export interface AreaSettings {
   testsFromCases: boolean
   /** Whether Studio may know the name of whoever changed a setting that a rule of a ready set asks for (GRD-1). It happens where `studio` is there. */
   tellsWhoChanged: boolean
+  /** Whether Studio may know the databases of the area for the list of sources of the company (CMP-3): how they are called, whether they answer, and the names of their tables. It happens where `studio` is there. */
+  tellsSources: boolean
   /** What Studio hears of the use of its agents, for the reports over all Runtimes (SEE-4). Only with the part `usage`. */
   tellsUse: TellsUse
   /** The area for tests in which a change of an agent is tried with what went wrong here (QUA-5). False: what went wrong here is for nobody else. It works where the feature `quality` is on and `studio` is there. */
@@ -394,6 +398,26 @@ const OWNER_URL = 'NEXGILE_AGENTS_DATABASE_OWNER_URL'
  */
 const withOneMeaning = (url: string): string => url.replace(/([?&]sslmode=)(?:prefer|require|verify-ca)(?=&|$)/, '$1verify-full')
 
+/** What keeps an address of a database from being one, without a word of it: a password is in it. */
+function wrongDatabaseAddress(text: string): string | null {
+  if (!/^postgres(?:ql)?:\/\//i.test(text)) return 'is not an address that begins with postgres://'
+  const url = URL.parse(text)
+  if (text.split(/[/?#]/, 3)[2]!.split('@').at(-1)!.includes(',')) return 'names more than one machine. This program goes to one: name the one that takes changes, or an address that always leads to it'
+  if (!url) return 'is not an address. Write a character such as "#", "/" or "?" in the password as "%23", "%2F" or "%3F"'
+  if ([url.username, url.password, url.pathname].some((part) => !isEncoded(part))) return 'has a "%" in it that stands for no character. Write a "%" of the password as "%25"'
+  const mode = url.searchParams.get('sslmode')
+  return mode === null || SSL_MODES.has(mode) ? null : 'has an "sslmode" that there is not. Write sslmode=verify-full'
+}
+const SSL_MODES: ReadonlySet<string> = new Set(['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'])
+const isEncoded = (part: string): boolean => {
+  try {
+    decodeURIComponent(part)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Reads `{ env: NAME }` or `{ file: path }`; its text. */
 export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'env'>) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
@@ -410,7 +434,8 @@ export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'en
         if (!place.success) return refuse('is a secret, so it does not stand in this file: write { env: NAME } for a variable of the environment, or { file: /path } for a file')
         let text: string | undefined
         if ('env' in place.data) {
-          text = env[place.data.env]
+          // a secret that somebody has made with "echo" ends with a line break, in a variable as in a file
+          text = env[place.data.env]?.replace(/\r?\n$/, '')
           if (!text) return refuse(`the variable ${JSON.stringify(place.data.env)} is not set in the environment`)
         } else {
           try {
@@ -421,7 +446,8 @@ export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'en
           if (!text) return refuse(`the file ${JSON.stringify(place.data.file)} is empty`)
         }
         const wrong = check?.(text)
-        return wrong ? refuse(wrong) : text
+        const slip = wrong ? slipIn(text) : null
+        return wrong ? refuse(slip ? `${wrong}. What is there ${slip}` : wrong) : text
       })
 }
 
@@ -470,6 +496,7 @@ export const AREA_VALUES = {
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
   tellsWhoChanged: z.boolean(),
+  tellsSources: z.boolean(),
   tellsUse: z.enum(TELLS_USE, { error: `is one of ${TELLS_USE.join(', ')}` }),
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
@@ -509,11 +536,11 @@ export const AREA_VALUES = {
     .refine((checks) => Object.keys(checks).length <= MOST_CHECKS, `has more than ${MOST_CHECKS}`),
 }
 
-function schemas({ folder, env }: SettingsSource) {
+export function schemas({ folder, env }: SettingsSource) {
   const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
   const secret = secretsFrom({ folder, env })
 
-  const databaseUrl = secret((text) => (/^postgres(?:ql)?:$/.test(URL.parse(text)?.protocol ?? '') ? null : 'is not an address that begins with postgres://')).transform(withOneMeaning)
+  const databaseUrl = secret(wrongDatabaseAddress).transform(withOneMeaning)
   const mailUrl = secret((text) => (isMailServer(text) ? null : 'is not an address that begins with smtps:// or smtp://. Write a character such as "#", "/" or "@" in the password as "%23", "%2F" or "%40"'))
   const text = (max = 300) => z.string().trim().min(1).max(max)
   const list = (item: z.ZodType<string>) => z.array(item).max(200).default([])
@@ -696,6 +723,7 @@ function schemas({ folder, env }: SettingsSource) {
     qualityRounds: AREA_VALUES.qualityRounds.nullish().transform((v): QualityRounds => v ?? USUAL_QUALITY_ROUNDS),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
     tellsWhoChanged: AREA_VALUES.tellsWhoChanged.nullish().transform((v) => v ?? false),
+    tellsSources: AREA_VALUES.tellsSources.nullish().transform((v) => v ?? false),
     tellsUse: AREA_VALUES.tellsUse.nullish().transform((v) => v ?? 'no'),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
@@ -849,19 +877,35 @@ function wordsOf(issue: z.core.$ZodIssue): string {
     case 'invalid_key':
       // Zod's own words begin with "Invalid", ours with "is"
       return issue.issues.find(({ message }) => message.startsWith('is '))?.message ?? 'is not a name that can stand here'
+    case 'invalid_value':
+      return issue.message.startsWith('Invalid ') ? `has to be ${issue.values.length === 1 ? '' : 'one of '}${issue.values.map((value) => JSON.stringify(value)).join(', ')}` : issue.message
     default:
       return issue.message
   }
 }
-const missing = (issue: { code?: string; input?: unknown }): string | undefined => (issue.code === 'invalid_type' && issue.input === undefined ? 'is missing' : undefined)
+const missing = (issue: { code?: string; input?: unknown; expected?: unknown }): string | undefined => {
+  if (issue.code !== 'invalid_type') return undefined
+  if (issue.input === undefined) return 'is missing'
+  return issue.input === null ? `has nothing behind it, and has to be ${KINDS[String(issue.expected)] ?? String(issue.expected)}` : undefined
+}
 
+/** `reportInput`: whether a group has nothing in it. No message says more of it. */
+const READ = { error: missing, reportInput: true } as const
+const NO_SETTING = 'is not a setting'
 const problemsIn = (issues: readonly z.core.$ZodIssue[]): Array<{ path: Array<string | number>; message: string }> =>
   issues.flatMap((issue) => {
     const path = issue.path.map((part) => (typeof part === 'symbol' ? String(part) : part))
-    // one thing or a list of them: what is wrong in the way that was meant says more than that neither fits
-    const meant = issue.code === 'invalid_union' && issue.message === 'Invalid input' ? issue.errors.filter((errors) => !errors.some((one) => one.path.length === 0 && one.code === 'invalid_type')) : []
-    if (meant.length === 1) return problemsIn(meant[0]!).map((one) => ({ path: [...path, ...one.path], message: one.message }))
-    return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ path: [...path, key], message: 'is not a setting' })) : [{ path, message: wordsOf(issue) }]
+    // one thing or a list of them, or one of several ways: what is wrong in the way that was meant says more than that none fits. Where the
+    // schema has words of its own for that, the way that was meant is the one whose names are all there
+    const isOwn = issue.code === 'invalid_union' && issue.message !== 'Invalid input'
+    const isEmpty = isGroup(issue.input) && Object.keys(issue.input).length === 0
+    const meant = issue.code === 'invalid_union' && !(isOwn && isEmpty) ? issue.errors.filter((errors) => !errors.some((one) => one.path.length === 0 && (isOwn || one.code === 'invalid_type'))) : []
+    if (meant.length === 1) {
+      const inner = problemsIn(meant[0]!)
+      // Zod's own words about a pattern say nothing to an operator
+      if (!isOwn || inner.every(({ message }) => !message.startsWith('Invalid '))) return inner.map((one) => ({ path: [...path, ...one.path], message: one.message }))
+    }
+    return issue.code === 'unrecognized_keys' ? issue.keys.map((key) => ({ path: [...path, key], message: NO_SETTING })) : [{ path, message: wordsOf(issue) }]
   })
 
 /** The line of a field; for one that is missing, the line of the group that it belongs to. */
@@ -1143,7 +1187,11 @@ export function readGroups(text: string, known: Record<string, z.ZodType>): Read
   const given = value as Record<string, unknown>
   const problems: SettingsProblem[] = []
   const problem = (path: ReadonlyArray<PropertyKey>, message: string) => void problems.push({ field: path.map(String).join('.'), line: lineOf(doc, lines, path), message })
-  for (const name of Object.keys(given)) if (!(name in known)) problem([name], 'is not a setting')
+  for (const name of Object.keys(given)) {
+    if (name in known) continue
+    const meant = nearest(name, Object.keys(known))
+    problem([name], meant === null ? NO_SETTING : `${NO_SETTING}. Do you mean ${JSON.stringify(meant)}?`)
+  }
 
   // each part for itself, so that a mistake in one does not hide those in another
   const found: Record<string, unknown> = {}
@@ -1152,9 +1200,13 @@ export function readGroups(text: string, known: Record<string, z.ZodType>): Read
       found.signIn = null
       continue
     }
-    const read = schema.safeParse(given[name], { error: missing })
+    const read = schema.safeParse(given[name], READ)
     if (read.success) found[name] = read.data
-    else for (const { path, message } of problemsIn(read.error.issues)) problem([name, ...path], message)
+    else
+      for (const { path, message } of problemsIn(read.error.issues)) {
+        const meant = message === NO_SETTING ? nearest(String(path.at(-1)), namesAt(schema, path.slice(0, -1), given[name])) : null
+        problem([name, ...path], meant === null ? message : `${message}. Do you mean ${JSON.stringify(meant)}?`)
+      }
   }
   return { given, found, problems, problem }
 }
@@ -1170,7 +1222,7 @@ function writtenOf(given: Record<string, unknown>, id: string): string[] {
 
 /** Reads one value as the settings file has it, for whoever gets one from another place. No problem repeats the value. */
 export function readValue<Value>(schema: z.ZodType<Value>, value: unknown): { ok: true; value: Value } | { ok: false; problems: Array<{ path: Array<string | number>; message: string }> } {
-  const read = schema.safeParse(value, { error: missing })
+  const read = schema.safeParse(value, READ)
   return read.success ? { ok: true, value: read.data } : { ok: false, problems: problemsIn(read.error.issues) }
 }
 
@@ -1201,11 +1253,15 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
 
 /** The text of a file with settings. */
 export function settingsText(path: string): string {
+  let bytes: Buffer
   try {
-    return readFileSync(path, 'utf8')
+    bytes = readFileSync(path)
   } catch (err) {
     throw new SettingsError([{ field: path, message: `cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})` }])
   }
+  // as some editors and a shell of Windows write a file: read as UTF-8 it would only have "no settings"
+  if (bytes.subarray(0, 4).includes(0) || ['fffe', 'feff'].includes(bytes.toString('hex', 0, 2))) throw new SettingsError([{ field: 'the file', message: 'is written in UTF-16: save it as UTF-8' }])
+  return bytes.toString('utf8')
 }
 
 export function readSettings(path: string, env: Record<string, string | undefined>): Settings {

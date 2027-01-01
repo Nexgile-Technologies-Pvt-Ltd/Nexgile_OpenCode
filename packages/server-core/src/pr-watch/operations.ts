@@ -16,6 +16,7 @@ import type { PrAutoFixResult, PrMergeMethod, PrMonitorState, PrSummary, PrWatch
 import { canFixLocally, prEntryId } from '@nexgile/shared/pr-watch'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { rulesOfSession, saidBySets } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import type {
   PrAutoMergeToolResult,
   PrBindToolResult,
@@ -205,6 +206,7 @@ export function createPrWatchOps(registry: PrWatchRegistry, sessionManager: ISes
       if (!parsed) return { ok: false, error: `Couldn't read "${ref}" as a PR.` }
       // CTL-6: turning it off always works
       if (enabled && rulesOfSession(sessionId).mergeWhenReady === false) {
+        noteRefusedWork({ by: 'rules', what: 'mergeWhenReady', sessionId })
         return { ok: false, error: `The rules of this chat do not let a pull request merge by itself when it is ready${saidBySets(sessionId, 'mergeWhenReady')}. A person merges it.` }
       }
 

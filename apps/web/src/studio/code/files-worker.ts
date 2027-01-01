@@ -30,6 +30,11 @@ export interface WorkerLike<Question, Answer> {
 /** The worker stopped: it failed, took too long, or this browser starts none. */
 export class WorkerStopped extends Error {
   override readonly name = 'WorkerStopped'
+
+  /** `isMissing`: its code did not come. The network was away for a moment, or a release took the file away. */
+  constructor(message: string, readonly isMissing = false) {
+    super(message)
+  }
 }
 
 interface Ask<Question, Answer> {
@@ -103,17 +108,18 @@ export class FilesWorker<Question, Answer> {
       running.resolve(data.answer)
       this.pump()
     }
-    worker.onerror = () => this.fail('The worker failed.')
+    // an error in its code has a message, and a worker whose code did not come has none
+    worker.onerror = (event) => this.fail('The worker failed.', typeof (event as { message?: unknown } | null)?.message !== 'string')
     return worker
   }
 
-  private fail(why: string): void {
+  private fail(why: string, isMissing = false): void {
     this.stop()
     const { running } = this
     this.running = null
     // The same may be asked again
     if (this.last?.files === running?.files && this.last?.question === running?.question) this.last = null
-    running?.reject(new WorkerStopped(why))
+    running?.reject(new WorkerStopped(why, isMissing))
     this.pump()
   }
 

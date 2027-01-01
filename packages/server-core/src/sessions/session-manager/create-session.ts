@@ -36,11 +36,13 @@ import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { getManagedSettings, isModelAllowed, modelNotAllowedMessage, permittedPermissionMode } from '@nexgile/shared/managed-settings'
 import { forWorkFrom, saidBySets } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { rememberedEffortFor } from '@nexgile/shared/agent/thinking-levels'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 import { sourceSlugsOnForSession } from './project-tools'
 import { isScheduled } from '../../artifacts/provenance'
+import { ofTheChatBefore } from '../../look-back/recorder'
 import { comesFrom, fromPerson, nobodySince, setWorksFor, spendingOf, worksForOf, type SessionWork } from './turn-persons'
 import { getLlmConnection } from '@nexgile/shared/config'
 import { getLastSessionChoice, type LastSessionChoice } from '@nexgile/shared/config/storage'
@@ -191,7 +193,11 @@ export async function createSession(
     const candidate = resolvedModelOption || modelConnection?.defaultModel
     if (candidate && !isAutoModel(candidate) && !isModelAllowed(managedModelSettings, candidate)) {
       const askedByName = !!options?.model && options.model !== 'fast' && options.model !== 'default'
-      if (askedByName) throw new Error(`${modelNotAllowedMessage(managedModelSettings, candidate)!.replace(/\.$/, '')}${underRules(() => saidBySets(null, 'models'))}.`)
+      if (askedByName) {
+        const sets = underRules(() => saidBySets(null, 'models'))
+        if (sets) noteRefusedWork({ by: 'rules', what: 'models', from: [...from, ...fromPerson(internal?.worksFor)] })
+        throw new Error(`${modelNotAllowedMessage(managedModelSettings, candidate)!.replace(/\.$/, '')}${sets}.`)
+      }
       const allowed = modelConnection ? underRules(() => getUtilityModelFallback(modelConnection)) : undefined
       if (allowed) resolvedModelOption = allowed
     }
@@ -492,7 +498,7 @@ export async function createSession(
       throw new Error(`Failed to load newly created session ${storedSession.id} for branch copy`)
     }
 
-    const sourceMessages = validatedBranch.sourceSession.messages.slice(0, validatedBranch.branchIdx + 1)
+    const sourceMessages = ofTheChatBefore(validatedBranch.sourceSession.messages.slice(0, validatedBranch.branchIdx + 1))
 
     // Re-map embedded paths: source messages were loaded with expandSessionPath(sourceDir),
     // so they contain absolute paths to the *source* session directory. When saved to the

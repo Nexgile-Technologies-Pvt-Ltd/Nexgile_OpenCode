@@ -89,12 +89,14 @@ export function OnItsWay({ part: { problem, again }, rows = 3 }: { part: Pick<On
 
 /** So long after the page: what the page itself asks for goes first. */
 export const FETCHED_AHEAD_MS = 3_000
+/** For a sheet that people open from the page right away: a work item from its list, what is connected to a page. */
+export const SHEET_AHEAD_MS = 1_000
 
 /** Fetches the code before somebody needs it, so that the first press is answered at once. Not on a slow line. */
-export function useFetchedAhead(part: PartCode<unknown>, isWanted: boolean): void {
+export function useFetchedAhead(part: PartCode<unknown>, isWanted: boolean, afterMs = FETCHED_AHEAD_MS): void {
   useEffect(() => {
     if (!isWanted || part.there !== null || isSlowLine()) return
-    const timer = setTimeout(() => void part.load().catch(() => undefined), FETCHED_AHEAD_MS)
+    const timer = setTimeout(() => void part.load().catch(() => undefined), afterMs)
     return () => clearTimeout(timer)
-  }, [part, isWanted])
+  }, [part, isWanted, afterMs])
 }

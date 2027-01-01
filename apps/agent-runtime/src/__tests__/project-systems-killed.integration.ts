@@ -7,9 +7,9 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { asanaToken, DEV_ASANA, DEV_TRELLO, type FakeApps, startFakeApps, trelloToken } from '../../../../infra/dev/fake-apps.ts'
 import { names } from './falling-programs.ts'
 import { actionWorkflow, type Decided, entry, filesOfOffice, FREE } from './google-office.ts'
-import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
+import { LESS_THAN_A_MINUTE, ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
-setDefaultTimeout(900_000)
+setDefaultTimeout(1_500_000)
 
 const [NAME, NUMBER] = [{ type: 'string', maxLength: 100 }, { type: 'string', maxLength: 300 }]
 const AT_ASANA = ['project', 'section', 'work'] as const
@@ -125,12 +125,12 @@ async function whenDone(all: readonly Work[], withinMs?: number): Promise<void> 
 test('three programs are killed more than 50 times while they set up projects and boards: each is there once with everything in it, and nothing is lost', async () => {
   let [falls, runs, seconds] = [0, 0, 0]
   // For less than a minute at a time: a call that was killed goes again after 70 seconds, and after its third time a run asks a person to look
-  for (const sign of ['K', 'L', 'M', 'N']) {
+  for (const sign of ['K', 'L', 'M', 'N', 'O', 'P']) {
     if (falls > 50) break
     const works = await worksOf(sign, 7)
     runs += works.all.length
     const began = performance.now()
-    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 35_000), begin(one)))), { copies: 3, mostMs: 55_000 })
+    falls += await programs.fallWhile(26, () => Promise.all(works.all.map(async (one) => (await Bun.sleep(Math.random() * 35_000), begin(one)))), LESS_THAN_A_MINUTE)
     seconds += (performance.now() - began) / 1_000
     await whenDone(works.all, 240_000)
     works.check()

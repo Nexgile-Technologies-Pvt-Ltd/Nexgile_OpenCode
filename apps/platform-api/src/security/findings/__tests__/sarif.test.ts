@@ -144,7 +144,7 @@ test('10,000 results are read at once', () => {
 describe('our own file', () => {
   const row = (more: Partial<FileRow> = {}): FileRow => ({
     id: Bun.randomUUIDv7(), repositoryId: '01934f5e-7a1b-7c3d-8e9f-0000000000d2', repositoryName: 'acme/shop', area: 'security', kind: 'sql_injection', cwe: [89], severity: 'high', severityRank: 1, confidence: 'sure', title: 'A query out of texts',
-    path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, dependency: null, state: 'new', acceptedUntil: null, pullRequest: null, assignee: null, foundBy: [{ kind: 'own_scan', name: 'own_scan', ref: null }], openedAt: new Date(0), lastSeenAt: new Date(0), version: 1,
+    path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, dependency: null, amount: null, state: 'new', acceptedUntil: null, pullRequest: null, assignee: null, foundBy: [{ kind: 'own_scan', name: 'own_scan', ref: null }], openedAt: new Date(0), lastSeenAt: new Date(0), version: 1,
     description: 'Words', steps: ['first', 'second'], proposal: 'Do that', code: { startLine: 3, lines: ['a', 'b', 'c', 'd'] }, advisories: [], printExact: 'p', stateReason: null, firstSeenAt: new Date(0), closedAt: null,
     repositoryUrl: 'https://github.com/acme/shop', defaultBranch: 'main', commit: 'a'.repeat(40), ...more,
   })
@@ -155,7 +155,23 @@ describe('our own file', () => {
     const [run] = readSarif(bytes(written(rows)))
     expect(run!.own.map(({ id, finding }) => [id, finding === null])).toEqual([[rows[0]!.id, false], [rows[1]!.id, true], [rows[2]!.id, true], [rows[3]!.id, false]])
     expect(run!).toMatchObject({ source: 'Nexgile', repositories: ['https://github.com/acme/shop'], findings: [] })
-    expect(run!.own[0]!.finding).toMatchObject({ cwe: [89], severity: 'high', confidence: 'sure', path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, code: { startLine: 3, lines: ['a', 'b', 'c', 'd'] }, steps: ['first', 'second'] })
+    // the title of the finding and not of its kind, and the words that explain it without the title once more
+    expect(run!.own[0]!.finding).toMatchObject({ title: 'A query out of texts', description: 'Words\n\nWhat to change: Do that', cwe: [89], severity: 'high', confidence: 'sure', path: 'src/größe/a b#1.ts', startLine: 4, endLine: 5, code: { startLine: 3, lines: ['a', 'b', 'c', 'd'] }, steps: ['first', 'second'] })
+  })
+
+  test('what is not about security says so, with what was counted, and is none in the list of somebody else either', () => {
+    const slow = row({ area: 'speed', kind: 'query_in_loop', cwe: [], severity: 'critical', amount: { value: 214, unit: 'questions', of: 'one page of 50 orders' } })
+    const text = written([slow, row()])
+    const [first, second] = JSON.parse(text).runs[0].results
+    expect(first.properties).toMatchObject({ severity: 'critical', counted: { value: 214, unit: 'questions', of: 'one page of 50 orders' } })
+    expect(['security-severity' in first.properties, 'security-severity' in second.properties, 'counted' in second.properties]).toEqual([false, true, false])
+    expect([first.codeFlows[0].message.text, second.codeFlows[0].message.text]).toEqual(['Why it grows', 'How somebody gets in'])
+    const [run] = readSarif(bytes(text))
+    expect(run!.own[0]!.finding).toMatchObject({ area: 'speed', kind: 'query_in_loop', severity: 'critical', amount: { value: 214, unit: 'questions', of: 'one page of 50 orders' } })
+    expect([run!.own[1]!.finding!.area, run!.own[1]!.finding!.kind]).toEqual([undefined, undefined])
+    // the same rule of another tool says nothing about ours
+    const [theirs] = readSarif(bytes(text.replaceAll('"Nexgile"', '"Some Linter"')))
+    expect(theirs!.findings.map(({ area, kind }) => [area, kind])).toEqual([[undefined, undefined], [undefined, undefined]])
   })
 
   test('has one run for each repository, and each rule once', () => {

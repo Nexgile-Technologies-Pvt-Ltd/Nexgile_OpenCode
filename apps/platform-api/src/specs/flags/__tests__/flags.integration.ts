@@ -690,6 +690,16 @@ describe('around it', () => {
 })
 
 describe('in a document that is there', () => {
+  test('an answer to a flag at the words of a heading goes below it (#2231)', async () => {
+    const { projectId, fileId } = await shop()
+    const answers = [keep, { title: 'Say it', change: 'replace', text: 'Orders are those that somebody paid.' }]
+    const documentId = await s.page(projectId, 'Cancel an order', pageOf(cancelRule), [flagOf(fileId, { at: 'Overview', kind: 'missing', quote: 'Overview', question: 'What is an order?', answers })])
+    const [t] = flagged(await s.threads(documentId))
+    expect(t!.flag!.question!.answers.map((a) => a.change)).toEqual(['keep', 'insert'])
+    expect((await s.decide('editor', documentId, t!, 1, { accept: true }))[0]).toMatchObject({ state: 'accepted' })
+    expect(await s.markdown(documentId)).toContain('## Overview\n\nOrders are those that somebody paid.\n\nWhat people do with an order.')
+  })
+
   test('comment_on_document sets a flag with its answers, and with the switch off a comment as before', async () => {
     const { projectId, fileId } = await shop()
     const documentId = await s.page(projectId, 'Cancel an order', pageOf(cancelRule, 'An email is sent.'), [])
@@ -704,6 +714,12 @@ describe('in a document that is there', () => {
       const refused = await s.tool(await s.turn(projectId), 'comment_on_document', { ...flag, ...over })
       expect([code(refused), said(refused)]).toEqual(['invalid_input', expect.stringContaining(words)])
     }
+    // #2231: at a heading, which is all that there is of a section whose text waits, an answer goes below it
+    const heading = await s.tool(await s.turn(projectId), 'comment_on_document', { ...flag, quote: { exact: 'Overview' }, question: 'Which orders?', answers: [keep, { ...take, text: 'Only orders that are paid.' }] })
+    const open = (await s.threads(documentId)).find((x) => x.id === heading.structuredContent.thread.id)!
+    expect(open.flag!.question!.answers.map((a) => a.change)).toEqual(['keep', 'insert'])
+    expect((await s.decide('editor', documentId, open, 1, { accept: true }))[0]).toMatchObject({ state: 'accepted' })
+    expect(await s.markdown(documentId)).toContain('## Overview\n\nOnly orders that are paid.\n\nWhat people do with an order.')
     const off = await s.tool(await s.turn(projectId), 'comment_on_document', { ...flag, quote: { exact: 'An email is sent.' } }, s.w)
     expect([code(off), said(off)]).toEqual([null, expect.stringContaining('Comment thread started')])
     expect((await s.threads(documentId)).find((x) => x.id === off.structuredContent.thread.id)!.flag).toBeUndefined()

@@ -27,7 +27,7 @@ export const DEV_OIDC_DEFAULT_PORT = 9400
 export const DEV_OIDC_PROGRAM = { id: 'made-up-platform', secret: 'dev-only' }
 export const DEV_OIDC_FALLBACK_PERSON: FakeOidcPerson = { email: 'dev@acme.test', name: 'Dev User' }
 
-const REPO_ROOT = resolve(import.meta.dir, '../../..')
+const REPO_ROOT = resolve(import.meta.dirname, '../../..')
 export const DEV_OIDC_DEFAULT_USERS = resolve(REPO_ROOT, 'infra/dev/seed/users.json')
 
 const USAGE = 'Usage: bun apps/platform-api/scripts/dev-oidc.ts [--port <n>] [--users <file>] [--host <address>] [--issuer <url>] [--programs <audience>]'

@@ -22,10 +22,12 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { driftSuggestionsPath } from '../paths'
 import { projectAllows } from '../permissions'
+import { reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AfterMerges } from './AfterMerges'
 import { NewCodeNotices } from './NewCodeNotices'
@@ -76,9 +78,9 @@ function Switch({ id, name, on, label, hint, disabled, onChange, note }: { id: s
           disabled={disabled}
           onClick={() => onChange(!on)}
           data-drift-setting={name}
-          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60 ${on ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}
         >
-          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${on ? 'translate-x-4' : 'translate-x-0.5'}`} />
+          <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${on ? 'translate-x-4 bg-background' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
         </button>
         <span id={`${id}-label`} className="text-label-sm font-medium">{label}</span>
       </div>
@@ -288,6 +290,7 @@ type State = { status: 'loading' } | ({ status: 'ready'; settings: DriftSettings
 export function DriftSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed?: () => void }) {
   const { t } = useTranslation()
   const [state, setState] = useState<State>({ status: 'loading' })
+  const order = useAnswerOrder()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [retried, setRetried] = useState<string | null>(null)
@@ -297,15 +300,16 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
   const hasOthers = useFlag('specs.drift_differences', org.orgId) && !org.personal
 
   const load = useCallback(async () => {
+    const counts = order.ask()
     try {
       const p = { orgId: org.orgId, projectId: project.id }
       const [settings, page] = await Promise.all([client.call('specs.drift.settings', { params: p }), client.call('specs.drift.checks', { params: p, query: { limit: DRIFT_PAGE_SIZE } })])
-      setState(s => ({ status: 'ready', settings, ...checksWith(s.status === 'ready' ? s : null, page) }))
+      if (counts()) setState(s => ({ status: 'ready', settings, ...checksWith(s.status === 'ready' ? s : null, page) }))
     } catch (error) {
       // what is on the screen stays when only a later read fails
       setState(s => (s.status === 'ready' ? s : { status: 'error', error }))
     }
-  }, [client, org.orgId, project.id])
+  }, [client, order, org.orgId, project.id])
 
   useEffect(() => {
     void load()
@@ -347,6 +351,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
         setState({ ...ready, settings: { ...ready.settings, ...change } })
         try {
           const settings = await client.call('specs.drift.updateSettings', { params, body: change })
+          order.changed()
           setState(s => (s.status === 'ready' ? { ...s, settings } : s))
         } catch (error) {
           setState(s => (s.status === 'ready' ? { ...s, settings: ready.settings } : s))
@@ -355,8 +360,15 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
       })}
       onRetry={driftCheckId => void run(async () => {
         setRetried(null)
-        const { check } = await client.call('specs.drift.retry', { params: { orgId: org.orgId, driftCheckId } })
+        const answer = await client.call('specs.drift.retry', { params: { orgId: org.orgId, driftCheckId } }).catch((error: unknown) => {
+          // somebody else pressed it a moment before, and it is done by now
+          if (reasonOf(error) !== 'not_stale') throw error
+          return null
+        })
+        if (answer === null) return load()
+        const { check } = answer
         setRetried(check.id)
+        order.changed()
         setState(s => (s.status === 'ready' ? { ...s, checks: s.checks.map(c => (c.id === check.id ? check : c)) } : s))
       })}
       onMore={() => void run(async () => {
@@ -373,6 +385,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
           onSave={async change => {
             try {
               const settings = await client.call('specs.drift.updateSettings', { params, body: change })
+              order.changed()
               setState(s => (s.status === 'ready' ? { ...s, settings } : s))
               return settings
             } catch (error) {

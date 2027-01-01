@@ -22,8 +22,11 @@ export interface ProductPlace {
   alsoRead?: true;
 }
 export interface ProductSource {
-  /** `page`, `description`, `answers`: of a product without code, a page of the project, its description, and what somebody answered in Get started. */
-  kind: 'repository' | 'document' | 'recording' | 'tickets' | 'message' | 'page' | 'description' | 'answers' | 'other';
+  /**
+   * `page`, `description`, `answers`: of a product without code, a page of the project, its description, and what somebody answered in Get started.
+   * `decision`: what a person said about this tree. Its `title` is the question and `at` the answer, or `title` is what they told the agent.
+   */
+  kind: 'repository' | 'document' | 'recording' | 'tickets' | 'message' | 'page' | 'description' | 'answers' | 'decision' | 'other';
   fileId: string | null;
   /** Of a page. */
   documentId?: string;
@@ -36,6 +39,8 @@ export interface ProductDifference {
   text: string;
   /** WHL-7: a document asks for it, and nothing that was found in the code does it. */
   notBuilt?: true;
+  /** WLK-3: the feature has its page, and what differs is as the last run read it: it was there when the page was written, so nobody is asked again. */
+  known?: true;
 }
 export type ProductFeatureChange = 'added' | 'name' | 'sentence' | 'code' | 'moved' | 'joined' | 'divided' | 'left_out' | 'taken_back' | 'release';
 
@@ -75,6 +80,7 @@ export type ProductTreeChange =
   | ({ do: 'leave_out'; reason?: string } & Of)
   | ({ do: 'take_back' } & Of)
   | ({ do: 'release'; later: boolean } & Of)
+  | ({ do: 'want' } & Of)
   | ({ do: 'add'; name: string; sentence: string } & Under);
 
 export type ProductTreeRefusal = 'gone' | 'version' | 'approved' | 'cycle' | 'too_deep' | 'too_many' | 'code_taken' | 'parent_left_out' | 'two_pages' | 'place_gone' | 'no_change';
@@ -95,6 +101,8 @@ export interface ProductTreeContext {
   limits: ProductTreeLimits;
   /** Of the project's documents: which words of a name count for its code. */
   language?: SpecLanguage;
+  /** Of a product without code: what a person decided, for which the change is made. It asks for the features that are added or wanted, where nothing else does. */
+  decision?: ProductSource;
 }
 
 export type ProductTreeResult<F extends ProductFeature = ProductFeature> =
@@ -339,11 +347,14 @@ function placesOfBoth(a: readonly ProductPlace[], b: readonly ProductPlace[], ma
 /** What is there once more is not added. */
 const together = <T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean, max: number): T[] => [...a, ...b.filter((x) => !a.some((y) => same(x, y)))].slice(0, max);
 
+const sameSource = (a: ProductSource, b: ProductSource): boolean => a.kind === b.kind && a.title === b.title && a.fileId === b.fileId && a.documentId === b.documentId && a.at === b.at;
+const withSource = (sources: readonly ProductSource[], one: ProductSource, max: number): ProductSource[] => [...sources.filter((s) => !sameSource(s, one)).slice(0, max - 1), one];
+
 function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChange, ctx: ProductTreeContext): void {
   const { limits } = ctx;
   if (change.do === 'add') {
     draft.fits(change.parentId, 1);
-    const added = draft.add({ parentId: change.parentId?.toLowerCase() ?? null, name: change.name, sentence: change.sentence });
+    const added = draft.add({ parentId: change.parentId?.toLowerCase() ?? null, name: change.name, sentence: change.sentence, ...(ctx.decision ? { sources: [ctx.decision] } : {}) });
     draft.place(added.id, change);
     if (change.parentId !== null && draft.byId.get(change.parentId.toLowerCase())!.later) draft.putLater(added.id, false);
     return;
@@ -396,7 +407,7 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
         {
           sentence: cut([into.sentence, own.sentence || own.name].filter((s) => s !== '').join('; '), limits.sentenceChars),
           places: placesOfBoth(into.places, own.places, limits.places),
-          sources: together(into.sources, own.sources, (a, b) => a.kind === b.kind && a.title === b.title && a.fileId === b.fileId && a.documentId === b.documentId && a.at === b.at, limits.sources),
+          sources: together(into.sources, own.sources, sameSource, limits.sources),
           differences: together(into.differences, own.differences, (a, b) => a.text === b.text, limits.differences),
           files: into.files + own.files,
           requirements: known ? expected(into) + expected(own) : null,
@@ -457,6 +468,16 @@ function make<F extends ProductFeature>(draft: Draft<F>, change: ProductTreeChan
       else draft.putFirst(own.id);
       return;
     }
+    case 'want': {
+      // as with everything else, what is under it goes along; and one that holds something wanted is no idea either
+      const branch = branchOf(draft.all, own.id);
+      for (const f of [...branch, ...aboveOf(draft.byId, own.parentId)]) {
+        if (f.idea === undefined || f.approvedAt !== null) continue;
+        const { idea: _, ...asked } = draft.set(f.id, ctx.decision && branch.includes(f) ? { sources: withSource(f.sources, ctx.decision, limits.sources) } : {});
+        draft.byId.set(f.id, asked as F);
+      }
+      return;
+    }
     case 'take_back': {
       if (own.state === 'in') return;
       const back = { state: 'in', reason: null, leftWith: null } as const;
@@ -482,6 +503,49 @@ export function changeTree<F extends ProductFeature>(features: readonly F[], cha
     return { ok: false, reason: error.reason, id: error.feature?.id ?? null, version: error.feature?.version || null };
   }
   return { ok: true, features: inOrder(draft.all).map((o) => o.feature), touched: [...draft.touched], removed: draft.removed };
+}
+
+/** What a person answered to a question about the tree. */
+export interface TreeDecision {
+  /** The question, and the answer in words. */
+  source: ProductSource;
+  /** The features that the answer asks for; null: it is in own words, and nobody knows. */
+  wants: readonly string[] | null;
+}
+
+/** The answer to a question about the tree as what asks for a feature: another answer to the same question takes its place. */
+export const treeDecision = (question: string, answer: string, wants: readonly string[] | null): TreeDecision => ({ source: { kind: 'decision', fileId: null, title: cut(question, 300), at: cut(answer.replace(/\s+/g, ' ').trim(), 200) }, wants });
+
+/**
+ * The tree with what an answer decides about its features, beside what the agent changes for it:
+ *
+ * - One that it asks for is in the tree and no idea any more, and the answer is what asks for it.
+ * - One that only another answer to the same question asked for is an idea again, unless this one asks for it too.
+ *
+ * What is approved stays as it is. The features that stay as they were are the same objects.
+ */
+export function decideTree<F extends ProductFeature>(features: readonly F[], { source, wants }: TreeDecision, ctx: ProductTreeContext): F[] {
+  let now = [...features];
+  const change = (id: string, what: 'take_back' | 'want'): void => {
+    const own = now.find((f) => f.id === id);
+    const made = own && changeTree(now, { do: what, id, version: own.version }, { ...ctx, decision: source });
+    if (made?.ok) now = made.features;
+  };
+  const isOld = (s: ProductSource): boolean => s.kind === 'decision' && s.title === source.title && !sameSource(s, source);
+  if (now.some((f) => f.sources.some(isOld))) {
+    const wanted = wants === null ? null : new Set(wants.flatMap((id) => branchOf(now, id)).map((f) => f.id));
+    now = now.map((f): F => {
+      if (f.approvedAt !== null || !f.sources.some(isOld)) return f;
+      const isAsked = wanted === null || wanted.has(f.id);
+      const sources = isAsked ? withSource(f.sources.filter((s) => !isOld(s)), source, ctx.limits.sources) : f.sources.filter((s) => !isOld(s));
+      return { ...f, sources, ...(isAsked || sources.length > 0 || f.idea !== undefined ? {} : { idea: '' }), version: f.version + 1 };
+    });
+  }
+  for (const id of wants ?? []) {
+    change(id, 'take_back');
+    change(id, 'want');
+  }
+  return now;
 }
 
 /** WLK-3: whether the program left a feature out, for pages tell of it already: its reason is the titles of these pages. Without a reason: the last run knew it, and made no page of it. */
@@ -602,7 +666,7 @@ export interface ProductTreeEstimate {
   pages: number;
   requirements: number;
   criteria: number;
-  /** Pages of designs: one for each feature that is written with its requirements (DGN-3), and one for each part that several share, of which a product that nobody built has none. */
+  /** Pages of designs: one for each feature that is written with its requirements (DGN-3), and those of the system (`ProductTreeWork.system`), of which a product that nobody built has none. */
   designs: number;
   /** WHL-7: pages of a new product itself, which are written before its features. */
   product: number;
@@ -627,6 +691,8 @@ export interface ProductTreeWork {
   model: ProductTreeWord;
   /** Parts that several features use. */
   shared: number;
+  /** DGN-2: pages of the design of the system that the run will write, the overview among them. Absent: nobody knows, so there is one for each shared part. */
+  system?: number | undefined;
   /** WHL-7: nobody built the product: so many pages of the product itself are to write first, and none of a part that runs. */
   isNew?: { pages: number } | undefined;
 }
@@ -655,12 +721,13 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
   // the part of a family that one helper writes takes its time however many there are, at most its largest pages; before the pages of the product nobody begins
   const parts = [...families.values()].map((all) => all.sort((a, b) => b - a).slice(0, most).reduce((n, x) => n + x, 0));
   const turns = first + Math.max(work / rates.helpers, ...parts, 0);
-  const designs = open.length === 0 ? 0 : open.filter((f) => !f.later).length + (o.isNew ? 0 : o.shared);
   const isNew = o.isNew !== undefined;
+  const withDesign = open.filter((f) => !f.later).length;
+  const system = isNew ? 0 : (o.system ?? (open.length === 0 ? 0 : o.shared));
   const { low, high } = costOf(o, {
     work: first + work,
     branches: branchesFor(open.length, isNew) + (product > 0 ? 1 : 0),
-    designs: branchesFor(open.filter((f) => !f.later).length, isNew) + (isNew || o.shared === 0 || open.length === 0 ? 0 : o.shared + OVERVIEW),
+    designs: branchesFor(withDesign, isNew) + system + (o.system === undefined && system > 0 ? OVERVIEW : 0),
   });
   const writing = turns * rates.minutes * factor.minutes;
   // the first pages are checked while the others are written; nothing is checked of a product that nobody built
@@ -669,7 +736,7 @@ export function treeEstimate(features: readonly ProductFeature[], o: ProductTree
     pages: open.length,
     requirements,
     criteria: Math.round(requirements * rates.criteria),
-    designs,
+    designs: withDesign + system,
     product,
     minutes: Math.ceil(writing + checking),
     lowUsd: cents(low),
@@ -693,7 +760,7 @@ export function familiesWithin<F extends ProductFeature>(features: readonly F[],
   const first = (o.isNew?.pages ?? 0) * PRODUCT_PAGE * o.rates.highUsd * o.factors[o.model].usd;
   let left = Math.round((budgetUsd - first) * 100);
   return (parts.get(null) ?? []).filter((top) => {
-    const { pages, highUsd } = treeEstimate(branchOf(features, top.id, parts), { ...o, shared: 0, ...(o.isNew ? { isNew: { pages: 0 } } : {}) });
+    const { pages, highUsd } = treeEstimate(branchOf(features, top.id, parts), { ...o, shared: 0, system: 0, ...(o.isNew ? { isNew: { pages: 0 } } : {}) });
     const needs = Math.round(highUsd * 100);
     if (pages === 0 || needs > left) return false;
     left -= needs;
@@ -716,7 +783,8 @@ export function builtOf(features: readonly ProductFeature[]): Map<string, BuiltS
   /** Whether code of it was found, and whether something of it was not. */
   const look = (f: ProductFeature): { some: boolean; lacks: boolean } => {
     const below = (parts.get(f.id) ?? []).map(look);
-    const some = f.files > 0 || below.some((b) => b.some);
+    // what it does can stand in files that other features write down: keeping a tool longer in the file of borrowing one
+    const some = f.files > 0 || f.places.some((p) => p.alsoRead) || below.some((b) => b.some);
     // a heading says nothing of its own that could be missing
     const lacks = f.differences.some((d) => d.notBuilt) || below.some((b) => b.lacks) || (!some && f.documentId !== null);
     if (f.documentId !== null) out.set(f.id, !some ? 'not_built' : lacks ? 'partly' : 'built');

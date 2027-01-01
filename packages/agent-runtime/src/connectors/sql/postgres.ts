@@ -18,6 +18,11 @@ import { tooManyBytes } from './warehouse/asked.ts'
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 
 /** What the database shall write, whatever its own settings are. */
+/**
+ * For tables that stand in lists. A condition of the statement stands in the list and around it, so the database counts it two times and expects one row where there are a thousand. Then it
+ * would read the whole other list for each of them. Asked of `pg_settings`, because not everything that speaks this protocol has the setting.
+ */
+const WITHOUT_LOOPS = "(select set_config(name, 'off', true) from pg_settings where name = 'enable_nestloop')"
 const FORMS: Record<string, string> = { TimeZone: 'UTC', DateStyle: 'ISO, YMD', IntervalStyle: 'iso_8601', bytea_output: 'hex', extra_float_digits: '1', lc_monetary: 'C' }
 /** A session that waits between two statements longer than this has lost its program. */
 const IDLE_MS = 15_000
@@ -54,6 +59,21 @@ const ROW_RULES = `
   )
   select exists (select from used u where (row_security_active(u.oid) and u.oid not in (select oid from hidden))
     or (u.relkind = 'v' and position($1 in pg_get_viewdef(u.oid)) > 0))`
+
+/**
+ * Those of the named tables and views that no rule holds for, for this account. One that is not there counts too. A view is as good as a rule when it uses the person itself, or when it
+ * reads with the rights of the account and every table behind it has a rule.
+ */
+const WITHOUT_RULE = `
+  with named as (
+    select n.at, c.oid, c.relkind, coalesce(c.reloptions::text ~* 'security_invoker=(true|on|yes|1)', false) as is_invoker
+    from unnest($2::text[], $3::text[]) with ordinality as n(in_schema, name, at) left join pg_namespace s on s.nspname = n.in_schema left join pg_class c on c.relnamespace = s.oid and c.relname = n.name
+  ), behind as (
+    select n.at, d.refobjid as oid from named n join pg_rewrite r on r.ev_class = n.oid join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = r.oid and d.refclassid = 'pg_class'::regclass
+    where n.relkind = 'v' and d.refobjid <> n.oid
+  )
+  select n.at from named n where not coalesce(row_security_active(n.oid) or (n.relkind = 'v' and (position($1 in pg_get_viewdef(n.oid)) > 0
+    or (n.is_invoker and (select bool_and(row_security_active(b.oid)) from behind b where b.at = n.at)))), false)`
 
 const SIGNS = { equals: '=', less: '<', at_most: '<=', more: '>', at_least: '>=' } as const
 
@@ -189,6 +209,7 @@ export async function openPostgres(settings: Settings, secret: DatabaseSecret, s
 
 class PostgresSession implements Session {
   usable = true
+  isOver: Promise<boolean> | null = null
   /** The number of this session at the server, to end its work from another one. */
   private pid: string | null = null
   private readonly ownKinds = new Map<number, ColumnKind>()
@@ -215,7 +236,7 @@ class PostgresSession implements Session {
       await this.run('begin isolation level repeatable read read only')
       const names = Object.keys(own)
       const start = await this.run(
-        `select ${names.map((_, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`).join(', ')}, pg_backend_pid(), ${BEHIND}`,
+        `select ${names.map((_, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`).join(', ')}, ${request.question.kind === 'query' && request.question.isInLists ? `${WITHOUT_LOOPS}, ` : ''}pg_backend_pid(), ${BEHIND}`,
         names.flatMap((name) => [name, own[name]!]),
       )
       const [pid, behind = null] = start[0]!.slice(-2)
@@ -225,15 +246,16 @@ class PostgresSession implements Session {
       const stated = request.allowed ? await this.statedBytes(read, values, request.allowed) : null
       const began = performance.now()
       await this.run(read, values)
-      if (person?.hasRowRules) await this.checkRowRules()
+      if (person?.hasRowRules) await this.checkRowRules(person.everyTable)
       const before = request.allowed && (await this.readSoFar())
-      const rows = new Rows(limit)
+      const rows = new Rows(limit, request.into)
       let columns: Column[] = []
       for (let isMore = true; isMore; ) {
-        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.all.length)} from nexgile_read`)
+        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.count)} from nexgile_read`)
         columns = await this.columnsOf(batch.fields)
         isMore = batch.rows.length > 0
         for (const row of batch.rows) isMore = rows.add(row)
+        await rows.room
       }
       const ms = Math.round(performance.now() - began)
       const used = before && { statedBytes: stated, readBytes: readSince(before, await this.readSoFar()), ms }
@@ -241,10 +263,12 @@ class PostgresSession implements Session {
     })
   }
 
-  estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal): Promise<number> {
+  estimate(question: Extract<Question, { kind: 'query' }>, _tables: readonly TablePath[], signal: AbortSignal, person?: string): Promise<number> {
     return this.guarded(signal, async () => {
       await this.run('begin isolation level repeatable read read only')
       await this.run("select set_config('statement_timeout', $1, true)", [String(MAX_READ_MS)])
+      // the rules are looked at when it is planned
+      if (person !== undefined) await this.run('select set_config($1, $2, true)', [personSettingOf(this.settings), person])
       const { text, values } = postgresText(question, 0)
       return await this.plannedBytes(`declare nexgile_read no scroll cursor for ${text}\n`, values)
     })
@@ -372,7 +396,14 @@ class PostgresSession implements Session {
    * Rules about rows that the package counts on have to be there, and have to hold for this account. Asked after the cursor is made and before
    * the first row: then the tables and views of the read are locked, so the database itself says which ones they are, also for a query.
    */
-  private async checkRowRules(): Promise<void> {
+  private async checkRowRules(everyTable?: readonly TablePath[]): Promise<void> {
+    if (everyTable) {
+      const setting = personSettingOf(this.settings)
+      const open = await this.run(WITHOUT_RULE, [setting, listText(everyTable.map((path) => path.at(-2)!)), listText(everyTable.map((path) => path.at(-1)!))])
+      if (open.length === 0) return
+      const names = open.map(([at]) => everyTable[Number(at) - 1]!.slice(-2).join('.')).join(', ')
+      throw new SqlFailure('refused', 'no_row_rules', `The database has no rule about the rows of ${names} that holds for this account. A table needs row level security with a policy, and a view "security_invoker" or the setting "${setting}" in its own query.`)
+    }
     const [row] = await this.run(ROW_RULES, [personSettingOf(this.settings)])
     if (row?.[0] === 't') return
     throw new SqlFailure('refused', 'no_row_rules', `The package says that the database has rules about the rows of this read, and for this account none is active. A view needs "security_invoker", or the setting "${personSettingOf(this.settings)}" in its own query.`)
@@ -383,7 +414,7 @@ class PostgresSession implements Session {
     const drop = () => { this.usable = false }
     const stop = () => {
       drop()
-      void this.cancel()
+      this.isOver ??= this.cancel()
     }
     // everything that a query could set for the session is undone, also what it did not set for the transaction alone
     return guarded({ signal, isUsable: () => this.usable, stop, undo: () => this.run('rollback'), drop, failure }, work)
@@ -399,16 +430,19 @@ class PostgresSession implements Session {
   }
 
   /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
-  private async cancel(): Promise<void> {
-    if (this.pid === null) return
+  private async cancel(): Promise<boolean> {
+    // no question has gone there yet
+    if (this.pid === null) return true
     try {
       const helper = await this.another(AbortSignal.timeout(CANCEL_MS))
       const timer = setTimeout(helper.destroy, CANCEL_MS)
-      await helper.client.query('select pg_cancel_backend($1)', [this.pid]).catch(() => {})
+      const isTold = await helper.client.query('select pg_cancel_backend($1)', [this.pid]).then(() => true, () => false)
       clearTimeout(timer)
       helper.destroy()
+      return isTold
     } catch {
       // the time limit of the statement is still there
+      return false
     }
   }
 }
@@ -431,7 +465,8 @@ function connectFailure(error: unknown): Error {
   if (code === '3D000') return new SqlFailure('refused', 'no_login', 'The database of the connection does not exist.')
   if (code === '42501') return new SqlFailure('refused', 'no_login', 'The account of the connection may not use this database.')
   if (message.includes('authenticationOk message type')) return new SqlFailure('refused', 'no_login', UNKNOWN_WAY)
-  if (code === '53300' || code === '57P03') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
+  // 55000: an administrator lets nobody into it for a while
+  if (code === '53300' || code === '57P03' || code === '55000') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
   if (code === 'ENOTFOUND') return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
   if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO/i.test(code)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${code}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (message.includes('does not support SSL')) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')

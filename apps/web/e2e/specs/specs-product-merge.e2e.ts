@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openToolLink } from './support/feature-tools.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
@@ -93,8 +94,7 @@ test('RPL-8: two shops become one: rows, choices, sums and the new tree; a contr
 
   // from the features, by keyboard, to the form; it says what is missing, and goes there
   const [ana, ben, vic] = [ANA, BEN, VIC].map((who) => team.people[who]!.page) as [Page, Page, Page]
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, 'NEU')}/features`, ana.getByRole('link', { name: en('specs.productMerge.title') }).first())
-  await ana.getByRole('link', { name: en('specs.productMerge.title') }).first().focus()
+  await (await openToolLink(ana, team, 'NEU', 'merge')).focus()
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-merge-none]')).toBeVisible()
   await expectNoSeriousViolations(ana, { include: 'main' })
@@ -104,7 +104,7 @@ test('RPL-8: two shops become one: rows, choices, sums and the new tree; a contr
   await ana.keyboard.press('Enter')
   await expect(field(ana, 'specs.productMerge.start.name')).toBeFocused()
   await ana.keyboard.press('Enter')
-  await expect(ana.getByText(en('specs.productMerge.start.nameMissing'))).toBeVisible()
+  await expect(ana.getByText(en('specs.productMerge.start.nameMissing')).first()).toBeVisible()
   await ana.keyboard.type(NAME)
   await ana.keyboard.press('Enter')
   const product = (n: number) => dialog(ana).locator(`[data-merge-start-side="${n}"]`)
@@ -177,7 +177,7 @@ test('RPL-8: two shops become one: rows, choices, sums and the new tree; a contr
   await ana.keyboard.press('Enter')
   await expect(ana.locator('[data-merge-pick="side:a"] input')).toBeFocused()
   await ana.locator('[data-merge-save]').click()
-  await expect(ana.getByText(en('specs.productMerge.choose.whatMissing'))).toBeVisible()
+  await expect(ana.getByText(en('specs.productMerge.choose.whatMissing')).first()).toBeVisible()
   await expect(ana.locator('[data-merge-lost]')).toHaveCount(0)
   await ana.locator('[data-merge-pick="side:b"] input').check()
   await expect(ana.locator('[data-merge-lost="1"]')).toContainText('Cart (Webladen)')

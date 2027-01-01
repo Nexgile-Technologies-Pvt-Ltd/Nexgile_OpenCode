@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head><title>Museum</title></head>
+<body>
+<h1>What we have</h1>
+<p>{{ opening }}</p>
+<ul>{% for thing in object_list %}<li><a href="{{ thing.get_absolute_url }}">{{ thing.title }}</a></li>{% endfor %}</ul>
+</body>
+</html>

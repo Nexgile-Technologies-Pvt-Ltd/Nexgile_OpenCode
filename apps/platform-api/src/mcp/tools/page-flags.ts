@@ -5,6 +5,8 @@
  *
  * TRC-9: Create on the page asks about the restricted files that this answer had read as well. A page that was created meanwhile has nobody
  * who would be asked, so nothing that rests on such a file is written there.
+ *
+ * #2420: a page that a run before wrote gets them as well, for what a text says that is new since (specs/recovery/earlier-pages.ts), and for nothing else.
  */
 import type { OrgTx } from '@nexgile/db'
 import { readPageFlag } from '@nexgile/platform-client/mcp-tools'
@@ -12,6 +14,7 @@ import type { DocumentProposal } from '../../specs/agent-chat/proposals.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { addFlags } from '../../specs/flags/add.ts'
 import { fullDepthOn } from '../../specs/full-depth.ts'
+import { earlierForFlags, type EarlierPage } from '../../specs/recovery/earlier-pages.ts'
 import { readDocuments, type DocumentRow } from '../../specs/recovery/work-store.ts'
 import { peopleOf, restrictedAmong } from '../../specs/restricted/files.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -29,10 +32,12 @@ export interface KeptFlags {
 /** Refused flags that the message names; the others are counted. */
 const NAMED = 12
 
+type Page = Pick<DocumentRow, 'name' | 'title' | 'kind' | 'messageId' | 'proposalId' | 'documentId'> & Partial<Pick<EarlierPage, 'markdown'>>
+
 const nameKey = (s: string) => s.trim().toLowerCase()
 
-/** The page of the run that is meant: by its name, else by a title that only one has. */
-function pageNamed(documents: readonly DocumentRow[], name: string): DocumentRow | null {
+/** The page that is meant: by its name, else by a title that only one has. */
+function pageNamed<P extends Page>(documents: readonly P[], name: string): P | null {
   const key = nameKey(name)
   const byName = documents.filter((d) => nameKey(d.name) === key)
   const found = byName.length > 0 ? byName : documents.filter((d) => nameKey(d.title) === key)
@@ -48,9 +53,12 @@ export async function pageFlags(deps: McpToolDeps, ctx: McpToolContext, at: { or
   if (!at.isLast) throw new McpToolFailure('invalid_input', 'flags: an area gives its flags with propose_document, at the page that it writes.')
   if (!fullDepthOn(deps.app.flags, at.org.id, ctx.principal.userId)) throw new McpToolFailure('feature_disabled', 'flags: they are turned off for now. Name the differences in your answer.')
   const { org } = at
-  const documents = await inOrg(deps, ctx, org, 'note_only_on_paper.pages', (tx) => readDocuments(tx, at.runId))
+  const { documents, earlier } = await inOrg(deps, ctx, org, 'note_only_on_paper.pages', async (tx) => ({
+    documents: await readDocuments(tx, at.runId), earlier: await tx.readFilesAs({ userId: ctx.principal.userId }, () => earlierForFlags(tx, at.runId, at.messageId)),
+  }))
+  const isOnNew = ({ other }: NamedFlag) => (other?.fileId !== undefined && earlier.files.has(other.fileId)) || (other?.ticket !== undefined && earlier.tickets.has(other.ticket))
   const refused: Array<{ index: number; problem: string }> = []
-  const pages = new Map<DocumentRow, Array<{ index: number; flag: NamedFlag }>>()
+  const pages = new Map<Page, Array<{ index: number; flag: NamedFlag }>>()
   const unanswered: Array<{ index: number; why: string }> = []
   for (const [index, input] of flags.entries()) {
     const read = readPageFlag(input)
@@ -60,11 +68,12 @@ export async function pageFlags(deps: McpToolDeps, ctx: McpToolContext, at: { or
     }
     if (read.without) unanswered.push({ index, why: read.without })
     const { page, ...flag } = read.flag
-    const doc = pageNamed(documents, page)
-    if (doc) pages.set(doc, [...(pages.get(doc) ?? []), { index, flag }])
+    const doc = pageNamed<Page>(documents, page) ?? pageNamed<Page>(earlier.pages, page)
+    if (doc?.markdown !== undefined && !isOnNew(flag)) refused.push({ index, problem: `an earlier run wrote "${doc.name}": only what a text with new="yes" says otherwise is flagged there, with this text in other.` })
+    else if (doc) pages.set(doc, [...(pages.get(doc) ?? []), { index, flag }])
     else refused.push({ index, problem: `the run has no page "${page}": take the name of one of the pages in your instructions.` })
   }
-  const asked: Array<{ doc: DocumentRow; own: Array<{ index: number; flag: NamedFlag }>; check: AskedFlags }> = []
+  const asked: Array<{ doc: Page; own: Array<{ index: number; flag: NamedFlag }>; check: AskedFlags }> = []
   for (const [doc, own] of pages) asked.push({ doc, own, check: await askedFlags(deps, ctx, { orgId: org.id, projectId: at.projectId }, own.map((o) => o.flag), []) })
   return {
     async keep(tx, now) {
@@ -79,12 +88,12 @@ export async function pageFlags(deps: McpToolDeps, ctx: McpToolContext, at: { or
           continue
         }
         if (doc.documentId !== null && rests.length > 0) {
-          refuse(own, `a person created "${doc.name}" meanwhile, and what you read is restricted: name it in your answer instead.`)
+          refuse(own, `${doc.markdown === undefined ? `a person created "${doc.name}" meanwhile` : `"${doc.name}" is in the project already`}, and what you read is restricted: name it in your answer instead.`)
           continue
         }
-        const { flags: held, read, refused: wrong } = await check.sift(tx, { projectId: at.projectId, markdown: proposal.markdown, kind: doc.kind, renumbered: new Map() })
+        const { flags: held, read, refused: wrong } = await check.sift(tx, { projectId: at.projectId, markdown: doc.markdown ?? proposal.markdown, kind: doc.kind, renumbered: new Map() })
         refused.push(...wrong.map((r) => ({ index: own[r.index]!.index, problem: r.problem })))
-        const done = await addFlags(tx, doc, held.map((f) => (rests.length > 0 ? { ...f, rests } : f)), now)
+        const done = await addFlags(tx, doc, held.map((f) => ({ ...f, ...(rests.length > 0 ? { rests } : {}), ...(doc.markdown === undefined ? {} : { run: at.runId }) })), now)
         added += done?.added ?? 0
         known += done?.known ?? 0
         await sourcesNamedInRun(tx, ctx, at.projectId, read.map((r) => ({ ...r, withCode: false })), now)

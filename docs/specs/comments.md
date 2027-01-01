@@ -36,6 +36,7 @@ text, and works on an approved document too.
   "Text changed". A Word or PDF file made with the comments says the same.
 - When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
   says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
+  The same words in another sentence are not the ones it was on: the comment does not go to them.
 
 ## The Comments tab
 
@@ -184,6 +185,9 @@ finding as its source. The two belong together:
 | Taken back while it waits | As before |
 | Taken back after it was accepted | Open again, with a note, and the text is as it was before |
 
+- **At a heading**, a sentence is added below it, and never takes its place: "The opening hours are those on the door." at **Architecture** is
+  the first sentence of that section. Another name for a heading replaces it, except for the headings that a document begins with, such as
+  **Overview** in a design.
 - **Accept at once.** Whoever may decide on suggestions can have the same press accept the change. It is a choice of each person, off at first
   (`acceptsAtOnce` of `me.update`). For whoever may only suggest, and in an [approved](approvals.md) document, the change waits: an approved
   document is never opened again by this press. A change that belongs to a section which is itself only suggested yet, such as an answer to a
@@ -321,7 +325,7 @@ comment with it, and the list of threads answers `reviewedAt`.
 
 A flag is a comment with a kind that an agent sets **while it writes a page**: two of its sources do not agree, the code does something else, or
 nobody says what has to be said. The page says what holds for now, and the flag stands at the sentence with what the other place says, what was
-written for now and why, a question, and two or three answers of which one can be recommended. This is there while the switch `specs.full_depth` is on.
+written for now and why, a question, and two or three answers of which one can be recommended.
 
 - **Before the page is there** its flags wait with the proposal. The card in the chat has their number by kind and, under **What needs a decision**, each
   with its place and its question. The answer names only the most important ones. Those of a long run can be

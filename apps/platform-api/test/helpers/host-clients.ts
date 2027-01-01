@@ -57,7 +57,8 @@ export async function githubUnderTest(): Promise<GitHubUnderTest> {
   const fake = await startFakeGitHub({ port: 0, fixtures: { ...fixtures, repositories: fixtures.repositories.filter((r) => r.fullName.startsWith('octo-org/')), installations: fixtures.installations.filter((i) => i.id === 42) } })
   const jwt = signAppJwt(fake.privateKeyPem, { iss: fake.appId }, Math.floor(Date.now() / 1000))
   const { token } = (await (await fetch(`${fake.apiUrl}/app/installations/42/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${jwt}` } })).json()) as { token: string }
-  const client = new GitHubClient({ apiUrl: fake.apiUrl, webUrl: fake.webUrl })
+  // the made-up GitHub asks a real Git about each pull request of a list, and that takes long beside other tests
+  const client = new GitHubClient({ apiUrl: fake.apiUrl, webUrl: fake.webUrl, timeoutMs: 60_000 })
   return {
     name: 'GitHub',
     host: new GitHubHostClient(client, async () => token, 'installation'),

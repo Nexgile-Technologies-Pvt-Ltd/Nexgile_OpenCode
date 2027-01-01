@@ -34,8 +34,9 @@ import { BUGFIX_AGENT_ID, DEFAULT_AGENT_ID } from '@nexgile/shared/agents'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
 import { useWaitingFor } from '@/hooks/useWaitingFor'
-import { routes, navigate } from '@/lib/navigate'
+import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { SPEC_DOC_FILE_NAMES, type SpecDetail, type SpecDocKind, type SpecSyncFilesResult } from '@nexgile/shared/specs/types'
+import { useRoleAllows } from '@/host'
 
 interface SpecInfoPageProps {
   specName: string
@@ -67,6 +68,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
     return () => window.removeEventListener(SPEC_DOC_REQUEST_EVENT, onRequest)
   }, [specName])
   const [reviewing, setReviewing] = useState(false)
+  const mayAsk = useRoleAllows('sessions:sendMessage')
   // Every workspace is local (issue #7), so the files can always be opened here
   const canRevealLocally = true
   const actions = useSpecActions(workspaceId, workingDirectory)
@@ -288,7 +290,8 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
   }, [spec, workspaceId, workingDirectory, t])
 
   const handleDelete = useCallback(async () => {
-    if (await actions.deleteSpec(specName)) navigate(routes.view.specs())
+    const goFromHere = navigateFromHere()
+    if (await actions.deleteSpec(specName)) goFromHere(routes.view.specs())
   }, [actions, specName])
 
   const progress = spec?.taskProgress
@@ -405,7 +408,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
         )}
       </Info_Page>
 
-      {spec && shownDoc && (
+      {spec && shownDoc && mayAsk && (
         <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-end px-6">
           <Button
             type="button"

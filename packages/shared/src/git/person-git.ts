@@ -34,6 +34,8 @@ export type ActingAt = ActingName & {
   provider: 'github' | 'gitlab' | 'azure_devops' | 'bitbucket';
   /** The server's name: `github.com`, `dev.azure.com/contoso`. */
   host: string;
+  /** CTL-5: our bot pushes there only what the person may push, and their account, which says so, is there. */
+  hasAccount?: boolean;
 };
 
 /** What the person can do themselves about a "nobody": link an account, or link it again. */
@@ -52,6 +54,8 @@ export interface AccountAsk {
   needs: AccountNeed;
   /** Where they link it. */
   page: string;
+  /** CTL-5: a push of our bot waits for it, which pushes only what they may push themselves. */
+  isBots?: boolean;
 }
 
 /** Whose name a pull request has, and for our bot why: its card says it. */
@@ -118,6 +122,7 @@ export function personGitNote(at: readonly ActingAt[]): string | null {
 }
 
 /** When the account is there: the turn that goes on by itself begins with this. */
-export function accountThereNote(ask: Pick<AccountAsk, 'provider'>): string {
+export function accountThereNote(ask: Pick<AccountAsk, 'provider' | 'isBots'>): string {
+  if (ask.isBots) return `The person linked their ${GIT_SERVER_NAMES[ask.provider]} account. Pushes work again where they may push themselves. Go on with what waited for it, if something still does.`;
   return `The person linked their ${GIT_SERVER_NAMES[ask.provider]} account. Commits, pushes and pull requests work again, in their name. Go on with what waited for it, if something still does.`;
 }

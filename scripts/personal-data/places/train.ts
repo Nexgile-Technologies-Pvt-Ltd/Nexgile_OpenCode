@@ -25,7 +25,7 @@ import { type Language, type Sources, Values } from './made-up-values.ts'
 const folder = process.argv[2]!
 const SMALLER = option('smaller', 1)
 /** Texts of one file at most: the sources differ in length and in worth. */
-const MOST: ReadonlyArray<readonly [part: string, most: number]> = [['wiki_train_it', 6_000], ['wiki_train_nl', 6_000], ['wiki_train_p', 6_000], ['wiki', 40_000], ['nym', 70_000], ['nemo', 14_000]]
+const MOST: ReadonlyArray<readonly [part: string, most: number]> = [['wiki_train_it', 6_000], ['wiki_train_nl', 6_000], ['wiki_train_p', 6_000], ['wiki', 40_000], ['nym', 70_000], ['nemo', 14_000], ['tat', 28_000]]
 let random = randomFrom(22_35)
 const sources = JSON.parse(readFileSync(join(folder, 'sources.json'), 'utf8')) as Sources
 const names = readWeights(readFileSync(join(import.meta.dir, '../../../packages/agent-runtime/src/content-checks/meaning/model.bin'))).lists
@@ -63,10 +63,9 @@ function setsFor(all: readonly Word[], { src, text, spans }: Text): Uint16Array 
   }
   if (src === 'made-up') return sets
   const marks = marksOf(all.map(({ text }) => plainWord(text)), lists).of
-  const isLoose = src !== 'nemo' || random() < 0.5
   for (let i = 0; i < all.length; i++) {
     if (said[i] || !marks[i]) continue
-    if (isLoose && (marks[i]! >> (2 * PHRASES.indexOf('job'))) & 3) sets[i]! |= PERHAPS_JOB
+    if ((marks[i]! >> (2 * PHRASES.indexOf('job'))) & 3) sets[i]! |= PERHAPS_JOB
     if (src !== 'wiki' && /^\p{Lu}/u.test(all[i]!.text) && marks[i]! & 0x33) sets[i]! |= PERHAPS_PLACE
   }
   // a word that goes on with a phrase can only do so behind its first one
@@ -79,7 +78,8 @@ const isLanguage = (lang: string): lang is Language => lang === 'de' || lang ===
 
 /** Others in the place of some: the model has to learn a town from what stands around it and not by heart. */
 function renamed(one: Text): Text {
-  if (random() > 0.4 || !isLanguage(one.lang)) return one
+  // in the sentences of every day the same few jobs come again and again
+  if (random() > (one.src === 'tat' ? 0.9 : 0.4) || !isLanguage(one.lang)) return one
   let [text, at] = ['', 0]
   const spans: Text['spans'] = []
   for (const [start, end, what] of [...one.spans].sort((a, b) => a[0] - b[0])) {
@@ -93,6 +93,7 @@ function renamed(one: Text): Text {
       else if (what === 'ORG' && one.src !== 'wiki') value = values.organisation(one.lang)
       else if (what === 'JOB' && one.src === 'nemo') value = values.job(one.lang)
     }
+    if (what === 'JOB' && one.src === 'tat' && random() < 0.85) value = values.jobLike(value, one.lang)
     spans.push([text.length, text.length + value.length, what])
     text += value
   }

@@ -38,6 +38,7 @@ recorded in `policy.json`'s `approvedBy`:
 | `libheif-js` 1.23.5 | LGPL-3.0 | Desktop app, `cloud-runner` image | Approved only as its own file. The desktop app ships it unmodified as `dist/resources/libheif/libheif-bundle.js` with its licence, and the main process loads it from there; it is never bundled into `main.cjs`, so a person can replace it (`scripts/build/libheif.ts`; a build that bundles it fails). |
 | `curry` 1.2.0 | none declared | was: desktop app, both images (`bash-parser`) | Not approved: replaced. `packages/curry` is the repository's own MIT implementation of its API, installed in its place through the root `package.json`'s `overrides`; the npm package is no longer installed. |
 | `@img/sharp-libvips-*` | LGPL-3.0-or-later | Desktop app, both images (sharp, through `packages/server-core`) | Approved on #475 (2026-12-09): libvips is loaded as its own, separate, unmodified and replaceable shared library, its source is public, and its licence ships in the list. |
+| `@img/sharp-win32-*` | Apache-2.0 AND LGPL-3.0-or-later | The program for the terminal on Windows (sharp, through `packages/server-core`) | **Waits for the owner** (#2294): the same libvips, which sharp puts into its own package for Windows, as separate, unmodified and replaceable files (`lib/libvips-42.dll`). |
 | `duck` | BSD (the BSD 2-Clause text) | `cloud-runner` image (a helper of `lop`, for `mammoth` and `markitdown-js`) | Approved on #475 (2026-12-09) as BSD 2-Clause; its licence text ships in the list. |
 
 ## Services in the local development stack only

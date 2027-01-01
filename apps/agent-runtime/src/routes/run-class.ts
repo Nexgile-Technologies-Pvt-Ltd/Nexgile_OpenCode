@@ -171,16 +171,16 @@ export const runClassRoutes = [
     feature: FEATURE,
     who: { kind: 'roles', roles: ['operator', 'auditor'] },
     summary: 'The questions for a lower class that wait for a second person, the newest first, 200 at most.',
-    answer: z.object({ changes: z.array(Change.extend(RunNames)) }),
+    answer: z.object({ changes: z.array(Change.extend(RunNames)), more: z.boolean().describe('Older ones wait too. They come into the list when these are decided.') }),
     async handle({ runtime, area, caller }) {
-      const rows = await runtime.classChanges.open(area)
-      if (rows.length === 0) return { changes: [] }
+      const { changes: rows, more } = await runtime.classChanges.open(area)
+      if (rows.length === 0) return { changes: [], more }
       const names = await namesIn(runtime, area, peopleOf(rows))
       const { runs, files } = await runtime.store.inArea(area, async (tx) => {
         const found = await getFiles(tx, rows.flatMap(({ fileId }) => (fileId === null ? [] : [fileId])))
         return { runs: await listRuns(tx, { ids: [...new Set(rows.map(({ runId }) => runId))], limit: rows.length }), files: new Map([...found].map(([id, { name }]) => [id, name])) }
       }, 'classes.runs')
-      return { changes: rows.map((row) => ({ ...changed(row, { names, files, caller, area }), ...runNames(runs.find(({ id }) => id === row.runId)) })) }
+      return { changes: rows.map((row) => ({ ...changed(row, { names, files, caller, area }), ...runNames(runs.find(({ id }) => id === row.runId)) })), more }
     },
   }),
   route({

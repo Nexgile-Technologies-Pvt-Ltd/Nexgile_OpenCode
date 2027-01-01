@@ -1,7 +1,8 @@
 /**
  * What the reports over all Runtimes read from the database (SEE-4, docs/agents/all-runtimes.md). Every number of a line is added up from the rows of the same
  * question as the total. A day of an area that does not let Studio know its use has the numbers that every Runtime tells (`studio_runtime_numbers`), so that
- * a cost is never missing from the whole; what such an area does not say has a line of its own.
+ * the cost of its work is never missing from the whole; what such an area does not say has a line of its own. Those numbers are without runs for tests, and
+ * have of a run that another run started its cost alone: the page says so.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioUseBy, StudioUseSums } from '@nexgile/platform-client'

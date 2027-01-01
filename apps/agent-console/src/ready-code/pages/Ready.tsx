@@ -138,7 +138,7 @@ function Settings({ facts }: { facts: CodeFacts }) {
   return (
     <section aria-labelledby={id} className={CARD}>
       <h2 id={id} className="text-label-lg font-semibold">{t('readyCode.settings')}</h2>
-      <pre tabIndex={0} role="region" aria-labelledby={id} className="max-h-72 overflow-y-auto rounded-md border bg-fill-selected px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere [font-variant-ligatures:none]">
+      <pre tabIndex={0} role="group" aria-labelledby={id} className="max-h-72 overflow-y-auto rounded-md border bg-fill-selected px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere [font-variant-ligatures:none]">
         <code>{visible(text)}</code>
       </pre>
       <div className="flex flex-wrap items-center gap-3">

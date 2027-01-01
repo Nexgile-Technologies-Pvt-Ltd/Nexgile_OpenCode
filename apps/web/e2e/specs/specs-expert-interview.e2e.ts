@@ -102,6 +102,25 @@ async function bakery(team: SpecsTeam, github?: FakeGithubHelpers) {
   return { projectId: project.id, documentId: feature.id, ruleOf: (ref: string) => rules.find((r) => r.ref === ref)!.id }
 }
 
+test('whom to ask cannot be read: the page of the questions says so, and Retry brings the people', async ({ browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [{ email: EXPERT, orgRole: 'editor' }])
+  const { page } = team.owner
+  const { projectId } = await bakery(team)
+  const interview = await questionsWritten(team, projectId, team.owner.userId, team.people[EXPERT]!.userId, [{ question: 'How many cakes a day?' }])
+  const areas = /\/rule-checks\/areas(\?|$)/
+  team.owner.consoleGuard.allow(/status of 500/)
+  await page.route(areas, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'x' } } }))
+  const notice = page.locator('[data-specs-problem="specs.project.notRead.choices"]')
+  const who = page.getByRole('combobox', { name: w('start.who') })
+  await openShown(page, team, interviewAt(team, interview), notice)
+  await expect(who).toHaveCount(0)
+  await page.unroute(areas)
+  await notice.getByRole('button', { name: en('specs.project.retry'), exact: true }).click()
+  await expect(who).toBeVisible()
+  await expect(notice).toHaveCount(0)
+})
+
 test('RUL-5: the editor asks for questions by keyboard, changes them and sends them; refused without an AI connection; two editors at once; stopped and gone on with; who sees the page; the switch off; axe; 320 px', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: EXPERT, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])

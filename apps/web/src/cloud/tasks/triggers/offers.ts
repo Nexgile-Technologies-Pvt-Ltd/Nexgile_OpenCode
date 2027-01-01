@@ -21,6 +21,7 @@ const FIND: Readonly<Record<TriggerGroup, string>> = {
   time: 'cloud.taskStarts.triggers.find.time',
   outside: 'cloud.taskStarts.triggers.find.outside',
   messages: 'cloud.taskStarts.triggers.find.messages',
+  numbers: 'cloud.taskStarts.triggers.find.numbers',
   alarms: 'cloud.taskStarts.triggers.find.alarms',
   tickets: 'cloud.taskStarts.triggers.find.tickets',
   code: 'cloud.taskStarts.triggers.find.code',
@@ -30,6 +31,26 @@ const FIND: Readonly<Record<TriggerGroup, string>> = {
   approvals: 'cloud.taskStarts.triggers.find.approvals',
 }
 
+/** Other words for a kind of its own. */
+const FIND_TYPE: Readonly<Partial<Record<TriggerType, string>>> = {
+  code_push: 'cloud.taskStarts.triggers.find.push',
+  github_event: 'cloud.taskStarts.triggers.find.push',
+  pr_opened: 'cloud.taskStarts.triggers.find.requests',
+  pr_updated: 'cloud.taskStarts.triggers.find.requests',
+  pr_merged: 'cloud.taskStarts.triggers.find.requests',
+  pr_draft: 'cloud.taskStarts.triggers.find.requests',
+  review_given: 'cloud.taskStarts.triggers.find.requests',
+  comment_written: 'cloud.taskStarts.triggers.find.comments',
+  ci_finished: 'cloud.taskStarts.triggers.find.checks',
+  release_published: 'cloud.taskStarts.triggers.find.releases',
+  deployment_finished: 'cloud.taskStarts.triggers.find.deployments',
+  issue_opened: 'cloud.taskStarts.triggers.find.issues',
+  issue_labeled: 'cloud.taskStarts.triggers.find.issues',
+}
+
+/** Something that was not there before: people look for "new comment", and not for "a comment is written". */
+const IS_NEW: ReadonlySet<TriggerType> = new Set(['document_created', 'work_item_created', 'knowledge_file_added', 'feedback_created', 'test_case_created', 'bug_reported', 'pr_opened', 'comment_written', 'release_published', 'issue_opened'])
+
 const isReady = ({ state }: Offer): boolean => state !== 'connect' && state !== 'ask' && state !== 'link'
 
 /** Every word that was typed must stand somewhere in the name, the group, its other words or a tool of a start. */
@@ -38,7 +59,7 @@ export function offersFor(all: readonly Omit<Offer, 'system'>[], q: string, t: T
   const found = all.flatMap((offer): Offer[] => {
     const { group, systems } = TRIGGER_CATALOGUE[offer.type]
     const named = systems.find((system) => wanted.some((word) => word.length > 2 && SYSTEM_NAMES[system].toLowerCase().includes(word))) ?? null
-    const text = [t(TRIGGER_NAMES[offer.type]), t(TRIGGER_GROUP_NAMES[group]), t(FIND[group]), ...systems.map((system) => SYSTEM_NAMES[system])].join(' ').toLowerCase()
+    const text = [t(TRIGGER_NAMES[offer.type]), t(TRIGGER_GROUP_NAMES[group]), t(FIND[group]), ...(FIND_TYPE[offer.type] ? [t(FIND_TYPE[offer.type]!)] : []), ...(IS_NEW.has(offer.type) ? [t('cloud.taskStarts.triggers.find.isNew')] : []), ...systems.map((system) => SYSTEM_NAMES[system])].join(' ').toLowerCase()
     return wanted.every((word) => text.includes(word)) ? [{ ...offer, system: named }] : []
   })
   const groups = TRIGGER_GROUPS.map((group) => {

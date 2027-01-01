@@ -27,7 +27,7 @@ import {
   type RiskySetting,
 } from '@nexgile/platform-client'
 import { Cron } from 'croner'
-import { nextCronTime } from '@nexgile/shared/automations/cron-next'
+import { nextCronTime, nextCronTimes } from '@nexgile/shared/automations/cron-next'
 import { roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 import { effectiveAgentTools } from './agent-prompt.ts'
 
@@ -203,10 +203,11 @@ export function nextRunAs(before: RunAsState, callerId: string, edit: { runAsUse
   return { runAsUserId: runAs, pendingRunAsUserId: pending, restrictions, acceptedRestrictions: accepted, tookOver, request }
 }
 
-/** An automation's state for its list and page: the organisation's pause first, then off, then paused. Pure. */
-export function automationState(a: { enabled: boolean; pausedReason: AutomationPausedReason | null }, orgPaused: boolean): AutomationState {
+/** An automation's state for its list and page: off first, then what stops all of its project or organisation, then paused. Pure. */
+export function automationState(a: { enabled: boolean; pausedReason: AutomationPausedReason | null }, orgPaused: boolean, readOnly = false): AutomationState {
   // Off stays off when the organisation goes on, so it is what the person needs to know first.
   if (!a.enabled) return 'disabled'
+  if (readOnly) return 'project_read_only'
   if (orgPaused) return 'org_paused'
   if (a.pausedReason) return 'paused'
   return 'active'
@@ -225,8 +226,8 @@ export function isTimezone(name: string): boolean {
 export type ScheduleProblem = { path: 'cron' | 'timezone' | 'runAt'; message: string }
 
 /** The shortest time between two of a schedule's next starts, in milliseconds (null: it starts once at most). For a schedule without a problem. */
-export function shortestPause(trigger: Extract<AutomationTrigger, { type: 'schedule' }>): number | null {
-  const at = new Cron(trigger.cron, { timezone: trigger.timezone, paused: true }).nextRuns(100).map((d) => d.getTime())
+export function shortestPause(trigger: Extract<AutomationTrigger, { type: 'schedule' }>, from = new Date()): number | null {
+  const at = nextCronTimes(trigger.cron, trigger.timezone, from, 100).map((d) => d.getTime())
   return at.length < 2 ? null : Math.min(...at.slice(1).map((t, i) => t - at[i]!))
 }
 

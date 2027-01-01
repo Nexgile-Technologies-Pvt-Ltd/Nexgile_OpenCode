@@ -5,6 +5,8 @@
  * A spec counts for a design when it is finished, live, and has a design that somebody wrote: a spec whose design still holds the hints it
  * started with decided nothing. It is **in** the design when the agent read it for its latest finish and nothing of that waits as a
  * suggestion any more. What no job read is in when somebody changed the design's text after the finish: they may have done it by hand.
+ *
+ * While nothing of a feature is built, its design is as new as the requirements it was proposed from (newer-page.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { FeatureDesign, FeatureDesignState } from '@nexgile/platform-client'
@@ -20,6 +22,8 @@ import { updateOf } from '../features.ts'
 import { IS_ITS_RETIREMENT } from '../retirement/store.ts'
 import { isStarterText, starterTexts } from '../starter-text.ts'
 import { projectTemplateText } from '../templates.ts'
+import { textWrittenAt } from '../version-text-at.ts'
+import { newerPages } from './newer-page.ts'
 
 export const DESIGN_UPDATE_KIND = 'design_update'
 
@@ -142,7 +146,7 @@ export async function finishedSpecs(tx: OrgTx, of: { projectId: string; featureI
            j.status as "jobStatus", j.error_code as "jobError", j.suggestion_count as "jobSuggestions", j.finished_at as "jobFinishedAt",
            coalesce(w.waiting, 0)::int as waiting,
            coalesce(d.updated_at > s.finished_at and d.markdown_sha256 is distinct from (
-             select v.markdown_sha256 from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and v.created_at <= s.finished_at order by v.created_at desc, v.id desc limit 1), false) as "isChangedSince"
+             select v.markdown_sha256 from spec_document_versions v where v.org_id = d.org_id and v.document_id = d.id and ${textWrittenAt(tx, tx.fragment`v`)} <= s.finished_at order by v.created_at desc, v.id desc limit 1), false) as "isChangedSince"
     from finished s
     join spec_documents t on t.org_id = s.org_id and t.spec_id = s.id and t.kind = 'design' and t.deleted_at is null
     left join spec_documents d on d.org_id = s.org_id and d.id = s.design_id
@@ -222,17 +226,19 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
   // only a design that is newer than every finished spec would be said to be up to date
   const old = new Map((await valuesElsewhere(tx, projectId, features.filter((f) => f.designId !== null).map((f) => f.featureId))).flatMap(({ rule, was, now, places }) => places.filter((p) => p.on === 'design').map((p) => [p.id, { rule: rule.name, was, now }] as const)))
   const unwritten = await unwrittenOf(tx, projectId, features.flatMap((f) => (f.designId !== null && f.shortText !== null ? [{ id: f.designId, title: f.title!, markdown: f.shortText }] : [])))
+  const newer = new Map((await newerPages(tx, projectId, { featureId })).map((page) => [page.featureId, page.since]))
   const out: FeatureDesign[] = []
   for (const f of features) {
     const own = specs.get(f.featureId) ?? []
     const isEmpty = f.designId !== null && unwritten.has(f.designId)
     // what nobody wrote yet lacks all of them; it is no alert but a first text to write
     const behind = isEmpty ? [] : own.filter(isBehind)
+    const pageChangedAt = isEmpty ? undefined : newer.get(f.featureId)
     const state: FeatureDesignState =
       f.designId === null ? 'none'
       : f.hasJob || own.some(isRunning) ? 'running'
       : isEmpty && f.suggestions === 0 ? 'empty'
-      : behind.length > 0 ? 'behind'
+      : behind.length > 0 || pageChangedAt ? 'behind'
       : f.suggestions > 0 ? 'suggested'
       : 'up_to_date'
     out.push({
@@ -243,6 +249,7 @@ export async function featureDesigns(tx: OrgTx, projectId: string, featureId?: s
       state,
       behind: behind.slice(0, FEATURE_DESIGN_LIMITS.behind).map((row) => ({ specId: row.specId, slug: row.slug, title: row.title, finishedAt: row.finishedAt.toISOString(), update: updateOf(row) })),
       behindCount: behind.length,
+      pageChangedAt: pageChangedAt?.toISOString() ?? null,
       suggestions: f.suggestions,
       finishedSpecs: own.length,
       oldValue: (f.designId !== null && old.get(f.designId)) || null,

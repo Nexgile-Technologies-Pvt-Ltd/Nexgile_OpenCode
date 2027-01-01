@@ -1,0 +1,16 @@
+table Calendar
+	lineageTag: 0
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Short Date
+		sourceColumn: [Date]
+
+	column Year = YEAR(Calendar[Date])
+		dataType: int64
+
+	partition Calendar = calculated
+		mode: import
+		source = CALENDARAUTO()

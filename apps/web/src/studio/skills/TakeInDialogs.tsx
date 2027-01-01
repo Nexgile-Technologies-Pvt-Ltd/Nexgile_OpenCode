@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { MOST_FILE_BYTES } from '@nexgile/agent-spec/as-file'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { STUDIO_SKILL_LIMITS as L, type Repository, type StudioSkill, type StudioSkillInfo } from '@nexgile/platform-client'
+import { useNoneWords } from '../../cloud/repository-rights/my-rights'
 import { formatBytes, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -218,6 +219,7 @@ export function GitDialog({ client, onTaken, onClose }: TakeInProps) {
   const [seen, setSeen] = useState<{ commit: string; url: string | null; isMore: boolean } | null>(null)
   const look = useStep(undefined, skillProblem)
   const choices = value ? choicesOf(value.items as readonly Repository[], null).filter(({ refused }) => refused !== 'plain') : []
+  const forThem = useNoneWords(orgId)
   const isBusy = look.busy !== null
   const change = (set: (text: string) => void) => (text: string) => {
     set(text)
@@ -246,7 +248,7 @@ export function GitDialog({ client, onTaken, onClose }: TakeInProps) {
     >
       {error !== null && <Problem error={error} onRetry={again} />}
       {!value && error === null && <Reading text={t('studio.git.form.reading')} />}
-      {value && choices.length === 0 && <Notice tone="info">{t('studio.skills.takeIn.noRepository')} <ShellLink href={settingsPath(slug, 'git')} className={LINK}>{t('studio.git.form.settings')}</ShellLink></Notice>}
+      {value && choices.length === 0 && <Notice tone="info">{forThem ? t(forThem.sentence) : <>{t('studio.skills.takeIn.noRepository')} <ShellLink href={settingsPath(slug, 'git')} className={LINK}>{t('studio.git.form.settings')}</ShellLink></>}</Notice>}
       {value && choices.length > 0 && (
         // Enter in one of its fields looks there. In the list below it, Enter takes in what is chosen
         <div className="flex min-w-0 flex-col gap-4" onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) { event.preventDefault(); lookThere() } }}>

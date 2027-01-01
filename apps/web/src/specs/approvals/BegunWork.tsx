@@ -3,11 +3,12 @@
  * who builds what it says; whoever approves the new one sees who began with other words, and is told. It keeps nobody from anything, so
  * nothing is said when it cannot be read.
  */
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecPhase, WorkItemListItem, WorkItemStatus } from '@nexgile/platform-client'
 import { activeLanguage, listFormat } from '../../format'
 import { shortName } from '../../shell/display'
+import { NotRead, useChoices } from '../components/choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 
 /** Work that somebody does now: what is done is on the page of the requirements, as an alert. */
@@ -33,18 +34,10 @@ export function BegunWorkLine({ items, at }: { items: ReadonlyArray<Pick<WorkIte
 }
 
 export function BegunWork({ client, orgId, projectId, specId, phase, at }: { client: SpecsClient; orgId: string; projectId: string; specId: string; phase: SpecPhase; at: BegunWorkAt }) {
-  const [items, setItems] = useState<readonly WorkItemListItem[]>([])
   const isAsked = phase === 'requirements' || phase === 'bugfix'
-  useEffect(() => {
-    if (!isAsked) return
-    const stop = new AbortController()
-    client
-      .call('specs.workItems.list', { params: { orgId, projectId }, query: { specId: [specId], status: [...IN_WORK], fields: ['title', 'assigneeName'], limit: NAMED + 1, ...(at === 'approve' ? { reworded: true } : {}) } }, { signal: stop.signal })
-      .then(
-        (found) => !stop.signal.aborted && setItems(found.items),
-        () => {},
-      )
-    return () => stop.abort()
-  }, [client, orgId, projectId, specId, isAsked, at])
-  return <BegunWorkLine items={items} at={at} />
+  const begun = useChoices<WorkItemListItem>('begunWork', useMemo(
+    () => (isAsked ? async () => (await client.call('specs.workItems.list', { params: { orgId, projectId }, query: { specId: [specId], status: [...IN_WORK], fields: ['title', 'assigneeName'], limit: NAMED + 1, ...(at === 'approve' ? { reworded: true } : {}) } })).items : null),
+    [client, orgId, projectId, specId, isAsked, at],
+  ))
+  return begun.items ? <BegunWorkLine items={begun.items} at={at} /> : <NotRead choices={begun} />
 }

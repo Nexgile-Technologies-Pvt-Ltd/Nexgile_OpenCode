@@ -71,8 +71,11 @@ export interface GatewayFacts {
   person(areaId: string, personId: string): Promise<PersonFacts | null>
   /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
-  /** The connections that an agent or a workflow may use now, and those that anybody else in its package may use. */
-  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts }>
+  /**
+   * The connections that an agent or a workflow may use now, and those that anybody else in its package may use. `isFree`: this is an area for tests, and nobody
+   * has given it an identity, so it may use what the area has, by its name.
+   */
+  accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }, chosen: RunFacts['connections']): Promise<{ own: Accounts; others: Accounts; isFree?: boolean }>
   /** Whether the settings of the area mark this connection of it as one for tests. */
   isForTests(areaId: string, connection: string): Promise<boolean>
   /** Those of the entries that must not be used any more, with the state that they have now in the area. */
@@ -306,6 +309,10 @@ export interface GatewayParts {
   tasks?: TaskWaits
   /** Without it, no run waits for a connection to be repaired: a step whose sign-in is refused has failed. */
   repairs?: Repairs
+  /** Whether agents of this area may ask several sources in one question (the part `across`). Without it, nobody may: a question over one source is answered, and another one is refused. */
+  mayAskAcross?(areaId: string): boolean
+  /** So long such a question may take as a whole, in milliseconds. Left out: two minutes. */
+  acrossWithinMs?: number
   /** Without it, a file in an answer is left out, and a note says so. */
   cameAlong?: CameAlongFiles
   /** What came back from the calls that schedules make by themselves. Without it, nobody writes it down. */

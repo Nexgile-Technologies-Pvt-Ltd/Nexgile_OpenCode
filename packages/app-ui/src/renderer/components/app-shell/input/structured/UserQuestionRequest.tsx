@@ -5,6 +5,8 @@
  * - `ask_followup_question`: the question, its suggested answers as buttons (one that switches the
  *   chat to a mode says so), and a box for the user's own answer. An approval question (its "yes"
  *   lets the agent push, deploy, delete data…) says so and is never answered for the user.
+ *   With `word` the program asks what a word of the person means (the company map): the question is written in their language, and each
+ *   suggestion has a line with what sets it apart.
  * - `spec_checkpoint` (Spec mode): the same question with the spec's card above it (phase and
  *   name, what the document holds, the linter's warnings, Open preview while its preview beside the
  *   chat is closed); its answers are
@@ -93,7 +95,8 @@ function FollowupQuestion({
           />
           <DecisionDetails>
             {spec && <SpecCheckpointSummary spec={spec} title={specTitle} />}
-            <p className={cn('whitespace-pre-wrap text-label text-foreground', spec && 'mt-3')} data-user-question-text><TextWithCode text={request.question} /></p>
+            <p className={cn('whitespace-pre-wrap text-label text-foreground', spec && 'mt-3')} data-user-question-text><TextWithCode text={request.word === undefined ? request.question : t('userQuestion.whichMeaning', { word: request.word })} /></p>
+            {request.word !== undefined && <p className="mt-1 text-label-sm text-secondary" data-user-question-kept>{t('userQuestion.meaningKept')}</p>}
             {approval && <p className="mt-2 text-label-sm text-secondary">{t('userQuestion.approvalNote')}</p>}
             {request.suggestions.length > 0 && (
               <div className="mt-3 flex flex-col gap-1.5">
@@ -111,7 +114,10 @@ function FollowupQuestion({
                     data-user-question-suggestion={index}
                     data-spec-checkpoint-choice={spec ? specCheckpointChoiceOf(suggestion.answer) : undefined}
                   >
-                    <span className="min-w-0 flex-1 whitespace-pre-wrap"><TextWithCode text={label(suggestion.answer)} /></span>
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap">
+                      <TextWithCode text={suggestion.title ?? label(suggestion.answer)} />
+                      {suggestion.about && <span className="block text-label-sm text-secondary" data-user-question-about><TextWithCode text={suggestion.about} /></span>}
+                    </span>
                     {suggestion.mode && (
                       <span className="flex shrink-0 items-center gap-1 text-label-sm text-tertiary" data-user-question-mode={suggestion.mode}>
                         <ArrowRightLeft className="size-3.5" aria-hidden />

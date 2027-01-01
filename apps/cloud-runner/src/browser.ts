@@ -41,6 +41,7 @@ import type { IncomingMessage } from 'node:http'
 import { tryOutMayReach } from '@nexgile/server-core/browser/try-out-sessions'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
 import { hostAllowedByRules, rulesOfSession } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { startEgressProxy, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import {
   BrowserMetrics,
@@ -55,6 +56,7 @@ import {
   type BrowserNetwork,
   type BrowserNetworkDecision,
   type ChromiumLauncher,
+  type SharedSignInsPlatform,
 } from '@nexgile/browser-host'
 import { BrowserProxyUsers, devServerRoute, devServerScreen, isDevServerHost, refusalLog } from './dev-server-ports.ts'
 import { addressRefusal, allowListAnswer, DEV_HOST, DEV_HOST_PORTS, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
@@ -195,6 +197,13 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
     return { allowed: true }
   }
 
+  /** CTL-6 */
+  const allowedByRules = (sessionId: string | null | undefined, host: string, port: number): boolean => {
+    const isAllowed = hostAllowedByRules(rulesOfSession(sessionId), host, port)
+    if (!isAllowed) noteRefusedWork({ by: 'rules', what: 'network', sessionId: sessionId ?? undefined, host })
+    return isAllowed
+  }
+
   const upstream = !gateway
     ? null
     : browser.mode === 'public'
@@ -206,7 +215,7 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
     // (CWK-4: and where a change is tried out, only what that session may reach; CTL-6: and only what the rules of the chat name)
     isAllowed: (host, port, req) => {
       const { sessionId } = users.check(req.headers['proxy-authorization'])
-      return check(new URL(`${port === 443 ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}/`)).allowed && tryOutMayReach(sessionId, host, port) && hostAllowedByRules(rulesOfSession(sessionId), host, port)
+      return check(new URL(`${port === 443 ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}/`)).allowed && tryOutMayReach(sessionId, host, port) && allowedByRules(sessionId, host, port)
     },
     ...(direct ? { checkAddress: (address: string) => addressRefusal(address) } : {}),
     ...(options.lookup ? { lookup: options.lookup } : {}),
@@ -270,6 +279,8 @@ export interface RunnerBrowserHostOptions {
   memberOf: (sessionId: string) => string | null
   /** CTL-3: why whoever the browser works for has none of its saved sign-ins. */
   signInsRefusal?: (of: { sessionId: string | null; member: string | null }) => string | undefined
+  /** SHW-9: the platform that keeps sign-ins for the whole organisation; none in dev mode. */
+  sharedSignIns?: SharedSignInsPlatform
   /** The project folder whose `.nexgile/browser.json` applies (RUN-10's `setProjectFolderResolver` row). */
   projectFolderOf: (sessionId: string, workspaceId: string | null) => string | null
   /**
@@ -325,6 +336,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     ...(executablePath ? { executablePath } : {}),
     memberOf: options.memberOf,
     ...(options.signInsRefusal ? { signInsRefusal: options.signInsRefusal } : {}),
+    ...(options.sharedSignIns ? { sharedSignIns: options.sharedSignIns } : {}),
     projectFolderOf: options.projectFolderOf,
     isPageEditsOff: () => isFeatureDisabled(PAGE_EDITS_FEATURE),
     sitePolicy: await storedSitePolicySource(options.configDir),

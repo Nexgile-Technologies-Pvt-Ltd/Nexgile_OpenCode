@@ -308,7 +308,7 @@ export async function requireOverview(env: Pick<FromCodeEnv, 'check' | 'specs'>,
     if (!(err instanceof SpecsForbidden || err instanceof SpecsNotFound)) throw err
     throw new ApiError('conflict', 'The project has no overview of its system yet, and the parts go there. Ask somebody who may create documents.', { details: { reason: 'no_overview' } })
   }
-  await tx.named('specs.design_map.lock_project')`select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for update`
+  await tx.named('specs.design_map.lock_project')`select id from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for no key update`
   const rows = await tx.named('specs.design_map.names')<{ id: string; name: string; title: string; isOverview: boolean }>`
     select id, name, title, (kind = 'system_design' and design_scope = 'overview' and deleted_at is null and retired_at is null and code_release_id is null) as "isOverview"
     from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and name is not null order by created_at, id`

@@ -51,13 +51,15 @@ function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerP
     },
     forgetInstallation() {},
   }
+  const askedBot: string[] = []
   const d = createRunnerDeliveries({
     config: { ...base, github: { ...base.github, webUrl: options.webUrl, apiUrl: options.apiUrl } },
     db,
     auditSink: { record: async () => {} } as never,
     git: () => ({
       tokens: options.app === false ? null : (tokens as never),
-      botIdentity: async () => {
+      botIdentity: async (token: string) => {
+        askedBot.push(token)
         if (options.botFails) throw new GitHubRequestError('app.bot_user', 502, 'GitHub answered 502', true)
         return { login: 'nexgile-dev[bot]', userId: 41, commitName: 'nexgile-dev[bot]', commitEmail: '41+nexgile-dev[bot]@users.noreply.github.com' }
       },
@@ -69,7 +71,7 @@ function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerP
   })
   const { logger } = createCapturingLogger()
   const meta = { requestId: 'req_1', clientIp: '127.0.0.1', userAgent: null, log: logger }
-  return { d, asked, meta }
+  return { d, asked, askedBot, meta }
 }
 
 describe('gitHostOf', () => {
@@ -83,7 +85,7 @@ describe('gitHostOf', () => {
 
 describe('git-credentials, per provider', () => {
   test('the fake provider and the fake GitHub: 127.0.0.1:4110, the API on the same host', async () => {
-    const { d, meta, asked } = deliveries({ webUrl: 'http://127.0.0.1:4110', apiUrl: 'http://127.0.0.1:4110/api/v3', provider: new FakeRunnerProvider() })
+    const { d, meta, asked, askedBot } = deliveries({ webUrl: 'http://127.0.0.1:4110', apiUrl: 'http://127.0.0.1:4110/api/v3', provider: new FakeRunnerProvider() })
     const answer = await d.gitCredentials(principal, {}, meta)
     expect(GitCredentialsResponse.parse(answer)).toEqual(answer)
     expect(answer.credentials).toEqual([
@@ -100,6 +102,8 @@ describe('git-credentials, per provider', () => {
       },
     ])
     expect(asked).toEqual([{ orgId: ORG, installationId: INST, repositoryIds: REPOS.map((r) => r.id), permissionSet: 'runner', purpose: 'runner', runnerInstanceId: principal.runnerInstanceId, requestId: 'req_1' }])
+    // who the App's bot is, is asked with the token just made: a GitHub Enterprise Server in private mode tells nobody else
+    expect(askedBot).toEqual(['ghs_test0000000000000000000000000000000'])
   })
 
   test('for less than a runner may have, a token of the smaller set (PRQ-6)', async () => {
@@ -144,12 +148,12 @@ describe('git-credentials, refusals', () => {
     expect(asked.map((a) => a.repositoryIds)).toEqual([[REPOS[1]!.id]])
   })
 
-  test('GitHub down while the bot identity is read: 503 github_unavailable with Retry-After, no token asked for', async () => {
-    const { d, meta, asked } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null, botFails: true })
+  test('GitHub down while the bot identity is read: 503 github_unavailable with Retry-After, and no token handed out', async () => {
+    const { d, meta } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null, botFails: true })
     const err = await d.gitCredentials(principal, {}, meta).catch((e: unknown) => e)
     expect(err).toBeInstanceOf(ApiError)
     expect([(err as ApiError).code, ((err as ApiError).details as { reason?: string }).reason]).toEqual(['unavailable', 'github_unavailable'])
-    expect(asked).toEqual([])
+    expect(JSON.stringify(err)).not.toContain('ghs_')
   })
 
   test('without the GitHub App: 503 github_app_not_configured', async () => {

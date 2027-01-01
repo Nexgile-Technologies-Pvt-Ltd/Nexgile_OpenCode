@@ -302,16 +302,23 @@ export class FlagService {
     if (this.loadedAt !== null && this.now() - this.loadedAt < this.refreshMs) return
     // A failing store is tried again once per period, not on every evaluation.
     if (this.failing && this.lastAttempt !== null && this.now() - this.lastAttempt < this.refreshMs) return
-    void this.refresh()
+    void this.read()
   }
 
   private lastAttempt: number | null = null
 
   /**
    * Read the stored rules now. True when the read succeeded. A failed read keeps the rules in use and logs
-   * `flags_refresh_failed` once per run of failures.
+   * `flags_refresh_failed` once per run of failures. What was just written is read, also when a read that began before it
+   * still runs: that one may not have seen it.
    */
-  refresh(): Promise<boolean> {
+  async refresh(): Promise<boolean> {
+    if (this.refreshing) await this.refreshing
+    return this.read()
+  }
+
+  /** The read of now, or the one that is on its way. */
+  private read(): Promise<boolean> {
     if (this.refreshing) return this.refreshing
     this.lastAttempt = this.now()
     const run = (async () => {
@@ -354,9 +361,8 @@ export class FlagService {
     return run
   }
 
-  /** What was announced or just written is read, also when a read that began before it still runs: that one may not have seen it. True when it was read. */
-  async reread(): Promise<boolean> {
-    if (this.refreshing) await this.refreshing
+  /** `refresh`, by the name that says what matters to whoever just wrote or heard of a change. */
+  reread(): Promise<boolean> {
     return this.refresh()
   }
 
@@ -374,7 +380,7 @@ export class FlagService {
   async start(): Promise<void> {
     await this.refresh()
     if (!this.timer) {
-      this.timer = setInterval(() => void this.refresh(), this.refreshMs)
+      this.timer = setInterval(() => void this.read(), this.refreshMs)
       ;(this.timer as { unref?: () => void }).unref?.()
     }
     if (this.o.source.listen && !this.unlisten) {

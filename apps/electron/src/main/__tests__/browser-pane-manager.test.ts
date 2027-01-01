@@ -3777,6 +3777,11 @@ describe('page dialogs, file choosers and field pickers as cards (BRW-11)', () =
     })
   })
 
+  it('SHW-9: a sign-in on this computer is never offered to the organisation', async () => {
+    const id = manager.createInstance()
+    expect(await manager.signInAction(id, 'share')).toEqual({ ok: false, error: 'Only the browser of a cloud workspace can share a sign-in with the organisation.' })
+  })
+
   it('reaches the agent over the remote path too', async () => {
     const id = await manager.dispatchCapability({ v: 1, method: 'browserTakeover', args: ['s', undefined, { op: 'status' }], sessionId: 'remote-card', workspaceId: 'ws-r' } as any)
     expect(id).toBeTruthy()

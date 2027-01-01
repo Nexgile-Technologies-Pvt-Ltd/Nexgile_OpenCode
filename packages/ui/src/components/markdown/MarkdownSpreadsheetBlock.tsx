@@ -23,6 +23,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Maximize2, Sheet } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
@@ -74,7 +75,7 @@ function formatCell(value: unknown, type?: ColumnDef['type'], currency?: string)
     case 'currency': {
       const num = typeof value === 'number' ? value : Number(value)
       if (isNaN(num)) return String(value)
-      return <span className="tabular-nums">{formatMoney(num, currency, { locale: 'en-US', whole: true })}</span>
+      return <span className="tabular-nums">{formatMoney(num, currency, { locale: shownLocale('en-US'), whole: true })}</span>
     }
     case 'percent': {
       const pct = typeof value === 'number' ? value : Number(value)
@@ -87,7 +88,7 @@ function formatCell(value: unknown, type?: ColumnDef['type'], currency?: string)
     case 'formula': {
       const n = typeof value === 'number' ? value : Number(value)
       if (isNaN(n)) return String(value)
-      return <span className="tabular-nums">{n.toLocaleString()}</span>
+      return <span className="tabular-nums">{n.toLocaleString(shownLocale())}</span>
     }
     default:
       return String(value)
@@ -168,14 +169,14 @@ export function MarkdownSpreadsheetBlock({ code, className }: MarkdownSpreadshee
               rows: Array.isArray(raw.rows) ? raw.rows : [],
             })
           } else {
-            setFileError('File does not contain valid spreadsheet data')
+            setFileError(t('markdownBlocks.fileDoesNotContainValidSpreadsheet'))
           }
         } catch {
-          setFileError('Failed to parse data file as JSON')
+          setFileError(t('markdownBlocks.failedToParseDataFileAs'))
         }
       })
       .catch((err) => {
-        setFileError(err instanceof Error ? err.message : 'Failed to read data file')
+        setFileError(err instanceof Error ? err.message : t('markdownBlocks.failedToReadDataFile'))
       })
       .finally(() => setFileLoading(false))
   }, [spec?.src, onReadFile])

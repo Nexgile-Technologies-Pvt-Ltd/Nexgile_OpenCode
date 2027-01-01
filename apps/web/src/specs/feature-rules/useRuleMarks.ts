@@ -50,7 +50,7 @@ export interface RuleMarksDeps {
  * The marks of one answer, for the rules in the text: the state of each, once anybody said anything of the feature's
  * rules, and what a spec changes. A title is cut: the mark stands in a line.
  */
-export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, t: Translate): RuleMark[] {
+export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty' | 'withoutCode'>, t: Translate): RuleMark[] {
   const states = markedCounts(list) !== null
   return list.items.flatMap((item) => {
     if (!item.inText) return []
@@ -58,8 +58,9 @@ export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, 
     const marks: RuleMark[] = []
     if (states && item.certainty) {
       const { state } = item.certainty
-      const words = certaintyWordsOf(item.certainty, isOtherRule(item))
-      marks.push({ rule, text: t(words.word), label: t('specs.rules.certainty.markLabel', { text: t(words.sentence) }), certainty: state })
+      const words = certaintyWordsOf(item.certainty, isOtherRule(item), list.withoutCode)
+      // where only a source says it, the mark of its sources stands there and says so
+      if (!words.unmarked) marks.push({ rule, text: t(words.word), label: t('specs.rules.certainty.markLabel', { text: t(words.sentence) }), certainty: state, symbol: words.symbol })
     }
     if (item.decision) {
       const words = decisionMark(item.decision, item.text)

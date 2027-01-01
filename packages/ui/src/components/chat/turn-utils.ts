@@ -7,13 +7,14 @@
 
 import type { Message, StoredMessage, MessageRole } from '@nexgile/core'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
-import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes'
+import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes/nudge'
 import { senderNoticeText, storedToMessage } from '@nexgile/core'
 import { isEmptyConflictMarkerResult, isEmptySearchResult } from '@nexgile/core/utils'
 
 export { storedToMessage }
 import type { ActivityItem, ActivityStatus, ActivityType, ResponseContent, TodoItem } from './TurnCard'
 import { answeredQuestions } from './turn/answered-questions'
+import i18n from 'i18next'
 
 // Re-export ActivityItem for consumers
 export type { ActivityItem }
@@ -464,6 +465,13 @@ export interface GroupTurnsOptions {
 /** Senders whose messages to a session the chat never shows (see `Message.sender`). */
 const HIDDEN_SENDERS: ReadonlySet<string> = new Set(['coordinator', 'thread', 'app'])
 
+/** Tools that a person is asked for at their own computer (CLI-7) */
+const COMPUTER_ASKS = /(?:^|_)computer_(?:run|write)$/
+
+/** What the turn waits for at the person's own computer now, in words; undefined when it does not (CLI-7). */
+export const waitsAtComputer = (activities: readonly ActivityItem[]): string | undefined =>
+  activities.findLast(activity => activity.statusType === 'computer_waits' && activity.status === 'running')?.content
+
 /**
  * Groups messages into turns for TurnCard rendering
  *
@@ -547,7 +555,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
 
       // If interrupted, mark any running activities as error and todos as interrupted
       if (interrupted) {
-        currentTurn.activities = currentTurn.activities.map(activity =>
+        currentTurn.activities = currentTurn.activities.filter(activity => activity.statusType !== 'computer_waits').map(activity =>
           activity.status === 'running'
             // its content still says "Running Bash...", which stood in for a result
             ? { ...activity, status: 'error' as ActivityStatus, content: INTERRUPTED_RESULT, error: INTERRUPTED_RESULT }
@@ -724,6 +732,19 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
         skillCommandsRan: message.skillCommandsRan,
         depth: 0,
       })
+      continue
+    }
+
+    // A step waits for a yes at the person's own computer (CLI-7): a row of the turn, only as long as that step is under way
+    if (message.role === 'info' && message.statusType === 'computer_waits') {
+      if (currentTurn?.activities.some(activity => activity.status === 'running' && COMPUTER_ASKS.test(activity.toolName ?? ''))) {
+        currentTurn.activities.push({ id: message.id, type: 'status', status: 'running', content: message.content, timestamp: message.timestamp, statusType: 'computer_waits', depth: 0 })
+      }
+      continue
+    }
+    if (message.role === 'info' && message.statusType === 'computer_answered') {
+      const answered = currentTurn?.activities.findIndex(activity => activity.statusType === 'computer_waits') ?? -1
+      if (answered >= 0) currentTurn!.activities.splice(answered, 1)
       continue
     }
 
@@ -992,7 +1013,7 @@ export function getActivitySummary(turn: AssistantTurn): string {
   if (completed > 0) parts.push(`${completed} completed`)
   if (errors > 0) parts.push(`${errors} failed`)
 
-  return parts.join(', ') || 'No activities'
+  return parts.join(', ') || i18n.t('turnCard.state.noActivities')
 }
 
 /**
@@ -1012,7 +1033,7 @@ export function formatTurnAsMarkdown(turn: AssistantTurn): string {
 
   // Summary
   const summary = getActivitySummary(turn)
-  lines.push(`**Status:** ${turn.isComplete ? 'Complete' : 'In Progress'} · ${summary}`)
+  lines.push(`**Status:** ${turn.isComplete ? i18n.t('turnCard.state.complete') : i18n.t('turnCard.state.inProgress')} · ${summary}`)
   lines.push('')
 
   // Activities section

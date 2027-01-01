@@ -6,6 +6,7 @@
 
 import { atom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
+import { hostNow } from '@nexgile/ui/host-clock'
 import type { TerminalSummary } from '../../shared/types'
 
 /** Sessions whose terminal panel is open */
@@ -75,7 +76,7 @@ const JUST_STARTED_MS = 15_000
  * panel opens on them. When the session's terminals weren't known yet (`previous` undefined), only
  * tasks started in the last few seconds count.
  */
-export function newlyStartedTasks(previous: readonly TerminalSummary[] | undefined, next: readonly TerminalSummary[], now = Date.now()): TerminalSummary[] {
+export function newlyStartedTasks(previous: readonly TerminalSummary[] | undefined, next: readonly TerminalSummary[], now = hostNow()): TerminalSummary[] {
   const known = new Set((previous ?? []).map(t => t.terminalId))
   return next.filter(t => t.kind === 'task' && t.running && !known.has(t.terminalId)
     && (previous !== undefined || now - t.startedAt <= JUST_STARTED_MS))

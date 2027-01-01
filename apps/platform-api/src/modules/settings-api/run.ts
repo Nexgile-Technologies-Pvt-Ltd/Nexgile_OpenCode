@@ -15,6 +15,7 @@ import { insufficientScope } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { switchedOff } from '../../flags/registry.ts'
 import { gatesOf, NotAsked, type Asking, type PageRoutes } from './call.ts'
 import type { Calls, Found, SettingsDriver } from './driver.ts'
 import { KIND_WORDS } from './kinds/words.ts'
@@ -40,6 +41,13 @@ const missing = () => new ApiError('not_found')
 const there = (kind: SettingsKind, id: string) => new ApiError('conflict', `There is one already (${kind}).`, { details: { reason: 'exists', kind, id } })
 const cannot = (kind: SettingsKind, what: Doing) => new ApiError('method_not_allowed', `A setting of the kind ${kind} cannot be ${what === 'create' ? 'made' : what === 'change' ? 'changed' : 'deleted'} through the API.`, { details: { reason: 'not_possible', kind, may: settingsKind(kind).may } })
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export function canBeId(kind: SettingsKind, id: string): boolean {
+  const { one, named, words } = settingsKind(kind)
+  if (one) return id === SETTINGS_ONE
+  return named === true || (words ? words.some((word) => id.slice(36) === `-${word}`) && UUID.test(id.slice(0, 36)) : UUID.test(id))
+}
+
 /** Everything that was tried goes with the transaction. */
 class TakenBack extends Error {}
 
@@ -59,8 +67,10 @@ export class Settings {
   }
 
   /** The switch of what the kind is about. */
-  isOn = (kind: SettingsKind, ctx: RequestContext): boolean => this.deps.flags.firstDisabled(this.gates(kind, ctx), { orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null }) === null
-  private gates = (kind: SettingsKind, ctx: RequestContext) => this.drivers[kind].routes.read.flatMap((id) => gatesOf(id, ctx))
+  isOn = (kind: SettingsKind, ctx: RequestContext): boolean => {
+    const who = { orgId: ctx.org!.orgId, userId: ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? ctx.principal.userId : null }
+    return this.drivers[kind].routes.read.every((id) => switchedOff(this.deps.flags, id, gatesOf(id, ctx), who) === null)
+  }
 
   private named(kind: SettingsKind, ...whats: Array<Doing | 'read'>): RouteId[] {
     const { routes } = this.drivers[kind]
@@ -139,6 +149,8 @@ export class Settings {
     const d = this.drivers[kind]
     return d.twin ? d.twin(c, value) : ((await this.every(kind, c)).find((i) => isTwin(kind, value, i))?.id ?? null)
   }
+
+  private asKept = async (kind: SettingsKind, c: Calls, given: Json, was: Found<Json>): Promise<Json> => (await this.drivers[kind].asKept?.(c, given, was)) ?? given
 
   /** Marks are read and written in the transaction of the change, or, without one, in their own. */
   private withMarks<T>(ctx: RequestContext, tx: OrgTx | undefined, work: (tx: OrgTx) => Promise<T>): Promise<T> {
@@ -237,11 +249,12 @@ export class Settings {
       const was = await this.find(kind, c, id)
       if (!was) throw missing()
       const ifMatch = needsTag(given)
-      const { value, changed } = changedValue(kind, was, body.value)
+      const { value, changed } = changedValue(kind, was, await this.asKept(kind, c, body.value, was))
       // what is asked for is there already: it may be this very request, whose answer did not arrive
       let found = was
+      // and who asks for no change says that it is as they read it
+      if (changed.size > 0 || Object.keys(body.value).length === 0) sameTag(ifMatch, was)
       if (changed.size > 0) {
-        sameTag(ifMatch, was)
         await this.drivers[kind].change!(c, was, value, changed)
         found = await this.again(kind, c, id)
       }
@@ -262,7 +275,7 @@ export class Settings {
 
   /** What the pages say about code: the marks of what the caller sees, with the names that people know. */
   async managed(ctx: RequestContext, { page, kind: only }: { page?: string | undefined; kind?: SettingsKind | undefined }): Promise<ManagedSetting[]> {
-    const kinds = SETTINGS_KIND_NAMES.filter((k) => (page === undefined || settingsKind(k).page === page) && (only === undefined || k === only) && this.isOn(k, ctx))
+    const kinds = SETTINGS_KIND_NAMES.filter((k) => (page === undefined || settingsKind(k).page === page) && (only === undefined || k === only))
     const marks = await this.withMarks(ctx, undefined, (tx) => readMarks(tx, kinds))
     const out: ManagedSetting[] = []
     for (const kind of kinds) {
@@ -296,7 +309,7 @@ export class Settings {
       await this.withMarks(ctx, undefined, (tx) => this.writes(kind, ctx, tx))
       return true
     } catch (err) {
-      if (err instanceof ApiError && (err.code === 'forbidden' || err.code === 'feature_disabled')) return false
+      if (err instanceof ApiError && err.code === 'forbidden') return false
       throw err
     }
   }
@@ -371,6 +384,7 @@ export class Settings {
     let was: Found<Json> | null = null
     const id = one.id ?? (info.one ? SETTINGS_ONE : null)
     if (id) {
+      if (!canBeId(kind, id)) throw missing()
       was = await this.find(kind, c, id)
       if (!was) throw missing()
     } else if (one.gone) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.id', message: 'is needed to say what would be deleted' }] })
@@ -414,18 +428,13 @@ export class Settings {
       if (one.as) names.set(one.as, typeof made === 'string' ? made : randomUUID())
       return
     }
-    const { value, changed } = changedValue(kind, was!, given)
+    const { value, changed } = changedValue(kind, was!, await this.asKept(kind, c, given, was!))
     if (changed.size === 0) answer.what = 'nothing'
     answer.differences = [...changed].map((field) => difference(info.writeOnly, field, was!.value[field], one.value![field]))
     answer.isTried = isTried || changed.size === 0
     if (changed.size === 0) return
     await may()
     await tries(() => this.drivers[kind].change!(writes, was!, value, changed))
-    if (isTried) {
-      // what the platform made of it, such as a host in small letters
-      const now = await this.again(kind, writes, was!.id)
-      answer.differences = [...changed].map((field) => difference(info.writeOnly, field, was!.value[field], now.value[field]))
-    }
   }
   /** A name is enough to find it; whether the rest is right is said afterwards. */
   private async twinFor(kind: SettingsKind, c: Calls, given: Json): Promise<string | null> {

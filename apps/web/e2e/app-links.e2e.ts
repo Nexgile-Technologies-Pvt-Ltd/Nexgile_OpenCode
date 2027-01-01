@@ -47,6 +47,13 @@ test.describe('links and questions of the workspace app', () => {
     // The window asks what to add, and asks the server nothing about a chat that is not made yet
     await expect(page.getByRole('dialog').getByText(en('editPopover.placeholder.addSkill'), { exact: true })).toBeVisible()
     await expect(page.getByRole('dialog').getByText(en('editPopover.whatToChange'))).toHaveCount(0)
+    // In a low window it is as high as there is room, with its box to write in: it stood over the edge of the window
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: size.width, height: 460 })
+    const ask = page.locator('[data-slot="popover-content"]').filter({ hasText: en('editPopover.placeholder.addSkill') })
+    await expect.poll(async () => { const at = await ask.boundingBox(); return !!at && at.y >= 0 && at.y + at.height <= 460 }).toBe(true)
+    await expect(ask.getByRole('textbox')).toBeInViewport({ ratio: 0.9 })
+    await page.setViewportSize(size)
     await page.getByRole('dialog').getByRole('textbox').fill(SKILL)
     expect(sent.some(frame => frame.includes('sessions:'))).toBe(true)
     expect(sent.filter(frame => frame.includes('"sessions:command"') && frame.includes('["pending"'))).toEqual([])

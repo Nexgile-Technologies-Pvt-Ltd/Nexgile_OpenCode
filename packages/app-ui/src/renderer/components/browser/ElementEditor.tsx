@@ -256,6 +256,7 @@ function ValueField({ editing, look, what, label, className }: FieldProps & { wh
           id={id}
           type="text"
           autoComplete="off"
+          enterKeyHint="done"
           spellCheck={false}
           value={what === 'font-weight' && draft === null ? weights.find(one => one.css === css)?.name ?? css : text}
           aria-invalid={isWrong || undefined}

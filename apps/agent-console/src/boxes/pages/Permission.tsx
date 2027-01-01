@@ -8,7 +8,7 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import type { Box } from '../standing.ts'
 
-export function Permission({ area, box, known }: { area: AreaOfMe; box: Box; known: Shown<Box> }) {
+export function Permission({ area, box, known, timeZone }: { area: AreaOfMe; box: Box; known: Shown<Box>; timeZone: string }) {
   const { t, language } = useTexts()
   const { switch: found } = box
   const isOn = found?.isOn ?? false
@@ -16,7 +16,7 @@ export function Permission({ area, box, known }: { area: AreaOfMe; box: Box; kno
     <section aria-labelledby="box-may" className="min-w-0 rounded-lg border bg-paper p-4">
       <div className="flex min-w-0 items-start gap-3">
         <span aria-hidden className={`mt-0.5 flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 ${isOn ? 'justify-end border-transparent bg-accent-solid' : 'border-subtle bg-fill-selected'}`}>
-          <span className={`size-3.5 rounded-full ${isOn ? 'bg-on-accent' : 'bg-secondary'}`} />
+          <span className={`size-3.5 rounded-full ${isOn ? 'bg-on-accent' : 'bg-[color:var(--border-control)]'}`} />
         </span>
         <div className="min-w-0">
           <h2 id="box-may" className="font-semibold">
@@ -27,7 +27,7 @@ export function Permission({ area, box, known }: { area: AreaOfMe; box: Box; kno
       </div>
       {found && (
         <p className="mt-2 text-label break-words text-secondary">
-          {t(isOn ? 'box.may.on.by' : 'box.may.off.by', { who: visible(found.by.name ?? found.by.id), at: momentIn(language, Date.parse(found.at)) })} {t('box.may.why', { reason: visible(found.reason) })}
+          {t(isOn ? 'box.may.on.by' : 'box.may.off.by', { who: visible(found.by.name ?? found.by.id), at: momentIn(language, Date.parse(found.at), timeZone) })} {t('box.may.why', { reason: visible(found.reason) })}
         </p>
       )}
       <p className="mt-2 text-label text-secondary">{t('box.may.more')}</p>

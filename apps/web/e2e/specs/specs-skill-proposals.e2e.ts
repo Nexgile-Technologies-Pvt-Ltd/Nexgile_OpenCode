@@ -379,6 +379,13 @@ test('LRN-5: a slow answer shows that it waits and pressing twice does it once; 
   const names = (await s.client.call('specs.skills.list', { params: s.at })).items.map((k) => k.name).filter((n) => n.startsWith('skill-'))
   expect(names.sort()).toEqual(['skill-1', 'skill-2', 'skill-3'])
 
+  // Eddie may only read from now on: no button stays that would be refused, also at what was decided here and before (#2231)
+  const mine = eddie.locator('[data-proposals]').getByRole('button', { name: new RegExp(['accept', 'reject.open', 'goBack', 'try.open'].map((key) => en(`${L}${key}`)).join('|')) })
+  await expect(mine.first()).toBeVisible()
+  await addProjectMember(team, s.project.id, EDDIE, 'viewer')
+  await expect(eddie.locator('[data-rights-note]')).toBeVisible()
+  await expect(mine).toHaveCount(0)
+
   // Go back takes the new skill away again
   await reloadShown(page, team, box(page))
   await page.locator('[data-proposals-before] summary').click()

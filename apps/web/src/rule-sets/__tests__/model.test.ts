@@ -31,6 +31,8 @@ const EVERYTHING: SetRules = {
   network: { packages: true, hosts: ['api.example.com', '*.example.org:8443'] },
   sources: ['tickets'],
   skills: [],
+  plugins: ['house-*'],
+  givenPlugins: ['house-style'],
   secrets: ['NPM_*'],
   threadsAtOnce: 4,
   threadsADay: 0,
@@ -122,6 +124,8 @@ describe('which of two is the stricter one', () => {
     network: [{ packages: false, hosts: [] }, { packages: false, hosts: ['a.example.com'] }, { packages: true, hosts: ['*.example.com'] }],
     sources: [[], ['tickets'], ['tick*']],
     skills: [[], ['review'], ['review', 'deploy']],
+    plugins: [[], ['house-style'], ['house-*']],
+    givenPlugins: [['house-style', 'ticket-helper'], ['ticket-helper']],
     secrets: [[], ['NPM_TOKEN'], ['NPM_*'], ['*']],
     threadsAtOnce: [0, 1, 1000],
     threadsADay: [0, 20],
@@ -202,5 +206,7 @@ test('each refusal of the platform has its words', () => {
   expect(problem(409, 'conflict', { reason: 'name_taken' })).toMatchObject({ isName: true })
   expect(problem(404, 'not_found', { reason: 'place_not_found' })).toMatchObject({ gone: true })
   expect(problem(404, 'not_found', { reason: 'place_gone' })).toMatchObject({ gone: true })
+  expect(problem(403, 'forbidden', { reason: 'right_missing', rights: ['organisation.change'] }).key).toBe('web.settings.ruleSets.problem.opensSystems')
+  expect(problem(403, 'forbidden', { reason: 'right_missing', rights: ['organisation.change', 'secrets.manage'] }).key).toBe('web.settings.ruleSets.problem.opensAccounts')
   for (const found of [problem(404, 'not_found'), problem(403, 'feature_disabled'), problem(422, 'limit_reached'), problem(409, 'conflict', { reason: 'version_conflict' })]) expect(t(found.key, found.values)).not.toBe('')
 })

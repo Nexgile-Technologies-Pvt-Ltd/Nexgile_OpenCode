@@ -13,8 +13,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
 import { SentAgentChatMessage } from '@nexgile/platform-client'
-import { clearPersonAccessCache, personRepositoryAccess, PERSON_ACCESS_CACHE_MS } from '../src/modules/git/person-access.ts'
-import { accessKeyOf } from '../src/modules/git/person-access.ts'
+import { clearPersonAccessCache, personRepositoryAccess, PERSON_ACCESS_CACHE_MS } from '../src/modules/repository-rights/person-access.ts'
+import { accessKeyOf } from '../src/modules/repository-rights/person-access.ts'
 import { narrowFacts, personScopeCheck, repositoryNotRead } from '../src/specs/agent-jobs/person-scope.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { agentChatEnvOf, configureAgentChat } from '../src/specs/agent-chat/env.ts'
@@ -199,10 +199,12 @@ describe('the organisation setting', () => {
   const path = () => `/api/v1/orgs/${g.org.id}/git/settings`
 
   test('off by default; every member reads it; owners and admins change it, audited once per change; others are refused', async () => {
+    // CTL-5: what it closes and for whom is for whoever may change it
+    const repositories = { by: 'list', closedWorkspaces: null, people: null, silent: null }
     for (const who of [g.members.viewer, g.members.editor]) {
       const res = await g.w.call(who, 'GET', path())
       expect(res.status).toBe(200)
-      expect(res.body).toEqual({ agentReadsPersonAccess: false, updatedAt: null })
+      expect(res.body).toEqual({ agentReadsPersonAccess: false, repositories, updatedAt: null })
       expect((await g.w.call(who, 'PUT', path(), { agentReadsPersonAccess: true })).status).toBe(403)
     }
     const outsider = await g.newOrg('outsider')
@@ -213,7 +215,7 @@ describe('the organisation setting', () => {
 
     const on = await g.w.call(g.members.admin, 'PUT', path(), { agentReadsPersonAccess: true })
     expect(on.status).toBe(200)
-    expect(on.body).toEqual({ agentReadsPersonAccess: true, updatedAt: expect.any(String) })
+    expect(on.body).toEqual({ agentReadsPersonAccess: true, repositories: { by: 'list', closedWorkspaces: 0, people: { linked: 1, total: 4 }, silent: [] }, updatedAt: expect.any(String) })
     // the same value again changes nothing and writes no second row
     expect((await g.w.call(g.members.owner, 'PUT', path(), { agentReadsPersonAccess: true })).status).toBe(200)
     const rows = (await g.w.t.admin`select details, actor_id from audit_events where action = 'git.settings_changed' and org_id = ${g.org.id} order by occurred_at, id`) as Array<{ details: unknown; actor_id: string }>
@@ -489,7 +491,7 @@ describe('an Ask the agent turn with the setting on', () => {
     const mine = await call(g.members.editor, 'get_code_coverage', { project: 'BRN' })
     expect(mine.isError ?? false).toBe(false)
     expect(mine.structuredContent?.repositories?.map((r) => r.fullName)).toEqual(['octo-org/beta'])
-    expect(text(mine)).toContain('Not read for you: octo-org/alpha (the organisation lets the agent read only the repositories you can open on GitHub).')
+    expect(text(mine)).toContain('Not read for you: octo-org/alpha (the organisation lets the agent read only the repositories you can open at their Git host).')
     const owners = await call(g.members.owner, 'get_code_coverage', { project: 'BRN' })
     expect(owners.structuredContent?.repositories?.map((r) => r.fullName)).toEqual(['octo-org/alpha', 'octo-org/beta'])
     expect(text(owners)).not.toContain('Not read for you')

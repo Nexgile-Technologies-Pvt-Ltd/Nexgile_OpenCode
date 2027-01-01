@@ -6,7 +6,7 @@
 import { evaluate } from '@nexgile/agent-spec/expr'
 import { inTestOrder, lateFor, SaidByOthers, type WaitInTime } from '@nexgile/agent-spec/make-tests'
 import { askedAgentOf, type CalledKind } from '@nexgile/agent-spec/others'
-import { type AgentPackage, agentOfStep, DOCUMENT_KINDS, type EventInTest, HELD_KINDS, inputWithoutPerson, type Judged, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, connectionsOfRead, DOCUMENT_KINDS, type EventInTest, HELD_KINDS, inputWithoutPerson, type Judged, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
 import { type JudgedAgent, placesOfJudges } from '../evals/judged-in-test.ts'
@@ -281,8 +281,8 @@ class Builder {
     for (const { at, event, end } of calls) {
       const { kind, id } = event.tool
       const tool = kind === 'read' ? this.pkg.reads[id] : this.pkg.actions[id]
-      const connection = tool && this.pkg.connections?.connections[tool.connection]
-      if (!connection || HELD_KINDS.has(connection.kind)) continue
+      const connections = tool ? connectionsOfRead(tool).flatMap((name) => this.pkg.connections?.connections[name] ?? []) : []
+      if (connections.every((one) => HELD_KINDS.has(one.kind))) continue
       if (!end) {
         if (kind === 'action') this.notes.add('no_known_end')
         continue

@@ -196,7 +196,7 @@ export const readCodeFileAsRulesTool = defineSpecsTool('read_code_file_as_rules'
   // BRN-4: with the organisation's setting on, only a repository the caller can open on GitHub is read
   const notRead = await repositoryNotRead(env.access!, { orgId: org.id, userId: ctx.principal.userId, repositoryId: repo.gitRepositoryId })
   if (notRead) {
-    throw new McpToolFailure('forbidden', `${repo.fullName} is not read for you: the organisation lets the agent read only the repositories you can open on GitHub (${NOT_READ_WHY[notRead.reason]}).`, { reason: 'person_access' })
+    throw new McpToolFailure('forbidden', `${repo.fullName} is not read for you: the organisation lets the agent read only the repositories you can open at their Git host (${NOT_READ_WHY[notRead.reason]}).`, { reason: 'person_access' })
   }
 
   const path = input.path.replace(/^(?:\.?\/)+/, '')

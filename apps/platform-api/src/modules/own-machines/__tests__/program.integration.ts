@@ -170,9 +170,17 @@ describe('the program with a real container', () => {
           expect([address, words, tried.stdout.includes('the machine')]).toEqual([address, words, false])
         }
       }
-      const named = await inside(ref, 'curl -s -m 4 "$1" || true; ls /var/run/docker.sock /run/docker.sock /run/nexgile-platform 2>&1 || true', `http://localhost.localdomain:${listener.port}/`)
+      const named = await inside(ref, 'curl -s -m 4 "$1" || true; ls -d /run/nexgile-platform 2>&1 || true', `http://localhost.localdomain:${listener.port}/`)
       expect(named.stdout).not.toContain('the machine')
-      expect(named.stdout).not.toMatch(/^\/(?:var\/)?run/m)
+      expect(named.stdout).not.toMatch(/^\/run/m)
+      // MCH-5: a socket of Docker there is that of the workspace's own engine. The machine's, which knows this workspace, answers on none.
+      const machine = (await docker('info', '--format', '{{.ID}}')).stdout.trim()
+      expect(machine).not.toBe('')
+      const mounts = JSON.parse((await docker('container', 'inspect', ref)).stdout)[0].Mounts as Array<{ Source: string; Destination: string }>
+      expect(mounts.filter((m) => /docker\.sock/.test(`${m.Source} ${m.Destination}`))).toEqual([])
+      const answers = await inside(ref, 'for s in /var/run/docker.sock /run/docker.sock; do for at in info "containers/json?all=1"; do curl -s -m 10 --unix-socket "$s" "http://docker/$at"; done; done; true')
+      for (const known of [machine, spec.workspaceId]) expect(answers.stdout).not.toContain(known)
+      console.info(`[own machines] what answers on a socket of Docker in the workspace: ${answers.stdout.slice(0, 200) || 'nothing'}`)
     } finally {
       await listener.stop(true)
     }

@@ -62,7 +62,8 @@ function createMockServer(): RpcServer {
 
 function createMockDeps(): HandlerDeps {
   return {
-    sessionManager: {} as HandlerDeps['sessionManager'],
+    // Handlers that listen for the end of a chat (WIS-7), or wait until the chats are loaded (plugins of an organisation), ask for this at registration; nothing ends or is loaded here.
+    sessionManager: { onSessionComplete: () => () => {}, waitForSessionsLoaded: () => new Promise<void>(() => {}) } as unknown as HandlerDeps['sessionManager'],
     platform: {
       appRootPath: '',
       resourcesPath: '',
@@ -149,7 +150,12 @@ async function getExpectedChannels(): Promise<Set<string>> {
     repositorySurvey,
     allWork,
     chatToCloud,
+    localFolders,
+    setupImport,
     chatToComputer,
+    terminalProgram,
+    memoryTidy,
+    lookBack,
     workItems,
     cloudSpecs,
     coworkSpecs,
@@ -208,7 +214,12 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('@nexgile/server-core/handlers/rpc/repository-survey'),
     import('@nexgile/server-core/handlers/rpc/all-work'),
     import('@nexgile/server-core/handlers/rpc/chat-to-cloud'),
+    import('@nexgile/server-core/handlers/rpc/local-folders'),
+    import('@nexgile/server-core/handlers/rpc/setup-import'),
     import('@nexgile/server-core/handlers/rpc/chat-to-computer'),
+    import('@nexgile/server-core/handlers/rpc/terminal-program'),
+    import('@nexgile/server-core/handlers/rpc/memory-tidy'),
+    import('@nexgile/server-core/handlers/rpc/look-back'),
     // HND-03: the desktop's Work items and its Nexgile Cloud sign-in
     import('@nexgile/server-core/handlers/rpc/work-items'),
     import('@nexgile/server-core/handlers/rpc/cloud-specs'),
@@ -216,7 +227,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
   ])
 
   // GUI handler channels (remain in electron)
-  const [browser, browserCookies, chromeBrowser, browserWorkflows, guiSystem, guiWorkspace, guiSettings, guiAudit, terminal, debug, lsp, browserSettings] = await Promise.all([
+  const [browser, browserCookies, chromeBrowser, browserWorkflows, guiSystem, guiWorkspace, guiSettings, guiAudit, terminal, debug, lsp, browserSettings, codeCompletion] = await Promise.all([
     import('../browser'),
     import('../browser-cookies'),
     import('../chrome-browser'),
@@ -229,6 +240,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     import('../debug'),
     import('../lsp'),
     import('../browser-settings'),
+    import('../code-completion'),
   ])
 
   return new Set([
@@ -256,7 +268,12 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...repositorySurvey.HANDLED_CHANNELS,
     ...allWork.HANDLED_CHANNELS,
     ...chatToCloud.HANDLED_CHANNELS,
+    ...localFolders.HANDLED_CHANNELS,
+    ...setupImport.HANDLED_CHANNELS,
     ...chatToComputer.HANDLED_CHANNELS,
+    ...terminalProgram.HANDLED_CHANNELS,
+    ...memoryTidy.HANDLED_CHANNELS,
+    ...lookBack.HANDLED_CHANNELS,
     ...workItems.HANDLED_CHANNELS,
     ...cloudSpecs.HANDLED_CHANNELS,
     ...coworkSpecs.HANDLED_CHANNELS,
@@ -295,6 +312,7 @@ async function getExpectedChannels(): Promise<Set<string>> {
     ...chromeBrowser.HANDLED_CHANNELS,
     ...browserWorkflows.HANDLED_CHANNELS,
     ...browserSettings.HANDLED_CHANNELS,
+    ...codeCompletion.HANDLED_CHANNELS,
     ...guiSystem.GUI_HANDLED_CHANNELS,
     ...guiWorkspace.GUI_HANDLED_CHANNELS,
     ...guiSettings.GUI_HANDLED_CHANNELS,

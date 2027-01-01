@@ -152,6 +152,23 @@ test('a limit is raised in one criterion, and one press brings it to every place
   })
 })
 
+/** Somebody writes the new limit into the first criterion by hand. */
+async function typeNewLimit(page: Page): Promise<void> {
+  const criterion = page.locator('.spec-editor-content li').filter({ hasText: 'up to 5,000 euros' }).first()
+  await criterion.getByText('5,000').first().dblclick()
+  await criterion.evaluate((li) => {
+    // the number with its thousands, as somebody marks it
+    const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.textContent!.indexOf('5,000')
+      if (at === -1) continue
+      getSelection()!.setBaseAndExtent(node, at, node, at + 5)
+      return
+    }
+  })
+  await page.keyboard.type('10,000', { delay: 60 })
+}
+
 test('typed by hand: it waits until nobody types, and opens nothing over the text; a flag, and who may do what', async ({ browser, specsTeam }) => {
   test.slow()
   const team = await specsTeam(browser, TEAM)
@@ -164,19 +181,7 @@ test('typed by hand: it waits until nobody types, and opens nothing over the tex
   await expect(valueTab(page)).toHaveCount(0)
 
   await test.step('the chip comes after the typing, and the panel stays closed', async () => {
-    const criterion = page.locator('.spec-editor-content li').filter({ hasText: 'up to 5,000 euros' }).first()
-    await criterion.getByText('5,000').first().dblclick()
-    await criterion.evaluate((li) => {
-      // the number with its thousands, as somebody marks it
-      const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT)
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const at = node.textContent!.indexOf('5,000')
-        if (at === -1) continue
-        getSelection()!.setBaseAndExtent(node, at, node, at + 5)
-        return
-      }
-    })
-    await page.keyboard.type('10,000', { delay: 60 })
+    await typeNewLimit(page)
     await expect(valueChip(page)).toHaveCount(0)
     await expect(valueChip(page)).toBeVisible(soon)
     await expect(valuePanel(page)).toBeHidden()
@@ -221,6 +226,27 @@ test('typed by hand: it waits until nobody types, and opens nothing over the tex
     await expect(valuePanel(victor).locator('button, input')).toHaveCount(0)
   })
 })
+
+for (const [what, isReading] of [['it opens beside the text that somebody writes in', false], ['whoever went on in the comments keeps them, with a mark on the tab', true]] as const) {
+  test(`typed by hand with the panel open: ${what}`, async ({ browser, specsTeam }) => {
+    const team = await specsTeam(browser, TEAM)
+    await onFor(team)
+    const s = await invoicePages(team, { [EDDIE]: 'editor' })
+    const page = team.people[EDDIE]!.page
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page, s)
+    await showTab(page, 'comments')
+    await typeNewLimit(page)
+    const resolved = page.locator('[data-comments-filter="resolved"]')
+    if (isReading) await resolved.click()
+    await expect(valueTab(page)).toBeVisible(soon)
+    await expect(valueTab(page)).toHaveAttribute('aria-selected', String(!isReading))
+    if (!isReading) return
+    await expect(valueTab(page)).toContainText(en('specs.valueChange.mark_other', { number: '9' }), soon)
+    await holds(() => valueTab(page).getAttribute('aria-selected'), 'false', 1_500, 'the tab')
+    await expect(resolved).toBeFocused()
+  })
+}
 
 /** What the server answers, as an agent would have judged it: the page draws it, and the server's own part is in its integration tests. */
 async function answered(page: Page, change: (c: ValueChange) => ValueChange): Promise<void> {
@@ -401,13 +427,16 @@ test('slow, failed, and decided by somebody else meanwhile', async ({ browser, s
     await open(adam, s, s.url('requirements', `?value=${id}`))
     await untilFound(adam, 9)
     await placeCalled(adam, 'introduction').locator('input').check()
-    await page.route(one, (route) => route.abort())
+    // this page hears nothing of it until its own press went out: a page that read it again before has nothing left to press
+    let isPressed = false
+    page.on('request', (r) => { if (/\/change$/.test(r.url())) isPressed = true })
+    await page.route(one, (route) => (isPressed ? route.continue() : route.abort()))
     guardOf(team, page)?.allow(/ERR_FAILED|409/)
     await act(adam, 'change').click()
     await expect(placeCalled(adam, 'introduction')).toContainText('Changed', soon)
-    await page.unroute(one)
     await act(page, 'change').click()
     await expect(placeCalled(page, 'introduction')).toContainText('Changed', soon)
+    await page.unroute(one)
     await expect(ticked(page)).toHaveCount(0)
     expect((await markdownOf(s, 'requirements')).match(/Up to 10,000 euros/g)).toHaveLength(1)
   })

@@ -37,10 +37,11 @@ export function TrueValues({ kinds }: { kinds: Approval['trueValues'] }) {
   return <p className="text-label text-secondary">{texts.t('inbox.trueValues', { kinds: kindsInWords(texts, kinds) })}</p>
 }
 
-export function Section({ title, children }: { title: string; children: ReactNode }) {
+/** `also`: the ids of what tells it apart from another one with this title, for whoever listens. */
+export function Section({ title, also = '', children }: { title: string; also?: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={`${id} ${also}`.trim()}>
       <h2 id={id} className="mb-2 text-label-lg font-semibold">
         {title}
       </h2>
@@ -52,7 +53,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 /** The case, with the way to its run for whoever may open it. */
 export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approval['run'] }) {
   const { t } = useTexts()
-  const key = <bdi className="font-medium break-words">{visible(caseInWords(t, run, run.workflow.startsWith('chat:')))}</bdi>
+  const key = <bdi className="font-medium break-words">{visible(caseInWords(t, run, run.workflow.startsWith('chat:'), true))}</bdi>
   return (
     <p className="break-words">
       {t('inbox.case')}{' '}

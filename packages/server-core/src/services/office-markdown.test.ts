@@ -20,6 +20,18 @@ function priceList(name: string, bookType: 'xlsx' | 'biff8'): string {
 }
 
 describe('officeToMarkdown', () => {
+  // CVE-2023-30533, in SheetJS before 0.19.3: a note at the cell "__proto__" gave every object of the program a value (packages/server-core/vendor/README.md)
+  it('an old workbook that was made to change the program changes nothing in it', async () => {
+    const path = priceList('made with care.xls', 'xlsx')
+    const parts = unzipSync(readFileSync(path))
+    parts['xl/comments1.xml'] = strToU8('<?xml version="1.0"?><comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>x</author></authors><commentList><comment ref="__proto__" authorId="0"><text><t>x</t></text></comment></commentList></comments>')
+    parts['xl/worksheets/_rels/sheet1.xml.rels'] = strToU8('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/></Relationships>')
+    writeFileSync(path, zipSync(parts))
+    const before = Object.getOwnPropertyNames(Object.prototype)
+    expect(await officeToMarkdown(path)).toContain('| 耳机 | 99.99 | 12 |')
+    expect(Object.getOwnPropertyNames(Object.prototype)).toEqual(before)
+  })
+
   it.each([['价目表.xlsx', 'xlsx'], ['价目表 old.XLS', 'biff8']] as const)('%s: a missing price leaves its place empty, and an empty sheet is no reason to refuse the file', async (name, type) => {
     const text = await officeToMarkdown(priceList(name, type))
     expect(text).toContain('|  | A | B | C |')

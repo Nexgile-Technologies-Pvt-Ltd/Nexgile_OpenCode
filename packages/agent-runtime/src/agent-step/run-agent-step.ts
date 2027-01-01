@@ -606,10 +606,10 @@ class AgentStep {
   private async looksWhetherItFits({ texts }: ReadInput): Promise<Extract<Fitting, { kind: 'goes' }> | null> {
     const { fit, chat, key, scope, input, until = null, waitsForModel = false } = this.request
     if (!fit) return { kind: 'goes', only: this.request.onlyPart ?? null }
-    const { ctx, record, models, topicsByMeaning } = this.services
+    const { ctx, record, models, content, topicsByMeaning } = this.services
     const text = chat ? { text: chat.text, sense: chat.text, before: chat.history.map(({ by, text }) => ({ by, text })), ...besideOf(texts) } : textOfInput(input, texts)
     const fitting = await fitText({
-      ctx, record, scope, actor: this.actor, step: key, labels: this.request.agent.modelLabels ?? [], models, meaning: topicsByMeaning, ask: (nth, question, waits) => this.askToFit(`${key}/fits/model-${nth}`, question, waits), waitsUntil: waitsForModel ? until : null,
+      ctx, record, scope, actor: this.actor, step: key, labels: this.request.agent.modelLabels ?? [], models, content, meaning: topicsByMeaning, ask: (nth, question, waits) => this.askToFit(`${key}/fits/model-${nth}`, question, waits), waitsUntil: waitsForModel ? until : null,
       fails: (code, message) => {
         this.ending = { kind: 'failed', code, message, attemptId: null }
         return null

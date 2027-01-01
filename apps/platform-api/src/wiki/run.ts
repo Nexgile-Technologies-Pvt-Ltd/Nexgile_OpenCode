@@ -21,7 +21,7 @@ import { chooseFiles, folderOf, READ_LIMITS, rolesOf, type RepoFile } from './ch
 import { changesOf, isToWrite, shortSha, type KeptPage, type PageChange } from './changes.ts'
 import type { LineRange } from './lines.ts'
 import { atCommit, partsAnew, wholeAnew, type FreshSection, type MergeSection } from './merge.ts'
-import { ModelRefused, type ModelAnswer, type WikiModel, type WikiModels } from './model.ts'
+import { isKeptFrom, ModelRefused, type ModelAnswer, type WikiModel, type WikiModels } from './model.ts'
 import { objectIn, PLAN_LIMITS, planPages, productsIn, proposedPages, sizesFor, slugOf, treeOf, USUAL_SLUGS, freeSlug, FileFinder, type PlannedPage } from './plan.ts'
 import { againQuestion, morePagesQuestion, pageQuestion, planQuestion, type Question } from './prompts.ts'
 import { excerptsOf, saysSecret, withoutSecrets, type ReadFile } from './reading.ts'
@@ -364,6 +364,12 @@ class Slice {
     const settings = await settingsAt((path, maxBytes) => textAt(at, source.commit, path, maxBytes), wiki)
     await this.save('file', (tx) => store.keepFile(tx, repository.id, settings.file, settings.folder))
     const files = filesForWiki(source.files, settings)
+    // CTL-13: a file that a rule for messages names is none for a model
+    const model = files.size === 0 ? null : await this.model().catch((err: unknown) => {
+      if (err instanceof RunEnds) return null
+      throw err
+    })
+    if (model) for (const path of [...files.keys()]) if (isKeptFrom(model, path)) files.delete(path)
     if (files.size === 0) throw new RunEnds('empty')
     const { pages, sections, before } = await this.tx('pages', async (tx) => {
       const pages = await store.pagesOf(tx, repository.id)

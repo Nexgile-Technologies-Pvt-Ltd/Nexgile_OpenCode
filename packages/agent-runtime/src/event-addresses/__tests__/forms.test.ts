@@ -2,7 +2,8 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../contracts/json.ts'
-import { challengeIn, type Example, eventsIn, exampleOf, isTaken, type Message, type NotProven, proofOf, questionOf } from '../forms.ts'
+import { SecretUnreadable } from '../../secrets/unreadable.ts'
+import { challengeIn, type Example, eventsIn, exampleOf, isBareSecret, isTaken, type Message, needsCertificate, type NotProven, proofOf, questionOf, secretOfForm } from '../forms.ts'
 import { readMessage } from '../message.ts'
 import { addressSchema, type Sign } from '../setting.ts'
 
@@ -243,4 +244,10 @@ test('which events are taken', () => {
   expect(isTaken(['order.returned'], [])).toBe(false)
   expect(isTaken(['*'], [])).toBe(false)
   expect(isTaken(['order.returned'], ['Order.Returned'])).toBe(false)
+})
+
+test('a way that only a newer version of the Runtime knows: nobody is believed, the sender comes again, and the pages go on', () => {
+  const sign = { form: 'carrier_pigeon' } as unknown as Sign
+  expect(() => prove(sign, message('{}'))).toThrow(SecretUnreadable)
+  expect([secretOfForm(sign), needsCertificate(sign), isBareSecret(sign), questionOf(sign, {}), exampleOf(sign, SECRET, { type: 'application/json', body: '{}' } as never, NOW)]).toEqual(['there', false, false, null, null])
 })

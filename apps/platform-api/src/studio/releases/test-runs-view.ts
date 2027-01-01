@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import { STUDIO_RELEASE_LIMITS as L, STUDIO_RUNTIME_LIMITS, type StudioTestPlace, type StudioTestRun } from '@nexgile/platform-client'
 import { person } from '../projects/store.ts'
 import { readOrder, type OrderFailure } from '../runtimes/orders.ts'
+import { placesOfRelease } from '../ways/store.ts'
 import type { ReleaseEnv } from './env.ts'
 
 type Env = Pick<ReleaseEnv, 'now' | 'decryptForOrg'>
@@ -17,13 +18,14 @@ export async function placesOf({ now }: Pick<Env, 'now'>, tx: OrgTx): Promise<St
     order by lower(r.name), r.id, area limit ${L.testPlaces}`
 }
 
-/** The areas with real work of connected Runtimes. */
-export async function workPlacesOf({ now }: Pick<Env, 'now'>, tx: OrgTx): Promise<StudioTestPlace[]> {
+/** The areas of connected Runtimes that a release of this branch would go to: those of its step (../ways/), or all with real work. */
+export async function workPlacesOf({ now }: Pick<Env, 'now'>, tx: OrgTx, projectId: string): Promise<StudioTestPlace[]> {
+  const own = (await placesOfRelease(tx, projectId, { forTests: false }))?.map(({ runtimeId, area }) => `${runtimeId} ${area}`) ?? null
   const since = new Date(now() - STUDIO_RUNTIME_LIMITS.silentMinutes * 60_000)
   return await tx.named('studio.releases.places')<StudioTestPlace>`
     select r.id as "runtimeId", r.name, a.value->>'id' as area, coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere"
     from studio_runtimes r cross join lateral jsonb_array_elements(r.said->'areas') a
-    where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and not (a.value->>'isTest')::boolean
+    where r.org_id = ${tx.orgId} and r.public_key is not null and r.stands_for is null and case when ${own === null} then not (a.value->>'isTest')::boolean else (${{ own }}::jsonb)->'own' ? (r.id::text || ' ' || (a.value->>'id')) end
     order by lower(r.name), r.id, area limit ${L.testPlaces}`
 }
 

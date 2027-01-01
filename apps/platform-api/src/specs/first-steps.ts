@@ -20,7 +20,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { allowedSpecsActions, findLiveProject, ownsProject, projectPeople, type SpecsProjectRef } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
-import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
+import { catchUpInRequest, factsBehind } from './document-facts.ts'
 import { fullDepthOn } from './full-depth.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { pageSteps, type PageSteps } from './one-page/steps.ts'
@@ -159,7 +159,7 @@ export function firstStepsHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HO
           )
         let now = await read()
         if (now && now.row.behind > 0) {
-          await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+          await catchUpInRequest(deps.db, params.orgId, params.projectId)
           now = await read()
         }
         if (!now) return NO_STEPS

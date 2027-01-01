@@ -72,7 +72,7 @@ import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 import { type ContentPolicy, kindsNotKept, movesDays } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledOfAnswer } from './settled-answer.ts'
-import { putValues, type SignPlace, signsIn, withoutForeignSigns, withoutShown, withShown } from './signs.ts'
+import { putValues, type SignPlace, signsIn, withoutForeignSigns, withoutShown, withSameLetters, withShown } from './signs.ts'
 import { holdsOpened, openedIn, openedOf, SAYS_SOMETHING, withMoreFound, withSignsOf } from './opened.ts'
 import { standsIn } from './stands-in.ts'
 import { placesOfWords, saysEnough } from './words-there.ts'
@@ -331,7 +331,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     if (all.length === 0) return
     if (!meanings) throw new Error('Nothing here finds names and addresses, and the area asks for it.')
     const others = noNames ? all.map(({ toRead }) => respelled(toRead!.reading.read)) : []
-    const found = await findByMeaning(meanings, all.map(({ toRead }) => toRead!.words + toRead!.reading.read), asked, { others: others.map((other) => other ?? ''), noNames: noNames !== null, signal })
+    const found = await findByMeaning(meanings, all.map(({ toRead }) => withSameLetters(toRead!.words + toRead!.reading.read)), asked, { others: others.map((other) => withSameLetters(other ?? '')), noNames: noNames !== null, signal })
     for (const [i, one] of all.entries()) {
       const { words, reading } = one.toRead!
       const whole = words + reading.read
@@ -342,11 +342,10 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
   }
 
   /**
-   * One field gives a name away (`My name is Summer Rain.`), and another one of the same value only has the words (`Summer Rain, 4 pieces`): it is hidden there too. The words
-   * are known by now, so nobody asks the small model again.
+   * One field gives a name away (`My name is Summer Rain.`), and another one of the same value only has the words (`Summer Rain, 4 pieces`): it is hidden there too, and so it is
+   * in another sentence of the same text. The words are known by now, so nobody asks the small model again.
    */
   function* hideEverywhere(looked: ReadonlySet<Looked>, asked: ReadonlySet<ContentShape>): Generator<void, void> {
-    if (looked.size < 2) return
     const known = new Map<string, PersonalWord>()
     for (const { text, hits } of looked) {
       yield
@@ -407,7 +406,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     /** What the rules of the area do with it here; the ones that let it through find nothing. */
     const own = hides ? [] : policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
     const isHiddenBy = (rule: ContentRule) => rule !== 'note'
-    const asked = askedWith(request.onlyOwn ? [] : CONTENT_SHAPES.filter((kind) => !goesThrough(kind)), { onlyPersonInLinks: policy.hiddenAs.link === 'person', strictWith: (kind) => CONTENT_RULES.indexOf(rules[kind]) })
+    const asked = askedWith(request.onlyOwn ? [] : CONTENT_SHAPES.filter((kind) => !goesThrough(kind)), { onlyPersonInLinks: policy.hiddenAs.link === 'person', strictWith: (kind) => CONTENT_RULES.indexOf(rules[kind]), secretsByName: policy.secretsByName === true })
     // days that were moved say something only among others that were too: where a model reads the true ones, it reads nothing of those that are hidden
     const shows = policy.hiddenAs.date === 'moved' && !movesDays(policy) ? 'whole' : policy.hiddenAs.date
     const find: Find = {
@@ -416,7 +415,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     }
     const saidWords = find.shapes ? (request.personalWords ?? []).filter(({ is }) => asked.has(is)) : []
     const placesOfSaid = placesOfWords(saidWords)
-    const readable = new Readable(policy.readable)
+    const readable = new Readable(policy.readable, policy.readableAlone)
     const others = request.isBeginning || request.isAgain || hides ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place, policy) !== false)
     const takesValues = others.some((other) => other.takesValues)
     const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)

@@ -37,8 +37,9 @@ function monthsOf(tx: OrgTx, query: Pick<StudioFindingsReportQuery, 'unitId' | '
     these as materialized (select f.* from studio_findings f where f.org_id = ${tx.orgId} and f.joined_into is null and f.project_id in (select id from projects)),
     -- a repair, and a finding that is there or back again
     turns as materialized (
-      select e.finding_id, e.at, e.what, e.what = 'taken' or (e.what = 'state' and e.details->>'state' = 'repaired') as is_repair from studio_finding_events e
-      where e.org_id = ${tx.orgId} and e.project_id in (select id from projects) and (e.what in ('opened', 'back', 'taken') or (e.what = 'state' and e.details->>'state' = 'repaired'))
+      select e.finding_id, e.at, e.what, e.what in ('taken', 'arrived') or (e.what = 'state' and e.details->>'state' = 'repaired') as is_repair from studio_finding_events e
+      -- what went into another branch is a repair when that one arrives
+      where e.org_id = ${tx.orgId} and e.project_id in (select id from projects) and (e.what in ('opened', 'back', 'arrived') or (e.what = 'taken' and not e.details ? 'branchId') or (e.what = 'state' and e.details->>'state' = 'repaired'))
     ), spans as materialized (
       select t.finding_id, t.at, (select max(b.at) from turns b where b.finding_id = t.finding_id and not b.is_repair and b.at <= t.at) as since, (select min(b.at) from turns b where b.finding_id = t.finding_id and not b.is_repair and b.at > t.at) as until
       from turns t where t.is_repair
@@ -86,9 +87,13 @@ const sumUsd = (amounts: ReadonlyArray<string>): string => amounts.reduce((sum, 
 
 export async function reportOf(env: { now(): number }, tx: OrgTx, { months, timeZone, ...query }: StudioFindingsReportQuery): Promise<StudioFindingsReport> {
   const today = todayOf(env, timeZone)
-  const to = today.slice(0, 7)
+  // Everything is counted by the day in UTC, where it can be a day later already than where the reader is: in the evening of 31 January in
+  // California what was found an hour ago stands in February. So the months go on to the later of the two.
+  const inUtc = todayOf(env, 'UTC')
+  const last = today > inUtc ? today : inUtc
+  const to = last.slice(0, 7)
   const from = new Date(Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5)) - months, 1)).toISOString().slice(0, 7)
-  const rows = await monthsOf(tx, query, from, to, today)
+  const rows = await monthsOf(tx, query, from, to, last)
   const [now] = await tx.named('studio.findings.report_now')<{ critical: number; high: number; medium: number; low: number; late: number }>`
     select (count(*) filter (where severity = 'critical'))::int as critical, (count(*) filter (where severity = 'high'))::int as high, (count(*) filter (where severity = 'medium'))::int as medium, (count(*) filter (where severity = 'low'))::int as low,
       (count(*) filter (where until < ${today}::date))::int as late

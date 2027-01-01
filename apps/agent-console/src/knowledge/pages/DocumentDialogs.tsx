@@ -7,6 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import type { Saw } from '../../ui/use-saw.ts'
 import { fieldsOf, LONGEST_LIST, LONGEST_NAME, MOST_FIELDS, saidFields, type WrittenField } from '../fields.ts'
 import { readerName } from '../words.ts'
 import type { OfDocument } from './BaseDocumentPage.tsx'
@@ -21,7 +22,8 @@ const isAddress = (text: string): boolean => {
   }
 }
 
-export function AboutDocument({ area, base, document, at, refresh, onOpen, onClose, isMine, onSaved }: OfDocument & { onOpen(): void; onClose(): void; isMine(): boolean; onSaved(): void }) {
+/** `send`: with the version of the base in which the person has seen the document. */
+export function AboutDocument({ area, base, document, at, refresh, onOpen, onClose, send, isMine, onSaved }: OfDocument & { onOpen(): void; onClose(): void; send: Saw<number>['send']; isMine(): boolean; onSaved(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { name, fields, said } = document
@@ -55,7 +57,7 @@ export function AboutDocument({ area, base, document, at, refresh, onOpen, onClo
         if (place) focusOn(() => form.current?.querySelector<HTMLElement>(place))
         return place === null
       }}
-      send={() => client('knowledge_bases.change', { params: { area: area.id, base: base.id }, query: { wait: 15 }, body: { put: [{ name, title: title.trim(), address: address.trim() || null, fields: fieldsOf(written).fields }], seen: base.latest } }, { timeoutMs: 60_000 })}
+      send={() => send((seen) => client('knowledge_bases.change', { params: { area: area.id, base: base.id }, query: { wait: 15 }, body: { put: [{ name, title: title.trim(), address: address.trim() || null, fields: fieldsOf(written).fields }], seen } }, { timeoutMs: 60_000 }))}
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void refresh()}
       at={at}
@@ -113,6 +115,8 @@ export function ReadersOfDocument({ area, base, document, at, refresh }: OfDocum
   const [roles, setRoles] = useState<readonly string[]>([])
   const [people, setPeople] = useState<ReadonlyArray<{ id: string; name: string | null }>>([])
   const [isEmpty, setEmpty] = useState(false)
+  // what the person saw when the window opened: the page under it can hear of a change of somebody else meanwhile
+  const [was, setWas] = useState(readers)
   const chosen = isForAll ? null : [...roles.map((role) => `role:${role}`), ...people.map(({ id }) => `person:${id}`)]
   return (
     <ReasonDialog
@@ -123,6 +127,7 @@ export function ReadersOfDocument({ area, base, document, at, refresh }: OfDocum
       reasonLabel={null}
       isForm
       onOpen={() => {
+        setWas(readers)
         setForAll(readers === null)
         setRoles((readers ?? []).flatMap((one) => (one.startsWith('role:') ? [one.slice(5)] : [])))
         setPeople(named)
@@ -132,7 +137,7 @@ export function ReadersOfDocument({ area, base, document, at, refresh }: OfDocum
         setEmpty(chosen?.length === 0)
         return chosen?.length !== 0
       }}
-      send={() => client('knowledge_bases.set_readers', { params: { area: area.id, base: base.id }, query: { name }, body: { readers: chosen } })}
+      send={() => client('knowledge_bases.set_readers', { params: { area: area.id, base: base.id }, query: { name }, body: { readers: chosen, was } })}
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void refresh()}
       at={at}

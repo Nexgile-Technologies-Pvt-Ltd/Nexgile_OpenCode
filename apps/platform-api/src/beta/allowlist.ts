@@ -15,6 +15,7 @@
 import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../audit/sink.ts'
 import type { FlagService } from '../flags/flags.ts'
+import { hasFirstOwnerLink } from '../modules/installation/first-owner.ts'
 
 export type SignupDecision = 'allow' | 'signup_closed' | 'not_in_beta'
 
@@ -101,8 +102,9 @@ export async function hasOpenInvitation(tx: Tx, email: string, now: Date): Promi
 }
 
 /**
- * CTL-10: single-organisation mode. The one organisation is set up when the installation is built, so a first sign-in
- * makes an account only for someone the organisation has invited (members join it by invitation); everyone else is
+ * CTL-10: single-organisation mode. The first owner comes in by the link that the installation made for them
+ * (modules/installation/first-owner.ts), and everybody else by an invitation of the organisation, so a first sign-in
+ * makes an account only for an address that one of the two waits for; everyone else is
  * `signup_closed`. The flags `cloud.signup` and `cloud.beta_allowlist` do not loosen this. An address the provider did
  * not verify proves nothing, so it is refused.
  */
@@ -110,7 +112,7 @@ export function singleOrgSignupGate(): SignupGate {
   return {
     async decide(tx, input, now) {
       if (!input.email || !input.emailVerified) return 'signup_closed'
-      return (await hasOpenInvitation(tx, input.email, now)) ? 'allow' : 'signup_closed'
+      return (await hasOpenInvitation(tx, input.email, now)) || (await hasFirstOwnerLink(tx, input.email, now)) ? 'allow' : 'signup_closed'
     },
   }
 }

@@ -25,12 +25,14 @@ export interface PlaceForm {
   isPlain: boolean
   /** Null: the platform calls it itself. */
   behind: Behind | null
+  /** The database has rules of its own about the person who asks (ACR-5), so how it hears of them can be another one. */
+  saysWho: boolean
   /** Of several names that the relay has for it the one in its certificate. Empty: the platform takes the first that fits. */
   certificateName: string
 }
-export const EMPTY_FORM: PlaceForm = { name: '', about: '', system: 'snowflake', ways: {}, values: {}, secrets: {}, isPlain: false, behind: null, certificateName: '' }
+export const EMPTY_FORM: PlaceForm = { name: '', about: '', system: 'snowflake', ways: {}, values: {}, secrets: {}, isPlain: false, behind: null, saysWho: false, certificateName: '' }
 
-type Asked = Pick<PlaceForm, 'system' | 'ways'> & Partial<Pick<PlaceForm, 'behind'>>
+type Asked = Pick<PlaceForm, 'system' | 'ways'> & Partial<Pick<PlaceForm, 'behind' | 'saysWho'>>
 export const wayOf = ({ system, ways, behind }: Asked): DataWay => (behind?.signsIn ? 'password' : (ways[system] ?? DATA_FORMS[system].ways[0]!.way))
 /** What is asked for now, in its order. `more`: what most people leave as it is. */
 export function fieldsOf(form: Asked): { place: DataFormField[]; signIn: DataFormField[]; secret: readonly DataFormField[]; more: DataFormField[] } {
@@ -38,13 +40,13 @@ export function fieldsOf(form: Asked): { place: DataFormField[]; signIn: DataFor
   const way = ways.find((one) => one.way === wayOf(form))!
   const said = form.behind ? saidByRelay(form.behind) : []
   const isUsual = ({ name, isRequired }: DataFormField) => isRequired || name === 'port'
-  const asked = (all: readonly DataFormField[]) => all.filter(({ name }) => !said.includes(name))
+  const asked = (all: readonly DataFormField[]) => all.filter(({ name }) => !said.includes(name) && (name !== 'person_setting' || form.saysWho))
   return { place: asked(fields).filter(isUsual), signIn: asked(way.fields).filter(isUsual), secret: form.behind?.signsIn ? [] : way.secret, more: asked([...fields, ...way.fields]).filter((field) => !isUsual(field)) }
 }
 
 export const NO_FIELDS: ReturnType<typeof fieldsOf> = { place: [], signIn: [], secret: [], more: [] }
 
-export function formOf({ name, about, system, settings, relay }: Pick<DataConnection, 'name' | 'about' | 'system' | 'settings' | 'relay'>): PlaceForm {
+export function formOf({ name, about, system, settings, relay, rows }: Pick<DataConnection, 'name' | 'about' | 'system' | 'settings' | 'relay'> & Partial<Pick<DataConnection, 'rows'>>): PlaceForm {
   const { sign_in: way, tls, ...values } = settings ?? {}
   // one that the relay does not offer any more has to be another one
   const behind = relay && (relay.isGone ? NONE_CHOSEN : { systemId: relay.systemId, kind: relay.kind, signsIn: relay.signsIn })
@@ -52,6 +54,7 @@ export function formOf({ name, about, system, settings, relay }: Pick<DataConnec
     // the names may be others now, when the relay's file changed
     behind, certificateName: relay && !relay.isChanged && values.host !== undefined ? String(values.host) : '',
     name, about, system, ways: way === undefined ? {} : { [system]: way as DataWay }, values: Object.fromEntries(Object.entries(values).map(([field, value]) => [field, String(value)])), secrets: {}, isPlain: tls === 'off',
+    saysWho: rows?.by === 'database' || values.person_setting !== undefined,
   }
 }
 

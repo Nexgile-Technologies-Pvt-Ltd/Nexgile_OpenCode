@@ -1,0 +1,13 @@
+id: customer
+title: Customer
+description: A company with which the sales people have talked. Support knows some of them too, without their number.
+in:
+  crm: { object: account, key: account_no, fields: { name: company } }
+  # the number of a caller says nothing outside of the support, so a match finds the account by name and town
+  support: { object: caller, key: id, match: callers-and-accounts }
+leading: crm
+leads: { name: crm, town: crm }
+state: approved
+source: { kind: person, ref: The head of the support }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

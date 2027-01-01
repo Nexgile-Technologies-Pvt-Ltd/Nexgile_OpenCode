@@ -1,10 +1,10 @@
 /** GRD-4: the question to the model that judges, how its answer is read, and the limits of time and money. */
 import { describe, expect, test } from 'bun:test'
 import type { ContentPlace } from '@nexgile/agent-spec/content'
-import { judgedRulesOf } from '@nexgile/agent-spec/content-rules'
+import { checkIn, judgedRulesOf, notJudgedWords } from '@nexgile/agent-spec/content-rules'
 import type { ModelAnswer, ModelRequest } from '../../../contracts/index.ts'
 import type { ModelPrices } from '../../../models/prices.ts'
-import { judge, type Judgement, notJudgedWords, partsOf, questionFor, readPart, ruleOfOwn, ruleOfQuestion } from '../index.ts'
+import { judge, type Judgement, JUDGED_CHECK, NOT_JUDGED, partsOf, questionFor, readPart, ruleOfOwn, ruleOfQuestion } from '../index.ts'
 import { answered, failed, readQuestion, scriptedJudge } from './scripted-judge.ts'
 
 const PROMISES = ruleOfQuestion({ id: 'promises-return' })
@@ -173,8 +173,18 @@ describe('judging', () => {
   })
   test('each reason has its words for the person who decides', () => {
     const rules = judgedRulesOf({ sets: { finance: ['promises-return'] }, most: { usd: '0.002', seconds: 3 } })
-    expect((['too_long', 'too_dear', 'too_slow', 'away', 'not_understood', 'told'] as const).map((why) => notJudgedWords(why, rules))).toEqual([
+    expect((['too_long', 'too_dear', 'too_slow', 'away', 'not_understood', 'told'] as const).map((why) => notJudgedWords(why, rules.most))).toEqual([
       expect.stringContaining('too long'), expect.stringContaining('0.002 USD'), expect.stringContaining('3 s'), expect.stringContaining('no answer'), expect.stringContaining('something else'), expect.stringContaining('how to judge'),
     ])
+    // and the same in German, with its number as it is written there
+    const german = NOT_JUDGED.map((why) => checkIn('de', JUDGED_CHECK, notJudgedWords(why, rules.most)))
+    expect(new Set(german.map(({ name }) => name))).toEqual(new Set(['Regeln in Worten']))
+    expect(german.map(({ reason }) => reason).join(' ')).not.toMatch(/model|judge|text |rules|\{/)
+    expect(german[NOT_JUDGED.indexOf('too_dear')]!.reason).toBe('Den Text zu beurteilen könnte mehr kosten als die 0,002 USD, die die Regeln erlauben.')
+    expect(german[NOT_JUDGED.indexOf('too_slow')]!.reason).toBe('Das Modell, das den Text beurteilt, brauchte länger als die 3 s, die die Regeln erlauben.')
+    // a server of the company has its own name and its own words, also when they are the same as ours
+    expect(checkIn('de', 'exports', notJudgedWords('away', rules.most))).toEqual({ name: 'exports', reason: 'The model that judges the text gave no answer.', isOurs: false })
+    expect(checkIn('de', JUDGED_CHECK, 'Something else.')).toEqual({ name: 'Regeln in Worten', reason: 'Something else.', isOurs: true })
+    expect(checkIn('en', JUDGED_CHECK, null)).toEqual({ name: JUDGED_CHECK, reason: null, isOurs: true })
   })
 })

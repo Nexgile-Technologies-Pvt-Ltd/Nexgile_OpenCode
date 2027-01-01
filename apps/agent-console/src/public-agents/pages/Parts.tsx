@@ -11,11 +11,13 @@ import { costWords, type OpenedAgent, refusedWords, shortSite } from '../words.t
 export const StatePill = ({ agent: { state } }: { agent: OpenedAgent }) => <Pill tone={state === 'open' ? 'good' : 'none'}>{useTexts().t(`public.state.${state}`)}</Pill>
 
 /** Where it stands. The sign says for the eye what the words behind it say for the ear. */
-export function Doors({ agent: { byWindow, byLink, sites, state } }: { agent: OpenedAgent }) {
+/** `hasA2a`: programs of others can come here at all, so it is worth a word that they may not. */
+export function Doors({ agent: { byWindow, byLink, byA2a, sites, state }, hasA2a }: { agent: OpenedAgent; hasA2a: boolean }) {
   const { t } = useTexts()
   const doors: Array<[isOn: boolean, words: string]> = [
     [byWindow, byWindow ? t('public.door.window.on', { count: sites.length, site: visible(shortSite(sites[0] ?? '')) }) : t('public.door.window')],
     [byLink, t('public.door.page')],
+    ...(hasA2a || byA2a ? [[byA2a, t('public.door.a2a')] as [boolean, string]] : []),
   ]
   if (state === 'closed') return null
   return (
@@ -63,9 +65,12 @@ const Heading = ({ id, level: Level, children }: { id: string; level: 'h2' | 'h3
 interface PartProps {
   agent: OpenedAgent
   level: 'h2' | 'h3'
+  /** The id of the name of the agent, where several stand on the page. */
+  of?: string
 }
+const namedBy = (id: string, of: string | undefined): string => (of === undefined ? id : `${id} ${of}`)
 
-export function Today({ agent: { today, dayUsd, release }, level }: PartProps) {
+export function Today({ agent: { today, dayUsd, release }, level, of }: PartProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
@@ -84,7 +89,7 @@ export function Today({ agent: { today, dayUsd, release }, level }: PartProps) {
     ...(release?.handOver ? [[t('public.today.handed'), t('public.today.handed.of', { count: handed, workflow: visible(release.handOver.title) })] as [string, ReactNode]] : []),
   ]
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={namedBy(id, of)}>
       <Heading id={id} level={level}>
         {t('public.today')}
       </Heading>
@@ -100,7 +105,7 @@ export function Today({ agent: { today, dayUsd, release }, level }: PartProps) {
   )
 }
 
-export function Walls({ agent, level }: PartProps) {
+export function Walls({ agent, level, of }: PartProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
@@ -111,7 +116,7 @@ export function Walls({ agent, level }: PartProps) {
     t('public.wall.money', { amount }), t('public.wall.content'), t('public.wall.kept', { count: agent.kept }),
   ]
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={namedBy(id, of)}>
       <Heading id={id} level={level}>
         {t('public.walls')}
       </Heading>
@@ -127,12 +132,12 @@ export function Walls({ agent, level }: PartProps) {
 }
 
 const TONES = { everybody: 'good', email: 'info', number: 'info' } as const
-export function MayUse({ agent: { release }, level }: PartProps) {
+export function MayUse({ agent: { release }, level, of }: PartProps) {
   const { t } = useTexts()
   const id = useId()
   if (!release) return null
   return (
-    <section aria-labelledby={id}>
+    <section aria-labelledby={namedBy(id, of)}>
       <Heading id={id} level={level}>
         {t('public.uses')}
       </Heading>

@@ -27,7 +27,7 @@ function captureAgentError(event: AgentEvent): void {
     })
   } else if (event.type === 'typed_error') {
     const typedEvent = event as TypedErrorEvent
-    const title = typedEvent.error.title ?? 'Agent Error'
+    const title = typedEvent.error.title ?? 'Agent error'
     getAppHost().crash.captureException(new Error(`${title}: ${typedEvent.error.message}`), {
       tags: {
         errorSource: 'agent',

@@ -46,7 +46,7 @@ describe('the start', () => {
       ['sales', 'Sales', 'America/New_York', null],
     ])
     expect(t.lines.map((line) => line.event)).toContain('database_migrated')
-    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'studio-trust', 'organization-rules', 'area-settings', 'recovery', 'outside-places', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'other_agents', 'connection_repairs', 'files', 'starts', 'budgets', 'usage', 'reports', 'guard', 'conversations', 'programs', 'alerts', 'run_questions', 'run_files', 'page_reading', 'page_reading_tests', 'channels', 'record', 'tries', 'connection checks', 'connection proofs', 'studio', 'watch', 'quality', 'case-sets', 'knowledge', 'search', 'memory-services', 'memory-health', 'person-requests', 'counting', 'memory', 'cleaning', 'sign-in', 'search_indexes'])
+    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['telemetry', 'studio-trust', 'organization-rules', 'area-settings', 'recovery', 'outside-places', 'releases', 'gateway', 'workers', 'door', 'engine', 'keys', 'inbox', 'stops', 'other_agents', 'connection_repairs', 'files', 'starts', 'budgets', 'usage', 'reports', 'guard', 'classes', 'conversations', 'public-agents', 'programs', 'alerts', 'run_questions', 'run_files', 'page_reading', 'page_reading_tests', 'channels', 'record', 'tries', 'connection checks', 'connection proofs', 'studio', 'watch', 'quality', 'case-sets', 'knowledge', 'search', 'memory-services', 'memory-health', 'person-requests', 'counting', 'memory', 'cleaning', 'sign-in', 'search_indexes'])
     expect(t.lines.find((line) => line.event === 'listening')).toMatchObject({ level: 'info', areas: 2 })
     await program.stop()
   })
@@ -166,6 +166,7 @@ describe('the start', () => {
     const settings = { ...t.settings(), database: { url: through(t.env.DB_URL!), ownerUrl: through(t.env.DB_OWNER_URL!), connections: 5 } }
     const starting = t.start({ waitForDatabaseMs: 20_000 }, settings)
     while (!t.lines.some((line) => line.event === 'database_does_not_answer')) await Bun.sleep(20)
+    expect(t.lines.find((line) => line.event === 'database_does_not_answer')).toMatchObject({ host: '127.0.0.1', port, says: 'The machine is there, and nothing listens at this port.' })
     const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) }, port)
     try {
       const program = await starting
@@ -174,6 +175,19 @@ describe('the start', () => {
     } finally {
       proxy.stop()
     }
+  })
+
+  test('an address that leads nowhere, and two addresses that lead to two databases: it ends with the field, the machine and what to look at', async () => {
+    const database = (url: string, ownerUrl: string) => ({ ...t.settings(), database: { url, ownerUrl, connections: 5 } })
+    const other = (url: string, change: Partial<URL>) => Object.assign(new URL(url), change).toString()
+    const gone = { hostname: 'db.agents.invalid', port: '5433' }
+    await expect(t.start({ waitForDatabaseMs: 0 }, database(other(t.env.DB_URL!, gone), other(t.env.DB_OWNER_URL!, gone)))).rejects.toMatchObject({
+      problems: [{ field: 'database.ownerUrl', message: 'The database does not answer at db.agents.invalid:5433. No machine has this name in the network of this program.' }],
+    })
+    // the database of the server itself has no tables of the Runtime
+    await expect(t.start({ waitForDatabaseMs: 0 }, database(other(t.env.DB_URL!, { pathname: '/postgres' }), t.env.DB_OWNER_URL!))).rejects.toMatchObject({
+      problems: [{ field: 'database.url', message: 'leads to another database than "ownerUrl": that one has the tables of the Runtime, and this one has none' }],
+    })
   })
 
   test('waits for a database that has no free connection, and the log says so', async () => {

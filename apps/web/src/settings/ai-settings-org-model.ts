@@ -32,6 +32,7 @@ import { keepEdits, mergeLists } from './keep-edits'
 import { typedNumber } from '../format'
 import { COHERE_MODELS } from './makers'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
+import { LAST_ERROR_KEYS } from './ai-last-error'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Who may do what
@@ -359,9 +360,9 @@ export function hasProblems(problems: object): boolean {
 }
 
 /** What the address field says: a provider without an address of its own in the cloud needs one, the others may have one. */
-export function baseUrlKeysOf(presetId: string): { label: string; hint: string } {
+export function baseUrlKeysOf(presetId: string, isOwnInstallation = false): { label: string; hint: string } {
   return orgConnectionNeedsAddress(presetId)
-    ? { label: 'web.settings.ai.baseUrl', hint: 'web.settings.ai.baseUrlHint' }
+    ? { label: 'web.settings.ai.baseUrl', hint: isOwnInstallation ? 'web.settings.ai.baseUrlHintOwn' : 'web.settings.ai.baseUrlHint' }
     : { label: 'web.settings.ai.baseUrlOptional', hint: 'web.settings.ai.baseUrlOptionalHint' }
 }
 
@@ -480,28 +481,6 @@ export function atConnectionLimit(count: number, limit: number = AI_CONNECTIONS_
 // The last error a workspace reported (WEB-17)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/**
- * The words for each code a workspace's runner reports about a shared connection: what went wrong and, where the
- * admin can fix it here, what to do. The runner sends the code only (never the provider's text), so this is all the
- * page knows.
- */
-export const LAST_ERROR_KEYS: Readonly<Record<AiConnectionErrorCode, string>> = {
-  invalid_api_key: 'web.settings.ai.lastErrorInvalidApiKey',
-  invalid_credentials: 'web.settings.ai.lastErrorInvalidCredentials',
-  expired_oauth_token: 'web.settings.ai.lastErrorExpired',
-  token_expired: 'web.settings.ai.lastErrorExpired',
-  billing_error: 'web.settings.ai.lastErrorBilling',
-  rate_limited: 'web.settings.ai.lastErrorRateLimited',
-  invalid_model: 'web.settings.ai.lastErrorInvalidModel',
-  model_no_tool_support: 'web.settings.ai.lastErrorNoToolSupport',
-  data_policy_error: 'web.settings.ai.lastErrorDataPolicy',
-  service_error: 'web.settings.ai.lastErrorService',
-  service_unavailable: 'web.settings.ai.lastErrorUnavailable',
-  provider_error: 'web.settings.ai.lastErrorProvider',
-  network_error: 'web.settings.ai.lastErrorNetwork',
-  proxy_error: 'web.settings.ai.lastErrorProxy',
-}
-
 export interface LastErrorView {
   code: AiConnectionErrorCode
   /** The words for the code. */
@@ -541,6 +520,8 @@ export interface PolicyForm {
   /** Off: nothing runs with Bypass permissions, so it cannot be the default either. */
   allowBypassPermissions: boolean
   allowWorkspaceConnections: boolean
+  /** WIS-6: whether chats can be looked back at; absent where the service does not know of it. */
+  allowLookBack?: boolean
   /** '' : none. */
   defaultConnectionSlug: string
 }
@@ -567,6 +548,7 @@ export function policyFormOf(policy: AiPolicy): PolicyForm {
     permissionMode: policy.defaultPermissionMode ?? '',
     allowBypassPermissions: policy.allowBypassPermissions,
     allowWorkspaceConnections: policy.allowWorkspaceConnections,
+    ...(policy.allowLookBack === undefined ? {} : { allowLookBack: policy.allowLookBack }),
     defaultConnectionSlug: policy.defaultConnectionSlug ?? '',
   }
 }
@@ -611,6 +593,7 @@ export function policyBody(form: PolicyForm, expectedVersion: number): PutAiPoli
     defaultPermissionMode: form.permissionMode || null,
     allowBypassPermissions: form.allowBypassPermissions,
     allowWorkspaceConnections: form.allowWorkspaceConnections,
+    ...(form.allowLookBack === undefined ? {} : { allowLookBack: form.allowLookBack }),
     defaultConnectionSlug: form.defaultConnectionSlug || null,
   }
 }
@@ -624,6 +607,7 @@ export function policyChanged(form: PolicyForm, stored: AiPolicy): boolean {
     && (body.defaultPermissionMode ?? null) === stored.defaultPermissionMode
     && body.allowBypassPermissions === stored.allowBypassPermissions
     && body.allowWorkspaceConnections === stored.allowWorkspaceConnections
+    && body.allowLookBack === stored.allowLookBack
     && (body.defaultConnectionSlug ?? null) === stored.defaultConnectionSlug
   )
 }

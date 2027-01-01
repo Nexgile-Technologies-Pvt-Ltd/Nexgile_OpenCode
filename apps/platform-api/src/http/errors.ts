@@ -29,6 +29,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   legal_not_accepted: 'Accept the current terms of service, acceptable use policy and privacy notice first (GET /api/v1/legal/required).',
   sso_required: 'This organisation requires signing in through its single sign-on provider.',
   address_refused: 'This organisation is reached only from its own addresses, and you are at another one.',
+  own_key_refused: 'The data of this organisation lies under its own key, and that key cannot be used now.',
   single_org: 'This installation runs for one organisation only: a second organisation or a personal space cannot be made.',
   sign_in_refused: 'This sign-in was refused.',
   workspace_suspended: 'This workspace is suspended. Contact support.',
@@ -249,11 +250,13 @@ export function toErrorResponse(err: unknown, requestId: string): Response {
 }
 
 /**
- * The refusal of a text PostgreSQL cannot keep: a string with U+0000 passes most schemas, and the database answers
- * 22021 for a `text` and 22P05 for a `jsonb`. It is the request that is wrong, so it is a 400 and never a 500.
+ * The refusal of a value PostgreSQL cannot keep. A string with U+0000 passes most schemas, and the database answers
+ * 22021 for a `text` and 22P05 for a `jsonb`. A day in the year 0 is one for a schema and for JavaScript, and the database
+ * has none (22008, 22007 or 22009, by what is wrong with it). It is the request that is wrong, so it is a 400 and never a 500.
  */
-export function unstorableText(err: unknown): ApiError | null {
+export function unstorableValue(err: unknown): ApiError | null {
   const state = sqlState(err)
-  if (state !== '22021' && state !== '22P05') return null
-  return new ApiError('validation_failed', 'A text holds a character that cannot be kept (U+0000). Remove it and send it again.')
+  if (state === '22021' || state === '22P05') return new ApiError('validation_failed', 'A text holds a character that cannot be kept (U+0000). Remove it and send it again.')
+  if (state === '22008' || state === '22007' || state === '22009') return new ApiError('validation_failed', 'A day or a time is one that cannot be kept, such as a day in the year 0. Correct it and send it again.')
+  return null
 }

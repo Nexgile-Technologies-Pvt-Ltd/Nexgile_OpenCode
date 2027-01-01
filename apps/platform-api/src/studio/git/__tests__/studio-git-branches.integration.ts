@@ -25,7 +25,7 @@ const flow = (...steps: string[]): string => `# How it is paid\nid: pay\nsteps:\
 const FLOW = 'workflows/pay.yaml'
 
 const at = (id: string, path = '') => `/api/v1/orgs/${g.A}/studio/projects/${id}/branches${path}`
-const call = (who: Person, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: object) => g.w.call(who, method, path, body)
+const call = (who: Person, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: object, headers?: Record<string, string>) => g.w.call(who, method, path, body, headers)
 const list = async (id: string, who = eddie): Promise<StudioBranches> => StudioBranches.parse((await call(who, 'GET', at(id))).body)
 const make = async (id: string, body: { name: string; from?: string; version?: number }): Promise<StudioBranch> => {
   const res = await call(eddie, 'POST', at(id), body)
@@ -456,7 +456,11 @@ describe('a branch that somebody deleted', () => {
     expect(g.log(`${was}..gone/again`)).toEqual(['More'])
     expect(inGit('gone/one', 'gone/again')).toEqual(await g.files(again.id))
 
-    await g.decide(goes.id, { take: 'git' })
+    const gone = (await g.connection(goes.id)).problem!
+    const withIt = () => call(eddie, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${goes.id}/git/decide`, { commit: gone.commit, version: gone.version, take: 'git' }, { 'idempotency-key': 'with-the-one-over-there' })
+    const first = await withIt()
+    // the branch is not there any more, and the same press again still has the answer of the first one
+    expect([first.status, await withIt()]).toMatchObject([200, { status: 200, body: first.body }])
     await g.work()
     expect((await list(id)).branches.map(({ name }) => name)).toEqual(['main', 'gone/again'])
     expect((await list(id)).deleted.map(({ name }) => name)).toEqual(['gone/goes'])

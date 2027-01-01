@@ -22,7 +22,7 @@ import { spacedCode } from '../src/modules/identity/email-code-message.ts'
 import { ACCOUNTS_PER_IP_HOUR, EXHAUSTED_CODES_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../src/modules/identity/one-address.ts'
 import { OidcIdentityProvider, type IdentityProvider } from '../src/modules/identity/provider.ts'
 import { requireRecentAuth } from '../src/modules/identity/recent-auth.ts'
-import { EmailPermanentError, EmailTransientError } from '../src/notifications/email/provider.ts'
+import { EmailPermanentError, EmailTransientError, EmailUnansweredError } from '../src/notifications/email/provider.ts'
 import { MemoryEmailProvider } from '../src/notifications/email/providers/memory.ts'
 import { recordEmailEvent } from '../src/notifications/email/suppressions.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -188,6 +188,17 @@ describe('which sign-ins a deployment offers', () => {
     expect(started.res.status).toBe(404)
     expect((await a.verify('12345678')).status).toBe(404)
     expect(a.mail.messages).toEqual([])
+  })
+
+  test('EVR-5: the email with the code is in the language of the page; another word for a language is refused', async () => {
+    const a = app({ provider: null })
+    const email = person('german')
+    expect((await a.post('/api/v1/auth/email/start', { email, language: 'de' })).status).toBe(200)
+    const message = a.mail.to(email)[0]!
+    expect(message.html).toContain('<html lang="de">')
+    expect(message.subject).toContain(spacedCode(a.codeFor(email)))
+    expect(message.subject).not.toContain('sign-in code')
+    for (const language of ['xx', '../de', '', null]) expect((await a.post('/api/v1/auth/email/start', { email: person('other'), language })).status).toBe(400)
   })
 
   test('without a client at the account server, GET /api/v1/auth/sign-in goes to the page with the email form; prompt adds again=1; with the sign-in by email off it is provider_unavailable', async () => {
@@ -643,6 +654,16 @@ describe('limits, the suppression list and emails that cannot be sent', () => {
     expect(a.deps.metrics.authEmailCodes.get({ outcome: 'send_failed' })).toBe(2)
     // The next one goes out
     expect((await a.signInByEmail(email)).res.status).toBe(200)
+  })
+
+  test('a mail server that has the email and has not said yes yet: the page goes on, and the code that arrives signs in', async () => {
+    const a = app({ provider: null })
+    const email = person('slow')
+    a.mail.onAfterSend(() => {
+      throw new EmailUnansweredError('SMTP: no answer to the message yet')
+    })
+    expect((await a.signInByEmail(email)).res.status).toBe(200)
+    expect(a.deps.metrics.authEmailCodes.get({ outcome: 'send_failed' })).toBe(0)
   })
 
   test('newEmailCode gives 8 digits with leading zeros kept, and the codes differ', () => {

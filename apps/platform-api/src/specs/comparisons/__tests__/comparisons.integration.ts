@@ -18,9 +18,10 @@ import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { ComparisonCandidates, ComparisonList, FeatureComparison, type AnswerPairBody } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -526,6 +527,28 @@ describe('the table', () => {
       ['Freight', ['not_found', 'found']],
     ])
     expect(table.left.map((r) => r.text)).toContain('WHEN an order has more than 100 pieces THE SYSTEM SHALL take 8 percent off.')
+  })
+
+  test('a feature is taken out while somebody writes in the page of another one: neither waits for the other', async () => {
+    const { shop, depot, id } = await pricing()
+    await same(shop.features.get('Orders')!, depot.features.get('Conditions')!)
+    reply = (prompt) => rows([{ about: 'Discount for large quantities', rules: [numberOf(prompt, '20 pieces'), numberOf(prompt, '100 pieces')], result: 'different', difference: '5 or 8 percent.' }])
+    await compared(id)
+    const page = depot.features.get('Conditions')!
+    const made = SYSTEMS.wholesale.find((f) => f.title === 'Conditions')!
+    // it was changed, and nobody read its rules since
+    await rewrite(page, { ...made, rules: [...made.rules, 'A pallet counts as 40 pieces.'] })
+    let gone: Promise<Answer> | undefined
+    await w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from spec_documents where id = ${page} for no key update`
+      gone = w.call(P.editor, 'DELETE', `${base()}/${id}/features/${shop.features.get('Pricing')!}`)
+      expect(await answeredOrWaiting(w, gone)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      await theirs`update feature_comparison_cells c set text_key = c.text_key from feature_rules r where r.id = c.rule_id and r.document_id = ${page}`
+    })
+    const table = FeatureComparison.parse((await gone!).body)
+    // the shop has another feature here, which has no rule about it
+    expect([table.rows, table.left.map((r) => r.text).includes('A pallet counts as 40 pieces.')]).toEqual([[], true])
   })
 
   test('an answer about features that changed meanwhile is dropped, and so is one for a comparison that is gone', async () => {

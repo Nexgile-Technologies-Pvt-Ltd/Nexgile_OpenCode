@@ -11,6 +11,7 @@ import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
+import { reasonOf } from '../../shell/errors'
 import { aboutCost, usd } from '../recovery/model'
 import { SortStartDialog } from './dialogs'
 import { Fact, Facts } from './Facts'
@@ -112,7 +113,12 @@ function OneSort({ client, params, sort, system, seq, named, filter, onFilter, i
         onStart={() => onStarting(sort.id)}
         onStop={() =>
           void send(async () => {
-            onShow(await client.call('specs.codeSorts.stop', { params: at }))
+            try {
+              onShow(await client.call('specs.codeSorts.stop', { params: at }))
+            } catch (error) {
+              // a colleague stopped it a moment before, or it is through: the page shows which
+              if (reasonOf(error) !== 'sort_state') throw error
+            }
             onChanged()
           })
         }

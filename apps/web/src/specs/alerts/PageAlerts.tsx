@@ -13,7 +13,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { PAGE_ALERT_REASONS, type AnswerPageAlertBody, type PageAlert, type PageAlertKind, type PageAlerts as Alerts } from '@nexgile/platform-client'
-import { codeOf, reasonOf } from '../../shell/errors'
+import { codeOf, reasonOf, serviceWords } from '../../shell/errors'
 import { flagsStore } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -67,8 +67,13 @@ interface Answers {
   tell(kind: PageAlertKind): Promise<void>
 }
 
-function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { set, refresh }: OpenAlerts): Answers {
+function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentContext, { state, set, refresh }: OpenAlerts): Answers {
   const [problem, setProblem] = useState<AlertProblem | null>(null)
+  // once what it was about is settled, it is not said at the next one of its kind
+  const isOver = problem !== null && state.status === 'ready' && ![...state.data.items, ...state.data.hidden].some(({ kind }) => kind === problem.kind) && !state.data.missing.includes(problem.kind)
+  useEffect(() => {
+    if (isOver) setProblem(null)
+  }, [isOver])
   const params = (kind: PageAlertKind) => ({ orgId, documentId, kind })
   const press = async (kind: PageAlertKind, action: () => Promise<Alerts>) => {
     setProblem(null)
@@ -78,6 +83,8 @@ function useAnswers(client: AlertsClient, { orgId, documentId }: SpecDocumentCon
       // it was settled by somebody meanwhile: the card goes with the next answer
       if (reasonOf(error) === 'alert_gone') return refresh()
       if (reasonOf(error) === 'nobody_to_tell') return setProblem({ kind, key: 'specs.alerts.nobodyToTell' })
+      const ofService = serviceWords(error)
+      if (ofService) return setProblem({ kind, ...ofService })
       if (codeOf(error) === 'unavailable') return setProblem({ kind, key: 'specs.alerts.notSaved' })
       const { key, values, silent } = specsProblem(error)
       if (!silent) setProblem({ kind, key, ...(values ? { values } : {}) })
@@ -219,13 +226,13 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
           : { label: t('specs.alerts.workBehind.see'), href: rewordedItemsPath(place.slug, place.key, ctx.specId), data: { 'data-alert-read': '' } }
       }
       case 'design_behind': {
-        if (alert.because === 'finished_specs') {
-          if (entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
-          return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
-        }
         const { source } = alert
+        // the design of a feature is brought up to date by one press; what it is older than leads who may not
+        if ((alert.because === 'finished_specs' || source?.kind === 'feature') && entries.has(FEATURE_DESIGN_ENTRY)) return { label: t('specs.featureDesigns.update'), onPress: pressEntry(FEATURE_DESIGN_ENTRY), data: { 'data-feature-design-write': '' } }
+        if (alert.because === 'finished_specs') return place && alert.spec && leadsTo(specPath(place.slug, place.key, alert.spec.slug, 'design'))
         if (!source) return null
-        const text = new URL(documentAddress(window.location, source.kind)).pathname
+        if (source.kind === 'feature' && !(place && source.name)) return null
+        const text = source.kind === 'feature' ? ownDocPath(place!.slug, place!.key, { kind: 'feature', name: source.name! }) : new URL(documentAddress(window.location, source.kind)).pathname
         return leadsTo(source.versionId === null ? text : docChangesHref(text, source.versionId))
       }
       case 'summary_behind':

@@ -109,6 +109,9 @@ describe('what goes wrong with them', () => {
     const id = await all.ready()
     await made(id)
     await calm(id)
+    // once a day is once in a day of UTC: the two hours that follow lie in one, whenever this runs
+    const ofToday = DAY - (all.w.clock.now % DAY)
+    if (ofToday < 3 * HOUR) await passes(id, ofToday)
     const volume = all.volumes.get(id)!
     const before = (await all.copies()).copiedUntil!
     Object.assign(volume.copies!, { until: before, problem: 'away' })

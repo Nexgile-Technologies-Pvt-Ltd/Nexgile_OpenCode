@@ -15,6 +15,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { LspDiagnostic, LspFileDiagnostics, LspServerStatus } from '@nexgile/shared/protocol'
 import { clearProblems, setFileProblems, setProblemsRoot, type Problem } from '@/lib/editor-status'
 import { monaco } from './monaco'
@@ -138,7 +139,7 @@ function clearFolder(): void {
 // ── Server states (the Problems view says when a server is missing or failed)
 
 function publishStatuses(): void {
-  statusSnapshot = [...statuses.values()].sort((a, b) => a.name.localeCompare(b.name))
+  statusSnapshot = [...statuses.values()].sort((a, b) => a.name.localeCompare(b.name, shownLocale()))
   updateUnserved()
   updateBuiltInDiagnostics()
   for (const listener of statusListeners) listener()

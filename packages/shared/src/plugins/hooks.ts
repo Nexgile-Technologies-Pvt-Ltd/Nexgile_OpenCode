@@ -20,8 +20,7 @@ import { HOOKS_JSON_MAX_BYTES, parseHooksJsonText, type HooksJsonIssue, type Loa
 import { isClaudeHooksDocument, parseClaudeHooksObject } from '../hooks/claude-format.ts';
 import { readPluginManifest } from './manifest.ts';
 import { PLUGIN_MANIFEST_FILES } from './paths.ts';
-import { listPluginFolders } from './roots.ts';
-import { readPluginState } from './state.ts';
+import { findPluginFolder, listPluginFolders } from './roots.ts';
 
 export const PLUGIN_DEFAULT_HOOKS_FILE = join('hooks', 'hooks.json');
 
@@ -30,11 +29,11 @@ export interface PluginHooksResult {
   issues: HooksJsonIssue[];
 }
 
-/** Whether the plugin is still installed and enabled (read at each run). */
-export function isPluginEnabled(workspaceRoot: string, pluginName: string): boolean {
+/** Whether the plugin is still installed and enabled, and read from this folder (asked at each run). */
+export function isPluginEnabled(workspaceRoot: string, pluginName: string, pluginRoot?: string): boolean {
   try {
-    if (!listPluginFolders(workspaceRoot).some(folder => folder.name === pluginName)) return false;
-    return readPluginState(workspaceRoot).plugins[pluginName]?.enabled ?? true;
+    const folder = findPluginFolder(workspaceRoot, pluginName);
+    return folder?.enabled === true && (pluginRoot === undefined || folder.path === pluginRoot);
   } catch {
     return false;
   }
@@ -87,7 +86,7 @@ export function loadPluginFolderHooks(workspaceRoot: string, pluginName: string,
     documents.push({ filePath, document });
   }
 
-  const isActive = () => isPluginEnabled(workspaceRoot, pluginName);
+  const isActive = () => isPluginEnabled(workspaceRoot, pluginName, pluginRoot);
   documents.forEach(({ filePath, document }, index) => {
     const parsed = parseClaudeHooksObject(document, {
       scope: 'global',
@@ -101,11 +100,11 @@ export function loadPluginFolderHooks(workspaceRoot: string, pluginName: string,
   return result;
 }
 
-/** The hooks of every installed, enabled plugin of the workspace. */
-export function loadPluginHooks(workspaceRoot: string): PluginHooksResult {
+/** The hooks of every installed, enabled plugin of the workspace. `onlyListed`: of those that an organisation gives out (CTL-14). */
+export function loadPluginHooks(workspaceRoot: string, { onlyListed = false }: { onlyListed?: boolean } = {}): PluginHooksResult {
   const result: PluginHooksResult = { hooks: [], issues: [] };
   for (const folder of listPluginFolders(workspaceRoot)) {
-    if (!folder.enabled) continue;
+    if (!folder.enabled || (onlyListed && !folder.listed)) continue;
     try {
       const loaded = loadPluginFolderHooks(workspaceRoot, folder.name, folder.path);
       result.hooks.push(...loaded.hooks);

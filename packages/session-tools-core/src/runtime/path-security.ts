@@ -27,9 +27,12 @@ export function isPathWithinDirectory(targetPath: string, baseDir: string): bool
     return false;
   }
 
-  const realBase = realpathIfExists(resolvedBase);
-  const realTarget = realpathIfExists(resolvedTarget);
-  return isWithin(realBase, realTarget);
+  try {
+    return isWithin(realpathIfExists(resolvedBase), realpathIfExists(resolvedTarget));
+  } catch {
+    // Nobody can say where it really is: a Mac does not say it of a file that this person may not read
+    return false;
+  }
 }
 
 /**
@@ -48,7 +51,7 @@ export function isPathWithinDirectoryForCreation(targetPath: string, baseDir: st
   const realBase = realpathIfExists(resolvedBase);
 
   if (existsSync(resolvedTarget)) {
-    return isPathWithinDirectory(resolvedTarget, realBase);
+    return isPathWithinDirectory(resolvedTarget, resolvedBase);
   }
 
   let current = dirname(resolvedTarget);

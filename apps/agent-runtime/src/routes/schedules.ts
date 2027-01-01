@@ -6,11 +6,12 @@ import type { Json } from '@nexgile/agent-runtime/contracts'
 import { CALL_METHODS, holidayCalendars, isOwnSchedule, nameOfPlace, type AreaSchedule, problemsOfKey, SCHEDULE_KEY, scheduleSchema, TIME_VALUES, USUAL_FAILED, USUAL_WITHIN, valuesOfTime, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import type { ScheduleActor, ScheduleChange, ScheduleToSee } from '@nexgile/agent-runtime/triggers'
 import { getArea, getSettingProposal, pageOf, ROLES, type ScheduleStartToSee } from '@nexgile/agent-runtime/store'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { actorOf, type Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { BudgetStop, Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
+import { BudgetStop, byName, Cursor, cursorOf, Id, NamePlace, placeOfName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
@@ -101,8 +102,8 @@ const Schedule = z.object({
   missed: z.object({ times: z.int(), last: Time }).nullable(),
   /** Why its next time would begin nothing, for example because a new release asks for a value that nobody gives. `field`: the value of the run. Null: nothing is wrong. */
   wrong: z.object({ what: z.enum(['missing', 'other', 'choice']), field: z.string().nullable() }).nullable(),
-  /** What became of its last time. Null: nothing yet, or it was before the area had this part. */
-  last: Start.nullable(),
+  /** What became of its last time. Null: nothing yet, or it was before the area had this part. `series`: its run with all of its tries. Null: it is not tried again when it fails. */
+  last: Start.extend({ series: Series.nullable() }).nullable(),
   /** When the clock last started a run. */
   lastAt: Time.nullable(),
 })
@@ -129,8 +130,14 @@ function callToSee({ calls, trouble }: NonNullable<ScheduleToSee['call']>): z.in
     tell: { failed: tell?.failed ?? USUAL_FAILED, slowerThan: tell?.slowerThan ?? null }, trouble,
   }
 }
-function toSee({ pausedAt, pausedBy, last, leaveOut, call, atOnce: _, ofPackage: __, ...schedule }: ScheduleToSee, who: Awaited<ReturnType<typeof whoOf>>): z.input<typeof Schedule> {
-  return { ...schedule, call: call && callToSee(call), leaveOut: leaveOut && { ...(leaveOut.holidays !== undefined && { holidays: leaveOut.holidays, place: nameOfPlace(leaveOut.holidays) }), ...(leaveOut.days && { days: [...leaveOut.days] }) }, paused: pausedAt && { at: pausedAt, by: who(pausedBy ?? '') }, last: last && startToSee(last, who) }
+type SeriesSeen = z.input<typeof Series>
+/** The last runs of these schedules with their tries, by the first run: one that failed may have gone well at the third try. */
+async function lastTries(runtime: Runtime, area: string, all: readonly ScheduleToSee[]): Promise<ReadonlyMap<string, SeriesSeen>> {
+  const series = await runtime.schedules.triesOf(area, all.flatMap(({ last }) => last?.runId ?? []))
+  return new Map((await seriesToSee(runtime, area, series)).map((one) => [one.id, one]))
+}
+function toSee({ pausedAt, pausedBy, last, leaveOut, call, atOnce: _, ofPackage: __, ...schedule }: ScheduleToSee, who: Awaited<ReturnType<typeof whoOf>>, tries: ReadonlyMap<string, SeriesSeen>): z.input<typeof Schedule> {
+  return { ...schedule, call: call && callToSee(call), leaveOut: leaveOut && { ...(leaveOut.holidays !== undefined && { holidays: leaveOut.holidays, place: nameOfPlace(leaveOut.holidays) }), ...(leaveOut.days && { days: [...leaveOut.days] }) }, paused: pausedAt && { at: pausedAt, by: who(pausedBy ?? '') }, last: last && { ...startToSee(last, who), series: tries.get(last.runId ?? '') ?? null } }
 }
 
 const peopleIn = (all: readonly ScheduleToSee[]): Array<string | null> => all.flatMap(({ pausedBy, last }) => [pausedBy, last?.by ?? null])
@@ -143,17 +150,17 @@ export function mayChange({ settings, settingsDesk }: Runtime, area: string, cal
 /** What the settings file says about new schedules: by its own words for one that it does not name. */
 const OF_A_NEW_ONE = 'schedules.a_a__aaaaaaaa'
 
-const text = (word: string | null): string => (word ?? '').toLocaleLowerCase()
+const text = (word: string | null): string => lookedFor(word ?? '')
 function fits({ title, workflowTitle, packageTitle, workflow, package: name, call }: ScheduleToSee, search: string): boolean {
   const all = (call ? [title, call.calls.method, call.calls.path, call.calls.connection] : [title, workflowTitle, packageTitle, workflow, name]).map(text).join('\n')
-  return search.toLocaleLowerCase().split(/\s+/).every((word) => all.includes(word))
+  return lookedFor(search).split(/\s+/).every((word) => all.includes(word))
 }
 const nameToSort = ({ title, workflowTitle, workflow }: ScheduleToSee): string => title ?? workflowTitle ?? workflow
 
 async function changed(runtime: Runtime, area: string, change: ScheduleChange): Promise<z.input<typeof Schedule>> {
   if (change.kind === 'not_there') throw notThere()
   if (change.kind === 'gone') throw new HttpError('conflict', 'No active release has the workflow of this schedule any more, so the clock does not start it.')
-  return toSee(change.schedule, await whoOf(runtime, area, peopleIn([change.schedule])))
+  return toSee(change.schedule, await whoOf(runtime, area, peopleIn([change.schedule])), await lastTries(runtime, area, [change.schedule]))
 }
 
 const params = z.object({ area: z.string(), /** As `schedules.list` has it. */ schedule: Id })
@@ -173,7 +180,7 @@ export const scheduleRoutes = [
       search: Search.optional(),
       state: z.enum(STATES).optional(),
       /** `next` of the page before. */
-      after: Id.optional(),
+      after: NamePlace.optional(),
       limit: z.coerce.number().int().min(1).max(PAGE).default(50),
     }),
     answer: z.object({
@@ -189,15 +196,13 @@ export const scheduleRoutes = [
       mayAct: z.boolean(),
     }),
     async handle({ runtime, area, caller, query: { search, state, after, limit } }) {
-      const all = (await runtime.schedules.list(area)).toSorted((a, b) => nameToSort(a).localeCompare(nameToSort(b), 'en') || (a.id < b.id ? -1 : 1))
-      // The last one that somebody has seen may not fit any more, such as when it was paused since then: they go on behind its place all the same.
-      // Whoever has seen one that is gone goes on at the beginning
-      const place = after === undefined ? 0 : all.findIndex(({ id }) => id === after) + 1
-      const { page, last } = pageOf(all.slice(place).filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search))), limit)
-      const who = await whoOf(runtime, area, peopleIn(page))
+      const all = await runtime.schedules.list(area)
+      // it goes on behind the place of the last one that somebody has seen, also when that one is paused, is called something else or is gone since then
+      const { page, last } = pageOf(byName(all, nameToSort, after).filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search))), limit)
+      const [who, tries] = await Promise.all([whoOf(runtime, area, peopleIn(page)), lastTries(runtime, area, page)])
       const roles = rolesOf(caller, area)
       return {
-        timeZone: await zoneOf(runtime, area), schedules: page.map((one) => toSee(one, who)), next: last?.id ?? null, count: all.length, paused: all.filter((one) => one.state === 'paused').length,
+        timeZone: await zoneOf(runtime, area), schedules: page.map((one) => toSee(one, who, tries)), next: last ? placeOfName(last, nameToSort(last)) : null, count: all.length, paused: all.filter((one) => one.state === 'paused').length,
         mayChange: mayChange(runtime, area, caller), mayAct: ACTS.roles.some((role) => roles.has(role)),
       }
     },
@@ -219,7 +224,7 @@ export const scheduleRoutes = [
         connections: z.array(FormChoices),
         safeAgain: SafeAgain.nullable(),
         /** Why the clock cannot start it: it begins only by events, or it acts in the name of a person. Null: it can. */
-        whyNot: z.enum(['only_by_events', 'needs_person']).nullable(),
+        whyNot: z.enum(['only_by_events', 'needs_person', 'needs_file']).nullable(),
       })),
       calendars: z.array(z.object({ id: z.string(), en: z.string(), de: z.string(), /** One of them has to be chosen. Empty: the days are the same in all of the country. */ regions: z.array(z.object({ id: z.string(), en: z.string(), de: z.string() })) })),
       /** Each with what it would be now. */
@@ -307,7 +312,7 @@ export const scheduleRoutes = [
       const who = await whoOf(runtime, area, [...peopleIn([schedule]), waits?.by ?? null])
       const isForThem = hasFeature(settings, area, 'settings') && roles.has('administrator')
       return {
-        timeZone: await zoneOf(runtime, area), schedule: toSee(schedule, who), ofPackage: schedule.ofPackage,
+        timeZone: await zoneOf(runtime, area), schedule: toSee(schedule, who, await lastTries(runtime, area, [schedule])), ofPackage: schedule.ofPackage,
         setting: isForThem ? (await settingsToSee(runtime, area, [settingsDesk.one(area, name)]))[0]! : null, waits: waits && { by: who(waits.by), at: waits.at, reason: waits.reason },
         mayChange: mayChange(runtime, area, caller), mayAct: ACTS.roles.some((role) => roles.has(role)),
       }

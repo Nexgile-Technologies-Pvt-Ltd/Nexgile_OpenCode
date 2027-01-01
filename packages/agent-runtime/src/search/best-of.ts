@@ -1,6 +1,7 @@
 /** Which of the parts that a search has found are in its answer, and in which order, as the settings of a knowledge base say it (KBS-4). The numbers are made in order.ts. */
+import type { Aged, HowAge, Weighed } from './age.ts'
 import type { Joined } from './join.ts'
-import { notTwice, samenessOf, type Scale, scoreOf, UNKNOWN_SCALE, withSecondOrder } from './order.ts'
+import { byAge, notTwice, samenessOf, type Scale, scoreOf, UNKNOWN_SCALE, withSecondOrder } from './order.ts'
 import type { NotSorted, ReadAgain } from './second-reader.ts'
 
 /** The part of the settings of a base that says in which order what was found comes, and what of it. */
@@ -13,10 +14,12 @@ export interface HowToOrder {
   once: boolean
   /** A second model reads the best ones again. */
   sort: boolean
+  /** Newer documents count more. Null or left out: the age of a document does not count. */
+  age?: HowAge | null
 }
 
-/** One part of the two lists. */
-export type Found<Hit> = Joined<Hit> & { likeness: number | null }
+/** One part of the two lists. `aged`: when the age counted. */
+export type Found<Hit> = Joined<Hit> & { likeness: number | null; aged?: Aged }
 export interface Best<Hit> {
   shown: Found<Hit>[]
   /** They made room for others, because a better part says the same. */
@@ -29,7 +32,7 @@ export interface Best<Hit> {
   notSorted: NotSorted | null
 }
 
-export interface HowBest<Hit> extends Omit<HowToOrder, 'meaning'> {
+export interface HowBest<Hit> extends Omit<HowToOrder, 'meaning' | 'age'> {
   /** 0: only the words count. 1: only the meaning. */
   weight: number
   limit: number
@@ -40,12 +43,14 @@ export interface HowBest<Hit> extends Omit<HowToOrder, 'meaning'> {
   /** Null: there is none here. */
   vectorOf(hit: Hit): Float32Array | null
   again(hits: Hit[]): Promise<ReadAgain>
+  /** Null: the age of a document does not count. */
+  weighs?: ((hit: Hit) => Weighed) | null
 }
 
 /** What the words count when the meaning counts `weight`, and the other way round. */
 export const weightsOf = (weight: number): { words: number; meaning: number } => ({ words: Math.min(1, 2 * (1 - weight)), meaning: Math.min(1, 2 * weight) })
 
-export async function bestOf<Hit extends { text: string; weighed: number }>(joined: readonly Found<Hit>[], { weight, limit, scale: measured, least, once, sort, vectorOf, again, ...how }: HowBest<Hit>): Promise<Best<Hit>> {
+export async function bestOf<Hit extends { text: string; weighed: number }>(joined: readonly Found<Hit>[], { weight, limit, scale: measured, least, once, sort, vectorOf, again, weighs = null, ...how }: HowBest<Hit>): Promise<Best<Hit>> {
   const scale = measured ?? UNKNOWN_SCALE
   const scored = joined.map((one) => ({ ...one, isFirst: weight < 1 && how.isFirst(one.hit), score: scoreOf({ share: one.hit.weighed, likeness: one.likeness }, weight, scale) }))
   // the numbers of a model that nobody has measured say less than the places in its list, and those of the words less than their order
@@ -63,6 +68,8 @@ export async function bestOf<Hit extends { text: string; weighed: number }>(join
       enough = withSecondOrder(enough, read.scores).sort((a, b) => Number(b.isFirst) - Number(a.isFirst))
     }
   }
+  // after the words, the meaning and the second model, and with the lowest weight: a very good old part still stands before a bad new one
+  if (weighs) enough = byAge(enough, ({ hit }) => weighs(hit))
   let shown = enough.slice(0, limit)
   let alike: typeof shown = []
   if (once && enough.length > 1) {

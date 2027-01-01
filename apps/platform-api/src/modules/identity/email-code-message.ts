@@ -6,9 +6,9 @@
  * It uses the one layout of every email (notifications/email/templates/layout.ts) without a settings or unsubscribe
  * link: the person asked for this email, and it is the way in.
  */
-import { EMAIL_SIGN_IN_CODE_MINUTES } from '@nexgile/platform-client'
+import { EMAIL_SIGN_IN_CODE_MINUTES, type AppLanguageCode } from '@nexgile/platform-client'
 import type { EmailMessage } from '../../notifications/email/provider.ts'
-import { emailTranslator, renderBody } from '../../notifications/email/templates/layout.ts'
+import { inLanguage, renderBody } from '../../notifications/email/templates/layout.ts'
 
 /** The value of `X-Nexgile-Notification` for this email (no notification type: it is no notification). */
 export const SIGN_IN_CODE_TEMPLATE = 'auth.sign_in_code'
@@ -23,7 +23,7 @@ export function signInCodePath(code: string): string {
   return `/sign-in#code=${code}`
 }
 
-export function signInCodeMessage(input: { to: string; code: string; from: string; replyTo: string | null; publicUrl: string; idempotencyKey: string }): EmailMessage {
+export function signInCodeMessage(input: { to: string; code: string; language?: AppLanguageCode | undefined; from: string; replyTo: string | null; publicUrl: string; idempotencyKey: string }): EmailMessage {
   const code = spacedCode(input.code)
   const rendered = renderBody(
     {
@@ -36,7 +36,7 @@ export function signInCodeMessage(input: { to: string; code: string; from: strin
       action: { label: { key: 'web.signIn.codeEmail.action' }, href: signInCodePath(input.code) },
       reason: { key: 'web.signIn.codeEmail.reason' },
     },
-    { t: emailTranslator(), publicUrl: input.publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
+    { ...inLanguage(input.language ?? 'en'), publicUrl: input.publicUrl, orgName: '', orgSlug: '', personal: false, detail: 'full', preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null },
   )
   return {
     to: input.to,

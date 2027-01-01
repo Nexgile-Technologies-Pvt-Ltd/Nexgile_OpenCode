@@ -36,7 +36,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and each way to sign in works', async () => {
     const { body } = await own('/_dev')
     expect(body).toMatchObject({ organisation: 'https://dev.azure.com/fabrikam', tenant: made.azure.tenantName, tenantId: made.azure.tenantId, apps: { app, stakeholder }, person })
-    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'repository', 'project', 'token', 'commit', 'pull_request', 'comment', 'build', 'builds', 'board', 'work_item', 'service_hook', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'tenant', 'user', 'sign_in', 'repository', 'project', 'token', 'commit', 'pull_request', 'comment', 'build', 'news', 'builds', 'board', 'work_item', 'service_hook', 'throttle', 'fail'].map(c => `POST /_dev/${c}`))
     const all = [...body.repositories].sort()
     expect(all).toContain('Rückgaben & Zahlung/Rückgaben')
     const signIns = [await signIn(app.clientId, { client_secret: app.secret }), await signIn(certificateApp.clientId, signedInWith(body.apps.certificateApp, certificateApp.clientId, made.azure.tenantId, Date.now())), basic(person.token)]
@@ -116,6 +116,31 @@ describe('work items (JSY-4)', () => {
 })
 
 describe('commands', () => {
+  it('AUT-3: a build that ended and a deployment, as its lists show them; its issues are work items', async () => {
+    const mine = { organisation: 'e2e-news', project: 'My shop', name: 'web' }
+    await own('/_dev/app', { clientId: 'e2e-news-app', secret: 'made-up' })
+    await own('/_dev/user', { organisation: 'e2e-news', identity: 'e2e-news-app', projects: { 'My shop': 'reader' } })
+    const { body: repository } = await own('/_dev/repository', mine)
+    await own('/_dev/commit', { ...mine, files: { 'README.md': '# Shop\n' } })
+    const { body: run } = await own('/_dev/news', { ...mine, what: 'run', result: 'failed', by: 'mia@example.test' })
+    await own('/_dev/news', { ...mine, what: 'deployment', environment: 'production', result: 'stopped' })
+    const token = await signIn('e2e-news-app', { client_secret: 'made-up' })
+    const { body: { build } } = await own('/_dev/build', { ...mine, branch: 'main', jobs: [{ name: 'tests', state: 'passed' }] })
+    const builds = (await azure(`/My%20shop/_apis/build/builds?repositoryId=${repository.id}&repositoryType=TfsGit&minTime=2020-01-01T00:00:00Z`, token, 'e2e-news')).body.value
+    expect(builds.find((one: any) => one.id === run.id)).toMatchObject({ result: 'failed', status: 'completed', sourceBranch: 'refs/heads/main', requestedFor: { uniqueName: 'mia@example.test' } })
+    expect(builds.find((one: any) => one.id === build)).toMatchObject({ result: 'succeeded' })
+    const [environment] = (await azure('/My%20shop/_apis/pipelines/environments', token, 'e2e-news')).body.value
+    expect((await azure(`/My%20shop/_apis/pipelines/environments/${environment.id}/environmentdeploymentrecords`, token, 'e2e-news')).body.value).toMatchObject([{ result: 'canceled' }])
+    // a comment on a pull request, and an answer below it
+    await own('/_dev/commit', { ...mine, branch: 'receipts', files: { 'src/a.ts': 'export {}\n' } })
+    const { body: { opened } } = await own('/_dev/pull_request', { ...mine, source: 'receipts', title: 'Receipts' })
+    const { body: { thread } } = await own('/_dev/comment', { ...mine, pullRequest: opened, body: 'Why?', person: 'mia@example.test' })
+    await own('/_dev/comment', { ...mine, pullRequest: opened, thread: thread.id, body: 'Because.', person: 'eddie@example.test' })
+    const threads = (await azure(`/My%20shop/_apis/git/repositories/${repository.id}/pullRequests/${opened}/threads`, token, 'e2e-news')).body.value
+    expect(threads.map((one: any) => one.comments.map((c: any) => [c.content, c.author.uniqueName, c.parentCommentId]))).toEqual([[['Why?', 'mia@example.test', 0], ['Because.', 'eddie@example.test', 1]]])
+    expect((await own('/_dev/news', { ...mine, what: 'issue', title: 'x' })).body.error).toStartWith('Azure DevOps has runs and deployments')
+  })
+
   it('an organisation, app and repositories of its own: renamed, disabled, removed', async () => {
     const mine = { organisation: 'e2e-one' }
     await own('/_dev/app', { clientId: 'e2e-app', secret: 'made-up' })
@@ -150,6 +175,21 @@ describe('commands', () => {
     expect((await azure('/_apis/projects', basic('mine'), 'e2e-two')).body.value.map((p: any) => p.name)).toEqual(['A'])
     await own('/_dev/token', { ...mine, revoke: true })
     expect((await azure('/_apis/projects', basic('mine'), 'e2e-two')).status).toBe(401)
+  })
+
+  it('PRQ-6: people sign in with an application for them, and have the rights of their project', async () => {
+    const [redirect, clientId, email] = ['http://localhost:5180/api/v1/git/people/callback', '7b0c0000-0000-4000-a000-00000000000a', 'olga@people.test']
+    await own('/_dev/repository', { organisation: 'e2e-people', project: 'Shop', name: 'web' })
+    expect((await own('/_dev/sign_in', { clientId, secret: 'made-up-secret', redirect, organisation: 'e2e-people', email, name: 'Olga Owner', projects: { Shop: 'contributor' } })).status).toBe(200)
+    const at = `https://login.microsoftonline.com/${made.azure.tenantName}/oauth2/v2.0`
+    const scope = '499b84ac-1321-427f-aa17-267ca6975798/vso.code_write'
+    const asked = (login: string) => made.server.ask(`${at}/authorize?${new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: 'code', state: 's', scope, login })}`, { redirect: 'manual' })
+    const back = new URL((await asked(email)).headers.get('location')!)
+    expect([back.origin + back.pathname, back.searchParams.get('state')]).toEqual([redirect, 's'])
+    expect((await asked('nobody@people.test')).headers.get('location')).toBeNull()
+    const given = await made.server.ask(`${at}/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, redirect_uri: redirect, client_id: clientId, client_secret: 'made-up-secret', scope }) })
+    const { access_token: access } = (await given.json()) as { access_token: string }
+    expect((await azure('/Shop/_apis/git/repositories?api-version=7.1', `Bearer ${access}`, 'e2e-people')).body.value.map((r: { name: string }) => r.name)).toEqual(['web'])
   })
 
   it('commits on branches; a pull request, completed or abandoned, with its statuses and comments', async () => {

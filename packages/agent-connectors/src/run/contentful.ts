@@ -4,6 +4,7 @@
  * What somebody writes is a draft until it is published, and each change makes the next version. A change goes over with the version that it was made
  * from, and Contentful refuses it when somebody was faster. A new entry gets a number of ours, so sent twice it is there once.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { type Asks, each, got, isSameJson, type Query, sent, textsIn } from './asking.ts'
@@ -591,7 +592,7 @@ async function whatIsPublished(parts: PrepareParts, what: What): Promise<ShownBe
   const [first = { title: its.title }, ...rest] = parts_
   return {
     parts: [{ ...first, raw: { version: thing.sys.version } }, ...rest], records: 1,
-    facts: [...factsOf(its, what), { kind: 'seen_by', value: 'Everybody' }, ...hidden.map(({ title, id }) => ({ kind: 'not_public' as const, value: title === '' ? id : title }))],
+    facts: [...factsOf(its, what), { kind: 'seen_by', value: SEEN_BY.everybody }, ...hidden.map(({ title, id }) => ({ kind: 'not_public' as const, value: title === '' ? id : title }))],
   }
 }
 const isPublic = ({ sys }: Thing, version: number, only: readonly string[] | null): boolean => (sys.publishedVersion ?? 0) >= version && (only === null || only.every((one) => (sys.fieldStatus?.['*']?.[one] ?? 'published') === 'published'))
@@ -636,7 +637,7 @@ async function whatIsTakenBack(parts: PrepareParts, what: What): Promise<ShownBe
   const { total } = await listOf<Thing>(parts, place, 'entries', { [`links_to_${WHERE[what].word}`]: thing.sys.id, 'sys.publishedAt[exists]': true }, 1)
   const gone = differencesOf(its, now.fields ?? {}, {}, titlesOf(linked)).map(({ title, before }) => ({ title: title!, before: before ?? '', text: '' }))
   if (total > 0) parts.note(`${total === 1 ? 'One public entry links' : `${total} public entries link`} to it, and this link will lead nowhere.`)
-  return { parts: gone.length > 0 ? gone : [{ title: its.title }], records: 1, facts: [...factsOf(its, what), { kind: 'seen_by', value: 'Nobody' }] }
+  return { parts: gone.length > 0 ? gone : [{ title: its.title }], records: 1, facts: [...factsOf(its, what), { kind: 'seen_by', value: SEEN_BY.nobody }] }
 }
 const takeBack = (what: What): AppFunction => async (parts) => {
   const its = await publicOf(parts, what)

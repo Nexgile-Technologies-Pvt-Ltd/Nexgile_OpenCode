@@ -17,6 +17,13 @@ It stands under **Cowork**, **Pull requests**. It holds every open pull request 
 | Mine | those the person opened, and those an agent opened for them |
 | By agents | those an agent of the organisation opened, with the person it worked for |
 
+Whom an agent worked for is known from the thread or the run that has the pull request. For a chat or a thread in a workspace it is known from the branch: when a program
+opened a pull request from a branch on which a chat of a workspace stood before, it is the work of the owner of that workspace. This is found while the
+[list of all work](all-work.md) is switched on, and it stays when the chat goes on with something else. Where agents work in the name of a person
+([whose name](github-app.md#whose-name-stands-on-commits)), the Git host names that person, and the workspace says that an agent opened it: it stands under "By agents" too, and under
+"Mine" of the person whose name it has. What was opened from a branch that no workspace told is shown as
+an agent's, without a person.
+
 It can be narrowed to a repository, to words of the title, to the checks and to the review, and put in order by the last change, by age or by size. The
 address of a pull request at its Git host, put into the search, opens its page.
 
@@ -56,7 +63,8 @@ answers `409` with `head_moved` to whoever asks for more of the older one.
 - **Keys**, while the focus is on the page and in no field, so that no letter that somebody types is taken as an order: `J` the next file, `K` the one
   before, `R` read or unread, and those with which a review is [written](review-pull-requests.md#with-the-keys-alone).
 - The address keeps the file and the lines (`#src%2Ftotal.ts:42-43`): it can be sent to somebody, and Back leads to the place before.
-- What the [automatic review](automatic-review.md) found stands at its lines.
+- What the [automatic review](automatic-review.md) found stands at its lines. **What to look at** names it once more and says how the review stands: what was read, that
+  nothing was found, that it is read now, or why it was left out. **Review again** there has it read once more.
 - The text of a pull request comes from outside: HTML in it is shown as letters, a picture in it is a link, and a link whose words name another
   address than its own says where it goes.
 
@@ -123,7 +131,8 @@ a token that was made for `repos:read` does not read them.
 
 - **Tables**: `pull_request_repositories`, `pull_requests`, `pull_request_pages`, `pull_request_read_files` and `pull_request_explanations`
   ([database.md](database.md)). None holds code.
-- **Jobs**: `pull_requests.look` reads the lists, for one organisation at a time and at most four repositories at once; `pull_requests.sweep` forgets,
+- **Jobs**: `pull_requests.look` reads the lists, for one organisation at a time and at most four repositories at once. After five seconds it gives its place to
+  the next organisation that waits and orders itself again, so a list of a thousand at a slow host holds up nobody else's; `pull_requests.sweep` forgets,
   once a day, what was closed 30 days ago and what nobody opened for 90 days. `pull_requests.explain` asks the model, three times at most when it does not
   answer. In the local stack a made-up model answers from the changed lines (`infra/dev/made-up-explainer.ts`).
 - **Audit log**: `review.explanation_requested`, with who had one written.

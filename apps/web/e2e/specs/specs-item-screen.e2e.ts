@@ -16,6 +16,7 @@ import type { Page } from '@playwright/test'
 import type { CreateWorkItemBody, WorkItemDetail } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { addToItem, chooseIn, drawsItsList, inItemMenu, itemField, itemRow, itemRows, setItemField, shownDay } from './support/item-screen.ts'
 import { sharedChat, systemSql } from './support/shared-chats.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
@@ -738,6 +739,33 @@ test.describe('a work item says first what has to be done', () => {
     const tiny = await itemOf(small, 'SHOP-2').evaluate((at) => [...at.querySelectorAll<HTMLElement>('button, select, input:not([hidden]), textarea')].filter((one) => one.getClientRects().length > 0).map((one) => ({ name: one.outerHTML.slice(0, 90), box: one.getBoundingClientRect() })).filter(({ box }) => box.height < 28 || box.width < 28).map(({ name, box }) => `${Math.round(box.width)}×${Math.round(box.height)} ${name}`))
     expect(tiny).toEqual([])
     await phone.close()
+  })
+
+  test('in a narrow window "Add" comes over its button and over its own lists: the mouse on its way chooses nothing and opens nothing, a press does', async ({ browser, specsTeam }) => {
+    const { team, item, path, make } = await shop(await specsTeam(browser, TEAM))
+    const made = await make({ title: 'Merge', description: { purpose: PURPOSE, acceptance: FIVE } })
+    const { page } = team.people[EDDIE]!
+    await page.setViewportSize({ width: 600, height: 700 })
+    await openShown(page, team, path(made.key), itemOf(page, made.key))
+    const add = page.locator('[data-item-add-field]')
+    const [entries, list] = [page.locator('[data-item-add-entries]'), page.locator('[data-item-add-list]')]
+    await add.scrollIntoViewIfNeeded()
+    await add.click({ delay: 150 })
+    await expect(entries).toBeVisible()
+    for (const field of ['assignee', 'priority', 'type']) {
+      const entry = page.locator(`[data-item-add="${field}"]`)
+      await entry.hover()
+      await expect(entry).toBeFocused()
+      // Radix opens a list 100 ms after the mouse came
+      await holds(() => list.count(), 0, 400, 'the lists that are open')
+    }
+    await page.locator('[data-item-add="priority"]').click({ delay: 150 })
+    await expect(list).toBeVisible()
+    await page.locator('[data-item-add-value="high"]').click({ delay: 150 })
+    await expect(entries).toHaveCount(0)
+    await expect.poll(async () => (await item(made.key)).priority).toBe('high')
+    const after = await item(made.key)
+    expect([after.assigneeId ?? null, after.type]).toEqual([null, made.type])
   })
 
   test('an address that names a shared chat opens its section and the chat, also after the section was folded', async ({ browser, specsTeam }) => {

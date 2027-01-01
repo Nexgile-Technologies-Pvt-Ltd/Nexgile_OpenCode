@@ -54,7 +54,7 @@ function SpaceMenuItem({ space, label, detail }: { space: Membership; label: str
       value={space.orgId}
       data-org-slug={space.slug}
       data-personal-space={space.personal ? '' : undefined}
-      className="group/space relative flex min-h-10 cursor-default items-center gap-2 rounded-lg py-1.5 ps-2 pe-8 text-label outline-hidden select-none data-[highlighted]:bg-fill-hover data-[highlighted]:inset-ring-1 data-[highlighted]:inset-ring-border data-[state=checked]:bg-accent-tint data-[state=checked]:data-[highlighted]:inset-ring-accent"
+      className="group/space relative flex min-h-10 cursor-default items-center gap-2 rounded-lg py-1.5 ps-2 pe-8 text-label outline-hidden select-none data-[highlighted]:bg-fill-hover data-[highlighted]:hover:inset-ring-1 data-[highlighted]:hover:inset-ring-border data-[state=checked]:bg-accent-tint data-[state=checked]:data-[highlighted]:hover:inset-ring-accent"
     >
       <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-sunken text-muted-foreground group-data-[state=checked]/space:bg-background group-data-[state=checked]/space:text-accent">
         <Icon className="size-4" />
@@ -177,16 +177,18 @@ export function OrgSwitcher() {
               {t('web.orgs.switcher.settings')}
             </StyledDropdownMenuItem>
           )}
-          {!personal && (
+          {!personal && !snap.session.isSingleOrg && (
             <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/welcome', { byLink: true })} data-start-personal="">
               <UserRoundPlus aria-hidden="true" />
               {t('web.orgs.switcher.startPersonal')}
             </StyledDropdownMenuItem>
           )}
-          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/orgs/new', { byLink: true })}>
-            <Plus aria-hidden="true" />
-            {t('web.orgs.switcher.create')}
-          </StyledDropdownMenuItem>
+          {!snap.session.isSingleOrg && (
+            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/orgs/new', { byLink: true })}>
+              <Plus aria-hidden="true" />
+              {t('web.orgs.switcher.create')}
+            </StyledDropdownMenuItem>
+          )}
           {/* SWI-2: for the people who run the product, whom the settings of the installation name */}
           {snap.session.operates && (
             <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/operate/connections', { byLink: true })} data-operate-connections="">

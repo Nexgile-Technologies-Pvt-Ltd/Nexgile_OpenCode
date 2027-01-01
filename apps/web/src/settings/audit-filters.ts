@@ -22,6 +22,7 @@ import {
   type AuditListFilters,
   type AuditOverviewRequest,
 } from '@nexgile/platform-client'
+import { browserTimeZone } from '../format'
 import { shortText } from '../short-text'
 import { spreadsheetSeparator } from '../specs/spreadsheet'
 
@@ -42,8 +43,12 @@ export const AUDIT_ACTION_FAMILIES = [
   'role_request',
   'guest',
   'incident',
+  'installation',
   'workspace',
   'preview',
+  'publication',
+  'computer',
+  'shared_chat',
   'cowork_chat',
   'cowork_thread',
   'chat_move',
@@ -55,23 +60,33 @@ export const AUDIT_ACTION_FAMILIES = [
   'security',
   'settings',
   'api_token',
+  'attack_test',
   'auth',
   'authz',
   'billing',
   'plan',
   'quota',
   'budgets',
+  'benefit',
   'usage',
   'audit',
   'privacy',
   'specs',
   'wiki',
+  'company_source',
   'data',
+  'company_map',
   'work_item',
   'role',
+  'cloud_sign_in',
+  'customer_key',
+  'personal_secret',
   'rule_set',
   'message_rule',
   'message_rules',
+  'org_plugin',
+  'org_plugin_marketplace',
+  'org_plugins',
   'runner',
   'sso',
   'directory',
@@ -85,9 +100,11 @@ export const AUDIT_ACTION_FAMILIES = [
   'person_source',
   'llm_connection',
   'browser_secret',
+  'browser_sign_in',
   'browser_project_file',
   'ai_connection',
   'ai_dictation',
+  'ai_talk',
   'ai_model_words',
   'ai_use',
   'ai_policy',
@@ -107,6 +124,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'automations',
   'gateway',
   'callback_host',
+  'thread_door',
   'skills',
   'studio',
   'setup',
@@ -222,7 +240,7 @@ export function auditOverviewQuery(values: AuditFilterValues, timeZone: string):
 /** `audit.export`'s body: the same filters, in `jsonl`, or in `csv` for the spreadsheet of this person. */
 export function auditExportBody(values: AuditFilterValues, format: 'jsonl' | 'csv'): AuditExportRequest {
   const filters = { ...(values.family ? { action: [`${values.family}.*`] } : {}), ...common(values) }
-  return { format, ...(format === 'csv' && { separator: spreadsheetSeparator() }), ...auditRange(values), ...(Object.keys(filters).length > 0 ? { filters } : {}) }
+  return { format, ...(format === 'csv' && { separator: spreadsheetSeparator(), timeZone: browserTimeZone() ?? 'UTC' }), ...auditRange(values), ...(Object.keys(filters).length > 0 ? { filters } : {}) }
 }
 
 /** One string per set of filters, so the table reads its first page again when they change. */

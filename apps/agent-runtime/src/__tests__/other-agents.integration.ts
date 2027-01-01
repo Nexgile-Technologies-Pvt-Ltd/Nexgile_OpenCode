@@ -3,6 +3,7 @@
  * made-up freight agent, which refuses what the documents of A2A refuse.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { dayAhead } from '../../../../infra/dev/fake-apps/a2a/shipments.ts'
 import { CALLS_PATH } from '../other-agents-part.ts'
 import type { Program } from '../program.ts'
 import { addPerson, NOBODY, type TestCaller } from './callers.ts'
@@ -43,7 +44,10 @@ afterEach(() => expect(w.t.lines.filter(({ level }) => level === 'error')).toEqu
 const questionId = () => `Q-${++count}`
 const parcel = (question: string, number?: string) => beginRun(api, olga, 'parcel', { questionId: questionId(), question, ...(number && { number }) })
 const look = (number: string) => beginRun(api, olga, 'look', { questionId: questionId(), number })
-const move = (number = '88213', day = '2027-01-20') => beginRun(api, olga, 'move', { questionId: questionId(), number, day })
+const today = new Date()
+/** The other agent takes no day that is over, so a fixed one is right only until it comes. */
+const weeksAhead = (weeks: number): string => dayAhead(today, 7 * weeks)
+const move = (number = '88213', day = weeksAhead(1)) => beginRun(api, olga, 'move', { questionId: questionId(), number, day })
 const typesOf = (events: ReadonlyArray<{ type: string }>, start: string) => events.filter(({ type }) => type.startsWith(start)).map(({ type }) => type)
 const waitFor = async (runId: string, about: string) => (await runWhen(api, olga, runId, (run) => run.waitsFor.some((one: { about: string }) => one.about === about))).waitsFor.find((one: { about: string }) => one.about === about)
 /** Lena says yes to what the run asks. */
@@ -90,7 +94,7 @@ describe('what takes longer than a call', () => {
     expect(w.tasks()).toMatchObject([{ state: 'TASK_STATE_WORKING', call_backs: [{ url: expect.stringMatching(new RegExp(`${CALLS_PATH}/finance\\.[0-9a-f-]{36}$`)) }] }])
     // the follower has looked and will look again in minutes, so that whoever goes on at once was called
     await w.t.owner`update a2a_talks set look_at = now() + interval '1 hour' where state = 'at_work'`
-    await doneThere('88213', '2027-01-20')
+    await doneThere('88213', weeksAhead(1))
     expect(await runWhen(api, olga, runId, undefined, 15_000)).toMatchObject({ state: 'done', error: null, waitsFor: [] })
     expect(orders()).toHaveLength(1)
     const events = await eventsOf(api, ada, runId)
@@ -99,10 +103,10 @@ describe('what takes longer than a call', () => {
 
   test('a word of the other agent alone is no proof: what the shipment does not show has not happened', async () => {
     await w.next('never_finished')
-    const runId = await move('88214', '2027-01-21')
+    const runId = await move('88214', weeksAhead(2))
     await approve(runId)
     await waitFor(runId, 'agent')
-    await w.apps.do('a2a', 'go_on', { task: ordered().id, state: 'completed', text: 'Moved, trust me.', data: { number: '88214', day: '2027-01-21' } })
+    await w.apps.do('a2a', 'go_on', { task: ordered().id, state: 'completed', text: 'Moved, trust me.', data: { number: '88214', day: weeksAhead(2) } })
     await until(async () => typesOf(await eventsOf(api, ada, runId), 'other_agent.answered').length > 1)
     expect(typesOf(await eventsOf(api, ada, runId), 'action.done')).toEqual([])
     await endRun(runId)
@@ -110,12 +114,12 @@ describe('what takes longer than a call', () => {
 
   test('the program stops and starts again: the task is found again, and nothing is asked twice', async () => {
     await w.next('never_finished')
-    const runId = await move('88215', '2027-01-22')
+    const runId = await move('88215', weeksAhead(3))
     await approve(runId)
     await waitFor(runId, 'agent')
     await program.stop()
     // the other agent calls while nobody is there
-    await doneThere('88215', '2027-01-22')
+    await doneThere('88215', weeksAhead(3))
     program = await w.start()
     api = apiOf(program)
     expect(await runWhen(api, olga, runId)).toMatchObject({ state: 'done' })
@@ -126,7 +130,7 @@ describe('what takes longer than a call', () => {
 describe('a person stops', () => {
   test('a run that waits: the other agent hears that nobody waits any more', async () => {
     await w.next('never_finished')
-    const runId = await move('88216', '2027-01-26')
+    const runId = await move('88216', weeksAhead(6))
     await approve(runId)
     await waitFor(runId, 'agent')
     await endRun(runId)
@@ -136,12 +140,12 @@ describe('a person stops', () => {
 
   test('the connection: nothing leaves over it, also not the question how a task stands, until it is let go', async () => {
     await w.next('never_finished')
-    const runId = await move('88213', '2027-01-27')
+    const runId = await move('88213', weeksAhead(7))
     await approve(runId)
     await waitFor(runId, 'agent')
     const { body: { stop } } = await api(olga, 'POST', '/stops', { covers: 'connection', id: 'freight', form: 'pause', reason: 'They have a leak' })
     const calls = () => w.apps.log.filter(({ service }) => service === 'a2a').length
-    await doneThere('88213', '2027-01-27')
+    await doneThere('88213', weeksAhead(7))
     await Bun.sleep(3_000)
     const before = calls()
     const other = await look('88213')
@@ -159,7 +163,7 @@ describe('the address at which the other agent calls', () => {
 
   test('hears only whoever has the word of a task, says the same to everybody else, and reads nothing', async () => {
     await w.next('never_finished')
-    const runId = await move('88213', '2027-01-23')
+    const runId = await move('88213', weeksAhead(4))
     await approve(runId)
     await waitFor(runId, 'agent')
     const [{ id: talk }] = (await w.t.owner`select id from a2a_talks where run_id = ${runId}`) as [{ id: string }]
@@ -183,7 +187,7 @@ describe('the address at which the other agent calls', () => {
     // the same word as the credentials of version 0.3, twice, and with a body that is none of ours to read
     const both = await Promise.all([post(`finance.${talk}`, { authorization: `Bearer ${word}` }, 'no JSON'), post(`finance.${talk}`, { authorization: `Bearer ${word}` }, 'x'.repeat(2_000_000))])
     expect(both.map(({ status }) => status)).toEqual([204, 204])
-    await doneThere('88213', '2027-01-23')
+    await doneThere('88213', weeksAhead(4))
     await runWhen(api, olga, runId)
     // nobody waits any more
     expect((await post(`finance.${talk}`, { 'x-a2a-notification-token': word })).status).toBe(401)
@@ -193,7 +197,7 @@ describe('the address at which the other agent calls', () => {
 describe('a question of the other agent about an order', () => {
   test('comes to a person, and their answer goes back into the same task', async () => {
     await w.next('asks')
-    const runId = await move('88215', '2027-01-25')
+    const runId = await move('88215', weeksAhead(5))
     await approve(runId)
     const { id, ...who } = await waitFor(runId, 'question')
     expect(who).toMatchObject({ role: 'operator' })
@@ -215,7 +219,7 @@ describe('a card that says something else than what was approved', () => {
   test('stops the skill in every run until the owner has read the new text and confirmed it', async () => {
     await w.apps.do('a2a', 'card', { version: '3.2', description: 'Now it also sells insurance.' })
     // an order reads the card anew each time, a question at most a minute later
-    const order = await move('88213', '2027-01-28')
+    const order = await move('88213', weeksAhead(8))
     await approve(order)
     expect(await runWhen(api, olga, order)).toMatchObject({ state: 'failed', error: { code: 'tool_changed', step: 'order' } })
     const before = w.tasks().length

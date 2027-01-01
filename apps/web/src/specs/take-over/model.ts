@@ -211,6 +211,12 @@ export function leavable(markdown: string, kind: string): Leavable[] {
   })
 }
 
+/** What the places of a page are called on a button: a part by the words of its heading, the rest by its ID. */
+export function placeWords(markdown: string, kind: string, places: readonly string[]): ReadonlyMap<string, string> {
+  const parts = places.some((id) => id.startsWith('#')) ? new Map(sourceAnchorsOf(markdown, kind).map((a) => [a.id, a.text])) : null
+  return new Map(places.map((id) => [id, (id.startsWith('#') && parts?.get(id)) || id.replace(/^#/, '')]))
+}
+
 /** The page without these requirements. */
 export function withoutRequirements(markdown: string, kind: string, left: readonly string[]): string {
   if (left.length === 0) return markdown

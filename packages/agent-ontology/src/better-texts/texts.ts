@@ -63,6 +63,10 @@ const FOUND_BY = { en: 'Found by', de: 'Gefunden über' }
 const WORDS_LINE = /^(?:Found by|Gefunden über): (.+)$/u
 const NOT_LINE = /^(?:Not|Nicht|Do not|Don['’]t|Never|Kein|Keine|Take|Nimm)(?!\p{L})/u
 
+const NOT_FOR = { en: 'Not for this:', de: 'Nicht dafür:' }
+/** "When not" with a first word that says so. "When somebody only asks for the price." below the other sentence would read as one more reason to take the call. */
+const notLineOf = (text: string, when: string | null): string => (NOT_LINE.test(text) ? text : `${NOT_FOR[languageOf(`${when ?? ''} ${text}`) ?? 'en']} ${text}`)
+
 const lineOf = (text: unknown): string => (typeof text === 'string' ? text.trim() : '')
 
 export function textsOf(content: EntryContent): CallTexts {
@@ -81,7 +85,7 @@ export function textsOf(content: EntryContent): CallTexts {
 
 /** The description with these three, or null when there is nothing to say. */
 export function descriptionOf({ when, whenNot, words }: Pick<CallTexts, 'when' | 'whenNot' | 'words'>): string | null {
-  const lines = [when, whenNot].filter((line) => line !== null && line !== '')
+  const lines = [when, whenNot && notLineOf(whenNot, when)].filter((line) => line !== null && line !== '')
   if (words.length > 0) lines.push(`${FOUND_BY[languageOf(lines.join(' ')) ?? 'en']}: ${words.join(', ')}`)
   return lines.length > 0 ? lines.join('\n') : null
 }

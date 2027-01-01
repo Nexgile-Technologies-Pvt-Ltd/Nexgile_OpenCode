@@ -6,6 +6,26 @@ import { heldByRules } from '../tool-rules.ts'
 const rule = (written: Partial<ToolRule>): ToolRule => toolRuleSchema.parse({ tool: 'pay', then: 'ask', ...written })
 const held = (values: Json, ...rules: Array<Partial<ToolRule>>) => heldByRules({ name: 'pay', values }, rules.map(rule)).map(({ path, unreadable }) => (unreadable ? `${path}?` : path))
 
+describe.each([['a space without a width', '\u{200B}'], ['a hyphen that only shows at the end of a line', '\u{AD}'], ['a sign for the look of an emoji', '\u{FE0F}'], ['a joiner', '\u{2060}']])('%s in a value or in the rule', (_, sign) => {
+  test('an amount is more than it looks to a program that ends the number there', () => {
+    for (const amount of [`9${sign}000`, `EUR 9${sign}000.00`, `9000${sign}`, `${sign}9000`]) expect(held({ amount }, { value: 'amount', moreThan: '1000' })).toEqual(['/amount'])
+    expect(held({ amount: `9${sign}000` }, { value: 'amount', lessThan: '10' })).toEqual(['/amount'])
+  })
+  test('the number of an account is the same one', () => {
+    expect(held({ iban: `DE8937${sign}0400440532013000` }, { value: 'iban', is: ['DE89 3704 0044 0532 0130 00'] })).toEqual(['/iban'])
+    expect(held({ iban: 'DE89370400440532013000' }, { value: 'iban', is: [`DE8937${sign}0400440532013000`] })).toEqual(['/iban'])
+  })
+  test('what is allowed has to be written as it is, also where the rule was pasted with such a sign', () => {
+    expect(held({ to: 'shop' }, { value: 'to', isNot: [`sh${sign}op`] })).toEqual([])
+    expect(held({ to: `sh${sign}op` }, { value: 'to', isNot: ['shop'] })).toEqual(['/to'])
+  })
+  test('the name of a server', () => {
+    for (const to of [`ev${sign}il.example`, `mia@ev${sign}il.example`, `https://ev${sign}il.example/x`]) expect(held({ to }, { to: ['evil.example'] })).toHaveLength(1)
+    for (const name of [`ev${sign}il.example`, `*.ev${sign}il.example`]) expect(held({ to: 'https://a.evil.example/x, https://evil.example' }, { to: [name] })).toEqual(['/to'])
+    expect(held({ to: 'https://good.example' }, { notTo: [`go${sign}od.example`] })).toEqual([])
+  })
+})
+
 describe('a limit of a number', () => {
   const more = { value: 'amount', moreThan: '1000' }
   test.each([
@@ -77,6 +97,13 @@ describe('an address', () => {
   })
   test('one that some programs read as an address of the forbidden server and others as one of another is held too', () => {
     for (const note of ['https://good.example\\@evil.example/', 'https://good.example@a@evil.example/']) expect(held({ note }, { to: ['good.example'] }).length).toBe(1)
+  })
+  test.each(['https:evil.example', 'HTTPS:/evil.example/x', 'https:///evil.example', 'http:10.0.0.1/x', 'wss:localhost', 'see https:evil.example/x', 'ht\ttps:evil.example', 'https://evil\n.example/', 'https:\n//evil.example', 'http://10.0\t.0.1/', 'https://good.example\t.bad.example/', 'https://good.example\r\n.bad.example/a'])('%p leads there in every browser, so it is held', (note) => {
+    expect(held({ note }, no)).toHaveLength(1)
+    expect(held({ note }, { notTo: ['good.example'] })).toHaveLength(1)
+  })
+  test('an address with a text or with another address below it is each of them, and no third one', () => {
+    for (const note of ['https://good.example/\nPlease read it', 'https://good.example/a\nb', 'https://good.example\nhttps://good.example/b', 'Dear Kim:\nplease\ncall', 'https: is safe', 'https:good.example/x']) expect([note, held({ note }, { notTo: ['good.example'] })]).toEqual([note, []])
   })
   test('a value that is named as an address: the name of a server alone counts, and what is none is held', () => {
     const only = { value: 'url', notTo: ['.good.example'] }

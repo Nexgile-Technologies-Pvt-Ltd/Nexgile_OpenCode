@@ -84,13 +84,13 @@ Owners and Admins see all repositories. Everybody else sees those of the workspa
 ## When it reviews
 
 - A pull request is opened, gets new commits, or stops being a draft; drafts too, where the repository's settings say so.
-- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile. This works for a draft too, and reads the whole change once more.
+- Somebody presses **Re-run** on the check "Nexgile review" at GitHub, or **Review again** in Nexgile: on the [page of the pull request](read-pull-requests.md), or on the card of a thread. This works for a draft too, and reads the whole change once more.
 
 A newer commit ends the review of the older one. A pull request that is closed, or becomes a draft again, ends it too.
 
 **How Nexgile hears of it.** GitHub's App tells at once. GitLab, Azure DevOps and Bitbucket tell at once when an administrator there set up the webhook of the
 connection. Without a webhook, Nexgile looks at the open pull requests every 5 minutes: at the newest 300 of a repository, with one call where nothing
-is new. The page **Automatic review** says for each repository which of the two it is.
+is new. The page **Automatic review** says at each repository of these three which of the two it is.
 
 - What was open before the review was switched on, and has no new commit, is not reviewed in either way. **Review again** does it. What somebody opens from that
   moment on is new, also where Nexgile could not reach the host just then.
@@ -161,6 +161,9 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 
 ## Let an agent fix it
 
+- **A pull request that a thread opened** needs nobody for this: the thread hears of each finding within about half a minute after the review is over, and repairs
+  it in its own branch. After a repair the review reads again. A thread is told of new findings five times a day for one pull request at most; what is found
+  after that waits there for a person. **Tell the thread about failing checks and review comments** on the thread's card turns it off.
 - **Let an agent fix it** at a finding in Nexgile, or a comment `/nexgile fix` under it at GitHub, gives the finding to a thread in Cowork. What stands after
   the words, or below them, goes along: `/nexgile fix with an empty text as the default`.
 - The thread starts from the branch of the pull request, checks whether the finding holds, repairs it and offers the repair as a pull request **into that
@@ -170,7 +173,7 @@ Azure DevOps' [threads](https://learn.microsoft.com/en-us/rest/api/azure/devops/
 - Nexgile puts eyes at the comment that it read, where the host has them, and answers once in the conversation. That answer changes: an agent works on it, it needs a
   person, it is finished and the repair is there, or why it was not repaired.
 - Whoever writes `/nexgile fix` needs the right to write to the repository, where the host tells Nexgile who has it, and their account there linked in Nexgile
-  (**Account**, **Git accounts**), with the role of an editor or above. Without the right there is no answer: on a public repository anybody can write there.
+  (**Account**, **Git accounts**), with the right [Start threads](roles.md#the-rights), as an editor has it. Without the right to write there is no answer: on a public repository anybody can write there.
   An organisation links accounts of a server of its own only after an administrator registered Nexgile there. Until then, and at a server behind a relay, the
   button in Nexgile does the same.
 - At GitLab, Azure DevOps and Bitbucket the webhook needs one more event for an answer at once, for comments. Without it the next look finds the comment.

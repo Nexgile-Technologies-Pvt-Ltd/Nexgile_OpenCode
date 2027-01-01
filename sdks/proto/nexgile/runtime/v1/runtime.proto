@@ -386,6 +386,7 @@ message Names {
   map<string, Rule> rules = 5;
   map<string, string> agents = 6;
   map<string, Other> others = 7;
+  map<string, string> connections = 8;
 
   message Step {
     string title = 1;
@@ -507,6 +508,7 @@ message ListRunsRequest {
   optional string severity = 39;
   optional string rule = 40;
   optional string choice = 41;
+  optional string without = 42;
 }
 
 message RunPage {
@@ -1164,6 +1166,7 @@ message Approval {
   You you = 55;
   Names names = 56;
   Run.Connection account = 57;
+  bool is_theirs_alone = 58;
 
   message Limit {
     string name = 1;
@@ -1699,6 +1702,8 @@ message SearchRequest {
   google.protobuf.Value as_whom = 8 [json_name = "as"];
   repeated Condition where = 9;
   optional bool is_for_decision = 10;
+  Tries.Age age = 11;
+  AgeAsRead age_as_read = 12;
 
   message Tries {
     // One of: words, meaning, both.
@@ -1714,6 +1719,7 @@ message SearchRequest {
     repeated Where where = 9;
     optional int64 length = 10;
     optional int64 shared = 11;
+    Age age = 12;
 
     message Where {
       string field = 1;
@@ -1723,6 +1729,24 @@ message SearchRequest {
       optional bool today = 4;
       optional bool or_empty = 5;
     }
+
+    message Age {
+      int64 days = 1;
+      double floor = 2;
+      // One of: changed, made, field.
+      string day = 3;
+      optional string field = 4;
+    }
+  }
+
+  message AgeAsRead {
+    // One of: not_at_all, a_little, much.
+    optional string counts = 1;
+    optional int64 half_after_days = 2;
+    optional double never_below = 3;
+    // One of: changed, made.
+    optional string day = 4;
+    optional string field = 5;
   }
 }
 
@@ -1780,6 +1804,7 @@ message FoundPart {
   repeated string words = 12;
   // One of: right, wrong.
   optional string is_what = 13 [json_name = "is"];
+  Aged aged = 14;
 
   message Document {
     string name = 1;
@@ -1787,6 +1812,13 @@ message FoundPart {
     optional string address = 3;
     int64 version = 4;
     optional string at = 5;
+  }
+
+  message Aged {
+    double fits = 1;
+    double weight = 2;
+    optional string day = 3;
+    int64 place = 4;
   }
 }
 
@@ -1801,6 +1833,8 @@ message SearchGroupRequest {
   google.protobuf.Value as_whom = 7 [json_name = "as"];
   repeated Condition where = 8;
   optional bool is_for_decision = 9;
+  SearchRequest.Tries.Age age = 10;
+  SearchRequest.AgeAsRead age_as_read = 11;
 
   message In {
     optional string label = 1;
@@ -1866,6 +1900,7 @@ message GroupFound {
     optional string is_what = 13 [json_name = "is"];
     string base = 14;
     repeated AlsoInBase also_in_bases = 15;
+    FoundPart.Aged aged = 16;
 
     message AlsoInBase {
       string base = 1;

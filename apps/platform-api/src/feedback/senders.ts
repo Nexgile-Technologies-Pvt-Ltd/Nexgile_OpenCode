@@ -123,9 +123,10 @@ export async function sendersOfProject(tx: OrgTx, projectId: string): Promise<Se
     select ${COLUMNS(tx)} from feedback_senders s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} order by s.created_at, s.id`
 }
 
-export async function lockSender(tx: OrgTx, id: string): Promise<SenderRow> {
+/** The sender, held. Messages that name it go on being written meanwhile, unless it `goes`. */
+export async function lockSender(tx: OrgTx, id: string, opts: { goes?: boolean } = {}): Promise<SenderRow> {
   // locked first and read then: one statement for both would see the work items as they were before the wait
-  await tx.named('feedback.sender_lock')`select 1 from feedback_senders s where s.org_id = ${tx.orgId} and s.id = ${id} for update`
+  await tx.named('feedback.sender_lock')`select 1 from feedback_senders s where s.org_id = ${tx.orgId} and s.id = ${id} ${opts.goes ? tx.fragment`for update` : tx.fragment`for no key update`}`
   const rows = await tx.named('feedback.sender_read')<SenderRow>`select ${COLUMNS(tx)} from feedback_senders s where s.org_id = ${tx.orgId} and s.id = ${id}`
   if (!rows[0]) throw new ApiError('not_found')
   return rows[0]
@@ -140,7 +141,7 @@ export async function openSender(tx: OrgTx, key: string, opts: { forUpdate?: boo
       join spec_projects p on p.org_id = s.org_id and p.id = s.project_id
       join organizations o on o.id = s.org_id
     where s.org_id = ${tx.orgId} and s.public_key = ${key} and s.enabled and o.deleted_at is null and p.archived_at is null and not ${readOnlyRow(tx)}
-    ${opts.forUpdate ? tx.fragment`for update of s` : tx.fragment``}`
+    ${opts.forUpdate ? tx.fragment`for no key update of s` : tx.fragment``}`
   return rows[0] ?? null
 }
 
@@ -359,7 +360,7 @@ export async function secretOfSender(tx: OrgTx, sender: SenderRow, decryptForOrg
 
 /** Its messages stay; they no longer say through which sender they came. */
 export async function deleteSender(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, id: string): Promise<void> {
-  const row = await lockSender(tx, id)
+  const row = await lockSender(tx, id, { goes: true })
   await tx.named('feedback.sender_delete')`delete from feedback_senders where org_id = ${tx.orgId} and id = ${id}`
   await auditSender(tx, env, actor, 'feedback.sender_removed', row, {}, row.name)
 }

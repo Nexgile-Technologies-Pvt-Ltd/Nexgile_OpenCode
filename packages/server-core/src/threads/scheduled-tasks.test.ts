@@ -565,7 +565,7 @@ describe('Skipped runs and GitHub event runs in the history (THR-20)', () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const taskId = writeTask(project.id)
     const event = { key: 'pr_opened:12', kind: 'pr_opened' as const, at: 'c', ref: '#12', url: 'https://github.com/o/r/pull/12', title: 'Add login', author: 'octocat', body: '', fields: {}, writeAccess: true }
-    expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'github', event })).toEqual({ threadId: 'thr-9' })
+    expect(await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'github', event })).toEqual({ threadId: 'thr-9', projectId: project.id })
     expect(inputs[0]).toMatchObject({ trigger: 'github', event })
     expect(history()).toEqual([expect.objectContaining({ threadId: 'thr-9', trigger: 'github', event: { kind: 'pr_opened', ref: '#12', url: 'https://github.com/o/r/pull/12', author: 'octocat' } })])
     // Off: an event starts nothing.

@@ -98,6 +98,10 @@ an answer. It has learned from texts in 60 languages.
 | Real sentences in 40 languages that it takes for nonsense, of 5,000 | 0 |
 | Time for a message | 0.01 milliseconds in the middle, 0.03 in 95 of 100 |
 
+**Where names are hidden, it still reads the letters.** A small model takes `azertyuiop` for the name of a user and `zxcvbnm asdfghjkl` for a company, and
+hides them. So this check, which runs inside the Runtime and keeps nothing, looks at the text with the names, addresses, companies and towns that were hidden. The model of the
+agent and the record get only their signs. Where the rules [keep nothing](content-rules.md) of what is hidden (`notKept`), there is nothing to put back, and such letters go on as a sign.
+
 These sentences were never trained with. It still can be wrong: random letters that somebody types to look like words go through, and so does a text that is well written and says nothing.
 
 ## What follows
@@ -126,7 +130,7 @@ steps:
     when: "is_missing(${steps.write.output})"
 ```
 
-What is looked at there are the texts of the input with three words and more, and the texts of its files. A `plan` and an `improve` step look once, before they begin. What an agent asks its helpers is not looked at: it
+What is looked at there are the texts of the input with three words and more, and the texts of its files. A number, a code, the id of a file and an address say nothing about a topic, so they are left out. A `plan` and an `improve` step look once, before they begin. What an agent asks its helpers is not looked at: it
 comes from the agent, and not from a person.
 
 A mixed letter goes to the agent with the order to work on its topics alone and to leave the rest. What it may *do* does not change by it: rights, limits and approvals hold as always.

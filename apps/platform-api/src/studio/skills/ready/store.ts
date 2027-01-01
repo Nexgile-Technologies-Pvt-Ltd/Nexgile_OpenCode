@@ -77,11 +77,12 @@ export async function copiesInProjects(tx: OrgTx, readyId: string, by: Standing 
 export const copiesOfProject = (tx: OrgTx, projectId: string): Promise<Array<Pick<PlaceRow, 'name' | 'said' | 'isKept'>>> =>
   tx.named('studio.ready.of_project')`select c.name, c.said, c.is_shared as "isKept" from ${inProjects(tx)} where c.project_id = ${projectId} and c.said is not null order by c.name`
 
-/** The files of a skill in the newest version of a project, by their paths in its folder. */
-export async function folderOf(tx: OrgTx, projectId: string, name: string): Promise<Map<string, string>> {
+/** The files of a skill in this version of a project, and without one in its newest, by their paths in its folder. */
+export async function folderOf(tx: OrgTx, projectId: string, name: string, version: number | null = null): Promise<Map<string, string>> {
   const folder = `skills/${name}/`
   const rows = await tx.named('studio.ready.folder')<{ path: string; content: string }>`
-    select path, content from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and to_version is null and starts_with(path, ${folder}) order by path`
+    select path, content from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and starts_with(path, ${folder})
+      and case when ${version}::int is null then to_version is null else from_version <= ${version}::int and (to_version is null or to_version > ${version}::int) end order by path`
   return new Map(rows.map(({ path, content }) => [path.slice(folder.length), content]))
 }
 

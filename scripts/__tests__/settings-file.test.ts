@@ -17,25 +17,29 @@ const KINDS = [
   kind('members', { key: 'about.email', may: ['change', 'delete'], why: 'invite them' }),
   kind('roles', { refs: { madeFrom: 'roles' } }),
   kind('secrets', { writeOnly: ['value'] }),
+  kind('sources', { may: ['change'], writeOnly: ['client'] }),
+  kind('keys', { key: 'about.fingerprint' }),
   kind('rules', { refs: { 'when[].roles': 'roles', 'then.person': 'members' } }),
 ]
 const refusal = (status: number, code: string, details?: unknown, headers?: HeadersInit) => Response.json({ error: { code, message: `It says ${code}.`, details } }, { status, headers })
 
 function platform() {
   let made = 0
-  const items = new Map<string, { kind: string; id: string; value: Json; about: Json; version: number }>()
+  const items = new Map<string, { kind: string; id: string; value: Json; about: Json; version: number; isKept?: boolean }>()
   const asked: string[] = []
   const add = (of: string, value: Json, about: Json = {}, id = `${of}-${++made}`) => {
     items.set(`${of}/${id}`, { kind: of, id, value, about, version: 1 })
     return id
   }
-  const view = (i: NonNullable<ReturnType<typeof items.get>>) => ({ ...i, value: Object.fromEntries(Object.entries(i.value).filter(([f]) => i.kind !== 'secrets' || f !== 'value')), etag: `"${i.version}"`, managedByCode: null })
+  const view = (i: NonNullable<ReturnType<typeof items.get>>) => ({ ...i, value: Object.fromEntries(Object.entries(i.value).filter(([f]) => i.kind !== 'secrets' || f !== 'value')), etag: `"${i.version}"`, managedByCode: i.isKept ? { token: { id: 't', name: 'infra-repo' }, at: '2026-12-31T12:00:00.000Z' } : null })
   /** Answers instead of the platform, once each. */
   const instead: Array<(method: string, path: string) => Response | Error | 'lost' | null> = []
   const call = mock(async (url: string, init: RequestInit) => {
     const { pathname, searchParams } = new URL(url)
     const [method, path] = [init.method!, pathname.replace('/api/v1/orgs/org-1/config', '')]
     asked.push(`${method} ${path}`)
+    // whoever follows to another address takes the token there
+    expect(init.redirect).toBe('error')
     if (new Headers(init.headers).get('authorization') !== `Bearer ${TOKEN}`) return refusal(401, 'unauthenticated')
     const other = instead[0]?.(method, path)
     if (other) instead.shift()
@@ -59,7 +63,9 @@ function platform() {
       const twin = [...items.values()].find((i) => i.kind === of && i.value.name === body.value.name)
       if (twin) return refusal(409, 'conflict', { reason: 'exists', kind: of, id: twin.id })
       if (body.value.name === 'refused') return refusal(400, 'validation_failed', [{ path: 'body.value.name', message: 'is taken' }])
-      return Response.json(view(items.get(`${of}/${add(of, body.value)}`)!), { status: 201 })
+      const it = items.get(`${of}/${add(of, body.value)}`)!
+      it.isKept = body.managedByCode === true
+      return Response.json(view(it), { status: 201 })
     }
     const it = items.get(path.slice(1))
     if (!it) return refusal(404, 'not_found')
@@ -68,6 +74,7 @@ function platform() {
     it.version++
     if (method === 'DELETE') items.delete(path.slice(1))
     else Object.assign(it.value, body.value)
+    if (body?.managedByCode) it.isKept = true
     return method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json(view(it))
   }
   const waited: number[] = []
@@ -147,6 +154,47 @@ test('what somebody else changed meanwhile stays, and the file is written on top
   expect(p.items.get('time-zone/org')!.value).toEqual({ timeZone: 'Asia/Kolkata', other: 'new' })
 })
 
+test('what somebody else changes again and again is left in the end; what is gone already is deleted', async () => {
+  const p = platform()
+  p.add('time-zone', { timeZone: 'UTC' }, {}, 'org')
+  p.add('roles', { name: 'Goes' })
+  const always = (method: string) => (method === 'PATCH' ? refusal(412, 'precondition_failed') : null)
+  p.instead.push(always, always, always, always)
+  expect(written(await writeSettings(p.send, { settings: [{ kind: 'time-zone', value: { timeZone: 'Asia/Kolkata' } }] }))).toEqual(['change time-zone : It says precondition_failed. [412 precondition_failed]'])
+  expect(p.writes()).toHaveLength(3)
+  p.instead.splice(0, 9, (method) => (method === 'DELETE' ? refusal(404, 'not_found') : null))
+  expect(written(await writeSettings(p.send, { settings: [] }, { whole: ['roles'] }))).toEqual(['delete roles Goes'])
+  p.instead.push((method) => (method === 'DELETE' ? refusal(403, 'forbidden') : null))
+  expect(written(await writeSettings(p.send, { settings: [] }, { whole: ['roles'] }))).toEqual(['delete roles Goes: It says forbidden. [403 forbidden]'])
+})
+
+test('that it is kept in code is said once', async () => {
+  const p = platform()
+  p.add('roles', { name: 'a', madeFrom: 'viewer' })
+  const file: SettingsFile = { settings: [role('a'), role('b')] }
+  expect(written(await writeSettings(p.send, file, { managed: true }))).toEqual(['nothing roles a', 'create roles b'])
+  expect([...p.items.values()].every((i) => i.isKept)).toBe(true)
+  const before = p.writes().length
+  await writeSettings(p.send, file, { managed: true })
+  expect(p.writes()).toHaveLength(before)
+})
+
+test('an invitation that is refused says why, and one that waits is no second one', async () => {
+  const p = platform()
+  const file: SettingsFile = { settings: [{ kind: 'members', is: 'ada@acme.test', value: { role: 'editor' } }] }
+  const answers = [Response.json({}, { status: 201 }), refusal(409, 'conflict', { reason: 'exists' }), refusal(402, 'quota_exceeded')]
+  const said: string[] = []
+  for (const answer of answers) {
+    p.instead.push((method, path) => (method === 'POST' && path === '/invitations' ? answer : null))
+    said.push(...written(await writeSettings(p.send, file, { invite: true })))
+  }
+  expect(said).toEqual([
+    'invite members ada@acme.test: is invited now. Write the file again when they came.',
+    'invite members ada@acme.test: was invited and did not come yet. Write the file again afterwards.',
+    'invite members ada@acme.test: It says quota_exceeded. [402 quota_exceeded]',
+  ])
+})
+
 test('a set of more than 500 is asked about in parts, each with what it points at', async () => {
   const p = platform()
   const sent: Json[][] = []
@@ -158,6 +206,81 @@ test('a set of more than 500 is asked about in parts, each with what it points a
   expect(await checkSettings(send, file)).toHaveLength(701)
   expect(sent.map((s) => s.length)).toEqual([500, 202])
   for (const part of sent) expect(part[0]).toMatchObject({ as: 'roles.a' })
+})
+
+test('an entry without a name in the file is found too: it is neither made again nor deleted, and its key is not written again', async () => {
+  const p = platform()
+  for (const name of ['A', 'B', 'C']) p.add('secrets', { name, value: 'before' })
+  const file: SettingsFile = { settings: ['A', 'B'].map((name) => ({ kind: 'secrets', value: { name, value: 'env:NPM' } })) }
+  const options = { whole: ['secrets'], env: { NPM: 'x' } }
+  const asked: unknown[] = []
+  const send: typeof p.send = (method, path, body, headers) => (path === '/check' && asked.push(body), p.send(method, path, body, headers))
+  expect((await checkSettings(send, file, options)).filter((l) => l.what === 'delete').map((l) => l.name)).toEqual(['C'])
+  expect(asked).toEqual([{ settings: [{ kind: 'secrets', id: 'secrets-1', value: { name: 'A' } }, { kind: 'secrets', id: 'secrets-2', value: { name: 'B' } }] }])
+  expect(written(await writeSettings(p.send, file, options))).toEqual(['nothing secrets A', 'nothing secrets B', 'delete secrets C'])
+  expect([...p.items.values()].map((i) => i.value)).toEqual([{ name: 'A', value: 'before' }, { name: 'B', value: 'before' }])
+})
+
+test('two whose names look the same in the file get a number, and only what can be made says what to add', async () => {
+  const p = platform()
+  for (const name of ['A b', 'A-b', 'A/b']) p.add('roles', { name, madeFrom: 'viewer' })
+  p.add('sources', { name: 'Tickets' })
+  const { settings } = await readSettings(p.send)
+  expect(settings.map((s) => s.as)).toEqual(['roles.A-b', 'roles.A-b.2', 'roles.A-b.3', 'sources.Tickets'])
+  expect(settings.at(-1)).toEqual({ kind: 'sources', as: 'sources.Tickets', value: { name: 'Tickets' } })
+})
+
+test('a name that the environment does not have, a kind that cannot be read, an owner who is not there: each is left with the reason, and nothing is sent for it', async () => {
+  const p = platform()
+  p.instead.push((method, path) => (method === 'GET' && path === '/roles' ? refusal(402, 'plan_needed') : null))
+  const file: SettingsFile = { settings: [{ kind: 'secrets', value: { name: 'NPM', value: 'env:NPM' } }, role('a'), { kind: 'members', is: 'olivia@acme.test', value: { role: 'owner' } }] }
+  expect(written(await writeSettings(p.send, file, { invite: true, env: {} }))).toEqual([
+    'nothing members olivia@acme.test: is not there, and a token cannot make it: invite them',
+    'nothing roles a: It says plan_needed. [402 plan_needed]',
+    'create secrets NPM: NPM is not set in the environment',
+  ])
+  expect(p.writes()).toEqual([])
+})
+
+test('what the platform names itself is found by its value where it was made anew', async () => {
+  const p = platform()
+  p.add('keys', { account: { name: 'Bot' } }, { fingerprint: 'SHA256:new' })
+  expect(written(await writeSettings(p.send, { settings: [{ kind: 'keys', is: 'SHA256:old', value: { account: { name: 'Bot' } } }] }))).toEqual(['nothing keys SHA256:old'])
+  expect(p.writes()).toEqual([])
+})
+
+test('what changes is said with the names of the file, not with ids', async () => {
+  const p = platform()
+  const [a, b, other] = [1, 2, 3].map((n) => `01890000-0000-7000-8000-00000000000${n}`) as [string, string, string]
+  p.add('roles', { name: 'a', madeFrom: 'viewer' }, {}, a)
+  p.add('roles', { name: 'b', madeFrom: 'viewer' }, {}, b)
+  p.add('rules', { name: 'A rule', when: [{ roles: [a, other] }] })
+  const [, , line] = await writeSettings(p.send, { settings: [role('a'), role('b'), { kind: 'rules', value: { name: 'A rule', when: [{ roles: ['@roles.b'] }] } }] })
+  expect(line!.changes).toEqual([`when: [{"roles":["@roles.a","${other}"]}] → [{"roles":["@roles.b"]}]`])
+})
+
+test('of a kind that the file holds whole nothing goes while one of its entries was left; else what points at something goes first', async () => {
+  const p = platform()
+  for (const of of ['roles', 'rules']) p.add(of, { name: `Old ${of}` })
+  p.add('time-zone', { timeZone: 'UTC' }, {}, 'org')
+  p.add('sources', { name: 'Tickets' })
+  const whole = ['roles', 'rules', 'time-zone', 'sources']
+  const left = [role('refused')]
+  const lines = ['create roles refused: It says validation_failed. (name is taken) [400 validation_failed]', 'delete rules Old rules', 'delete roles Old roles: stays, because another one of its kind was left']
+  expect(written(await writeSettings(p.send, { settings: left }, { whole }))).toEqual(lines)
+  expect([...p.items.values()].map((i) => i.kind).sort()).toEqual(['roles', 'sources', 'time-zone'])
+  p.add('rules', { name: 'Old rules' })
+  expect(written(await checkSettings(p.send, { settings: [] }, { whole }))).toEqual(['delete rules Old rules', 'delete roles Old roles'])
+  expect(written(await writeSettings(p.send, { settings: [] }, { whole }))).toEqual(['delete rules Old rules', 'delete roles Old roles'])
+})
+
+test('some kinds alone still find what they point at', async () => {
+  const p = platform()
+  const id = p.add('roles', { name: 'a', madeFrom: 'viewer' })
+  const file: SettingsFile = { settings: [role('a', 'editor'), { kind: 'rules', value: { name: 'A rule', when: [{ roles: ['@roles.a'] }] } }] }
+  expect(written(await writeSettings(p.send, file, { only: ['rules'] }))).toEqual(['create rules A rule'])
+  expect([...p.items.values()].at(-1)!.value.when).toEqual([{ roles: [id] }])
+  expect(p.items.get(`roles/${id}`)!.value.madeFrom).toBe('viewer')
 })
 
 const folders: string[] = []

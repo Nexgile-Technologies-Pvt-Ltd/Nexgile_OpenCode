@@ -97,12 +97,12 @@ beforeAll(async () => {
   t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)}
   try-out:
     name: Try out
-    features: [memory]
+    features: [memory, organization_rules]
     timeZone: Europe/Berlin
     forTests: true
     ${roles}
     connections: { ledgerly: ${ledgerly(', test: true')}, ledgerly-live: ${ledgerly('')} }
-    content: { places: { input: { email: hide } } }
+    content: { places: { input: { email: hide } }, classes: [{ scheme: pspf, rules: [{ from: protected, systems: [] }] }] }
   accounts:
     name: Several accounts
     features: [connections]
@@ -512,6 +512,23 @@ describe('what a draft reaches', () => {
     const noteOf = async (archive?: Uint8Array) => ((await resultOf(order(start, archive))).output as { value: { note: string } }).value.note
     expect(await noteOf(withRules('hide'))).toMatch(/^Call \[phone 1 \w+\]$/)
     expect(await noteOf()).toBe('Call +49 170 5551234')
+  }, 60_000)
+
+  test('Studio hears nothing of a try with a class that may not go there (GRD-3), also when a person gives it the class in the middle', async () => {
+    const SAYS = 'PROTECTED\n\nThe convoy leaves at seven.\n\nPROTECTED'
+    const told = (id: string) => JSON.stringify([studio.progress.get(id) ?? [], studio.answers.get(id) ?? []])
+    const first = order({ start: { workflow: 'same' }, input: { note: SAYS } })
+    expect(await answered(first)).toMatchObject({ failed: 'could_not_run' })
+    expect(told(first)).not.toContain('convoy')
+
+    const id = order({ input: { invoiceId: await newInvoice(business), amount: '20.00' } })
+    await waits(id, 'pause')
+    await say(id, { do: 'go_on', step: 'pause' })
+    await waits(id, 'paid')
+    studio.say(id, { do: 'go_on', step: 'paid', brings: { by: SAYS } })
+    expect(await answered(id)).toMatchObject({ failed: 'could_not_run', message: expect.stringContaining('The try was ended, and Studio hears nothing of it.') })
+    expect(told(id)).not.toContain('convoy')
+    expect((await runsIn('try-out')).find((run) => run.id === id)).toMatchObject({ isTest: true, state: 'canceled' })
   }, 60_000)
 })
 

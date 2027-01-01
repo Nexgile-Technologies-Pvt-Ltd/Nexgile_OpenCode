@@ -14,6 +14,7 @@ import type { Browser, Page } from '@playwright/test'
 import { TRY_TOLD } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { pasteElsewhere } from '../support/clipboard.ts'
 import { expect, signInAs, signedInRequestContext, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
@@ -22,6 +23,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { ALL_ON, expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
+import { withoutOurs } from './support/test-runtime.ts'
 import { ASK, FOUR_MODELS, REAL_AREA, triesPath, tryArea, TryRuntime, value, type ToldStep, type TryOrder } from './support/tries.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -134,6 +136,10 @@ test('two models answer the same message, one of them without its source, and a 
   await expect(page.locator('[data-chat-live]')).toContainText('It can be returned within 30 days.')
   await expectAccessible(page)
   await shot(page, 'two-models')
+  // whoever marks the answer and copies it gets one sentence, and the mark of its source in brackets
+  await column(page).getByText('It can be returned').evaluate((words) => getSelection()!.selectAllChildren(words.closest('[data-answer-text]')!))
+  await page.keyboard.press('ControlOrMeta+c')
+  expect((await pasteElsewhere(page)).trim()).toBe('It can be returned within 30 days [1 Returns and refunds, How long].')
 
   // What it rests on, and what no sentence names
   await column(page).locator('[data-source]').click()
@@ -371,6 +377,7 @@ test('without anybody to talk with the page says what is missing, and leads ther
   test.slow()
   const silent = example('helpdesk').filter(({ path }) => !path.startsWith('tests/')).map((file) => (file.path === 'agents/refunds.yaml' ? { ...file, content: file.content.replace(/^chat:\n(?: .*\n)+/m, '') } : file))
   const [project, quiet] = [await helpdesk(page, org), await helpdesk(page, org, silent)]
+  await withoutOurs(page)
   await page.goto(triesPath(org, project, { chat: 'new' }))
   await expect(page.locator('[data-no-area]')).toContainText('Connect one first.')
   await expect(page.locator('[data-no-area] a')).toHaveAttribute('href', `/o/${org.slug}/studio/runtimes`)
@@ -474,7 +481,7 @@ test('two people, a viewer and somebody of another organisation', async ({ page,
   }
 })
 
-test('the conversations so far: the newest first, found by their first message, and 1,000 of them', async ({ page, org }) => {
+test('@speed the conversations so far: the newest first, found by their first message, and 1,000 of them', async ({ page, org }) => {
   test.slow()
   const project = await helpdesk(page, org)
   const runtime = await connect(page, org)

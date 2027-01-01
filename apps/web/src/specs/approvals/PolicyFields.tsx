@@ -10,7 +10,7 @@
  */
 import { formatList } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, type EarlierApprovals, type SpecPhase } from '@nexgile/platform-client'
 import { DangerButton, LOCKED, SecondaryButton } from '../../pages/page-parts'
@@ -74,6 +74,9 @@ export interface PolicyFieldsProps {
   /** A personal space: nobody else is there who could approve. */
   alone?: boolean
 }
+
+/** Stands where the people would, while the list of them could not be read: who is named already stays named, and nobody is called gone. */
+export const PeopleNotRead = createContext<ReactNode>(null)
 
 /** The person of a personal space, as the Owner of everything there, approves everything with one press. */
 const isUpToOne = ({ rule, phases }: PolicyDraft): boolean => Object.keys(phases).length === 0 && rule.steps === null && rule.required === 1 && rule.approverRoles.includes('owner')
@@ -487,6 +490,8 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
   const id = useId()
   const [find, setFind] = useState('')
   const someone = t('specs.approvals.someone')
+  const notRead = useContext(PeopleNotRead)
+  if (candidates === null && notRead) return <>{notRead}</>
   if (candidates === null) return <LoadingStatus>{t('specs.approvals.policy.loadingPeople')}</LoadingStatus>
   const known = new Set(candidates.map((c) => c.userId))
   // people named who cannot be named any more: shown so they can be taken out

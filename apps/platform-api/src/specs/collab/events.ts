@@ -51,7 +51,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_CROWD, SPECS_EVENT_STREAMS_PER_PROJECT, SPECS_EVENTS_READ_MS_MAX, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
 import { VERBS_TOLD_IN_PROJECT } from '../../audit/project-feed.ts'
 import { ApiError } from '../../http/errors.ts'
-import { MEMBERSHIP_CHANGED_CHANNEL } from '../../modules/orgs/store.ts'
+import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { FEEDBACK_CHANGED, KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
@@ -206,16 +206,6 @@ function hintEvent(hint: Hint, projectId: string, last: bigint, at: Date, pages:
 /** The event that says that the stream's own person may do something else in the project now, for a change that has no row of it. */
 export function ownAccessEvent(userId: string, last: bigint, verb: 'specs.area_member.changed' | 'specs.member.access_changed', at: Date): SpecsProjectEvent {
   return { id: (last > 0n ? last : 1n).toString(), type: 'member.changed', verb, objectType: 'member', objectId: userId, at: at.toISOString() }
-}
-
-/** Whose membership of which organisation a `membership_changed` notification is about; without a person it is everybody's. */
-export function parseMembershipChange(payload: string): { orgId: string; userId: string | null } | null {
-  try {
-    const said = JSON.parse(payload) as { org_id?: unknown; user_id?: unknown } | null
-    return typeof said?.org_id === 'string' ? { orgId: said.org_id, userId: typeof said.user_id === 'string' ? said.user_id : null } : null
-  } catch {
-    return null
-  }
 }
 
 /** 429 `limit_reached`: the person has SPECS_EVENT_STREAMS_PER_PROJECT streams of this project open here. */

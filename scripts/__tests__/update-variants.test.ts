@@ -1,13 +1,13 @@
 /**
  * DSK-15: the tampered release folders of scripts/ci/update-variants.ts, checked with the app's own update check
- * (apps/electron/src/main/update-verify.ts) as an installed build A runs it.
+ * (packages/shared/src/version/update-verify.ts) as an installed build A runs it.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createHash, generateKeyPairSync } from 'crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { verifyDownloadedUpdate } from '../../apps/electron/src/main/update-verify'
+import { verifyDownloadedUpdate } from '../../packages/shared/src/version/update-verify'
 import { parseFeed, stringifyFeed } from '../release/feed'
 import { signFolder } from '../release/update-key'
 import { changedByteFolder, changedByteOffset, copiedListFolder, main } from '../ci/update-variants'

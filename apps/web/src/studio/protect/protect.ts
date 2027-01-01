@@ -82,14 +82,18 @@ export function tryOf(step: Fields, here: ProtectHere, draft: TryDraft): StudioP
   // a signature beside a file is a text, and everything else that comes from a file is one
   const theirs = !isTheirs ? null : isFile && (here.do === 'decrypt' || inside) ? (draft.theirFile?.content ?? '') : (draft.theirs ?? '')
   const file = draft.file ?? SAMPLE_FILE
+  // what is in the file of a partner has the name of that file, as in a run
+  const name = theirs !== null && here.do === 'decrypt' && draft.theirFile ? nameOfOpened(draft.theirFile.name) : file.name
   return {
-    step: toTry, clear: isFile ? file.content : textOf(step, draft, here), file: isFile ? file.name : null, isInside: inside, theirs,
+    step: toTry, clear: isFile ? file.content : textOf(step, draft, here), file: isFile ? name : null, isInside: inside, theirs,
     boundTo: here.do === 'encrypt' || here.do === 'decrypt' ? (draft.boundTo?.trim() || boundSample(step.bound_to)) : null,
   }
 }
 
 /** `contract.txt.pgp`, as the Runtime names it. */
 export const nameOfLocked = (name: string, way: ProtectHere['way']): string => `${name}${way === 'openpgp' ? '.pgp' : '.locked'}`
+/** `contract.txt` out of `contract.txt.pgp`, as the Runtime names it. */
+export const nameOfOpened = (name: string): string => name.replace(/(?<=.)\.(?:pgp|gpg|asc|locked|enc|sig|signed)$/i, '')
 /** The beginning of a long text, on one line. What stands around the bytes of OpenPGP says nothing about them. */
 export function beginningOf(text: string, most = 18): string {
   const line = text.replace(/-----BEGIN PGP (?:MESSAGE|SIGNATURE|SIGNED MESSAGE)-----\s*(?:Hash:[^\n]*\s*)?/, '').replace(/\s+/g, ' ').trim()

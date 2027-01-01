@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { ImpactHeld, SpecImpact, TestCaseAnswer, WorkItemDetail, type ImpactHold } from '@nexgile/platform-client'
 import { parseTasks } from '@nexgile/spec-model/grammar'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { anImpactReport, aRuleEntry } from '../../../../test/helpers/impact.ts'
 import { writeMarkdown } from '../../../../test/helpers/feature-rules.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -343,6 +344,21 @@ describe('by hand', () => {
       { number: 1, ref: 'REQ-SHOP-001', status: 'accepted', source: 'person' },
       { number: 2, ref: 'REQ-SHOP-004', status: 'accepted', source: 'person' },
     ])
+  })
+
+  test('while somebody makes an item and a test of it in one step: neither waits for the other (#2487)', async () => {
+    const shop = await aShop()
+    const spec = await aSpec(shop)
+    let made: ReturnType<typeof held>
+    await w.t.admin.begin(async (tx) => {
+      await tx`set local lock_timeout = '500ms'`
+      // as "The code is wrong" with a draft test: the lock of new cases, and then the item's number
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`test_cases:${shop.id}`}, 0))`
+      made = held(shop, spec, [{ ref: 'REQ-SHOP-001', byHand: true }])
+      expect(await answeredOrWaiting(w, made)).toBe('waiting')
+      await tx`select 1 from spec_projects where id = ${shop.id} for no key update`
+    })
+    expect((await made!).entries.map((e) => e.hold?.testCase)).toEqual([1])
   })
 
   test('without the right to write test cases, or with tests turned off, nothing is made', async () => {

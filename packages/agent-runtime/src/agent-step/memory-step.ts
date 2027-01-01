@@ -139,5 +139,7 @@ function tell(done: Remembered): string {
 
 const outcome = (text: string, isError: boolean, started: number): Json => ({ kind: 'told', text, isError, receipt: null, ms: Math.round(performance.now() - started) })
 
-const write = ({ record, scope, actor, step, key, input }: MemoryCall, what: Pick<Extract<RunEvent, { type: 'memory.used' }>, 'does' | 'memory' | 'entries' | 'programs' | 'found' | 'only_words' | 'model' | 'refused' | 'output'>) =>
-  record.append({ scope, eventKey: `${key}/memory.used`, actor, event: { type: 'memory.used', v: 1, step, input, ...what } })
+const write = ({ record, scope, actor, step, key, input }: MemoryCall, what: Pick<Extract<RunEvent, { type: 'memory.used' }>, 'does' | 'memory' | 'entries' | 'programs' | 'found' | 'only_words' | 'model' | 'refused' | 'output'>) => {
+  const { refused, ...more } = what
+  return record.append({ scope, eventKey: `${key}/memory.used`, actor, event: { type: 'memory.used', ...(refused === 'classed' ? { v: 2, refused } : { v: 1, refused }), step, input, ...more } })
+}

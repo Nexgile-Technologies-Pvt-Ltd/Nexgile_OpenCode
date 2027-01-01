@@ -35,6 +35,7 @@ const PLACE_KEYS: Record<MessagePlace, string> = {
   command: 'web.settings.messages.place.command',
   source: 'web.settings.messages.place.source',
   quick_chat: 'web.settings.messages.place.quickChat',
+  platform: 'web.settings.messages.place.platform',
   other: 'web.settings.messages.place.other',
 }
 
@@ -63,7 +64,7 @@ export function HitsCard({ orgId, rule, onAllRules, rulesAre }: { orgId: string;
     {
       key: 'rule',
       header: t('web.settings.messages.record.rule'),
-      className: 'align-top',
+      className: 'align-top max-sm:w-[42%]',
       cell: (one) => (
         <span className="flex min-w-0 flex-col gap-0.5">
           <bdi className="font-medium wrap-anywhere">{one.rule.name}</bdi>
@@ -104,7 +105,7 @@ export function HitsCard({ orgId, rule, onAllRules, rulesAre }: { orgId: string;
       toolbar={(
         <label className="flex items-center gap-2 text-label-sm">
           <span className="sr-only">{t('web.settings.messages.record.daysLabel')}</span>
-          <select value={days} onChange={(event) => setDays(Number(event.target.value))} className="h-9 rounded-md border border-border bg-background px-2 text-label-sm max-sm:h-11 pointer-coarse:h-11" data-hits-days="">
+          <select value={days} onChange={(event) => setDays(Number(event.target.value))} className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm max-sm:h-11 pointer-coarse:h-11" data-hits-days="">
             {DAYS.map((one) => <option key={one} value={one}>{t('web.settings.messages.record.days', { count: one, number: formatNumber(one) })}</option>)}
           </select>
         </label>

@@ -7,6 +7,7 @@ import { getStateIcon, getStateIconStyle } from "@/config/session-status-config"
 import { useSessionListContext } from "@/context/SessionListContext"
 import type { SessionMeta } from "@/atoms/sessions"
 import { getSessionStatus } from "@/utils/session"
+import { useMayChangeChat } from '@/host'
 
 interface SessionStatusIconProps {
   item: SessionMeta
@@ -17,6 +18,7 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
   const ctx = useSessionListContext()
   const [open, setOpen] = useState(false)
   const status = getSessionStatus(item)
+  const mayChange = useMayChangeChat()
 
   const handleSelect = (state: import("@/config/session-status-config").SessionStatusId) => {
     setOpen(false)
@@ -30,20 +32,20 @@ export function SessionStatusIcon({ item }: SessionStatusIconProps) {
       <PopoverAnchor asChild>
         <span
           aria-hidden="true"
-          onClick={(e) => {
+          onClick={mayChange ? (e) => {
             e.stopPropagation()
             setOpen(o => !o)
-          }}
+          } : undefined}
           className={cn(
             // 16px glyph (spec §2.4) in a 24px button box (36px in the compact/touch shell), padded around
             // the glyph with a matching negative margin so the row's layout doesn't change
-            "relative !size-6 -m-1 p-1 flex items-center justify-center rounded-full cursor-pointer",
+            "relative !size-6 -m-1 p-1 flex items-center justify-center rounded-full",
             "@max-mobile/shell:!size-9 @max-mobile/shell:-m-2.5 @max-mobile/shell:p-2.5",
-            "before:absolute before:inset-0 before:rounded-full before:content-[''] hover:before:bg-fill-hover",
+            mayChange && "cursor-pointer before:absolute before:inset-0 before:rounded-full before:content-[''] hover:before:bg-fill-hover",
             "[&>svg]:w-full [&>svg]:h-full [&>img]:w-full [&>img]:h-full [&>span]:text-label",
           )}
           style={getStateIconStyle(status, ctx.sessionStatuses)}
-          title={t("status.change")}
+          title={mayChange ? t("status.change") : undefined}
           onContextMenu={(e) => {
             e.preventDefault()
             e.stopPropagation()

@@ -1,0 +1,130 @@
+# One question over several sources
+
+"How much turnover do we make with customers that have an open complaint?" The complaints are in Support, the turnover is in the ERP, and neither knows the other one. With the
+[company map](company-map.md) one question gets one answer out of both. This is the part ACR-3 of the plan (#2424). It is behind the switch `cloud.company_map`
+([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too. How parts are planned and put
+together is on [its own page](../agents/questions-across.md), which holds for a Runtime too. This page says what Cowork does with it.
+
+## How a question is answered
+
+A question is one SELECT over the names of the map: `customer`, `complaint`, `invoice`. Which source a name lies in, who writes the number of a customer in which way, and which rows a
+person may see is not in the question.
+
+1. **What counts in the map for this person today is read.** A draft, an entry that is over, and everything that rests on a source that they may not ask do not exist: the sentence is the
+   same as for a name that nobody ever wrote.
+2. **A program makes the plan**: who is asked what, in which order, and which numbers of customers go on to the next source. No model has a say in it.
+3. **All sources are looked at before the first one is asked.** When one of them says no, such as that the day of this person is used up there, none is asked.
+4. **Each part is asked the one way to a database** (`data-connections/ask.ts`), as a question of this person: their right, hidden columns, whose rows they see, the limits, the record
+   and the audit log are those of a question that they typed. There is no second way.
+5. **Where two lists have no number in common, an approved [match](../agents/matching.md) of the map says which records are the same.** Both lists are read in the name of this person, with
+   their rights and limits, and each list is a question in the record. Only pairs that are surely the same count. The answer says for how many records the match was needed, and when it gave
+   no pairs, and why.
+6. **The parts are put together in a closed process**, which keeps nothing.
+7. **Before the answer is given, everything is looked at once more**: the right to each source, the rules for its rows, and whether the map still says what it said. When something changed
+   in the meantime, there is no answer, and the sentence says so.
+
+## Numbers that are made of several sources
+
+"Claims for every 1,000 orders", the turnover with the customers of a region that only the CRM knows, or the turnover beside the complaints of each region: a question about such
+[numbers of the map](../agents/questions.md#a-number-over-several-sources) is asked like every other one, and everything on this page holds for it. Two things are different inside:
+
+- **Each sum has a plan of its own**, so that no row counts twice, and a program puts the sums together. All of them are one question: one line in the record with the parts of all
+  plans, one look at all sources before the first one is asked, and one answer or none.
+- **Some parts are known only when others have answered.** An amount in two currencies is asked for once more, by month and currency, together with the rates. Such a part is looked at right
+  before it is asked, and then stands in the record like the others.
+
+Whoever may not ask one of the sources gets no number, and the sentence names the number and not the source. The record also names what the number is made of: the other numbers, links and
+things behind it. When one of these entries is changed while the question runs, there is no answer.
+
+## All or nothing
+
+One part without an answer, and there is no number. The sentence names the source and its reason: "ERP" gave no answer, so there is none to the whole question. What the other sources gave
+is gone. There is never a part of a sum, and never a 0 in place of a reason.
+
+## In a chat
+
+An agent of Cowork has three more tools while the person it works for may ask something of the company map, next to those for [single databases](data-connections.md):
+
+| Tool | What it gives |
+| --- | --- |
+| `company_map_search` | What fits the words of a question: tables, numbers, links and right examples, over all sources that the person may ask, and how a question is written. Those that fit best stand there in full, up to about 16,000 letters, and up to 40 others by their names |
+| `company_map_read` | Tables of which the agent saw only the name, in full |
+| `data_ask` | The answer to one question with the names of the map: the rows, what follows from them, which sources gave it, which steps it took, which entries it rests on, and what is missing |
+
+- **The agent says what is wanted, never how it is fetched.** It gets one sentence for each step, and not the statements that were sent. It cannot choose the order, and it cannot send a part
+  of its own.
+- **It works for the person who wrote the message.** When nobody is behind a message, or several people are, nothing is asked. Who else reads the chat, or whether it goes to a channel
+  outside of the app, counts as it does for a [question to one database](data-rows.md).
+- **When something that it names is [stopped](company-map-changes.md)**, such as a number whose column is gone, the question is refused before anything is asked, and the sentence says the name and the reason.
+- **When a source is away, the answer has no number**, and the agent hears that it may not put one together out of the others.
+- **It can still write a statement for a single database** when the map does not know something. The card of such an answer says that it is not out of the company map, as long as
+  there is one that the person may ask.
+- What stands in the map and in the rows was written by people. The agent gets both in marks, as data and not as orders.
+- The unit of a number in the card is the one of the map, whatever the agent calls it. The card also says [what of the map counted](data-questions.md#with-the-company-map), and whether the
+  number is an approved one.
+- In the mode **Data** the agent looks into the map first, and counts the second way with the map too where it knows one.
+
+A card over several sources cannot be kept as a page and asked again yet (USE-3).
+
+A runner that is older than the platform knows none of these tools and goes on with the single databases, and a newer runner at an older platform has no map. An agent that somebody started
+before the switch was turned on gets the tools with its next message.
+
+## In Ask
+
+[Ask](company-map-ask.md#with-the-company-map-over-several-sources) needs no workspace: the page, Home, the chat without a workspace, chat programs, and the questions of the page
+[Quality](company-map-quality.md). Its model writes the question with the names of the map, twice where it knows a second way, and everything on this page holds for both. What was counted so is
+counted again the same way, without a model, as long as the map says the same and nobody changed a note.
+
+## How it was worked out
+
+The view **Data** beside a chat shows the plan of the last answer over several sources, and the button **How it was worked out** at a card shows the plan of that answer. The plan has one
+step for each source, in the order in which they were asked, and a last step for what was put together here.
+
+- A step names the source and what it was asked about in the words of the map, for how many values of which field when it was asked for those that another step found, how many rows came,
+  how long it took, what it read and how it ended. While the question runs, the steps fill up.
+- **What was sent to …** opens the statements of that source. Where a statement held keys of another source, their number stands in place of them.
+- Below stands the question in the words of the map, with links to the entries that it rests on.
+- Each number of the map that the answer uses has a card: its formula, which rows count, and what of it lies in different sources, such as **Customer and Order**. Each row is counted once. Of a
+  number that is made of several sums, each sum was worked out where its rows lie. The card shows what the number said when it was asked, and only to whoever may ask all of its sources.
+- A number that holds two sums against each other asks each source for its first day too. Such a step says **first day of Complaint**: a source that begins later would give a share of nothing.
+- When a source said no, its step has the reason, and the last step says that nothing was put together.
+
+Programs read the same at `GET /api/v1/orgs/:orgId/data-questions-across/:questionId` with the scope `data:read` ([API tokens](api-tokens.md)).
+
+### Who sees it
+
+| Who | What they see |
+| --- | --- |
+| Whoever asked | Everything. Of a source that was closed for them since, the step says only that there was one |
+| Who looks after the databases (`data.manage`) | Everything, also the name of a source that was taken out |
+| Others in the workspace of the chat | The same, as long as every source of the question is open for them, and without the numbers of a source in which each person gets their own rows. Of a question in which one source is closed for them, or which was refused before a source was asked, they see nothing |
+| Everybody else | The same answer as for an id that nobody has |
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Letters of a question | 6,000 |
+| Parts of a question | 20, and 60 in all for numbers that are made of several sources |
+| Words that are looked up in the map at once | 2,000 letters |
+| Tables that are read at once | 10 |
+| Questions to one source for one part | 60. A source gives so many rows at once as its connection says, and a part that needs more comes in portions |
+| Keys in one question to a source | 2,000, or fewer when they are long |
+| At the same time | Those of each connection: three questions of one person. A part waits up to a minute for its turn |
+| Everything else | [Those of putting together](../agents/questions-across.md#limits-of-one-question), and those of each connection: bytes of a question, bytes of a day, seconds, rows |
+
+## What is kept
+
+One line for the whole question: who asked, from which chat, its title, the question in the names of the map, which entries of the map it rests on and in which version, what each source was
+asked about with the number of its rows, its questions, bytes and time, and what became of it. Each question to a source stands in the record of its database as every other one, and
+says to which question it belongs.
+
+Never kept: a row, a number of the answer, and the keys that went from one source to the next. Where the statement of a part held keys, the record says how many there were in place of them.
+Neither the question nor a key stands in a log line or in the audit log. The record is kept for 180 days and is in the exports ([data inventory](../privacy/data-inventory.md)).
+
+In the folder of the chat, in the workspace of the person, stand the rows of an answer as a file, as they do for a question to one database: the card and the table are drawn from it.
+
+## A question that is sent twice
+
+Whoever asks gives it an id. The same id is asked once: the second one gets the record without the rows. When the service is stopped in the middle, the question is marked as lost after a
+few minutes, and the sentence says to ask once more.

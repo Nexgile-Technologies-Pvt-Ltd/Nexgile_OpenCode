@@ -32,7 +32,7 @@ shows the price afterwards. **Stop** ends it.
   page as not read, and rules whose code is there are listed as **Not looked at**.
 - The lines each rule names are compared with the file at that commit, as everywhere
   ([rule-evidence.md](rule-evidence.md#checked-before-it-is-kept)). Lines that hold something else are left out.
-- With `specs.full_depth` you choose how strong its model is: **Recommended** and **Strong** take the strong one, **Quick** the quick one
+- You choose how strong its model is: **Recommended** and **Strong** take the strong one, **Quick** the quick one
   ([which model does what](recovery-runs.md#which-model-does-what)). The page says afterwards which model read the code.
 - Everyone on the project reads the page, so a weakness in the code (anyone can change a price) is not written there: it
   goes to the project's [security contacts](security-findings.md), and the page does not say that there was one.
@@ -41,7 +41,7 @@ shows the price afterwards. **Stop** ends it.
 
 | | What it means | What you can do |
 | --- | --- | --- |
-| **They do not say the same** | Both read the same rule. Another number, a "not" on one side, another word in the same sentence, or the same lines of code in quite other words | **Take over these words**: a suggestion on the rule. **Ask which is right**: an open point |
+| **They do not say the same** | Both read the same rule. Another number, a "not" on one side, another word in the same sentence or its opposite ("at least" and "at most", "before" and "after"), or the same lines of code in quite other words | **Take over these words**: a suggestion on the rule. **Ask which is right**: an open point |
 | **Only in the second look** | May be missing in the document | **Take over**, one or all: suggestions with a new id and the lines of code |
 | **Only in the document** | The second look did not write it. It can be right all the same | Look at the code when you are not sure |
 | **Not looked at** | Its code is in a repository that was not read | |
@@ -62,7 +62,8 @@ There a person decides: keep the rule, or fix the code.
 ### How two rules are found to be one
 
 By the lines of code first: both were read from the same ones, or from the same words of code in the same file. Then by
-what they say: the words they share, where a rare word and a number count more than others, in whatever order and form.
+what they say: the words they share, where a rare word and a number count more than others, in whatever order and form. 24 hours
+are one day, and "no more than 5" is "at most 5".
 Of 20 made-up pairs of wordings 18 are found, and none is paired with a wrong partner. It compares words and not
 meaning: two that say the same in quite other words are listed as one missing and one too many, and a pair can be marked
 as different that means the same. Read both.

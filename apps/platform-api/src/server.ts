@@ -26,6 +26,8 @@ import { edgeAllows } from './http/middleware/edge-secret.ts'
 import { resolveRequestId } from './http/middleware/request-id.ts'
 import { applySecurityHeaders } from './http/middleware/security-headers.ts'
 import { PERSON_PUSH_MAX_BYTES } from './modules/git/person/proxy.ts'
+import { CODE_COPIES_PATH } from './code-index/hosted/search/index.ts'
+import { COMPUTER_PEER_PATH } from './modules/computers/index.ts'
 import { PEER_PATH, type PeerSocket } from './modules/own-machines/peers.ts'
 import { PREVIEW_SOCKET_KIND, previewsDoor } from './modules/previews/index.ts'
 import { trialFront } from './studio/hosted/index.ts'
@@ -359,6 +361,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
             if (!(await peers.mayEnter(req))) return finish(toErrorResponse(new ApiError('unauthenticated'), resolveRequestId(null)))
             return server.upgrade(req, { data: {} }) ? undefined : finish(toErrorResponse(new ApiError('bad_request', 'Expected a WebSocket upgrade request.'), resolveRequestId(null)))
           }
+          if (new URL(req.url).pathname === CODE_COPIES_PATH) return finish(await deps.hostedCode.copies.answer(req))
+          if (new URL(req.url).pathname === COMPUTER_PEER_PATH) return finish(await deps.computers.hub.answer(req))
           const route = internalWebSockets.match(new URL(req.url))
           if (route) return await handleUpgrade(route, req, server as Server<WebSocketData>)
           return finish(await internalApp.app.fetch(req, { socketIp: server.requestIP(req)?.address }))
@@ -375,6 +379,8 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     })
     logger.info('Internal listener started', { event: 'listening', listener: 'internal', host: config.internalHost, port: internalServer.port, tls: config.internalTls !== null })
     deps.ownMachines.serve({ internal: internalApp, public: publicApp }, internalServer.port ?? config.internalPort)
+    deps.hostedCode.copies.serve(internalServer.port ?? config.internalPort)
+    deps.computers.hub.serve(internalServer.port ?? config.internalPort)
   }
 
   return {

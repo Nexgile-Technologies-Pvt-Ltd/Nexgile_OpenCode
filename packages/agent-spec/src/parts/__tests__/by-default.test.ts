@@ -14,9 +14,12 @@ test('every part of an area and every group of Studio has its line', () => {
 })
 
 describe('what comes in which step', () => {
-  test('in the first one are the parts that need nothing and send nothing away', () => {
+  test('in the first one are the parts that need nothing, and send nothing away until an administrator names a place for it', () => {
     expect(inStep(1)).toEqual(['budgets', 'changes_overview', 'runs', 'schedules', 'settings', 'tours', 'usage'])
-    for (const name of AREA_PART_NAMES.filter((one) => PART_FROM_START[one] === 1)) expect({ name, needs: partOf(name).needs, leaves: partOf(name).leaves }).toEqual({ name, needs: undefined, leaves: undefined })
+    for (const name of AREA_PART_NAMES.filter((one) => PART_FROM_START[one] === 1)) {
+      const { needs, leaves } = partOf(name)
+      expect({ name, needs, isFirstAsked: leaves === undefined || (leaves.to === 'places' && leaves.what.en.startsWith('Nothing, until an administrator ') && leaves.what.de.startsWith('Nichts, bis ')) }).toEqual({ name, needs: undefined, isFirstAsked: true })
+    }
     expect(groupsIn(1)).toEqual(['org', 'flw', 'lib'])
     for (const name of groupsIn(1)) expect({ name, needs: STUDIO_GROUPS[name as 'org'].needs, leaves: STUDIO_GROUPS[name as 'org'].leaves }).toEqual({ name, needs: undefined, leaves: undefined })
   })

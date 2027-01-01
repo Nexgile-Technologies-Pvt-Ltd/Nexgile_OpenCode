@@ -2,7 +2,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SecondaryButton } from '../../../pages/page-parts'
-import { FIELD } from '../../ontology/parts'
+import { FILTER_FIELD } from '../../layout'
 import { PANEL, usePanel } from './panel'
 
 export type Ends = readonly [from: string | null, to: string | null]
@@ -41,7 +41,7 @@ export function BetweenForm({ way, now, onSet }: BetweenFormProps) {
       <span className="text-secondary">{label}</span>
       <input
         type={way === 'days' ? 'date' : 'text'} inputMode={way === 'days' ? undefined : 'decimal'} autoComplete="off" value={typed[nth] ?? ''} aria-invalid={wrong !== null || undefined} aria-describedby={wrong ? `${id}-wrong` : undefined}
-        onChange={({ target }) => setTyped(nth === 0 ? [target.value || null, typed[1]] : [typed[0], target.value || null])} className={`${FIELD} h-9 w-full text-label-sm max-sm:h-11`} data-between={nth === 0 ? 'from' : 'to'}
+        onChange={({ target }) => setTyped(nth === 0 ? [target.value || null, typed[1]] : [typed[0], target.value || null])} className={`${FILTER_FIELD} h-9 w-full text-label-sm max-sm:h-11`} data-between={nth === 0 ? 'from' : 'to'}
       />
     </label>
   )

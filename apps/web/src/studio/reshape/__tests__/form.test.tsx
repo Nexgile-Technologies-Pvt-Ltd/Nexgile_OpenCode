@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import type { RowsRead } from '@nexgile/agent-spec/data-step'
+import type { OnlyRows, RowsRead } from '@nexgile/agent-spec/data-step'
 import type { ExprType, Json } from '@nexgile/agent-spec/expr'
 import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { resultsNow } from '@nexgile/agent-spec/forms'
@@ -111,7 +111,7 @@ describe('the form for the rows of a file', () => {
       const answer = answered({ do: 'look', name, sheet, ...(header !== undefined && { header }) })
       return answer.do === 'look' ? { is: 'there', look: answer.look } : { is: 'failed', why: (answer as { why: string }).why }
     }
-    const rows = (wanted: FileTable, timeZone: string) => (answered({ do: 'rows', name, table: wanted, timeZone }) as { read: RowsRead }).read
+    const rows = (wanted: FileTable, timeZone: string, only?: OnlyRows) => (answered({ do: 'rows', name, table: wanted, timeZone, ...(only && { only }) }) as { read: RowsRead }).read
     return { ...NO_EXAMPLES, files: new Map([[expression, { name, look: looked, rows, countOf: () => 6_000 } as unknown as ExampleFile]]) }
   }
 
@@ -136,6 +136,28 @@ describe('the form for the rows of a file', () => {
     // the names are those of the person and not of the proposal
     expect(html).toContain('data-take-proposed')
     expect(text).not.toContain(i18n.t('studio.reshape.rows.proposed'))
+  })
+
+  test('takes only the rows with a value: a column, and the values that fit its kind', () => {
+    const lines = recipeOf(table.lines) as Rows
+    const none = formOf(draft(lines, 'lines'), { files: bulk, at })
+    expect(none.html).toContain('data-add-where')
+    expect(none.html).not.toContain('data-where-field')
+    // no column, no condition
+    expect(formOf(draft({}), { files: bulk, at }).html).not.toContain('data-parts="where"')
+    const valuesFor = (field: string) => {
+      const { html } = formOf(draft({ ...lines, where: [{ field, is: '' }] }), { files: bulk, at })
+      return [...html.split('data-where-value=""')[1]!.split('</select>')[0]!.matchAll(/<option value="([^"]+)"/g)].map(([, value]) => value!.replaceAll('&quot;', '"'))
+    }
+    expect(valuesFor('part')).toContain('${input.number}')
+    expect(valuesFor('part')).toContain('pick(${steps.order.output.prices}, "number")')
+    expect(valuesFor('pieces')).toContain('pick(${steps.order.output.prices}, "price")')
+    expect(valuesFor('pieces')).not.toContain('${input.number}')
+    expect(valuesFor('needed')).toEqual(['pick(${steps.order.output.lines}, "needed")', 'pick(${steps.order.output.priced}, "needed")'])
+    const some = formOf(draft({ ...lines, where: [{ field: 'part', is: '"00999"' }] }, 'lines'), { files: bulk, at, examples: examplesOf(orderFile()) })
+    expect(some.html).toContain('data-outcome-count="1"')
+    expect(some.missing).toBe(0)
+    expect(formOf(draft({ ...lines, where: [{ field: 'part', is: '' }] }), { files: bulk, at }).missing).toBe(1)
   })
 
   test('says of an example what is wrong with it, and of a sheet that it does not have', () => {

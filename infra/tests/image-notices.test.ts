@@ -141,6 +141,20 @@ describe('the built-image rules on fixtures', () => {
     ])
   })
 
+  test('an image with none of our packages names what it holds beside the programs of Debian', () => {
+    const debian = `${'='.repeat(80)}\nDebian packages: 2\n${'='.repeat(80)}\n\ngit 1:2.47.3: /usr/share/doc/git/copyright\n`
+    const problems = (text: string, beside: string[]) => builtNoticeProblems({ files: { ...repository, 'THIRD_PARTY_LICENSES.txt': text }, labels: LABELS }, repository, { beside })
+    const node = 'Node.js v22.24.0, with the notices of everything in it: /usr/share/doc/nexgile/nodejs/LICENSE\nnpm 10.9.9 and its packages: /usr/local/lib/node_modules/npm\n\n'
+    expect(problems(debian, [])).toEqual([])
+    expect(problems(node + debian, ['Node.js', 'npm'])).toEqual([])
+    const missing = (name: string) => `${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not name ${name} with its version and the place of its licence`
+    expect(problems(debian, ['Node.js', 'npm'])).toEqual([missing('Node.js'), missing('npm')])
+    expect(problems(node.replace('10.9.9', '') + debian, ['Node.js', 'npm'])).toEqual([missing('npm')])
+    expect(problems(node, ['Node.js', 'npm'])).toEqual([`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt does not list the Debian packages (${DEBIAN_SCRIPT})`])
+    // every other image still has to list its npm packages
+    expect(builtNoticeProblems({ files: { ...repository, 'THIRD_PARTY_LICENSES.txt': node + debian }, labels: LABELS }, repository)).toEqual([`${NOTICE_DIR}/THIRD_PARTY_LICENSES.txt lists no npm package`])
+  })
+
   test("the base image's own url and description, kept because the Dockerfile set none, fail", () => {
     const bun = { 'org.opencontainers.image.url': 'https://github.com/oven-sh/bun', 'org.opencontainers.image.description': 'Incredibly fast JavaScript runtime, bundler, test runner, and package manager – all in one' }
     expect(builtNoticeProblems({ files, labels: { ...LABELS, ...bun } }, repository)).toEqual([
@@ -208,6 +222,14 @@ function docker(args: string[]): { code: number; stdout: string; stderr: string 
   return { code: r.status ?? 1, stdout: r.stdout, stderr: r.stderr }
 }
 
+/** The workbenches hold none of the npm packages that we install: programs of Debian, and these beside them (infra/agent-runtime/workbench/Dockerfile). */
+const BESIDE_DEBIAN: Record<string, string[] | undefined> = {
+  'agent-workbench-general': [],
+  'agent-workbench-python': ['Python', 'pip'],
+  'agent-workbench-node': ['Node.js', 'npm'],
+  'agent-workbench-java': [],
+}
+
 describe.skipIf(!ENABLED)('the built images (NEXGILE_IMAGE_TESTS=1)', () => {
   for (const entry of selected) {
     const ref = process.env[entry.imageEnv] || entry.defaultImage
@@ -225,7 +247,8 @@ describe.skipIf(!ENABLED)('the built images (NEXGILE_IMAGE_TESTS=1)', () => {
       }
       const list = files['THIRD_PARTY_LICENSES.txt']
       if (list) console.log(`[image-notices] ${entry.name}: ${parseThirdPartyList(list).length} packages, ${/^Debian packages: (\d+)$/m.exec(list)?.[1] ?? 0} Debian packages`)
-      const packages = entry.name === 'cloud-runner' ? ['@anthropic-ai/claude-agent-sdk'] : []
+      const beside = BESIDE_DEBIAN[entry.name]
+      const packages = beside ? { beside } : entry.name === 'cloud-runner' ? ['@anthropic-ai/claude-agent-sdk'] : []
       expect(builtNoticeProblems({ files, labels: config?.Config?.Labels ?? {} }, repository, packages)).toEqual([])
     }, 120_000)
   }

@@ -25,7 +25,7 @@ import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { type CallDraft, wholeAddress } from '../call.ts'
+import { type CallDraft, changes, wholeAddress } from '../call.ts'
 import { type Choices, draftOf, emptyCallDraft, emptyDraft, isSame, type OneSchedule, placeOf, type Problems, read, type ScheduleDraft, type ScheduleValue, type Workflow } from '../form.ts'
 import { CALL, idOf, newName } from '../names.ts'
 import { type SafeAgain, triesWords } from '../tries.ts'
@@ -43,8 +43,6 @@ import { WhenFields } from './WhenFields.tsx'
 /** Loaded for a workflow that has something to choose: most have nothing. */
 const CHOOSE = { path: 'schedules/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseForLater.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseForLater }
 
-export const SCHEDULE_HEADING = 'schedule-heading'
-
 interface Edit {
   draft: ScheduleDraft
   /** The number of the change on which it was made. Null: there was none. */
@@ -58,7 +56,7 @@ const inputOfWorkflow = (all: readonly Workflow[], id: string): ObjectData => (a
 type Wrong = ReadonlyMap<string, ReactNode>
 const NONE: Wrong = new Map()
 
-interface ScheduleFormProps {
+export interface ScheduleFormProps {
   area: AreaOfMe
   me: { id: string }
   choices: Choices
@@ -240,7 +238,7 @@ export function ScheduleForm({ area, me, choices, one, isNewCall = false, beside
         <CatchUp draft={draft} error={wrongOf('catchUp')} set={(part) => set('catchUp', part)} />
         <WhileRunning draft={draft} error={wrongOf('whileRunning')} set={(part) => set('whileRunning', part)} />
       </div>
-      <TriesFields draft={draft.tries} safe={safe} isCall={isCall} wrongOf={wrongOf} set={(field, part) => set(field, { tries: { ...draft.tries, ...part } })} />
+      <TriesFields draft={draft.tries} safe={safe} isCall={isCall} isOnce={draft.call !== null && changes(draft.call.method) && !draft.call.isSameTwice} wrongOf={wrongOf} set={(field, part) => set(field, { tries: { ...draft.tries, ...part } })} />
       </MoreOfTimes>
       {draft.workflow !== '' && !isCall && (
         <InputPart

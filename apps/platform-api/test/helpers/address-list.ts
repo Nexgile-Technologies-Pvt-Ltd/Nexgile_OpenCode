@@ -24,7 +24,7 @@ export async function onlyFromOffice(w: Pick<OrgsWorld, 't'>, orgId: string, mod
     await admin`insert into org_address_ranges (org_id, range, name, groups) values (${orgId}, '198.51.100.0/24', 'Office', ${`{${groups.join(',')}}`}::text[]) on conflict (org_id, range) do update set groups = excluded.groups`
   }
   for (const { deps } of copies) {
-    await deps.flags.refresh()
+    await deps.flags.reread()
     await deps.addressLists.reread()
   }
 }

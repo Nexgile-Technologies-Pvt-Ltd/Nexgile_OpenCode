@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Card } from '../state.ts'
+import type { Card } from '../catalogue.ts'
 import { isWebFound, placeOfWeb, websIn, webState } from '../web.ts'
 
 type One = Parameters<typeof webState>[0][number]

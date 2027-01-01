@@ -24,6 +24,7 @@ const READ_MS = process.env.WALK_HURRY === '1' ? ([3_000, 13_000] as const) : ([
 const line = (row: Row): string => `${row.name}: p50 ${row.p50} ms, p95 ${row.p95} ms, p99 ${row.p99} ms of ${row.count}${row.isOver ? ', OVER the budget' : ''}`
 
 /** Without the moment in which all open the same page: that has a limit of its own. */
+export const overFirst = <T extends { isOver: boolean }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => Number(b.isOver) - Number(a.isOver))
 const slowest = (rows: readonly Row[]): number | null => rows.find((row) => !row.name.startsWith('all at once: '))?.p95 ?? null
 
 export const S1: Scenario = {
@@ -62,8 +63,9 @@ export const S1: Scenario = {
           'specs.comments': done.written.comment, 'specs.items': done.written.item, 'specs.questions': done.written.question, 'specs.typed': done.written.typed,
         },
         notes: [
-          ...done.pages.slice(0, 25).map((one) => `page ${line(one)}`),
-          ...done.routes.slice(0, 25).map((one) => `route ${line(one)}`),
+          // what is over its budget first: the moment in which all open one page has a budget of its own, and would push the others out
+          ...overFirst(done.pages).slice(0, 25).map((one) => `page ${line(one)}`),
+          ...overFirst(done.routes).slice(0, 25).map((one) => `route ${line(one)}`),
           // what the walk asked for most often: where a page less, or an answer that is cheaper, helps most
           ...[...done.routes].sort((a, b) => b.count - a.count).slice(0, 25).map((one) => `often ${line(one)}`),
           ...done.queries.map((one) => `query ${one.name}: ${one.seconds.toFixed(1)} s in all, ${one.count} times, ${one.meanMs.toFixed(0)} ms each`),

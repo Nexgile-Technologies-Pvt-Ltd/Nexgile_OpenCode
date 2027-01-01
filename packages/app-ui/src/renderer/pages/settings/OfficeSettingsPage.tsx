@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
@@ -193,7 +194,7 @@ export default function OfficeSettingsPage() {
                   key={doc.id}
                   label={`${HOST_LABEL[doc.host]} · ${doc.name}`}
                   description={[
-                    doc.connected ? t('settings.office.documents.connected') : t('settings.office.documents.lastSeen', { time: new Date(doc.lastSeenAt).toLocaleString() }),
+                    doc.connected ? t('settings.office.documents.connected') : t('settings.office.documents.lastSeen', { time: new Date(doc.lastSeenAt).toLocaleString(shownLocale()) }),
                     doc.selection ? t('settings.office.documents.selected', { selection: doc.selection }) : '',
                   ].filter(Boolean).join(' · ')}
                 >

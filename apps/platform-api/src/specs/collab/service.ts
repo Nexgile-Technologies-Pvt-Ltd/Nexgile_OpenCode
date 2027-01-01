@@ -28,6 +28,7 @@ import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import type { SpecsCollabConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { SESSION_REVOKED_CHANNEL } from '../../modules/identity/store.ts'
+import { MEMBERSHIP_CHANGED_CHANNEL, parseMembershipChange } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import {
@@ -43,7 +44,7 @@ import {
 import { ConnectionCounts } from './limits.ts'
 import { runMaterializedHandlers } from './materialize.ts'
 import { latestStoredIds, loadDocument, type LoadedDocument } from './persistence.ts'
-import { COLLAB_RIGHTS_CHANNEL, isStillSignedIn, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
+import { COLLAB_RIGHTS_CHANNEL, hasToSignInElsewhere, isStillSignedIn, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
 import { dbRoomStorage, Room, UnreadableStateError, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
 import type { DocumentVersionKind } from './versions.ts'
 
@@ -91,6 +92,8 @@ export interface CollabServiceDeps {
   rights?: (orgId: string, documentId: string, userIds: readonly string[]) => Promise<RoomRights>
   /** Whether the session a ticket was given to is still signed in (the database by default). */
   signedIn?: (userId: string, sessionId: string) => Promise<boolean>
+  /** Whether they have to sign in through the organisation's provider now, and did not (the database by default). */
+  hasToSignIn?: (orgId: string, userId: string, sessionId: string) => Promise<boolean>
   /** The newest stored id of each document (the fan-out poll; the database by default). */
   latestIds?: (orgId: string, documentIds: readonly string[]) => Promise<Map<string, bigint>>
   /** OPS-16's `specs.coediting` for a person of an organisation (step 2); always on without it. */
@@ -202,6 +205,10 @@ export class CollabService {
         } catch {
           // not ours to read
         }
+      }),
+      this.listenTo(MEMBERSHIP_CHANGED_CHANNEL, (payload) => {
+        const of = parseMembershipChange(payload)
+        if (of?.userId) void this.lookAtSignIns(of.orgId, of.userId)
       }),
       this.listenTo(COLLAB_UPDATES_CHANNEL, (payload) => this.onUpdatesNotification(payload), () => this.onFanoutSubscribed()),
       this.listenTo(COLLAB_AWARENESS_CHANNEL, (payload) => this.onAwarenessNotification(payload)),
@@ -537,6 +544,21 @@ export class CollabService {
     }
     if (n > 0) this.log.info('Collaboration sockets of a revoked session closed', { event: 'specs.collab.session_revoked', connections: n })
     return n
+  }
+
+  /** Something about this member changed: who has to sign in through the organisation's provider now writes no further here (LST-3). */
+  private async lookAtSignIns(orgId: string, userId: string): Promise<void> {
+    const theirs = [...this.attached].filter(([conn, entry]) => conn.userId === userId && entry.orgId === orgId).map(([conn]) => conn)
+    const asked = new Map<string, Promise<boolean>>()
+    for (const conn of theirs) {
+      const { sessionId } = conn
+      if (!asked.has(sessionId)) asked.set(sessionId, this.deps.hasToSignIn ? this.deps.hasToSignIn(orgId, userId, sessionId) : hasToSignInElsewhere(this.deps.db, orgId, userId, sessionId))
+      try {
+        if (await asked.get(sessionId)) this.closeLoose(conn, CLOSE.accessLost, 'sso_required')
+      } catch (err) {
+        this.log.warn('Whether somebody has to sign in at the organisation could not be read', { event: 'specs.collab.sso_check_failed', org_id: orgId, user_id: userId, err })
+      }
+    }
   }
 
   /** Connections without a message for SPECS_COLLAB_IDLE_CLOSE_SECONDS close with 4408. */

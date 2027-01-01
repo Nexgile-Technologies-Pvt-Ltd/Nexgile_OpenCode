@@ -99,6 +99,38 @@ describe('who may do what', () => {
   }
 })
 
+describe('two people change the title of one project at the same moment', () => {
+  const words = async (id: string) => (await w.t.admin`select title, description from studio_projects where id = ${id}`)[0]
+
+  test('one of them is told what the other wrote, and nothing is overwritten in silence', async () => {
+    const { admin, editor } = c.members.A
+    const id = await project()
+    const first = await words(id)
+    const was = { title: first!.title as string }
+    const [one, two] = await Promise.all([w.call(editor, 'PATCH', at(id), { title: 'Bills of Lena', was }), w.call(admin, 'PATCH', at(id), { title: 'Bills of Adam', was })])
+    expect([one.status, two.status].sort()).toEqual([200, 409])
+    const [kept, refused, mine] = one.status === 200 ? [one, two, 'Bills of Adam'] : [two, one, 'Bills of Lena']
+    expect(refused.body.error).toMatchObject({ code: 'conflict', details: { reason: 'changed_meanwhile', now: { title: kept.body.title } } })
+    expect(await words(id)).toEqual({ ...first, title: kept.body.title })
+    // who has seen what stands there now may write over it
+    expect((await w.call(admin, 'PATCH', at(id), { title: mine, was: { title: kept.body.title } })).status).toBe(200)
+    expect(await words(id)).toMatchObject({ title: mine })
+  })
+
+  test('two different fields go together, a request that comes twice is no conflict, and a program that does not say what it saw writes as before', async () => {
+    const { admin, editor } = c.members.A
+    const id = await project()
+    const first = await words(id)
+    const title = { title: 'Bills of 2027', was: { title: first!.title as string } }
+    const both = await Promise.all([w.call(editor, 'PATCH', at(id), title), w.call(admin, 'PATCH', at(id), { description: 'Who pays what', was: { description: first!.description as string } })])
+    expect(both.map(({ status }) => status)).toEqual([200, 200])
+    expect((await w.call(editor, 'PATCH', at(id), title)).status).toBe(200)
+    expect(await words(id)).toEqual({ title: 'Bills of 2027', description: 'Who pays what' })
+    expect((await w.call(admin, 'PATCH', at(id), { title: 'Bills' })).status).toBe(200)
+    expect(await words(id)).toMatchObject({ title: 'Bills' })
+  })
+})
+
 describe('a project from the first save to the last', () => {
   test('is made, changed, read in each version, set back, deleted and brought back', async () => {
     const { owner, editor, viewer } = c.members.A

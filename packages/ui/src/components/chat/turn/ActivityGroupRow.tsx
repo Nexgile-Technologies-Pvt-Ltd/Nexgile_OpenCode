@@ -9,6 +9,7 @@ import type { ActivityItem } from '../TurnCard'
 import { formatDuration, formatTokens, type ActivityGroup } from '../turn-utils'
 import { ActivityStatusIcon } from './ActivityIcons'
 import { ActivityRow } from './ActivityRow'
+import { useStepPlace } from './shown-step'
 import { TurnIconButton } from './TurnIconButton'
 import {
   CHIP_NEUTRAL,
@@ -101,6 +102,7 @@ export function ActivityGroupRow({
     setExpandedGroups(next)
   }, [groupId, expandedGroups, setExpandedGroups])
 
+  const { place, ring } = useStepPlace(groupId)
   const description = group.parent.toolInput?.description as string | undefined
   const subagentType = group.parent.toolInput?.subagent_type as string | undefined
   const isComplete = group.parent.status === 'completed' || group.parent.status === 'error'
@@ -110,7 +112,7 @@ export function ActivityGroupRow({
 
   return (
     <div className={cn('flex min-w-0 flex-col', className)} style={style}>
-      <div className={cn(WORK_LOG_ROW_WRAPPER, 'group/row items-center')}>
+      <div {...place} className={cn(WORK_LOG_ROW_WRAPPER, 'group/row items-center', ring)}>
         <button
           type="button"
           onClick={toggleExpanded}
@@ -126,12 +128,12 @@ export function ActivityGroupRow({
             <ChevronRight aria-hidden className={SIZE_CONFIG.iconSize} />
           </motion.span>
           <ActivityStatusIcon status={group.parent.status} toolName={group.parent.toolName} />
-          <span className={cn(CHIP_NEUTRAL, 'font-medium')}>{group.continued ? t('turnCard.subagent') : subagentType || 'Task'}</span>
+          <span className={cn(CHIP_NEUTRAL, 'font-medium')}>{group.continued ? t('turnCard.subagent') : subagentType || t('turnCard.group.task')}</span>
           {group.continued ? (
             // A subagent launched in an earlier turn: its rows are grouped here, collapsed
             <span className="min-w-0 truncate text-tertiary">{t('turnCard.subagentContinued', { count: group.children.length })}</span>
           ) : (
-            <span className={cn('min-w-0 truncate', hasError && 'text-destructive')}>{description || 'Task'}</span>
+            <span className={cn('min-w-0 truncate', hasError && 'text-destructive')}>{description || t('turnCard.group.task')}</span>
           )}
           {isComplete && taskOutput && (taskOutput.durationMs !== undefined || hasTokens) && (
             <span className="shrink-0 text-label-sm tabular-nums text-tertiary">

@@ -48,7 +48,7 @@ const previousEnv = process.env.NEXGILE_ENV
 beforeAll(async () => {
   // setClientDocumentFetcherForTests refuses outside NEXGILE_ENV=test; the runner does not set it.
   process.env.NEXGILE_ENV = 'test'
-  w = await orgsWorld()
+  w = await orgsWorld({ closed: ['cloud.company_map'] }) // its rights for other tools have tests of their own (src/mcp/company-map/__tests__)
 })
 afterAll(async () => {
   setClientDocumentFetcherForTests(null)

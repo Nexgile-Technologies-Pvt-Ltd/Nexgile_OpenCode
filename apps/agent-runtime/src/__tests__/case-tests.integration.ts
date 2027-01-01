@@ -34,9 +34,11 @@ let max: TestCaller
 /** What stands in the letter of a real person. */
 const REAL = ['Annegret', 'Vollmöller', 'vollmoeller', '170 5551234', '4711-88', 'DE89 3704 0044 0532 0130 00']
 const LETTER = 'Good morning, my name is Annegret Vollmöller, annegret.vollmoeller@firma-vollmoeller.example, call me at +49 170 5551234. My customer number is 4711-88. Pay it back to DE89 3704 0044 0532 0130 00, please. Kind regards, Annegret Vollmöller'
-const settings = (text: string): string => `${world.settings(null)(text)
+/** With a rule for a class (GRD-3), which none of the letters below has but one. */
+const CLASSES = { classes: [{ scheme: 'pspf', rules: [{ from: 'protected', systems: [] }] }] }
+const settings = (text: string): string => `${world.settings(null, ['quality', 'settings', 'organization_rules'])(text)
   .replace('https://studio.example.com', server.url)
-  .replace('  finance:\n', '  finance:\n    checks: { export-control: { places: [to_system] } }\n')}checks:
+  .replace('  finance:\n', `  finance:\n    checks: { export-control: { places: [to_system] } }\n    content: ${JSON.stringify(CLASSES)}\n`)}checks:
   export-control: { kind: http, name: Export control, url: "${company.url}", requireTls: false, secret: { env: CHECK_SECRET }, seconds: 5 }
 `
 
@@ -164,6 +166,26 @@ describe('the whole way', () => {
     expect(await namesWith(run!, 'case.given_out')).toEqual(['Olga', 'Omar'])
     // and somebody can make another one of the same run
     expect(await ask(people.olga, 'GET', `/runs/${run}/quality`)).toMatchObject({ caseTest: { id, state: 'sent' }, mayMakeTest: true })
+  })
+
+  test('ends at each step when the case has a class from which something follows (GRD-3): no draft, no question, no yes, and nothing goes to Studio', async () => {
+    const [drafted, waiting, agreed] = [await draft(), await asked(), await asked()]
+    // Studio is away when the second yes comes, and before it is back the case gets its class
+    studio.does = 'away'
+    await agree(agreed)
+    await give()
+    await until('it waits for Studio', async () => (await see(agreed.id)).waits === 'away')
+    for (const { run } of [drafted, waiting, agreed]) await ask(people.olga, 'POST', `/runs/${run}/class`, { class: 'protected' })
+    studio.does = 'work'
+    expect(await refused(people.olga, 'POST', `/case-tests/${drafted.id}/ask`, { revision: drafted.revision, right: RIGHT })).toEqual([409, 'classed'])
+    expect(await refused(omar, 'POST', `/case-tests/${waiting.id}/agree`, { revision: waiting.revision })).toEqual([409, 'classed'])
+    for (let time = 0; time < 2; time++) await again(agreed.id)
+    expect([await see(agreed.id), await stateOf(waiting.id)]).toMatchObject([{ state: 'agreed', waits: 'classed' }, 'asked'])
+    expect([drafted, waiting, agreed].flatMap(({ id }) => inStudio(id))).toEqual([])
+    expect((await eventsOf(waiting.run)).filter(({ type }) => type === 'case.given_out')).toEqual([])
+    const [run] = await answered(program, people.olga, [LETTER])
+    await ask(people.olga, 'POST', `/runs/${run}/class`, { class: 'protected' })
+    expect(await refused(people.olga, 'POST', `/runs/${run}/case-test`, {})).toEqual([409, 'classed'])
   })
 
   test('what is given out is a file that a package can hold', async () => {

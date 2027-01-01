@@ -1,8 +1,8 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { ApiError, Unreachable, type Client } from '../api/client.ts'
+import { ApiError, Unreachable, type Answered, type Client } from '../api/client.ts'
 import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/address.ts'
 import { Answers } from '../state/answers.ts'
-import { Connection, type Answered } from '../state/connection.ts'
+import { Connection } from '../state/connection.ts'
 import { createConsole } from '../state/console.tsx'
 import { createMemory, languageCookie } from '../state/storage.ts'
 
@@ -13,6 +13,7 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms))
 /** As much of a window as the address needs. */
 function windowAt(url: string) {
   const steps = [new URL(url)]
+  const states: unknown[] = [null]
   let at = 0
   let popped: () => void = () => undefined
   return {
@@ -28,9 +29,13 @@ function windowAt(url: string) {
     get location() {
       return steps[at]! as unknown as Location
     },
+    scrollY: 0,
     history: {
-      pushState: (_: unknown, __: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), undefined),
-      replaceState: (_: unknown, __: string, to: string) => void (steps[at] = new URL(to, steps[0])),
+      get state() {
+        return states[at]
+      },
+      pushState: (state: unknown, _: string, to: string) => void (steps.splice(++at, Infinity, new URL(to, steps[0])), states.splice(at, Infinity, state)),
+      replaceState: (state: unknown, _: string, to?: string) => void ((states[at] = state), to !== undefined && (steps[at] = new URL(to, steps[0]))),
     } as unknown as History,
     addEventListener: ((_: string, listener: () => void) => void (popped = listener)) as Window['addEventListener'],
     removeEventListener: (() => undefined) as Window['removeEventListener'],
@@ -60,12 +65,13 @@ describe('the connection', () => {
     const waits: number[] = []
     // the time that it asks for, and not the time that a busy machine takes
     const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms: number) => {
+      if (ms === 500_000) return 0 // only says it on the page
       waits.push(ms)
       if (waits.length < 6) queueMicrotask(run)
       return waits.length
     }) as unknown as typeof setTimeout)
     try {
-      const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, probe: async () => (waits.length === 5 && connection.heard(WELL), connection.heard(AWAY)) })
+      const connection: Connection = new Connection({ build: '', firstMs: 8, longestMs: 32, saidAfterMs: 500_000, probe: async () => (waits.length === 5 && connection.heard(WELL), connection.heard(AWAY)) })
       connection.heard(AWAY)
       for (let i = 0; i < 100; i++) await Promise.resolve()
       connection.close()
@@ -74,6 +80,41 @@ describe('the connection', () => {
     }
     // each is up to a quarter shorter or longer, so that not all pages ask at once
     expect(waits.map((ms) => [8, 16, 32].find((wait) => ms >= wait * 0.75 && ms <= wait * 1.25))).toEqual([8, 16, 32, 32, 32, 8])
+  })
+  test('the page says it only when it has been away for a while, each time anew, and takes it back at once', async () => {
+    let now = 1000
+    const connection = new Connection({ build: 'b1', firstMs: 60_000, saidAfterMs: 20, now: () => now, probe: async () => undefined })
+    const told: Array<number | null> = []
+    connection.subscribe(() => told.push(connection.get().saidSince))
+    // one request got lost, twice, and both times the next one is answered
+    for (const answer of [AWAY, WELL, AWAY, WELL]) connection.heard(answer)
+    await sleep(40)
+    expect(told).toEqual([null, null, null, null])
+    connection.heard(AWAY)
+    now = 9000
+    connection.heard({ ...AWAY, isBetween: true })
+    expect(connection.get()).toMatchObject({ awaySince: 1000, saidSince: null })
+    await sleep(40)
+    expect(connection.get()).toMatchObject({ awaySince: 1000, saidSince: 1000, isBetween: true })
+    connection.heard(AWAY)
+    expect(connection.get().saidSince).toBe(1000)
+    connection.heard(WELL)
+    expect(connection.get()).toMatchObject({ awaySince: null, saidSince: null })
+    connection.heard(AWAY)
+    expect(connection.get()).toMatchObject({ awaySince: 9000, saidSince: null })
+    // a page that is gone says nothing any more
+    connection.close()
+    await sleep(40)
+    expect(connection.get().saidSince).toBeNull()
+  })
+  test('while it is away, the page knows whether something in between answers in its place, and each change of that is told', () => {
+    const connection = new Connection({ build: 'b1', firstMs: 60_000, now: () => 1000, probe: async () => undefined })
+    const told: boolean[] = []
+    connection.subscribe(() => told.push(connection.get().isBetween))
+    for (const answer of [AWAY, AWAY, { ...AWAY, isBetween: true }, { ...AWAY, isBetween: true }, AWAY, { ...AWAY, isBetween: true }, WELL, WELL]) connection.heard(answer)
+    expect(told).toEqual([false, true, false, true, false])
+    expect(connection.get()).toEqual({ awaySince: null, saidSince: null, isBetween: false, signedOut: false, isOldPage: false })
+    connection.close()
   })
   test('a session that is over stays known while the Runtime is away, and goes on after a sign-in', () => {
     let backs = 0
@@ -84,7 +125,7 @@ describe('the connection', () => {
     connection.heard(AWAY)
     expect(connection.get()).toMatchObject({ signedOut: true })
     connection.heard(WELL)
-    expect(connection.get()).toEqual({ awaySince: null, signedOut: false, isOldPage: false })
+    expect(connection.get()).toEqual({ awaySince: null, saidSince: null, isBetween: false, signedOut: false, isOldPage: false })
     expect(backs).toBe(1)
     connection.close()
   })
@@ -177,9 +218,9 @@ describe('the connection', () => {
 
 describe('what the Runtime answered last', () => {
   /** Each question waits until the test answers it. */
-  function asked(saysItIsOver?: boolean) {
+  function asked(saysItIsOver?: boolean, now = () => 77) {
     const open: Array<{ answer(value: unknown): void; fail(err: unknown): void }> = []
-    const answers = new Answers((() => new Promise((answer, fail) => open.push({ answer, fail }))) as Client, () => 77, saysItIsOver)
+    const answers = new Answers((() => new Promise((answer, fail) => open.push({ answer, fail }))) as Client, now, saysItIsOver)
     return { answers, open, key: Answers.key('me.get', undefined) }
   }
   test('of two answers, that to the later question counts', async () => {
@@ -246,6 +287,109 @@ describe('what the Runtime answered last', () => {
       expect(answers.get(key)).toEqual({ data: 'page', at: 77, heardAt: 77, error: saysItIsOver ? isOver : null, isLoading: false, isLost: false })
     }
   })
+  test('"Try again" beside one part asks for every part on the page that ended with a mistake of the Runtime, and for nothing else', async () => {
+    const asks: string[] = []
+    const failing = new Map<string, unknown>()
+    const answers = new Answers((async (id: string, input: unknown, { timeoutMs }: { timeoutMs?: number }) => {
+      asks.push([id, JSON.stringify(input ?? null), timeoutMs].join(' ').trim())
+      const error = failing.get(id)
+      if (error !== undefined) throw error
+      return 'well'
+    }) as unknown as Client)
+    const params = { area: 'finance' }
+    const look = (id: 'box.get' | 'grpc.look' | 'runs.in_trouble' | 'inbox.count') => answers.subscribe(Answers.key(id, { params }), () => {})
+    failing.set('box.get', new ApiError(500, 'internal', '', [], 'n-1')).set('grpc.look', new ApiError(503, 'internal', '', [], 'n-2')).set('runs.in_trouble', new ApiError(403, 'forbidden', '', [], null)).set('inbox.count', new Unreachable(false))
+    look('box.get')
+    look('runs.in_trouble')
+    look('inbox.count')
+    const leave = look('grpc.look')
+    await answers.ask('box.get', { params }, 90_000)
+    for (const id of ['grpc.look', 'runs.in_trouble', 'inbox.count'] as const) await answers.ask(id, { params })
+    expect(answers.get(Answers.key('box.get', { params })).error?.status).toBe(500)
+
+    // a part that is away says nothing by itself. Once a sentence about each mistake stands there, the page has nothing to add
+    let told = 0
+    const off = answers.watch(() => told++)
+    const errorOf = (id: string) => answers.get(Answers.key(id as 'box.get', { params })).error
+    expect(answers.unsaid()).toBe(errorOf('box.get'))
+    const [first, second] = [answers.says(errorOf('box.get')), answers.says(errorOf('box.get'))]
+    expect(answers.unsaid()).toBe(errorOf('grpc.look'))
+    const third = answers.says(errorOf('grpc.look'))
+    expect(answers.unsaid()).toBeNull()
+    first()
+    expect(answers.unsaid()).toBeNull()
+    second()
+    expect(answers.unsaid()).toBe(errorOf('box.get'))
+    third()
+    expect(told).toBe(6)
+    // where the page would be stands why it is not there, and how to ask again: a second sentence about its parts would say the same once more
+    const whole = answers.says(errorOf('grpc.look'), true)
+    expect(answers.unsaid()).toBeNull()
+    whole()
+    expect(answers.unsaid()).toBe(errorOf('box.get'))
+    expect(told).toBe(8)
+    off()
+
+    // a no stays a no, and what got no answer at all waits for the connection
+    failing.clear()
+    asks.length = 0
+    const input = JSON.stringify({ params })
+    await answers.askFailed()
+    expect(asks.toSorted()).toEqual([`box.get ${input} 90000`, `grpc.look ${input}`])
+    expect(answers.get(Answers.key('box.get', { params }))).toMatchObject({ data: 'well', error: null })
+    expect(answers.unsaid()).toBeNull()
+
+    // nobody looks at it any more; and what is on its way already is asked again only when a mistake comes of it
+    failing.set('box.get', new ApiError(500, 'internal', '', [], 'n-3')).set('grpc.look', new ApiError(500, 'internal', '', [], 'n-4'))
+    await answers.ask('box.get', { params })
+    await answers.ask('grpc.look', { params })
+    leave()
+    asks.length = 0
+    const coming = answers.ask('box.get', { params })
+    await answers.askFailed()
+    await coming
+    expect(asks).toEqual([`box.get ${input}`, `box.get ${input}`])
+    expect(answers.get(Answers.key('box.get', { params })).error?.status).toBe(500)
+  })
+  test('"Try again" asks once for the part beside it, also when the mistake stays', async () => {
+    let asks = 0
+    const answers = new Answers((() => (asks++, Promise.reject(new ApiError(500, 'internal', '', [], 'n-1')))) as unknown as Client)
+    answers.subscribe(Answers.key('me.get', undefined), () => {})
+    const ask = () => answers.ask('me.get', undefined)
+    await ask()
+    await answers.askFailed(ask)
+    expect(asks).toBe(2)
+  })
+  test('"Try again" holds for the whole page, also for the parts whose mistake comes only after the press', async () => {
+    const waiting: Array<{ id: string; answer(data: unknown): void; fail(status: number): void }> = []
+    const client = ((id: string) => new Promise((answer, fail) => waiting.push({ id, answer, fail: (status) => fail(new ApiError(status, 'internal', '', [], 'n-1')) }))) as unknown as Client
+    const answers = new Answers(client)
+    const params = { area: 'finance' }
+    const [box, grpc, me] = [Answers.key('box.get', { params }), Answers.key('grpc.look', { params }), Answers.key('me.get', undefined)]
+    for (const key of [box, grpc, me]) answers.subscribe(key, () => {})
+    const all = [answers.ask('box.get', { params }), answers.ask('grpc.look', { params }), answers.ask('me.get', undefined)]
+    waiting[0]!.fail(500)
+    await all[0]
+    expect(answers.get(box).error?.status).toBe(500)
+
+    const pressed = answers.askFailed()
+    expect(waiting.map(({ id }) => id)).toEqual(['box.get', 'grpc.look', 'me.get', 'box.get'])
+    // both were asked before the press. Of a no there is nothing to ask again
+    waiting[1]!.fail(503)
+    waiting[2]!.fail(403)
+    await all[2]
+    await Bun.sleep(1)
+    expect(waiting.map(({ id }) => id)).toEqual(['box.get', 'grpc.look', 'me.get', 'box.get', 'grpc.look'])
+    expect(answers.get(grpc)).toMatchObject({ error: null, isLoading: true })
+    expect(answers.get(me).error?.status).toBe(403)
+    waiting[3]!.answer('box')
+    // the second answer is the one that counts, and nobody asks a third time by themselves
+    waiting[4]!.fail(500)
+    await Promise.all([pressed, all[1]])
+    expect(waiting).toHaveLength(5)
+    expect(answers.get(box)).toMatchObject({ data: 'box', error: null })
+    expect(answers.get(grpc)).toMatchObject({ isLoading: false, error: { status: 500 } })
+  })
   test('an answer is fresh for a moment, but not when something was changed since', async () => {
     let now = 1_000
     const answers = new Answers((async () => 'page') as unknown as Client, () => now)
@@ -305,6 +449,58 @@ describe('what the Runtime answered last', () => {
     open[0]!.fail(new Unreachable(false))
     await first
     expect(answers.isAsked(key)).toBe(false)
+  })
+  test('another part of a page waits for the answer that is on its way, but not when something was changed since it was asked, nor for a question that a later one has overtaken', async () => {
+    let now = 1_000
+    const { answers, open, key } = asked(false, () => now)
+    expect(answers.isComing(key)).toBe(false)
+    const first = answers.ask('me.get', undefined)
+    now = 1_060
+    expect([answers.isComing(key), answers.isComing(key, 60), answers.isComing(key, 59)]).toEqual([true, true, false])
+    answers.changed()
+    expect(answers.isComing(key)).toBe(false)
+    now = 1_061
+    const second = answers.ask('me.get', undefined)
+    expect(answers.isComing(key)).toBe(true)
+    open[1]!.answer('new')
+    await second
+    // the first one is still open, and its answer will not count
+    expect([answers.isAsked(key), answers.isComing(key)]).toEqual([true, false])
+    open[0]!.fail(new Unreachable(false))
+    await first
+    // without an answer it is over too: whoever comes then asks again
+    now = 1_100
+    const third = answers.ask('me.get', undefined)
+    open[2]!.fail(new Unreachable(false))
+    await third
+    expect(answers.isComing(key)).toBe(false)
+  })
+  test('of several parts that show the same answer again and again one asks, also after its answer is there, but not for what was so before a change', async () => {
+    let now = 0
+    const answers = new Answers((async () => 'page') as unknown as Client, Date.now, false, undefined, () => now)
+    const key = Answers.key('runs.list', undefined)
+    expect(answers.wasAsked(key, 30_000)).toBe(false)
+    await answers.ask('runs.list', undefined)
+    now = 29_999
+    expect([answers.wasAsked(key, 30_000), answers.wasAsked(key, 1_500), answers.wasAsked(Answers.key('inbox.list', undefined), 30_000)]).toEqual([true, false, false])
+    now = 30_000
+    expect(answers.wasAsked(key, 30_000)).toBe(false)
+    await answers.ask('runs.list', undefined)
+    now = 30_001
+    answers.changed()
+    expect(answers.wasAsked(key, 30_000)).toBe(false)
+  })
+  test('a part that waits longer than others takes the answer that is on its way when that one waits as long', async () => {
+    const { answers, open, key } = asked()
+    const short = answers.ask('me.get', undefined)
+    expect([answers.isComing(key), answers.isComing(key, Infinity, 90_000)]).toEqual([true, false])
+    const long = answers.ask('me.get', undefined, 90_000)
+    expect([answers.isComing(key), answers.isComing(key, Infinity, 90_000), answers.isComing(key, Infinity, 90_001)]).toEqual([true, true, false])
+    open[1]!.answer('new')
+    await long
+    open[0]!.answer('old')
+    await short
+    expect(answers.get(key).data as unknown).toBe('new')
   })
   test('without an answer, and after the session ended, what was there stays with its age; after a refusal it is gone', async () => {
     const { answers, open, key } = asked()
@@ -476,6 +672,73 @@ describe('the address', () => {
     window.back()
     address.go('areas/finance/access')
     expect(address.cameBackFrom).toBeNull()
+  })
+  test('after "back", it knows which one of several links to the same page was pressed', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/releases')
+    const address = new Address({ base: '/agents/', window })
+    address.go('areas/finance/releases/a', { nth: 1 })
+    expect(address.cameBackBy).toBe(0)
+    address.go('areas/finance/runs/b')
+    window.back()
+    expect([address.cameBackFrom, address.cameBackBy]).toEqual(['/agents/areas/finance/runs/b', 0])
+    window.back()
+    expect([address.cameBackFrom, address.cameBackBy]).toEqual(['/agents/areas/finance/releases/a', 1])
+  })
+  test('what somebody opened on a page is there again after "back" and "forward", and not on a new visit or for another question', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/models')
+    const address = new Address({ base: '/agents/', window })
+    expect(address.kept('models')).toBeUndefined()
+    address.keep('models', 120)
+    address.keep('roles', 40)
+    address.go('areas/finance/models/a')
+    expect(address.kept('models')).toBeUndefined()
+    window.back()
+    expect([address.kept('models'), address.kept('roles')]).toEqual([120, 40])
+    address.go('areas/finance/models?maker=a', { replace: true })
+    expect(address.kept('models')).toBeUndefined()
+    window.on()
+    address.go('areas/finance/models')
+    expect(address.kept('models')).toBeUndefined()
+  })
+  test('what a page does later than its person leads on only while they are still on it', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/inbox/a1')
+    const address = new Address({ base: '/agents/', window })
+    const ofPage = address.ofPage()
+    // what stands behind the "?" is the same page
+    ofPage.go('areas/finance/inbox/a1?tab=2')
+    address.go('areas/finance/runs')
+    ofPage.go('areas/finance/inbox')
+    ofPage.go('areas/finance/inbox', { replace: true })
+    expect(window.steps()).toEqual(['/agents/areas/finance/inbox/a1', '/agents/areas/finance/inbox/a1?tab=2', '/agents/areas/finance/runs'])
+    expect(ofPage.get()).toMatchObject({ page: 'runs' })
+    expect(ofPage.here()).toBe('/areas/finance/runs')
+    // back on it they have it anew: nothing takes them to another entry, and what is gone leads up to its list
+    window.back()
+    ofPage.go('areas/finance/inbox/a2')
+    expect(ofPage.here()).toBe('/areas/finance/inbox/a1?tab=2')
+    ofPage.go('areas/finance/inbox?said=gone')
+    expect(ofPage.here()).toBe('/areas/finance/inbox?said=gone')
+  })
+  test('who has come back to a form and begun with the next one is not taken to the list', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/requests/new')
+    const address = new Address({ base: '/agents/', window })
+    const [leadOn, ofPage] = [address.wayOn(), address.ofPage()]
+    address.go('areas/finance/requests')
+    window.back()
+    expect(leadOn('areas/finance/requests')).toBe(false)
+    ofPage.go('areas/finance/requests')
+    expect(address.here()).toBe('/areas/finance/requests/new')
+    expect(address.wayOn()('areas/finance/requests')).toBe(true)
+    expect(address.here()).toBe('/areas/finance/requests')
+  })
+  test('it counts the pages that were opened, and another question is the same page', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/inbox/a1')
+    const address = new Address({ base: '/agents/', window })
+    address.go('areas/finance/inbox/a1?tab=2')
+    expect(address.pages).toBe(0)
+    address.go('areas/finance/runs')
+    window.back()
+    expect(address.pages).toBe(2)
   })
   test('where a sign-in comes back to', () => {
     expect(new Address({ base: '/agents/', window: windowAt('https://tools.example.com/agents') }).here()).toBe('/')

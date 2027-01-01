@@ -11,7 +11,6 @@ import {
   CLOSING_LIMITS,
   CLOSING_ROLES,
   closingDetailsOf,
-  createIdempotencyKey,
   ExternalUrl,
   needsSecondPerson,
   type Closing,
@@ -23,14 +22,17 @@ import {
   type ClosingRole,
   type SpecProjectMember,
 } from '@nexgile/platform-client'
+import { unlessGone } from '../../specs-errors'
 import { formatNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
+import { PeopleNotRead } from '../../components/lists-not-read'
 import { SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion } from '../../edit-version'
 import { FILE_ACCEPT } from '../../comments/CommentAttachments'
 import { attachmentFailure, attachmentFailureKey, uploadAttachment } from '../../editor/attachments/upload'
+import { useRequestKey } from '../../hooks/useRequestKey'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import type { ParityProblem } from '../model'
 import { describedBy, Field } from '../parts'
@@ -73,16 +75,6 @@ export function useSave(onStale: () => void, problemOf: (error: unknown) => Pari
     }
   }
   return { busy, problem, run, setProblem }
-}
-
-/** The same request keeps its key, so that one that got through although its answer was lost is not done twice; another gets a new one. */
-export function useKey(): (body: unknown) => string {
-  const last = useRef<{ said: string; key: string } | null>(null)
-  return (body) => {
-    const said = JSON.stringify(body)
-    if (last.current?.said !== said) last.current = { said, key: createIdempotencyKey() }
-    return last.current.key
-  }
 }
 
 function Buttons({ busy, onClose, save }: { busy: boolean; onClose(): void; save: string }) {
@@ -148,7 +140,7 @@ export function PointDialog({ client, params, point, members, onClose, onSaved, 
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   // what the person changed is told from the point as it was when the dialog opened
   const [opened] = useState(point)
   const versionOf = useEditVersion(point, pointFields)
@@ -202,6 +194,7 @@ export function PointDialog({ client, params, point, members, onClose, onSaved, 
       <Text id={`${id}-note`} label={t('specs.closing.point.note')} fault={words(faults.note)} value={form.note} busy={busy} long onChange={set('note')} />
       <Text id={`${id}-unknown`} label={t('specs.closing.point.unknown')} hint={t('specs.closing.point.unknownHint')} fault={words(faults.unknown)} value={form.unknown} busy={busy} long onChange={set('unknown')} />
       <Choice id={`${id}-owner`} label={t('specs.closing.point.owner')} value={form.ownerId} busy={busy} options={[['', t('specs.closing.point.nobody')], ...people]} onChange={set('ownerId')} />
+      <PeopleNotRead client={client} orgId={params.orgId} projectId={params.projectId} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -371,15 +364,16 @@ export function AskDialog({ client, params, asked, list, onClose, onSaved, onSta
   const words = ASKED[asked.kind]
   const name = asked.kind === 'point' ? asked.point.name : asked.kind === 'date' ? asked.date.name : null
   const go = () =>
-    run(async () =>
-      onSaved(
-        asked.kind === 'reopen'
-          ? await client.call('specs.closing.reopen', { params, body: { version: list.version } })
-          : asked.kind === 'point'
-            ? await client.call('specs.closing.deletePoint', { params: { ...params, pointId: asked.point.id } })
-            : await client.call('specs.closing.deleteDate', { params: { ...params, dateId: asked.date.id } }),
-      ),
-    )
+    run(async () => {
+      const now = asked.kind === 'reopen'
+        ? await client.call('specs.closing.reopen', { params, body: { version: list.version } })
+        : await unlessGone(asked.kind === 'point'
+          ? client.call('specs.closing.deletePoint', { params: { ...params, pointId: asked.point.id } })
+          : client.call('specs.closing.deleteDate', { params: { ...params, dateId: asked.date.id } }))
+      if (now) return onSaved(now)
+      onStale()
+      onClose()
+    })
   const Go = asked.kind === 'reopen' ? PrimaryButton : DangerButton
   return (
     <SettingsDialog
@@ -412,7 +406,7 @@ export function DateDialog({ client, params, date, points, now, alone, onlyYou, 
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSave(onStale)
-  const keyOf = useKey()
+  const keyOf = useRequestKey()
   const [opened] = useState(date)
   const versionOf = useEditVersion(date)
   const [form, setForm] = useState(() => ({ kind: (date?.kind ?? 'read_sample') as ClosingDateKind, name: date?.name ?? '', dueOn: date?.dueOn ?? '', every: date?.everyYears ? String(date.everyYears) : '', role: (date?.role ?? 'admin') as ClosingRole, pointId: date?.pointId ?? '' }))

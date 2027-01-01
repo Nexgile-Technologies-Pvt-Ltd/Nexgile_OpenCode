@@ -22,6 +22,9 @@ import { en } from './support/session-checks.ts'
 import { allowFakeGithubFavicon, deleteWorkspaces, shareModels } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
 
+// the check of public code has its place on the same page, so the link to it would stay
+test.use({ partsOff: ['cloud.public_code_check'] })
+
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await setFlag('cloud.bitbucket', '--allow-org', org.slug)
@@ -29,7 +32,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setSearches(page.request, org, false)
   await setFlag('cloud.bitbucket', '--remove-allow-org', org.slug)
   await deleteWorkspaces(org)
@@ -182,7 +185,7 @@ test('what is planned and what a search should know, and somebody else who was f
   await ready(page)
   await expect(kind(page)).toContainText(words('planned.night'))
 
-  await page.locator('[data-search-settings]').click()
+  await kind(page).locator('[data-search-settings]').click()
   await inBothThemes(page)
   const notes = dialog(page).locator('[data-notes]')
   await notes.fill('Only the pages under /shop can be reached.')
@@ -280,14 +283,14 @@ test('on a phone and with the keyboard alone', async ({ page, org, fakeModel }) 
   await page.setViewportSize({ width: 390, height: 844 })
   await expectNoSeriousViolations(page)
   await shot(page, 'search-phone')
-  await page.locator('[data-search-settings]').focus()
+  await kind(page).locator('[data-search-settings]').focus()
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toBeVisible()
   await expectNoSidewaysScroll(page, 'the settings of a search at 390 px')
   await expectNoSeriousViolations(page)
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await expect(page.locator('[data-search-settings]')).toBeFocused()
+  await expect(kind(page).locator('[data-search-settings]')).toBeFocused()
   await page.locator('[data-start-first]').focus()
   await page.keyboard.press('Space')
   await expect(dialog(page)).toBeVisible()

@@ -1,5 +1,5 @@
 /** How long the models of an area take, from their calls in `model_calls` (SEE-1). Only calls that were measured are there. One that was broken off with its run says nothing about a model, and is left out. */
-import { all, type AreaTx, sqlOf } from './internal.ts'
+import { all, type AreaTx, pageSize, sqlOf } from './internal.ts'
 
 /** Of all numbers the one that 50, 95 and 99 of 100 do not go over. `of`: from so many calls, because the others say nothing about it. */
 export interface Spread {
@@ -67,4 +67,17 @@ export async function timesOfModels(tx: AreaTx, { days, now }: { days: number; n
   return all(rows).map(({ connection, model, day, calls, failed, firstWords, firstWord, whole, told, thinking, speed }) => ({
     connection, model, day, calls, failed, firstWord: spread(firstWord, firstWords), whole: spread(whole, calls)!, thinking: spread(thinking, told), wordsInSecond: speed === null ? null : Math.round(speed * 10) / 10,
   }))
+}
+
+/** For so many days the calls stay: nobody can ask for more than 30, and a day of an area can begin 14 hours before that of another one. */
+export const MODEL_CALLS_DAYS = 35
+
+/**
+ * A page of the calls from before `before`: there is one for each time that an agent asked a model. What the run has used stays in its facts, and the call in its record.
+ * By the place of each row: with other words PostgreSQL compares every row with every other one when it does not know yet how many there are.
+ */
+export async function deleteOldModelCalls(tx: AreaTx, before: Date, limit?: number): Promise<number> {
+  return (await sqlOf(tx)`
+    delete from model_calls where area_id = ${tx.area} and ctid = any (array(
+      select ctid from model_calls where area_id = ${tx.area} and at < ${before} order by at limit ${pageSize(limit, 5000, 5000)} for update skip locked)) returning 1`).length
 }

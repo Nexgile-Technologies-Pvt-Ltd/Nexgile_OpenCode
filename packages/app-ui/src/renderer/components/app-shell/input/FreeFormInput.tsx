@@ -1,7 +1,8 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
-import { ownUseOfHost, useDictationHost, useRoleAllows } from '@/host'
+import { ownUseOfHost, useDictationHost, useMapSearch, useRoleAllows } from '@/host'
 import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
@@ -118,7 +119,7 @@ import { useModelPickerState } from './useModelPickerState'
 import { ComposerSourcesChip } from './ComposerSourcesChip'
 import { useModeShortcuts } from './mode-shortcuts'
 import { useModeText } from './mode-text'
-import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { DATA_MODE_SLUG, normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { isSkillAvailableInMode } from '@nexgile/shared/skills/mode-availability'
 import type { SpecType } from '@nexgile/shared/specs/types'
 import { CraftyComposerChip } from '@/components/crafty/CraftyComposerChip'
@@ -128,6 +129,7 @@ import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
 import { ReplyComposerBar } from '@nexgile/ui'
 import { copiedFiles } from '@nexgile/ui/copied-files'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { handOffReply, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
@@ -138,7 +140,9 @@ import { type ComposerDictation, useComposerDictation } from './useComposerDicta
 import { withDictation } from './voice-audio'
 import { withInserted } from '@/components/projects/threads/composer-inserts'
 import { ChatPromptHint } from './ChatPromptHint'
+import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines, type PromptHintLineProps } from './PromptHintLine'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -478,7 +482,8 @@ export function FreeFormInput({
     () => Array.isArray(placeholderOptions) ? shuffleArray(placeholderOptions) : placeholderOptions,
     [] // eslint-disable-line react-hooks/exhaustive-deps -- intentionally shuffle only on mount
   )
-  const effectivePlaceholder = isFocusedPanel ? shuffledPlaceholder : ''
+  // One text is what holds now, so a box that is asked something else says so; only a list keeps its order.
+  const effectivePlaceholder = !isFocusedPanel ? '' : Array.isArray(placeholderOptions) ? shuffledPlaceholder : placeholderOptions
 
   // Performance optimization: Always use internal state for typing to avoid parent re-renders
   // Sync FROM parent on mount/change (for restoring drafts)
@@ -1032,7 +1037,10 @@ export function FreeFormInput({
   // The specs of the chat's repository (CWK-1): the line over the box, and work items and specs in the `@` menu
   const coworkSpecs = useCoworkSpecs(workspaceId, sessionId, workingDirectory, folderTrusted)
 
-  // Inline mention hook (for skills, sources, files and specs)
+  // What the company map has for the words after `@` (USE-1)
+  const findInMap = useMapSearch()
+
+  // Inline mention hook (for skills, sources, files, specs and the map)
   const inlineMention = useInlineMention({
     inputRef: richInputRef,
     skills: offeredSkills,
@@ -1042,6 +1050,8 @@ export function FreeFormInput({
     // Use workspace slug (not UUID) for SDK skill qualification
     workspaceId: workspaceSlug,
     findSpecs: coworkSpecs.find,
+    findInMap,
+    isMapFirst: sessionModeSlug === DATA_MODE_SLUG,
   })
 
   // Inline label menu hook (for #labels)
@@ -1404,7 +1414,7 @@ export function FreeFormInput({
       const userMessages = (session?.messages ?? []).filter(m => m.role === 'user').map(m => m.content)
       const project = meta?.projectId ? jotaiStore.get(projectsAtom).find(p => p.config.id === meta.projectId) : undefined
       setScheduleProject(project && !project.config.archivedAt ? { id: project.config.id, name: project.config.name } : undefined)
-      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }))
+      setScheduleDraft(buildScheduleDraft(scheduleCommand.args, { title: meta?.name, userMessages }, new Date(hostNow())))
       setInput('')
       syncSave.cancel()
       onInputChange?.('')
@@ -1420,7 +1430,7 @@ export function FreeFormInput({
     // on it at once, the condition being its task. `/goal` alone and `/goal clear` open the card.
     const goalToSend = editorCommand?.id === 'goal' && editorCommand.action === 'set' ? editorCommand.condition : null
     if (goalToSend !== null && goalToSend.length > GOAL_CONDITION_MAX_CHARS) {
-      toast.error(t('editorCommands.goal.tooLong', { length: goalToSend.length.toLocaleString(), limit: GOAL_CONDITION_MAX_CHARS.toLocaleString() }))
+      toast.error(t('editorCommands.goal.tooLong', { length: goalToSend.length.toLocaleString(shownLocale()), limit: GOAL_CONDITION_MAX_CHARS.toLocaleString(shownLocale()) }))
       return false
     }
     if (editorCommand && sessionId && goalToSend === null) {
@@ -1654,12 +1664,12 @@ export function FreeFormInput({
 
   // While the agent works the box says what Enter does now, as Claude Code's does
   const queueKeyLabel = sendMessageKey === 'enter'
-    ? (isMac ? '⌘Enter' : 'Ctrl+Enter')
-    : (isMac ? '⌘⇧Enter' : 'Ctrl+Shift+Enter')
+    ? (isMac ? '⌘Enter' : `${ctrlKeyName()}+Enter`)
+    : (isMac ? '⌘⇧Enter' : `${ctrlKeyName()}+Shift+Enter`)
   const workingPlaceholder = isProcessing && sessionId && !compactMode && isFocusedPanel
     ? (sendMessageKey === 'enter'
       ? t('chatInput.placeholder.whileWorking', { queue: queueKeyLabel })
-      : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : 'Ctrl+Enter', queue: queueKeyLabel }))
+      : t('chatInput.placeholder.whileWorkingCmd', { send: isMac ? '⌘Enter' : `${ctrlKeyName()}+Enter`, queue: queueKeyLabel }))
     : undefined
 
   const dictationRef = React.useRef<ComposerDictation | null>(null)
@@ -2187,9 +2197,10 @@ export function FreeFormInput({
           filter={inlineMention.filter}
           position={inlineMention.position}
           workspaceId={workspaceId}
-          maxWidth={coworkSpecs.find ? 360 : 280}
+          maxWidth={coworkSpecs.find || findInMap ? 360 : 280}
           isSearching={inlineMention.isSearching}
           withSpecs={!!coworkSpecs.find}
+          withMap={!!findInMap}
         />
 
         {/* Inline Label & State Autocomplete (#labels / #states) */}
@@ -2236,7 +2247,7 @@ export function FreeFormInput({
             {...addLabelEditConfig}
             defaultValue={addLabelPrefill}
             secondaryAction={workspaceRootPath ? {
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${workspaceRootPath}/labels/config.json`,
             } : undefined}
             side="top"
@@ -2394,6 +2405,8 @@ export function FreeFormInput({
             className={detachedToolbar ? 'px-1.5' : 'px-3.5'}
           />
         )}
+        {/* WIS-6: what this person wants to say in a first message */}
+        {isEmptySession && !hostComposer && <OwnAsks workspaceId={workspaceId} isWanted={!isProcessing && !disabled && (!compactMode || enableCompactModelPicker)} className={detachedToolbar ? 'px-1.5' : 'px-3.5'} />}
 
         {/* Bottom Row: Controls - never shrinks into the scrolling draft region. */}
         <div className={cn("relative shrink-0", dictation.isOn && !detachedToolbar && "hidden")} data-composer-actions data-composer-detached={detachedToolbar ? "" : undefined}>

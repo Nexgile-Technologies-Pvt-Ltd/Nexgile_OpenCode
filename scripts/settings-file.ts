@@ -224,6 +224,8 @@ class Target {
   private readonly items = new Map<string, Promise<{ items: Item[]; why?: string }>>()
   /** The id behind each name of the file, as far as it is there. */
   readonly names = new Map<string, string>()
+  /** The same for each entry, also for one without a name. */
+  readonly ids = new Map<Entry, string>()
   constructor(private readonly send: Send, readonly order: readonly Kind[]) {
     for (const kind of order) this.kinds.set(kind.kind, kind)
   }
@@ -238,6 +240,10 @@ class Target {
   }
   forget(kind: string): void {
     this.items.delete(kind)
+  }
+  is(entry: Entry, id: string): void {
+    this.ids.set(entry, id)
+    if (entry.as) this.names.set(entry.as, id)
   }
   /** `@name` for the id it has here. */
   resolved(kind: Kind, value: Json): Json {
@@ -266,11 +272,15 @@ class Target {
   }
 }
 const labelOf = (kind: Kind | undefined, entry: Entry) => (kind && nameOf(kind, entry)) ?? entry.is ?? entry.as ?? ''
-const short = (value: unknown) => {
-  const text = typeof value === 'string' ? value : sameText(value)
-  return text.length > 60 ? `${text.slice(0, 57)}…` : text
+/** What changes about a field, for a person: with the names of the file in place of ids, and nothing of what is never read back. */
+function sentence(target: Target, writeOnly: readonly string[], field: string, from: unknown, to: unknown): string {
+  const names = new Map([...target.names].map(([name, id]) => [id, `@${name}`]))
+  const short = (value: unknown) => {
+    const text = (typeof value === 'string' ? value : sameText(value)).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, (id) => names.get(id) ?? id)
+    return text.length > 100 ? `${text.slice(0, 97)}…` : text
+  }
+  return writeOnly.includes(field) ? `${field}: written` : from === undefined ? `${field}: ${short(to)}` : `${field}: ${short(from)} → ${short(to)}`
 }
-const sentence = (writeOnly: readonly string[], field: string, from: unknown, to: unknown) => (writeOnly.includes(field) ? `${field}: written` : from === undefined ? `${field}: ${short(to)}` : `${field}: ${short(from)} → ${short(to)}`)
 
 /** The entries of the file in the order in which they are written, so that what one points at is there before it: first by kind, and in a kind by what they point at. */
 function inOrder(target: Target, file: SettingsFile, only: Options['only']): Entry[] {
@@ -294,7 +304,7 @@ async function nameThe(target: Target, file: SettingsFile): Promise<void> {
     try {
       const kind = target.kind(entry.kind)
       const there = await target.find(kind, entry)
-      if (there && entry.as) target.names.set(entry.as, there.id)
+      if (there) target.is(entry, there.id)
     } catch (error) {
       if (!(error instanceof Left)) throw error
     }
@@ -314,7 +324,7 @@ export async function checkSettings(send: Send, file: SettingsFile, options: Opt
     try {
       const kind = target.kind(entry.kind)
       line.name = labelOf(kind, entry)
-      const id = kind.one ? 'org' : entry.as && target.names.get(entry.as)
+      const id = target.ids.get(entry)
       const value = valueFor(kind, entry, !id, options)
       if (id) line.notAgain = notAgain(kind, entry, options)
       if (!id && !kind.may.includes('create')) {
@@ -352,13 +362,13 @@ export async function checkSettings(send: Send, file: SettingsFile, options: Opt
       done.add(line)
       const { what, differences, problem } = settings[i]
       line.what = what
-      line.changes = differences.map((d: any) => (d.isSecret ? `${d.field}: written` : what === 'create' ? sentence([], d.field, undefined, d.to) : sentence([], d.field, d.from, d.to)))
+      line.changes = differences.map((d: any) => sentence(target, d.isSecret ? [d.field] : [], d.field, what === 'create' ? undefined : d.from, d.to))
       if (problem) line.problem = saysWhy({ status: 0, body: { error: problem } }).replace(' [0 ', ' [') + (what === 'create' ? toAdd(target.kind(line.kind), entry) : '')
       else if (q.id === undefined && what !== 'create') line.name ||= String(settings[i].id)
     }
     if (asked.length === 0) break
   }
-  return [...lines, ...(await gone(target, file, whole, lines)).map((g) => g.line)]
+  return [...lines, ...(await gone(target, whole, lines)).map((g) => g.line)]
 }
 
 const cannot = (kind: Kind, what: string) => `${what}${kind.why ? `: ${kind.why}` : ''}`
@@ -379,8 +389,8 @@ const notAgain = (kind: Kind, entry: Entry, { secrets }: Options) => (secrets ? 
  * Of the kinds that the file holds whole: what it leaves out, and first what points at something else. While an entry of such a kind was left, nothing of
  * that kind goes: what looks left out could be the one that was meant.
  */
-async function gone(target: Target, file: SettingsFile, whole: readonly string[], lines: readonly Line[]): Promise<{ kind: Kind; item: Item; line: Line }[]> {
-  const kept = new Set(file.settings.map((e) => e.as && `${e.kind}/${target.names.get(e.as)}`))
+async function gone(target: Target, whole: readonly string[], lines: readonly Line[]): Promise<{ kind: Kind; item: Item; line: Line }[]> {
+  const kept = new Set([...target.ids].map(([entry, id]) => `${entry.kind}/${id}`))
   const out: { kind: Kind; item: Item; line: Line }[] = []
   for (const kind of [...target.order].reverse()) {
     if (!whole.includes(kind.kind) || !kind.may.includes('delete')) continue
@@ -420,7 +430,7 @@ export async function writeSettings(send: Send, file: SettingsFile, options: Opt
       const kind = target.kind(entry.kind)
       line.name = labelOf(kind, entry)
       let was = await target.find(kind, entry)
-      if (entry.as && was) target.names.set(entry.as, was.id)
+      if (was) target.is(entry, was.id)
       const wanted = target.resolved(kind, entry.value)
       if (!was) {
         if (canInvite(entry, options)) return invite(send, entry, line)
@@ -437,12 +447,12 @@ export async function writeSettings(send: Send, file: SettingsFile, options: Opt
         if (!was) {
           if (made.status !== 201) throw new Left(saysWhy(made) + toAdd(kind, entry))
           target.forget(kind.kind)
-          if (entry.as) target.names.set(entry.as, made.body.id)
-          line.changes = Object.keys(value).map((f) => sentence(kind.writeOnly, f, undefined, value[f]))
+          target.is(entry, made.body.id)
+          line.changes = Object.keys(value).map((f) => sentence(target, kind.writeOnly, f, undefined, value[f]))
           return
         }
       }
-      if (entry.as) target.names.set(entry.as, was.id)
+      target.is(entry, was.id)
       line.notAgain = notAgain(kind, entry, options)
       await change(kind, was, valueFor(kind, { ...entry, value: wanted }, false, options), line)
     })
@@ -466,14 +476,14 @@ export async function writeSettings(send: Send, file: SettingsFile, options: Opt
       }
       const other = Object.keys(value).filter((f) => kind.writeOnly.includes(f) || answer.status >= 300 || !isSame(answer.body.value[f], was.value[f]))
       if (other.length > 0) line.what = 'change'
-      line.changes = other.map((f) => sentence(kind.writeOnly, f, was.value[f] ?? null, answer.status >= 300 ? value[f] : answer.body.value[f]))
+      line.changes = other.map((f) => sentence(target, kind.writeOnly, f, was.value[f] ?? null, answer.status >= 300 ? value[f] : answer.body.value[f]))
       if (answer.status >= 300) throw new Left(saysWhy(answer))
       target.forget(kind.kind)
       return
     }
   }
   const whole = (options.whole ?? []).filter((k) => !options.only || options.only.includes(k))
-  for (const { kind, item, line } of await gone(target, file, whole, lines)) {
+  for (const { kind, item, line } of await gone(target, whole, lines)) {
     await step(line, async () => {
       if (line.problem) return
       const answer = await send('DELETE', `/${kind.kind}/${item.id}`, undefined, { 'if-match': item.etag })

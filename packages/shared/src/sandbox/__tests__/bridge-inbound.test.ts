@@ -335,6 +335,34 @@ for (const [name, runtime] of runtimes) {
       inner!.close()
     })
 
+    it('CLI-4: keeps a connection of KEEP however long it is silent, and lets one side end while the other one still speaks', async () => {
+      const inner = await innerServer()
+      const source = BRIDGE_SCRIPT_SOURCE.replace('const INBOUND_IDLE_MS = 600000;', 'const INBOUND_IDLE_MS = 200;')
+      const bridge = await startBridge(runtime, SLEEP, { source })
+      const answer = await talk(bridge.inbound, [`KEEP ${inner!.port}\n`, 'a', 'b'], { gapMs: 600, waitMs: 1700 })
+      expect(answer).toMatchObject({ data: 'OK\necho:aecho:b', closed: false })
+      // Whoever answers only when the question is over
+      const patient = net.createServer({ allowHalfOpen: true }, (socket) => {
+        let asked = ''
+        socket.on('data', (d) => { asked += d.toString() })
+        socket.on('end', () => setTimeout(() => socket.end(`heard ${asked}`), 100))
+      })
+      await new Promise<void>(resolve => patient.listen(0, '127.0.0.1', resolve))
+      const heard = await new Promise<string>((resolve, reject) => {
+        const socket = net.connect({ path: bridge.inbound, allowHalfOpen: true })
+        let data = ''
+        socket.on('data', (d) => { data += d.toString() })
+        socket.on('error', reject)
+        socket.on('end', () => resolve(data))
+        socket.on('connect', () => socket.end(`KEEP ${(patient.address() as net.AddressInfo).port}\nthe question`))
+      })
+      expect(heard).toBe('OK\nheard the question')
+      expect((await talk(bridge.inbound, ['KEEP 1\n'])).data).toBe('ERR\n')
+      expect((await talk(bridge.inbound, ['KEEP 0\n'])).data).toBe('ERR\n')
+      patient.close()
+      inner!.close()
+    }, 15_000)
+
     it('reaches a server that listens on [::1] only', async () => {
       const inner = await innerServer('::1')
       if (!inner) {

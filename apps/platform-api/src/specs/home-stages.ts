@@ -19,7 +19,7 @@ import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { criteriaTextOf } from '../testing/store.ts'
 import { allowedSpecsActions, findLiveProject } from './authz.ts'
-import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, factsBehind } from './document-facts.ts'
+import { catchUpInRequest, factsBehind } from './document-facts.ts'
 import { fullDepthOn } from './full-depth.ts'
 import { withHashJoins } from './hash-joins.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
@@ -259,7 +259,7 @@ export async function projectStages(env: StagesEnv, orgId: string, projectId: st
   const read = () => env.db.withOrg(orgId, (tx) => readStages(env, tx, projectId, reader), { userId: reader.userId, name: 'specs.projects.home.stages' })
   const first = await read()
   if (first.behind === 0) return first.stages
-  await catchUpDocumentFacts(env.db, orgId, { projectId }, CATCH_UP_IN_REQUEST)
+  await catchUpInRequest(env.db, orgId, projectId)
   return (await read()).stages
 }
 
@@ -342,7 +342,7 @@ export function homeStageHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_HOM
           )
         const first = await read()
         if (!first.isBehind) return first.page
-        await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+        await catchUpInRequest(deps.db, params.orgId, params.projectId)
         return (await read()).page
       },
     },

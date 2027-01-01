@@ -59,7 +59,9 @@ function useListedTypes(orgIds: readonly string[], personal: boolean): readonly 
   const studioHst = useStudioIn(orgIds, 'studio.gaps.hst')
   const studioQua = useStudioIn(orgIds, 'studio.gaps.qua')
   const studioGiven = useStudioIn(orgIds, 'studio.given_projects')
-  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
+  const benefit = useOpenIn(orgIds, 'cloud.adoption_numbers')
+  const companyMap = useOpenIn(orgIds, 'cloud.company_map')
+  return useMemo(() => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven }), [personal, benefit, companyMap, studio, studioLib, studioFlw, studioDat, studioOrg, studioSaf, studioHst, studioObs, studioQua, studioGiven])
 }
 
 const FAILED_KEYS = {
@@ -79,9 +81,9 @@ function Switch({ checked, disabled, label, describedBy, onChange, name }: { che
       disabled={disabled}
       onClick={() => onChange(!checked)}
       data-preference-switch={name}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${checked ? 'border-accent-solid bg-accent-solid' : 'border-border bg-foreground/10'}`}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60 ${checked ? 'border-accent-solid bg-accent-solid' : 'border-[color:var(--border-control)]'}`}
     >
-      <span aria-hidden="true" className={`inline-block size-3.5 rounded-full bg-background shadow transition-transform ${checked ? 'translate-x-4' : 'translate-x-0.5'}`} />
+      <span aria-hidden="true" className={`inline-block size-3.5 rounded-full shadow transition-transform ${checked ? 'translate-x-4 bg-background' : 'translate-x-0.5 bg-[color:var(--border-control)]'}`} />
     </button>
   )
 }
@@ -202,6 +204,8 @@ export default function NotificationPreferencesTab() {
           <SecondaryButton onClick={() => void store.load()}>{t('web.notifications.retry')}</SecondaryButton>
         </div>
       )}
+
+      {snap.emailIsOff && <p className="rounded-md border border-border bg-sunken px-3 py-2 text-label-sm" data-preferences-no-email="">{t('web.notifications.preferences.noEmail')}</p>}
 
       <p id={mandatoryNote} className="sr-only">{t('web.notifications.mandatory')}</p>
 

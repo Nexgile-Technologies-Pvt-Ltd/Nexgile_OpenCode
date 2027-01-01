@@ -35,6 +35,18 @@ describe('texts and content', () => {
     expect(withTexts(all, {})).toEqual(all)
   })
 
+  test.each([
+    ['When somebody only asks for the price.', 'Not for this: When somebody only asks for the price.'],
+    ['Wenn jemand nur nach dem Preis fragt.', 'Nicht dafür: Wenn jemand nur nach dem Preis fragt.'],
+    ['Not for returns.', 'Not for returns.'], ['Take read-return for returns.', 'Take read-return for returns.'], ['Nicht für Rücksendungen.', 'Nicht für Rücksendungen.'],
+  ])('"when not" never reads as one more reason to take the call: %s', (typed, says) => {
+    const when = says.startsWith('Nicht') ? 'Zeigt, wie weit eine Bestellung ist.' : ALL.when
+    const once = withTexts(call('get-ord-st'), { ...ALL, when, whenNot: typed })
+    expect(textsOf(once)).toMatchObject({ when, whenNot: says, words: ALL.words })
+    // and another change of the call writes it no second time
+    expect(textsOf(withTexts(once, { when: 'Another sentence.' })).whenNot).toBe(says)
+  })
+
   test('a text of several lines without these three stays one text', () => {
     const description = 'One invoice.\nIt has an amount.\nDone once a day.'
     expect(textsOf({ id: 'x', title: 'x', description })).toMatchObject({ when: description, whenNot: null, words: [] })

@@ -408,6 +408,10 @@ describe('what Studio is told', () => {
   }, 120_000)
 
   test('each day that changed is told again, once: after a call, an end and a score, when somebody left, and all of them to another place', async () => {
+    // Studio is told nothing that is older than 402 days, by the clock of the database: so this happens in the last weeks, whenever the test runs
+    const began = dayOf(new Date(Date.now() - 30 * DAY), ZONE)
+    await open(`${began}T08:00:00.000Z`)
+    const ended = dayOf(new Date(area.clock.now().getTime() + 2 * DAY), ZONE)
     await active()
     const untold = async (): Promise<string[]> => (await area.inArea((tx) => listUntoldUse(tx, 1_000))).map(({ day }) => day)
     const tellAll = async (to = 'studio'): Promise<void> => area.inArea(async (tx) => markUseTold(tx, await listUntoldUse(tx, 1_000), to))
@@ -418,27 +422,27 @@ describe('what Studio is told', () => {
     expect(await untold()).toEqual([])
     await area.inArea((tx) => setToldUse(tx, 'numbers', 'studio'))
     const first = await untold()
-    expect(first).toContain('2026-12-14')
+    expect(first).toContain(began)
     await tellAll()
     expect(await untold()).toEqual([])
     await area.inArea((tx) => setToldUse(tx, 'numbers', 'studio'))
     expect(await untold()).toEqual([])
 
-    // it began on the 14th and is over on the 16th: both days are others now
+    // it ends two days after it began: both days are others now
     await area.clock.advance(2 * DAY)
     await end(run)
     await area.inArea((tx) => noteUseDays(tx, { runs: [run], times: [area.clock.now()] }))
-    expect(await untold()).toEqual(['2026-12-16', '2026-12-14'])
+    expect(await untold()).toEqual([ended, began])
     // something came while it was on its way: that is still to be told
     const sent = await area.inArea((tx) => listUntoldUse(tx, 1_000))
     await area.inArea((tx) => noteUseDays(tx, { runs: [run] }))
     await area.inArea((tx) => markUseTold(tx, sent, 'studio'))
-    expect(await untold()).toEqual(['2026-12-14'])
+    expect(await untold()).toEqual([began])
     await tellAll()
 
     // more than before, and another place: every day once more. What an old place got does not count for the new one
     await area.inArea((tx) => setToldUse(tx, 'people', 'studio'))
-    expect(await untold()).toEqual(expect.arrayContaining(['2026-12-14', '2026-12-16']))
+    expect(await untold()).toEqual(expect.arrayContaining([began, ended]))
     await tellAll()
     await area.inArea((tx) => setToldUse(tx, 'people', 'another'))
     await tellAll('studio')
@@ -448,8 +452,8 @@ describe('what Studio is told', () => {
     // Mia has left: the days in which Mia stood are told again, with a number in that place
     await area.inArea((tx) => forgetUsagePerson(tx, 'mia', area.clock.now()))
     await forgetRunsOfLeavers(world.t.store, area.id)
-    expect(await untold()).toEqual(expect.arrayContaining(['2026-12-14', '2026-12-16']))
-    const after = await area.inArea((tx) => readToldUse(tx, '2026-12-14', { people: true, saves: [] }))
+    expect(await untold()).toEqual(expect.arrayContaining([began, ended]))
+    const after = await area.inArea((tx) => readToldUse(tx, began, { people: true, saves: [] }))
     expect(new Set(after.map(({ who }) => who!.kind))).toEqual(new Set(['gone']))
     expect(JSON.stringify(after)).not.toMatch(/mia/i)
     await tellAll('another')

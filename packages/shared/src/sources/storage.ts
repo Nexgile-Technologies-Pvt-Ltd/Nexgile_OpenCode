@@ -32,6 +32,7 @@ import { getWorkspaceSourcesPath } from '../workspaces/storage.ts';
 // not at module-eval time.
 import { getSourceCredentialManager } from './credential-manager.ts';
 import { ownSignInRuleOf } from './own-sign-ins.ts';
+import { heldBackHere } from '../plugins/roots.ts';
 import {
   validateIconValue,
   findIconFile,
@@ -433,6 +434,9 @@ export function isSourceUsable(source: LoadedSource): boolean {
   // A server a project folder declares runs only once the user approved that folder's
   // MCP files as they are now (MCP-03).
   if (source.config.projectMcp && !isProjectMcpApproved(source.config.projectMcp.projectRoot)) return false;
+
+  // It is of a plugin that the organisation does not let be used (CTL-14)
+  if (source.config.plugin && heldBackHere(source.workspaceRootPath, source.config.plugin)) return false;
 
   // Each person signs in to it with their own account (CTL-7): whether the one who asks has, is seen when its server is made.
   if (ownSignInRuleOf(source)) return true;

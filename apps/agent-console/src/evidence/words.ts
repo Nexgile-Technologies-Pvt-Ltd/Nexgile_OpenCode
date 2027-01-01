@@ -1,6 +1,6 @@
 /** What the page "Evidence" says about an exception and about a change. A name that a newer Runtime sends stands there as it is. */
 import type { Answer } from '../api/client.ts'
-import type { Texts, TextKey } from '../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 import { roleName } from '../people/words.ts'
 import { nameInQuotes } from '../settings/words.ts'
 import { visible } from '../ui/outside.ts'
@@ -10,6 +10,7 @@ import type { Changed, Exception } from './asked.ts'
 const FACTS: Readonly<Record<string, TextKey>> = {
   record_days: 'evidence.fact.record_days', session_hours: 'evidence.fact.session_hours', idle_minutes: 'evidence.fact.idle_minutes', plain_lines: 'evidence.fact.plain_lines', record_copies: 'evidence.fact.record_copies',
   record_stream: 'evidence.fact.record_stream', alerts_on: 'evidence.fact.alerts_on', budgets_on: 'evidence.fact.budgets_on', files_unscanned: 'evidence.fact.files_unscanned', network_limited: 'evidence.fact.network_limited',
+  class_rules: 'evidence.fact.class_rules',
 }
 /** What a check could not look at, in the words that a run has for it. */
 const GAPS: Readonly<Record<string, TextKey>> = {
@@ -29,6 +30,7 @@ export function exceptionWords(texts: Texts, { kind, about }: Pick<Exception, 'k
     case 'settings': return about === '' ? t('evidence.exception.settings.none') : t('evidence.exception.settings', { what: named(texts, FACTS, about) })
     case 'lists': return t('evidence.exception.lists')
     case 'sign_ins': return about === '' ? t('evidence.exception.sign_ins.nobody') : t('evidence.exception.sign_ins', { who: what })
+    default: return [plainWord(kind), what].filter(Boolean).join(' ')
   }
 }
 
@@ -52,6 +54,7 @@ export function changeWords(texts: Texts, { kind, about, more }: Pick<Changed, '
     case 'rules_ended': return t('evidence.change.rules_ended')
     case 'role_given': return t('evidence.change.role_given', { who: name, role })
     case 'role_taken': return t('evidence.change.role_taken', { who: name, role })
+    case 'person_back': return t('evidence.change.person_back', { who: name })
     case 'key_made': return t('evidence.change.key_made', { name, role })
     case 'key_ended': return t('evidence.change.key_ended', { name })
     case 'secret_given': return t('evidence.change.secret_given', { name })
@@ -63,6 +66,7 @@ export function changeWords(texts: Texts, { kind, about, more }: Pick<Changed, '
     case 'help_refused': return t('evidence.change.help_refused', { name })
     case 'help_ended': return t('evidence.change.help_ended', { name })
     case 'help_looked': return t('evidence.change.help_looked', { name, what: lookWords(texts, plain) })
+    default: return [plainWord(kind), about === null ? '' : name, plain].filter(Boolean).join(' ')
   }
 }
 
@@ -74,5 +78,6 @@ export function byWords({ t }: Pick<Texts, 't'>, { kind, name }: Changed['by']):
     case 'studio': return t('evidence.by.studio')
     case 'server': return t('evidence.by.server', { name: visible(name ?? '') })
     case 'program': return t('evidence.by.program')
+    default: return name === null ? plainWord(kind) : visible(name)
   }
 }

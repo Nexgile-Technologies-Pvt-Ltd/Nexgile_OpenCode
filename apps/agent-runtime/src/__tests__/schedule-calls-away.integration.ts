@@ -14,7 +14,8 @@ test('a schedule that a program of the version before has taken from the clock i
     expect((await own.keep({ ...READS, at: ['*/5 * * * *'] })).status).toBe(200)
     // such a program does not know the name of the setting. When it starts, it takes the start from the clock as one of which the area says nothing any more
     await own.t.owner`update triggers set by_area = null, next_at = null, gone_at = ${clock.now()} where id = ${ID}`
-    await until('it was called', async () => (await clock.advance(20_000), own.stock.asked.length > 0))
+    // once it has started, the clock goes on slowly: a busy machine takes a while for the call, and by then the next start must not be due
+    await until('it was called', async () => (await clock.advance((await own.history()).starts.length === 0 ? 20_000 : 250), own.stock.asked.length > 0))
     expect((await own.history()).starts).toMatchObject([{ plannedAt: '2027-01-04T09:05:00.000Z', outcome: 'started' }])
     expect((await own.ask('GET')).body.schedules).toMatchObject([{ id: ID, state: 'on' }])
   } finally {

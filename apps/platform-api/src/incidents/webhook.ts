@@ -65,11 +65,12 @@ export function payloadOf(kind: WebhookKind, told: Told, facts: Facts): Record<s
 export type Sent = { ok: true } | { ok: false; problem: IncidentProblem; /** When it may be tried again; null: that is of no use. */ againInMs: number | null }
 
 const TIMEOUT_MS = 15_000
-export async function post(rules: Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>, address: URL, payload: Record<string, unknown>, now: number): Promise<Sent> {
+export async function post(rules: Omit<SafeFetchOptions, 'headers' | 'method' | 'body' | 'out'>, address: URL, payload: Record<string, unknown>, now: number): Promise<Sent> {
   let status: number
   let headers: Headers
   try {
     ;({ status, headers } = await safeFetch(address, {
+      out: 'chat',
       timeoutMs: TIMEOUT_MS, maxBytes: 64 * 1024, ...rules, method: 'POST', headers: { 'content-type': 'application/json', accept: '*/*', 'user-agent': 'nexgile-platform' }, body: JSON.stringify(payload),
     }))
   } catch (error) {

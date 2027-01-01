@@ -212,6 +212,9 @@ table:
 - **What a variant does not say comes from the basis**, also after the basis has changed. `basis` in a cell keeps what the basis said when
   somebody wrote the own value. When the basis says something else now, [the check](checks.md#variant_holds_against_change) names the cell:
   the variant keeps its own value, and somebody looks whether it still holds.
+- **The check looks at each variant as at a whole table.** A case that no row decides is named with its variant. What several variants have
+  alike is said once. In a table with many variants it names twenty problems, the cases without a row first, and then says how many more
+  there are and in which variants.
 - A Runtime from before variants refuses a package that has them, and names the field `variants`. It never decides with the basis alone.
 - **Each variant is checked as a whole table**: gaps, rows that fit the same case, and rows that can never decide are named with the variant.
 
@@ -396,14 +399,14 @@ What somebody decides about the rule in the [business map](business-map.md) leav
 
 ### Taken out of the library
 
-Every project goes on with its copy, and says that the table is not in the library any more. The versions there are gone for good. The project can
+The question says how many projects have it, also those that one does not see. Every project goes on with its copy, and says that the table is not in the library any more. When a new table gets the same name later, its versions go on after the greatest number that a project still has, so that no project takes the one for a newer version of the other. The versions there are gone for good. The project can
 put its copy in again as a new table.
 
 ### Who may do what
 
 | | |
 | --- | --- |
-| Read the library, see the difference in a project | every member (`studio.project.view`). A project that they do not see is neither named nor counted there |
+| Read the library, see the difference in a project | every member (`studio.project.view`). A project that they do not see is neither named nor counted there. Only whoever may take the table out of the library is told how many more there are, and never which |
 | Put a table in, write a version, take one, say who answers for it, take it out | `studio.package.edit`, and for a project the right to change this project |
 | Approve or refuse a version | `studio.entry.approve`, and never somebody who wrote in it. A program can never do it ([Studio for programs](studio-for-programs.md)) |
 

@@ -185,6 +185,25 @@ export async function caretAtEndOf(page: Page, text: string): Promise<void> {
   }
 }
 
+/**
+ * Selects the whole text with the keys for it. Just after it got the focus the editor can put its own selection back, as above: then they are pressed
+ * again. Playwright's WebKit with a finger is an iPad for Tiptap (its name says Mac, and it has a touch screen), where Ctrl+A goes to the start of the
+ * line, and no Mac for ProseMirror, which waits for Ctrl and not for Cmd: no keys are left for it. There the editor's own command stands in for Cmd+A.
+ */
+export async function selectWholeText(page: Page): Promise<void> {
+  await editorContent(page).focus()
+  await expect(async () => {
+    await page.keyboard.press('ControlOrMeta+a')
+    const [chosen, all] = await editorContent(page).evaluate((element) => {
+      const { editor } = element as unknown as { editor: { commands: { selectAll(): boolean }; state: { doc: { textContent: string; textBetween(from: number, to: number): string }; selection: { from: number; to: number } } } }
+      if (navigator.userAgent.includes('Mac') && !/^(Mac|iP)/.test(navigator.platform) && 'ontouchend' in document) editor.commands.selectAll()
+      const { doc, selection } = editor.state
+      return [doc.textBetween(selection.from, selection.to), doc.textContent]
+    })
+    expect(chosen).toBe(all)
+  }, 'the whole text is selected').toPass({ timeout: 15_000 })
+}
+
 async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
   const found = await page.evaluate((text) => {
     const root = document.querySelector('[data-spec-editor-content]')!
@@ -236,21 +255,38 @@ export async function selectText(page: Page, text: string): Promise<void> {
   await expect(async () => {
     const found = await page.evaluate((text) => {
       const root = document.querySelector('[data-spec-editor-content]')!
+      // who may only read has no text that takes the focus: a press in it takes the focus from the page's title. With the focus still there, the
+      // selection goes when the paragraph is drawn again (a comment at it comes a moment after the text): in Firefox the bar goes with it
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && !root.contains(focused)) focused.blur()
       // not what stands under the name: who made the page and when is no text of the document, and its date has numbers ("Dec 30, 2026")
       const ofTheDocument = (node: Node) => (node.parentElement?.closest('[data-under-title]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: ofTheDocument })
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const at = node.textContent?.indexOf(text) ?? -1
-        if (at < 0) continue
-        const range = document.createRange()
-        range.setStart(node, at)
-        range.setEnd(node, at + text.length)
-        const selection = window.getSelection()!
-        selection.removeAllRanges()
-        selection.addRange(range)
-        return true
+      const nodes: Text[] = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text)
+      const range = document.createRange()
+      const whole = nodes.find((node) => node.data.includes(text))
+      if (whole) {
+        range.setStart(whole, whole.data.indexOf(text))
+        range.setEnd(whole, whole.data.indexOf(text) + text.length)
+      } else {
+        // a mark of the checks (a blank to fill in, a word of the list of terms) comes a moment after the typing and divides the text of its paragraph
+        const blocks = Map.groupBy(nodes.filter((node) => !node.parentElement?.closest('[contenteditable="false"]')), (node) => node.parentElement?.closest('p, h1, h2, h3, h4, h5, h6, td, th, pre') ?? node)
+        const parts = [...blocks.values()].find((each) => each.map((node) => node.data).join('').includes(text))
+        if (!parts) return false
+        const start = parts.map((node) => node.data).join('').indexOf(text)
+        let before = 0
+        for (const node of parts) {
+          const after = before + node.data.length
+          if (start >= before && start < after) range.setStart(node, start - before)
+          if (start + text.length > before && start + text.length <= after) range.setEnd(node, start + text.length - before)
+          before = after
+        }
       }
-      return false
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      return true
     }, text)
     expect(found, `the editor has the text "${text}"`).toBe(true)
     await page.waitForFunction(

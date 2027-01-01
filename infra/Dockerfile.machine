@@ -30,10 +30,11 @@ COPY package.json bun.lock bunfig.toml ./
 COPY patches/ patches/
 COPY apps/agent-console/package.json apps/agent-console/
 COPY apps/agent-runtime/package.json apps/agent-runtime/
-COPY apps/cli/package.json apps/cli/
+COPY apps/test-client/package.json apps/test-client/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/own-machine/package.json apps/own-machine/
+COPY apps/terminal/package.json apps/terminal/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
@@ -49,6 +50,7 @@ COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
+COPY packages/data-across/package.json packages/data-across/
 COPY packages/db/package.json packages/db/
 COPY packages/diagram-source/package.json packages/diagram-source/
 COPY packages/feedback-button/package.json packages/feedback-button/
@@ -90,6 +92,8 @@ RUN bun /app/scripts/licenses/collect.ts --entry apps/own-machine --check --out 
 FROM deps AS build
 COPY apps/own-machine/src apps/own-machine/src
 COPY apps/own-machine/linux apps/own-machine/linux
+COPY apps/own-machine/macos apps/own-machine/macos
+COPY apps/own-machine/windows apps/own-machine/windows
 COPY apps/platform-api/src/modules/own-machines/wire apps/platform-api/src/modules/own-machines/wire
 COPY apps/platform-api/src/modules/runners apps/platform-api/src/modules/runners
 COPY apps/platform-api/src/signed-link apps/platform-api/src/signed-link

@@ -21,7 +21,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { isDocumentId, placeHref, requirementsWithoutSourcePath, specPath, templatesPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { placeName, sourceProblem } from '../sources/model'

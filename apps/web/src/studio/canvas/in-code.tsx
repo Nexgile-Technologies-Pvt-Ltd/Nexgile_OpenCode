@@ -10,9 +10,17 @@ import { LINK } from '../changes/parts'
 
 type HrefOfLine = (file: string, line?: number) => string
 const InCodeContext = createContext<HrefOfLine | null>(null)
+const RulesContext = createContext<string | null>(null)
 
-export function InCode({ hrefOf, children }: { hrefOf: HrefOfLine; children: ReactNode }) {
-  return <InCodeContext.Provider value={hrefOf}>{children}</InCodeContext.Provider>
+/** `rules`: the step Rules of the project, where people approve what waits for them. */
+export function InCode({ hrefOf, rules = null, children }: { hrefOf: HrefOfLine; rules?: string | null; children: ReactNode }) {
+  return <InCodeContext.Provider value={hrefOf}><RulesContext.Provider value={rules}>{children}</RulesContext.Provider></InCodeContext.Provider>
+}
+
+export function ToRules() {
+  const { t } = useTranslation()
+  const rules = useContext(RulesContext)
+  return rules && <ShellLink href={rules} className={`inline-flex min-h-9 shrink-0 items-center ${LINK}`} data-to-rules="">{t('studio.edit.thing.toMap')}</ShellLink>
 }
 
 /** Says where something is. With a way to the code, the words are the link to it. */

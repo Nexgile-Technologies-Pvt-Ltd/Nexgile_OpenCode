@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import type { StudioField } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -196,7 +197,7 @@ test('an Owner fixes three notes, writes them, and the list is taken apart by th
   await page.locator('[data-registry-clear]').click()
   await expect(rows(page)).toHaveCount(3)
   const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-registry-csv]').click()])
-  const csv = readFileSync(await download.path(), 'utf8')
+  const csv = readFileSync(await savedAt(download), 'utf8')
   for (const what of [SAP, CHECK, 'head who AGREED', 'Asks before', '500 EUR', '2026-05-12']) expect(csv).toContain(what)
   expect(csv.trim().split(/\r?\n/)).toHaveLength(4)
 })

@@ -8,6 +8,7 @@ import { Readers } from '../files/reader/Readers.tsx'
 import { WhoReads } from '../files/reader/WhoReads.tsx'
 import { runningOf } from '../files/reader/known.ts'
 import { areaPath } from '../state/address.ts'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Link } from '../ui/Link.tsx'
 import { Page } from '../ui/Page.tsx'
 import { type ConsolePageProps, isHere, maySee } from './index.ts'
@@ -45,6 +46,7 @@ export function PageReading({ area, me }: ConsolePageProps) {
           <HowWell area={area} me={me} known={known} now={now} />
         </div>
       )}
+      <AreaClock timeZone={now?.timeZone} />
     </Page>
   )
 }

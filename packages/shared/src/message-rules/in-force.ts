@@ -15,11 +15,17 @@ export interface TextFrom {
   of: string
   /** Written or attached by a person: every rule counts. Otherwise a tool printed it, and the parts of files that a rule names are left out. */
   isGiven?: boolean
+  /** What the work comes from, as a set of rules names it (`person:…`, `door:…`), beside what the chat knows of itself. */
+  work?: readonly string[]
+  /** `false`: whoever gets it next looks once more, and that one is the one for the record. */
+  isNoted?: false
 }
 
 export interface RuleThatHolds {
   name: string
   then: MessageRuleAction
+  /** It holds because whoever decides gave no answer: a model about a subject, or a checking service. */
+  isUnchecked?: true
 }
 export interface LookedAt {
   /** The strictest of what was found. */
@@ -37,10 +43,12 @@ export interface LookedAt {
 
 export interface MessageRulesInForce {
   /** Whom somebody asks who was refused; empty: nobody was named. */
-  contact(sessionId: string): string
+  contact(sessionId: string, work?: readonly string[]): string
   /** Whether any of them holds something back, so that the agent meets signs. */
   hides(sessionId: string): boolean
   look(sessionId: string, texts: readonly string[], from: TextFrom, signal?: AbortSignal): Promise<LookedAt[]>
+  /** Another word when other rules hold for this chat than before, so that whoever kept what came of a look looks again. */
+  stamp?(sessionId: string): string
   /** A person of this chat said yes to it. `of`: as it was looked at. */
   letThrough(sessionId: string, of: string, asked: readonly string[]): void
   /** What the rules did with something, for whoever reads the chat; null: nothing that they need to know. */
@@ -62,12 +70,19 @@ export interface MessageRulesInForce {
 }
 
 /** Null: nothing is looked for in the work of this chat. */
-export type MessageRulesOfChat = (sessionId: string) => MessageRulesInForce | null
+export type MessageRulesOfChat = (sessionId: string, work?: readonly string[]) => MessageRulesInForce | null
 let inForce: MessageRulesOfChat | null = null
 export function setMessageRules(rules: MessageRulesOfChat | null): void {
   inForce = rules
 }
-export const messageRulesOf = (sessionId: string | null | undefined): MessageRulesInForce | null => (sessionId ? inForce?.(sessionId) ?? null : null)
+export const messageRulesOf = (sessionId: string | null | undefined, work?: readonly string[]): MessageRulesInForce | null => (sessionId ? inForce?.(sessionId, work) ?? null : null)
+/** Whether somebody here could make rules at all: in a workspace of an organisation, not on a computer of one's own. */
+export const hasMessageRules = (): boolean => inForce !== null
+
+const WORKSTREAM = 'workstream:'
+/** In the place of a chat's id: the chat of a workstream, which people write in before any agent has it. */
+export const workstreamChat = (projectId: string): string => `${WORKSTREAM}${projectId}`
+export const isWorkstreamChat = (id: string): boolean => id.startsWith(WORKSTREAM)
 
 export interface AskAboutText {
   /** The names of the rules that ask. */
@@ -76,10 +91,10 @@ export interface AskAboutText {
   /** What it is about, in a few words: a command, a file, a source. Never the text itself. */
   about?: string
 }
-/** Asks the people of a chat whether something goes to the model as it is. False: no, or nobody is there to say. */
 /** For how long somebody is asked, and the same for whoever waits for the answer, with some time to look again. */
 export const ASKED_FOR_MS = 10 * 60_000
 export const ASKED_FOR_SECONDS = ASKED_FOR_MS / 1_000 + 120
+/** Asks the people of a chat whether something goes to the model as it is. False: no, or nobody is there to say. */
 export type AskPeople = (sessionId: string, ask: AskAboutText, signal?: AbortSignal) => Promise<boolean>
 let askPeople: AskPeople | null = null
 export function setAskAboutTexts(ask: AskPeople | null): void {

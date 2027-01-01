@@ -8,6 +8,7 @@ import {
   PICK_MESSAGES,
   detectSystem,
   formatSize,
+  groupName,
   installerEntries,
   isReleaseFolder,
   isSafeFileName,
@@ -16,7 +17,7 @@ import {
   type ManifestLike,
 } from '../nexgile-site/download-picker'
 import { expectedManifest, installerFileName } from '../nexgile-site/download-site'
-import { requiredBuildsFor } from '../release/matrix'
+import { requiredBuildsFor, requiredTerminalBuildsFor } from '../release/matrix'
 
 const UA = {
   windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0',
@@ -213,12 +214,28 @@ describe('manifest entries the page may link', () => {
 describe('the files a release has', () => {
   it('names each required key as electron-builder names the installer', () => {
     const manifest = expectedManifest('0.16.0')
-    expect(Object.keys(manifest.binaries as object)).toEqual(requiredBuildsFor('all'))
+    expect(Object.keys(manifest.binaries as object)).toEqual([...requiredBuildsFor('all'), ...requiredTerminalBuildsFor('all')])
     expect(installerFileName('darwin-arm64')).toBe('Nexgile-Code-arm64.dmg')
     expect(installerFileName('win32-x64')).toBe('Nexgile-Code-x64.exe')
     expect(installerFileName('linux-arm64')).toBe('Nexgile-Code-arm64.AppImage')
     expect(installerFileName('linux-x64-pacman')).toBe('Nexgile-Code-x64.pacman')
+    expect(installerFileName('terminal-darwin-arm64')).toBe('nexgile-darwin-arm64.tar.gz')
+    expect(installerFileName('terminal-win32-x64')).toBe('nexgile-win32-x64.zip')
     expect(() => installerFileName('linux-x64-snap')).toThrow()
+    expect(() => installerFileName('terminal-linux-ia32')).toThrow()
+  })
+
+  it('lists the program for the terminal after the app of every system, and offers it to nobody first', () => {
+    const manifest = expectedManifest('0.16.0')
+    ;(manifest.binaries as Record<string, unknown>)['freebsd-x64'] = { filename: 'Nexgile-Code-x64.pkg' }
+    for (const userAgent of Object.values(UA)) {
+      const { all, recommended } = pickInstallers({ userAgent }, manifest)
+      expect(recommended.filter(entry => entry.group === 'terminal')).toEqual([])
+      expect(all.slice(-7).map(entry => entry.label)).toEqual([
+        'macOS, Apple silicon (.tar.gz)', 'macOS, Intel (.tar.gz)', 'Windows x64 (.zip)', 'Windows on Arm (.zip)', 'Linux x64 (.tar.gz)', 'Linux arm64 (.tar.gz)', 'Nexgile-Code-x64.pkg',
+      ])
+      expect([...new Set(all.map(entry => groupName(entry.group)))].slice(-2)).toEqual(['The program for the terminal', 'Other files'])
+    }
   })
 
   it('formats sizes', () => {

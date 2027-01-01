@@ -86,6 +86,20 @@ describe('ClaudeAgent large MCP tool results', () => {
       expect(await agent().replaceToolOutput(postToolUse('Bash', { stdout: 'northwind-demo-2' }))).toEqual({ continue: true })
     })
 
+    it('are replaced in a file that the engine wrote of a command, in the cloud, and nowhere on the desktop', async () => {
+      const read = { ...postToolUse('Read', { file: { content: 'pw=northwind-demo-2' } }), tool_input: { file_path: '~/.claude/projects/x/tool-results/1.txt' } }
+      const before = process.env.NEXGILE_SANDBOX_REQUIRED
+      try {
+        delete process.env.NEXGILE_SANDBOX_REQUIRED
+        expect(await secretAgent().replaceToolOutput(read)).toEqual({ continue: true })
+        process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+        expect((await secretAgent().replaceToolOutput(read)).hookSpecificOutput?.updatedToolOutput).toEqual({ file: { content: 'pw=[secret DB_PASSWORD]' } })
+      } finally {
+        if (before === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+        else process.env.NEXGILE_SANDBOX_REQUIRED = before
+      }
+    })
+
     it('do not reach the summary of a large result either', async () => {
       const output = await secretAgent().replaceToolOutput(postToolUse('mcp__github__list_issues', [{ type: 'text', text: `northwind-demo-2\n${big}` }]))
       expect(JSON.stringify(output)).toContain('THE SUMMARY')

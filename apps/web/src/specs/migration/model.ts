@@ -8,6 +8,7 @@
  */
 import { REHEARSAL_LIMITS, type CreateRehearsalBody, type RehearsalList } from '@nexgile/platform-client'
 import { isMigrationDecimal, migrationCheckKey, type RehearsalCsv, type RehearsalCsvError, type RehearsalValue } from '@nexgile/spec-model/data-migration'
+import { serverNow } from '../../server-clock'
 import { codeOf } from '../../shell/errors'
 import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -31,7 +32,7 @@ export interface RehearsalForm {
 }
 
 /** The day it is where the person is, as `<input type="date">` holds it. */
-export function localDay(now: Date = new Date()): string {
+export function localDay(now: Date = new Date(serverNow())): string {
   const two = (n: number) => String(n).padStart(2, '0')
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`
 }

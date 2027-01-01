@@ -2,7 +2,7 @@
 name: detect-code-drift
 description: "Use in the Detect code drift automation, or when the person asks whether a push or the current code still matches the documents: reads what changed and the documents whose code links point at it, and reports each difference between them, which then waits for a person who says which side is right. Changes no document."
 category: design
-version: 9
+version: 10
 ---
 
 # Detect code drift
@@ -47,7 +47,7 @@ The first message names the branch, such as `release/5`. Differences are about t
 
 They differ when the code makes a passage wrong: a number, a limit, a name, a rule, a step, an error, an order or a behaviour it states is no longer what the code does. They do not differ when the change only adds something the document does not mention, moves code, renames what no document names, or changes only tests, comments or formatting. When you are not sure, report nothing.
 
-A new name is a difference where a document still uses the old one: a table, a field, an event, an address, a role or a function that a design names and that the code no longer has. A reader of the design would look for it in vain. Report one question for each name, such as "What is the table of the points called?". The code is usually right about its own names. A file that only moved is none.
+A new name is a difference where a document still uses the old one: a table, field, event, address, role or function that a design names and the code no longer has. Report one question for each name, such as "What is the table of the points called?". The code is usually right about its own names.
 
 A rule's `state` is a reason to look, not an answer: lines can change while the rule still holds, and a rule can break through a change elsewhere in the file.
 

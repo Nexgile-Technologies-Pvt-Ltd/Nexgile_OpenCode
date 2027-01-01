@@ -103,7 +103,8 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
         </button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[360px] max-w-[calc(100vw-24px)] p-0"
+        // No taller than the room above the message box (a low window, or the terminal open below it): then it scrolls
+        className="max-h-(--radix-popover-content-available-height) w-[360px] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain p-0"
         side="top"
         align="end"
         sideOffset={6}

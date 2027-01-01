@@ -3266,6 +3266,375 @@
       },
       "private": "AAE7KLflcYEzp+o6kumuYUROojU1Y8K3zEB5SGugx4xWd4cYpIh2AtSCOLo07LkBiTxkgpC2yPlvaBMJlWu1LogTQcxl",
       "digest": "793887d3c7ffca15fd3610be556340586c72185bab855da903574064a89ed593"
+    },
+    {
+      "number": 123,
+      "key": "example-123",
+      "at": "2026-12-04T10:02:03.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "database.put_together",
+      "v": 1,
+      "previousDigest": "793887d3c7ffca15fd3610be556340586c72185bab855da903574064a89ed593",
+      "details": {
+        "type": "database.put_together",
+        "v": 1,
+        "requestKey": "ask-sales",
+        "things": [
+          "customer"
+        ],
+        "rows": 12,
+        "ms": 420,
+        "together": {
+          "ms": 38,
+          "memoryBytes": 41000000
+        },
+        "code": null,
+        "sources": [
+          {
+            "id": "p0",
+            "connection": "warehouse",
+            "title": "Order and Order line",
+            "tables": [
+              "order",
+              "order-line"
+            ],
+            "rows": 8200,
+            "bytes": 310000,
+            "readBytes": 24000000,
+            "times": 1,
+            "keys": null,
+            "ms": 210
+          },
+          {
+            "id": "p1",
+            "connection": "support",
+            "title": "Ticket",
+            "tables": [
+              "ticket"
+            ],
+            "rows": 640,
+            "bytes": 52000,
+            "readBytes": null,
+            "times": 2,
+            "keys": {
+              "count": 1800,
+              "from": "p0"
+            },
+            "ms": 130
+          }
+        ]
+      },
+      "private": null,
+      "digest": "0035235b82f93d905381733d23f9d381fe36bead7bb281963017f1c208a1723a"
+    },
+    {
+      "number": 124,
+      "key": "example-124",
+      "at": "2026-12-04T10:02:04.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "content.checked",
+      "v": 2,
+      "previousDigest": "0035235b82f93d905381733d23f9d381fe36bead7bb281963017f1c208a1723a",
+      "details": {
+        "type": "content.checked",
+        "v": 2,
+        "step": null,
+        "requestKey": null,
+        "place": "input",
+        "verdict": "ask",
+        "found": [
+          {
+            "kind": "email",
+            "rule": "hide",
+            "count": 1,
+            "paths": [
+              "/letter"
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "check": "company-check",
+            "says": "note"
+          },
+          {
+            "check": "Discounts, large ones",
+            "says": "ask",
+            "judged": {
+              "question": null,
+              "rule": "Nobody offers or asks for more than 20 percent off.",
+              "sets": [
+                "orders"
+              ],
+              "severity": "high",
+              "path": "/letter",
+              "asks": "finance-lead"
+            }
+          },
+          {
+            "check": "company-check-2",
+            "says": "refuse",
+            "isAway": true
+          }
+        ],
+        "judging": {
+          "asked": 3,
+          "calls": 1,
+          "costUsd": "0.0004",
+          "tookMs": 412,
+          "without": null
+        },
+        "marks": [],
+        "gaps": [],
+        "raisesApproval": true
+      },
+      "private": "AAGmZHhPPMf1EoGs664nho4QuCdDFHj3QtkrgcmEb7IP2xWSkhw9Vj+95PB/VmtL6vYNTZnOy9v4M1JhV+jaCvCBFHVisYRN8zDSR6oxNbK6VkxGJpnJMdHnk6kqQFXbaWLoWA3lKgjHPG3A0F3LKi/BXn14GJ5bGqXlAC3Mlx5TEAXXLlFjCROIcgNZqCg7/uv1USay/qXmWzq54phvcDKaLukjFQhrE147fO3E7jkqo0btlQotaiNUZTzsXXAQ//YMksagDZQqTYQiHzsiQPJBE+9gJrMQ03Dy4Ch1ikSkKk4SdkhV0U5JsCyirfmm6HffS+aGr0SdDK9QojaEwLKxdD2m6N1Co4vIlLkys4jEVzA=",
+      "digest": "eee8a6aa9a5a7ee9223c258a0b640646cecf30127f50dbe8d1357b8a21710688"
+    },
+    {
+      "number": 125,
+      "key": "example-125",
+      "at": "2026-12-04T10:02:05.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.started",
+      "v": 3,
+      "previousDigest": "eee8a6aa9a5a7ee9223c258a0b640646cecf30127f50dbe8d1357b8a21710688",
+      "details": {
+        "type": "run.started",
+        "v": 3,
+        "workflow": "refund",
+        "startedBy": {
+          "kind": "person",
+          "id": "person-1"
+        },
+        "connections": {
+          "shop": "south"
+        }
+      },
+      "private": "AAEMIuun100aNMROrkufRnP7SHvaZOrBhJTRyqJeow8a90/34MAOZCgZtJ8QNUXCkF17ceRc+lZJ2Ch+7i/6AwKsk/B1GqijscvB6Dlg59wBWMEo3MNa",
+      "digest": "650b36346fd28da4bbece3af6ecc99d07bf172ce04ce3697dc6a5108d1d73b4f"
+    },
+    {
+      "number": 126,
+      "key": "example-126",
+      "at": "2026-12-04T10:02:06.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "memory.used",
+      "v": 2,
+      "previousDigest": "650b36346fd28da4bbece3af6ecc99d07bf172ce04ce3697dc6a5108d1d73b4f",
+      "details": {
+        "type": "memory.used",
+        "v": 2,
+        "step": "decide",
+        "does": "remember",
+        "memory": null,
+        "entries": [],
+        "refused": "classed"
+      },
+      "private": "AAGAKDe3ZcKkF64+yBgRdOGAmyqEVOwllEYvN+ldnHh+d/xJZwYH1FXHmyXIkLFFihULPCXz2WH32slvAXGFPKlRhkib3XrhmJVx3MKXoPKBVEuEJ1m3hJ8NgQrHSzaheUKr/aUM5w==",
+      "digest": "7db5416b8cc03c6e189c579eb7f4ff9c7605c377d739c4641afc62303d22191f"
+    },
+    {
+      "number": 127,
+      "key": "example-127",
+      "at": "2026-12-04T10:02:07.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "code.ended",
+      "v": 2,
+      "previousDigest": "7db5416b8cc03c6e189c579eb7f4ff9c7605c377d739c4641afc62303d22191f",
+      "details": {
+        "type": "code.ended",
+        "v": 2,
+        "step": "add-up",
+        "requestKey": "add-up/2",
+        "result": "done",
+        "limit": null,
+        "refusal": null,
+        "way": "e2b",
+        "limits": null,
+        "times": {
+          "waitedMs": 0,
+          "startMs": 900,
+          "tookMs": 1200
+        },
+        "exit": 0
+      },
+      "private": "AAHLEoNz/5k5+KnuH/rkVk0pygqV4OUBVnNdbcTdbkA9OfZ+KPhNH3i8Jk6um8YXHIX1fi+XyO4+aRQwiak08YzhUPGluPs0jzNcSDg=",
+      "digest": "4ed276bde0979d3551b107b4c61f4509407ecab1a3fe60110f9d01a8551f6417"
+    },
+    {
+      "number": 128,
+      "key": "example-128",
+      "at": "2026-12-04T10:02:08.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "computer.opened",
+      "v": 2,
+      "previousDigest": "4ed276bde0979d3551b107b4c61f4509407ecab1a3fe60110f9d01a8551f6417",
+      "details": {
+        "type": "computer.opened",
+        "v": 2,
+        "step": "fetch",
+        "times": 1,
+        "sites": [
+          "portal.acme.test"
+        ],
+        "never": [],
+        "forms": [],
+        "ms": 3100,
+        "place": "browserbase"
+      },
+      "private": null,
+      "digest": "9c162867e3d717aaa2f5c97bb53d7ea3fa7142b55b7197a9073ce42d274db66f"
+    },
+    {
+      "number": 129,
+      "key": "example-129",
+      "at": "2026-12-04T10:02:09.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "database.asked",
+      "v": 2,
+      "previousDigest": "9c162867e3d717aaa2f5c97bb53d7ea3fa7142b55b7197a9073ce42d274db66f",
+      "details": {
+        "type": "database.asked",
+        "v": 2,
+        "requestKey": "ask-claims",
+        "connection": "support",
+        "system": "mysql",
+        "part": "p1",
+        "tables": [
+          "ticket"
+        ],
+        "links": [],
+        "numbers": [],
+        "person": "person-1",
+        "today": "2027-01-01",
+        "limits": {
+          "rows": 1000,
+          "bytes": null
+        }
+      },
+      "private": "AAENmzkzrKOWcdJR51cvM0nlN46jHafvClLKaSBTh/ZMrk+BQsn9OfbORtTiL04AXYU4W+0b3UC9h4pjdDCdpVmg+KTx189XBEbucJQ1gTlMUArxkv4XBCAdfecl2iTf2lkoFasnEpOHBNVZ11W19hSeAegQRbwX3Ee6",
+      "digest": "643a5a992b4c72bab35748624441443ba8f3698be3d283de2991e36cc57fc633"
+    },
+    {
+      "number": 130,
+      "key": "example-130",
+      "at": "2026-12-04T10:02:10.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.given_out",
+      "v": 2,
+      "previousDigest": "643a5a992b4c72bab35748624441443ba8f3698be3d283de2991e36cc57fc633",
+      "details": {
+        "type": "case.given_out",
+        "v": 2,
+        "test": "test-2",
+        "askedBy": "person-1",
+        "agreedBy": "person-4",
+        "replaced": []
+      },
+      "private": "AAF1dc0msWUsGU50Brr0bgW6aS6SwG7YckyuYM02lGU7+I4jdPmhMBy/LSl83N4qktO8coP+fntWRnFmkIyXVkT5Fr32W0Qwtrky/yWOWSm1lHXM5bqtZeKVFNpslOjQePfAbxSHn4e/fr9c51uiHthWX3Ksn71/6gLKHrr0VOlCzgck9ZBomV5lpZb48ZJk1mJd2lDJrFSjhf6cs36my6zXXK5aJUhOP3Euzoe1tLyCVpP9IOlo",
+      "digest": "ef42c634ff3d0a9fb6e3157229d26630e74c2d6cbaa5c8b4ea12a781c3c70a0a"
+    },
+    {
+      "number": 131,
+      "key": "example-131",
+      "at": "2026-12-04T10:02:11.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "database.put_together",
+      "v": 2,
+      "previousDigest": "ef42c634ff3d0a9fb6e3157229d26630e74c2d6cbaa5c8b4ea12a781c3c70a0a",
+      "details": {
+        "type": "database.put_together",
+        "v": 2,
+        "requestKey": "ask-sales",
+        "things": [
+          "customer"
+        ],
+        "rows": 12,
+        "ms": 420,
+        "together": {
+          "ms": 38,
+          "memoryBytes": 41000000
+        },
+        "code": null,
+        "sources": [
+          {
+            "id": "p0",
+            "connection": "warehouse",
+            "title": "Order",
+            "tables": [
+              "order"
+            ],
+            "rows": 8200,
+            "bytes": 310000,
+            "readBytes": 24000000,
+            "times": 1,
+            "keys": null,
+            "ms": 210
+          }
+        ],
+        "map": [
+          {
+            "entry": "thing/customer",
+            "title": "Customer",
+            "from": "2026-12-12T09:41:00.000Z"
+          },
+          {
+            "entry": "number/turnover",
+            "title": "Turnover",
+            "from": null
+          }
+        ],
+        "partners": [
+          {
+            "kind": "lost",
+            "of": {
+              "connection": "warehouse",
+              "object": "order",
+              "title": "Order"
+            },
+            "partner": {
+              "connection": "support",
+              "object": "account",
+              "title": "Customer"
+            },
+            "link": "order-of",
+            "rows": 8200,
+            "without": 190,
+            "share": 2.3,
+            "level": "beside"
+          }
+        ]
+      },
+      "private": null,
+      "digest": "8a7b4a8dd11faac41227f843deb96a93c7bb27bec2ccdd69875a2106c8062b81"
     }
   ]
 }

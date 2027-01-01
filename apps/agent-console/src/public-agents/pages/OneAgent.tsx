@@ -10,7 +10,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
-import { lineOf, nameOf, type OpenedAgent, pageOf } from '../words.ts'
+import { cardOf, lineOf, nameOf, type OpenedAgent, pageOf } from '../words.ts'
 import { ChangeAgent, CloseNow } from './Dialogs.tsx'
 import { Doors, MayUse, StatePill, Today, Troubles, Walls } from './Parts.tsx'
 import { LastChange } from './Record.tsx'
@@ -51,7 +51,7 @@ export function OneAgent({ area: { id: area, roles }, id }: { area: AreaOfMe; id
           <Troubles agent={agent} />
           <div className="grid max-w-7xl items-start gap-6 xl:grid-cols-2">
             <div className={`${CARD} space-y-4`}>
-              <Doors agent={agent} />
+              <Doors agent={agent} hasA2a={known.data.hasA2a} />
               <Today agent={agent} level="h2" />
               <Walls agent={agent} level="h2" />
               <MayUse agent={agent} level="h2" />
@@ -69,7 +69,7 @@ export function OneAgent({ area: { id: area, roles }, id }: { area: AreaOfMe; id
 }
 
 /** What a company does with it. */
-function Addresses({ area, address, agent: { name, byWindow, byLink, sites, refusedSites } }: { area: string; address: string; agent: OpenedAgent }) {
+function Addresses({ area, address, agent: { name, byWindow, byLink, byA2a, sites, refusedSites } }: { area: string; address: string; agent: OpenedAgent }) {
   const { t } = useTexts()
   const page = pageOf(address, area, name)
   const { origin } = new URL(address)
@@ -111,6 +111,15 @@ function Addresses({ area, address, agent: { name, byWindow, byLink, sites, refu
               </a>
             }
           />
+        </Part>
+      )}
+      {byA2a && (
+        <Part title={t('public.a2a')}>
+          <p className="text-label">{t('public.a2a.how')}</p>
+          <CopyText text={cardOf(page)} name={t('public.a2a.card')} label={t('public.copy')} copied="public.page.copied" notCopied="public.copy.not" />
+          <p className="text-label text-secondary">
+            <GuideLink guide="public-agents#for-programs-over-a2a">{t('public.a2a.guide')}</GuideLink>
+          </p>
         </Part>
       )}
     </>

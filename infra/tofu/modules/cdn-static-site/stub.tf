@@ -4,7 +4,8 @@
 
 locals {
   outputs = {
-    cdn_host_name = "stub-cdn-${replace(var.host_name, ".", "-")}.invalid"
-    dns_records   = [{ type = "CNAME", values = ["stub-cdn-${replace(var.host_name, ".", "-")}.invalid"] }]
+    api_cdn_origin_id = var.api_load_balancer == null ? null : "stub-origin-${var.api_load_balancer.id}"
+    cdn_host_name     = "stub-cdn-${replace(var.host_name, ".", "-")}.invalid"
+    dns_records       = [{ type = "CNAME", values = ["stub-cdn-${replace(var.host_name, ".", "-")}.invalid"] }]
   }
 }

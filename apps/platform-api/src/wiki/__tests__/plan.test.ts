@@ -176,7 +176,7 @@ describe('what a model sees', () => {
   })
 
   test('no key and no password, and the numbers stay', () => {
-    const lines = ['const a = 1', '-----BEGIN RSA PRIVATE KEY-----', 'MIIEowIBAAKCAQEA1234567890abcdefghijklmnop', 'qrstuvwxyz', '-----END RSA PRIVATE KEY-----', `const token = "ghp_${'a1B2'.repeat(9)}"`, 'const b = 2']
+    const lines = ['const a = 1', '-----BEGIN RSA PRIVATE KEY-----', 'MIIEowIBAAKCAQEA1234567890abcdefghijklmnop', 'qrstuvwxyz', '-----END RSA PRIVATE KEY-----', `const token = "ghp_${'a1B2'.repeat(9)}"`, 'const b = 2'] // gitleaks:allow: a test value, not a secret (OPS-05)
     const clean = withoutSecrets(lines)
     expect(clean).toHaveLength(lines.length)
     expect(clean.join('\n')).not.toContain('MIIEow')

@@ -5,7 +5,7 @@
  * Run by `bun run test:platform run-compare` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ProposedFlags, SpecCommentThreadList, type AgentChatApplied } from '@nexgile/platform-client'
+import { ProposedFlags, RecoveryTree, SpecCommentThreadList, type AgentChatApplied } from '@nexgile/platform-client'
 import type { ProductFeature } from '@nexgile/spec-model/product-tree'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -14,7 +14,12 @@ import { agentChatEnvOf } from '../../agent-chat/env.ts'
 import { finishFlags } from '../../agent-chat/service.ts'
 import { FLAGS_RAISE_JOB } from '../../flags/queue.ts'
 import { COMPARE_TEXT, SOURCES_TEXT } from '../prompt.ts'
-import { putFeatures } from '../tree-store.ts'
+import { reportLines } from '../report.ts'
+import { linesOfRun } from '../report-lines.ts'
+import { pagesOfReport } from '../report-pages.ts'
+import { createRun } from '../service.ts'
+import { readRun, writePlanned, writeRun } from '../store.ts'
+import { putFeatures, writeTree } from '../tree-store.ts'
 import { codeOf, SourcesWorld, textOf, type Script, type Turn, type Who } from './sources-world.ts'
 
 setDefaultTimeout(60_000)
@@ -289,5 +294,239 @@ describe('what they find', () => {
     expect((await proposed(ids.runId)).map((f) => f.other?.readable)).toEqual([true, true])
     const made = await create(ids.runId, { acceptRestricted: asked.body.error.details.sources.mark })
     expect([made.status, made.body?.error ?? null]).toEqual([200, null])
+  })
+})
+
+describe('#2420: what is new since the last run, beside the pages of the runs before', () => {
+  const VOUCHERS = { place: 'src/vouchers/', files: ['src/vouchers/VoucherService.ts'] }
+  const PRICES = 'A refund is paid within 10 days.'
+
+  /** One more run of the same project, over the vouchers. */
+  async function next(p: Awaited<ReturnType<SourcesWorld['project']>>, after: Script, title = 'Vouchers') {
+    s.w.clock.now += 3_600_000
+    s.script = async (t) => {
+      if (!t.place) return after(t)
+      const r = await t.propose({ title, markdown: page('A voucher is good for one year.').replaceAll('REQ-REF', 'REQ-VOU'), evidence: ['REQ-VOU-001'] })
+      expect([codeOf(r), codeOf(r) ? textOf(r) : '']).toEqual([null, ''])
+      return undefined
+    }
+    const ids = await s.started(p, [VOUCHERS])
+    await s.work(ids)
+    expect(s.problems).toEqual([])
+    return ids
+  }
+  /** The page Refunds of a first run, taken over: its answer that compares flags nothing. */
+  async function before() {
+    const p = await s.project()
+    const handbook = await s.file(p.projectId, { name: 'Handbook 2025.pdf', text: HANDBOOK })
+    const first = await run(p, async () => undefined)
+    const made = await create(first.runId)
+    expect([made.status, made.body?.error ?? null]).toEqual([200, null])
+    return { p, handbook, first, at: await pageOfRun(first.runId), documentId: (made.body.proposal.applied as AgentChatApplied).created!.id }
+  }
+  const finish = (at: { messageId: string; proposalId: string }) => finishFlags({ ...agentChatEnvOf(s.app.deps), now: () => s.w.clock.now }, s.orgId, at.messageId, at.proposalId)
+  const report = async (runId: string) =>
+    s.inOrg(async (tx) => {
+      const row = (await readRun(tx, runId))!
+      return (await linesOfRun(tx, row, s.people.editor.userId, await pagesOfReport(tx, row))).lines.map((l) => [l.title, l.page?.title, l.threadId !== null])
+    }, 'editor')
+  const earlierOf = (prompt: string) => between(prompt, '<untrusted_earlier_pages>', '</untrusted_earlier_pages>')
+
+  test('a new file stands beside the page as it is today; what it says otherwise becomes one comment there, and a line of the report of this run', async () => {
+    const { p, handbook, first, at, documentId } = await before()
+    await s.w.t.admin`update spec_documents set markdown = replace(markdown, '30 days', '21 days') where id = ${documentId}`
+    const prices = await s.file(p.projectId, { name: 'Prices 2026.md', text: PRICES })
+    const on = (over: Record<string, unknown> = {}) => flagOf(prices, { quote: '21 days', says: 'The prices of 2026 say 10 days.', wrote: '21 days.', answers: [{ title: '21 days', change: 'keep' }, { title: '10 days', change: 'replace', text: '10 days' }], other: { fileId: prices, quote: PRICES }, ...over })
+    let prompt = ''
+    const ids = await next(p, async (t) => {
+      prompt = t.req.prompt
+      const r = await t.call('note_only_on_paper', {
+        flags: [
+          on(),
+          // the last run laid the handbook beside this page; and what the code or nobody says is not said there
+          flagOf(handbook, { quote: '21 days' }),
+          on({ other: undefined, kind: 'missing' }),
+          on({ quote: '30 days' }),
+          flagOf(prices, { page: 'vouchers', at: 'REQ-VOU-001', quote: 'one year', other: { fileId: handbook, quote: 'paid within 14 days' } }),
+        ],
+      })
+      expect([codeOf(r), r.structuredContent?.flagged]).toEqual([null, 2])
+      const text = textOf(r)
+      expect(text).toContain('3 flags were not kept:')
+      for (const n of [1, 2]) expect(text).toContain(`flags[${n}] (refunds, REQ-REF-001): an earlier run wrote "refunds": only what a text with new="yes" says otherwise is flagged there`)
+      expect(text).toContain('flags[3] (refunds, REQ-REF-001): quote is not in REQ-REF-001')
+      // the same difference once more, in other words
+      const again = await t.call('note_only_on_paper', { flags: [on({ question: 'When is the money back?' })] })
+      expect(again.structuredContent?.flagged).toBe(0)
+    })
+    expect(prompt.match(/<untrusted_text [^>]*>/g)!.map((x) => [/name="([^"]*)"/.exec(x)![1], x.includes(' new="yes"')]).toSorted()).toEqual([['Handbook 2025.pdf', false], ['Prices 2026.md', true]])
+    expect(earlierOf(prompt)).toContain('### refunds | Refunds\n- REQ-REF-001 | A customer gets their money back within 21 days. | src/refunds/limit.ts:3-4\n- REQ-REF-002 | A refund has a number. | src/refunds/limit.ts:3-4\nHeadings: ')
+    expect(between(prompt, '<untrusted_pages>', '</untrusted_pages>')).not.toContain('Refunds')
+    expect(prompt).toContain('**The pages of earlier runs** stand below')
+
+    for (let n = 0; n < 2; n++) expect(await finish(at)).toBe(true)
+    const [thread, ...more] = await threads(documentId)
+    expect([more.length, thread!.kind, thread!.other?.readable && thread!.other.name]).toEqual([0, 'differs', 'Prices 2026.md'])
+    expect((await report(ids.runId)).filter((l) => l[1] === 'Refunds')).toEqual([['Within how many days is a refund paid?', 'Refunds', true]])
+    expect((await report(first.runId)).filter((l) => l[1] === 'Refunds')).toEqual([['Within how many days is a refund paid?', 'Refunds', true]])
+    // it stands in both reports, and is new in the later one: that run asked it
+    const isNew = await s.inOrg(async (tx) => {
+      const { before, lines } = await reportLines(tx, (await readRun(tx, ids.runId))!, s.people.editor.userId)
+      return [before?.id === first.runId, ...lines.filter((l) => l.page?.title === 'Refunds').map((l) => l.isNew)]
+    }, 'editor')
+    expect(isNew).toEqual([true, true])
+
+    // nothing is new for the run after: it hears nothing of the pages of before
+    let last = ''
+    await next(p, async (t) => {
+      last = t.req.prompt
+      const r = await t.call('note_only_on_paper', { flags: [on()] })
+      expect(textOf(r)).toContain('an earlier run wrote "refunds"')
+    }, 'Voucher letters')
+    expect([last.includes('earlier_pages'), last.includes('new="yes"'), last.includes('The pages of earlier runs')]).toEqual([false, false, false])
+  })
+
+  test('the same file with other words, and a ticket that changed, are new; a question that somebody decided about the words of before is asked for those of today', async () => {
+    const { p, handbook, at, documentId } = await before()
+    const tracker = await s.tickets(p.projectId, 'SHOP', [{ title: 'Refunds by post', body: 'We send a letter with each refund.', status: 'Done', category: 'done' }])
+    const prices = await s.file(p.projectId, { name: 'Prices 2026.md', text: PRICES })
+    const on = (quote: string, text: string) => flagOf(prices, { says: `The prices say ${text}.`, answers: [{ title: '30 days', change: 'keep' }, { title: text, change: 'replace', text }], other: { fileId: prices, quote } })
+    await next(p, async (t) => {
+      expect(t.req.prompt.match(/<untrusted_text [^>]*new="yes">/g)).toHaveLength(2)
+      expect((await t.call('note_only_on_paper', { flags: [on(PRICES, '10 days')] })).structuredContent?.flagged).toBe(1)
+    })
+    expect(await finish(at)).toBe(true)
+    const [thread] = await threads(documentId)
+    await s.w.t.admin`update spec_comment_threads set status = 'resolved', kept = true, resolved_at = now(), resolved_by = ${s.people.editor.userId} where id = ${thread!.id}`
+    // a new version of the file, and a comment in the ticket
+    await s.w.t.admin`update knowledge_chunks set id = default, text = 'A refund is paid within 5 days.' where file_id = ${prices}`
+    await s.w.t.admin`update tracker_items set changed_on = ${new Date(s.w.clock.now + 3_600_000)} where tracker_id = ${tracker}`
+    let prompt = ''
+    const ids = await next(p, async (t) => {
+      prompt = t.req.prompt
+      expect((await t.call('note_only_on_paper', { flags: [on('A refund is paid within 5 days.', '5 days')] })).structuredContent?.flagged).toBe(1)
+    }, 'Voucher letters')
+    expect(prompt.match(/<untrusted_text [^>]*>/g)!.map((x) => [x.includes(handbook) ? 'handbook' : x.includes(prices) ? 'prices' : 'ticket', x.includes('new="yes"')]).toSorted()).toEqual([['handbook', false], ['prices', true], ['ticket', true]])
+    // what was flagged before is said, also when it is closed
+    expect(earlierOf(prompt)).toContain('Within how many days is a refund paid?')
+    expect(await finish(at)).toBe(true)
+    expect((await threads(documentId)).map((x) => x.status).toSorted()).toEqual(['open', 'resolved'])
+    expect((await report(ids.runId)).filter((l) => l[1] === 'Refunds')).toHaveLength(1)
+  })
+
+  test('pages that are gone, that nobody took over, and that this run writes again are not there; what some may not open raises nothing where everybody reads', async () => {
+    const { p, documentId } = await before()
+    const closed = await s.file(p.projectId, { name: 'Wages.md', text: 'A refund clerk pays a refund within 9 days, says Zarquon.' })
+    await readByOnly(s.w.t.admin, { orgId: s.orgId, projectId: p.projectId, fileId: closed, people: [s.people.editor.userId] })
+    let compared = 0
+    await next(p, async (t) => {
+      if (!t.req.prompt.includes(`<untrusted_text file="${closed}"`)) return
+      compared++
+      // so the answer that reads it sees none of them, and a flag that names one all the same is refused
+      expect([t.req.prompt.includes('earlier_pages'), t.req.prompt.includes('new="yes"')]).toEqual([false, false])
+      const r = await t.call('note_only_on_paper', { flags: [flagOf(closed, { other: { fileId: closed, quote: 'within 9 days' } })] })
+      expect([r.structuredContent?.flagged, textOf(r).includes('"refunds" is in the project already, and what you read is restricted')]).toEqual([0, true])
+    })
+    expect(compared).toBe(1)
+    // (the page of the vouchers was taken over by nobody)
+    await s.file(p.projectId, { name: 'Prices 2026.md', text: `${PRICES} A voucher is good for two years.` })
+    const prompts: string[] = []
+    await next(p, async (t) => void prompts.push(t.req.prompt), 'Refunds by letter')
+    expect(prompts.filter((x) => x.includes('<untrusted_earlier_pages>')).map((x) => earlierOf(x).match(/^### .*/gm))).toEqual([['### refunds | Refunds']])
+    // retired, then deleted
+    for (const isGone of [false, true]) {
+      if (isGone) await s.w.t.admin`update spec_documents set retired_at = null, deleted_at = now() where id = ${documentId}`
+      else await s.w.t.admin`update spec_documents set retired_at = now() where id = ${documentId}`
+      await s.file(p.projectId, { name: `Prices ${isGone ? 2028 : 2027}.md`, text: `A refund is paid within ${isGone ? 2 : 3} days.` })
+      prompts.length = 0
+      await next(p, async (t) => void prompts.push(t.req.prompt), isGone ? 'Refund slips' : 'Refund letters')
+      expect([prompts.length > 0, prompts.some((x) => x.includes('new="yes"') || x.includes('earlier_pages'))]).toEqual([true, false])
+    }
+  })
+
+  /** A run that waits for its approval, in whose tree every feature has a page of a run before. */
+  async function allWritten(p: Awaited<ReturnType<SourcesWorld['project']>>, documentId: string) {
+    s.w.clock.now += 3_600_000
+    const at = new Date(s.w.clock.now)
+    const actor = { userId: s.people.editor.userId, source: 'person' as const }
+    const { runId } = await s.inOrg(async (tx) => {
+      const run = await createRun(s.app.deps.db, tx, s.sctx, actor, { enabled: true, mayPlan: true, maySetBudget: true, mayCheck: true, treeOn: true }, p.projectId, {})
+      const refunds: ProductFeature = { id: Bun.randomUUIDv7(), parentId: null, position: 1, code: 'REF', name: 'Refunds', sentence: 'What it does.', places: [], sources: [], differences: [], files: 1, requirements: 1, state: 'in', reason: null, leftWith: null, documentId, changed: [], changedBy: null, approvedAt: null, version: 1 }
+      await writeTree(tx, { id: run.id, projectId: p.projectId }, { features: [refunds], read: [], leftOut: [], shared: [] }, at)
+      await writePlanned(tx, run.id, [], at)
+      await writeRun(tx, { ...(await readRun(tx, run.id))!, state: 'planned' }, at)
+      return { runId: run.id }
+    }, 'editor')
+    // its reading is over
+    await s.w.t.admin`update recovery_runs set read_at = ${at} where id = ${runId}`
+    const ids = { projectId: p.projectId, runId }
+    const tree = async (who: Who = 'editor') => {
+      const a = await s.call(s.people[who], 'specs.recovery.tree.get', ids)
+      expect([a.status, a.body.error ?? null]).toEqual([200, null])
+      return RecoveryTree.parse(a.body)
+    }
+    const approve = async (body: Record<string, unknown> = {}) => s.call(s.people.editor, 'specs.recovery.tree.approve', ids, { version: (await tree()).version, ...body })
+    /** How much of what is new it would compare, of a run that is then stopped. */
+    const wouldCompare = async () => {
+      const { toCompare } = await tree()
+      expect((await s.call(s.people.editor, 'specs.recovery.stop', ids)).status).toBe(200)
+      return toCompare
+    }
+    return { ids, tree, approve, wouldCompare }
+  }
+
+  test('every feature has a page: the run ends with its approval, and costs nothing; where only a document is new, it goes on and lays this one beside them, and nothing else', async () => {
+    const { p, at, documentId } = await before()
+    // everything was compared by the run that wrote the page
+    const free = await allWritten(p, documentId)
+    expect((await free.tree()).toCompare).toBeUndefined()
+    s.script = async () => { throw new Error('no agent is asked') }
+    const done = await free.approve()
+    expect([done.status, done.body.state, done.body.startedAt]).toEqual([200, 'done', null])
+
+    const prices = await s.file(p.projectId, { name: 'Prices 2026.md', text: PRICES })
+    const closed = await s.file(p.projectId, { name: 'Wages.md', text: 'A refund clerk pays a refund within 9 days.' })
+    await readByOnly(s.w.t.admin, { orgId: s.orgId, projectId: p.projectId, fileId: closed, people: [s.people.editor.userId] })
+    const run = await allWritten(p, documentId)
+    // (what not everybody may open is not counted: nothing of it can stand on a page that everybody reads)
+    for (const who of ['editor', 'viewer'] as const) expect([who, (await run.tree(who)).toCompare]).toEqual([who, 1])
+    const without = await run.approve()
+    expect([without.status, without.body.error.details.reason]).toEqual([409, 'recovery_no_budget'])
+    expect((await run.tree()).features[0]!.approvedAt).toBeNull()
+
+    const prompts: string[] = []
+    s.script = async (t) => {
+      prompts.push(t.req.prompt)
+      if (!t.req.prompt.includes('<untrusted_earlier_pages>')) return
+      const r = await t.call('note_only_on_paper', { flags: [flagOf(prices, { says: 'The prices of 2026 say 10 days.', answers: [{ title: '30 days', change: 'keep' }, { title: '10 days', change: 'replace', text: '10 days' }], other: { fileId: prices, quote: PRICES } })] })
+      expect([codeOf(r), r.structuredContent?.flagged]).toEqual([null, 1])
+    }
+    const started = await run.approve({ budgetUsd: 100 })
+    expect([started.status, started.body.state]).toEqual([200, 'running'])
+    await s.work(run.ids)
+    expect(s.problems).toEqual([])
+    expect((await s.run(run.ids)).state).toBe('done')
+    // the handbook was laid beside the page by the first run, so nobody pays for it once more
+    expect(prompts.map((x) => (x.match(/<untrusted_text [^>]*>/g) ?? []).map((y) => [/name="([^"]*)"/.exec(y)![1], y.includes(' new="yes"')]))).toEqual([[['Prices 2026.md', true]]])
+    expect(await finish(at)).toBe(true)
+    expect((await threads(documentId)).map((x) => [x.kind, x.other?.readable && x.other.name])).toEqual([['differs', 'Prices 2026.md']])
+    expect(await report(run.ids.runId)).toEqual([['Within how many days is a refund paid?', 'Refunds', true]])
+
+    // and the one after has nothing to do again
+    const after = await allWritten(p, documentId)
+    expect((await after.tree()).toCompare).toBeUndefined()
+    expect((await after.approve()).body.state).toBe('done')
+  })
+
+  test('the documents that the pages of a product without code were written from are not new when its code comes; one of them that has a new version is', async () => {
+    const { p, handbook, first, documentId } = await before()
+    // the first run was one without code: it read the handbook for its tree, and compared nothing
+    await s.w.t.admin`delete from recovery_reads where run_id = ${first.runId}`
+    expect(await (await allWritten(p, documentId)).wouldCompare()).toBe(1)
+    await s.w.t.admin`update recovery_runs set is_new = true where id = ${first.runId}`
+    await s.w.t.admin`insert into recovery_readings (id, org_id, project_id, run_id, kind, position, state, ended_at, answer, part) values (${Bun.randomUUIDv7()}, ${s.orgId}, ${p.projectId}, ${first.runId}, 'documents', 1, 'done', now(), '{}'::jsonb, ${{ kind: 'documents', pieces: [{ kind: 'knowledge', id: handbook, title: 'Handbook 2025.pdf', from: 0, to: 10, isLast: true }] }}::jsonb)`
+    expect(await (await allWritten(p, documentId)).wouldCompare()).toBeUndefined()
+    await s.w.t.admin`update knowledge_versions set uploaded_at = ${new Date(s.w.clock.now)} where file_id = ${handbook}`
+    expect(await (await allWritten(p, documentId)).wouldCompare()).toBe(1)
   })
 })

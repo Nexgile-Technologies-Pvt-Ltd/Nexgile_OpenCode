@@ -161,10 +161,10 @@ export function filesOfOthers(tree: TreeAnswer, product: Pick<ReadProduct, 'foun
   return out
 }
 
-/** The tree as it is written. `before`: what the plan wrote down of the reading; `pages`: the pages that the project has now. */
-export function writtenTree(tree: TreeAnswer, product: ReadProduct, before: { read: readonly RecoveryTreeRead[]; leftOut: readonly PlacedLeftOut[] }, pages: readonly KnownPage[]): WrittenTree & { pageOf: Map<string, string> } {
+/** The tree as it is written. `before`: what the plan wrote down of the reading; `pages`: the pages that the project has now; `toldOn`: see `finishedTree`. */
+export function writtenTree(tree: TreeAnswer, product: ReadProduct, before: { read: readonly RecoveryTreeRead[]; leftOut: readonly PlacedLeftOut[] }, pages: readonly KnownPage[], toldOn?: ReadonlyMap<string, string>): WrittenTree & { pageOf: Map<string, string> } {
   // a page that is gone meanwhile is a feature like any other, and one that is new is in the tree as well
-  const finished = finishedTree(tree, pages, product.plainFolders)
+  const finished = finishedTree(tree, pages, product.plainFolders, toldOn)
   const live = new Set(pages.map((p) => p.key))
   const features = finished.features.map((f) => (f.page !== null && !live.has(f.page) ? { ...f, page: null } : f))
   const leftOut = before.leftOut.flatMap((row): PlacedLeftOut[] => {

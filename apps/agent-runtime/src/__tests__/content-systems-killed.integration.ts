@@ -8,10 +8,10 @@ import { algoliaKey, DEV_ALGOLIA } from '../../../../infra/dev/fake-apps/algolia
 import { contentfulToken, DEV_CONTENTFUL } from '../../../../infra/dev/fake-apps/contentful.ts'
 import { names } from './falling-programs.ts'
 import { filesOfOffice, FREE } from './google-office.ts'
-import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
+import { LESS_THAN_A_MINUTE, ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 import { at, flow, step } from './social-office.ts'
 
-setDefaultTimeout(900_000)
+setDefaultTimeout(1_500_000)
 
 const FILE = { type: 'string', format: 'file' }
 const KINDS = ['page', 'picture', 'record', 'nameless', 'gone', 'automation'] as const
@@ -116,7 +116,7 @@ test('three programs are killed more than 50 times while they work in the three 
     if (falls > 50) break
     const [works, before] = [worksOf(sign, 6), counted()]
     count += works.length
-    falls += await programs.fallWhile(26, () => Promise.all(works.map(async (one) => (await Bun.sleep(Math.random() * 35_000), begin(one)))), { copies: 3, mostMs: 55_000 })
+    falls += await programs.fallWhile(26, () => Promise.all(works.map(async (one) => (await Bun.sleep(Math.random() * 35_000), begin(one)))), LESS_THAN_A_MINUTE)
     await whenDone(works, before)
   }
   expect(falls).toBeGreaterThan(50)

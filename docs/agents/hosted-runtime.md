@@ -45,7 +45,7 @@ administrators of the Runtime confirm it on [the page **Studio**](connect-studio
 ## Sign-in
 
 People come in through your own sign-in service (OpenID Connect) and through nothing else. Register an application there with the address that the page shows for it, and give its client, its secret and the name of
-the claim that holds the groups. Your service has to be reachable from the internet; its names are allowed as a way out by themselves. Who may do what is said by the groups in the [settings](#settings), as in [install.md](install.md).
+the claim that holds the groups. Your service has to be reachable from the internet by a name, not by a number such as `192.0.2.7`; its names are allowed as a way out by themselves. Who may do what is said by the groups in the [settings](#settings), as in [install.md](install.md).
 
 ## Addresses
 
@@ -78,6 +78,8 @@ What is wrong is said before anything changes, with its place. When the Runtime 
 | --- | --- | --- | --- |
 | Small | 50 people | 1 shared processor, 2 GB | 40 GB |
 | Medium | 200 people | 2 shared processors, 4 GB | 40 GB |
+
+Not all of the volume is for your data: a part stays free for a restore and an export. How much you can keep stands under [Limits](#limits).
 
 Another size is another machine with the same volume. Whoever comes meanwhile waits for some seconds and is not refused. Runs that are under way go on where they were. In our test with a real database the pause was 6 seconds; it is made to stay under a minute.
 
@@ -202,6 +204,7 @@ You can take everything along at any time, and go on with a Runtime that you run
 4. **Enter the new address in your sign-in service,** and sign in.
 5. **Let an operator of each area compare the systems.** Until then every action waits, as after each [restore](restore.md). Then open work goes on.
 6. **Let the hosted one end:** [Leave](#leave). What happened there after your first file is not in it. So for the real move stop it first, and take its last file.
+7. **Connect the new one with Studio by a new code,** on its page **Studio** or with [`studio pair`](connect-studio.md#pair-a-runtime). The connection of the hosted one ends with it, and until then your own Runtime gets nothing new from Studio. Its work goes on.
 
 ## Support
 

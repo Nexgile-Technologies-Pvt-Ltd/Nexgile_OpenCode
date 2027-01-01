@@ -8,6 +8,7 @@ import type { MidStreamBehavior } from '@nexgile/shared/config'
 import type { RedirectMetadata } from '@nexgile/shared/agent/backend'
 import type { FileAttachment, SendMessageOptions } from '@nexgile/shared/protocol'
 import { outsideMessageNote } from '@nexgile/shared/threads/outside'
+import { isFromSharedChat } from '@nexgile/shared/threads/shared-chat'
 import type { BudgetEndNotice, Message, StoredAttachment, TokenUsage } from '@nexgile/core/types'
 
 export interface AutoRetryPendingHost {
@@ -151,7 +152,8 @@ export interface SessionCompletionEvent {
   errorCode?: string
   /**
    * Background agents and Workflows the session launched that are still running after the turn.
-   * Their completion wakes the session for another turn, so the work is not finished yet.
+   * Their completion wakes the session for another turn, so the work is not finished yet. One more when the next turn begins by itself at
+   * once, because somebody is signed in at a source now (CTL-7).
    * Background shells and other tasks (Monitor...) are not counted: they may never end.
    */
   backgroundWorkRunning?: number
@@ -244,8 +246,8 @@ export function canSteerTextPayload(
     if (key === 'hidden' && value === false) return false
     // Only how the chat shows the message: the model reads the same words
     if (key === 'sender' || key === 'shownAs' || key === 'author' || key === 'actsFor') return false
-    // The model is told in the note that goes with the words (steerMetadata)
-    if (key === 'outside') return false
+    // The model is told in the note that goes with the words (steerMetadata). SHW-4: a turn that answers a reader of the shared chat may do less, so it is a turn of its own
+    if (key === 'outside') return isFromSharedChat({ outside: value as SendMessageOptions['outside'] })
     // Unknown future options conservatively use the full-payload path.
     return true
   })

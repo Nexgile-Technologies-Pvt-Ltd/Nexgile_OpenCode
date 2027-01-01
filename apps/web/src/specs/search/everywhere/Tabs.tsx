@@ -15,12 +15,14 @@ export interface TabsProps {
   /** null while nothing was counted; of a kind that is missing or never counted there is none. */
   counts: ReadonlyMap<PageTab, number> | null
   missing: readonly SearchTab[]
+  /** The first numbers are on their way: each tab keeps the room of one, so that none moves away from under the pointer when they come. */
+  isCounting: boolean
   id: string
   /** `byKey`: moved to with an arrow key, which is no step to go back to. */
   onOpen(tab: PageTab, byKey: boolean): void
 }
 
-export function Tabs({ tabs, open, counts, missing, id, onOpen }: TabsProps) {
+export function Tabs({ tabs, open, counts, missing, isCounting, id, onOpen }: TabsProps) {
   const { t } = useTranslation()
   const buttons = useRef(new Map<PageTab, HTMLButtonElement>())
   useEffect(() => {
@@ -35,7 +37,8 @@ export function Tabs({ tabs, open, counts, missing, id, onOpen }: TabsProps) {
     buttons.current.get(tabs[next]!)?.focus()
   }
   return (
-    <div role="tablist" aria-label={t('specs.search.tabs.label')} className="relative -mx-1 flex min-w-0 max-w-full gap-1 overflow-x-auto p-1 [scrollbar-width:none]" data-search-tabs="">
+    // without a place of its own in the row of Tab: Firefox would stop at the box, because it scrolls, and only then at its tab
+    <div role="tablist" tabIndex={-1} aria-label={t('specs.search.tabs.label')} className="relative -mx-1 flex min-w-0 max-w-full gap-1 overflow-x-auto p-1 outline-none [scrollbar-width:none]" data-search-tabs="">
       {tabs.map((tab) => {
         const count = tab !== 'all' && missing.includes(tab as SearchTab) ? undefined : counts?.get(tab)
         return (
@@ -62,6 +65,9 @@ export function Tabs({ tabs, open, counts, missing, id, onOpen }: TabsProps) {
                 <span aria-hidden="true">{formatNumber(count)}</span>
                 <span className="sr-only"> {t('specs.search.page.results', { count })}</span>
               </span>
+            )}
+            {isCounting && count === undefined && tab !== 'code' && (
+              <span className="invisible rounded-full px-1.5 text-caption font-medium tabular-nums" aria-hidden="true" data-search-tab-room="">{formatNumber(0)}</span>
             )}
           </button>
         )

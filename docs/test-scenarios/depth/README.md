@@ -26,7 +26,8 @@ numbers every night, and before a release: [nights.md](nights.md).
 
 What people walked through from start to end, and what they found: [a new product](walks/new-product.md),
 [an existing product](walks/existing-product.md), [a year of a finished product](walks/change.md), [a very large product](walks/large-product.md) and
-[a night with a real model, measured](walks/measured.md).
+[a night with a real model, measured](walks/measured.md). At the end of the plan [all 159 functions](walks/all-functions.md) were walked once more, each
+with its state, its day and a picture; [the page for the owner](walks/for-the-owner.md) says in five minutes what came of it.
 
 The shop runs on its own: `docker compose up` in [`infra/dev/fixtures/depth-shop`](../../../infra/dev/fixtures/depth-shop/README.md),
 then http://localhost:8800 and http://localhost:8801. What to do there stands on the first page of the handbook.

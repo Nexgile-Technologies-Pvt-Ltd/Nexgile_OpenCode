@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { computeEditWriteDiffStats } from '../turn/tool-display';
-import { getUnifiedDiffStats } from '../../code-viewer/UnifiedDiffViewer';
+import { getUnifiedDiffStats } from '../../code-viewer/diff-stats';
 
 test('unchanged context is excluded from the arithmetic edit count', () => {
   const edit={oldText:'    if operator == "-":\n        return a + b',newText:'    if operator == "-":\n        return a - b'};

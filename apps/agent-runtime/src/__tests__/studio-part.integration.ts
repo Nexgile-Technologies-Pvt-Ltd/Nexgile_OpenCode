@@ -240,6 +240,13 @@ test('an operator installs a release from the list of Studio, and one that is ta
   Object.assign(finance, { forTests: true })
   expect(await inTests()).toBe(true)
   Object.assign(finance, { forTests: false })
+  // one that the way of the organisation has for other areas is not offered here, and cannot be installed here (BLD-9)
+  const [elsewhere, here] = [{ ...good, version: '4.5.0', digest: 'f'.repeat(64), areas: ['sales'] }, { ...good, areas: ['finance', 'sales'] }]
+  studio.publish([gone, here, strange, swapped, untrusted, onlyTests, elsewhere])
+  const inSales = async () => ((await call(program, await addPerson(program, 'Sam', { sales: ['operator'] }), 'GET', '/api/v1/areas/sales/studio/releases')).body as { releases: Array<{ digest: string }> }).releases.map(({ digest }) => digest)
+  await until('the other area has it', async () => (await inSales()).includes(elsewhere.digest))
+  expect((await list()).releases.map(({ digest }) => digest)).not.toContain(elsewhere.digest)
+  expect((await list()).releases).toHaveLength(5)
 
   const install = (digest: string, who = operator) => call(program, who, 'POST', `${at}/${digest}/install`)
   const error = (status: number, code: string, reason?: string) => ({ status, body: { error: { code, ...(reason && { reason }) } } })
@@ -247,6 +254,7 @@ test('an operator installs a release from the list of Studio, and one that is ta
   expect(await install('A'.repeat(64))).toMatchObject(error(400, 'bad_request'))
   expect(await install('9'.repeat(64))).toMatchObject(error(404, 'not_found'))
   expect(await install(gone.digest)).toMatchObject(error(409, 'conflict', 'taken_back'))
+  expect(await install(elsewhere.digest)).toMatchObject(error(409, 'conflict', 'other_area'))
   expect(await install(swapped.digest)).toMatchObject(error(400, 'bad_request', 'digest_differs'))
   expect(await install(untrusted.digest)).toMatchObject(error(400, 'bad_request', 'unknown_key'))
   studio.does = 'away'

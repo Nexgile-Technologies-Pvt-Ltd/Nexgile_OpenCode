@@ -4,10 +4,38 @@
  * somebody here fills or asks for are there, so a question for any other one is refused.
  */
 
+/** A field of a service that a company has made for itself, with what SAP writes about it into the description. */
+export interface OwnField {
+  type: 'Edm.String' | 'Edm.Guid' | 'Edm.Int32' | 'Edm.Int64' | 'Edm.Decimal' | 'Edm.Double' | 'Edm.Boolean' | 'Edm.DateTime' | 'Edm.DateTimeOffset' | 'Edm.Date' | 'Edm.Time' | 'Edm.TimeOfDay'
+  length?: number
+  precision?: number
+  scale?: number
+  label?: string
+  /** `UpperCase`: SAP looks for the capitals of what is asked for. `NonNegative`: zeros in front say nothing. */
+  format?: 'Date' | 'UpperCase' | 'NonNegative'
+  unit?: string
+  words?: string
+  nullable?: boolean
+  filterable?: boolean
+  sortable?: boolean
+  only?: 'single-value' | 'multi-value'
+  /** A question without a condition on it is refused. */
+  needed?: boolean
+}
 /** A text of at most so many signs, a day, a moment, an amount with the places of its currency, a number with three places, or yes and no. */
-export type Kind = number | 'day' | 'time' | 'amount' | 'number' | 'yes'
+export type Kind = number | 'day' | 'time' | 'amount' | 'number' | 'yes' | OwnField
 export interface Table {
   service: string
+  /** What people call it. */
+  label?: string
+  /** A field that holds the key of a record of another set. */
+  refs?: Readonly<Record<string, { set: string; to: string }>>
+  /** It adds up by itself (`$apply`), which only version 4 has. */
+  sums?: boolean
+  /** It counts, or not. */
+  counts?: boolean
+  /** So many rows at once. */
+  page?: number
   keys: readonly string[]
   fields: Readonly<Record<string, Kind>>
   /** What lies below it or beside it: its set, and the fields that both have. */

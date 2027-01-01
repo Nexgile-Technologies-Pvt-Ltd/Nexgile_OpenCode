@@ -9,7 +9,7 @@ import type { ManagedSession } from './managed-session'
 import type { SessionAsks } from './far-sessions'
 import { pendingSessionInputs } from './queries'
 import { tokenUsageNow } from './turn-usage-count'
-import { turnWasCutOff } from './unfinished-turn'
+import { turnNeverBegan, turnWasCutOff } from './unfinished-turn'
 import type { SessionManager } from '../SessionManager'
 
 export interface ChatNow {
@@ -40,7 +40,7 @@ export interface ChatNow {
 }
 
 /** A step that is under way, in the words that the chat shows for it. */
-function doingOf({ isProcessing, messages }: ManagedSession): string | null {
+export function doingOf({ isProcessing, messages }: ManagedSession): string | null {
   if (!isProcessing) return null
   for (let i = messages.length - 1; i >= 0; i--) {
     const { role, toolStatus, toolIntent, toolDisplayName, toolDisplayMeta, toolName } = messages[i]!
@@ -56,7 +56,7 @@ function endOf(managed: ManagedSession): ChatNow['endedWith'] {
   if (isProcessing) return null
   if (pendingAuthRequestId) return 'sign_in'
   if (lastMessageRole === 'plan' || lastMessageRole === 'error') return lastMessageRole
-  return lastTurnStopped || cutOffByStop || turnWasCutOff(managed) ? 'stop' : null
+  return lastTurnStopped || cutOffByStop || turnWasCutOff(managed) || turnNeverBegan(managed) ? 'stop' : null
 }
 
 function lastWordsOf({ messages, lastFinalMessageId, lastMessageRole }: ManagedSession): ChatNow['last'] {

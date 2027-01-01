@@ -12,13 +12,13 @@ import type { CaseFiles } from '../agent-step/input-files.ts'
 import type { ClassDesk } from '../classes/index.ts'
 import type { ContentPolicy, MeaningFinder } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject, Stops } from '../contracts/index.ts'
-import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedAgents, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
+import { type AreaActor, addCaseTest, agreeToCaseTest, type AreaTx, askForCaseTest, asRuntime, type CaseTestRow, type CaseTestWithBody, changeCaseTest, dropCaseTest, getCaseTest, getPersonInArea, getRelease, getRun, listCaseTests, listCaseTestsForStudio, listJudgedAgents, listJudgedRuns, noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits, returnCaseTest, rolesOf, type SeenCaseTest, sha256, type Store } from '../store/index.ts'
 import { type JudgedAgent, judgedInTest } from '../evals/index.ts'
 import { readCaseKey, type RuntimeKeys, type StoredRunRecord } from '../record/index.ts'
 import { type AskedFor, type Body, closeBody, openBody } from './body.ts'
 import { buildCase, canBeTest, type NoTestOf, type NoteOfTest } from './build.ts'
 import { type Finder, strictFinder } from './finder.ts'
-import { leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
+import { classedOf, leftIn, lookedAtByRules, type Refused, scopeOf, titleOfCase, whenLookedAt } from './given-out.ts'
 import { type MadeUpCase, makeUp, notesOf, replacerOf, type Right, testFile, withRight } from './made-up-case.ts'
 import { mapTexts, partsOf } from './marks.ts'
 import { PackageTexts } from './package-texts.ts'
@@ -269,9 +269,9 @@ export class CaseTestDesk {
     const { store, clock, stops } = this.options
     const sent: string[] = []
     const waits: Array<{ id: string; problem: string }> = []
-    for (const { areaId, id } of await store.asAdministrator((tx) => listCaseTestsForStudio(tx, clock.now()), 'case_tests.due')) {
+    for (const { areaId, id } of await asRuntime(() => store.asAdministrator((tx) => listCaseTestsForStudio(tx, clock.now()), 'case_tests.due'))) {
       const wait = async (problem: string, { ms = LATER_MS, isAway = false } = {}): Promise<void> => {
-        const isNew = await store.inArea(areaId, (tx) => noteCaseTestWaits(tx, id, { problem, nextAt: new Date(clock.now().getTime() + ms), isAway }), 'case_tests.wait')
+        const isNew = await asRuntime(() => store.inArea(areaId, (tx) => noteCaseTestWaits(tx, id, { problem, nextAt: new Date(clock.now().getTime() + ms), isAway }), 'case_tests.wait'))
         if (isNew) waits.push({ id, problem })
       }
       if (!this.isOn(areaId)) {
@@ -283,6 +283,11 @@ export class CaseTestDesk {
         continue
       }
       const { row, body } = (await this.read(areaId, id)) ?? {}
+      if (!row) {
+        // the class came after the second yes
+        const its = await asRuntime(() => store.inArea(areaId, (tx) => getCaseTest(tx, id), 'case_tests.hidden'))
+        if (its && (await classedOf(this.options, areaId, [its.runId])).size > 0) await wait('classed')
+      }
       if (row?.state !== 'agreed' || !body?.file) continue
       if (!(await store.inArea(areaId, (tx) => noteCaseTestLeaves(tx, id, clock.now()), 'case_tests.leaves'))) continue
       let problem: string | null
@@ -319,7 +324,7 @@ export class CaseTestDesk {
     if (!found?.body || !found.pkg) return { problem: 'gone' }
     const { row, body, pkg } = found
     // the class can have come since the draft was made, and then it goes nowhere
-    if (await this.options.store.inArea(areaId, async (tx) => (await this.options.classes?.closedRuns(tx, [row.runId]))?.has(row.runId), 'case_tests.classed')) return { problem: 'classed' }
+    if ((await classedOf(this.options, areaId, [row.runId])).has(row.runId)) return { problem: 'classed' }
     return row.state === 'draft' && row.revision === revision ? { row, body, pkg } : { problem: 'changed', row }
   }
 

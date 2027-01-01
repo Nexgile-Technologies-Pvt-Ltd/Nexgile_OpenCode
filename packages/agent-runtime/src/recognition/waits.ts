@@ -6,10 +6,12 @@
  * - Restart: what is read is kept page by page (`read-pages.ts`). Whoever looks next goes on with the first page that nobody has.
  * - Two copies of the program: both read pages of the file, and each page is read once. One of them tells the run.
  * - Cancel: a run that has ended waits for nothing, and its pages are left.
+ * - Stop: while one holds for the run, no page is begun for it. What is read stays, and the others go on when the stop is over.
  */
 import { randomUUID } from 'node:crypto'
 import { FileLost } from '../files/parts.ts'
 import { type Clock, type DurableEngine, pagesSignal } from '../contracts/index.ts'
+import { stoppedRunsIn } from '../stops/index.ts'
 import { endPageWaits, listPageWaits, type PageWait, putPageWait, takePageWaits, type Store } from '../store/index.ts'
 import type { GivenPages } from './given.ts'
 import type { Owner } from './owner.ts'
@@ -56,8 +58,8 @@ export class PageWaits {
 
   /** One turn for each file for which a run waits, and the runs hear of those that are done. False: nobody waits, or nothing could be read now. */
   async round(areaId: string, signal: AbortSignal): Promise<boolean> {
-    const { store, onError } = this.parts
-    const waits = await store.inArea(areaId, (tx) => listPageWaits(tx, { tellAgain: this.tellAgain(), limit: MOST_WAITS }), 'page_waits.list')
+    const { onError } = this.parts
+    const waits = await this.goingOn(areaId)
     const files = [...Map.groupBy(waits, ({ fileId }) => fileId)].values()
     let hasMoved = false
     await Promise.all(Array.from({ length: FILES_AT_ONCE }, async () => {
@@ -81,6 +83,19 @@ export class PageWaits {
     if (waits.length > 0) await this.tell(areaId, waits)
   }
 
+  /** Those of the runs that no stop holds. */
+  private goingOn(areaId: string): Promise<PageWait[]> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      // as many as there are may be held: they keep nobody else from the list
+      for (const held = new Set<string>(); ;) {
+        const waits = await listPageWaits(tx, { tellAgain: this.tellAgain(), limit: MOST_WAITS, without: [...held] })
+        const stopped = await stoppedRunsIn(tx, waits.map(({ runId }) => runId))
+        if (stopped.size === 0 || waits.length < MOST_WAITS) return waits.filter(({ runId }) => !stopped.has(runId))
+        for (const runId of stopped) held.add(runId)
+      }
+    }, 'page_waits.list')
+  }
+
   /** Whether anything has come of it. */
   private async turn(areaId: string, fileId: string, waits: readonly PageWait[], signal: AbortSignal): Promise<boolean> {
     const file = await fileToRead(this.parts, areaId, fileId, signal)
@@ -92,16 +107,16 @@ export class PageWaits {
     const { owner, given } = file
     const wanted = [...new Set(waits.flatMap(({ pages }) => pages))].sort((a, b) => a - b)
     const before = await this.missing(owner, fileId, wanted)
-    const isLost = await this.read(owner, given, before.slice(0, PAGES_IN_A_TURN), signal)
+    const isLost = await this.read(owner, given, before.slice(0, PAGES_IN_A_TURN), signal, async () => (await this.goingOn(areaId)).some((wait) => wait.fileId === fileId))
     const missing = new Set(isLost ? [] : await this.missing(owner, fileId, wanted))
     const done = waits.filter(({ pages }) => !pages.some((page) => missing.has(page)))
     if (done.length > 0) await this.tell(areaId, done)
     return done.length > 0 || missing.size < before.length
   }
 
-  private async read(owner: Owner, file: GivenPages, pages: readonly number[], signal: AbortSignal): Promise<boolean> {
+  private async read(owner: Owner, file: GivenPages, pages: readonly number[], signal: AbortSignal, mayBegin: () => Promise<boolean>): Promise<boolean> {
     try {
-      if (pages.length > 0) await this.parts.pages.read(owner, file, pages, signal)
+      if (pages.length > 0) await this.parts.pages.read(owner, file, pages, signal, { mayBegin })
       return false
     } catch (error) {
       if (error instanceof FileLost) return true

@@ -4,12 +4,15 @@
  */
 
 /** The time today, the date and time on another day ('' for a date that does not parse). */
-export function formatMessageTime(at: number | string | Date, now: Date = new Date()): string {
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
+import { hostNow } from '../../lib/host-clock'
+
+export function formatMessageTime(at: number | string | Date, now: Date = new Date(hostNow())): string {
   const date = at instanceof Date ? at : new Date(at)
   if (Number.isNaN(date.getTime())) return ''
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const time = date.toLocaleTimeString(shownLocale(), { hour: 'numeric', minute: '2-digit' })
   if (date.toDateString() === now.toDateString()) return time
-  const day = date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
+  const day = date.toLocaleDateString(shownLocale(), { month: 'short', day: 'numeric', ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
   return `${day}, ${time}`
 }
 

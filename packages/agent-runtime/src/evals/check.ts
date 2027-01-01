@@ -1,7 +1,7 @@
 /** Compares how a case ended with what it expects, in the order of the worth: systems, ledger, everything else that changed, the run, its output. */
 import { evaluateCondition, evaluateValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, placesOfTest } from '@nexgile/agent-spec/places'
-import { type AgentPackage, durationMs, filePath, type PackageTest, saidInTest } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, connectionsOfRead, durationMs, filePath, type PackageTest, saidInTest } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
@@ -53,7 +53,7 @@ export class CheckedTest {
   /** Such a read is done with the account of a person, and the test has to say of whom. */
   private assertPerson(): void {
     const { pkg, test } = this
-    const read = test.person ? undefined : test.expect.systems?.find(({ read }) => pkg.connections?.connections[pkg.reads[read]?.connection ?? '']?.access === 'person')
+    const read = test.person ? undefined : test.expect.systems?.find(({ read }) => Object.hasOwn(pkg.reads, read) && connectionsOfRead(pkg.reads[read]!).some((name) => pkg.connections?.connections[name]?.access === 'person'))
     if (read) throw new CannotTest('bad_test', `The read "${read.read}" sees the system with the account of a person, and the test names nobody. Add "person: { account: <name> }".`)
   }
 

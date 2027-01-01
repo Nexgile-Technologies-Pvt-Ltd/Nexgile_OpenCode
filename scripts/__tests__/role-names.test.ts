@@ -6,7 +6,7 @@
  *
  * - in the organisation: `memberAllows(who, 'member.invite')`, in a statement `memberMay(tx, 'member.invite')`;
  * - in a workspace: `mayThere(place, 'cowork.merge')`, `worksThere(place)`, `ownsIt(place)`; in the web app `mayInWorkspace(workspace, 'cowork.merge')`, in the
- *   shared app `useRightsCheck()` with the channel that is asked;
+ *   shared app `useRoleCheck()` with the channel that is asked;
  * - in a project of Specs: `roleAllowsSpecs(role, 'document.edit')` and the questions of `specs/authz.ts`.
  *
  * What only an Owner of the organisation is asked for (`isOwner`: the last one, handing it over, paying for it) has its questions in
@@ -44,7 +44,7 @@ const COMPARES = [
   /(?<![\w.])roleAllows\(/,
 ]
 
-const PLACE = 'whose workspace it is, or who only looks at it: the place on its access list, no role of the organisation (what somebody may do there is asked with `mayInWorkspace`, `useRightsCheck` or the table of the channels)'
+const PLACE = 'whose workspace it is, or who only looks at it: the place on its access list, no role of the organisation (what somebody may do there is asked with `mayInWorkspace`, `useRoleCheck` or the table of the channels)'
 const PROJECT = 'the role in one project of Specs, which its owner gives'
 const OWNER_OF = 'the field or the dialog "owner" of a thing, no role'
 const INVITED = 'what the built-in role allows that somebody is invited with'
@@ -83,14 +83,17 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/protocol/src/cloud-availability.ts': { count: 1, why: 'the order of the places in a workspace' },
   'packages/protocol/src/browser-live-view.ts': { count: 2, why: PLACE },
   'packages/browser-host/src/takeover.ts': { count: 2, why: PLACE },
+  'packages/app-ui/src/renderer/host/index.ts': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/browser/live-status.ts': { count: 2, why: PLACE },
   'packages/app-ui/src/renderer/components/screen/ScreenPanel.tsx': { count: 1, why: PLACE },
+  'packages/app-ui/src/renderer/components/screen/PhonePanel.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/projects/threads/ProjectChatMessage.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/apisetup/cloud-setup.ts': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/components/app-shell/input/NoConnectionNotice.tsx': { count: 1, why: PLACE },
   'packages/app-ui/src/renderer/pages/settings/ai-settings-roles.ts': { count: 3, why: PLACE },
   'packages/app-ui/src/renderer/components/app-shell/AppShell.tsx': { count: 3, why: 'the editor of files, a part of the window' },
   'packages/shared/src/artifacts/frame-policy.ts': { count: 1, why: 'who made the scripts of a page' },
+  'packages/shared/src/mcp/mcp-pool.ts': { count: 1, why: 'who brought a server along: a skill, or the editor in which the chat is open' },
   'packages/shared/src/slash-commands/command-names.ts': { count: 1, why: 'a reserved name of a command' },
   'packages/ui/src/components/artifacts/renderers/slides-and-data.tsx': { count: 1, why: 'where slides are shown' },
   'apps/web/src/host/shared-app-host.ts': { count: 1, why: PLACE },
@@ -107,6 +110,8 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/settings/pages/workspaces-model.ts': { count: 2, why: `${PLACE}, and the reason of a refusal` },
   'apps/web/src/settings/pages/members-model.ts': { count: 1, why: 'an extra right is offered when the built-in role does not give it' },
   'apps/web/src/settings/pages/ConnectionsPage.tsx': { count: 2, why: OWNER_OF },
+  'apps/web/src/pages/InvitePage.tsx': { count: 1, why: 'the link of the first owner of an installation (CTL-10): which words it shows' },
+  'apps/web/src/pages/first-run/InvitationAside.tsx': { count: 1, why: 'the link of the first owner of an installation (CTL-10): which words it shows' },
   'apps/web/src/settings/invite/InvitePreview.tsx': { count: 1, why: INVITED },
   'apps/web/src/settings/invite/InvitePeople.tsx': { count: 3, why: INVITED },
   'apps/web/src/specs/permissions.ts': { count: 10, why: `${PROJECT}, and for whoever leads all projects the words for why` },
@@ -125,12 +130,14 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'apps/web/src/studio/agents/register/RegistryPage.tsx': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/filter-words.ts': { count: 1, why: OWNER_OF },
   'apps/web/src/studio/agents/register/registry-words.ts': { count: 1, why: OWNER_OF },
+  'apps/web/src/company-map/graph/words.ts': { count: 1, why: OWNER_OF },
 }
 
 test('no code asks for the name of a role where it means a right', async () => {
   const found = new Map<string, string[]>()
   for (const folder of FOLDERS) {
-    for await (const file of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+    for await (const place of new Glob('**/*.{ts,tsx}').scan(ROOT + folder)) {
+      const file = place.replaceAll('\\', '/')
       if (/__tests__|\.(?:test|integration|isolated|fixtures?)\.tsx?$|(?:^|\/)(?:node_modules|dist|generated)\//.test(file)) continue
       const lines = (await Bun.file(`${ROOT}${folder}/${file}`).text()).split('\n')
       const hits = lines.flatMap((line, i) => {

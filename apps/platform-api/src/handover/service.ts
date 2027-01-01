@@ -24,6 +24,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import { eventActor, recordSpecsEvent } from '../specs/activity.ts'
 import { combineRoles, ownsProject, roleAllowsSpecs, type SpecsRole } from '../specs/authz.ts'
 import { managersOf } from '../specs/project-requests/people.ts'
+import { lockSending } from '../specs/rule-checks/store.ts'
 import type { SpecsChangeActor } from '../specs/store.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 import { canLookAfter, NONE, type HandoverEnv, type Need, type OwnedKind, type Scope, type Thing } from './kind.ts'
@@ -270,6 +271,9 @@ export async function passOn(tx: OrgTx, c: HandoverContext, actor: SpecsChangeAc
     if (!who) throw new ApiError('validation_failed', undefined, { details: [{ path: `body.groups.${i}.to`, message: 'is not another member of the organisation' }] })
     people.set(g.to, who)
   }
+
+  // whoever sends rules has this lock before the pages that they stand on: so it comes before the pages and points that are given on
+  if (input.groups.some((g) => g.kind === 'rule_check' && g.to)) await lockSending(tx)
 
   const tally = new Tally()
   const wanted = HANDOVER_KINDS.flatMap((kind) => input.groups.filter((g) => g.kind === kind))
@@ -548,12 +552,14 @@ export async function accountDeleted(tx: OrgTx, userId: string, at: Date): Promi
 
 /**
  * The job of `recordDeparture`: tells the Owners and Admins of each project what nobody looks after since `at`, and the
- * organisation's of what belongs to no project. What was passed on in the same action, or meanwhile, is not told.
+ * organisation's of what belongs to no project. What was passed on in the same action, or meanwhile, is not told, and neither
+ * is what its own module tells (`toldElsewhere`).
  */
 export async function tellLeft(tx: OrgTx, notifier: Notifier, at: Date): Promise<number> {
   const entries = (await waitingEntries(tx, { projectId: null, limit: MOST })).filter((e) => e.state === 'left' && e.createdAt.getTime() === at.getTime())
   const left: Array<{ projectId: string | null; name: string | null; from: string | null }> = []
   for (const kind of ALL_KINDS) {
+    if (kind.toldElsewhere) continue
     for (const t of await stillLeft(tx, kind, entries.filter((e) => e.kind === kind.kind))) if (!t.askedId) left.push({ projectId: t.projectId, name: t.entry.fromName, from: t.entry.fromId })
   }
   const projects = await projectsOf(tx, left.map((l) => ({ id: '', title: null, ref: null, projectId: l.projectId })))

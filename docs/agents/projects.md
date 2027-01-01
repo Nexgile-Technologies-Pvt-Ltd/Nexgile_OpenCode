@@ -8,6 +8,8 @@ between two of them](versions-page.md), and [its folder in Git](git.md#the-page)
 
 The start page of Studio lists the projects, the one that was changed last first. From six projects on there is **Find a project**: it shows those
 with all of the words in the name or the description, and the words stand in the address (`/o/<organisation>/studio?search=refund`).
+So do the words and the filters of the other lists on the pages of Studio: they are still there after a reload and when somebody comes back to the
+list, and a link to it shows somebody else the same lines.
 
 **Project**, beside the name, holds what a person does with the project as a whole: its name and description, [a new project from this
 one](#a-new-project-from-this-one), and [deleting it](#deleting). A Viewer does not have this menu. **Deleted projects**, below the list on the
@@ -192,6 +194,11 @@ the newest version as `base`.
 The joined text is checked by reading it again. A file that is no valid YAML in one of the three states is not joined; the whole file is then
 one place. `packages/agent-spec/src/merge` does all of this without a server, so a command line or a page can use it too.
 
+What stands beside the files has no version: the title and the description of a project, a [group](project-members.md), a [set of tests](test-sets.md), the
+name of a [Runtime](connect-studio.md), and who answers for a table of the [library](decision-tables.md). A change of these says with `was` what the person
+saw. When somebody else has changed the same field since, nothing is saved: 409 `conflict` with `reason: changed_meanwhile`, and `now` has what stands
+there. The page shows it and keeps what the person typed; the next press replaces it. Without `was` the change is written as it comes.
+
 ## The routes
 
 All of them are under `/api/v1/orgs/:orgId/studio/projects` and need a session. Every member reads; Owners, Admins and Editors change, as far as the
@@ -262,6 +269,9 @@ on in [a new project from this one](#a-new-project-from-this-one), or [delete](#
 A project with a published [release](studio-releases.md) stays until somebody takes the release back. Any other one can be deleted by anybody
 who may edit, and brought back for 30 days. A project that only some people see is deleted and brought back by whoever manages it. A request to a deleted project answers 404 with `reason: project_deleted`, by whom and when, so
 an open page can offer to bring it back.
+
+What it has running in a Runtime is stopped: tries, test rounds and attempts at a better version. Nobody could see them any more, and they would go on costing money. The same happens when a branch is deleted. Judges of the library that are measured with a
+project go on, because they belong to the organisation.
 
 Then the daily job `studio.projects.purge` deletes it with all its versions, from an hour after the last moment at which somebody can bring it
 back. Years of work are too much for one statement, so it goes in parts, each in a transaction of its own

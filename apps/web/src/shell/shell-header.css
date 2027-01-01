@@ -44,7 +44,7 @@
 }
 .shell-header [data-product-link] svg { color: var(--text-secondary); }
 .shell-header [data-product-link]:hover { color: var(--foreground); background: color-mix(in srgb, var(--surface-sunken) 60%, transparent); }
-.shell-header [data-product-link]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell-header [data-product-link]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 /* Light: the page has the colour, the way to it a grey field and its own small mark. */
 .shell-header [data-product-link][aria-current] { background: var(--surface-sunken); color: var(--foreground); font-weight: 600; }
 .shell-header [data-product-link][aria-current] svg { color: var(--accent-text); }

@@ -1,8 +1,10 @@
 /** The agents of other platforms that agents of this area may ask, and which of ours they may ask. The address of the page has the search in it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useMemo } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import { wayWords } from '../../http-services/words.ts'
 import { Marks, Waiting } from '../../mcp/pages/ServerList.tsx'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -26,7 +28,7 @@ export function AgentList({ area, known, above }: { area: AreaOfMe; known: Shown
   const { address } = useConsole()
   const all = known.data?.agents ?? NONE
   const search = address.query().get('search')?.trim() ?? ''
-  const found = useMemo(() => all.filter((one) => [one.name, one.address].some((text) => text.toLowerCase().includes(search.toLowerCase()))), [all, search])
+  const found = useMemo(() => all.filter((one) => [one.name, one.address].some((text) => lookedFor(text).includes(lookedFor(search)))), [all, search])
   const isLong = useIsLong(search !== '' || all.length > FEW)
   const isAdministrator = maySee({ needs: 'other_agents.save' }, area.roles)
   const nothing = t(all.length === 0 ? 'a2a.none' : 'a2a.nothing')
@@ -34,7 +36,7 @@ export function AgentList({ area, known, above }: { area: AreaOfMe; known: Shown
     <Page title={t('connections.agents')} above={above} known={known}>
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('a2a.what')}</p>
       <div className="max-w-6xl space-y-4">
-        {known.data?.canSave === false && isAdministrator && <Notice>{t('mcp.onlyFile')}</Notice>}
+        {known.data?.canSave === false && isAdministrator && <Notice><SettingsOff area={area} says="mcp.onlyFile" /></Notice>}
         {area.features?.includes('settings') && maySee({ needs: 'settings.list' }, area.roles) && <Waiting area={area.id} />}
         <div className="grid items-start gap-4 xl:grid-cols-2">
           <section aria-labelledby="ours" className="min-w-0 space-y-4 rounded-lg border bg-paper p-4">

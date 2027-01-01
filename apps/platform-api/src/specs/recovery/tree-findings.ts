@@ -170,11 +170,12 @@ export function withoutPlace(tree: TreeAnswer, findings: readonly TreeFinding[],
 /**
  * A tree as it is written when nobody is asked any more: each page of the project is in it, with the name that people gave it, the letters
  * of its numbers and the place where it stands; and a feature whose name is still a folder's, a path, a piece of code or another feature's has one from its sentence.
+ * `toldOn`: of a second run the page that speaks most of a finding which is as it was (`toldPages`).
  */
-export function finishedTree(tree: TreeAnswer, pages: readonly TreePage[], folders: ReadonlySet<string>): TreeAnswer {
+export function finishedTree(tree: TreeAnswer, pages: readonly TreePage[], folders: ReadonlySet<string>, toldOn: ReadonlyMap<string, string> = new Map()): TreeAnswer {
   const known = new Map(pages.map((p) => [p.key, p.name]))
   const about = new Map(pages.flatMap((p) => (p.about ? [[p.key, p.about] as const] : [])))
-  const named = withPagesByName(tree.features, pages).map((f): TreeFeature => (f.page !== null && known.has(f.page) ? { ...f, name: known.get(f.page)! } : f))
+  const named = withPagesTold(withPagesByName(tree.features, pages), pages, toldOn).map((f): TreeFeature => (f.page !== null && known.has(f.page) ? { ...f, name: known.get(f.page)! } : f))
   const faults = new Map(faultyNames(named, folders).map((f) => [f.code, f.fault]))
   const used = new Set(named.map((f) => f.name))
   const features = named.map((f): TreeFeature => {
@@ -190,7 +191,10 @@ export function finishedTree(tree: TreeAnswer, pages: readonly TreePage[], folde
   const missing = pages.filter((p) => !there.has(p.key))
   const codes = treeCodes(missing.map((p) => ({ code: '', name: p.name, parent: null })), features.map((f) => f.code))
   const all = [...features, ...missing.map((p, i): TreeFeature => ({ code: codes[i]!, name: p.name, does: '', under: null, from: [], alsoReads: [], page: p.key, differs: [] }))]
-  return { ...tree, features: pagesInPlace(all.map((f) => (f.does === '' && f.page !== null ? { ...f, does: about.get(f.page) ?? '' } : f)), pages) }
+  // the code of a page is there, also when what was found of it stands in the tree under another name, as written already
+  const toldBy = Map.groupBy(toldOn.keys(), (id) => toldOn.get(id)!)
+  const withCode = all.map((f) => (f.page !== null && f.from.length === 0 && toldBy.has(f.page) ? { ...f, alsoReads: [...new Set([...f.alsoReads, ...toldBy.get(f.page)!])] } : f))
+  return { ...tree, features: pagesInPlace(withCode.map((f) => (f.does === '' && f.page !== null ? { ...f, does: about.get(f.page) ?? '' } : f)), pages) }
 }
 
 /** WLK-3: a feature with the name of a page that the tree does not have is that page: the answer forgot to say so. */
@@ -201,6 +205,25 @@ function withPagesByName(features: readonly TreeFeature[], pages: readonly TreeP
     const page = f.page === null ? missing.get(plainName(f.name)) : undefined
     if (page === undefined) return f
     missing.delete(plainName(f.name))
+    return { ...f, page }
+  })
+}
+
+/**
+ * The same for a page that a person gave another name: a feature is that page when the page speaks of all that was found of it. Only one with something
+ * new below it, which is written anew else, under the name that the person changed; without that it is left out as written already (`writtenBefore`).
+ */
+function withPagesTold(features: readonly TreeFeature[], pages: readonly TreePage[], toldOn: ReadonlyMap<string, string>): TreeFeature[] {
+  if (toldOn.size === 0) return [...features]
+  const there = new Set(features.flatMap((f) => f.page ?? []))
+  const missing = new Set(pages.flatMap((p) => (there.has(p.key) ? [] : [p.key])))
+  const below = Map.groupBy(features, (f) => f.under)
+  const isTold = (f: TreeFeature): boolean => f.page === null && f.from.every((id) => toldOn.has(id)) && (below.get(f.code) ?? []).every(isTold)
+  return features.map((f) => {
+    const on = new Set(f.from.map((id) => toldOn.get(id)))
+    const [page] = on
+    if (f.page !== null || on.size !== 1 || page === undefined || !missing.has(page) || isTold(f)) return f
+    missing.delete(page)
     return { ...f, page }
   })
 }

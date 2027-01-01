@@ -11,6 +11,11 @@ output "dns_records" {
   value       = local.outputs.dns_records
 }
 
+output "api_cdn_origin_id" {
+  description = "Where the CDN reaches the API inside the network, for a second site in front of the same API (the previews module): on AWS the id of the CloudFront VPC origin, null elsewhere and without api_load_balancer."
+  value       = local.outputs.api_cdn_origin_id
+}
+
 output "routes" {
   description = "Path routes to other origins, in order; every one is uncached."
   value       = local.routes

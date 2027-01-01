@@ -48,6 +48,9 @@ describe('the size of a machine', () => {
     expect(large.status).toBe(201)
     expect(await create(people().editor, [free.id], 'large')).toMatchObject(refused('medium', 'Trying things'))
     expect(await create(people().editor, [paid.id], 'medium')).toMatchObject(refused('small', 'Payments'))
+    // Administrators read who wanted more, and that it was a set of rules (LST-3)
+    const denied = await w.t.admin<Array<{ who: string; outcome: string; action: string }>>`select actor_id as who, outcome, details->>'action' as action from audit_events where org_id = ${A()} and action = 'authz.denied' and details->>'reason' = 'rule_set' order by occurred_at, id`
+    expect([...denied]).toEqual([people().admin, people().editor, people().editor].map((who) => ({ who: who.userId, outcome: 'denied', action: 'rule_set.size' })))
     const theirs = await create(people().editor, [free.id], 'medium')
     expect(theirs.status).toBe(201)
 

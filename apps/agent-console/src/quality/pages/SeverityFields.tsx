@@ -35,11 +35,11 @@ export function SeverityFields({ title, scale, value, ofPackage, proposed, onCha
   const change = (word: Severity, upTo: number | undefined): void => onChange(severityWith(value, word, upTo, scale, { isTyped }))
   return (
     <details data-severity-of={title} open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)} className="text-label">
-      <summary className="inline-flex min-h-8 max-w-full cursor-pointer items-center text-secondary underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11">
+      <summary aria-describedby={`${id}-judge`} className="inline-flex min-h-8 max-w-full cursor-pointer items-center text-secondary underline underline-offset-2 wrap-anywhere pointer-coarse:min-h-11">
         {t('quality.severity', { what: problem ? '…' : value || ofPackage ? severityWords(texts, (value ?? ofPackage)!, scale) : t('quality.severity.unsaid') })}
       </summary>
       <fieldset className="space-y-2 pt-1 pb-2">
-        <legend className="sr-only">{t('quality.severity.of', { judge: visible(title) })}</legend>
+        <legend id={`${id}-judge`} className="sr-only">{t('quality.severity.of', { judge: visible(title) })}</legend>
         <label className="flex min-h-8 items-start gap-2 pointer-coarse:min-h-11">
           <input type="checkbox" className="mt-1 size-4 shrink-0" checked={value !== undefined} onChange={(event) => onChange(event.target.checked ? (proposed ?? ofPackage ?? severityFrom({}, scale)) : undefined)} />
           <span className="min-w-0">

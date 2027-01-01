@@ -20,7 +20,7 @@ import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
 import { PI_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
-import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, mistakeLimitOf, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession, mistakeLimitOf, sessionTriesOut, threadHasRunSteps, threadLooksIntoAlarm, threadMeasures, threadTriesOut } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -342,6 +342,16 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     }
   });
 
+  // A line for a process that has just ended, or reads no more. Without a listener the error is one of the whole
+  // process here, which in a workspace of the cloud holds everybody's chats. The end of the child refuses what waits;
+  // one that stays without reading would leave it waiting, so it is ended.
+  child.stdin?.on('error', (error) => {
+    this.debug(`Subprocess reads no more: ${error.message}`);
+    setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 2_000).unref();
+  });
+
   // Handle subprocess exit
   child.on('exit', (code, signal) => {
     this.handleSubprocessExit(code, signal);
@@ -447,6 +457,7 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     includeRunSteps: threadHasRunSteps(this.config.session?.id),
     // AUT-6: it looks into an alarm
     includeIncident: threadLooksIntoAlarm(this.config.session?.id),
+    includeMeasure: threadMeasures(this.config.session?.id),
     // CWK-4: its change can be tried out here; or this is the agent that tries one
     includeTryItOut: threadTriesOut(this.config.session?.id),
     includeTryOut: sessionTriesOut(this.config.session?.id),

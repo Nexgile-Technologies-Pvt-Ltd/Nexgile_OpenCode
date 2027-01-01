@@ -12,11 +12,12 @@ import { createSqlConnector, type DatabaseLook, SqlSettingsSchema } from '../ind
 import { comparedBy } from '../sqlserver.ts'
 import { askedReadTests } from './asked-read-tests.ts'
 import { ATTACKS } from './attacks.ts'
-import { contentsTests } from './contents-tests.ts'
+import { contentsFor, contentsTests, describedFor } from './contents-tests.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
+import { sourceChangesTests } from './source-changes-tests.ts'
 import { estimateOf, expectOwnLine, withSession } from './own-line-tests.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
 import { expectSameTables, expectToldBefore, TEXTS } from './told-before.ts'
@@ -51,6 +52,24 @@ contentsTests('sqlserver', async () => {
   const q = (name: string) => `[${name}]`
   const t = (table: string) => table.split('.').map(q).join('.')
   return { connect: { settings: shop.settings, password: shop.secret }, run: (statement) => shop.run(statement), t, q, grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`), text: '^varchar\\(100\\)$', database: null, saysViews: false, close: () => shop.close() }
+})
+
+sourceChangesTests('SQL Server', async () => {
+  const shop = await openSqlServerShop(server)
+  const q = (name: string) => `[${name}]`
+  const t = (table: string) => table.split('.').map(q).join('.')
+  const connect = { settings: shop.settings, password: shop.secret }
+  return {
+    engine: 'sqlserver', q, t, run: (statement) => shop.run(statement), grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`), makeSchema: (name) => shop.run(`create schema ${q(name)}`),
+    types: { text: 'nvarchar(100)', short: 'char(5)', amount: 'decimal(38, 2)', net: 'decimal(10, 2)', word: 'varchar(10)', wide: 'nvarchar(10)', int: 'int', big: 'bigint', yes: 'bit', day: 'date', local: 'datetime2', moment: 'datetimeoffset', float: 'float', long: 'nvarchar(max)', photo: 'varbinary(max)' },
+    retype: (table, column, type) => `alter table ${t(table)} alter column ${q(column)} ${type}`,
+    rename: (table, name) => `exec sp_rename '${table}', '${name}'`,
+    renameColumn: (table, from, to) => `exec sp_rename N'${table}.${from}', N'${to}', 'COLUMN'`,
+    addColumn: (table, column, type) => `alter table ${t(table)} add ${q(column)} ${type}`,
+    look: async () => ({ engine: 'sqlserver', tables: (await contentsFor('sqlserver', connect)).tables }),
+    describe: (tables) => describedFor('sqlserver', connect, tables),
+    close: () => shop.close(),
+  }
 })
 
 describe('the tests of every connector, with a proxy before the server', () => {

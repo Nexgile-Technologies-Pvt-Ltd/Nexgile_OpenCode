@@ -12,7 +12,7 @@
  * - A base can be searched in an index that the company has already (KBS-7). That one has no versions here, and nobody has approved it.
  * - A connection can name several bases, or a label. They are searched as one (`group.ts`).
  */
-import { searchWords } from '@nexgile/agent-spec/documents'
+import { ageAsked, searchWords } from '@nexgile/agent-spec/documents'
 import type { ClassDesk } from '../../classes/index.ts'
 import type { Clock, DocumentPart, FoundDocument, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { askBase } from '../../knowledge-bases/ask.ts'
@@ -35,7 +35,7 @@ import { baseOfAccount, baseOfNumber, groupOfAccount, KNOWLEDGE, numberOfDocumen
 import { factsAsked, notesOnFacts, rowsOfFacts } from './facts.ts'
 import { createGroupReader, type GroupReaderParts } from './group.ts'
 import { aboutOf, type AddressOf, approvedOf, type Asking, notAsked, type Open, openBases, whyNotApproved } from './open.ts'
-import { conditionsOf, whichDocuments } from './where.ts'
+import { conditionsOf, newerFirst, whichDocuments } from './where.ts'
 
 export interface KnowledgeConnectorParts {
   store: Store
@@ -143,13 +143,13 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         if (searchWords(question).length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = clock.now().toISOString()
         const here = await open(call)
-        const { base, index, version, settings, reader, day } = here
+        const { base, index, version, settings, reader, day, timeZone } = here
         const only = conditionsOf(where, day)
         const system = `the knowledge base "${base.id}"`
         const nothing = `Nothing was found in ${system}.`
         if (version === null && index === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There is no document in ${system} yet, so nothing was found. Say that you do not know.`] }
         const approved = approvedOf(here)
-        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
+        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, timeZone, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
         await classes?.tookDocuments(call.areaId, index === null ? idsIn(chosen, left) : [])
@@ -167,6 +167,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
             ...(answer?.notAsked ?? []).map(notAsked),
             ...(left.length > 0 && chosen.length === 0 ? [] : isAllUnder(answer) ? [nothingFits(system, settings!.least)] : notesOf(nothing, by, answer, found)),
             ...whichDocuments([...(settings?.where ?? []), ...where].map(({ field }) => field), system),
+            ...(chosen.length > 0 ? newerFirst([ageAsked(own.age, settings?.age ?? null)]) : []),
             ...(answer ? howItWent(answer, { least: settings?.least ?? 0, notDrafted }) : []),
           ],
           documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((of) => said({ ...about(of), title: of.title, parts: [] }, why))],

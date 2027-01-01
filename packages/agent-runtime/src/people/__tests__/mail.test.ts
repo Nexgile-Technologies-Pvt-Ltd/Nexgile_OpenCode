@@ -40,7 +40,7 @@ describe('the words', () => {
     const stop = line({ about: 'stop', kind: 'still_stopped', until: null, link: stopsLink('https://agents.example.com/', 'finance') })
     const { subject, text } = mailText({ area, lines: [stop], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop still holds')
-    expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/stops', ''])
+    expect(text.split('\n').slice(0, 3)).toEqual(['A stop still holds after one day. Let it go on, or leave it as it is.', 'https://agents.example.com/areas/finance/agents', ''])
     expect(mailText({ area, lines: [stop, line()], hasMore: false, inbox }).subject).toBe('Finance: 2 things wait')
   })
 
@@ -63,7 +63,7 @@ describe('the words', () => {
   test('runs that are stopped until an operator decides, because of a revoked key', () => {
     const { subject, text } = mailText({ area, lines: [line({ about: 'stop', kind: 'asked', until: null, link: stopsLink('https://agents.example.com', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop waits')
-    expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/stops'])
+    expect(text.split('\n').slice(0, 2)).toEqual(['Runs are stopped until you decide. Let them go on, or end them.', 'https://agents.example.com/areas/finance/agents'])
   })
 
   test('approved documents with a new version: how many, and no name', () => {

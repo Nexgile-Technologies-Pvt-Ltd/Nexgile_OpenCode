@@ -44,6 +44,8 @@ export interface RunIndex {
   isPackage(requestKey: string): boolean
   /** The title of a job in the plan of a step. Undefined: this person may not read it. */
   titleOfJob(planKey: string, job: string): string | undefined
+  /** The action that got this receipt. Undefined: the event is not among these. */
+  actionOf(receipt: string): EventOf<'action.asked'> | undefined
   /** What a file of this run is called. Undefined: it came from somewhere else, or this person may not read its name. */
   nameOfFile(id: string): string | undefined
   /** Whether a request has its answer. */
@@ -109,6 +111,8 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
   const jobs = new Map<string, string>()
   /** By their numbers. */
   const files = new Map<string, string>()
+  /** The request of each receipt. */
+  const receipts = new Map<string, string>()
   /** For each role, the model that answers in the place of the first one. */
   const inPlace = new Map<string, string>()
   const otherModel = new Set<RunEvent>()
@@ -215,6 +219,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       case 'action.unknown':
         answered.add(event.requestKey)
         if (event.type === 'action.unknown') unknown.add(event.requestKey)
+        if (event.type === 'action.done') receipts.set(event.receipt, event.requestKey)
         break
       case 'approval.decided':
         answered.add(event.approvalId)
@@ -266,6 +271,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
     isPackage: (requestKey) => pressOf(requestKey)?.isPackage === true,
     titleOfJob: (planKey, job) => jobs.get(`${planKey} ${job}`),
     nameOfFile: (id) => files.get(id),
+    actionOf: (receipt) => actions.get(receipts.get(receipt) ?? ''),
     channelsOf: (approvalId) => [...(channels.get(approvalId) ?? [])],
     questionOf: (questionId) => questions.get(questionId),
     isOtherModel: (event) => otherModel.has(event),

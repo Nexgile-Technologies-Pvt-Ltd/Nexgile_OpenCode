@@ -86,7 +86,7 @@ export function BuildLog({ orgId, environmentId, build, steps, step, onStep }: {
               atEnd.current = true
               onStep(event.target.value === '' ? null : Number(event.target.value))
             }}
-            className="h-8 min-w-0 max-w-64 rounded-md border border-border bg-background px-2 text-label-sm"
+            className="h-8 min-w-0 max-w-64 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
           >
             <option value="">{t('web.settings.environments.logAll')}</option>
             {steps.map((s, index) => <option key={index} value={index}>{firstLine(s.label)}</option>)}

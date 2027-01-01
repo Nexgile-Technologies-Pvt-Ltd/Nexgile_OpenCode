@@ -14,6 +14,8 @@ export interface TopicsInSearchParts {
 
 /** Not a problem of the text: the model does not answer now. */
 class Away extends Error {}
+/** Nor this: a person holds the model back. */
+class Stopped extends Error {}
 class Kept extends Error {}
 
 export class TopicsInSearch {
@@ -25,7 +27,7 @@ export class TopicsInSearch {
     return this.parts.modelOf(areaId) !== null
   }
 
-  async judge(of: Asker, topics: readonly AllowedTopic[], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'kept' | 'no_vector' }> {
+  async judge(of: Asker, topics: readonly AllowedTopic[], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'stopped' | 'kept' | 'no_vector' }> {
     const model = this.parts.modelOf(of.areaId)
     if (model === null) return { problem: 'away' }
     const vectorOf: VectorOf = async (words) => {
@@ -33,7 +35,7 @@ export class TopicsInSearch {
       if ('vector' in got) return got.vector
       if (got.without === 'kept') throw new Kept()
       if (got.without === 'no_vector') return null
-      throw new Away()
+      throw got.without === 'stopped' ? new Stopped() : new Away()
     }
     try {
       // the text first: when the rules of the area keep it from this model, the model hears nothing at all
@@ -41,8 +43,9 @@ export class TopicsInSearch {
       return (await this.byMeaning.judge(model, topics, before, text, vectorOf, signal)) ?? { problem: 'no_vector' }
     } catch (error) {
       if (error instanceof Kept) return { problem: 'kept' }
+      if (error instanceof Stopped) return { problem: 'stopped' }
       if (error instanceof Away) return { problem: 'away' }
-      if (error instanceof VectorProblem) return { problem: error.code === 'bad_request' ? 'no_vector' : 'away' }
+      if (error instanceof VectorProblem) return { problem: error.code === 'bad_request' ? 'no_vector' : error.code === 'stopped' ? error.code : 'away' }
       throw error
     }
   }

@@ -28,11 +28,12 @@ import * as db from './store.ts'
 export interface Writer extends StudioActor {
   userId: string
 }
-/** Who asks. `approves`: what their place in the organisation lets them. */
+/** Who asks. `approves` and `writes`: what their place in the organisation lets them. */
 export interface Caller extends Writer {
   approves: boolean
+  writes: boolean
 }
-export type Reader = Pick<Caller, 'userId' | 'approves'>
+export type Reader = Pick<Caller, 'userId' | 'approves' | 'writes'>
 
 export function record<A extends AuditAction>(env: Pick<StudioEnv, 'audit'>, tx: OrgTx, by: StudioActor, action: A, judge: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: by.audit, action, target: { type: 'studio_judge', id: judge }, outcome: 'success', ...by.meta, details }, tx)
@@ -151,7 +152,8 @@ async function waitingOf(tx: OrgTx, by: Reader, row: db.JudgeRow): Promise<Studi
 export async function getJudge(tx: OrgTx, by: Reader, id: string): Promise<StudioJudge> {
   const { row, name, version, file } = await openJudge(tx, id)
   // a project can have a ready one under another name, so all files are looked at
-  const uses = (row ? await db.inProjects(tx, name) : (await db.inProjects(tx, null)).filter(({ ready }) => ready === id)).filter((one) => (row ? one.ready === null : true) && one.version <= (row?.newest ?? version))
+  const usesIn = async () => (row ? await db.inProjects(tx, name) : (await db.inProjects(tx, null)).filter(({ ready }) => ready === id)).filter((one) => (row ? one.ready === null : true) && one.version <= (row?.newest ?? version))
+  const uses = await usesIn()
   const numbers = { agreements: await db.agreements(tx, row ? id : null), marked: await db.markedCounts(tx), has: uses.map((one) => ({ ...one, projects: 1 })) }
   return {
     judge: infoOf(row ? rowInfo(row) : readyInfo(id), numbers),
@@ -160,6 +162,7 @@ export async function getJudge(tx: OrgTx, by: Reader, id: string): Promise<Studi
     waits: row ? await waitingOf(tx, by, row) : null,
     versions: row ? await db.versionsOf(tx, id) : [],
     uses: [...uses.filter((one) => one.version < version), ...uses.filter((one) => one.version >= version)].map(db.useJson),
+    unseen: row && by.writes ? (await forNobody(tx, usesIn)).length - uses.length : 0,
     severity: await severityOfJudge(tx, id, file),
   }
 }
@@ -181,10 +184,11 @@ export async function createJudge(env: StudioEnv, tx: OrgTx, by: Caller, input: 
   // the title is looked at with the rest of the file
   const title = typeof input.file.title === 'string' ? input.file.title.slice(0, 200) : ''
   const name = input.name ?? idFrom(title, 'judge', new Set([...taken, ...READY_JUDGES]))
-  const { counts, file, title: said, about, looksAt: looks } = newVersionOf(name, 1, input.file)
+  const version = await db.firstVersion(tx, name)
+  const { counts, file, title: said, about, looksAt: looks } = newVersionOf(name, version, input.file)
   const id = Bun.randomUUIDv7()
-  await db.insertJudge(tx, id, name, { ...counts, file, title: said, about, looksAt: looks, code: null, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
-  await record(env, tx, by, 'studio.judge.written', id, { version: 1, kind: counts.kind })
+  await db.insertJudge(tx, id, name, { ...counts, file, title: said, about, looksAt: looks, code: null, version, note: input.note, userId: by.userId, at: new Date(env.now()) })
+  await record(env, tx, by, 'studio.judge.written', id, { version, kind: counts.kind })
   return getJudge(tx, by, id)
 }
 

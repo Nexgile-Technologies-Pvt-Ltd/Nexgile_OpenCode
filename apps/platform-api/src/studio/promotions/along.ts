@@ -12,7 +12,7 @@ import { copyCases } from '../classes/cases.ts'
 import { currentMap, entryOfFile, fileOf, holdMap, isApprovedHere } from '../ontology/catch-up.ts'
 import { approvalsBefore, insertDecisions, readEntries, readVariants, writeEntries, type MapRow, type NewDecision } from '../ontology/store.ts'
 import { openProject } from '../projects/service.ts'
-import { bringSets } from '../tests/store.ts'
+import { bringSets, type Seen } from '../tests/store.ts'
 import { copyUses } from '../texts/store.ts'
 import type { BranchEnv } from '../branches/service.ts'
 
@@ -65,18 +65,15 @@ async function approveAs(tx: OrgTx, projectId: string, version: number, paths: r
   return rows.length
 }
 
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-const personIdOf = ({ by }: Approved): string | null => {
-  const id = by.replace(/^person:/, '')
-  return UUID.test(id) ? id : null
-}
-
 /** What somebody approved in the source holds in the target too, where the words are the same. */
 export async function bringApprovals(tx: OrgTx, from: string, to: { id: string; version: number }, paths: readonly string[], now: Date): Promise<number> {
   if (!paths.some((path) => entryOfFile(path))) return 0
   await currentMap(tx, await openProject(tx, from))
-  const given = new Map<string, Given>()
-  for (const row of await entriesIn(tx, from, paths)) if (await isApprovedHere(row)) given.set(nameOf(keyOf(row)), { approved: row.entry.approved!, personId: personIdOf(row.entry.approved!) })
+  const approved: Array<StudioMapKey & { digest: string; as: Approved }> = []
+  for (const row of await entriesIn(tx, from, paths)) if (row.digest !== null && (await isApprovedHere(row))) approved.push({ ...keyOf(row), digest: row.digest, as: row.entry.approved! })
+  // the file names the person as the package does; who that is stands in the decision
+  const people = new Map((await approvalsBefore(tx, from, approved.map(({ kind, id, digest }) => ({ kind, id, digest })), now)).map((one) => [nameOf(one), one.personId]))
+  const given = new Map(approved.map((one): [string, Given] => [nameOf(one), { approved: one.as, personId: people.get(nameOf(one)) ?? null }]))
   return approveAs(tx, to.id, to.version, paths, given, now)
 }
 
@@ -88,10 +85,10 @@ export async function giveApprovalsBack(tx: OrgTx, to: { id: string; version: nu
   return approveAs(tx, to.id, to.version, before.map(({ kind, id }) => fileOf(kind, id)), given, now)
 }
 
-/** What is in no file. `since`: when the two branches last met, so nothing comes again that somebody deleted meanwhile. */
-export async function bringTheRest(env: BranchEnv, tx: OrgTx, from: string, to: string, since: Date, now: Date): Promise<{ cases: number }> {
-  const { cases } = await bringSets(tx, from, to, since, { sets: STUDIO_TESTS_LIMITS.sets, cases: STUDIO_TESTS_LIMITS.cases, bytes: STUDIO_TESTS_LIMITS.storedBytes })
-  await copyCases(env, tx, from, to, since)
+/** What is in no file. `seen`: what each of the two knows, so everything new comes, and nothing comes again that somebody deleted over there. */
+export async function bringTheRest(env: BranchEnv, tx: OrgTx, from: string, to: string, seen: { target: Seen; source: Seen }, now: Date): Promise<{ cases: number }> {
+  const { cases } = await bringSets(tx, from, to, seen, { sets: STUDIO_TESTS_LIMITS.sets, cases: STUDIO_TESTS_LIMITS.cases, bytes: STUDIO_TESTS_LIMITS.storedBytes })
+  await copyCases(env, tx, from, to, seen)
   await copyUses(tx, from, to, now)
   return { cases }
 }

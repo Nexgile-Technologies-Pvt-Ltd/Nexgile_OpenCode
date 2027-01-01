@@ -63,6 +63,9 @@ asks the platform instead (`apps/platform-api/src/modules/git/person/`):
 | Fetches from another server | `git fetch` goes to `/api/v1/git-person/read/<repository>.git` of the platform, with an access of ours that only reads. The platform adds the connection's access, which could write |
 | Anything else at the Git server | In the name of our bot, or not at all. Nothing approves, merges, comments or changes a setting as a person |
 
+- **The main branch needs the right "Merge"** ([roles](../cloud/roles.md)). A push that names `main`, `master` or the default branch of the repository comes to the
+  platform with the person's name on it, and is refused before the server hears of it when this person may not merge here. Who tried it stands in the audit log
+  (`git.person_push`, `denied`, `right_missing`). With the right, the rules of the repository at its server decide, as for every push.
 - **Every request is checked again:** that the feature is on and the choice is still "the person", that this person is in the workspace (its owner, or
   connected in the last 24 hours, or asked for the cloud run that runs in it), that the repository is in it, and that the account is linked. During a long
   push that is looked at every 15 seconds, and the push is broken off when it is not so any more.
@@ -94,7 +97,7 @@ before the agent's first command. While the feature is off, or the organisation 
 | The person has no account linked, or is not in the workspace now | The same |
 | The access of the person ended, or their organisation wants its own sign-in first | Nobody's, until the account is linked again |
 
-- **A folder for each session** beside the runner's credential socket (`/run/nexgile/git/<name>`) has the session's Git settings and two sockets: one for the
+- **A folder for each session** in the memory of the container (`/tmp/.nexgile-git/<name>`) has the session's Git settings and two sockets: one for the
   access that Git asks for, one for `gh`. The sandbox of the session shows this folder alone, read-only, and not the socket that all shared before.
   When the first folder is made, that socket is made anew, so a command that began earlier has nothing more of it. The runner's own
   Git (the clones, the refreshes) has a second socket beside it, `git-credentials.sock.own`, which no command's sandbox shows and
@@ -111,7 +114,8 @@ before the agent's first command. While the feature is off, or the organisation 
 - **The terminal** of a session is of the person who opened it, until somebody else types into it. **Create PR** and the Changes panel act for the person
   who pressed the button.
 - **After a turn** its person counts for two minutes more, for what the turn started. A session that rests does nothing in anybody's name.
-- **The choice of the organisation holds in every session at once**, as soon as the runner heard it, which is within 30 seconds. While the platform does not
+- **The choice of the organisation holds in every session at once**, as soon as the runner heard it. It asks when a message, a shell or **Create PR** begins, so what was just saved holds for
+  them; in a turn that runs already it holds within 30 seconds. While the platform does not
   answer, the choice that it said last holds, also after a restart of the runner (`person-git-choice.json` in its config folder, which names nobody). Where the
   person's name is required, nothing is committed for somebody about whom the platform could not be asked.
 - **What waits for an account** says so to the agent, and the chat shows the person a card that leads to their Git accounts. The runner looks every 15 seconds
@@ -137,7 +141,7 @@ No person is in front of these, so their commits and pull requests are our bot's
 
 The card of a thread's pull request says whose name it has: "In the name of Eddie Editor", or of our bot with the reason or with the person beside it. The runner knows it from opening it, so it says nothing of a pull request that somebody opened at the Git server.
 
-An answer about names is used for 30 seconds, so a new choice of the organisation counts at the latest half a minute later. Whether something may be
+Each message begins with what the organisation chose by then. While a turn runs an answer about names is used for 30 seconds, so there a new choice counts at the latest half a minute later. Whether something may be
 pushed or opened is asked each time.
 
 Where nobody can sign in at a server yet, it is as for a person without a linked account: our bot does the work there with the connection's own access,
@@ -191,4 +195,5 @@ our bot why it is ours (`GET /api/v1/orgs/:orgId/git/commits`, table `agent_comm
 
 `user.git_account_linked`, `user.git_account_unlinked` (with the reason) and `user.git_account_ended`, each with the kind of server and nothing else of the
 account. `git.person_push` and `git.person_pull_request` say who did it from which workspace in which repository, with the number of branches or of the pull
-request, and never a name, a title or an access. An organisation finds them all in its own audit log.
+request, and never a name, a title or an access. `git.bot_push` says the same of a push in our bot's name where the organisation lets people do only what they may
+at the Git server, with the people whose right was asked; a refused one is there too. An organisation finds them all in its own audit log.

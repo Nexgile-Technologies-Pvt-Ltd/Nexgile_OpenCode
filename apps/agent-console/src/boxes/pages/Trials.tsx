@@ -6,7 +6,7 @@ import { momentIn } from '../../ui/time.ts'
 import { aboutOf, megabytes, triedName, type State, type Trial } from '../standing.ts'
 import { Row, Table } from './Table.tsx'
 
-export function Trials({ state: { limits, trials, triedAt } }: { state: State }) {
+export function Trials({ state: { limits, trials, triedAt }, timeZone }: { state: State; timeZone: string }) {
   const { t, language } = useTexts()
   const names = (tried: readonly string[]): string => tried.map((what) => { const name = triedName(what); return name ? t(`box.tried.${name}`) : visible(what) }).join(', ')
   const tried = (about: Trial['about']): ReactNode => {
@@ -26,7 +26,7 @@ export function Trials({ state: { limits, trials, triedAt } }: { state: State })
       <Row name={t('box.can.time')} cells={[t('box.can.time.allowed', { seconds, memory: megabytes(memory) }), t('box.can.time.refused', { processes })]} columns={[t('box.can.allowed'), t('box.can.refused')]} />
       <Row name={t('box.can.rights')} cells={[t('box.can.never'), tried('rights')]} columns={[t('box.can.allowed'), t('box.can.refused')]} />
       <Row name={t('box.can.secrets')} cells={[t('box.can.never'), tried('secrets')]} columns={[t('box.can.allowed'), t('box.can.refused')]} />
-      {triedAt !== null && <p className="px-4 py-3 text-label text-secondary">{t('box.triedAt', { at: momentIn(language, Date.parse(triedAt)) })}</p>}
+      {triedAt !== null && <p className="px-4 py-3 text-label text-secondary">{t('box.triedAt', { at: momentIn(language, Date.parse(triedAt), timeZone) })}</p>}
     </Table>
   )
 }

@@ -8,7 +8,7 @@ import { readPublicKey, type TrustedKey, type VerifiedRelease, verifyReleaseWith
 import { withChats } from '@nexgile/agent-spec/chats'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { otherCalls, withAsked } from '@nexgile/agent-spec/others'
-import { type AgentPackage, daysOfFiles, keysOfPackage } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, daysOfFiles, isAppCall, keysOfPackage } from '@nexgile/agent-spec/schema'
 import { pause } from '../clock/index.ts'
 import { choicesOf } from '../connection-choices/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
@@ -24,13 +24,13 @@ import { EMBEDDING_ROLE, labelsInWords, type LevelsQuestion, type ModelChoice, r
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, basesOfGroup, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listMailDesigns, listOutsideDomains, listReleases,
-  listPackageUses, listReleasesInUse, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
+  listPackageUses, listNewestReleases, listReleasesInUse, listReleasesToActivate, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
 } from '../store/index.ts'
 import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
-import { compareArchives, type Comparison } from './compare.ts'
+import { compareReleases, type Comparison } from './compare.ts'
 import { agentsWithTools, asksOf, basesOf, codeOf, connectionsOf, decidingOf, featuresOf, labelsMissing, modelsOf, onWith, sortsTopics } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
@@ -38,7 +38,7 @@ import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
 import { isTestedRole, levelsOf, passedWith, type TestsForModels, testsForModels, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import { STOPS_BASE } from './types.ts'
-import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult, ToolsMissing } from './types.ts'
+import type { ActivateResult, BaseNeed, By, Confirmed, InstallRefusal, InstallResult, Missing, MissingSystem, Refused, ReleasesOptions, RemoveResult, RetireResult, ToolsMissing } from './types.ts'
 
 /** Packages that a process keeps ready. */
 const MOST_KEPT = 100
@@ -78,6 +78,11 @@ class KeysChanged extends Error {}
 type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
 /** Null: it cannot be read any more. */
 type OpensPackage = (tx: AreaTx, digest: string) => Promise<AgentPackage | null>
+interface Retired {
+  release: ReleaseRow
+  wasActive: boolean
+  openRuns: number
+}
 /** What the other package lacks today and can have tomorrow. Two packages that use each other are activated one after the other. */
 const NOT_THERE_YET: ReadonlySet<OtherNeed['why']> = new Set<OtherNeed['why']>(['not_active', 'no_release'])
 
@@ -87,6 +92,15 @@ const orNull = (opened: Promise<AgentPackage>): Promise<AgentPackage | null> =>
     if (error instanceof CannotRun) return null
     throw error
   })
+
+function systemOf(pkg: AgentPackage, connection: string): MissingSystem {
+  const { kind = '', app, access } = pkg.connections?.connections[connection] ?? {}
+  const own = { connection, kind, ...(access !== undefined && { access }) }
+  if (app === undefined) return own
+  const actions = [...Object.values(pkg.reads), ...Object.values(pkg.actions)].flatMap((one) => (one.connection === connection && isAppCall(one.call) ? [one.call.action] : []))
+  const starts = Object.values(pkg.workflows).flatMap(({ triggers }) => triggers.flatMap((trigger) => (trigger.kind === 'app' && trigger.connection === connection ? [trigger.start] : [])))
+  return { ...own, app, actions: [...new Set(actions)].sort(), starts: [...new Set(starts)].sort() }
+}
 
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
@@ -346,7 +360,7 @@ export class StoredReleases implements Releases {
       const { now, users } = await this.othersIn(tx, open)
       const { breaks } = await consequencesFor(users, now, without(now, releaseId), release.package)
       if (breaks.length > 0 && !isConfirmed) return { kind: 'refused', reason: 'used_by_others', about: breaks.map(({ package: name, version }) => ({ package: name, message: `${name} ${version} uses it.` })), message: `${breaks.length === 1 ? 'Another package uses' : 'Other packages use'} this release: ${breaks.map(({ package: name, version }) => `${name} ${version}`).join(', ')}. Without it, their steps that need it fail in new runs. Ask those who answer for ${breaks.length === 1 ? 'it' : 'them'} first.` }
-      const { openRuns } = await this.retireIn(tx, release, by.actor, reason)
+      const [{ openRuns }] = (await this.retireIn(tx, [release], by.actor, reason)) as [Retired]
       await this.followUses(tx, open)
       return { kind: 'retired', release: (await getRelease(tx, releaseId))!, openRuns }
     }, 'releases.retire')
@@ -354,16 +368,23 @@ export class StoredReleases implements Releases {
     return result
   }
 
-  private async retireIn(tx: AreaTx, release: ReleaseRow, actor: AreaActor, reason: string): Promise<{ wasActive: boolean; openRuns: number }> {
+  private async retireIn(tx: AreaTx, releases: readonly ReleaseRow[], actor: AreaActor, reason: string): Promise<Retired[]> {
     const { clock } = this.options
-    const wasActive = await deactivateRelease(tx, release.id)
-    if (wasActive) await followRelease(tx, release.package, null, clock.now())
-    const openRuns = await countOpenRuns(tx, release.id)
-    // One that nobody trusts any more stays so: the event says that it is a retired one when somebody trusts it again (`trustAgain`)
-    if (release.state === 'revoked' ? (await whyRetired(tx, release.id)) === null : await setReleaseState(tx, release.id, 'retired', reason, 'installed')) {
-      await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor, details: { releaseId: release.id, package: release.package, version: release.version, wasActive, openRuns, reason } })
+    // The rows of all releases first, then the area: a start that takes one of them comes to the area after it too
+    const ended: Array<{ release: ReleaseRow; wasActive: boolean; isNew: boolean }> = []
+    for (const release of releases) {
+      const wasActive = await deactivateRelease(tx, release.id)
+      // One that nobody trusts any more stays so: the event says that it is a retired one when somebody trusts it again (`trustAgain`)
+      ended.push({ release, wasActive, isNew: release.state === 'revoked' ? (await whyRetired(tx, release.id)) === null : await setReleaseState(tx, release.id, 'retired', reason, 'installed') })
     }
-    return { wasActive, openRuns }
+    const retired: Retired[] = []
+    for (const { release, wasActive, isNew } of ended) {
+      if (wasActive) await followRelease(tx, release.package, null, clock.now())
+      const openRuns = await countOpenRuns(tx, release.id)
+      if (isNew) await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor, details: { releaseId: release.id, package: release.package, version: release.version, wasActive, openRuns, reason } })
+      retired.push({ release, wasActive, openRuns })
+    }
+    return retired
   }
 
   /**
@@ -378,10 +399,12 @@ export class StoredReleases implements Releases {
     await store.inArea(areaId, async (tx) => {
       await lockReleases(tx)
       const usedBy = usersByRelease(await listPackageUses(tx))
-      for (const digest of digests) {
+      const theirs: ReleaseRow[] = []
+      for (const digest of new Set(digests)) {
         const release = await findReleaseByDigest(tx, digest)
-        if (!release) continue
-        const { wasActive, openRuns } = await this.retireIn(tx, release, { kind: 'system' }, 'It was taken back in Studio.')
+        if (release) theirs.push(release)
+      }
+      for (const { release, wasActive, openRuns } of await this.retireIn(tx, theirs, { kind: 'system' }, 'It was taken back in Studio.')) {
         const { id, package: name, version } = release
         if (!wasActive && !usedBy.has(id)) continue
         // Nobody can activate one again whose key is revoked, and its open runs wait for an operator
@@ -561,7 +584,9 @@ export class StoredReleases implements Releases {
   async changes(areaId: string, before: string, after: string, signal?: AbortSignal): Promise<Comparison> {
     try {
       const [was, is] = [await this.fileOf(areaId, before), await this.fileOf(areaId, after)]
-      return await compareArchives({ archive: was.archive, isDraft: was.release.isDraft }, { archive: is.archive, isDraft: is.release.isDraft }, signal)
+      // the digest names all files of a release, and a draft of them is read in another way
+      const key = [before, was.release.isDraft, after, is.release.isDraft].join(' ')
+      return await compareReleases(key, { archive: was.archive, isDraft: was.release.isDraft }, { archive: is.archive, isDraft: is.release.isDraft }, signal)
     } catch (error) {
       if (error instanceof CannotRun) return 'unreadable'
       throw error
@@ -719,6 +744,20 @@ export class StoredReleases implements Releases {
     const releases = await this.options.store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')
     const all = await Promise.all(releases.filter(({ isActive }) => isActive || !active).map(async ({ digest, isActive }) => ({ digest, isActive, pkg: await this.load(areaId, digest) })))
     return all.flatMap(({ digest, pkg, isActive }) => (pkg ? [{ digest, pkg, isActive }] : []))
+  }
+
+  /** The packages that runs use now, and those that are installed and that nobody has activated yet: whoever prepares the area for one names it before. One that cannot be read is left out. */
+  async inUseOrNew(areaId: string): Promise<AgentPackage[]> {
+    const [inUse, newest] = await Promise.all([this.inUse(areaId), this.options.store.inArea(areaId, (tx) => listNewestReleases(tx), 'releases.newest')])
+    const names = new Set(inUse.map(({ manifest: { name } }) => name))
+    const waiting = await Promise.all(newest.filter((one) => !names.has(one.package)).map(({ digest }) => this.load(areaId, digest)))
+    return [...inUse, ...waiting.filter((pkg) => pkg !== null)]
+  }
+
+  /** Of each package the newest release that waits to be activated, for what an area sets up before. One that cannot be read is left out. */
+  async toActivate(areaId: string): Promise<AgentPackage[]> {
+    const digests = await this.options.store.inArea(areaId, (tx) => listReleasesToActivate(tx), 'releases.to_activate')
+    return (await Promise.all(digests.map((digest) => this.load(areaId, digest)))).filter((pkg) => pkg !== null)
   }
 
   /** The same with the drafts that somebody tries, for whoever has to know that a name is nowhere. `isWhole` is false when one of them cannot be read. */
@@ -903,12 +942,13 @@ export class StoredReleases implements Releases {
   private async basesMissing(tx: AreaTx, pkg: AgentPackage): Promise<BaseNeed[]> {
     const found: BaseNeed[] = []
     const askers = askersIn(pkg)
+    const groups = groupAskersIn(pkg)
     const { brings, only } = broughtTo(pkg)
     for (const { base: id, connections, decides } of basesOf(pkg)) {
       const base = await getBase(tx, id)
       const roles = cannotSearch(askers.get(id) ?? [], base)
       const say = (why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base: id, connections, why, ...(who.length > 0 && { roles: [...who] }) })
-      if (!base) say('not_there', roles)
+      if (!base) say('not_there', [...new Set([...roles, ...groups.flatMap(({ group, askers: those }) => ('bases' in group && group.bases.includes(id) ? cannotSearch(those, null) : []))])].sort())
       else if (!only.has(id) && !isOpenTo(base, pkg.manifest.name)) say('not_open')
       else {
         if (brings.has(id) && !mayWrite(base, pkg.manifest.name)) say('takes_nothing')
@@ -917,7 +957,7 @@ export class StoredReleases implements Releases {
       }
     }
     const deciding = decidingOf(pkg)
-    for (const { connection, group, askers: those } of groupAskersIn(pkg)) {
+    for (const { connection, group, askers: those } of groups) {
       const open = (await basesOfGroup(tx, group)).filter((base) => isOpenTo(base, pkg.manifest.name))
       const say = (base: string, why: BaseNeed['why'], who: readonly string[] = []) => void found.push({ base, connections: [connection], why, ...(who.length > 0 && { roles: [...who] }) })
       // each one that it names has said above what it lacks
@@ -928,6 +968,11 @@ export class StoredReleases implements Releases {
       if ('label' in group && deciding.has(connection)) for (const base of open) if (!(await isApprovedNow(tx, base, this.options.clock.now()))) say(base.id, 'not_approved')
       const roles = cannotSearchAny(those, open)
       if (roles.length > 0) for (const { id } of open) say(id, 'not_for_them', roles)
+      // a label is what the area says, and these the package names one by one
+      if ('bases' in group) for (const base of open) {
+        const some = cannotSearch(those, base).filter((role) => !roles.includes(role))
+        if (some.length > 0) say(base.id, 'not_in_all', some)
+      }
     }
     return found
   }
@@ -944,7 +989,9 @@ export class StoredReleases implements Releases {
     }
     const { needed, reserves } = modelsOf(pkg)
     if (sortsTopics(pkg) && !needed.includes(JUDGE_ROLE) && !roles.has(EMBEDDING_ROLE)) needed.push(JUDGE_ROLE)
-    return { connections: connectionsOf(pkg).filter((name) => !isThere(name) && !leftOut.includes(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), keys: this.keysMissing(tx.area, pkg), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), tools: await this.toolsMissing(tx, pkg, [...needed, ...reserves]), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
+    const connections = connectionsOf(pkg).filter((name) => !isThere(name) && !leftOut.includes(name))
+    const systems = connections.map((connection) => systemOf(pkg, connection))
+    return { connections, ...(systems.length > 0 && { systems }), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)), keys: this.keysMissing(tx.area, pkg), labels: labelsMissing(pkg, this.options.lacksLabels ? (role, asked) => this.options.lacksLabels!(tx.area, role, asked) : () => []), tools: await this.toolsMissing(tx, pkg, [...needed, ...reserves]), access, asks: await this.asksOf(tx, pkg), features: this.featuresOff(tx.area, pkg), bases: await this.basesMissing(tx, pkg), accounts: (await this.options.accounts?.(tx, pkg)) ?? [], others: await this.othersMissing(tx, pkg) }
   }
 
   private keysMissing(area: string, pkg: AgentPackage): string[] {

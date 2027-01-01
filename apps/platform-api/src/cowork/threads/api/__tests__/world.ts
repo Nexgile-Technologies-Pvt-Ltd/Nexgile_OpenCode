@@ -1,5 +1,6 @@
 /** The world of the threads from outside (test/helpers/threads-world.ts), called over HTTP with tokens, and a receiver for the calls to an address. */
-import { COWORK_THREAD_ROUTES, CoworkThreadCallBody, type ApiTokenScope } from '@nexgile/platform-client'
+import { COWORK_THREAD_ROUTES, CoworkThreadCallBody, FIRST_PARTY_CLIENT_ID, TERMINAL_OAUTH_SCOPES, type ApiTokenScope, type OAuthScope } from '@nexgile/platform-client'
+import { issueTestGrant } from '../../../../../test/helpers/oauth.ts'
 import { threadsWorld, type ThreadsWorld } from '../../../../../test/helpers/threads-world.ts'
 import { BASE, type Person, type WorldApp } from '../../../../../test/helpers/two-orgs.ts'
 import { insertToken } from '../../../../modules/api-tokens/store.ts'
@@ -33,8 +34,10 @@ export interface ApiWorld extends ThreadsWorld {
   path(rest?: string, of?: string, orgId?: string): string
   api(who: Who, method: string, path: string, body?: unknown, headers?: Record<string, string>, signal?: AbortSignal): Promise<Got>
   /** Calls a route, wants its status, and reads the answer with its schema. */
-  get<Id extends RouteId>(id: Id, who: Who, o?: { threadId?: string; tokenId?: string; hostId?: string; query?: string; body?: unknown; key?: string; status?: number }): Promise<any>
+  get<Id extends RouteId>(id: Id, who: Who, o?: { threadId?: string; tokenId?: string; hostId?: string; askId?: string; door?: string; query?: string; body?: unknown; key?: string; status?: number }): Promise<any>
   token(kind: 'personal' | 'service', of: Person, scopes?: ApiTokenScope[], o?: { name?: string; role?: 'admin' | 'editor' | 'viewer'; orgId?: string; expiresAt?: Date }): Promise<Token>
+  /** What the engine on somebody's computer has after `nexgile cloud login`: a token for `/api` of our own program (CLI-2). */
+  terminal(of: Person, scopes?: OAuthScope[], clientId?: string): Promise<Token>
   /** Names the workspaces of a service token, as its administrator. */
   name(token: Token, by: Person, workspaceIds: string[]): Promise<void>
   /** Allows a host, as the owner; its secret. */
@@ -82,7 +85,7 @@ export async function apiWorld(tag: string): Promise<ApiWorld> {
   }
   world.get = async (id, who, o = {}) => {
     const route = COWORK_THREAD_ROUTES[id]
-    const path = route.path.replace(':orgId', A).replace(':threadId', o.threadId ?? '').replace(':tokenId', o.tokenId ?? '').replace(':hostId', o.hostId ?? '')
+    const path = route.path.replace(':orgId', A).replace(':threadId', o.threadId ?? '').replace(':tokenId', o.tokenId ?? '').replace(':hostId', o.hostId ?? '').replace(':askId', encodeURIComponent(o.askId ?? '')).replace(':door', o.door ?? '')
     const got = await world.api(who, route.method, `${path}${o.query ? `?${o.query}` : ''}`, o.body, o.key ? { 'idempotency-key': o.key } : {})
     const status = o.status ?? ('status' in route ? route.status : 200)
     if (got.status !== status) throw new Error(`${id}: ${got.status} instead of ${status}: ${got.text.slice(0, 600)}`)
@@ -94,6 +97,10 @@ export async function apiWorld(tag: string): Promise<ApiWorld> {
       insertToken(tx, { kind, userId: kind === 'personal' ? of.userId : null, name: o.name ?? 'build', scopes, serviceRole: kind === 'service' ? (o.role ?? 'editor') : null, createdBy: of.userId, createdAt: at, expiresAt: o.expiresAt ?? new Date(at.getTime() + 300 * 86_400_000) }),
     )
     return { id: row.id, token }
+  }
+  world.terminal = async (of, scopes = [...TERMINAL_OAUTH_SCOPES], clientId = FIRST_PARTY_CLIENT_ID) => {
+    const { accessToken, grantId } = await issueTestGrant({ db: w.t.db, userId: of.userId, scopes, resources: ['/api'], clientId, now: new Date(w.clock.now) })
+    return { id: grantId, token: accessToken }
   }
   world.name = async (token, by, workspaceIds) => void (await world.get('orgs.apiTokens.workspaces.set', by, { tokenId: token.id, body: { workspaceIds } }))
   world.host = async (host) => {

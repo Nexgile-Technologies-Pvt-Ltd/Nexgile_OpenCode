@@ -18,13 +18,14 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, type MemberCreatedAccess, memberAllows, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
+import { type AppLanguageCode, AUDITOR_ACTIONS, DomainJoinRole, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, isOwner, isRight, mayChangeMember, mayGiveRole, memberAllows, type MemberCreatedAccess, type OrgFileLimit, type OrgRole, PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type PersonalDataPolicy, type RightId, type SetOrgFileLimitBody, standingOf, STUDIO_APPROVER_ACTIONS, type WithdrawCreatedAccessBody } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { acrossTheirOrganisations, isOwnerRow, standingAcross, type Who } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireUnchanged } from '../../http/unchanged.ts'
+import { knownLanguage } from '../../languages/index.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { acceptsOneByOne } from '../../specs/page-takes/one-by-one.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
@@ -34,7 +35,9 @@ import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
+import { chosenFileLimit } from '../file-transfers/limit.ts'
 import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
+import { useUpFirstOwnerLink, type FirstOwnerLink } from '../installation/first-owner.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
 import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
@@ -46,6 +49,16 @@ import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
  * open connections with 4106, and their next connection carries the new role.
  */
 export const MEMBERSHIP_CHANGED_CHANNEL = 'membership_changed'
+
+/** Whose membership of which organisation a `membership_changed` notification is about; without a person it is everybody's. */
+export function parseMembershipChange(payload: string): { orgId: string; userId: string | null } | null {
+  try {
+    const said = JSON.parse(payload) as { org_id?: unknown; user_id?: unknown } | null
+    return typeof said?.org_id === 'string' ? { orgId: said.org_id, userId: typeof said.user_id === 'string' ? said.user_id : null } : null
+  } catch {
+    return null
+  }
+}
 
 /** The `membership_changed` notification, sent on commit. */
 export async function notifyMembershipChanged(tx: OrgTx, userId: string | null): Promise<void> {
@@ -137,6 +150,8 @@ export interface MembershipRow {
   auditor?: true
   /** The rights of the own roles that count for the person (CTL-3). */
   rights?: RightId[]
+  /** EVR-5: the language that it starts its people with. Only `meOrganisations` reads it. */
+  language?: AppLanguageCode | null
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -164,7 +179,7 @@ export function encodeCursor(us: string, id: string): string {
 export function decodeCursor(cursor: string | undefined): Cursor | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^(\d{1,19})\.([0-9a-f-]{36})$/i.exec(text)
+  const m = /^(\d{1,18})\.([0-9a-f-]{36})$/i.exec(text)
   if (!m || !UUID.test(m[2] as string)) {
     throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
   }
@@ -292,8 +307,8 @@ export class OrgStore {
     })
   }
 
-  /** A new organisation with the caller as its owner (`org.created`). */
-  async createOrg(actor: Actor, input: { name: string; slug: string }): Promise<OrgRow> {
+  /** A new organisation with the caller as its owner (`org.created`). `around` runs in the transaction that makes it, before the first row and after the last: what it throws leaves no organisation. */
+  async createOrg(actor: Actor, input: { name: string; slug: string }, around?: { first: (tx: OrgTx) => Promise<void>; last: (tx: OrgTx) => Promise<void> }): Promise<OrgRow> {
     await this.reclaimSlug(input.slug)
     const id = Bun.randomUUIDv7()
     const taken = slugTaken()
@@ -301,6 +316,7 @@ export class OrgStore {
       return await this.db.withOrg(
         id,
         async (tx) => {
+          await around?.first(tx)
           // One person's creations one at a time, so the quota holds under parallel requests.
           await lock(tx, `orgs.create:${actor.userId}`)
           const counted = await tx.named('orgs.count_created')<{ n: number }>`
@@ -318,6 +334,7 @@ export class OrgStore {
           await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug: input.slug })
           const createdAt = rows[0]?.created_at as Date
           await runOrgCreatedHooks(tx, { orgId: id, createdBy: actor.userId, personal: false, at: createdAt })
+          await around?.last(tx)
           return { id, slug: input.slug, name: input.name, createdAt, personal: false }
         },
         { userId: actor.userId, name: 'orgs.create' },
@@ -409,8 +426,8 @@ export class OrgStore {
       userId,
       async (tx) => {
         await acrossTheirOrganisations(tx, userId)
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean }>`
-          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; studio_approver: boolean; auditor: boolean; who: Standing; created_at: Date; suspended: boolean; personal: boolean; language: string | null }>`
+          select o.id, o.slug, o.name, m.role, m.studio_approver, m.auditor, ${standingAcross(tx)} as who, o.created_at, o.suspended_at is not null as suspended, o.personal, o.settings->>'language' as language
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
@@ -427,6 +444,7 @@ export class OrgStore {
           ...(r.studio_approver ? { studioApprover: true as const } : {}),
           ...(r.auditor ? { auditor: true as const } : {}),
           ...(r.who.rights ? { rights: r.who.rights.filter(isRight) } : {}),
+          language: knownLanguage(r.language),
         }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
@@ -640,6 +658,38 @@ export class OrgStore {
       update organizations set settings = case when ${timeZone}::text is null then settings - 'timeZone' else jsonb_set(settings, '{timeZone}', to_jsonb(${timeZone}::text), true) end where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.time_zone_changed', { type: 'organization', id: tx.orgId }, { time_zone: timeZone })
     return timeZone
+  }
+
+  /** EVR-5: the language in which the app starts for whoever chose none (`settings.language`); null: that of their browser. */
+  async language(tx: OrgTx): Promise<AppLanguageCode | null> {
+    const [row] = await tx.named('orgs.language')<{ language: string | null }>`select settings->>'language' as language from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (!row) throw new ApiError('not_found')
+    return knownLanguage(row.language)
+  }
+
+  /** EVR-5: change it; `org.language_changed` when it changed. `was`: what they saw; somebody else was faster when it is another one now. */
+  async setLanguage(tx: OrgTx, actor: Actor, language: AppLanguageCode | null, was?: AppLanguageCode | null): Promise<AppLanguageCode | null> {
+    await tx.named('orgs.language_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const now = await this.language(tx)
+    if (now === language) return language
+    if (was !== undefined && was !== now) throw new ApiError('conflict', undefined, { details: { reason: 'version_conflict' } })
+    await tx.named('orgs.language_set')`
+      update organizations set settings = case when ${language}::text is null then settings - 'language' else jsonb_set(settings, '{language}', to_jsonb(${language}::text), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.language_changed', { type: 'organization', id: tx.orgId }, { language })
+    return language
+  }
+
+  /** SHW-8: change the largest file for a workspace, when it is still what the person saw; `org.file_limit_changed` when it changed. */
+  async setFileLimit(tx: OrgTx, actor: Actor, { mb, was }: SetOrgFileLimitBody, mostMb: number): Promise<OrgFileLimit> {
+    if (mb !== null && mb > mostMb) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.mb', message: `must be at most ${mostMb}, which this installation allows` }] })
+    await tx.named('orgs.file_limit_lock')`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    const now = await chosenFileLimit(tx)
+    if (now === mb) return { mb, mostMb }
+    if (now !== was) throw new ApiError('conflict', 'Somebody else changed the limit in the meantime.', { details: { reason: 'changed_elsewhere', mb: now } })
+    await tx.named('orgs.file_limit_set')`
+      update organizations set settings = case when ${mb}::int is null then settings - 'fileLimitMb' else jsonb_set(settings, '{fileLimitMb}', to_jsonb(${mb}::int), true) end where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.file_limit_changed', { type: 'organization', id: tx.orgId }, { mb, was_mb: now })
+    return { mb, mostMb }
   }
 
   /** DRD-9: whether a knowledge file with a secret is refused (`settings.specs.refuseSecretFiles`; absent: no, its line is hidden). */
@@ -1266,6 +1316,38 @@ export class OrgStore {
   }
 
   /**
+   * CTL-10: the first owner of an installation for one customer makes its organisation with the link they got (`org.created`,
+   * `installation.first_owner_joined`). The link goes in the same transaction, so a second press finds none (404). Only for the address it was
+   * made for, which their sign-in has to have confirmed, as with an invitation.
+   */
+  async acceptFirstOwner(actor: Actor & { sessionId: string }, link: FirstOwnerLink): Promise<{ orgId: string; role: 'owner' }> {
+    const me = await this.ownEmail(actor.userId)
+    if (!me.verified || !me.email) {
+      throw new AuthzRefusal('invitation.accept', 'email_unverified', 'forbidden', {
+        message: 'Verify your email address to accept this invitation.',
+        details: { reason: 'email_unverified' },
+        target: { invitation_id: link.id },
+      })
+    }
+    if (me.email.toLowerCase() !== link.email.toLowerCase()) {
+      throw new AuthzRefusal('invitation.accept', 'email_mismatch', 'forbidden', {
+        message: 'This link is for another email address.',
+        details: { reason: 'email_mismatch', invitedEmail: maskEmail(link.email) },
+        target: { invitation_id: link.id },
+      })
+    }
+    const org = await this.createOrg(actor, { name: link.orgName, slug: link.orgSlug }, {
+      // first, so that a second press waits here and finds no link, and is not told that the name is taken
+      first: (tx) => useUpFirstOwnerLink(tx, link.id, this.clock()),
+      last: async (tx) => {
+        await tx.named('orgs.accept_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
+        await this.record(tx, actor, 'installation.first_owner_joined', { type: 'organization', id: tx.orgId }, { link_id: link.id })
+      },
+    })
+    return { orgId: org.id, role: 'owner' }
+  }
+
+  /**
    * Join by the domain of one's own confirmed address (`member.domain_joined`). Everything that allowed it is read again
    * under the lock of the organisation's seats: the domain is still confirmed, its people may still join, and nobody
    * removed the person since they last joined. Whatever of it fails answers 404, as for an organisation that is not
@@ -1287,7 +1369,7 @@ export class OrgStore {
         const role = await this.domainJoinRole(tx)
         const confirmed = await tx.named('orgs.join_domain')`
           select 1 from org_domains d join organizations o on o.id = d.org_id
-          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and not o.personal`
+          where d.org_id = ${tx.orgId} and d.domain = ${domain}::citext and d.state = 'verified' and o.suspended_at is null and o.key_locked_at is null and not o.personal`
         if (!role || confirmed.length === 0 || (await removedByOthersSinceJoined(tx, actor.userId)) || (await isSwitchedOff(tx, { userId: actor.userId, email }))) throw new ApiError('not_found')
         await this.checkSeats(tx, {})
         await tx.named('orgs.join_insert')`insert into memberships (org_id, user_id, role) values (${tx.orgId}, ${actor.userId}, ${role})`

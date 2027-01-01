@@ -93,6 +93,25 @@ export interface WaitingStart {
   counted?: number;
 }
 
+/**
+ * AUT-3: an event of GitHub that a task heard of, and on which way: its own look, or the platform to whose triggers it listens as well. The other
+ * way finds it here, and gives it no second run.
+ */
+export interface HeardEvent {
+  /** `githubEventMark`. */
+  mark: string;
+  way: 'own' | 'platform';
+  /** The event's key, or the id of the start: the same way asks again after a kill. */
+  id: string;
+  at: number;
+  /** The words by which its run is found again. */
+  stamp: string;
+  /** Its run began. Absent: it is about to, or the program was killed in between. */
+  ran?: true;
+  /** The `id` with which the other way told of the same event. An event that happens again is told again on both. */
+  twin?: string;
+}
+
 interface LedgerPlace extends RunPlace {
   usd: number;
   /** When it was last seen to work or to cost something. */
@@ -130,6 +149,8 @@ interface LedgerTask {
   told?: number;
   /** `done`: automations.json has it switched off. On again after that, a person did it; before it, the file has yet to be written. */
   off?: { at: number; why: 'skipped' | 'failed'; count: number; by?: TaskLimitName; done?: true };
+  /** AUT-3: events of GitHub that it heard of lately. */
+  heard?: HeardEvent[];
   /** Messages that the platform skipped by itself since the task began, as it said last. Absent in a ledger that was made anew: then the next number is where it goes on. */
   platformSkips?: number;
 }
@@ -181,6 +202,9 @@ const KEPT_STARTS_MS = 49 * 3_600_000;
 const KEPT_PLACES_MS = 72 * 3_600_000;
 const KEPT_PLACES = 500;
 const KEPT_MONTHS = 13;
+/** Events of GitHub that a task remembers: a workspace that slept for weeks may see one by itself long after the platform told of it. */
+const KEPT_EVENTS = 500;
+const KEPT_EVENTS_MS = 30 * 24 * 3_600_000;
 const WAITING_MOST = 50;
 const MOST_TIMER_MS = 10 * 60_000;
 
@@ -540,6 +564,35 @@ export class TaskLedger {
         this.deps.changed(task.id);
       },
     };
+  }
+
+  // ---- events of GitHub that can come on two ways (AUT-3) ----
+
+  /** What the task knows of this event from the other way; null when it is news. */
+  heardBefore(taskId: string, { mark, way, id }: Pick<HeardEvent, 'mark' | 'way' | 'id'>): HeardEvent | null {
+    const same = this.entry(taskId)?.heard?.filter((other) => other.mark === mark && other.way !== way) ?? [];
+    return same.find((other) => other.twin === id) ?? same.find((other) => other.twin === undefined) ?? null;
+  }
+
+  /** The task is about to run for this event. */
+  hears(taskId: string, event: Omit<HeardEvent, 'at'>): void {
+    const entry = this.entry(taskId);
+    if (!entry) return;
+    const now = this.now();
+    const others = (entry.heard ?? []).filter((other) => now - other.at < KEPT_EVENTS_MS && !(other.way === event.way && other.id === event.id));
+    entry.heard = [...others, { ...event, at: now }].slice(-KEPT_EVENTS);
+    this.save();
+  }
+
+  /** `ran`: its run began. `gone`: it did not, so the other way may. `{ twin }`: the other way told of it too. */
+  settleEvent(taskId: string, { way, id }: Pick<HeardEvent, 'way' | 'id'>, how: 'ran' | 'gone' | { twin: string }): void {
+    const entry = this.entry(taskId);
+    const event = entry?.heard?.find((other) => other.way === way && other.id === id);
+    if (!entry || !event) return;
+    if (how === 'gone') entry.heard = entry.heard!.filter((other) => other !== event);
+    else if (how === 'ran') event.ran = true;
+    else event.twin = how.twin;
+    this.save();
   }
 
   private uncount(entry: LedgerTask, at: number): void {

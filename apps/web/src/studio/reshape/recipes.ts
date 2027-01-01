@@ -7,7 +7,7 @@
  */
 import { columnAsWritten, type ProposedTable } from '@nexgile/agent-spec/example-table'
 import { LANGUAGE_NAMES, parseExpression, type Expr, type ExprType } from '@nexgile/agent-spec/expr'
-import { COLUMN_TYPES, type ColumnType, type FileTable, type TableColumn } from '@nexgile/agent-spec/schema'
+import { COLUMN_TYPES, type ColumnType, type RowsResult, type TableColumn } from '@nexgile/agent-spec/schema'
 
 /** What stays when an item of one list has no partner in the other one. */
 export const KEEPS = ['all', 'left', 'both'] as const
@@ -63,7 +63,10 @@ export interface Rows {
   /** Empty: a number that stands there as a text is written as 1234.50. */
   language: string
   columns: readonly Column[]
+  /** Only the rows in which these columns have these values. `is`: an expression. */
+  where: readonly Where[]
 }
+export interface Where { field: string; is: string }
 export type Recipe = Merge | Sums | Days | Rows
 export type RecipeKind = Recipe['kind']
 /** In the order in which they are offered. */
@@ -73,7 +76,7 @@ export const NEW: Readonly<{ [K in RecipeKind]: Extract<Recipe, { kind: K }> }> 
   merge: { kind: 'merge', list: '', other: '', keys: [{ field: '', other: '' }], keep: '' },
   sums: { kind: 'sums', list: '', by: [], sums: [] },
   days: { kind: 'days', list: '', field: '', pattern: '', zone: '', language: '' },
-  rows: { kind: 'rows', file: '', sheetBy: '', sheet: '', header: '', language: '', columns: [] },
+  rows: { kind: 'rows', file: '', sheetBy: '', sheet: '', header: '', language: '', columns: [], where: [] },
 }
 export const NEW_COLUMN: Column = { field: '', by: 'heading', from: '', type: 'text', optional: false }
 
@@ -89,14 +92,26 @@ export function openIn(recipe: Recipe): ReadonlySet<string> {
     if (recipe.sheetBy === 'name' ? recipe.sheet.trim() === '' : recipe.sheetBy === 'number' && !isBetween(recipe.sheet, MOST_SHEETS)) open.push('sheet')
     if (recipe.header.trim() !== '' && !isBetween(recipe.header, MOST_ROWS)) open.push('header')
     if (recipe.columns.some((_, index) => whatIsOpen(recipe.columns, index) !== null)) open.push('columns')
+    if (recipe.where.some(({ field, is }, index) => is === '' || !recipe.columns.some((one) => one.field.trim() === field) || recipe.where.some((one, at) => at < index && one.field === field))) open.push('where')
   }
   if (recipe.kind === 'merge' && recipe.keys.some(({ field, other }) => field === '' || other === '')) open.push('keys')
   return new Set(open)
 }
-const MAY_BE_EMPTY = new Set(['zone', 'language', 'sheetBy', 'sheet', 'header'])
+const MAY_BE_EMPTY = new Set(['zone', 'language', 'sheetBy', 'sheet', 'header', 'where'])
 /** What the format allows. */
 const [MOST_SHEETS, MOST_ROWS] = [1_000, 1_048_576]
 const isBetween = (text: string, most: number): boolean => /^\s*\d{1,7}\s*$/.test(text) && Number(text) >= 1 && Number(text) <= most
+
+/** The recipe with these columns. A condition goes along with its column: under its new name, and away with it. */
+export function withColumns(recipe: Rows, columns: readonly Column[]): Rows {
+  const isSame = columns.length === recipe.columns.length
+  const where = recipe.where.flatMap((one) => {
+    const at = recipe.columns.findIndex(({ field }) => field.trim() === one.field)
+    const field = isSame && at >= 0 ? columns[at]!.field.trim() : one.field
+    return field !== '' && at >= 0 && !columns.some((column) => column.field.trim() === field) ? [] : [{ ...one, field }]
+  })
+  return { ...recipe, columns, where }
+}
 
 /** What is not right yet about one of the columns. */
 export function whatIsOpen(columns: readonly Column[], index: number): 'field' | 'name' | 'twice' | 'from' | 'letter' | null {
@@ -115,7 +130,7 @@ export const tableOf = ({ head, saysHead, language, columns }: ProposedTable): P
 })
 
 /** What the file says for a recipe. */
-export type Written = string | { each: string; fields: Record<string, string> } | ({ rows_of: string } & FileTable)
+export type Written = string | { each: string; fields: Record<string, string> } | RowsResult
 
 /** Null while something is not chosen. */
 export function resultOf(recipe: Recipe): Written | null {
@@ -129,6 +144,7 @@ export function resultOf(recipe: Recipe): Written | null {
       columns: Object.fromEntries(recipe.columns.map(({ field, by, from, type, optional }) => [field.trim(), {
         ...(by === 'column' ? { column: from.trim().toUpperCase() } : from.trim() !== field.trim() && { heading: from.trim() }), ...(type !== 'text' && { type }), ...(optional && { optional }),
       }])),
+      ...(recipe.where.length > 0 && { where: Object.fromEntries(recipe.where.map(({ field, is }) => [field, is])) }),
     }
   }
 }
@@ -161,11 +177,12 @@ function columnIn([field, column]: [string, unknown]): Column | null {
   return columnFrom(field, { heading, column: letter, type: type as ColumnType, ...(optional && { optional: true as const }) })
 }
 function rowsIn(result: object): Rows | null {
-  const { rows_of: file, sheet, header, language, columns } = result as Record<string, unknown>
-  if (!hasOnly(result, ['rows_of', 'sheet', 'header', 'language', 'columns']) || typeof file !== 'string' || !isObject(columns)) return null
+  const { rows_of: file, sheet, header, language, columns, where = {} } = result as Record<string, unknown>
+  if (!hasOnly(result, ['rows_of', 'sheet', 'header', 'language', 'columns', 'where']) || typeof file !== 'string' || !isObject(columns) || !isObject(where)) return null
   const all = Object.entries(columns).map(columnIn)
-  if (all.includes(null) || !(isText(sheet) || typeof sheet === 'number') || !(header === undefined || typeof header === 'number') || !(language === undefined || LANGUAGE_NAMES.includes(language as string))) return null
-  return { kind: 'rows', file, sheetBy: sheet === undefined ? '' : typeof sheet === 'number' ? 'number' : 'name', sheet: String(sheet ?? ''), header: String(header ?? ''), language: (language as string | undefined) ?? '', columns: all as Column[] }
+  const wanted = Object.entries(where).map(([field, is]) => ({ field, is }))
+  if (all.includes(null) || wanted.some(({ is }) => typeof is !== 'string') || !(isText(sheet) || typeof sheet === 'number') || !(header === undefined || typeof header === 'number') || !(language === undefined || LANGUAGE_NAMES.includes(language as string))) return null
+  return { kind: 'rows', file, sheetBy: sheet === undefined ? '' : typeof sheet === 'number' ? 'number' : 'name', sheet: String(sheet ?? ''), header: String(header ?? ''), language: (language as string | undefined) ?? '', columns: all as Column[], where: wanted as Where[] }
 }
 
 /** The recipe that a result is, or null: then the form cannot say all of it. */

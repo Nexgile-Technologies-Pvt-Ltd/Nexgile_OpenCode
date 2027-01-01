@@ -95,7 +95,7 @@ export const AreaRow = memo(function AreaRow({ area, runState, withRepository, p
           <p className="text-foreground/80 wrap-anywhere">{summary(area)}</p>
           {now && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-now={now.kind}>{t(BRANCH_NOW_KEYS[area.state === 'running' ? 'running' : 'waiting'][now.kind], { title: now.title })}</p>}
           {peopleOf && !page && <AreaOwners area={area} peopleOf={peopleOf} />}
-          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, page ? 'page' : isBranch ? 'branch' : 'area'))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
+          {area.lastError && <p className={area.state === 'failed' ? 'text-destructive' : 'text-foreground/80'} data-recovery-area-error={area.lastError}>{t(areaErrorKey(area.lastError, page ? 'page' : isBranch ? 'branch' : 'area', changes))}{area.tries > 0 && ` ${t('specs.recovery.area.tries', { count: area.tries, tries: formatNumber(area.tries) })}`}</p>}
           {stoodIn.length > 0 && <p className="text-foreground/80 wrap-anywhere" data-recovery-area-instead={stoodIn.length}>{stoodIn.map((m) => t('specs.recovery.models.areaInstead', { model: m.model, insteadOf: m.insteadOf })).join(' ')}</p>}
           {area.reason && <p className="whitespace-pre-wrap text-foreground/80 wrap-anywhere">{t('specs.recovery.area.reason', { reason: area.reason })}</p>}
         </div>

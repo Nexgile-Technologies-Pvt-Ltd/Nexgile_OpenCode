@@ -31,7 +31,7 @@ interface Base {
 export function createOutsidePlaces({ settings, areaSettings, above, secrets, store, clock, network, boxes, log }: Base): { outsidePlaces: OutsidePlaces; part: Part } {
   const outsidePlaces = new OutsidePlaces({
     store, clock, log, own: boxes,
-    fetch: network.fetch,
+    fetch: network.fetch, socket: network.socket, databaseUrl: settings.database.url, keys: settings.encryptionKeys,
     // a site inside of the network of the company is none for a program that runs outside of it
     sites: { inside: [], proxyOf: network.proxyOf, authorities: network.authorities },
     settingsOf: (areaId, name) => (hasFeature(settings, areaId, 'settings') && hasFeature(settings, areaId, PART_OF_PLACE[name]) && above(name) === null ? ((areaSettings.of(areaId, 'outsidePlaces')[name] as PlaceSettings[typeof name] | undefined) ?? null) : null),

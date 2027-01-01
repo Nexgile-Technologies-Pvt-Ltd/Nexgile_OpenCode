@@ -8,7 +8,7 @@
   "DELETE @tasks /users/@me/lists/{list}": {"204":null},
   "GET /users/me/drafts": {"200":{"drafts":[{"id":"text","message":{"id":"text","threadId":"text"}}],"resultSizeEstimate":"number"}},
   "GET /users/me/labels": {"200":{"labels":[{"id":"text","labelListVisibility?":"text","messageListVisibility?":"text","name":"text","type":"text"}]}},
-  "GET /users/me/messages": {"200":{"messages":[{"id":"text","threadId":"text"}],"resultSizeEstimate":"number"}},
+  "GET /users/me/messages": {"200":{"messages?":[{"id":"text","threadId":"text"}],"resultSizeEstimate":"number"}},
   "GET /users/me/messages/{id}": {"200":{"historyId":"text","id":"text","internalDate":"text","labelIds":["text"],"payload":{"body":{"data?":"text","size":"number"},"filename":"text","headers":[{"name":"text","value":"text"}],"mimeType":"text","partId":"text","parts?":[{"body":{"attachmentId?":"text","data?":"text","size":"number"},"filename":"text","headers":[{"name":"text","value":"text"}],"mimeType":"text","partId":"text"}]},"sizeEstimate":"number","snippet":"text","threadId":"text"}},
   "GET /users/me/messages/{mail}": {"200":{"historyId":"text","id":"text","internalDate":"text","labelIds":["text"],"payload?":{"body":{"data?":"text","size":"number"},"filename":"text","headers":[{"name":"text","value":"text"}],"mimeType":"text","partId":"text","parts?":[{"body":{"attachmentId?":"text","data?":"text","size":"number"},"filename":"text","headers":[{"name":"text","value":"text"}],"mimeType":"text","partId":"text"}]},"sizeEstimate":"number","snippet":"text","threadId":"text"}},
   "GET /users/me/messages/{mail}/attachments/{id}": {"200":null},

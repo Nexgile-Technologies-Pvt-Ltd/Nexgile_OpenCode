@@ -4,6 +4,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs as signIn, test, type TestOrg } from '../support/fixtures.ts'
@@ -117,7 +118,7 @@ test('look at the week, press "refused", find the person, mark it as seen, save 
   await page.locator('[data-audit-pdf]').click()
   const file = await saving
   expect(file.suggestedFilename()).toMatch(/^audit-overview-.+\.pdf$/)
-  expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-')
+  expect((await readFile(await savedAt(file))).subarray(0, 5).toString()).toBe('%PDF-')
   await expect(page.locator('[data-audit-pdf-said]')).not.toBeEmpty()
   await page.locator('[data-seal-list]').click()
   await expect(page.getByRole('group', { name: 'Audit events' })).toBeFocused()
@@ -327,7 +328,7 @@ test('phone, zoom, light and dark: nothing goes sideways and axe finds nothing s
   await expect(look(page, 'refusals').locator('[data-look-seen]')).toContainText('Seen with the keyboard')
 })
 
-test('nothing yet, names of any kind, and 1,000 events within a second', async ({ page, org }) => {
+test('@speed nothing yet, names of any kind, and 1,000 events within a second', async ({ page, org }) => {
   test.setTimeout(180_000)
   await open(page, org)
   // an organisation of today: what was done to make it, and nothing to compare with

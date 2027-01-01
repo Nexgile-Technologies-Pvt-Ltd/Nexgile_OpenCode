@@ -167,12 +167,19 @@ export function useDecisions(client: SpecsClient, params: SortParams, { onDecide
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
   const [after, setAfter] = useState<{ kind: CodeSortKind; alike: CodeSortDecision['alike'] } | null>(null)
   const [said, setSaid] = useState('')
-  const decide = (kind: CodeSortKind, pieceIds: string[], name?: string) =>
+  /** `one`: a single piece that somebody looks at, which goes along as it was seen: a colleague's word that came since is not replaced. */
+  const decide = (kind: CodeSortKind, pieceIds: string[], one?: CodeSortPiece) =>
     void send(async () => {
-      const answer = await client.call('specs.codeSorts.decide', { params, body: { kind, pieceIds } })
+      const answer = await client.call('specs.codeSorts.decide', { params, body: { kind, pieceIds, seen: one?.decidedAt ?? null } })
       onDecided(answer.decided)
       setAfter(answer.alike.total > 0 ? { kind, alike: answer.alike } : null)
-      setSaid(name === undefined ? t('specs.codeSort.decided.more', { count: answer.decided.length, number: formatNumber(answer.decided.length), kind: t(KIND_KEYS[kind]) }) : t('specs.codeSort.decided.one', { name, kind: t(KIND_KEYS[kind]) }))
+      const theirs = one && answer.decided.find((p) => p.kind !== kind)
+      if (theirs?.kind) {
+        const values = { name: theirs.name, kind: t(KIND_KEYS[theirs.kind]) }
+        return setSaid(theirs.decidedBy?.name ? t('specs.codeSort.decided.meanwhile', { ...values, who: theirs.decidedBy.name }) : t('specs.codeSort.decided.meanwhileSomebody', values))
+      }
+      const count = answer.decided.filter((p) => p.kind === kind).length
+      setSaid(one === undefined ? t('specs.codeSort.decided.more', { count, number: formatNumber(count), kind: t(KIND_KEYS[kind]) }) : t('specs.codeSort.decided.one', { name: one.name, kind: t(KIND_KEYS[kind]) }))
     })
   const notice = (
     <>
@@ -257,7 +264,7 @@ export function PieceQueue({ client, params, seq, mayDecide, onDecided }: { clie
         <PieceCode client={client} params={params} piece={piece} />
         <Looks piece={piece} />
         {mayDecide && (
-          <DecideButtons kind={null} busy={busy} name={piece.name} onDecide={(kind) => Date.now() - shownAt.current >= SETTLE_MS && decide(kind, [piece.id], piece.name)}>
+          <DecideButtons kind={null} busy={busy} name={piece.name} onDecide={(kind) => Date.now() - shownAt.current >= SETTLE_MS && decide(kind, [piece.id], piece)}>
             {queue.length > 1 && <SecondaryButton aria-disabled={busy} onClick={() => !busy && setLater((now) => [...now.filter((one) => one !== piece.id), piece.id])} data-decide-later="">{t('specs.codeSort.decide.later')}</SecondaryButton>}
           </DecideButtons>
         )}
@@ -367,7 +374,7 @@ export function PieceList({ client, params, filter, onFilter, version, mayDecide
                   )}
                   <PieceCode client={client} params={params} piece={p} />
                   <Looks piece={p} />
-                  {mayDecide && <DecideButtons kind={p.kind} busy={busy} name={p.name} onDecide={(kind) => decide(kind, [p.id], p.name)} />}
+                  {mayDecide && <DecideButtons kind={p.kind} busy={busy} name={p.name} onDecide={(kind) => decide(kind, [p.id], p)} />}
                 </div>
               )}
             </li>

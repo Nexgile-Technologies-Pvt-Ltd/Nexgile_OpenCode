@@ -51,12 +51,12 @@ const json = (r: Row): z.input<typeof CommentCommandRepository> => ({
  */
 async function mayName(tx: OrgTx, by: string, userId: string): Promise<boolean> {
   const who = await standingIn(tx, userId)
-  return who !== null && memberAllows(who, 'workspace.create') && (userId === by || !memberAllows(who, 'git.installation.manage'))
+  return who !== null && memberAllows(who, 'cowork.threads.start') && (userId === by || !memberAllows(who, 'git.installation.manage'))
 }
 
 const peopleToName = (tx: OrgTx, by: string) => tx.named('comment_commands.people')<{ userId: string; name: string }>`
   select u.id as "userId", ${NAME(tx)} as name from memberships m join users u on u.id = m.user_id
-  where m.org_id = ${tx.orgId} and u.deleted_at is null and (m.ends_at is null or m.ends_at > now()) and ${memberMay(tx, 'workspace.create')} and (m.user_id = ${by} or not ${memberMay(tx, 'git.installation.manage')})
+  where m.org_id = ${tx.orgId} and u.deleted_at is null and (m.ends_at is null or m.ends_at > now()) and ${memberMay(tx, 'cowork.threads.start')} and (m.user_id = ${by} or not ${memberMay(tx, 'git.installation.manage')})
   order by lower(u.display_name), u.id limit 1000`
 
 export function commentCommandHandlers(deps: AppDeps): Handlers<typeof COMMENT_COMMAND_ROUTES> {

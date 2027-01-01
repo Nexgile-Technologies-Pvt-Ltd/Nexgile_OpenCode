@@ -14,6 +14,7 @@ import {
   type ProjectEventsStatus,
   type SubscribeProjectEventsOptions,
   notePageIsAbout,
+  notePageRead,
 } from '../events.ts'
 import { CROWD_ELSEWHERE_GAP_MS, CROWD_GAP_MS } from '../crowd.ts'
 
@@ -211,6 +212,50 @@ describe('what changes while the page is still loading (a work item stayed on th
     p.last().open()
     expect(p.statuses).toEqual(['connecting', 'open'])
     p.sub.close()
+  })
+
+  test('a page that was read before it could listen: the first stream tells what came since, and the page needs no second read', () => {
+    const readAt = 5_000_000 - 1_200
+    notePageRead(PROJECT, readAt)
+    // a part of the page opens the stream, before the page itself listens
+    const part = page()
+    expect(part.query()).toBe(`?readMs=${1_200 + READ_BEFORE_MS}`)
+    const stream = part.last()
+    const whole = page({ readAt })
+    expect(FakeEventSource.made).toHaveLength(0)
+    stream.open()
+    expect(part.statuses).toEqual(['connecting', 'open'])
+    expect(whole.statuses).toEqual(['connecting', 'open'])
+    whole.sub.close()
+    part.sub.close()
+    // it was for that stream only
+    const next = page()
+    expect(next.query()).toBe(`?readMs=${READ_BEFORE_MS}`)
+    next.sub.close()
+  })
+
+  test('a page that was read before a stream of others began, or before one that is open: it reads once more, and the others do not', () => {
+    const readAt = 5_000_000 - 1_200
+    const part = page()
+    const stream = part.last()
+    const whole = page({ readAt })
+    stream.open()
+    expect(part.statuses).toEqual(['connecting', 'open'])
+    expect(whole.statuses).toEqual(['reconnecting', 'connecting', 'open'])
+    notePageRead(PROJECT, readAt)
+    const later = page({ readAt })
+    expect(later.statuses).toEqual(['reconnecting', 'open'])
+    for (const one of [later, whole, part]) one.sub.close()
+    // nobody opened a stream for that note, and it does not wait for the next one
+    const next = page()
+    expect(next.query()).toBe(`?readMs=${READ_BEFORE_MS}`)
+    next.sub.close()
+    // a page that opens the stream itself needs no note
+    const alone = page({ readAt })
+    expect(alone.query()).toBe(`?readMs=${1_200 + READ_BEFORE_MS}`)
+    alone.last().open()
+    expect(alone.statuses).toEqual(['connecting', 'open'])
+    alone.sub.close()
   })
 
   test('a request that waited longer than that for a free connection: the pages read once more, and only once', () => {

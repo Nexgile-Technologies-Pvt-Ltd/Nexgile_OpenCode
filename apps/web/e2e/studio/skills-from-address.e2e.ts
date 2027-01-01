@@ -293,7 +293,7 @@ test('a link, three skills, a second person, and a newer version at the source t
     await expect(theirs.locator('[data-skill-said]')).toHaveText(words('studio.skills.decide.approved', { version: '2' }))
   })
 
-  for (const width of [1280, 390, 320]) {
+  for (const width of [1280, 1024, 700, 640, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await openAddress(page, org)
     await lookAt(page, address)
@@ -462,7 +462,9 @@ test('own changes stay; where both changed the same place a person says whose wo
   await expect(page.locator('[data-newer-own="against"]')).toBeVisible()
   await expect(page.locator('[data-newer-take]')).toBeDisabled()
   await expect(page.locator('[data-newer-open="1"]')).toBeVisible()
+  await expect(page.locator('[data-file-note]')).toHaveText([en('studio.skills.from.next.sideToChoose')])
   await page.locator('[data-newer-side="own"]').check()
+  await expect(page.locator('[data-file-note]')).toHaveText([en('studio.skills.from.next.sideChosen')])
   await expect(page.locator('main')).toContainText('Send it within 30 days.')
   await expect(page.locator('[data-newer-choose="own"]')).toBeVisible()
   await shot(page, 'against')

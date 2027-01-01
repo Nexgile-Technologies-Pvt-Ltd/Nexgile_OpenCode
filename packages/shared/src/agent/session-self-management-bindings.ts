@@ -159,6 +159,14 @@ export function attachSessionSelfManagementBindings(
     enumerable: true,
   });
 
+  Object.defineProperty(context, 'computers', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.computersFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
   Object.defineProperty(context, 'databases', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.databasesFn;
@@ -178,6 +186,30 @@ export function attachSessionSelfManagementBindings(
   Object.defineProperty(context, 'fetchLargeFile', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.fetchLargeFileFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'saveInEditor', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.saveInEditorFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'lookAt3dModel', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.lookAt3dModelFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  Object.defineProperty(context, 'usePhone', {
+    get() {
+      return getSessionScopedToolCallbacks(sessionId)?.phoneToolFn;
     },
     configurable: true,
     enumerable: true,

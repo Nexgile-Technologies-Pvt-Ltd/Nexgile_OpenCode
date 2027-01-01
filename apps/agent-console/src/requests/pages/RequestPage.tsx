@@ -27,7 +27,7 @@ import { RequestState } from './RequestList.tsx'
 import { WhereItIs } from './WhereItIs.tsx'
 
 const [USUAL_MS, WORKS_MS] = [5_000, 1_500]
-export interface PartProps { area: AreaOfMe; request: OneRequest; act: Act<OneRequest>; at: number | null; refresh(): void }
+export interface PartProps { area: AreaOfMe; request: OneRequest; act: Act<OneRequest>; at: number | null; refresh(): Promise<void> }
 
 const REFUSED = {
   changed: 'requests.no.changed', over: 'requests.no.over', not_proven: 'requests.no.not_proven', not_looked: 'requests.no.not_looked', undecided: 'requests.no.undecided', not_gone: 'requests.no.not_gone', stays: 'requests.no.stays',
@@ -50,7 +50,7 @@ export function RequestPage({ area, number }: { area: AreaOfMe; number: number }
   const known = useAnswer('person_requests.get', { params: { area: area.id, request: number } }, { every: (last) => (last && isAtWork(last) ? WORKS_MS : USUAL_MS) })
   const { data: request, at } = known
   const act = useActWith(known, { unsure: 'requests.unsure', refused: (error) => <Refused error={error} /> })
-  const refresh = (): void => void known.refresh()
+  const { refresh } = known
   const what = request && t(`requests.what.${request.what}`)
   const title = request ? (request.who ? t('requests.name', { what: what!, who: whoIn(t, request) }) : t('requests.name.over', { what: what!, number: String(number) })) : t('requests.number', { number: String(number) })
   const parts = request && { area, request, act, at, refresh }

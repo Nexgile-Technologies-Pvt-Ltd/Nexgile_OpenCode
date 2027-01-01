@@ -22,6 +22,7 @@ import type { OutsideCheck } from '../outside-checks.ts'
 import { HAS_SPELLINGS, personOf } from '../persons.ts'
 import type { SaidBefore } from '../fit/talk.ts'
 import type { ContentPolicy } from '../policy.ts'
+import { KINDS_TO_JUDGE } from '../sense/judge.ts'
 import { signsIn, withoutForeignSigns } from '../signs.ts'
 import { type SaysTopics, tryFit } from './try-fit.ts'
 
@@ -105,7 +106,8 @@ export async function tryText({ text, place }: { text: string; place: ContentPla
   const { found, more } = finds.list(text)
   // an agent hears nothing of what was stopped before it
   const goesOn = place === 'input' && !verdicts.includes('refuse') && looked.every(({ waitsFor }) => waitsFor.length === 0)
-  const fit = goesOn ? await tryFit({ text: first.answer.value, reads: last.answer.value, before: options.before ?? [], policy: options.policy, topics: options.topics, signal }) : undefined
+  const written = async () => (await createContentChecks({ values, policyOf: () => options.policy }).reveal({ areaId, caseId: CASE, value: first.answer.value, kinds: KINDS_TO_JUDGE })).value
+  const fit = goesOn ? await tryFit({ text: first.answer.value, written, reads: last.answer.value, before: options.before ?? [], policy: options.policy, topics: options.topics, signal }) : undefined
   return {
     verdict: verdicts.includes('refuse') ? 'refuse' : looked.some(({ waitsFor }) => waitsFor.length > 0) ? 'wait' : verdicts.includes('ask') ? 'ask' : 'pass',
     raises: looked.some(({ answer }) => answer.raisesApproval),

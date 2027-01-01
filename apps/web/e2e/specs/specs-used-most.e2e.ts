@@ -8,6 +8,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { setFlag } from '../support/admin.ts'
 import type { BigProject } from './support/big-project.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { chooseMode, closeDocumentMenu, documentActions, modesOffered, runDocumentAction, selectionActions, stepsOffered } from './support/document-actions.ts'
@@ -261,6 +262,8 @@ test('the twenty functions that people use most, as Editor, Commenter, Viewer an
   test.setTimeout(900_000)
   const shop = await bigProject({ isAlone: true, members: [{ email: COMMENTER, orgRole: 'editor', role: 'commenter' }, { email: VIEWER, orgRole: 'viewer', role: 'viewer' }] })
   const { team, project } = shop
+  // two of the twenty are there in full depth only: how complete a page is, and the search in the header
+  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   await shareConnection(team, await scriptedModel(() => ({ content: 'After 90 days.' }), { reply: 'After 90 days.' }))
   const base = specsPaths.project(team.orgSlug, project.key)
   const client = clientOf(team)

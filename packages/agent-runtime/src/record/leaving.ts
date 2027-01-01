@@ -16,7 +16,7 @@ import {
   addLeaving, type AreaTx, dropFilesOfCase, dropHiddenValues, emptyQuestions, endLeaving, forgetLeaving, forgetObservation, getRun, type Kept, keepsAllAfterRestore, type LeavingRow, letEngineForget, letResultsLeave, listLeaving, listRunsOfCase, listSteps, lookLater,
   type RunOfWork, type Store, takeWorkOf, toColumns, type ValueColumns,
 } from '../store/index.ts'
-import { isKnownForm, personalFieldsOf } from './event-schemas.ts'
+import { hasPersonalPart, isKnownForm } from './event-schemas.ts'
 import { emptiedAt, isBefore, Pieces, type PlaceInTime, valuesOf } from './pieces.ts'
 import type { StoredRunRecord } from './run-record.ts'
 
@@ -234,7 +234,7 @@ async function copiesIn({ store, record }: LeavingOptions, areaId: string, runs:
         continue
       }
       if (event.type === 'file.came' && asked.has(`${id} ${event.requestKey}`)) cameWith.set(id, [...(cameWith.get(id) ?? []), event.file])
-      if (kept.personalDataDeleted || !isKnownForm({ type: event.type, v: event.v }) || personalFieldsOf(event.type, event.v).length === 0) continue
+      if (kept.personalDataDeleted || !isKnownForm({ type: event.type, v: event.v }) || event.type === 'newer' || !hasPersonalPart(event)) continue
       if (hidden.size > 0) signs.push({ runId: id, number, names: signsIn(JSON.stringify(event)).map(nameOfSign) })
       const found = pieces.in(event as unknown as JsonObject)
       if (found.size === 0) continue

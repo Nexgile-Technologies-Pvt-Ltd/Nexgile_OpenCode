@@ -20,6 +20,7 @@ export const message = (number: number, more: Partial<TaskMessage> = {}): TaskMe
   nothingNew: false,
   run: null,
   spentUsd: null,
+  check: null,
   againOf: null,
   againBy: null,
   hasContent: true,
@@ -45,6 +46,7 @@ export const shownTrigger = (more: Partial<ShownTaskTrigger> = {}): ShownTaskTri
 export const overview = (more: Partial<Omit<TaskOverview, 'task'>> & { task?: Partial<TaskOverview['task']> } = {}): TaskOverview => ({
   address: address(),
   triggers: [],
+  check: null,
   waiting: null,
   messages: [],
   more: false,

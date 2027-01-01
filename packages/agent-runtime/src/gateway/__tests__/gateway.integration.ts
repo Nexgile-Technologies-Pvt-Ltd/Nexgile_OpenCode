@@ -564,6 +564,20 @@ describe('approvals', () => {
     await approve(id)
   })
 
+  test('who said no and wanted another amount cannot approve that one: it needs the yes of somebody else', async () => {
+    const [first, again, other] = [book(scope, { invoiceId: 'inv-instead', amount: '700.00' }), book(scope, { invoiceId: 'inv-instead', amount: '650.00' }), book(scope, { invoiceId: 'inv-other', amount: '650.00' })]
+    const id = await waiting(first)
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: id, person: 'ada', answer: 'no', reason: 'Less.', wanted: { ...first.input, amount: '650' } })).kind).toBe('taken')
+    // the run hears what they want, and asks for it
+    expect(await act({ ...first, approvalId: id })).toMatchObject({ kind: 'refused', code: 'approval_refused', message: expect.stringContaining('They want this instead: {') })
+    again.approvalId = await waiting(again)
+    expect(await w.people.approvals.decide({ areaId: 'finance', approvalId: again.approvalId, person: 'ada', answer: 'yes', reason: null })).toMatchObject({ kind: 'refused', problem: { code: 'wanted' } })
+    await approve(again.approvalId)
+    expect((await act(again)).kind).toBe('done')
+    // the same amount for another invoice is nobody's own
+    await approve(await waiting(other), 'ada')
+  })
+
   test('two runs ask for the same and get two yes: it is done once, and beside the other yes stands why it was not needed', async () => {
     const other = await w.newRun()
     const [one, two] = [book(scope, { invoiceId: 'inv-twice', amount: '600.00' }), book(other, { invoiceId: 'inv-twice', amount: '600.00' })]

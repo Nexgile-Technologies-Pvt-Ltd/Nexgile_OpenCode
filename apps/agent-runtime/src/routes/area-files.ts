@@ -3,13 +3,17 @@
  * how long they stay, and the holds that keep a case for a legal case. docs/agents/files.md#all-files-of-an-area is the page.
  */
 import { type Deletion, FILE_COLUMNS, type FileLine, filesCsv, type ListedFile, MOST_FILES_DELETED, TIGHT } from '@nexgile/agent-runtime/area-files'
+import { LARGE_KINDS, MEMORY_OF_READING } from '@nexgile/agent-runtime/documents'
 import { type AreaFilesFilter, getRecordTime, namesOfIds, pageOf } from '@nexgile/agent-runtime/store'
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { KIND_WORDS } from '@nexgile/agent-spec/file-kinds'
+import { ARCHIVE_LIMITS } from '@nexgile/file-readers/archive'
 import { z } from 'zod'
 import { givesParts } from '../area-settings/link-places.ts'
+import { download } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, reason, Search, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import { openTo } from '../inbox/given-file.ts'
 import { rolesOf } from '../runs/may-see.ts'
@@ -89,6 +93,7 @@ const Listed = z.object({
   /** Whether the caller may open it (`files.content`). */
   mayOpen: z.boolean(),
 })
+const Page = z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() })
 
 const TimeOfFiles = z.object({
   /** So many days after the end of its case a file goes. Null: with the record of its run. */
@@ -121,6 +126,9 @@ function whoOf({ givenBy: { kind, id }, isOutside, package: pkg, workflow }: Lis
       return { kind, name: (pkg && titles.agent(pkg, id)) ?? id }
     case 'workflow':
       return { kind, name: (pkg && workflow && titles.workflow(pkg, workflow)) ?? workflow ?? id }
+    default:
+      // one that only a newer version of the Runtime knows
+      return { kind, name: null }
   }
 }
 
@@ -152,20 +160,6 @@ async function* linesOf(runtime: Runtime, area: string, filter: AreaFilesFilter,
     if (files.length < LINES_AT_ONCE) return
     files = await runtime.files.ofArea.list(area, filter, { after: files.at(-1)!, limit: LINES_AT_ONCE })
   }
-}
-
-export function asBody(lines: AsyncGenerator<string>): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder()
-  return new ReadableStream({
-    async pull(stream) {
-      const next = await lines.next()
-      if (next.done) stream.close()
-      else stream.enqueue(encoder.encode(next.value))
-    },
-    async cancel() {
-      await lines.return(undefined)
-    },
-  })
 }
 
 const WHY_LEFT: Record<Deletion['left'][number]['why'], string> = {
@@ -205,23 +199,23 @@ export const areaFileRoutes = [
     }),
     answer: {
       own: `The page. With \`format=csv\` a file with one line for each file that fits, and these columns: ${FILE_COLUMNS.join(', ')}`,
-      json: { 200: z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }) },
+      json: { 200: Page },
     },
-    async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query } }) {
+    async handle({ runtime, area, caller, query: { before, limit, format, language, separator, ...query }, requestId }) {
       // another copy of the Runtime may have changed how long files stay a moment ago
       await runtime.areaSettings.look()
       const timeZone = zoneOf(runtime, area)
       if (format === 'csv') {
         const { filter, files, titles } = await first(runtime, area, query, { limit: LINES_AT_ONCE })
         runtime.log.info('files_listed_as_csv', { area, by: caller.kind === 'nobody' ? null : caller.id })
-        return new Response(asBody(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone, separator), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
+        return new Response(download(linesOf(runtime, area, filter, filesCsv(language ?? null, timeZone, separator), titles, files)), { headers: { 'content-type': 'text/csv; charset=utf-8; header=present', 'content-disposition': `attachment; filename="files-${area}.csv"` } })
       }
       const { files: found, titles } = await first(runtime, area, query, { after: before && { addedAt: before.at, id: before.id }, limit: limit + 1 })
       const { page: files, last } = pageOf(found, limit)
       const [names, open] = await Promise.all([namesFor(runtime, area, files), openTo(runtime, area, caller, files.map(({ id }) => id))])
-      return Response.json(z.object({ files: z.array(Listed), next: z.string().nullable(), timeZone: z.string() }).parse({
+      return Response.json(await inForm(Page, {
         files: files.map((file) => shown(file, whoOf(file, names, titles), titles, open.has(file.id))), next: last ? cursorOf(last.addedAt, last.id) : null, timeZone,
-      }))
+      }, runtime, { route: 'files.list', request: requestId }))
     },
   }),
   route({
@@ -230,7 +224,7 @@ export const areaFileRoutes = [
     path: '/api/v1/areas/:area/files-space',
     who: SEES_TIME,
     ...FEATURE,
-    summary: 'How many files the area has, how much room they take and may take, how large one may be, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.',
+    summary: 'How many files the area has, how much room they take and may take, how large one may be and what it takes to read one, and for how long they stay after the end of their case. With a filter also how many files fit, for whoever sees the list.',
     query: Filter,
     answer: z.object({
       files: z.number(),
@@ -244,6 +238,11 @@ export const areaFileRoutes = [
       time: TimeOfFiles,
       /** So many bytes one file may have that a person, a program or an event brings, and all files of one start together. `start` null: nobody counts them. */
       sizes: z.object({ file: z.int(), start: z.int().nullable() }),
+      /**
+       * What it takes to read a large one, by its kind. `memory`: so many bytes the process has at most that reads one of 100 MB. `pages`: so many pages that are pictures are read of one file.
+       * `inside`: so many bytes more than the archive itself all files in it may have together.
+       */
+      reading: z.array(z.object({ kind: z.enum(LARGE_KINDS), memory: z.int(), pages: z.int().nullable(), inside: z.int().nullable() })),
       /** From where the area takes links to files that stay in their system (`linkPlaces`, `files.link`). */
       links: z.object({
         places: z.array(z.object({ /** Its name, for programs. */ place: z.string(), title: z.string(), connection: z.string(), /** The folder. Null: all of what the connection leads to. */ below: z.string().nullable(), looksItself: z.boolean() })),
@@ -265,7 +264,9 @@ export const areaFileRoutes = [
       ])
       return {
         files, bytes, most, state: most === null || bytes < most * TIGHT ? 'free' as const : bytes < most ? 'tight' as const : 'full' as const, found: found && { files: found.files, bytes: found.bytes },
-        time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area), links: linksIn(runtime, area), timeZone: zoneOf(runtime, area),
+        time: { ...time, recordDays: record?.days ?? null }, sizes: runtime.files.sizesOf(area),
+        reading: LARGE_KINDS.map((kind) => ({ kind, memory: MEMORY_OF_READING[kind], pages: kind === 'scan' ? runtime.files.mostPages(area) : null, inside: kind === 'zip' ? ARCHIVE_LIMITS.allBytes : null })),
+        links: linksIn(runtime, area), timeZone: zoneOf(runtime, area),
       }
     },
   }),

@@ -2,6 +2,7 @@
  * Rounds of judging (EVA-4, #2189): the runs that somebody chose, the judges that look at them now, and what came of it. Nothing here touches the rows and
  * the money of the daily sample, `quality.ts` and `quality-work.ts`, so a round bends no chart and starts no alert.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { JudgedPlace } from '@nexgile/agent-spec/judges'
 import type { Severity } from '@nexgile/agent-spec/schema'
 import type { Decimal, JsonObject } from '../contracts/index.ts'
@@ -195,7 +196,7 @@ export async function getRound(tx: AreaTx, id: string): Promise<RoundRow | null>
 export async function listRounds(tx: AreaTx, { search, state, maker, before, limit }: { search?: string | undefined; state?: RoundState | undefined; maker?: string | undefined; before?: { askedAt: Date; id: string } | undefined; limit?: number } = {}): Promise<RoundRow[]> {
   const part = partOf(tx)
   return (await sqlOf(tx)<RawRound>`
-    select ${COLUMNS(tx)} from quality_rounds q where q.area_id = ${tx.area} ${search === undefined ? part`` : part`and strpos(lower(q.name), lower(${search})) > 0`} ${state === undefined ? part`` : part`and q.state = ${state}`}
+    select ${COLUMNS(tx)} from quality_rounds q where q.area_id = ${tx.area} ${search === undefined ? part`` : part`and q.name ~ ${lookedForIn(search)}`} ${state === undefined ? part`` : part`and q.state = ${state}`}
       ${maker === undefined ? part`` : part`and q.made_by = ${maker}`} ${before === undefined ? part`` : part`and (q.asked_at, q.id) < (${before.askedAt}, ${before.id}::text::uuid)`}
     order by q.asked_at desc, q.id desc limit ${pageSize(limit)}`).map(toRound)
 }

@@ -1,4 +1,5 @@
 /** What was done with a secret: who, when and what, the newest first. No value stands in it. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Texts } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
@@ -36,7 +37,7 @@ export function HistoryCard({ area, name, title, newest }: { area: string; name:
     void known.refresh()
   }, [newest])
   const { data } = known
-  const now = Date.now()
+  const now = serverNow()
   return (
     <section aria-labelledby={id} className="min-w-0 rounded-lg border bg-paper py-4">
       <h2 id={id} className="mb-1 px-4 text-title wrap-anywhere">

@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, STUDIO_SEVERITIES, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, AnswerFrom, AnswerMissing, AnswerNotCounted, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, COMPANY_NOTE_CHOICES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, NUMBER_WATCH_IS, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -67,6 +67,8 @@ const Display = z.string().max(200)
 const Role = z.enum(['admin', 'editor', 'viewer'])
 const Counted = z.number().int().min(0)
 const Moment = z.iso.datetime({ offset: true })
+/** An entry of the company map. */
+const EntryOfMap = z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64) })
 /** A number as a database wrote it. */
 const NumberSaid = z.string().max(100)
 const TaskLimitPayload = z.strictObject({ workspaceId: Id, workspaceName: Display, taskId: z.string().min(1).max(100), title: Display.nullable() })
@@ -262,6 +264,8 @@ const StudioReleasePayload = z.strictObject({
   version: z.string().min(1).max(60),
   actorName: Display.nullable(),
 })
+/** BLD-9 (#2208): a branch that somebody brings into another one, by the project's title and the names of both. Never what changes, or what somebody wrote. */
+const StudioPromotionPayload = z.strictObject({ projectId: Id, promotionId: Id, name: Display, from: Display, into: Display, actorName: Display.nullable() })
 /** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
 const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
 /** EVA-8 (#2193): a finding of the work of an agent, by its project and its agent, with what it is and how often. Never its sentence, which comes out of cases, and never a word of one. */
@@ -662,6 +666,22 @@ export const NOTIFICATION_TYPES = {
     payload: TaskLimitPayload.extend({ why: z.enum(['skipped', 'failed']), count: z.number().int().min(1) }),
     defaults: { inApp: true, email: true },
   },
+  // AUT-4: messages for a scheduled task wait until a person says whether they run (once an hour for a task), or its check cannot answer and they are skipped
+  // because of that (once a day): to the workspace's owner. count: how many; problem: why the check failed.
+  'workspace.task_asks': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'AUT-4',
+    payload: TaskLimitPayload.extend({ count: z.number().int().min(1), problem: z.enum(TASK_CHECK_PROBLEMS).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  'workspace.task_check_failed': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'AUT-4',
+    payload: TaskLimitPayload.extend({ count: z.number().int().min(1), problem: z.enum(TASK_CHECK_PROBLEMS) }),
+    defaults: { inApp: true, email: true },
+  },
   // TIM-4: somebody whose request waits for a free workspace asks the people whose work keeps one busy. name: the project or the workspace; byName: who waits.
   'workspace.asked_for': {
     push: 'waits',
@@ -669,6 +689,21 @@ export const NOTIFICATION_TYPES = {
     owner: 'TIM-4',
     payload: z.strictObject({ name: Display, work: z.enum(WORKSPACE_WORK_KINDS), byName: Display }),
     defaults: { inApp: true, email: false },
+  },
+  // CTL-11: whoever sees the numbers of the page Benefit sees them for single people from now on (docs/cloud/benefit.md): to every member. byName: who switched it on.
+  'benefit.people_shown': {
+    category: 'organization',
+    owner: 'CTL-11',
+    payload: z.strictObject({ byName: Display.nullable() }),
+    defaults: { inApp: true, email: false },
+  },
+  // SHW-4: somebody shared one chat with this person (docs/cloud/share-a-chat.md). title: what the chat is called; actorName: who shared it.
+  'chat.shared': {
+    push: 'named',
+    category: 'agents',
+    owner: 'SHW-4',
+    payload: z.strictObject({ sharedChatId: Id, title: Display, can: SharedChatCan, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
   },
   // PLT-11: a monthly limit of the plan reached 80% or 100%, or passed 100% plus the grace (workspaces stop at stopsAt).
   'quota.warning': {
@@ -742,6 +777,14 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     mandatory: true,
   },
+  // CTL-9: the organisation's own key does not open its data any more, so nobody is let in (to its owners). This is the one mail that still goes out then.
+  'customer_key.locked': {
+    category: 'security',
+    owner: 'CTL-9',
+    payload: z.strictObject({ reason: z.enum(['refused', 'no_answer']), since: z.iso.datetime({ offset: true }), lockedAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
   // PLT-16: a subscription's payment failed (to the owners, at once and 2 days before the grace ends). Mandatory: the
   // plan is downgraded when the grace ends.
   'billing.payment_failed': {
@@ -768,10 +811,11 @@ export const NOTIFICATION_TYPES = {
   },
   // PRQ-6: a person links their account at a Git server for commits in their name: because the organisation chose that, or an Owner or
   // Admin reminds them (`asked`; `several`: at `host` and other servers), or because the server takes their access no more (`ended`) or wants its own sign-in first (`sso`).
+  // `rights`: the server is asked with it what the person may read (CTL-5), and until then private repositories are closed for them.
   'git.account_needed': {
     category: 'agents',
     owner: 'PRQ-6',
-    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional() }),
+    payload: z.strictObject({ why: z.enum(['asked', 'ended', 'sso']), host: Display, several: z.literal(true).optional(), rights: z.literal(true).optional() }),
     defaults: { inApp: true, email: true },
   },
   // QAL: a shared AI connection of the organisation stopped working and stays so until a person does something (to owners and admins).
@@ -781,12 +825,27 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ connectionId: Id, name: Display, stop: z.enum(AI_CONNECTION_STOP_REASONS) }),
     defaults: { inApp: true, email: true },
   },
+  // SHW-9: a sign-in of the browser that holds for the whole organisation needs a person: three tries with its test account went wrong, or the site did not
+  // take it any more (to owners and admins). Until then the workspaces open the environment signed out.
+  'browser.sign_in_stopped': {
+    category: 'agents',
+    owner: 'SHW-9',
+    payload: z.strictObject({ signInId: Id, name: Display, environment: Display, why: z.enum(BROWSER_SIGN_IN_STOPS) }),
+    defaults: { inApp: true, email: true },
+  },
   // SCN-1: `new`: serious findings came into the list (to owners and admins who may open the repository); `assigned`: somebody is to look after one.
   // How bad and how many, but never what: a message stays in a mailbox after a right to the repository is gone.
   'security.findings.new': {
     category: 'agents',
     owner: 'SCN-1',
     payload: z.strictObject({ repositoryId: Id, repository: Display, why: z.enum(['taken', 'accepted_over']), count: Counted, worst: z.enum(CODE_FINDING_SEVERITIES), findingId: Id.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // SCN-4: a weakness of a package became known, and repositories that they may open have it. Which one it is stands on the page alone.
+  'security.packages.hit': {
+    category: 'agents',
+    owner: 'SCN-4',
+    payload: z.strictObject({ weaknesses: Counted, repositories: Counted, worst: z.enum(CODE_FINDING_SEVERITIES) }),
     defaults: { inApp: true, email: true },
   },
   'security.finding.assigned': {
@@ -1902,6 +1961,12 @@ export const NOTIFICATION_TYPES = {
       /** Of an answer that is no single number: its first rows, and how many more there are. */
       rows: z.array(z.strictObject({ label: Display, value: NumberSaid.nullable() })).max(10), moreRows: Counted,
       check: z.enum(['same', 'differs', 'none']), second: NumberSaid.nullable(),
+      /** Only the rows that this person may see were counted (ACR-5). */
+      ownRows: z.literal(true).optional(),
+      /** ACR-6: the sources with their times and rows, and which rows found no partner in another one. */
+      from: z.array(AnswerFrom).max(20).optional(),
+      missing: z.array(AnswerMissing).max(20).optional(),
+      notCounted: z.array(AnswerNotCounted).max(20).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,
@@ -1912,6 +1977,95 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'WIS-5',
     payload: z.strictObject({ pageId: Id, title: Display, why: z.enum(['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place']), message: z.string().max(500).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // CMP-7: an entry of the company map that somebody uses gives other numbers now, or none any more (docs/cloud/company-map-versions.md). `title`: what it is called, `more`: how many others changed
+  // as well, `places`: where this person uses them, `since` and `at`: the two versions that are compared.
+  'company_map.changed': {
+    category: 'agents',
+    owner: 'CMP-7',
+    payload: z.strictObject({
+      kind: z.enum(COMPANY_MAP_KINDS), id: z.string().max(64), title: Display, became: z.enum(COMPANY_MAP_BECAME), more: Counted, places: z.array(Display).min(1).max(3), morePlaces: Counted,
+      since: Moment.nullable(), at: Moment,
+    }),
+    defaults: { inApp: true, email: false },
+  },
+  // CMP-8: a source of the company map has changed (docs/cloud/company-map-changes.md), to whoever is responsible for the entries that rest on it: they give no answer any more (`stopped`), somebody
+  // has to say whether they are still right (`asked`), or the source is as it was and one press lets them count again (`back`). `title` is the first entry, `more` how many others there are.
+  'company_map.source_changed': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'CMP-8',
+    // without a source it is a document of Knowledge, and its name is there for whoever may open it
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
+    defaults: { inApp: true, email: true },
+  },
+  // CMP-8: somebody has put it right, to the same people without the one who did it
+  'company_map.source_repaired': {
+    category: 'agents',
+    owner: 'CMP-8',
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), title: Display, more: Counted, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: false },
+  },
+  // CMP-6: whoever wrote a note on a database or a term of Specs is asked whether it is still right, because the company map says something else. `entry`: where that stands, for those who may see it.
+  'company_map.note_asked': {
+    category: 'agents',
+    owner: 'CMP-6',
+    payload: z.strictObject({ word: Display, actorName: Display.nullable(), entry: EntryOfMap.nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  // CMP-6: somebody decided which of the two is right. `isYours`: the note or the term is of this person; otherwise the entry is.
+  'company_map.note_decided': {
+    category: 'agents',
+    owner: 'CMP-6',
+    payload: z.strictObject({ word: Display, actorName: Display.nullable(), right: z.enum(COMPANY_NOTE_CHOICES), isYours: z.boolean(), entry: EntryOfMap }),
+    defaults: { inApp: true, email: false },
+  },
+  // PRV-2: a new version of the company map, or another model, answers questions wrong that were right before, so it does not count (docs/cloud/company-map-quality.md). `worse`: how many of those that
+  // this person sees. No question is named: what it asks and what comes out stand in no message.
+  'company_map.worse': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'PRV-2',
+    payload: z.strictObject({ what: z.enum(['version', 'model']), worse: Counted }),
+    defaults: { inApp: true, email: true },
+  },
+  // DRF-5: somebody said that an answer about data is wrong, to whoever may approve in the map and ask its sources (docs/cloud/company-map-wrong-answers.md): the agent proposes a change (`found`), or it
+  // found nothing and somebody has to look (`unsure`). Nothing of what people wrote is in it, nor the question.
+  'company_map.wrong_found': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'DRF-5',
+    payload: z.strictObject({ wrongId: z.uuid(), what: z.enum(['found', 'unsure']) }),
+    defaults: { inApp: true, email: true },
+  },
+  // DRF-5: what became of it, to whoever said it: the map is better (`better`), the answer was right (`right`), or somebody said no (`refused`)
+  'company_map.wrong_answered': {
+    category: 'agents',
+    owner: 'DRF-5',
+    payload: z.strictObject({ wrongId: z.uuid(), what: z.enum(['better', 'right', 'refused']) }),
+    defaults: { inApp: true, email: false },
+  },
+  // USE-6: a watched number of the company map is not as it should be (docs/cloud/company-map-watched-numbers.md). `by`: who watches it, null for that person themselves. Whoever may not ask for the
+  // number hears only that and by whom: every field that says which number it is, or anything of its value, is null for them.
+  'company_map.number_told': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'USE-6',
+    payload: z.strictObject({
+      watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), by: Display.nullable(), is: z.enum(NUMBER_WATCH_IS), isStill: z.boolean(),
+      value: NumberSaid.nullable(), unit: z.string().max(40).nullable(), limit: z.string().max(40).nullable(), before: NumberSaid.nullable(), change: z.string().max(100).nullable(),
+      from: z.iso.date().nullable(), to: z.iso.date().nullable(), sources: z.array(Display).max(5), lookedAt: Moment, timeZone: z.string().max(100),
+    }),
+    defaults: { inApp: true, email: true },
+    sensitive: true,
+  },
+  // USE-6: to whoever watches a number: it is not watched any more, with why (`no_right`: they may not ask for it, so it has no name here), or its sources give no answer for a longer time (`no_answer`: it goes on)
+  'company_map.watch_stopped': {
+    push: 'finished',
+    category: 'agents',
+    owner: 'USE-6',
+    payload: z.strictObject({ watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), why: z.enum(['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer']), message: z.string().max(500).nullable() }),
     defaults: { inApp: true, email: true },
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
@@ -1970,6 +2124,26 @@ export const NOTIFICATION_TYPES = {
     payload: SkillVersionPayload.extend({ decision: z.enum(['approved', 'rejected']) }),
     defaults: { inApp: true, email: false },
   },
+  // CTL-14: new versions of plugins wait for somebody to take them over, the place of one cannot be read, or a workspace cannot use one: to whoever may change the rules.
+  'plugins.version.waits': {
+    push: 'waits',
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ pluginId: z.uuid(), name: z.string().max(64), version: z.string().max(100).nullable(), more: z.number().int().min(0), marketplace: z.string().max(200).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
+  'plugins.place.problem': {
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ name: z.string().max(200), isMarketplace: z.boolean(), problem: z.enum(['not_read', 'gone', 'refused']) }),
+    defaults: { inApp: true, email: false },
+  },
+  'plugins.trouble': {
+    category: 'security',
+    owner: 'CTL-14',
+    payload: z.strictObject({ pluginId: z.uuid(), name: z.string().max(64), what: z.enum(PLUGIN_TROUBLES), workspaceId: z.uuid(), workspace: z.string().max(200) }),
+    defaults: { inApp: true, email: true },
+  },
   // STU-8 (#1580): somebody asked for a release of a project of Studio: to everybody who may approve exactly this one.
   'studio.release.waits': {
     push: 'waits',
@@ -1985,6 +2159,25 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'STU-8',
     payload: StudioReleasePayload.extend({ what: z.enum(['approved', 'refused', 'signed', 'taken_back']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: ofStudioProject,
+  },
+  // BLD-9 (#2208): somebody brings a branch of a project into another one, and it waits for a yes: to everybody whose yes it needs.
+  'studio.promotion.waits': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'BLD-9',
+    payload: StudioPromotionPayload,
+    defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // BLD-9 (#2208): what became of it: to whoever asked for it, and to whoever said yes when it ended or somebody brought it back. No name: it happened
+  // at the host. Batched: the yes and the merge often come within a minute.
+  'studio.promotion.decided': {
+    category: 'agents',
+    owner: 'BLD-9',
+    payload: StudioPromotionPayload.extend({ what: z.enum(['yes', 'no', 'came_in', 'closed', 'withdrawn', 'undone']) }),
     defaults: { inApp: true, email: true },
     batch: true,
     resource: ofStudioProject,

@@ -4,12 +4,15 @@
  * makes this fail; so does a new page of the settings that nobody says anything about.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { API_TOKEN_SCOPES, ROUTES, SETTINGS_KIND_NAMES, type RouteId } from '@nexgile/platform-client'
 import { SETTINGS_VALUES, settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { SETTING_REQUESTS, settingChangedBy } from '@nexgile/platform-client/schemas/settings-requests'
 import { SETTINGS_GUIDE, settingsGuide } from '../../../../scripts/settings-kinds.ts'
+import { PROVIDER, providerFiles, providerKinds, providerPages, type Shape } from '../../../../scripts/settings-provider.ts'
+import { pathsWithWords } from '../kinds/field-words.ts'
 import { DRIVERS } from '../kinds/index.ts'
 import { ELSEWHERE, KIND_WORDS, NOT } from '../kinds/words.ts'
 import { OUTSIDE } from './outside.ts'
@@ -25,10 +28,10 @@ const WORK: Record<string, readonly string[]> = {
     'test-executions', 'test-runs', 'themes', 'theme-proposals', 'feedback', 'feedback-forms', 'feedback-links', 'feedback-quotes', 'feedback-senders', 'feature-comparisons', 'security-findings', 'standard-exceptions', 'programmes', 'trackers',
     'tracker-mapping-sets', 'guest', 'cloud-runs', 'agent-chats', 'agent-jobs', 'automation-runs',
   ],
-  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
+  'a workspace and its threads': ['workspaces', 'workspace-line', 'threads', 'chat-moves', 'publications', 'shared-chats', 'chat-workstreams', 'environment-proposals', 'pull-requests', 'code-searches', 'incidents'],
   'files of the library': ['knowledge', 'knowledge-folders', 'knowledge-links', 'knowledge-places', 'objects', 'skills'],
   'questions to databases and their answers': ['data-answers', 'data-pages'],
-  'a person, for themselves': ['me', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
+  'a person, for themselves': ['me', 'computers', 'editor-settings', 'dictation', 'meeting-accounts', 'connected-systems', 'push-messages', 'outside-action-accounts'],
   'what one person asks another': ['join-requests', 'role-request', 'role-requests', 'handover'],
   'the directory of the company, with its own token': ['scim'],
   'one agent of Studio and what is in it': ['studio/projects', 'studio/tours'],
@@ -36,20 +39,43 @@ const WORK: Record<string, readonly string[]> = {
 
 /** In the same part of the path as a setting, and nevertheless something that is done. */
 const DOING: Record<string, readonly RouteId[]> = {
-  'tries whether it works': ['git.signing.check', 'messageRules.try', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'audit.seal.prove'],
+  'tries whether it works': ['git.signing.check', 'messageRules.try', 'cloudSignIns.check', 'ai.connections.check', 'chatPrograms.check', 'data.check', 'specs.knowledgeConnections.check', 'specs.knowledgeConnections.findPlace', 'specs.publishTargets.check', 'incidents.agents.test', 'companyMap.try', 'companyMap.tryEntry', 'companyMapGraph.tryLink', 'audit.seal.prove'],
   'starts, stops or repeats work': [
-    'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start',
-    'security.batches.stop', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
+    'environments.build', 'environments.builds.stop', 'environments.pin', 'environments.unpin', 'repositories.sync', 'reviews.missed.run', 'reviews.again', 'reviews.findings.fix', 'security.repairs.start', 'security.sources.read', 'security.batches.start', 'security.packages.read', 'security.packages.repair',
+    'security.batches.stop', 'attackTests.start', 'attackTests.recheck', 'attackTests.stop', 'benefit.count', 'wiki.write', 'wiki.stop', 'wiki.delete', 'wiki.pullRequest', 'specs.automations.runNow', 'specs.automations.test', 'data.ask', 'data.estimate', 'ai.cowork',
   ],
+  'asks something of the code and changes nothing': ['codeIndex.search'],
+  'two lists of the company map are matched now, with the rights of this person, or a match that is on its way ends: nothing is set': ['companyMap.match.run', 'companyMap.match.stop'],
+  'it is counted anew where two systems of a thing do not say the same, or a person reads these records live: nothing is set and nothing of a record is kept': ['companyMap.leads.count', 'companyMap.leads.list'],
+  'an agent drafts the company map in the name of this person, hears their answer, or ends: nothing is set': ['companyMap.draftRuns.start', 'companyMap.draftRuns.stop', 'companyMap.draftRuns.answer'],
+  'a number of the company map is counted before and after a change, and nothing of it is kept': ['companyMapVersions.values'],
+  'which numbers of the company map an API token may ask, by whoever it asks in the name of: as a token itself, no program makes or changes that': ['companyMapNumbers.choose'],
+  'a question of one person to the company map, and their own list of them': ['companyMap.ask', 'companyMap.ask.forget', 'companyMap.ask.forgetAll'],
+  'one meaning in the company map: programs put in drafts with the scope company_map:write, and whoever approves one has read it': ['companyMap.create', 'companyMap.change', 'companyMap.decide', 'companyMap.decideMany', 'companyMap.drafts', 'companyMap.compare', 'companyMapFiles.compare', 'companyMapFiles.take', 'companyMapGraph.save'],
+  'somebody decides about one note or one term beside an entry of the company map, or asks who wrote it: that is a decision of a person, and no setting': ['companyMapNotes.decide', 'companyMapNotes.ask'],
+  'a model of another program is read and compared, comes into the company map as drafts, and its numbers are tried: an entry is no setting, and programs put in drafts with the scope company_map:write': ['companyMapModels.tables', 'companyMapModels.compare', 'companyMapModels.take', 'companyMapModels.try'],
+  'the questions with which the people of the company map measure it: nothing is set, and a known answer is a value of a source, which no token gets': ['companyMap.quality.add', 'companyMap.quality.change', 'companyMap.quality.remove', 'companyMap.quality.now', 'companyMap.quality.measure', 'companyMap.quality.stop', 'companyMap.quality.letCount'],
+  'somebody says that an answer is wrong, and somebody decides what becomes of it: nothing is set, and what people wrote is for no token': ['companyMap.wrong.say', 'companyMap.wrong.takeBack', 'companyMap.wrong.propose', 'companyMap.wrong.refuse', 'companyMap.wrong.again'],
+  'a number of the company map that one person watches: it is asked with their rights and is theirs alone, so a token neither sees nor sets it': ['companyMapWatched.try', 'companyMapWatched.add', 'companyMapWatched.change', 'companyMapWatched.remove', 'companyMapWatched.lookNow'],
+  'where a box stands in the picture of the company map': ['companyMapGraph.place'],
+  'that somebody looks at the picture of the company map right now': ['companyMapGraph.here'],
+  'what a word means for one person, which a chat asked them and kept: only they know it, so no token says or takes it away': ['companyMapWords.forget'],
+  'how far one person is in a tour of the company map or of Cowork': ['companyMapTours.keep', 'coworkTours.keep'],
+  'an earlier state of the company map counts again, and whoever brings it back has read what changes': ['companyMapVersions.back'],
+  'what somebody says about a change of a source of the company map, and a look at it before its turn, or what the agent holds for a new name': ['companyMap.answerChanges', 'companyMap.askRepair', 'companyMap.lookAgain'],
+  'what somebody says about a document that changed, on which entries of the company map rest: they have read both sentences': ['companyMap.answerPaperChanges'],
+  'somebody talks with the agent': ['talk.begin', 'talk.beat', 'talk.turn', 'talk.speech', 'talk.do'],
   'one automation, by who answers for it': ['specs.automations.acceptRunAs', 'specs.automations.updateRecommended', 'specs.automations.changeNotes', 'specs.automations.restoreNotes'],
-  'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],
-  'ends what is running for people now': ['guests.end', 'personSources.endAll', 'personSources.endOne', 'previews.endMany'],
+  'one message, or the answer to one': ['orgs.invitations.resend', 'git.settings.remind', 'repositoryRights.look', 'budgets.ask', 'budgets.ask.back', 'budgets.answer', 'specs.knowledge.sources.withdrawal'],
+  'ends what is running for people now, or what is left of somebody who went': ['guests.end', 'orgs.members.withdrawAccess', 'personSources.endAll', 'personSources.endOne', 'previews.endMany', 'personalSecrets.end'],
   'what somebody says about one finding, one pull request, one page or one row of the audit log': [
     'audit.look.see', 'audit.look.unsee',
     'reviews.findings.update', 'reviews.rules.add', 'reviews.kinds.update', 'reviews.approvals.takeBack', 'security.findings.state', 'security.findings.assign', 'security.findings.severity', 'security.file.take', 'pullRequests.readFiles',
     'pullRequests.explain', 'pullRequestReview.save', 'pullRequestReview.saveDraft', 'pullRequestReview.deleteDraft', 'pullRequestReview.send', 'pullRequestReview.merge', 'pullRequestReview.ask', 'pullRequestReview.repair', 'wiki.page.put', 'wiki.page.decide',
   ],
+  'a version of one repository that is looked at as well': ['security.packages.mark', 'security.packages.unmark'],
   'what people and agents note about a database': ['data.addNote', 'data.updateNote', 'data.deleteNote'],
+  'what the desktop app asks for its person: a question that is too long for an address': ['orgPlugins.mine'],
   'this API itself': ['settingsApi.create', 'settingsApi.change', 'settingsApi.delete', 'settingsApi.check', 'settingsApi.unmark'],
 }
 
@@ -123,8 +149,8 @@ describe('every setting of an organisation', () => {
     const shows = ['audit', 'activity', 'unread-files']
     const said = new Set<string>([...SETTINGS_KIND_NAMES.map((k) => settingsKind(k).page), ...NOT.flatMap((n) => n.page ?? []), ...shows])
     expect(pages.filter((p) => !said.has(p))).toEqual([])
-    const ofSpecs = ['project', 'templates', 'terms', 'topics', 'quality-questions', 'controls', 'security', 'incidents', 'setup', 'sso', 'new-parts', 'mail-designs']
-    expect([...said].filter((p) => !pages.includes(p) && !ofSpecs.includes(p))).toEqual([])
+    const elsewhere = ['company-map', 'project', 'templates', 'terms', 'topics', 'quality-questions', 'controls', 'security', 'incidents', 'setup', 'sso', 'new-parts', 'mail-designs']
+    expect([...said].filter((p) => !pages.includes(p) && !elsewhere.includes(p))).toEqual([])
   })
 
   test('each kind is said in words, tried on a real database, and its fields are what its schema has', () => {
@@ -152,6 +178,31 @@ describe('every setting of an organisation', () => {
 
   test('the lists of the guide are those of the code (run: cd apps/platform-api && bun scripts/settings-kinds.ts)', () => {
     expect(readFileSync(SETTINGS_GUIDE, 'utf8') === settingsGuide()).toBe(true)
+  })
+
+  test('the provider for Terraform and OpenTofu, and its pages, are written from the code of today (run: cd apps/platform-api && bun scripts/settings-provider.ts)', () => {
+    const files = providerFiles()
+    expect([...files].filter(([path, text]) => !existsSync(join(PROVIDER, path)) || readFileSync(join(PROVIDER, path), 'utf8') !== text).map(([path]) => path)).toEqual([])
+    expect(providerPages().filter((path) => !files.has(path))).toEqual([])
+  })
+
+  test('each field that the provider has is said in words, and no words are left of a field that is gone', () => {
+    // a field without words makes providerKinds throw, and names it
+    const asked = new Set<string>()
+    const kinds = providerKinds((kind, path) => asked.add(`${kind} ${path}`))
+    expect(kinds.map((k) => k.kind)).toEqual([...SETTINGS_KIND_NAMES])
+    expect(SETTINGS_KIND_NAMES.flatMap((kind) => pathsWithWords(kind).map((path) => `${kind} ${path}`)).filter((is) => !asked.has(is))).toEqual([])
+    // and each is one sentence that begins with a capital letter, without the point that the provider puts there
+    const odd: string[] = []
+    const walk = (kind: string, shape: Shape): void => {
+      for (const f of shape.fields ?? []) {
+        if (!/^[A-Z`][^]*\.$/.test(f.words) || /\.\.$/.test(f.words)) odd.push(`${kind}.${f.as}: ${f.words}`)
+        walk(`${kind}.${f.as}`, f)
+      }
+      if (shape.of) walk(kind, shape.of)
+    }
+    for (const k of kinds) walk(k.name, { type: 'object', fields: k.fields })
+    expect(odd).toEqual([])
   })
 
   test('a scope that another route needs is one that a token can have', () => {

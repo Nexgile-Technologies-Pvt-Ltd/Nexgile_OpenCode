@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['bills', 'bulk-order', 'claims', 'closed-tickets', 'complaints', 'contract-changes', 'countries', 'credit', 'credit-check', 'customs-news', 'data-delivery', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lamp-help', 'lending', 'letters', 'many-repositories', 'new-offer', 'notes', 'offer', 'open-invoices', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'refund', 'region', 'salaries', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'smallest', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders'])
+    expect(fixtureNames.sort()).toEqual(['bills', 'bulk-order', 'claims', 'client-by-name', 'closed-tickets', 'complaints', 'contract-changes', 'countries', 'credit', 'credit-check', 'customs-news', 'data-delivery', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judged-desk', 'judges', 'knowledge', 'lamp-help', 'lending', 'letters', 'many-repositories', 'new-offer', 'notes', 'offer', 'one-customer', 'open-invoices', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'price-check', 'product-pages', 'refund', 'region', 'salaries', 'sales', 'servers', 'service-answers', 'severe-desk', 'signed-contract', 'small-repair', 'smallest', 'supplier-claims', 'supplier-portal', 'talks', 'targets', 'tasks', 'turnover', 'waiting-orders'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -156,6 +156,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, numbers: true, examples: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, tables: true, documents: true, facts: true, tests: true, judges: true, personas: true, wishes: true, notes: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, things: true, words: true, reads: true, rules: true, actions: true, numbers: true, examples: true, policies: true, python: true, javascript: true, connections: true, models: true, skills: true, skillFiles: true, templates: true, tables: true, documents: true, facts: true, tests: true, judges: true, personas: true, wishes: true, notes: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

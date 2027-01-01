@@ -237,7 +237,7 @@ interface ReadRow {
 async function readSource(tx: OrgTx, caller: KnowledgeActor, sourceId: string, opts: { lock?: boolean } = {}): Promise<ReadRow> {
   const [row] = await tx.named('knowledge.choose.source')<ReadRow>`
     select id, project_id as "projectId", connection_id as "connectionId", kind, name, state, settings, place, filters from knowledge_sources
-    where id = ${sourceId} and org_id = ${tx.orgId} and connection_id is not null and state <> ${SOURCE_PREVIEW} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    where id = ${sourceId} and org_id = ${tx.orgId} and connection_id is not null and state <> ${SOURCE_PREVIEW} ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   if (!row) throw new ApiError('not_found')
   await requirePlace(tx, caller, row.projectId)
   return row
@@ -323,7 +323,7 @@ async function previewRow(tx: OrgTx, sourceId: string, opts: { lock?: boolean } 
       r.id as "runId", r.state as "runState", r.error_code as "errorCode", r.finished_at is not null as finished, r.listed, r.filters, r.found, r.started_at as "startedAt", r.counted_at as "countedAt"
     from knowledge_sources s cross join lateral (select * from knowledge_sync_runs l where l.org_id = s.org_id and l.source_id = s.id order by l.started_at desc, l.id desc limit 1) r
     where s.id = ${sourceId} and s.org_id = ${tx.orgId} and s.connection_id is not null and s.state in (${SOURCE_PREVIEW}, 'active')
-      and r.preview and r.confirmed_at is null and r.error_code is distinct from 'count_over' ${opts.lock ? tx.fragment`for update of s` : tx.fragment``}`
+      and r.preview and r.confirmed_at is null and r.error_code is distinct from 'count_over' ${opts.lock ? tx.fragment`for no key update of s` : tx.fragment``}`
   return row ?? null
 }
 

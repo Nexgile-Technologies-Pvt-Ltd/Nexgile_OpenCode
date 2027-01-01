@@ -44,6 +44,22 @@ test.describe('the web suite harness @smoke', () => {
     }
   })
 
+  test('the same while the clock of the page stands still: nobody waits for a picture that never comes', async ({ page, browserName }) => {
+    test.skip(browserName === 'webkit', 'its next picture is asked of the clock that stands still')
+    await page.clock.install()
+    await page.goto('/sign-in')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.clock.pauseAt(Date.now() + 60_000)
+    const left = await page.evaluate(() => document.documentElement.childElementCount)
+    const started = Date.now()
+    for (const width of [320, 1536, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      expect(await page.evaluate(() => document.body.getBoundingClientRect().width)).toBe(width)
+    }
+    expect(Date.now() - started).toBeLessThan(4_000)
+    expect(await page.evaluate(() => document.documentElement.childElementCount), 'nothing is left in the page').toBe(left)
+  })
+
   test('axe reads the colours of the page: a text too pale for its background is found', async ({ page, signInAs }) => {
     await signInAs(page, 'owner@acme.test')
     for (const path of ['/sign-in', '/account']) {

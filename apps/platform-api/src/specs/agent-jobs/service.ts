@@ -93,7 +93,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.full_depth' | 'specs.model_words' | 'specs.agent_chat_models' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'cloud.company_map' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -110,10 +110,10 @@ export interface AgentJobsEnv {
   /** PLT-15's runner calls (the worker's, and the API's for cancel). */
   runnerCalls: RunnerCallDeps
   /**
-   * SAG-07's `searchCodeAcross` on the agent workspace's repositories (null: no index to use, the job goes on
-   * without snippets). Without it no job searches.
+   * SAG-07's `searchCodeAcross` on the project's repositories, in the index of its agent workspace (`workspaceId` null: it has
+   * none) or of the platform (null: no index to use, the job goes on without snippets). Without it no job searches.
    */
-  searchCode?: (input: { orgId: string; workspaceId: string; repositories: readonly string[]; query: string; maxHits: number; maxChars: number; actingFor: PlatformCallActingFor }) => Promise<SpecAgentCodeSnippet[] | null>
+  searchCode?: (input: { orgId: string; projectId: string; workspaceId: string | null; repositories: readonly string[]; query: string; maxHits: number; maxChars: number; actingFor: PlatformCallActingFor }) => Promise<SpecAgentCodeSnippet[] | null>
   /**
    * SAG-02's knowledge search (knowledge/agent-context.ts) in a transaction of the job's organisation as the person who
    * asked; it finds nothing while `specs.knowledge` is off. Without it no job searches knowledge.

@@ -3,9 +3,11 @@
  * choose which one, and that it stays the same until the run is over. What a start gets is tested alone in packages/agent-runtime/src/connection-choices.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { type Account, ACCOUNTS, ChoicesWorld, CHOICES, openAccounts, reads, returns } from './choices-world.ts'
+import { type Account, ACCOUNTS, ChoicesWorld, CHOICES, openAccounts, ORDER_FILES, reads, returns } from './choices-world.ts'
+import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -206,5 +208,32 @@ describe('who sees what', () => {
     for (const path of ['/connection-choices', '/starts/orders.returns.by-hand/form', '/runs?choice=shop:south']) expect([path, (await ask(sven, 'GET', path)).status]).toEqual([path, 404])
     // an area without the part has no such page
     expect((await ask(sven, 'GET', '/api/v1/areas/sales/connection-choices')).status).toBe(404)
+  })
+})
+
+describe('a release that is installed and needs one of several accounts', () => {
+  /** The files of the shop, as a package that calls its connection otherwise. */
+  const files = (connection: string) =>
+    packageOf(Object.fromEntries(Object.entries({ ...reads('look'), ...ORDER_FILES }).map(([path, text]) => [path, text.replace(/^connection: shop$/m, `connection: ${connection}`).replace('  shop: {', `  ${connection}: {`)])), 'spares')
+  const seen = async () => {
+    const { names, possible } = await get(ada, '/connection-choices')
+    return [...names, ...possible].filter((one: any) => one.package !== 'orders').map(({ package: name, connection, isWaiting, isUnused = null }: any) => `${name}.${connection} ${isWaiting ? 'waits' : 'active'}${isUnused === null ? ', none yet' : isUnused ? ', unused' : ''}`)
+  }
+  const activate = (id: string) => ask(otto, 'POST', `/releases/${id}/activate`, { reason: 'For a test' })
+
+  test('is on the page of the choices before it is active, because it cannot be activated without them', async () => {
+    const first = await installedRelease(program, { files: files('depot') }, 'finance')
+    expect(await seen()).toEqual(['spares.depot waits, none yet'])
+    expect(refusal(await activate(first))).toMatchObject({ status: 409, reason: 'missing_connections' })
+
+    const setting = '/settings/connectionChoices.spares_depot'
+    expect((await ask(ada, 'PUT', setting, { value: { choices: { north: { connection: 'shop-north' }, south: { connection: 'shop-south' } } }, replaces: null, reason: 'Two depots' })).status).toBe(200)
+    expect(await seen()).toEqual(['spares.depot waits'])
+    expect((await activate(first)).status).toBe(200)
+    expect(await seen()).toEqual(['spares.depot active'])
+
+    // the next version calls it otherwise, and an older one that is still there says nothing
+    await installedRelease(program, { files: files('store') }, 'finance')
+    expect(await seen()).toEqual(['spares.depot active', 'spares.store waits, none yet'])
   })
 })

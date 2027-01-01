@@ -14,6 +14,7 @@
 import type { IpcMainEvent } from 'electron'
 import type { ForgottenSignIns } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
+import { normalizeFolderPath } from '@nexgile/shared/config/trusted-folders'
 import type { BrowserEnvironment, ParsedBrowserProjectFile } from '@nexgile/shared/config/browser-project-file'
 import { readTypedSecretsProject, resolveTypedText as resolveTyped, TypedValueRegistry, type TypedSecretsProject } from '@nexgile/server-core/browser/typed-secrets'
 import {
@@ -36,7 +37,8 @@ export const SIGN_IN_CHANNELS = {
   RESTORE_STORAGE: 'browser-page:restore-storage',
 } as const
 
-export type BrowserSignInAction = 'save' | 'dismiss' | 'forget'
+/** `share` is for cloud workspaces alone (SHW-9): a sign-in on somebody's own machine is never given to their organisation. */
+export type BrowserSignInAction = 'save' | 'dismiss' | 'forget' | 'share'
 
 interface SignInRecord {
   environment: string
@@ -307,6 +309,7 @@ async function exportState(instance: BrowserInstance, environment: BrowserEnviro
 
 /** Save, Not now or Forget, from the Browser panel's sign-in bar. */
 export async function signInAction(this: BrowserPaneManager, id: string, action: BrowserSignInAction): Promise<{ ok: boolean; error?: string }> {
+  if (action === 'share') return { ok: false, error: 'Only the browser of a cloud workspace can share a sign-in with the organisation.' }
   const instance = this.instances.get(id)
   const state = instance ? states.get(instance) : undefined
   const record = state?.currentEnvironment ? state.signIns.get(state.currentEnvironment) : undefined
@@ -357,11 +360,12 @@ export async function signInAction(this: BrowserPaneManager, id: string, action:
 /** A closed browser forgets what it held (the saved sign-in stays in the keychain). */
 /** Forgotten in Settings > Browser: a session that still names the sign-in as saved stops doing so. */
 export function signInsForgotten(this: BrowserPaneManager, which: ForgottenSignIns): void {
+  const folder = normalizeFolderPath(which.folder)
   for (const instance of this.instances.values()) {
     const state = states.get(instance)
     if (!state || (which.session !== undefined && which.session !== instance.browserSession)) continue
     const held = [...state.signIns.values()].filter(record => record.saved && (which.environment === undefined || which.environment === record.environment))
-    if (held.length === 0 || projectOf(this, instance)?.folder !== which.folder) continue
+    if (held.length === 0 || projectOf(this, instance)?.folder !== folder) continue
     for (const record of held) {
       delete record.saved
       delete record.restored

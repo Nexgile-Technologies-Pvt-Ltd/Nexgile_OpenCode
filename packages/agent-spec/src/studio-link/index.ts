@@ -13,6 +13,9 @@
  *                                                    standard (GRD-1); an older Studio says 404
  * POST /api/v1/studio-link/use                       the use of agents on whole days, of areas that let Studio know it (SEE-4); an older
  *                                                    Studio says 404
+ * POST /api/v1/studio-link/sources                   the databases of areas that let Studio know them, whether they answer, and digests that say
+ *                                                    which are the same (CMP-3); an older Studio says 404
+ * POST /api/v1/studio-link/source-tables             the names of the tables and columns of one of them, page by page (CMP-3)
  * POST /api/v1/studio-link/cases                     a test out of a real case, with made-up data in it, to which two people of the Runtime
  *                                                    have agreed (QUA-3); an older Studio says 404
  * POST /api/v1/studio-link/tests                     somebody of the Runtime wants the tests of a package again, because the models of an area
@@ -37,7 +40,8 @@
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
  * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers`, `StudioLinkAgents`, `StudioLinkNow`, `StudioLinkUse` and `StudioLinkProofDays`: its version, whether it is
- * ready, the ids of its areas, packages and agents, times and counts. No input and no output has a place in them, and its administrator can keep each of
+ * ready, the ids of its areas, packages and agents, times and counts. Of areas whose administrators have said so (`tellsSources`), the names of their databases, tables
+ * and columns come with `StudioLinkSources` and `StudioLinkSourceTables`, and no address and no row. No input and no output has a place in them, and its administrator can keep each of
  * the numbers back (`STUDIO_LINK_NUMBERS`). The name of who changed a setting, and of the people who use agents, stands in them where an administrator of the area has said so (`tellsWhoChanged`, `tellsUse`). Two messages hold more: the result of an
  * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase` and `StudioLinkCaseSet`, tests that two people of the Runtime have looked
  * through. Studio cannot ask for one: there is no order for it. `StudioLinkTestsWanted` names a package, and nothing of a case.
@@ -71,10 +75,12 @@ export * from './mail-designs.ts'
 export * from './numbers.ts'
 export * from './proofs.ts'
 export * from './rules.ts'
+export * from './sources.ts'
 export * from './pins.ts'
 export * from './tables.ts'
 export * from './texts.ts'
 export * from './tries.ts'
+export * from './asked-source.ts'
 export * from './way.ts'
 export * from './use.ts'
 
@@ -490,6 +496,8 @@ export const StudioLinkRelease = z.object({
   signedAt: Moment.optional(),
   /** Only when it was released for tests alone, without a second person: an area for the real work takes no such release, so nobody is offered it there. */
   forTests: z.literal(true).optional(),
+  /** Only when it is for some areas: those of this Runtime among them. Nobody is offered it in another one. Empty: none of this Runtime, which hears of it because it was taken back. */
+  areas: z.array(AreaId).max(L.areas).optional(),
 })
 export type StudioLinkRelease = z.infer<typeof StudioLinkRelease>
 /** A key with which the organisation signs its releases (FIN-6). The Runtime counts its id itself, and nothing here makes it trusted: two people there do. */

@@ -34,7 +34,7 @@ describe('the row', () => {
     expect(html).toContain('data-writes="off"')
     expect(html.indexOf('data-writes')).toBeGreaterThan(html.indexOf('data-calculate'))
     expect(html.indexOf('data-calculate')).toBeGreaterThan(html.indexOf('data-field="tools"'))
-    expect(textOf(html)).toContain('Write a file Word, PDF, Excel, PowerPoint, and pictures')
+    expect(textOf(html)).toContain('Write a file Word, PDF, Excel, PowerPoint, HTML, JSON for programs, and pictures')
     expect(html).not.toContain('data-more-field="write_files"')
     expect(html).not.toContain('aria-label="Which ones')
   })

@@ -47,6 +47,7 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     reader: (connection, name) => documentsReader(connection, name, 'mongodb'),
     rows: documentRows,
     whyOnlyReading: 'MongoDB has no read that could hold it back, so the account must have no right to change.',
+    whenNothingIsChecked: 'So this MongoDB checks no rights, and whoever reaches it can change everything. Turn its access control on ("authorization: enabled" below "security" in its settings, or "--auth"), and test again.',
     accountForReading: ({ database, sign_in: way = 'password', auth_database: at = 'admin' }) => {
       const roles = `roles: [{ role: "read", db: ${JSON.stringify(database)} }]`
       if (way === 'certificate') return `db.getSiblingDB("$external").runCommand({ createUser: "<the subject of the certificate, such as CN=${NEW_ACCOUNT},O=Acme>", ${roles} })`

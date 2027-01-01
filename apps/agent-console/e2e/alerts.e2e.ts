@@ -370,8 +370,8 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
 test('the Runtime takes every kind of alert that the form can make, and proposes the same numbers', async ({ context, bench }) => {
   const { api } = await open(bench, context, 'doubloon', { name: 'Klara Kind' })
   const { kinds, proposals } = (await api('GET', 'alerts')).body as { kinds: Parameters<typeof withKind>[1][]; proposals: Array<{ rule: { when: { kind: string } } }> }
-  // a run that failed at its last try is told where the part "runs" is on
-  expect(kinds).toHaveLength(ALL_ON ? 15 : 14)
+  // a run that failed at its last try, and calls of a schedule that are wrong, are told where the part "schedules" is on
+  expect(kinds).toHaveLength(ALL_ON ? 16 : 14)
   const proposed = (kind: string) => proposals.find(({ rule }) => rule.when.kind === kind)?.rule.when
   expect(proposed('runs_failed')).toEqual({ kind: 'runs_failed', ...NUMBERS.failed })
   expect(proposed('budget')).toEqual({ kind: 'budget', percent: NUMBERS.budgetPercent })
@@ -410,6 +410,25 @@ test('where two people have to agree, an alert and its secrets wait for the seco
   await expect(main(page)).toContainText('1 new alert waits for another administrator.')
   expect((await api('GET', 'alerts')).body.alerts).toEqual([])
   await expectAccessible(page)
+
+  // what waits stands among the settings. While they are on their way, the page does not offer the alerts that it proposes: one of them may wait already
+  let comes = (): void => undefined
+  const late = new Promise<void>((done) => { comes = done })
+  const ofSettings = ({ pathname }: URL): boolean => pathname.endsWith('/areas/groat/settings')
+  let asked = 0
+  await page.route(ofSettings, async (route) => {
+    asked += 1
+    await late
+    await route.fallback()
+  })
+  await page.reload()
+  await expect(main(page)).toContainText('Told in the last 7 days')
+  await expect.poll(() => asked).toBeGreaterThan(0)
+  await expect(main(page).getByRole('button', { name: /^Turn/ })).toHaveCount(0)
+  await expect(main(page)).not.toContainText('Nobody is told yet.')
+  comes()
+  await expect(main(page)).toContainText('1 new alert waits for another administrator.')
+  await page.unroute(ofSettings)
 
   const second = await browser.newContext()
   const { page: other } = await open(bench, second, 'groat', { name: 'Berta Boss', path: 'changes' })
@@ -450,7 +469,7 @@ test('what the settings file holds is only shown', async ({ context, bench }) =>
 })
 
 const LONG = 'Rückerstattungsbearbeitungsprogramm <b>der</b> Buchhaltung 🧾 حساب '.repeat(3).slice(0, 99).trim()
-test('a thousand that were told and a hundred alerts: the page opens in less than a second, and everything is found. Long names are cut nowhere', async ({ browser, bench }) => {
+test('a thousand that were told and a hundred alerts: the page opens in less than a second, and everything is found. Long names are cut nowhere', { tag: '@speed' }, async ({ browser, bench }) => {
   test.slow()
   const context = await browser.newContext()
   const { page, api } = await open(bench, context, 'tuppence')

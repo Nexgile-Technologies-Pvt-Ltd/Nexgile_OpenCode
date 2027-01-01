@@ -144,6 +144,7 @@ describe('refusals', () => {
       [apiError(403, 'forbidden', { reason: 'org_viewer' }), 'web.settings.workspaces.orgViewerOnly'],
       [apiError(409, 'conflict', { reason: 'owner' }), 'web.settings.workspaces.ownerFixed'],
       [apiError(409, 'conflict', { reason: 'access_list_full', max: 1000 }), 'web.settings.workspaces.accessListFull'],
+      [apiError(409, 'conflict', { reason: 'own_rows', table: 'erp.invoices' }), 'web.settings.workspaces.ownRows'],
       [apiError(409, 'conflict', { reason: 'owner_is_member' }), 'web.settings.workspaces.ownerIsMember'],
       [apiError(409, 'conflict', { reason: 'workspace_deleted' }), 'web.settings.workspaces.beingDeleted'],
       [apiError(409, 'conflict', { reason: 'specs_agent' }), 'web.settings.workspaces.specsAgentNoAccess'],

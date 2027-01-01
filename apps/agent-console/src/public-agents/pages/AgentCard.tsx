@@ -30,10 +30,10 @@ export function AgentCard({ area, known, agent, mayChange }: OfAgents & { agent:
       <Troubles agent={agent} />
       {isOpen ? (
         <>
-          <Doors agent={agent} />
-          <Today agent={agent} level="h3" />
-          <Walls agent={agent} level="h3" />
-          <MayUse agent={agent} level="h3" />
+          <Doors agent={agent} hasA2a={known.data!.hasA2a} />
+          <Today agent={agent} level="h3" of={id} />
+          <Walls agent={agent} level="h3" of={id} />
+          <MayUse agent={agent} level="h3" of={id} />
         </>
       ) : (
         <>

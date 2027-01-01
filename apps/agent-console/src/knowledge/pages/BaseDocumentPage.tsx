@@ -20,6 +20,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { changedDayIn, dateIn } from '../../ui/time.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { type AskedDocument, basePath, documentPath, sourcePath } from '../address.ts'
 import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
@@ -146,7 +147,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
-  const { name, title, address, changedOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, cameFrom, marks } = document
+  const { name, title, address, changedOn, madeOn, inVersion, version, notes, noticed, isInPart, recognised, fields, hasFile, readers, isReadAsThere, people, source, cameFrom, marks } = document
   const system = systemOfDocument(name)
   // a document from before there were codes has only the sentences for the agent
   const lacks = noticed === null ? notes.map(visible) : noticedTexts(texts, noticed.filter(isNotInText))
@@ -158,6 +159,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
         {index ? t('bases.outside.in', { index: nameOfIndex(index) }) : t('bases.document.version', { version: inVersion, base: visible(of) })}
         {version !== inVersion && ` · ${t('bases.document.sinceVersion', { version })}`}
         {changedOn !== null && ` · ${t('documents.changed', { day: changedDayIn(language, changedOn, timeZone) })}`}
+        {madeOn !== null && ` · ${t('bases.document.made', { day: changedDayIn(language, madeOn, timeZone) })}`}
         {/* that of another system says nothing to people */}
         {name !== title && system === null && !index && (
           <>
@@ -309,19 +311,20 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
   const waits = base.needsApproval && !base.may.approve
   // when the answer to a change gets lost, the list of versions says whether the next one is that of this person
   const versions = useAnswer('knowledge_bases.versions', { params, query: { limit: 5 } })
-  const seen = useRef(base.latest)
+  const { saw, open, send } = useSaw(base.latest)
   const sending = {
     onOpen(): void {
-      seen.current = base.latest
+      open()
       kept.keep(true)
     },
     onClose: () => kept.keep(false),
   }
   const ofChange = {
     ...sending,
+    send,
     at: versions.at,
     refresh: () => Promise.all([refresh(), versions.refresh()]).then(() => {}),
-    isMine: () => versions.data?.versions.some(({ number, by, named }) => number === seen.current + 1 && by.id === me && named[0]?.name === name) ?? false,
+    isMine: () => versions.data?.versions.some(({ number, by, named }) => number === saw + 1 && by.id === me && named[0]?.name === name) ?? false,
   }
   return (
     <div className="mb-4 flex flex-wrap gap-2">
@@ -350,7 +353,7 @@ function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; 
         title={t('bases.takeOut.one', { title: visible(title) })}
         confirm={t('bases.takeOut.go')}
         reasonLabel={null}
-        send={() => client('knowledge_bases.change', { params, query: { wait: 15 }, body: { remove: [name], seen: base.latest } }, { timeoutMs: 60_000 })}
+        send={() => send((seen) => client('knowledge_bases.change', { params, query: { wait: 15 }, body: { remove: [name], seen } }, { timeoutMs: 60_000 }))}
         failed={(failure) => <Refused failure={failure} />}
         onOpen={sending.onOpen}
         onClose={sending.onClose}

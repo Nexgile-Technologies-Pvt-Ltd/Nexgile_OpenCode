@@ -76,6 +76,8 @@ export interface PublicFace {
   look: { color: string | null; sign: string | null }
   privacy: string | null
   canHandOver: boolean
+  /** Whether the person who is asked then gets what was said before. */
+  takesTalk: boolean
   /** So many days what is said is kept after the last message. */
   keepDays: number
   mostLetters: number
@@ -117,6 +119,8 @@ export interface VisitorMessage {
   said: string
   /** Without the signs of sources. */
   answer: string
+  /** When the answer was there or ended without one, and else when the message came. */
+  changedAt: Date
   /** `held`: somebody has stopped the agent, and the answer goes on when they let it. */
   state: AnswerState
   canTryAgain: boolean
@@ -157,6 +161,8 @@ const REASONS: Partial<Record<TalkRefusal, VisitRefusal>> = {
   no_such_agent: 'gone', no_such_conversation: 'over', ended: 'over', too_many_messages: 'over', empty: 'empty', too_long: 'too_long', content_refused: 'content', busy: 'later', not_failed: 'over',
 }
 const WHO = { en: ['Visitor', 'Agent'], de: ['Besucher', 'Agent'] } as const
+/** For a workflow that wants the field: somebody can ask for a person before they have said a word. */
+const NOTHING_SAID = { en: 'Nothing.', de: 'Nichts.' } as const
 
 export class PublicVisits {
   private readonly digests: ReturnType<typeof keyedDigests>
@@ -170,18 +176,18 @@ export class PublicVisits {
   // --- Before the first word ----------------------------------------------------------------------------------------------------------------
 
   /** Null: there is no such agent, or it is not open for whoever comes this way. */
-  async face(visit: Pick<Visit, 'areaId' | 'name' | 'door' | 'site' | 'languages'>): Promise<{ face: PublicFace; sites: string[]; byLink: boolean } | null> {
+  async face(visit: Pick<Visit, 'areaId' | 'name' | 'door' | 'site' | 'languages'>): Promise<{ face: PublicFace; sites: string[]; byLink: boolean; version: string } | null> {
     const opened = await this.opened(visit)
     if (!opened) return null
-    const { row, agent, state } = opened
+    const { row, pkg, agent, state } = opened
     const open = agent.chat.public
     const language = languageFor(open, visit.languages)
     const words = open.texts[language]!
     return {
-      sites: row.byWindow ? row.sites : [], byLink: row.byLink,
+      sites: row.byWindow ? row.sites : [], byLink: row.byLink, version: pkg.manifest.version,
       face: {
         state, name: words.name, greeting: words.greeting, data: words.data, questions: words.questions ?? [], closed: words.closed ?? null, otherWay: words.other_way ?? null, language, languages: languagesOfPublic(open),
-        look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
+        look: { color: open.look?.color ?? null, sign: open.look?.sign ?? null }, privacy: open.privacy ?? null, canHandOver: open.hand_over !== undefined, takesTalk: open.hand_over?.talk !== undefined, keepDays: Math.min(row.keepDays, daysOf(agent)), mostLetters: MOST_LETTERS,
       },
     }
   }
@@ -215,12 +221,29 @@ export class PublicVisits {
 
   // --- The talk -----------------------------------------------------------------------------------------------------------------------------
 
-  /** The talk with which a visitor goes on when they come back. Null: they have none. */
-  async last(visit: Visit): Promise<{ conversation: string | null } | null> {
+  /** The talk with which a visitor goes on when they come back. Null: they have none. `handedOver`: today they gave a message to a person, so that nobody sends it again. */
+  async last(visit: Visit): Promise<{ conversation: string | null; handedOver: boolean } | null> {
     const come = await this.comes(visit)
     if (!come) return null
-    const [newest] = come.visitor ? await this.deps.store.inArea(visit.areaId, (tx) => listPublicTalks(tx, come.visitor!.id, 1), 'public.last') : []
-    return { conversation: newest?.isOpen ? newest.conversation : null }
+    const { visitor, who, opened: { row, day } } = come
+    if (!visitor) return { conversation: null, handedOver: false }
+    return await this.deps.store.inArea(visit.areaId, async (tx) => {
+      const [newest] = await listPublicTalks(tx, visitor.id, 1)
+      return { conversation: newest?.isOpen ? newest.conversation : null, handedOver: (await readPublicCount(tx, { publicId: row.id, day, what: 'handed_over', who: `visitor ${who}` })) > 0 }
+    }, 'public.last')
+  }
+
+  /**
+   * The talk of a program that has nothing but its secret (A2A): over that door each visitor has one, so that every number of a message says what it
+   * means. Conversation null: they have only left a message for a person until now. Null: this agent has given nobody such a secret.
+   */
+  async context(visit: Visit): Promise<{ conversation: string | null; isOpen: boolean } | 'gone' | null> {
+    const come = await this.comes(visit)
+    if (!come) return 'gone'
+    const { visitor } = come
+    if (visitor?.door !== 'a2a') return null
+    const [newest] = await this.deps.store.inArea(visit.areaId, (tx) => listPublicTalks(tx, visitor.id, 1), 'public.context')
+    return newest ? { conversation: newest.conversation, isOpen: newest.isOpen } : { conversation: null, isOpen: true }
   }
 
   /** One message, and with the first one a talk begins. `riddle`: solved, when one was asked for. */
@@ -244,18 +267,31 @@ export class PublicVisits {
     if (conversation !== null && !(visitor && (await this.isTheirs(visit.areaId, visitor, conversation)))) return refused('over')
     const solved = visitor ? null : await this.mayBegin(visit.areaId, come, riddle)
     if (typeof solved === 'object' && solved !== null) return solved
+    const about = { publicId: row.id, day }
+    const count = async (tx: AreaTx, one: { who: string; most: number | null }): Promise<void> => {
+      if ((await countPublic(tx, { ...about, what: 'messages', ...one })) === null) throw new NotLet(refused('limit'))
+    }
+    let isNew = false
     const alsoWrite: NonNullable<TalkRequest['alsoWrite']> = async (tx, taken) => {
       const at = this.deps.clock.now()
       await this.assertOpen(tx, row)
-      const visitorId = visitor?.id ?? (await this.enter(tx, visit, come, { riddle: solved, language, at }))
-      const about = { publicId: row.id, day, what: 'messages' as const }
-      const whole = [{ who: `visitor ${who}`, most: row.perVisitor }, { who: `network ${network}`, most: row.perNetwork }, { who: '', most: row.forAll }]
-      for (const one of whole) if ((await countPublic(tx, { ...about, ...one })) === null) throw new NotLet(refused('limit'))
+      const entered = visitor ? null : await this.enter(tx, visit, come, { riddle: solved, language, at })
+      const visitorId = visitor?.id ?? entered!.id
+      isNew = entered?.isNew ?? false
+      await count(tx, { who: `visitor ${who}`, most: row.perVisitor })
+      await count(tx, { who: `network ${network}`, most: row.perNetwork })
+      // from here on another message of the same visitor waits for the end of this one
       await seePublicVisitor(tx, visitorId, { language, key: keyed, at })
+      if (conversation === null && visit.door === 'a2a' && (await listPublicTalks(tx, visitorId, 1)).length > 0) throw new NotLet(refused('later', { seconds: 1 }))
       if (conversation === null) await addPublicTalk(tx, { conversation: taken.conversation, publicId: row.id, visitorId, at })
       if (taken.sign) await notePublicQuestion(tx, { conversation: taken.conversation, turn: taken.turn - 1, said: taken.sign === 'asked_again' ? 'asked_again' : 'wants_person', at })
     }
-    const request = { areaId: visit.areaId, person: { id: row.personId, roles: [VISITORS_ROLE] }, text, key: `${who}:${key}`, isVisitor: true as const, keepAtMostMs: row.keepDays * DAY, alsoWrite }
+    // everybody who writes at this moment counts in these two rows
+    const atLast = async (tx: AreaTx): Promise<void> => {
+      await count(tx, { who: '', most: row.forAll })
+      if (isNew) await countPublic(tx, { ...about, what: 'visitors' })
+    }
+    const request = { areaId: visit.areaId, person: { id: row.personId, roles: [VISITORS_ROLE] }, text, key: `${who}:${key}`, isVisitor: true as const, keepAtMostMs: row.keepDays * DAY, alsoWrite, atLast }
     try {
       const said = conversation === null ? await talks.begin({ ...request, package: row.package, agent: row.agent }) : await talks.send({ ...request, conversation })
       if (said.kind === 'taken') return { kind: 'taken', conversation: said.conversation, turn: said.turn, isNew: said.isNew }
@@ -292,10 +328,12 @@ export class PublicVisits {
     })
   }
 
-  async stop(visit: Visit, conversation: string): Promise<boolean> {
+  /** `turn`: only the answer to this message. */
+  async stop(visit: Visit, conversation: string, turn?: number): Promise<boolean> {
     const come = await this.comes(visit)
     if (!come?.visitor || !(await this.isTheirs(visit.areaId, come.visitor, conversation))) return false
-    return (await this.deps.talks.stop(visit.areaId, come.opened.row.personId, conversation)) !== null
+    const stopped = await this.deps.talks.stop(visit.areaId, come.opened.row.personId, conversation, turn)
+    return stopped !== null && (turn === undefined || stopped.length > 0)
   }
 
   /** Lets the last message be answered once more, when its answer has failed. */
@@ -325,7 +363,7 @@ export class PublicVisits {
   // --- A person of the company ---------------------------------------------------------------------------------------------------------------
 
   /** Begins a case with what the visitor writes and how they can be reached. It works also when the budget of the day is used up, as long as no agent works in the case. */
-  async handOver(visit: Visit, { contact, message, key, conversation, riddle }: { contact: string; message: string; key: string; conversation: string | null; riddle?: { text: string; answer: string } }): Promise<{ kind: 'handed_over' } | MustSolve | NotTaken> {
+  async handOver(visit: Visit, { contact, message, key, conversation, riddle }: { contact: string; message: string; key: string; conversation: string | null; riddle?: { text: string; answer: string } }): Promise<{ kind: 'handed_over'; say?: string } | MustSolve | NotTaken> {
     const come = await this.comes(visit)
     const to = come?.opened.agent.chat.public.hand_over
     if (!come || !to) return refused('gone')
@@ -341,10 +379,11 @@ export class PublicVisits {
     const solved = visitor ? null : await this.mayBegin(visit.areaId, come, riddle)
     if (typeof solved === 'object' && solved !== null) return solved
     const language = languageFor(agent.chat.public, visit.languages)
-    const talk = to.talk !== undefined && conversation !== null ? await this.talkSoFar(visit.areaId, row, conversation, language, lettersOf(pkg, to.workflow, to.talk)) : ''
+    const so = to.talk !== undefined && conversation !== null ? await this.talkSoFar(visit.areaId, row, conversation, language, lettersOf(pkg, to.workflow, to.talk)) : ''
+    const talk = so === '' && to.talk !== undefined && pkg.workflows[to.workflow]?.input.required?.includes(to.talk) ? NOTHING_SAID[language] : so
     try {
       const started = await this.deps.starts.start({
-        areaId: visit.areaId, workflow: to.workflow, package: row.package, by: { kind: 'person', id: row.personId }, idempotencyKey: `${who}:${key}`,
+        areaId: visit.areaId, workflow: to.workflow, package: row.package, by: { kind: 'person', id: row.personId }, idempotencyKey: `${who}:${key}`, asksForPerson: true,
         input: { [to.contact]: contact.trim(), [to.message]: message.trim(), ...(to.talk !== undefined && talk !== '' && { [to.talk]: talk }) },
         alsoWrite: async (tx) => {
           const at = this.deps.clock.now()
@@ -354,7 +393,7 @@ export class PublicVisits {
           for (const one of [{ who: `visitor ${who}`, most: MOST_HANDED_OVER.visitor }, { who: `network ${network}`, most: MOST_HANDED_OVER.network }, { who: '' }]) if ((await countPublic(tx, { ...about, ...one })) === null) throw new NotLet(refused('limit'))
         },
       })
-      if (started.kind === 'started') return { kind: 'handed_over' }
+      if (started.kind === 'started') return { kind: 'handed_over', ...(started.say !== undefined && { say: started.say }) }
       if (started.reason === 'content_refused') return refused('content', started.say === undefined ? {} : { say: started.say })
       if (started.reason === 'input_wrong') return refused('wrong', { field: started.fields?.some(({ field }) => field === to.contact) ? 'contact' : 'message' })
       return refused(started.reason === 'busy' || (started.reason === 'budget_over' && started.stop?.isHeld) ? 'later' : 'away')
@@ -482,17 +521,17 @@ export class PublicVisits {
     return { kind: 'riddle', riddle: makeRiddle(this.deps.keys, { whom: `${areaId} ${come.opened.row.id} ${come.network}`, bits: Math.max(bits, RIDDLES[0].bits), now: this.deps.clock.now() }) }
   }
 
-  /** Writes a new visitor down. */
-  private async enter(tx: AreaTx, visit: Visit, { opened: { row, day }, secret, network }: Come, { riddle, language, at }: { riddle: string | null; language: string; at: Date }): Promise<string> {
+  /** Writes a new visitor down. They are not yet counted among all of them. */
+  private async enter(tx: AreaTx, visit: Visit, { opened: { row, day }, secret, network }: Come, { riddle, language, at }: { riddle: string | null; language: string; at: Date }): Promise<{ id: string; isNew: boolean }> {
     const id = Bun.randomUUIDv7()
     if (!(await addPublicVisitor(tx, { id, publicId: row.id, secret, door: visit.door, site: visit.door === 'window' ? visit.site : null, language, riddle, at }))) {
       // two messages at once are one visitor
       const other = await findPublicVisitor(tx, row.id, secret)
-      if (other) return other.id
+      if (other) return { id: other.id, isNew: false }
       throw new NotLet('riddle')
     }
-    await countPublicFor(tx, { publicId: row.id, day, what: 'visitors' }, `network ${network}`)
-    return id
+    await countPublic(tx, { publicId: row.id, day, what: 'visitors', who: `network ${network}` })
+    return { id, isNew: true }
   }
 
   private async notTaken(areaId: string, come: Come, reason: TalkRefusal, { say, isHeld = false }: { say?: string | undefined; isHeld?: boolean | undefined }): Promise<NotTaken> {
@@ -502,6 +541,7 @@ export class PublicVisits {
       return refused('used_up')
     }
     if (reason === 'content_refused') await this.note(areaId, come, 'content')
+    if (reason === 'other_message') return refused('wrong', { field: 'key' })
     return refused(REASONS[reason] ?? 'away', say === undefined ? {} : { say })
   }
 
@@ -541,10 +581,10 @@ const textIn = ({ parts }: Pick<MessageView, 'parts'>): string => parts.flatMap(
 function pairsOf(messages: readonly MessageView[]): VisitorMessage[] {
   const all = new Map<number, VisitorMessage>()
   for (const message of messages) {
-    if (message.role === 'person') all.set(message.turn, { turn: message.turn, at: message.at, said: textIn(message), answer: '', state: 'works', canTryAgain: false })
+    if (message.role === 'person') all.set(message.turn, { turn: message.turn, at: message.at, said: textIn(message), answer: '', state: 'works', canTryAgain: false, changedAt: message.at })
     else {
       const before = all.get(message.turn)
-      if (before) all.set(message.turn, { ...before, answer: withoutSigns(textIn(message)), state: message.state, canTryAgain: message.canTryAgain })
+      if (before) all.set(message.turn, { ...before, answer: withoutSigns(textIn(message)), state: message.state, canTryAgain: message.canTryAgain, changedAt: message.at })
     }
   }
   return [...all.values()]

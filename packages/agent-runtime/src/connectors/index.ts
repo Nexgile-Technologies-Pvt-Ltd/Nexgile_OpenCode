@@ -25,7 +25,7 @@ import { createSftpConnector } from './sftp/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { needsNoSecret } from './settings.ts'
 import { areaSignInOf, digestOf, personSignInOf, settingsAt } from './sign-in.ts'
-import { createSqlConnector, type SqlConnector } from './sql/index.ts'
+import { createSqlConnector, isApp, type SqlConnector } from './sql/index.ts'
 import { rowNow, secretFor, together } from './together.ts'
 import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
 
@@ -50,6 +50,8 @@ export interface ConnectorsParts {
   callBackAt?: A2aConnectorOptions['callBackAt']
   /** Whether the web may be read from this area (CNX-10). Without it, from none. */
   mayReadWeb?(areaId: string): boolean
+  /** Whether a system that is no database may be asked like one from this area (ACR-8). Without it, from none. */
+  mayAskApps?(areaId: string): boolean
   /** How the program reaches the internet. Without it, by the names that this machine knows and by the proxy of its environment. */
   web?: Pick<WebConnectorOptions, 'browserFor' | 'fetch' | 'lookUp' | 'pagesFor' | 'reach'>
   /** What workbenches have prepared for a push (TOL-5). Without it, nothing is pushed. `fetch`: in the tests of a package, the server that stands in the test. */
@@ -91,12 +93,17 @@ export interface ConnectorsParts {
 }
 
 /** What a check needs of the connector of the catalogue (RDY-3). */
-export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'hears' | 'took'> {
+export interface ConnectorOfCheck extends Pick<DoorNeeds, 'app' | 'own' | 'hears' | 'took'> {
   /** `digestOf` the connection for which somebody wanted the check. Leads it somewhere else by now, nothing goes there. */
   of: string
-  /** For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. */
-  takesAway: boolean
+  /**
+   * For what takes away again what the check has made: the settings may allow others to make something there, and nobody to delete it. It says what the next
+   * call may go to, which is something of the check. Null: the settings hold.
+   */
+  takesAway: (() => Allowed) | null
 }
+/** For an action and a field of it, the values that it may have, as `only` in the settings of a connection says them. */
+export type Allowed = Record<string, Record<string, string[]>>
 /** What a call of a check hears when its connection is another one by now. */
 export const CHANGED_SINCE = 'changed_since'
 
@@ -136,6 +143,9 @@ export interface Connectors {
   lookAtDatabase: SqlConnector['look']
   /** For the drafts and checks of the business map: what a database says about its tables. */
   catalogueOf: SqlConnector['catalogue']
+  /** For the list of sources of the company (CMP-3): whether a database answers, and the names of its tables. */
+  databaseAnswers: SqlConnector['answers']
+  contentsOfDatabase: SqlConnector['contents']
   /** For the watch: what a service says about itself. */
   descriptionOf: HttpConnector['description']
   /**
@@ -156,7 +166,8 @@ export interface Connectors {
 export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-ends.ts'
 export { type ShownCertificate, showsCertificate } from './certificates.ts'
 export { certificateIn, lookAtSecret, mayGoOn, ownParts, partsOf, type SecretLook, secretText } from './secret-look.ts'
-export { CallFailure } from './failure.ts'
+export { CallFailure, SETTINGS_AWAY } from './failure.ts'
+export { whyNotAcross } from './across/index.ts'
 export { hasLinkedFiles, linkedSystemOf } from './linked/index.ts'
 export { needsNoSecret } from './settings.ts'
 export { connectionWithSecret, rowNow } from './together.ts'
@@ -166,11 +177,13 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, mayAskApps, web: ofWeb, git: ofGit, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, testGraph, testDocuments, documentSession, eventsOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
     const row = await rowNow(store, areaId, name)
+    // whatever asks it: with its part off, it is not there
+    if (row?.kind === 'sql' && isApp(String(row.settings.system)) && !mayAskApps?.(areaId)) return null
     return row && url !== undefined ? { ...row, settings: settingsAt(row.settings, url) } : row
   }
   const secretsOf = (areaId: string, row: ConnectionRow, name: string) => secretFor(row, { secretOf, again: () => rowOf(areaId, row.name) }, areaId, name)
@@ -262,7 +275,7 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
   // a check goes beside the other calls to the same system, and all of them together keep its limits
   const ofApps = { gates: new Map(), now, dayLimits, paces: storedPaces(store) }
   const app = createAppConnector({ ...ofApps, connectionOf: connectionsOf('app'), fetch, eventsOf })
-  const ofCheck = ({ app: description, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
+  const ofCheck = ({ app: description, own, hears, took, of, takesAway }: ConnectorOfCheck): AppConnector => {
     const theSame = connectionsOf('app', (row) => {
       if (digestOf(row) !== of) throw new CallFailure('not_sent', CHANGED_SINCE, `Somebody has changed the connection "${row.name}" since the check began.`)
     })
@@ -270,9 +283,10 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
       ...ofApps, hears, apps: { [description.id]: description }, fetch: timed(fetch ?? globalThis.fetch, now ?? (() => new Date()), took),
       async connectionOf(areaId, name, forPerson) {
         const connection = await theSame(areaId, name, forPerson)
-        if (!connection || !takesAway) return connection
-        const { only: _only, ...settings } = connection.settings
-        return { ...connection, settings: { ...settings, actions: Object.keys(description.actions) } }
+        if (!connection) return null
+        const { settings } = connection
+        if (takesAway) return { ...connection, settings: { ...settings, actions: Object.keys(description.actions), only: takesAway() } }
+        return Array.isArray(settings.actions) ? { ...connection, settings: { ...settings, actions: [...settings.actions, ...own] } } : connection
       },
     })
   }
@@ -328,6 +342,8 @@ export function connectorsOf({ store, secretOf, botOf, people, accounts, toolCha
     mcpPrompt: mcp.prompt,
     lookAtDatabase: sql.look,
     catalogueOf: sql.catalogue,
+    databaseAnswers: sql.answers,
+    contentsOfDatabase: sql.contents,
     descriptionOf: http.description,
     async fetchFile({ areaId, from, address, signal }, take) {
       const rows = await Promise.all(from.map(async (name) => ({ name, row: await rowOf(areaId, name) })))

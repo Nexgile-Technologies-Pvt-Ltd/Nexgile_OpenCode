@@ -725,7 +725,9 @@ What it does by itself, and what a person decides:
 | The template needs a day that the order does not have, or the order names a day or a role that the template does not know | Nothing is made. The end of the run says what is missing |
 | Somebody gets in | The project lead sees who it is and what they may do before and after. Without the yes the project is there and nobody new is in it |
 | The same order comes once more | The project that is there gets what is missing. No second one is made |
+| The same order comes with another name, other days or another workspace | Nothing is made and nothing is changed. The run says that this was done before with another input. Change the project itself, or put it away and use a new number for the order |
 | Somebody has taken the project back, and the order comes once more | A person says whether a new one is made |
+| The account of Trello is in more than one workspace, and the order names none | Nothing is made. The run says which ones there are, and the order has a field for it |
 | Work is still open when a project is put away | The project lead sees what it is and decides. Closing a board always waits for a yes |
 
 A project that was put away is opened again with one press on the page of the run. A template with 40 tasks and five pieces of work beside it take 59 requests and about six seconds in our copy of Asana.

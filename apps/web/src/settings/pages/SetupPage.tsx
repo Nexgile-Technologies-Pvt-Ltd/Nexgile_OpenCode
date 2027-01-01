@@ -117,7 +117,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
         <div className="flex w-full max-w-56 flex-col gap-2" data-setup-done={done}>
           <p className="text-label-sm font-semibold">{t('web.home.setup.progress', { done, total: steps.length })}</p>
           <div className="flex gap-1" aria-hidden="true">
-            {steps.map((one, index) => <span key={one.id} className={`h-1.5 flex-1 rounded-full ${index < done ? 'bg-accent-solid' : 'bg-fill-selected'}`} />)}
+            {steps.map((one, index) => <span key={one.id} className={`h-1.5 flex-1 rounded-full ${index < done ? 'bg-accent' : 'bg-fill-selected'}`} />)}
           </div>
         </div>
       </div>

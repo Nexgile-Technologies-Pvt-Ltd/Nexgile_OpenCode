@@ -2,7 +2,8 @@
  * Process controls for what the runner starts (RUN-09 step 5; infra/runner/security/README.md, "Processes").
  *
  * Every process the runner starts for an agent, a hook or an MCP server runs at nice 10, with
- * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner), and with `RLIMIT_NPROC` set to
+ * `oom_score_adj` 1000 (the kernel's OOM killer picks it before the runner; the agent's own process has
+ * `AGENT_OOM_SCORE_ADJ`, so its commands go before it), and with `RLIMIT_NPROC` set to
  * the container's PID limit minus 256, so commands stop forking while the runner keeps 256 PIDs. The PID
  * limit is read once at start from the cgroup (`pids.max`, cgroup v2 or v1), lowered to the runner host's
  * `NEXGILE_PIDS_LIMIT` where it sets one: on Kubernetes the limit is the pod's (the kubelet's
@@ -25,7 +26,10 @@
  * other workspaces' commands from forking too (break-out check 12 measured it). The cap stays anyway: without
  * it a fork bomb fills the container's PID limit and the runner itself aborts (measured too). The runner logs
  * `sharedUids` (`sharesHostUids()`), a warning in development and an error elsewhere; a runner in a user
- * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone.
+ * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone. On a developer's machine that is the
+ * everyday case: with nine workspaces of the browser tests, whose Chromiums have about 130 threads each, the next Chromium
+ * could not start a thread and ended by itself, so the local stack says how many runners count together
+ * (`NEXGILE_RUNNERS_ON_ONE_HOST`, refused in staging and production).
  *
  * The agent's own subprocess (Pi) runs under a higher cap, `agentNproc` (half of the runner's 256 more, so
  * 1920 under a 2048 limit), and puts the commands' cap back in front of the bubblewrap of each Bash command
@@ -46,6 +50,11 @@ export const NPROC_WITHOUT_PID_LIMIT = 768
 export const MIN_COMMAND_NPROC = 64
 export const COMMAND_NICE = 10
 export const COMMAND_OOM_SCORE_ADJ = 1000
+/**
+ * Of the agent's own process. With the same score as its commands the kernel ends whichever uses most at that moment: in a small
+ * container whose memory the runner and a full /tmp hold, that was the agent (200 MB) and not the command that took the rest (180 MB).
+ */
+export const AGENT_OOM_SCORE_ADJ = 500
 export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
 export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
 /**
@@ -182,8 +191,10 @@ export function readUserTasks(
  * (a process may lower its hard limit, never raise it, so the cap is never above the runner's). Without a
  * PID limit, commands get `NPROC_WITHOUT_PID_LIMIT` above `userTasks`, the threads the user id runs at start.
  * The agent's subprocess gets `AGENT_EXTRA_PIDS` more, or half of what the PID limit leaves above `nproc`.
+ * `onOneHost` runners of one user id on one machine, which the kernel counts together, get a cap that holds for all of them
+ * (`NEXGILE_RUNNERS_ON_ONE_HOST`, development only); what one of them may start is then held by its container's PID limit alone.
  */
-export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0): CommandLimits {
+export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0, onOneHost = 1): CommandLimits {
   let nproc: number
   let problem: string | undefined
   const above = userTasks > 0 ? ` above the ${userTasks} this user id already runs` : ''
@@ -200,6 +211,8 @@ export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited'
     problem = `the container's PID limit ${pidsMax} leaves less than ${MIN_COMMAND_NPROC} processes after the runner's ${RUNNER_RESERVED_PIDS}: commands get ${nproc}`
   }
   let agentNproc = nproc + (typeof pidsMax === 'number' ? Math.min(AGENT_EXTRA_PIDS, Math.max(0, Math.floor((pidsMax - nproc) / 2))) : AGENT_EXTRA_PIDS)
+  nproc *= onOneHost
+  agentNproc *= onOneHost
   if (typeof runnerHard === 'number') {
     nproc = Math.min(nproc, runnerHard)
     agentNproc = Math.min(agentNproc, runnerHard)
@@ -208,7 +221,8 @@ export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited'
 }
 
 /** The shell step after `nice`: raise the OOM score, then become the command (fails closed). */
-export const OOM_STEP = `echo ${COMMAND_OOM_SCORE_ADJ} > /proc/self/oom_score_adj || exit 125; exec "$@"`
+const oomStep = (score: number): string => `echo ${score} > /proc/self/oom_score_adj || exit 125; exec "$@"`
+export const OOM_STEP = oomStep(COMMAND_OOM_SCORE_ADJ)
 
 /**
  * `argv` run under the limits without the `limit-run` file: `prlimit`, `nice`, then `sh` raising the OOM
@@ -223,9 +237,9 @@ function checkNproc(nproc: number): void {
   if (!Number.isInteger(nproc) || nproc < 1) throw new Error('limitedArgv: nproc must be a whole number from 1')
 }
 
-function inlinePrefix(limits: Pick<CommandLimits, 'nproc' | 'nice'>, tools = { prlimit: 'prlimit', nice: 'nice', sh: 'sh' }): string[] {
+function inlinePrefix(limits: Pick<CommandLimits, 'nproc' | 'nice'>, tools = { prlimit: 'prlimit', nice: 'nice', sh: 'sh' }, oom = COMMAND_OOM_SCORE_ADJ): string[] {
   checkNproc(limits.nproc)
-  return [tools.prlimit, `--nproc=${limits.nproc}:${limits.nproc}`, tools.nice, '-n', String(limits.nice), tools.sh, '-c', OOM_STEP, 'limit-run']
+  return [tools.prlimit, `--nproc=${limits.nproc}:${limits.nproc}`, tools.nice, '-n', String(limits.nice), tools.sh, '-c', oomStep(oom), 'limit-run']
 }
 
 function executable(path: string): boolean {
@@ -246,14 +260,14 @@ function executable(path: string): boolean {
  */
 export function commandWrapper(
   limits: Pick<CommandLimits, 'nproc' | 'nice'>,
-  opts: { platform?: NodeJS.Platform; limitRun?: string; isExecutable?: (path: string) => boolean; which?: (name: string) => string | null } = {},
+  opts: { platform?: NodeJS.Platform; oom?: number; limitRun?: string; isExecutable?: (path: string) => boolean; which?: (name: string) => string | null } = {},
 ): { argv: string[]; via: 'limit-run' | 'inline' } | { argv: null; reason: string } {
   const platform = opts.platform ?? process.platform
   if (platform !== 'linux') return { argv: null, reason: `process limits need Linux (this is ${platform})` }
   const isExecutable = opts.isExecutable ?? executable
   const limitRun = opts.limitRun ?? LIMIT_RUN
   checkNproc(limits.nproc)
-  if (isExecutable(limitRun)) return { argv: [limitRun, `--nproc=${limits.nproc}`], via: 'limit-run' }
+  if (isExecutable(limitRun)) return { argv: [limitRun, `--nproc=${limits.nproc}`, ...(opts.oom === undefined ? [] : [`--oom=${opts.oom}`])], via: 'limit-run' }
   const which = opts.which ?? ((name: string) => Bun.which(name))
   const found: Record<'prlimit' | 'nice' | 'sh', string> = { prlimit: '', nice: '', sh: '' }
   for (const tool of ['prlimit', 'nice', 'sh'] as const) {
@@ -261,7 +275,7 @@ export function commandWrapper(
     if (!path) return { argv: null, reason: `${limitRun} is missing and ${tool} is not on PATH` }
     found[tool] = path
   }
-  return { argv: inlinePrefix(limits, found), via: 'inline' }
+  return { argv: inlinePrefix(limits, found, opts.oom), via: 'inline' }
 }
 
 export interface ProcessLimitsReading {

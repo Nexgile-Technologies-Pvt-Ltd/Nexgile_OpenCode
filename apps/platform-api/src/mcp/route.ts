@@ -22,6 +22,9 @@
  *    DOR-3: the tools for threads of Cowork have scopes of their own (`cowork:read`, `cowork:write`; mcp/cowork/access.ts), asked for in the
  *    same way, and only of somebody who has an organisation in which `cloud.start_outside` is on: for everybody else there are no such tools.
  *    While `get_code_thread` waits, its caller's place among the requests at once is free for others.
+ *    USE-8: the tools for the company map have scopes of their own too (`company_map:read`, `data:read`, `company_map:write`; mcp/company-map/).
+ *    A question to the company's systems takes none of these places: it has its own, and is answered as a stream that says how far it is
+ *    (mcp/company-map/questions.ts). `notifications/cancelled` stops it, which comes as a request of its own.
  * 3. An `initialize` keeps its `clientInfo` `{ name, version }` on the grant or token (`last_client_info.mcpClient`);
  *    a `tools/call` reads it back, so the item history and the audit log name the client in a stateless server.
  * 4. A server and a transport for this request only (stateless, JSON answers): any platform-api instance answers any
@@ -32,7 +35,8 @@
  *    `denied` `mcp.tool_called` event.
  */
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import { isCoworkOAuthScope, type Routes } from '@nexgile/platform-client'
+import { isCoworkOAuthScope, isMapOAuthScope, type Routes } from '@nexgile/platform-client'
+import { isMapMcpToolName, MAP_MCP_TOOLS, type MapMcpToolName } from '@nexgile/platform-client/company-map-mcp-tools'
 import { COWORK_MCP_TOOLS, isCoworkMcpToolName, type CoworkMcpToolName } from '@nexgile/platform-client/cowork-mcp-tools'
 import { SPECS_MCP_PATH, SPECS_MCP_TOOLS, isSpecsMcpToolName } from '@nexgile/platform-client/mcp-tools'
 import { TASK_START_HEADER } from '@nexgile/shared/threads/task-starts'
@@ -42,6 +46,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { bearerToken } from '../http/middleware/authenticate.ts'
+import { onPurpose } from '../http/waited.ts'
 import { comesFrom, whereFrom } from '../modules/address-lists/came-from.ts'
 import { cut } from '../modules/identity/store.ts'
 import { COWORK_CLIENT_ID } from '../modules/oauth/cowork-client.ts'
@@ -50,8 +55,12 @@ import { toMcpAuthInfo } from '../modules/oauth/verify.ts'
 import { callerKeyOf, clientInfoOf, mcpTokenPrincipal, specsActorOf, tokenOrgOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
 import { newCallScope, toolCallRecorder } from './audit.ts'
 import { clientMayCall, SPECS_AGENT_CLIENT_ID } from './client-tools.ts'
+import { organisationsWithMap } from './company-map/access.ts'
+import { cancelledIn, McpQuestions, questionIn } from './company-map/questions.ts'
+import { MAP_OFF, mayUse, namesMap, scopesToUse } from './company-map/scopes.ts'
+import { COMPANY_MAP_FLAG } from '../company-map/flag.ts'
 import { organisationsWithThreads, type CoworkCaller } from './cowork/access.ts'
-import { INSIDE_THREAD_HEADER, isOurs, mayRead, mayWrite, namesThreads, SCOPES_TO_WRITE } from './cowork/scopes.ts'
+import { INSIDE_THREAD_HEADER, isOurs, mayRead, mayWrite, namesThreads, SCOPES_TO_WRITE, THREADS_OFF } from './cowork/scopes.ts'
 import { jsonRpcErrorBody } from './errors.ts'
 import { InflightLimiter, InflightRefusal, MCP_INFLIGHT_RETRY_AFTER_SECONDS } from './inflight.ts'
 import { chargeGrant, chargeOf, limitKeyOf } from './limits.ts'
@@ -110,6 +119,14 @@ export function coworkToolsCalled(body: unknown, access?: 'read' | 'write'): Cow
   })
 }
 
+/** The tools for the company map that `body` calls (USE-8). */
+export function mapToolsCalled(body: unknown, access?: 'read' | 'write'): MapMcpToolName[] {
+  return messagesOf(body).flatMap((message) => {
+    const name = calledTool(message)
+    return name && isMapMcpToolName(name) && (access === undefined || MAP_MCP_TOOLS[name].access === access) ? [name] : []
+  })
+}
+
 /** The answer 403 with the scopes that a client asks for next: those that it needs, and what it has, so that it loses nothing. */
 function scopesNeeded(publicUrl: string, words: string, needed: readonly string[], held: readonly string[], tools: readonly string[]): ApiError {
   const metadata = `${issuerOf(publicUrl)}/.well-known/oauth-protected-resource${SPECS_MCP_PATH}`
@@ -123,7 +140,7 @@ function scopesNeeded(publicUrl: string, words: string, needed: readonly string[
 /** 403 for a write tool called with a token without `specs:write`, with the challenge a client follows to ask for it. `held`: what the sign-in has. */
 export function insufficientScope(publicUrl: string, tools: readonly string[], kind: McpPrincipal['kind'] = 'oauth', held: readonly string[] = []): ApiError {
   const fix = kind === 'api_token' ? 'Use an API token that has the specs:write scope.' : 'Sign in again and allow changes.'
-  return scopesNeeded(publicUrl, `${tools.join(', ')} changes things: this needs the specs:write scope. ${fix}`, WRITE_SCOPES, held.filter(isCoworkOAuthScope), tools)
+  return scopesNeeded(publicUrl, `${tools.join(', ')} changes things: this needs the specs:write scope. ${fix}`, WRITE_SCOPES, held.filter((scope) => isCoworkOAuthScope(scope) || isMapOAuthScope(scope)), tools)
 }
 
 /** DOR-3: the same for a tool for threads of Cowork. An API token has these rights under the names of the API for threads. */
@@ -135,6 +152,20 @@ export function insufficientCoworkScope(publicUrl: string, tools: readonly Cowor
     return scopesNeeded(publicUrl, `${what}: this needs the ${needed.at(-1)} scope. Use an API token that has it.`, needed, [], tools)
   }
   return scopesNeeded(publicUrl, `${what}: this needs the ${writes ? 'cowork:write' : 'cowork:read'} scope. Sign in again and allow it.`, writes ? SCOPES_TO_WRITE : ['cowork:read'], principal.scopes, tools)
+}
+
+const DOES: Readonly<Record<MapMcpToolName, string>> = {
+  company_map_search: 'reads the company map', company_map_read: 'reads the company map', company_map_propose: 'proposes something for the company map',
+  data_ask: "asks the company's systems", data_explain: "looks at a question to the company's systems",
+}
+/** USE-8: the same for a tool for the company map. An API token has these rights under the same names. */
+export function insufficientMapScope(publicUrl: string, tools: readonly MapMcpToolName[], principal: Pick<McpPrincipal, 'kind' | 'scopes'> & { tokenKind?: string }): ApiError {
+  const needed = [...new Set(tools.flatMap(scopesToUse))]
+  const missing = needed.filter((scope) => !principal.scopes.includes(scope))
+  const what = `${[...new Set(tools)].map((name) => `${name} ${DOES[name]}`).join(', ')}: this needs the ${missing.join(' and ')} ${missing.length === 1 ? 'scope' : 'scopes'}.`
+  if (principal.kind !== 'api_token') return scopesNeeded(publicUrl, `${what} Sign in again and allow it.`, needed, principal.scopes, tools)
+  const fix = principal.tokenKind === 'service' ? 'The token of a service works for no person, so it only looks at the company map. Use a personal API token that has this scope.' : 'Use an API token that has it.'
+  return scopesNeeded(publicUrl, `${what} ${fix}`, needed, [], tools)
 }
 
 /** The request headers the transport reads (the body was read already, so its length goes). */
@@ -160,6 +191,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
   const toolDeps: McpToolDeps = { app: deps, store }
   const metrics = createMcpMetrics(deps.metrics.registry)
   const inflight = new InflightLimiter(deps.config.mcp.concurrentRequestsPerGrant)
+  const questions = new McpQuestions({ db: deps.db, log: deps.logger })
 
   /** Step 2.5's place of the caller `key` (limits.ts' `limitKeyOf`); 429 when it cannot get one in time. */
   async function admit(ctx: RequestContext, key: string, principal: McpPrincipal): Promise<() => void> {
@@ -184,10 +216,17 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
   async function callerOf(ctx: RequestContext): Promise<{ principal: McpPrincipal; tokenClient: McpClientInfo | null }> {
     const p = ctx.principal
     if (p.kind === 'oauth') return { principal: p, tokenClient: null }
-    if (p.kind !== 'api_token' || p.tokenKind !== 'personal') throw new ApiError('unauthenticated')
+    if (p.kind !== 'api_token') throw new ApiError('unauthenticated')
     const details = await store.tokenDetails(p)
     if (!details) throw new ApiError('unauthenticated')
-    return { principal: comesFrom(mcpTokenPrincipal({ ...p, tokenKind: 'personal' }, details.name), whereFrom(p)), tokenClient: details.client }
+    return { principal: comesFrom(mcpTokenPrincipal(p, details.name), whereFrom(p)), tokenClient: details.client }
+  }
+
+  /** Whether the sign-in or the token still holds, for a question that runs for minutes. One that only ran out of time does: it was good when the question began. */
+  async function stands(ctx: RequestContext, principal: McpPrincipal): Promise<boolean> {
+    if (principal.kind === 'api_token') return (await store.tokenDetails(principal)) !== null
+    const { outcome } = await deps.oauth.verifier.check(bearerToken(ctx.headers.get('authorization')) ?? '', SPECS_MCP_PATH)
+    return outcome === 'ok' || outcome === 'expired'
   }
 
   /** Steps 2 to 4 for a parsed body. */
@@ -196,7 +235,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
     caller: McpPrincipal,
     tokenClient: McpClientInfo | null,
     body: unknown,
-  ): Promise<{ body: Uint8Array; contentType: string; status: number }> {
+  ): Promise<{ body: Uint8Array | ReadableStream<Uint8Array>; contentType: string; status: number }> {
     const meta = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
     // AGT-2: an Ask the agent turn's token acts as the person through their chat's agent (agent-turn.ts), and counts
     // its hourly limits per turn rather than against the person's grant for the chat client. The chat client writes
@@ -245,10 +284,20 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       if (writes.length > 0 && !principal.scopes.includes('specs:write')) await refuseForScope(writes, insufficientScope(deps.config.publicUrl, writes, principal.kind, principal.kind === 'oauth' ? principal.scopes : []))
       // DOR-3: the tools for threads of Cowork, for a caller that asks for them or has a scope of theirs
       const threadTools = isOurs(principal) ? [] : coworkToolsCalled(body)
-      const organisations = threadTools.length > 0 || mayRead(principal) ? await organisationsWithThreads(deps, store, principal.userId, tokenOrgOf(principal)) : []
+      const places = threadTools.length > 0 || mayRead(principal) ? await organisationsWithThreads(deps, store, principal.userId, tokenOrgOf(principal)) : { organisations: [], without: THREADS_OFF }
       const refusedTools = threadTools.filter((name) => !(COWORK_MCP_TOOLS[name].access === 'write' ? mayWrite(principal) : mayRead(principal)))
-      if (refusedTools.length > 0 && organisations.length > 0) await refuseForScope(refusedTools, insufficientCoworkScope(deps.config.publicUrl, refusedTools, principal))
+      if (refusedTools.length > 0 && places.organisations.length > 0) await refuseForScope(refusedTools, insufficientCoworkScope(deps.config.publicUrl, refusedTools, principal))
       const messages = messagesOf(body)
+      // USE-8: the tools for the company map in the same way. An API token may have had these scopes for years, so it hears nothing of them while the map is there for nobody
+      const mapTools = isOurs(principal) ? [] : mapToolsCalled(body)
+      const isMapThere = deps.flags.isOpenForAnybody(COMPANY_MAP_FLAG)
+      const isService = principal.kind === 'api_token' && principal.tokenKind === 'service'
+      const maps = mapTools.length > 0 || namesMap(principal) ? await organisationsWithMap(deps, store, { userId: principal.userId, onlyOrgId: tokenOrgOf(principal), isService }) : { organisations: [], without: MAP_OFF }
+      const refusedMapTools = mapTools.filter((name) => !mayUse(principal, name))
+      if (refusedMapTools.length > 0 && maps.organisations.length > 0) await refuseForScope(refusedMapTools, insufficientMapScope(deps.config.publicUrl, refusedMapTools, principal))
+      const asker = { caller: limitKey, ip: meta.ip, userAgent: meta.userAgent }
+      const unwanted = namesMap(principal) ? cancelledIn(messages) : []
+      if (unwanted.length > 0) await questions.cancel(asker, unwanted)
       const over = await chargeGrant(deps.rateLimitStore, deps.config.mcp, limitKey, chargeOf(body, principal.clientId, principal.scopes, limitTurn), deps.now())
       if (over) {
         ctx.log.warn('Rate limit reached', { event: 'rate_limited', route: ctx.route.id, reason: over.limit, retry_after_s: over.retryAfter })
@@ -269,14 +318,14 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
       const insideThread = ctx.headers.get(INSIDE_THREAD_HEADER)
       const codeThreads: CoworkCaller | null = namesThreads(principal)
         ? {
-            organisations,
+            ...places,
             ...(insideThread === null ? {} : { insideThread }),
             // of several calls in one request each could wait: they keep the place that they share
             standAside: async (wait) => {
-              if (messages.length > 1) return wait()
+              if (messages.length > 1) return onPurpose(ctx, wait)
               release()
               try {
-                return await wait()
+                return await onPurpose(ctx, wait)
               } finally {
                 // whoever went away needs none any more
                 if (!ctx.signal.aborted) release = await admit(ctx, limitKey, principal)
@@ -284,6 +333,10 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
             },
           }
         : null
+      const question = maps.organisations.length > 0 && mayUse(principal, 'data_ask') ? questionIn(body, 'data_ask') : null
+      const asking = question && questions.begin(asker, question, () => stands(ctx, principal))
+      // it has a place of its own, and may take minutes
+      if (asking) release()
       const isThereWikis = await hasWikis(toolDeps, { principal, agentTurn, testTurn, programTurn, studioTurn, agentJob, cowork })
       const server = createSpecsMcpServer(toolDeps, {
         principal,
@@ -295,6 +348,7 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
         agentJob,
         cowork,
         ...(codeThreads ? { codeThreads } : {}),
+        ...(namesMap(principal) && (principal.kind === 'oauth' || isMapThere) ? { companyMap: { ...maps, ...(asking ? { asks: asking.asks } : {}) } } : {}),
         hasWikis: isThereWikis,
         client,
         requestId: ctx.requestId,
@@ -310,16 +364,26 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
           ? { holdCall: (tool: string, input: Record<string, unknown>) => store.holdAutomationCall!({ ...agentTurn, automation: agentTurn.automation! }, tool, input, deps.now()) }
           : {}),
       })
-      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+      const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: asking === null })
+      let isStream = false
       try {
         await server.connect(transport)
         const request = new Request(new URL(SPECS_MCP_PATH, deps.config.publicUrl).href, { method: 'POST', headers: transportHeaders(ctx.headers) })
         const token = bearerToken(ctx.headers.get('authorization')) ?? ''
         const res = await transport.handleRequest(request, { authInfo: authInfoOf(principal, token), parsedBody: body })
+        if (asking && res.body && res.headers.get('content-type')?.startsWith('text/event-stream')) {
+          isStream = true
+          ctx.responseHeaders.set('Cache-Control', 'no-store')
+          ctx.responseHeaders.set('X-Accel-Buffering', 'no')
+          return { body: asking.stream(res.body, server), contentType: 'text/event-stream', status: res.status }
+        }
         const answer = new Uint8Array(await res.arrayBuffer())
         return { body: answer, contentType: res.headers.get('content-type') ?? 'application/json', status: res.status }
       } finally {
-        await server.close()
+        if (!isStream) {
+          asking?.end()
+          await server.close()
+        }
       }
     } finally {
       release()
@@ -329,8 +393,8 @@ export function mcpHandlers(deps: AppDeps, store: McpStore = dbMcpStore(deps.db)
   return {
     'mcp.post': {
       // The token is the person's and every tool checks the person's role through SPC-01's authorizeSpecs. A personal
-      // API token (HND-04) is its owner's; a service token never gets here (auth.ts).
-      authz: async (ctx) => (ctx.principal.kind === 'oauth' || (ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'personal') ? 'allow' : 'deny'),
+      // API token (HND-04) is its owner's. The token of a service gets here with the scope of the company map alone (auth.ts), and sees what nobody in particular sees.
+      authz: async (ctx) => (ctx.principal.kind === 'oauth' || ctx.principal.kind === 'api_token' ? 'allow' : 'deny'),
       // WHL-3: the product's own agents count apart, so that six helpers that write at once neither stop each other nor the person's own apps
       rateLimit: [
         { key: 'user', limit: deps.config.mcp.callsPerHourPerUser, windowSeconds: 3600, callers: 'apps' },

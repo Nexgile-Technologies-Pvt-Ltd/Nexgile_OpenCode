@@ -1,5 +1,6 @@
 /** Requests of people about their own data (GRD-2, docs/agents/requests-of-people.md), in the words of the page. */
 import type { Answer } from '../api/client.ts'
+import { inWords } from '../i18n/in-words.ts'
 import type { Texts } from '../i18n/index.ts'
 import { SET_NAMES } from '../rules/sets.ts'
 import { visible } from '../ui/outside.ts'
@@ -21,10 +22,12 @@ export const ANSWERS = ['done', 'partly', 'refused'] as const satisfies Readonly
 export const WHYS = ['law_keeps', 'legal_case', 'not_proven', 'nothing_here', 'others_rights', 'too_much', 'other'] as const satisfies ReadonlyArray<NonNullable<ListedRequest['why']>>
 
 /** What a person can say of something that was found. For the other kinds of requests they only say that it is of somebody else. */
-export const DECISIONS = { delete: ['delete', 'stays', 'not_them'], correct: ['right', 'stays', 'not_them'], know: ['not_them'], copy: ['not_them'], explain: ['not_them'], limit: [], no_sale: [], no_automation: [] } as const satisfies Record<Kind, readonly Find['state'][]>
+const DECISIONS = { delete: ['delete', 'stays', 'not_them'], correct: ['right', 'stays', 'not_them'], know: ['not_them'], copy: ['not_them'], explain: ['not_them'], limit: [], no_sale: [], no_automation: [] } as const satisfies Record<Kind, readonly Find['state'][]>
+/** What somebody decides about what was found, for this kind of request. Nothing for a kind that is newer than this page. */
+export const decisionsOf = (what: Kind): readonly Decision[] => (Object.hasOwn(DECISIONS, what) ? DECISIONS[what] : [])
 export type Decision = 'delete' | 'right' | 'stays' | 'not_them'
 
-export const lawName = (t: Texts['t'], law: Law): string => t(SET_NAMES[law])
+export const lawName = (t: Texts['t'], law: Law): string => inWords(t, SET_NAMES, law)
 export const lawNames = (t: Texts['t'], laws: readonly Law[]): string => (laws.length === 0 ? t('requests.laws.none') : laws.map((law) => lawName(t, law)).join(', '))
 
 /** `Rosa Beispiel`, or that nobody can read it any more. */
@@ -42,3 +45,6 @@ export const linesOf = (text: string): string[] => [...new Set(text.split(/\r?\n
 
 /** Whether the program still works on it, so that the page asks more often. */
 export const isAtWork = ({ work, state }: Pick<ListedRequest, 'work' | 'state'>): boolean => work !== null && state !== 'over'
+
+/** The package and the agent or workflow of a find. Both are empty for what a program or a person has written into the memory: no agent stands behind it. */
+export const madeIn = (what: { package: string | null; of: string | null }): string[] => [what.package, what.of].filter((name): name is string => name !== null && name !== '')

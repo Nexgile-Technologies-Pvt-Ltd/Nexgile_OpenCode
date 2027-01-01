@@ -45,6 +45,9 @@ import { flagRules, SOURCE_ORDER_RULES } from '@nexgile/spec-model/source-trust'
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages';
 import { FEATURE_SECTIONS, featureSectionsIn } from '@nexgile/spec-model/features';
 import { SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_UNAVAILABLE, webCitationKey } from './agent-web.ts';
+import { agentChatHeadingSlug } from './heading-slug.ts';
+
+export { agentChatHeadingSlug } from './heading-slug.ts';
 
 export const AGENT_CHAT_CITATION_KINDS = ['doc', 'kb', 'code', 'item', 'file', 'web'] as const;
 export type AgentChatCitationKind = (typeof AGENT_CHAT_CITATION_KINDS)[number];
@@ -80,20 +83,6 @@ export const AGENT_CHAT_PARSE_LIMITS = {
 } as const;
 
 export const AGENT_CHAT_WORK_ITEM_TYPES = ['feature', 'bug', 'chore', 'test', 'docs'] as const;
-
-/**
- * The slug of a heading's text, as citations name it and the editor finds it: lower case, letters and digits of any
- * script kept, everything else one hyphen, at most 100 characters ("Requirement 3: Account lockout" →
- * `requirement-3-account-lockout`). Empty when the text has no letter or digit.
- */
-export function agentChatHeadingSlug(text: string): string {
-  const slug = text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|(?<!-)-+$/g, '');
-  return [...slug].slice(0, 100).join('').replace(/(?<!-)-+$/, '');
-}
 
 /** The slugs of a Markdown document's ATX headings (`#` to `######`), in order, each once. */
 export function agentChatHeadingSlugs(markdown: string): string[] {
@@ -1167,11 +1156,11 @@ export const AGENT_CHAT_DIFFERENCES_TOOL_LINE =
   '- report_difference: the code and the documents, or two documents, say different things about one question (the requirement keeps a basket for 90 days, the code for 60). Report it with the words of each place in place of a comment; people decide which side is right, and you say what you think and why. Read each place yourself first, and call it once for each question. Never change a document or say that the code is wrong instead.';
 
 export const AGENT_CHAT_ITEM_CHANGES_TOOL_LINE =
-  "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for), a cancel, a merge of a duplicate into the item it duplicates, or lines that are added to an item's Done when. When the person presses Apply changes, all of them are made or none; a canceled item can be restored. When the person asks for the criteria of an item that is there, propose its lines with this tool (addDoneWhen), never as a comment: they would have to copy them. What is still open about a line is a question to the person first.";
+  "- propose_work_item_changes: changes of several work items at once, each with its reason: a phase for each (never earlier than the phase of an item it waits for; newPhases makes phases for a project that has none), a cancel, a merge of a duplicate into the item it duplicates, or lines that are added to an item's Done when. When the person presses Apply changes, all of them are made or none; a canceled item can be restored. When the person asks for the criteria of an item that is there, propose its lines with this tool (addDoneWhen), never as a comment: they would have to copy them. What is still open about a line is a question to the person first.";
 
 /** DSI-4: the lines of the instructions on the project's terms, while `specs.terms` is on: what to read, and what to propose. */
 export const AGENT_CHAT_TERMS_READ_LINE =
-  "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first.";
+  "- list_terms: the team's word for each thing, with its meaning, the words not to use for it and the name in the code. Use the agreed words in what you write. With meanings, it also lists the words the documents define themselves, those with more than one meaning first. Where the organisation has a company map, it also gives what the map's words and numbers mean, how a number is worked out, and which documents and requirements use each one: ask it with a query before you say what a change of such a word or number would touch.";
 export const AGENT_CHAT_TERMS_TOOL_LINE =
   "- propose_terms: words for the project's list of terms, when the person asks to collect or agree on them: one word for each thing, with the meaning the documents give it and the other words they use for it. Propose the words of a document as soon as you have read it, then read the next: what you proposed is kept when the time of this answer runs out, a list you only wrote down is not. Where documents give one word more than one meaning, do not choose: show the meanings side by side, each with its document, and ask which one counts. A proposed term waits in the project's settings until a person agrees.";
 

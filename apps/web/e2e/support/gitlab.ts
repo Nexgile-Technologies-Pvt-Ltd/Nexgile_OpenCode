@@ -47,6 +47,8 @@ export function fakeGitlabToken(files: FakeGitLabFiles = fakeGitlabFiles()): str
 export interface FakeGitLabAnswer {
   status: number
   body: unknown
+  /** Where it sends a browser, such as back from the page on which people sign in. */
+  location?: string
 }
 
 /**
@@ -89,7 +91,7 @@ export function fakeGitlabRequest(method: 'GET' | 'POST' | 'PUT' | 'DELETE', pat
         } catch {
           // not JSON: kept as text
         }
-        resolve({ status: res.statusCode ?? 0, body })
+        resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location ? { location: res.headers.location } : {}) })
       })
       res.on('error', reject)
     })
@@ -97,6 +99,16 @@ export function fakeGitlabRequest(method: 'GET' | 'POST' | 'PUT' | 'DELETE', pat
     req.on('error', (error: Error) => reject(new Error(`${method} ${url.pathname} on the fake GitLab: ${error.message}`)))
     req.end(payload ?? undefined)
   })
+}
+
+/**
+ * A project of the test's own in the group that the group token reaches, with one commit on `main`. A test that pushes takes one: what
+ * another test pushes into `FAKE_GITLAB_PROJECT` at the same moment moves the branch under it.
+ */
+export async function ownGitlabProject(name: string): Promise<{ id: number; path: string }> {
+  const { status, body } = await fakeGitlabRequest('POST', '/_dev/project', { body: { project: `acme/platform/${name}-${randomBytes(4).toString('hex')}` } })
+  if (status !== 200) throw new Error(`the fake GitLab makes no project for ${name}: ${status}`)
+  return body as { id: number; path: string }
 }
 
 /** Whether the stack's fake GitLab answers its health check over HTTPS with its own certificate. */

@@ -14,10 +14,13 @@ import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
+import { ageText, type Days } from '../age.ts'
 import { LONGEST_LIST, LONGEST_NAME } from '../fields.ts'
-import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
+import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, writtenSince, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
 import { makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
+import { AgeFields } from './AgeFields.tsx'
 import { AsMeasured } from './AsMeasured.tsx'
 import { Refused } from './Refused.tsx'
 import { ScansOfBase } from './ScansOfBase.tsx'
@@ -60,7 +63,8 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
           </div>
         )}
       </KnownPart>
-      {isHere({ feature: 'files' }, area) && !standsOutside(base) && <ScansOfBase area={area.id} base={base.id} refresh={ofBase.refresh} />}
+      {/* whoever only sees the base, such as an operator, is not told what its documents hold */}
+      {isHere({ feature: 'files' }, area) && !standsOutside(base) && base.may.search && <ScansOfBase area={area.id} base={base.id} refresh={ofBase.refresh} />}
     </section>
   )
 }
@@ -150,7 +154,7 @@ export interface WrittenHow {
   /** What somebody else has changed since this person began. */
   others: SettingName[]
   takeNew(): void
-  /** They were kept: from now on the page shows what holds. */
+  /** They were kept: from now on the page shows what holds, and what somebody has written since. */
   kept(): void
 }
 
@@ -158,30 +162,32 @@ export function useWrittenHow(how: How): WrittenHow {
   /** What the person began with. */
   const [first, setFirst] = useState(how)
   const [written, setWritten] = useState<WrittenSettings>(() => writtenOf(wantedOf(how)))
-  const [isKept, setIsKept] = useState(false)
+  /** What was written when it was kept, until the page knows what holds since then. */
+  const [kept, setKept] = useState<WrittenSettings | null>(null)
   const [wrong, setWrong] = useState<WrongSettings>({})
   const isWrong = Object.keys(wrongSettings(written)).length > 0
   const [before, now] = [wantedOf(first), wantedOf(how)]
   const changed = isWrong ? null : changedIn(before, written)
   const isDirty = changed === null || Object.keys(changed).length > 0
-  const takeNew = (): void => {
+  const takeNew = (since = written): void => {
     setFirst(how)
-    setWritten(writtenOf(now))
+    setWritten({ ...writtenOf(now), ...writtenSince(since, written) })
     setWrong({})
-    setIsKept(false)
+    setKept(null)
   }
   // this person has just changed them, or has not begun to: the page shows what holds
-  if (first.seen !== how.seen && (isKept || !isDirty)) takeNew()
-  return { written, change: (more) => setWritten({ ...written, ...more }), wrong, setWrong, now, changed, isDirty, others: differentIn(before, now), takeNew, kept: () => setIsKept(true) }
+  if (first.seen !== how.seen && (kept !== null || !isDirty)) takeNew(kept ?? written)
+  return { written, change: (more) => setWritten({ ...written, ...more }), wrong, setWrong, now, changed, isDirty, others: differentIn(before, now), takeNew: () => takeNew(), kept: () => setKept(written) }
 }
 
 function Form({ area, base, how, known, refresh }: { area: string; base: OneBase; how: How; known: Shown<How>; refresh(): Promise<void> }) {
   const mine = useWrittenHow(how)
   const form = useRef<HTMLDivElement>(null)
+  const days = useAnswer('knowledge_bases.days', { params: { area, base: base.id } })
   return (
     <div>
       <div ref={form}>
-        <SettingsPanel isOutside={standsOutside(base)} written={mine.written} wrong={mine.wrong} models={how.models} drafts={how.drafts} onChange={mine.change} />
+        <SettingsPanel isOutside={standsOutside(base)} written={mine.written} wrong={mine.wrong} models={how.models} drafts={how.drafts} days={days.data?.days} onChange={mine.change} />
       </div>
       <KeepSettings area={area} base={base} how={how} known={known} mine={mine} form={form} refresh={refresh} />
     </div>
@@ -199,6 +205,7 @@ export function KeepSettings({ area, base, how, known, mine, form, refresh }: { 
   const isReading = changed !== null && needsReading(changed)
   /** As it was sent: afterwards there is no difference any more. */
   const sentReading = useRef(false)
+  const { open, send } = useSaw(how.seen)
   return (
     <>
       <div role="alert" className="mt-4 empty:hidden">
@@ -222,11 +229,14 @@ export function KeepSettings({ area, base, how, known, mine, form, refresh }: { 
                 const found = wrongSettings(written)
                 setWrong(found)
                 const [field] = Object.keys(found)
-                if (field) focusOn(() => form.current?.querySelector<HTMLElement>(found.where && field === 'where' ? `[data-condition="${found.where.at}"] input` : `[data-field="${field}"] input`))
+                if (field) focusOn(() => form.current?.querySelector<HTMLElement>(found.where && field === 'where' ? `[data-condition="${found.where.at}"] input` : `[data-field="${field === 'age' ? `age.${found.age!.at}` : field}"] input`))
                 return field === undefined
               }}
-              onOpen={() => (sentReading.current = isReading)}
-              send={() => client('knowledge_bases.set_settings', { params: { area, base: base.id }, body: { ...changed!, seen: how.seen } })}
+              onOpen={() => {
+                open()
+                sentReading.current = isReading
+              }}
+              send={() => send((seen) => client('knowledge_bases.set_settings', { params: { area, base: base.id }, body: { ...changed!, seen } }))}
               failed={(failure) => <Refused failure={failure} />}
               refresh={() => void refresh()}
               at={known.at}
@@ -259,7 +269,7 @@ export function KeepSettings({ area, base, how, known, mine, form, refresh }: { 
 }
 
 export const NAMES: Record<SettingName, TextKey> = {
-  by: 'bases.how.by', meaning: 'bases.how.meaning', limit: 'bases.how.limit', least: 'bases.how.least', alike: 'bases.how.alike', sort: 'bases.how.sort', draft: 'bases.how.draft', draftUsd: 'bases.how.usd', where: 'bases.how.where', length: 'bases.how.length', shared: 'bases.how.shared',
+  by: 'bases.how.by', meaning: 'bases.how.meaning', limit: 'bases.how.limit', least: 'bases.how.least', alike: 'bases.how.alike', sort: 'bases.how.sort', age: 'bases.age', draft: 'bases.how.draft', draftUsd: 'bases.how.usd', where: 'bases.how.where', length: 'bases.how.length', shared: 'bases.how.shared',
 }
 
 /** `country is DE or AT`. */
@@ -274,6 +284,7 @@ export function settingText(texts: Texts, name: SettingName, settings: Settings)
   if (name === 'by') return t(`bases.how.by.${settings.by}`)
   if (name === 'alike') return t(`bases.how.alike.${settings.alike}`)
   if (name === 'sort' || name === 'draft') return t(settings[name] ? 'bases.how.on' : 'bases.how.off')
+  if (name === 'age') return ageText(texts, settings.age)
   if (name === 'where') return settings.where.length === 0 ? t('bases.how.where.none') : settings.where.map((one) => conditionText(texts, one)).join('; ')
   return number(settings[name])
 }
@@ -308,11 +319,13 @@ interface PanelProps {
   isShort?: boolean
   /** The documents stand in an index of the company. */
   isOutside?: boolean
+  /** How many documents have which day. `elsewhere`: how much their age counts stands beside this. */
+  days: Days | null | undefined | 'elsewhere'
   onChange(more: Partial<WrittenSettings>): void
 }
 
 /** All settings, in the order in which a search uses them. */
-export function SettingsPanel({ written, wrong, models, drafts, isShort = false, isOutside = false, onChange }: PanelProps) {
+export function SettingsPanel({ written, wrong, models, drafts, isShort = false, isOutside = false, days, onChange }: PanelProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
@@ -351,6 +364,7 @@ export function SettingsPanel({ written, wrong, models, drafts, isShort = false,
       <OnOff name={t('bases.how.sort')} more={more('bases.how.sort.more')} isOn={written.sort} onTurn={(sort) => onChange({ sort })}>
         {written.sort && !models.sorts && <Lacks text={t('bases.how.noSorts')} />}
       </OnOff>
+      {days !== 'elsewhere' && <AgeFields written={written.age} wrong={wrong.age} days={days} more={more('bases.age.more')} onChange={(age) => onChange({ age })} />}
       <OnOff name={t('bases.how.draft')} more={more('bases.how.draft.more')} isOn={written.draft} onTurn={(draft) => onChange({ draft })}>
         {written.draft && !models.drafts && <Lacks text={t('bases.how.noDrafts')} />}
         {written.draft && (

@@ -4,17 +4,16 @@
  * docs/agents/mail-designs.md is the page.
  */
 import { type DesignStep, type DesignsOfArea, NOT_USED } from '@nexgile/agent-runtime/mail-designs'
-import { PAGE_POLICY } from '@nexgile/agent-runtime/sheets'
 import { getStudioLink, getStudioReleases } from '@nexgile/agent-runtime/store'
 import { DESIGN_FILE_MOST_BYTES, DESIGN_REFUSALS, DESIGN_TYPE, drawMail, frontPageProblem, MAIL_DESIGN_LIMITS, sampleToDesign, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES } from '@nexgile/agent-spec/mails'
 import { z } from 'zod'
+import { closedPage } from '../http/closed-page.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { isStudioOnPages } from '../studio-trust-part.ts'
-import { administersAll } from './organization-rules.ts'
-import { namesIn, personOf } from './people.ts'
+import { administersAll, namesIn, personOf } from './people.ts'
 import { isSignerTrusted } from './studio-page.ts'
 
 const AREA = '/api/v1/areas/:area/mail-designs'
@@ -206,8 +205,7 @@ export const mailDesignRoutes = [
       if (!design) throw new HttpError('not_found', 'There is no such design here, or no email has it.')
       const timeZone = runtime.settings.areas.find(({ id }) => id === area)!.timeZone
       const html = drawMail(design, wordsToDesign(sampleToDesign(language, { now: runtime.clock.now(), timeZone }), null), (_, { type, data }) => `data:${type};base64,${data}`)
-      const isFrame = ['iframe', 'empty', null].includes(request.headers.get('sec-fetch-dest'))
-      return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_POLICY, 'cross-origin-resource-policy': 'same-origin', ...(!isFrame && { 'content-disposition': 'attachment; filename="design.html"' }) } })
+      return closedPage(request, html, 'design.html')
     },
   }),
 ]

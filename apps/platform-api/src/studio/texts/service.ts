@@ -28,7 +28,7 @@ import { createProject, holdProject, openProject, saveVersion, type StudioActor,
 import { filesOf, readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { requireIn, unitForNew } from '../units/rights.ts'
-import { isUnder, lineOf } from '../units/store.ts'
+import { holdTree, isUnder, lineOf } from '../units/store.ts'
 import * as db from './store.ts'
 
 export interface Writer extends StudioActor {
@@ -58,11 +58,13 @@ export async function listTexts(env: TextsEnv, tx: OrgTx, by: { userId: string }
   return { texts: (await db.listTexts(tx)).map(db.textJson), limit: mostTexts(env, tx, by.userId) }
 }
 
-export async function getText(tx: OrgTx, id: string): Promise<StudioText> {
+/** `countsAll`: for somebody who may delete it, it counts also the projects that they do not see. Whoever wrote it just now may. */
+export async function getText(tx: OrgTx, id: string, countsAll = true): Promise<StudioText> {
   const text = await db.findText(tx, id)
   if (!text) throw noText()
   const { file } = (await db.findVersion(tx, id, text.version))!
-  return { text: db.textJson(text), body: bodyOf(text.name, file), versions: await db.versionsOf(tx, id), uses: await db.usesOf(tx, id) }
+  const uses = await db.usesOf(tx, id)
+  return { text: db.textJson(text), body: bodyOf(text.name, file), versions: await db.versionsOf(tx, id), uses, unseen: countsAll ? await db.unseenUses(tx, id, uses.length) : 0 }
 }
 
 export async function getVersion(tx: OrgTx, id: string, version: number): Promise<StudioTextAt> {
@@ -225,7 +227,7 @@ export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId:
 
   const of = (ids: readonly string[]) => ids.map((id): [string, string] => [`agents/${id}.yaml`, now.get(`agents/${id}.yaml`)!])
   const always = agents.slice(0, new Set(input.always).size)
-  const [first, others] = [await packageReading().letRead({ files: of(always), skill: text.name, always: true }), await packageReading().letRead({ files: of(agents.slice(always.length)), skill: text.name })]
+  const [first, others] = [await packageReading().letRead({ files: of(always), skill: text.name, always: true, hasFiles: newest.length > 1 }), await packageReading().letRead({ files: of(agents.slice(always.length)), skill: text.name })]
   const reads = { files: [...first.files, ...others.files], broken: [...first.broken, ...others.broken] }
   refuseFull([first, others])
   if (reads.broken.length > 0) throw conflict('broken_agent', 'Nobody can read what is written in the file of this agent. Repair it first.', { file: reads.broken[0] })
@@ -261,6 +263,11 @@ export async function createProjectWith(env: StudioEnv, tx: OrgTx, by: Writer, i
   let files = [...input.files]
   const taken: Array<Coming[number] & Pick<db.HeldText, 'name' | 'unitId'> & { agents: number }> = []
   const writers = new Set<string | null>(options.writtenBy ?? [])
+  // the units and the person first: whoever closes a unit or takes somebody out holds them, and after them the texts that belonged there
+  if (coming.length > 0) {
+    await holdTree(tx, 'use')
+    if (by.userId !== null) await tx.named('studio.texts.of_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${by.userId} for key share`
+  }
   // in the same order for everybody: two new projects never wait for each other
   const held = new Map<string, db.HeldText>()
   for (const id of coming.map(({ textId }) => textId).sort()) {
@@ -275,10 +282,11 @@ export async function createProjectWith(env: StudioEnv, tx: OrgTx, by: Writer, i
     if (one.version !== text.version) throw conflict('newer_text', 'Somebody wrote a newer version of this text.', { version: text.version })
     if (files.some(({ path }) => path.startsWith(`skills/${text.name}/`))) throw conflict('name_taken', `This project has a skill "${text.name}" of its own.`, { name: text.name })
     const agents = files.filter(({ path }) => /^agents\/[^/]+\.yaml$/.test(path))
-    const read = await packageReading().letRead({ files: agents.map(({ path, content }): [string, string] => [path, content]), skill: text.name, always: one.read === 'always' })
+    const folder = await folderAt(tx, one.textId, text)
+    const read = await packageReading().letRead({ files: agents.map(({ path, content }): [string, string] => [path, content]), skill: text.name, always: one.read === 'always', hasFiles: folder.length > 1 })
     refuseFull([read])
     const reads = new Map(read.files)
-    files = [...files.map((file) => ({ ...file, content: reads.get(file.path) ?? file.content })), ...(await folderAt(tx, one.textId, text)).map(({ path, content }) => ({ path, content }))]
+    files = [...files.map((file) => ({ ...file, content: reads.get(file.path) ?? file.content })), ...folder.map(({ path, content }) => ({ path, content }))]
     for (const writer of await db.writersOf(tx, one.textId, text.version, 0)) if (writer !== by.userId) writers.add(writer)
     taken.push({ ...one, name: text.name, unitId: text.unitId, agents: reads.size })
   }

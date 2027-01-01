@@ -1,6 +1,8 @@
 /** The agents of an area, what each may do and did, and what the models cost. docs/agents/console.md shows the pages that use them. */
 import { dayOf } from '@nexgile/agent-runtime/ledger'
-import { getArea, listAgentActions, sumCosts } from '@nexgile/agent-runtime/store'
+import { sum } from '@nexgile/agent-runtime/models'
+import { type AreaTx, BESIDE_RUNS, getArea, listAgentActions, sumCosts, sumCostsBesideRuns } from '@nexgile/agent-runtime/store'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { AGENT_PROBLEMS, type AgentOverview, overviewOf } from '../agents/overview.ts'
 import { agentsInUse, teamOf } from '../agents/in-use.ts'
@@ -16,6 +18,8 @@ const DAY_MS = 86_400_000
 const ACTIONS_OF_DAYS = 30
 const MOST_ACTIONS = 20
 const MOST_DAYS = 92
+/** Of the sums beside the runs: a few lines for each day, as long as an area can keep them. */
+const MOST_DAYS_BESIDE = 3_660
 
 const Named = z.object({ id: Id, title: z.string() })
 /** In US dollars, as text. */
@@ -96,6 +100,8 @@ const Tool = Named.extend({
   connection: z.string().nullable(),
   /** The connection of the area behind it. Null: nobody gave it to this agent. */
   account: z.string().nullable(),
+  /** The further sources of a read that asks several in one question. */
+  also: z.array(z.object({ connection: z.string(), account: z.string().nullable() })),
   /** Only its helpers use it. */
   isForHelpers: z.boolean(),
   /** No policy of the package allows it, so it is always refused. */
@@ -145,7 +151,7 @@ const Cost = z.object({
 const whole = (least: number, most: number, usual: number) => z.coerce.number().int().min(least).max(most).default(usual)
 
 const matches = (words: readonly string[], { one: { agent, pkg, release }, identity }: AgentOverview): boolean => {
-  const text = [agent.title, agent.id, pkg.manifest.title, release.package, identity?.sponsorName ?? ''].join('\n').toLowerCase()
+  const text = [agent.title, agent.id, pkg.manifest.title, release.package, identity?.sponsorName ?? ''].map(lookedFor).join('\n')
   return words.every((word) => text.includes(word))
 }
 
@@ -154,6 +160,20 @@ async function agentOf(runtime: Runtime, area: string, name: string, id: string)
   const found = overview.agents.find(({ one }) => one.release.package === name && one.agent.id === id)
   if (!found) throw new HttpError('not_found', 'No active release of this area has such an agent, and no open run.')
   return { overview, found }
+}
+
+/** The first and the last day, in the time zone of the area. */
+const Days = z.object({ from: Day.optional(), to: Day.optional() })
+
+async function daysAsked(tx: AreaTx, now: Date, query: z.infer<typeof Days>, most = MOST_DAYS): Promise<{ timeZone: string; today: string; from: string; to: string }> {
+  const { timeZone } = (await getArea(tx))!
+  const today = dayOf(now, timeZone)
+  const to = query.to ?? today
+  const from = query.from ?? to
+  const days = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1
+  if (days < 1) throw new HttpError('bad_request', 'The last day is before the first one.', { fields: [{ field: 'to', message: 'is before "from"' }] })
+  if (days > most) throw new HttpError('bad_request', `These are ${days} days. Ask for ${most} at most.`, { fields: [{ field: 'from', message: `is more than ${most} days before "to"` }] })
+  return { timeZone, today, from, to }
 }
 
 export const agentRoutes = [
@@ -191,7 +211,7 @@ export const agentRoutes = [
     }),
     async handle({ runtime, area, query: { search, only, from, limit } }) {
       const { day, timeZone, agents, openRuns } = await overviewOf(runtime, area)
-      const words = search?.toLowerCase().split(/\s+/) ?? []
+      const words = lookedFor(search ?? '').split(/\s+/)
       const hasProblem = ({ problems }: AgentOverview) => problems.length > 0
       const isStopped = ({ state }: AgentOverview) => state !== 'active'
       const isNearLimit = ({ problems }: AgentOverview) => problems.includes('limit_near') || problems.includes('limit_full')
@@ -237,11 +257,7 @@ export const agentRoutes = [
     path: '/api/v1/areas/:area/costs',
     who: WHO,
     summary: `What the calls of models cost by day, agent, workflow and model, counted from the record of the runs. Of today, when no days are given; ${MOST_DAYS} days at most.`,
-    query: z.object({
-      /** The first and the last day, in the time zone of the area. */
-      from: Day.optional(),
-      to: Day.optional(),
-    }),
+    query: Days,
     answer: z.object({
       timeZone: z.string(),
       today: z.string(),
@@ -257,22 +273,41 @@ export const agentRoutes = [
     }),
     async handle({ runtime, area, query }) {
       const agents = await agentsInUse(runtime, area)
-      const { timeZone, today, from, to, costs } = await runtime.store.inArea(area, async (tx) => {
-        const { timeZone } = (await getArea(tx))!
-        const today = dayOf(runtime.clock.now(), timeZone)
-        const to = query.to ?? today
-        const from = query.from ?? to
-        const days = (Date.parse(to) - Date.parse(from)) / DAY_MS + 1
-        if (days < 1) throw new HttpError('bad_request', 'The last day is before the first one.', { fields: [{ field: 'to', message: 'is before "from"' }] })
-        if (days > MOST_DAYS) throw new HttpError('bad_request', `These are ${days} days. Ask for ${MOST_DAYS} at most.`, { fields: [{ field: 'from', message: `is more than ${MOST_DAYS} days before "to"` }] })
-        return { timeZone, today, from, to, costs: await sumCosts(tx, { from, to, timeZone }) }
+      const { costs, ...days } = await runtime.store.inArea(area, async (tx) => {
+        const days = await daysAsked(tx, runtime.clock.now(), query)
+        return { ...days, costs: await sumCosts(tx, days) }
       }, 'costs.list')
       const titles = new Map(agents.flatMap(({ release, agent, pkg }) => [[`agent ${release.package}/${agent.id}`, agent.title] as const, ...Object.values(pkg.workflows).map(({ id, title }) => [`workflow ${release.package}/${id}`, title] as const)]))
       return {
-        timeZone, today, from, to, ...costs,
+        ...days, ...costs,
         agents: costs.agents.map((row) => ({ ...row, title: titles.get(`agent ${row.package}/${row.agent}`) ?? null })),
         workflows: costs.workflows.map((row) => ({ ...row, title: titles.get(`workflow ${row.package}/${row.workflow}`) ?? null })),
       }
     },
+  }),
+  route({
+    id: 'costs.beside_runs',
+    method: 'GET',
+    path: '/api/v1/areas/:area/costs/beside-runs',
+    who: WHO,
+    summary: `What models cost that no run of an agent has asked, such as judges, questions about a run, checks of texts and pages that are read, by what they were asked for. None of it is in the route \`costs.list\`, in the reports of the use or in a budget. Of today, when no days are given; ${MOST_DAYS_BESIDE} days at most.`,
+    query: Days,
+    answer: z.object({
+      timeZone: z.string(),
+      today: z.string(),
+      from: z.string(),
+      to: z.string(),
+      /** The first day of which these numbers are there. Null: no day has any. */
+      countedFrom: z.string().nullable(),
+      /** US dollars, as decimal text. */
+      costUsd: z.string(),
+      /** The dearest first. Only what was asked in these days. */
+      lines: z.array(z.object({ what: z.enum(BESIDE_RUNS), calls: z.number(), callsWithoutPrice: z.number(), tokensIn: z.number(), tokensOut: z.number(), costUsd: z.string() })),
+    }),
+    handle: ({ runtime, area, query }) => runtime.store.inArea(area, async (tx) => {
+      const days = await daysAsked(tx, runtime.clock.now(), query, MOST_DAYS_BESIDE)
+      const { countedFrom, lines } = await sumCostsBesideRuns(tx, days)
+      return { ...days, countedFrom, costUsd: sum(lines.map(({ costUsd }) => costUsd)), lines }
+    }, 'costs.beside_runs'),
   }),
 ]

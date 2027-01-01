@@ -226,7 +226,7 @@ export async function listTriesToTell(tx: AreaTx, since: Date): Promise<TriesToT
       where s.area_id = ${tx.area} and s.setting ->> 'tellsEach' = 'true' and t.failed_as is not null and t.failed_as <> 'canceled' and t.ended_at > ${since} and (t.number < s.number or s.state = 'waits')
     )
     select s.id as run, o.of, s.planned_at as "plannedAt", s.state, s.why, case when o.of = s.number then s.next_at end as "nextAt", r.started_by_kind = 'schedule' as "isSchedule", o.at,
-      coalesce(g.by_area ->> 'title', g.settings ->> 'title', r.package || '.' || r.workflow) as title, (
+      coalesce(g.by_area ->> 'title', g.settings ->> 'title', s.setting ->> 'called', r.package || '.' || r.workflow) as title, (
         select json_agg(json_build_object('number', t.number, 'at', coalesce(w.started_at, t.began_at), 'failedAs', t.failed_as, 'step', t.step, 'system', t.system) order by t.number)
         from run_tries t join runs w on w.area_id = t.area_id and w.id = t.run_id where t.area_id = s.area_id and t.series_id = s.id and (o.of is null or t.number = o.of))::text as tries
     from those o join run_series s on s.area_id = ${tx.area} and s.id = o.id join runs r on r.area_id = s.area_id and r.id = s.id join triggers g on g.area_id = s.area_id and g.id = s.trigger_id

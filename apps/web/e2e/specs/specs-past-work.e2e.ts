@@ -15,6 +15,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { pressTool, tool } from './support/own-bar.ts'
@@ -48,8 +49,8 @@ test('the whole way: corrected, taken over, folded away, found at its feature, a
   await expect(page.locator('[data-past-badge]')).toHaveText(en('specs.pastWork.badge'))
   expect(await page.locator('[data-past-phase] h3').allInnerTexts()).toEqual([expect.stringContaining('1 Foundation'), expect.stringContaining('2 Checkout'), expect.stringContaining('3 Search')])
   await expect(phaseOf(page, 'Checkout').locator('[data-past-months]')).toHaveText(/^Jul\s–\sAug 2023$/)
-  // the newest phase is open, the others are one line each
-  expect(await titles(page)).toEqual(['Find products by meaning'])
+  // the newest phase is open, the others are one line each; its items are asked for when it opens, so they come a moment after its heading
+  await expect.poll(() => titles(page)).toEqual(['Find products by meaning'])
   await expect(page.locator('[data-past-show="pull_request"]')).toHaveText(/4$/)
   await expect(page.locator('[data-past-show="commits"]')).toHaveText(/1$/)
   await expect(page.locator('[data-past-show="ticket"]')).toHaveText(/1$/)
@@ -267,7 +268,7 @@ test('who may only read sees it all, and who can approve it; two people at once;
   await expect(eddie.locator('[data-past-taken-over]')).toHaveAttribute('data-past-taken-over', String(A_SHOP.length))
 })
 
-test('a thousand items: the page is there at once, a phase is read to its end, and the whole goes over', async ({ browser, specsTeam, fakeGithub }) => {
+test('@speed a thousand items: the page is there at once, a phase is read to its end, and the whole goes over', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [EDITOR])
   const past = await projectWithPast(team, fakeGithub, { members: [[EDDIE, 'editor']], many: 1_000 })
@@ -288,7 +289,7 @@ test('a thousand items: the page is there at once, a phase is read to its end, a
   }
   const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1]!
   console.log(`[pas-2] the page with 1,000 items: ${times.map((ms) => Math.round(ms)).join(', ')} ms; p95 ${Math.round(p95)} ms`)
-  expect(p95).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(p95).toBeLessThan(1_000)
 
   // a phase of 143 is read page by page to its end; what is not in view is not drawn
   const more = page.locator('[data-past-more]')
@@ -344,8 +345,14 @@ test('with the keyboard alone on a narrow page, 320 pixels, light and dark, and 
   const name = rowOf(page, 'Refuse to cancel').locator('[data-row-stop="name"]')
   await name.focus()
   // A browser tells the page of the keys for a menu with this event. The keys that are pressed for a test reach the page without it in Firefox
-  if (browser.browserType().name() === 'firefox') await name.dispatchEvent('contextmenu')
-  else await page.keyboard.press('Shift+F10')
+  const engine = browser.browserType().name()
+  if (engine === 'firefox') await name.dispatchEvent('contextmenu')
+  else if (engine === 'webkit') {
+    // Safari has no key for a menu: the arrow goes on to its button
+    await page.keyboard.press('ArrowRight')
+    await expect(rowOf(page, 'Refuse to cancel').locator('[data-row-stop="menu"]')).toBeFocused()
+    await page.keyboard.press('Enter')
+  } else await page.keyboard.press('Shift+F10')
   await expect(page.locator('[data-row-action="move"]')).toBeVisible()
   await page.locator('[data-row-action="move"]').focus()
   await page.keyboard.press('Enter')

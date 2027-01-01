@@ -19,7 +19,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { OAuthClientKind, OAuthResourcePath, OAuthScope } from '@nexgile/platform-client'
-import { isCoworkOAuthScope, OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES } from '@nexgile/platform-client'
+import { OAUTH_MAX_LIVE_GRANTS, OAUTH_RESOURCE_PATHS, OAUTH_SCOPES, OAUTH_WEB_PATHS } from '@nexgile/platform-client'
 import type { Db, ModelReader, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import { COWORK_CLIENT_ID } from './cowork-client.ts'
@@ -27,7 +27,11 @@ import { INTERNAL_AGENT_CLIENT_ID } from './internal-agent-client.ts'
 import { OWN_CLIENT_IDS } from './own-clients.ts'
 import { textArray } from './clients.ts'
 import { verifyPkce } from './pkce.ts'
+import { isTurnedOn, type ToolScopes } from './tool-scopes.ts'
 import { accessExpiry, CODE_TTL_SECONDS, familyEnd, hashCredential, newCredential, REFRESH_REUSE_GRACE_SECONDS, REQUEST_TTL_SECONDS, refreshExpiry, type TokenLifetimes } from './tokens.ts'
+
+/** Where the answer of a sign-in with a code goes (device.ts): to no address, because the program comes and asks. No client can register this. */
+export const DEVICE_REDIRECT = 'urn:nexgile:device'
 
 /** At most this many live grants per person; a new one beyond revokes the one used least recently. */
 export const MAX_LIVE_GRANTS = OAUTH_MAX_LIVE_GRANTS
@@ -63,19 +67,19 @@ export interface NewRequest {
   now: Date
 }
 
-/** Authorize: stores the request (10 minutes) and returns its id. */
-export async function createRequest(db: Db, input: NewRequest): Promise<string> {
+export async function insertRequest(tx: Tx, input: NewRequest): Promise<string> {
   const id = randomUUID()
   const expiresAt = new Date(input.now.getTime() + REQUEST_TTL_SECONDS * 1000)
-  await db.system(
-    'oauth.clients',
-    (tx) => tx.named('oauth.request.create')`
-      insert into oauth_requests (id, client_id, redirect_uri, scopes, resources, state, code_challenge, created_at, expires_at)
-      values (${id}, ${input.clientId}, ${input.redirectUri}, ${textArray(input.scopes)}::text[], ${textArray(input.resources)}::text[],
-        ${input.state}, ${input.codeChallenge}, ${input.now}, ${expiresAt})`,
-    { name: 'oauth.request.create' },
-  )
+  await tx.named('oauth.request.create')`
+    insert into oauth_requests (id, client_id, redirect_uri, scopes, resources, state, code_challenge, created_at, expires_at)
+    values (${id}, ${input.clientId}, ${input.redirectUri}, ${textArray(input.scopes)}::text[], ${textArray(input.resources)}::text[],
+      ${input.state}, ${input.codeChallenge}, ${input.now}, ${expiresAt})`
   return id
+}
+
+/** Authorize: stores the request (10 minutes) and returns its id. */
+export async function createRequest(db: Db, input: NewRequest): Promise<string> {
+  return db.system('oauth.clients', (tx) => insertRequest(tx, input), { name: 'oauth.request.create' })
 }
 
 /** A client's `last_used_at`, the clock of `oauth.cleanup` (at most once an hour). Never fails the caller. */
@@ -180,8 +184,10 @@ export interface DecisionInput {
   allow: boolean
   /** Narrows what is granted (Allow read only); must be a subset of the requested scopes. */
   scopes?: readonly string[]
-  /** DOR-3: whether the person has an organisation in which the scopes of Cowork count. Without one none of them is granted. */
-  hasCowork?: boolean
+  /** DOR-3, USE-8: which scopes of other AI tools count in an organisation of the person. None of the others is granted. */
+  turnedOn?: ToolScopes
+  /** CLI-1: whether the person may allow a sign-in with a code (device.ts). */
+  hasDevice?: boolean
   /** The issuer, sent as `iss` (RFC 9207). */
   issuer: string
   /** The person's session: what the grant remembers of a sign-in through their organisation's provider (PLT-18). */
@@ -195,12 +201,13 @@ export interface DecisionInput {
 export type DecisionResult =
   | { kind: 'not_found' }
   | { kind: 'scope_not_requested' }
+  | { kind: 'device_off' }
   | { kind: 'redirect'; redirectTo: string; clientId: string; grantId: string | null }
 
 /**
  * The person's Allow or Cancel. Allow makes or extends their grant for the client (the union of what they allowed),
  * revokes their least recently used grant beyond 50, and issues a code (60 seconds) for the scopes allowed this time;
- * Cancel sends `access_denied`. A request is decided once. Allowed in a session of an organisation's identity provider,
+ * Cancel sends `access_denied`. For a sign-in with a code (CLI-1) the browser goes to a page that says so, with no code in its address. A request is decided once. Allowed in a session of an organisation's identity provider,
  * the grant counts as that sign-in until the session's end (PLT-18's enforcement); allowed in another session, it keeps
  * what it had.
  */
@@ -210,8 +217,10 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
     async (tx): Promise<DecisionResult> => {
       const row = await lockRequest(tx, requestId)
       if (!isOpen(row, userId, input.now)) return { kind: 'not_found' }
-      const requested = input.hasCowork ? orderedScopes(row.scopes) : orderedScopes(row.scopes).filter((scope) => !isCoworkOAuthScope(scope))
+      const requested = orderedScopes(row.scopes).filter((scope) => isTurnedOn(scope, input.turnedOn ?? { cowork: false, map: [] }))
       const resources = orderedResources(row.resources)
+      const isDevice = row.redirect_uri === DEVICE_REDIRECT
+      if (isDevice && input.allow && !input.hasDevice) return { kind: 'device_off' }
       if (input.allow && requested.length === 0) return { kind: 'scope_not_requested' }
       if (input.scopes && input.scopes.some((s) => !(requested as string[]).includes(s))) return { kind: 'scope_not_requested' }
       await tx.named('oauth.request.decide')`
@@ -234,7 +243,7 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
         )
         return {
           kind: 'redirect',
-          redirectTo: withQuery(row.redirect_uri, { error: 'access_denied', error_description: 'The person cancelled the sign-in.', state: row.state, iss: input.issuer }),
+          redirectTo: isDevice ? `${OAUTH_WEB_PATHS.device}?done=refused` : withQuery(row.redirect_uri, { error: 'access_denied', error_description: 'The person cancelled the sign-in.', state: row.state, iss: input.issuer }),
           clientId: row.client_id,
           grantId: null,
         }
@@ -251,7 +260,8 @@ export async function decideRequest(db: Db, audit: AuditSink, userId: string, re
       await tx.named('oauth.code.insert')`
         insert into oauth_codes (code_hash, request_id, grant_id, scopes, created_at, expires_at)
         values (${hashCredential(code)}, ${requestId}, ${grantId}, ${textArray(allowed)}::text[], ${input.now}, ${expiresAt})`
-      return { kind: 'redirect', redirectTo: withQuery(row.redirect_uri, { code, state: row.state, iss: input.issuer }), clientId: row.client_id, grantId }
+      // of a sign-in with a code nobody hears this one: the row says what was allowed, and the program that waits asks for it with its own (device.ts)
+      return { kind: 'redirect', redirectTo: isDevice ? `${OAUTH_WEB_PATHS.device}?done=allowed` : withQuery(row.redirect_uri, { code, state: row.state, iss: input.issuer }), clientId: row.client_id, grantId }
     },
     { name: 'oauth.request.decide' },
   )
@@ -500,7 +510,7 @@ export type TokenResult =
 
 const refuse = (error: TokenError, description: string, reason: string): TokenResult => ({ ok: false, error, description, reason })
 
-interface Holder {
+export interface Holder {
   user_id: string
   grant_revoked_at: Date | null
   client_kind: OAuthClientKind
@@ -509,7 +519,7 @@ interface Holder {
 }
 
 /** Why a grant can no longer be used: revoked, its client turned off, or its person disabled, suspended or deleted. */
-function holderRefusal(h: Holder): string | null {
+export function holderRefusal(h: Holder): string | null {
   if (h.grant_revoked_at) return 'grant_revoked'
   if (h.client_disabled_at) return 'client_disabled'
   if (h.user_inactive) return 'user_inactive'
@@ -533,7 +543,7 @@ export interface CodeExchange {
  * The grant's `last_client_info`: the client's `User-Agent` (200 characters at most), written when it changed. Merged
  * into the object, so the MCP client's name and version that HND-01's `/mcp` keeps there (`mcpClient`) stay.
  */
-async function recordClientInfo(tx: Tx, grantId: string, userAgent: string | null): Promise<void> {
+export async function recordClientInfo(tx: Tx, grantId: string, userAgent: string | null): Promise<void> {
   const ua = userAgent?.trim().slice(0, 200)
   if (!ua) return
   const info = { userAgent: ua }
@@ -732,6 +742,7 @@ export interface AccessLookup {
   expiresAt: Date
   revokedAt: Date | null
   grantId: string
+  familyId: string
   userId: string
   clientId: string
   clientName: string
@@ -742,6 +753,17 @@ export interface AccessLookup {
   /** The identity provider's sign-in the app was allowed in, and that sign-in's end (PLT-18); both null for another. */
   identityProviderId: string | null
   identityProviderUntil: Date | null
+}
+
+/** Whether this sign-in of an app still holds: nobody signed out there, and it can still renew its tokens. */
+export async function isFamilyAlive(db: Db, grantId: string, familyId: string, at: Date): Promise<boolean> {
+  const rows = await db.system(
+    'oauth.verify',
+    (tx) => tx.named('oauth.family.alive')`
+      select 1 from oauth_tokens where family_id = ${familyId} and grant_id = ${grantId} and kind = 'refresh' and rotated_at is null and revoked_at is null and expires_at > ${at}`,
+    { name: 'oauth.family.alive' },
+  )
+  return rows.length > 0
 }
 
 /** `verifyAccessToken`'s one indexed lookup (by hash), with its grant, client and person. */
@@ -755,6 +777,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
       expires_at: Date
       revoked_at: Date | null
       grant_id: string
+      family_id: string
       user_id: string
       client_id: string
       client_name: string
@@ -765,7 +788,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
       identity_provider_id: string | null
       identity_provider_until: Date | null
     }>`
-      select t.kind, t.resource, t.scopes, t.expires_at, t.revoked_at, g.id as grant_id, g.user_id, g.client_id, cl.client_name,
+      select t.kind, t.resource, t.scopes, t.expires_at, t.revoked_at, t.family_id, g.id as grant_id, g.user_id, g.client_id, cl.client_name,
         g.revoked_at as grant_revoked_at, g.last_used_at as grant_last_used_at, cl.disabled_at as client_disabled_at,
         g.identity_provider_id, g.identity_provider_until,
         (u.disabled_at is not null or u.suspended_at is not null or u.deleted_at is not null) as user_inactive
@@ -785,6 +808,7 @@ export async function lookupAccessToken(db: Db, hash: Buffer): Promise<AccessLoo
     expiresAt: r.expires_at,
     revokedAt: r.revoked_at,
     grantId: r.grant_id,
+    familyId: r.family_id,
     userId: r.user_id,
     clientId: r.client_id,
     clientName: r.client_name,

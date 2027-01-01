@@ -81,7 +81,7 @@ const Test = z.object({
           /** Null: the area has no such model. */
           name: z.string().nullable(),
           size: z.number().nullable(),
-          problem: z.enum(['no_model', 'away', 'late', 'kept', 'no_vector']).nullable(),
+          problem: z.enum(['no_model', 'away', 'stopped', 'late', 'kept', 'no_vector']).nullable(),
           /** So many parts were looked for by their own text, and so many of them were found. */
           tried: z.int(),
           found: z.int(),
@@ -113,8 +113,8 @@ const Doing = z.object({ words: z.enum(DOES), meaning: z.enum(DOES), /** By the 
 
 /** The index that a base keeps for itself in a store of the company. */
 const Own = z.object({
-  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `settles`: all is written, and the store needs its time until a search finds it. `ready`: searches ask it. */
-  state: z.enum(['empty', 'begins', 'fills', 'settles', 'ready']),
+  /** `empty`: no document has a vector yet. `begins`: the store is asked to make it. `fills`: the base is searched in the database of the Runtime until all is there. `settles`: all is written, and the store needs its time until a search finds it. `ready`: searches ask it. `classed`: a document has a class of information that may not lie there, so the index is taken away. */
+  state: z.enum(['empty', 'begins', 'fills', 'settles', 'ready', 'classed']),
   /** That it has in the store. */
   name: z.string().nullable(),
   /** When it came into this state. */

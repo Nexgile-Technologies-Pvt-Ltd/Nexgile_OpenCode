@@ -110,9 +110,9 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     // the word of one of several stands nowhere else
     case 'outside.answered':
       return event.v === 2
-    // the page about its computer has every act. Here stands what a person had a hand in, and what did not go well
+    // the page about its computer has every act. Here stands what a person had a hand in, what did not go well, and that pages lay outside of the network
     case 'computer.opened':
-      return event.times > 1
+      return event.times > 1 || event.place !== undefined
     case 'computer.acted':
       return event.end !== 'done' || event.asks !== null || event.act === 'sign_in'
     // the page about its workbench has every command. Here stands what came in from outside, what went out, and what was not allowed

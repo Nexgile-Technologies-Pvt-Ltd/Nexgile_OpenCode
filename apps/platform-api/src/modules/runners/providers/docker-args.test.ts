@@ -28,7 +28,9 @@ import {
   plainVolumeMessage,
   VOLUME_MOUNT_FLAGS,
   type DockerExecResult,
+  type DockerRunnerProviderOptions,
 } from './docker.ts'
+import { NoKvm } from './docker-kvm.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'plt07-docker-args-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
@@ -70,7 +72,7 @@ const daemonVolumes: Responder = (args) => {
 }
 
 /** A provider whose `docker` calls are recorded and answered by `respond` (default: exit 0, no output). */
-function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caFile?: string; gitlabCaFile?: string; hostPlatform?: NodeJS.Platform; logger?: Logger } = {}) {
+function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caFile?: string; gitlabCaFile?: string; hostPlatform?: NodeJS.Platform; logger?: Logger; kvm?: DockerRunnerProviderOptions['kvm'] } = {}) {
   const calls: string[][] = []
   const bootstrapDir = join(mkdtempSync(join(dir, 'case-')), 'runner-bootstrap')
   const p = new DockerRunnerProvider({
@@ -82,6 +84,7 @@ function provider(opts: { env?: 'development' | 'test'; respond?: Responder; caF
     ...(opts.gitlabCaFile ? { devGitLabCaFile: opts.gitlabCaFile } : {}),
     hostPlatform: opts.hostPlatform ?? 'linux',
     ...(opts.logger ? { logger: opts.logger } : {}),
+    ...(opts.kvm ? { kvm: opts.kvm } : {}),
     exec: async (args) => {
       calls.push([...args])
       return { code: 0, stdout: '', stderr: '', ...(opts.respond?.(args) ?? daemonVolumes(args) ?? {}) }
@@ -463,6 +466,26 @@ describe("Docker's answers", () => {
     await p.deleteVolume('-f')
     expect(calls).toEqual([])
     await expect(p.start('--help')).rejects.toBeInstanceOf(DockerError)
+  })
+
+  test("the machine's virtualisation reaches a container only where it was asked for, and a machine that lost it still starts workspaces (MCH-8)", async () => {
+    const { logger, lines } = memoryLogger()
+    const create = async (kvm?: DockerRunnerProviderOptions['kvm']) => {
+      const { p, calls } = provider({ logger, ...(kvm && { kvm }) })
+      await p.create(spec())
+      return createCall(calls)
+    }
+    const plain = await create()
+    expect(plain).not.toContain('/dev/kvm')
+    const given = await create((size) => (expect(size).toBe(spec().resourceClass), ['--device', '/dev/kvm', '--group-add', '992']))
+    expect(given[given.indexOf('--device') + 1]).toBe('/dev/kvm')
+    expect(given[given.indexOf('--group-add') + 1]).toBe('992')
+    expect(lines.filter((l) => l.level === 'warn' && l.fields?.event === 'runner_docker_no_kvm')).toEqual([])
+    const lost = await create(() => {
+      throw new NoKvm('This machine has no /dev/kvm.')
+    })
+    expect(lost.filter((a) => a !== lost.at(-1) && !a.includes('source='))).toEqual(plain.filter((a) => a !== plain.at(-1) && !a.includes('source=')))
+    expect(lines.filter((l) => l.fields?.event === 'runner_docker_no_kvm').map((l) => l.msg)).toEqual(['No phones on this machine: This machine has no /dev/kvm.'])
   })
 
   test('stop passes the grace time and waits that long plus 30 s for Docker', async () => {

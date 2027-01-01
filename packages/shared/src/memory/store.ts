@@ -30,6 +30,7 @@ import {
 import { projectMemoryNoteText } from '../projects/memory-note.ts';
 import type { LoadedProject } from '../projects/types.ts';
 import { atomicWriteFileSync } from '../utils/files.ts';
+import { followedOf } from './left-out.ts';
 import { getMemorySettings } from './settings.ts';
 
 export type MemoryScope = 'global' | 'project';
@@ -80,7 +81,7 @@ export interface MemoryOverview {
   projects: ProjectMemorySummary[];
 }
 
-function entryId(prefix: string, text: string): string {
+export function entryId(prefix: 'project' | 'note', text: string): string {
   return `${prefix}:${createHash('sha1').update(text).digest('hex').slice(0, 12)}`;
 }
 
@@ -89,7 +90,7 @@ function entryId(prefix: string, text: string): string {
 // ============================================================
 
 /** One `## heading` section of MEMORY.md (or the text above the first heading). */
-interface MemorySection {
+export interface MemorySection {
   heading: string | null;
   /** Line range [start, end) in the file. */
   start: number;
@@ -98,7 +99,7 @@ interface MemorySection {
   raw: string;
 }
 
-function splitSections(content: string): MemorySection[] {
+export function splitSections(content: string): MemorySection[] {
   const lines = content.split('\n');
   const sections: MemorySection[] = [];
   let current: { heading: string | null; start: number } = { heading: null, start: 0 };
@@ -142,7 +143,7 @@ export function formatProjectMemoryHeading(at: Date, sessionName: string, type?:
   return `${at.toISOString()} — ${who}${type ? ` [${type}]` : ''}`;
 }
 
-function userEditHeading(at: Date, type?: ProjectMemoryType): string {
+export function userEditHeading(at: Date, type?: ProjectMemoryType): string {
   return `${at.toISOString()} — ${USER_MEMORY_WRITER}${type ? ` [${type}]` : ''}`;
 }
 
@@ -164,7 +165,7 @@ export function parseProjectMemory(content: string): MemoryEntry[] {
   });
 }
 
-function readFileOrEmpty(path: string): string {
+export function readFileOrEmpty(path: string): string {
   try {
     return existsSync(path) ? readFileSync(path, 'utf-8') : '';
   } catch {
@@ -197,7 +198,7 @@ export function deleteProjectMemoryEntry(workspaceRootPath: string, projectSlug:
 }
 
 /** Write MEMORY.md with blank-line runs collapsed, no leading blank lines and one final newline. */
-function writeMemoryFile(path: string, content: string): void {
+export function writeMemoryFile(path: string, content: string): void {
   let next = content.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
   if (!next.trim()) next = '';
   else if (!next.endsWith('\n')) next += '\n';
@@ -255,7 +256,7 @@ export function clearProjectMemory(workspaceRootPath: string, projectSlug: strin
 // Global (account) memory
 // ============================================================
 
-function noteLines(notes: string | undefined): string[] {
+export function noteLines(notes: string | undefined): string[] {
   return (notes ?? '')
     .split('\n')
     .map((line) => line.trim())
@@ -396,7 +397,8 @@ export function formatMemoryForAgent(input: {
     if (!policy.accountMemory) {
       parts.push('## Account memory\n\n(This project does not use account memory.)');
     } else {
-      const entries = listGlobalMemoryEntries();
+      const prefs = loadPreferences();
+      const entries = listGlobalMemoryEntries({ ...prefs, ...(prefs.notes ? { notes: followedOf('account', prefs.notes) } : {}) });
       const lines = entries.map((e) => (e.type === 'profile' ? `- ${e.title}: ${e.content}` : `- ${e.content}`));
       parts.push(`## Account memory\n\n${lines.length ? lines.join('\n') : '(empty)'}`);
     }

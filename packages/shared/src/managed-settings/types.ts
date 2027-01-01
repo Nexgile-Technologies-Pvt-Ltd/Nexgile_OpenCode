@@ -36,6 +36,8 @@ export interface ManagedSettings {
    * runs in Auto, where a reviewer checks each action that leaves the chat's folders.
    */
   allowBypassPermissions?: boolean;
+  /** `false`: nobody lets the cloud use folders of this computer (CLI-7). */
+  allowCloudFolders?: boolean;
   /** The highest level that anything runs at (CTL-6). What asks for a higher one runs at this one. */
   highestPermissionMode?: PermissionMode;
   /** Model ids (globs, `*` = any characters) the app may use. Empty list = no model. */
@@ -75,6 +77,7 @@ export type ManagedSettingKey = keyof ManagedSettings;
 export const MANAGED_SETTING_KEYS: readonly ManagedSettingKey[] = [
   'defaultPermissionMode',
   'allowBypassPermissions',
+  'allowCloudFolders',
   'highestPermissionMode',
   'allowedModels',
   'allowedMcpServers',

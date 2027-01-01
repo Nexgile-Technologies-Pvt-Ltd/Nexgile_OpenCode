@@ -25,6 +25,7 @@ import { readFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
 import type { Page } from '@playwright/test'
 import { isPlatformApiError, type SpecCommentThread } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -322,7 +323,7 @@ test('AC4, AC5: a Commenter replies with two images and a Viewer sees both thumb
   }
   const download = editor.waitForEvent('download')
   await row.locator('[data-item-attachment-link]').click()
-  const saved = await (await download).path()
+  const saved = await savedAt(await download)
   expect(sha256(readFileSync(saved))).toBe(sha256(log))
 
   // #1865: a deleted file does not come back, so Delete asks first; Esc and Cancel keep it, and the keyboard stays where it was

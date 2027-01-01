@@ -3,8 +3,10 @@
  * server: whoever decides sees what would go out, line by line, beside the work and on the page of the question, says yes there, and sees what the server says.
  */
 import type { BrowserContext, Page } from '@playwright/test'
+import { lostWithWideText } from '@nexgile/ui/wide-text'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
@@ -22,6 +24,8 @@ async function looksRight(page: Page): Promise<void> {
       await fits(page)
       await expectAccessible(page)
     }
+    // on the smallest phone, where the table of the repositories made the whole page wider
+    expect(await lostWithWideText(page)).toEqual([])
     await page.setViewportSize(size)
   }
   await page.emulateMedia({ colorScheme: 'light' })
@@ -65,6 +69,14 @@ test('a person sees beside the work what would go out, says yes there, and the a
   await expect(price.locator('[data-line="gone"]')).toHaveText(/^−removed: export const priceOf = \(net\) => Math\.round\(net \* 1\.9\)$/)
   await expect(price.locator('[data-line="new"]')).toHaveText(/^\+new: export const priceOf = \(net\) => Math\.round\(net \* 1\.19\)$/)
   await expect(price.locator('summary')).toContainText('1 new, 1 removed')
+  // whoever marks the lines and copies them gets the code, and not the words that stand there for whoever listens
+  await allowClipboard(others)
+  await price.evaluate((file) => {
+    const [gone, added] = [file.querySelector('[data-line="gone"]')!, file.querySelector('[data-line="new"]')!]
+    getSelection()!.setBaseAndExtent(gone, 0, added, added.childNodes.length)
+  })
+  await page.keyboard.press('ControlOrMeta+c')
+  expect((await pasted(page)).trim().split(/\r?\n/)).toEqual(['export const priceOf = (net) => Math.round(net * 1.9)', 'export const priceOf = (net) => Math.round(net * 1.19)'])
   await expect(question(page)).toContainText('1 commit, 2 files: 2 new and 1 removed lines.')
   await expect(question(page).locator('[data-tests]')).toHaveText('2 tests green in the last test of the agent.')
   await expect(question(page)).toContainText(`It goes to ${at.repository} on the branch agent/issue-214, never to main directly.`)
@@ -210,7 +222,7 @@ test('twelve repositories of one run stand in one table, on a phone, too', async
   const page = await context.newPage()
   await page.goto(at.bench)
   await expect(repositories(page).locator('[data-repository]')).toHaveCount(12)
-  await expect(repositories(page).locator('[data-repository="acme/lamps-of-the-11-floor"]')).toContainText('nothing changed')
+  await expect(repositories(page).locator('[data-repository="acme/lamps-of-the-11-floor"]')).toContainText('no commit yet')
   await looksRight(page)
 })
 
@@ -256,7 +268,7 @@ test('nobody says yes before the text and the lines stand there, neither beside 
   await others.close()
 })
 
-test('a change of 1,000 files opens as fast as a small one, on both pages, and the rest comes with a press', async ({ bench, context, browser }) => {
+test('a change of 1,000 files opens as fast as a small one, on both pages, and the rest comes with a press', { tag: '@speed' }, async ({ bench, context, browser }) => {
   test.slow()
   const at = await repair(bench, context, { area: 'repairs-many', does: 'many' })
   const others = await browser.newContext({ viewport: { width: 1280, height: 900 } })
@@ -265,11 +277,13 @@ test('a change of 1,000 files opens as fast as a small one, on both pages, and t
   for (const address of [`${bench.address}/areas/repairs-many/inbox/${asked.approvalId}`, at.bench]) {
     const took: number[] = []
     for (let time = 0; time < 20; time++) {
-      const from = performance.now()
       await page.goto(address)
-      await expect(page.locator('[data-file]').first()).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Everything about lamps is right' }).or(page.getByRole('button', { name: 'Open a pull request' }))).toBeVisible()
-      took.push(performance.now() - from)
+      // the page looks at each frame: a test outside looks every half second only, and would measure that
+      took.push(await (await page.waitForFunction(() => {
+        const isSeen = (one: Element | null | undefined): boolean => one?.checkVisibility() ?? false
+        const button = [...document.querySelectorAll('main button')].find((one) => /Everything about lamps is right|Open a pull request/.test(one.textContent))
+        return isSeen(document.querySelector('[data-file]')) && isSeen(button) && performance.now()
+      }, null, { polling: 'raf' })).jsonValue() as number)
     }
     took.sort((a, b) => a - b)
     console.log(`a change of 1,000 files on ${new URL(address).pathname.split('/').at(-1) === 'workbench' ? 'the page of the workbench' : 'the page of the question'}: p50 ${Math.round(took[9]!)} ms, p95 ${Math.round(took[18]!)} ms`)

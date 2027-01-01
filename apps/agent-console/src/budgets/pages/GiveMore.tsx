@@ -1,4 +1,5 @@
 /** A budget at its end: what waits, since when it goes on by itself, and more of it for the time that runs now. For good, the budget itself is changed. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
@@ -124,7 +125,7 @@ function GiveForm({ area, budget, timeZone, parts, picked, at, refresh, onSend, 
   /** Null: nothing. What rolls has no end, so there the person says one. */
   const whatIsWrongWith = (ends: number | null): string | null => {
     if (written.ends === '') return budget.rolls ? t('budgets.give.ends.missing') : null
-    return ends === null || ends <= Date.now() || (!budget.rolls && ends > Date.parse(budget.end)) || ends > Date.now() + LONGEST_MS ? t('budgets.give.ends.wrong') : null
+    return ends === null || ends <= serverNow() || (!budget.rolls && ends > Date.parse(budget.end)) || ends > serverNow() + LONGEST_MS ? t('budgets.give.ends.wrong') : null
   }
   const submit = (event: FormEvent): void => {
     event.preventDefault()
@@ -206,4 +207,4 @@ const LONGEST_MS = 31 * 24 * HOUR
 const LENGTHS: Partial<Record<Budget['per'], number>> = { any_60_minutes: HOUR, any_24_hours: 24 * HOUR, any_7_days: 7 * 24 * HOUR }
 
 /** What the field for the end begins with: for a window that rolls, as long as the window is. The others end by themselves. */
-const endFor = ({ per }: Budget, timeZone: string): string => (LENGTHS[per] === undefined ? '' : wallOf(Date.now() + LENGTHS[per], timeZone))
+const endFor = ({ per }: Budget, timeZone: string): string => (LENGTHS[per] === undefined ? '' : wallOf(serverNow() + LENGTHS[per], timeZone))

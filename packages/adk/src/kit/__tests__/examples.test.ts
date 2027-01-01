@@ -64,7 +64,7 @@ function compiled(): Map<string, string[][]> {
   return byName
 }
 
-const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'others.ts', 'package.ts', 'scores.ts', 'scripts.ts', 'simulated.ts', 'skill.ts', 'tests.ts', 'workflow.ts', 'written-files.ts']
+const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'others.ts', 'package.ts', 'scores.ts', 'scripts.ts', 'simulated.ts', 'skill.ts', 'tests.ts', 'things.ts', 'workflow.ts', 'written-files.ts']
 
 describe('the examples of the functions', () => {
   const inCode = compiled()
@@ -124,7 +124,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 40, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 45, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

@@ -7,6 +7,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { lateTexts } from './scripts/late-texts.ts'
+import { olderBrowsers } from './scripts/older-browsers.ts'
 import { sizeBudget } from './scripts/size-budget.ts'
 import { windowOfVisitors } from './scripts/window-script.ts'
 import { DEV_PORT, OF_THE_RUNTIME } from './src/port.ts'
@@ -18,7 +19,7 @@ export default defineConfig({
   root: resolve(import.meta.dirname, 'src'),
   // Relative to the <base> of the document, into which the Runtime writes the path of its settings
   base: './',
-  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), windowOfVisitors()],
+  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), olderBrowsers(), windowOfVisitors()],
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite'),
   build: {
     outDir: resolve(import.meta.dirname, 'dist'),

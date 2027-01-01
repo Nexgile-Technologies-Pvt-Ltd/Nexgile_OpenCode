@@ -1,0 +1,10 @@
+id: region
+title: Region
+description: One of our four regions. Each customer belongs to the region of the office that looks after it.
+in:
+  # N becomes NORTH
+  erp: { object: sales-office, key: sales_office, values: [{ from: N, to: NORTH }, { from: S, to: SOUTH }, { from: O, to: EAST }, { from: W, to: WEST }] }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: "We have four regions: North, South, East and West." }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

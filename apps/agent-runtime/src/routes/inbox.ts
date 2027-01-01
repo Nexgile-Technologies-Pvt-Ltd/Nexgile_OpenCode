@@ -165,14 +165,14 @@ export const inboxRoutes = [
     path: `${AREA}/inbox/count`,
     who: PEOPLE,
     summary: 'How many approvals and questions wait for the person who asks (1,000 at most), how many of what they may decide was given a yes for a later time (100 at most), and for operators and auditors how many results nobody knows (100 at most).',
-    answer: z.object({ waiting: z.int(), later: z.int(), unknown: z.int() }),
+    answer: z.object({ waiting: z.int(), yours: z.int(), later: z.int(), unknown: z.int() }),
     async handle(ctx) {
       const { runtime, area } = ctx
       const person = await personHere(ctx)
       const asked = { personId: person.id, who: namesOf(person) }
-      const [waiting, later] = await runtime.store.inArea(area, async (tx) => [await countInbox(tx, asked), await countInbox(tx, { ...asked, goesOut: true }, 100)] as const, 'inbox.count')
+      const [waiting, yours, later] = await runtime.store.inArea(area, async (tx) => [await countInbox(tx, asked), await countInbox(tx, { ...asked, forThem: true }, 100), await countInbox(tx, { ...asked, goesOut: true }, 100)] as const, 'inbox.count')
       const looks = person.roles.includes('operator') || person.roles.includes('auditor')
-      return { waiting, later, unknown: looks ? await countUnknown(runtime, area) : 0 }
+      return { waiting, yours, later, unknown: looks ? await countUnknown(runtime, area) : 0 }
     },
   }),
 

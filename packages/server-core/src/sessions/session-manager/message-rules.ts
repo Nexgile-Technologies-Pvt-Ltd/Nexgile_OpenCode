@@ -10,10 +10,12 @@ import { closeSync, openSync, readFileSync, readSync, rmSync, statSync, writeFil
 import { join, resolve, sep } from 'node:path'
 import type { ContentBadge, Message, MessageUnderRules, StoredAttachment } from '@nexgile/core/types'
 import { getThreadApprovals, isThreadSession, threadAutoModeRefusal } from '@nexgile/shared/agent'
+import { isClosedInCloud } from '@nexgile/shared/agent/cloud-path-guard'
 import { type AskAboutText, ASKED_FOR_MS, type LookedAt, type MessageRulesInForce, messageRulesOf, type RuleThatHolds, sayRules, whomToAsk } from '@nexgile/shared/message-rules'
 import { generateMessageId, type SendMessageOptions } from '@nexgile/shared/protocol'
 import { getSessionPath as getSessionStoragePath } from '@nexgile/shared/sessions'
 import type { FileAttachment } from '@nexgile/shared/utils/files'
+import { isRefused, namesOf, refusalOf, underRules } from '../../message-rules/words'
 import type { SessionManager } from '../SessionManager'
 import { isBackgroundSubtask } from './delegation'
 import { isAttendedSession, type ManagedSession } from './managed-session'
@@ -101,8 +103,6 @@ export interface LookedAtMessage extends MessageWords {
 const NOT_KEPT = '[left out: this message was not looked at, so it was not kept.]'
 /** Of a longer file only the beginning is looked at here. What an agent reads of it later is looked at then, all of it. */
 const MOST_OF_A_FILE = 2 * 1024 * 1024
-const isRefused = ({ then, problem }: LookedAt): boolean => then === 'refuse' || problem !== undefined
-const namesOf = (rules: readonly RuleThatHolds[]): string[] => [...new Set(rules.map(({ name }) => name))]
 
 /**
  * The message as the chat may keep it; null: there are no rules for it. `id`: the one that it gets. `isGiven`: a person or something outside of the workspace wrote
@@ -131,18 +131,8 @@ export async function lookAtMessage(this: SessionManager, managed: ManagedSessio
     options: options && { ...options, ...(badges && { badges }), ...(options.turnNote !== undefined && { turnNote }), ...(options.shownAs !== undefined && { shownAs }), ...(options.replyTo && { replyTo: { ...options.replyTo, text: quote } }) },
     refusal: refusing.length === 0 ? null : problem ?? refusalOf(refusing.flatMap((one) => one.rules).filter(({ then }) => then === 'refuse'), rules.contact(managed.id)),
     held: asked.length === 0 ? null : { given, shown: text, asked, rules: askedBy, isGiven },
-    underRules: underRules(refusing.length > 0, [...all, { rules: files.rules }].flatMap((one) => one.rules), rules.contact(managed.id), asked.length > 0),
+    underRules: underRules(refusing.length > 0 ? 'refused' : asked.length > 0 ? 'asks' : 'hid', [...all, { rules: files.rules }].flatMap((one) => one.rules), rules.contact(managed.id)),
   }
-}
-
-export function refusalOf(refusing: readonly RuleThatHolds[], contact: string): string {
-  return `${sayRules(refusing)} ${namesOf(refusing).length > 1 ? 'do' : 'does'} not let this go to a model, so nothing was sent.${whomToAsk(contact)}`
-}
-
-function underRules(isRefused: boolean, all: readonly RuleThatHolds[], contact: string, asks: boolean): MessageUnderRules | null {
-  const did = isRefused ? 'refused' : asks ? 'asks' : 'hid'
-  const names = namesOf(all.filter(({ then }) => (isRefused ? then === 'refuse' : asks ? then === 'ask' || then === 'hide' : then !== 'note')))
-  return names.length === 0 && !isRefused ? null : { did, rules: names, ...(contact && { contact }) }
 }
 
 /** The badges of a text at their places in the same text with signs; those whose words are hidden go. */
@@ -204,7 +194,7 @@ async function lookAtFiles(rules: MessageRulesInForce, managed: ManagedSession, 
 function textOf({ type, text, storedPath, markdownPath }: { type: string; text?: string; storedPath?: string; markdownPath?: string }): string {
   if (text) return text
   const path = markdownPath ?? (type === 'text' || type === 'unknown' ? storedPath : undefined)
-  if (!path) return ''
+  if (!path || isClosedInCloud(path)) return ''
   try {
     const bytes = Buffer.alloc(Math.min(statSync(path).size, MOST_OF_A_FILE))
     const file = openSync(path, 'r')

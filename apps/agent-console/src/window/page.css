@@ -540,7 +540,9 @@ footer:not(:has(> :not([hidden]))) {
 .person {
   max-height: 70vh;
   overflow: auto;
-  padding: 2px;
+  /* room for the ring around a field, which would be cut off */
+  padding: 5px;
+  margin: -5px;
 }
 
 h2 {
@@ -579,5 +581,27 @@ h2 {
   .choices button,
   .plain {
     min-height: 44px;
+  }
+}
+
+/* What stands in the document until the page begins. Only what every browser knows, also one that is too old for all else here */
+.not-begun {
+  max-width: 40em;
+  margin: 0 auto;
+  padding: 1.5em;
+  background: Canvas;
+  color: CanvasText;
+  font: 1em/1.5 system-ui, sans-serif;
+  visibility: hidden;
+  animation: not-begun 0s 15s forwards;
+}
+
+.not-begun p {
+  margin: 0 0 1em;
+}
+
+@keyframes not-begun {
+  to {
+    visibility: visible;
   }
 }

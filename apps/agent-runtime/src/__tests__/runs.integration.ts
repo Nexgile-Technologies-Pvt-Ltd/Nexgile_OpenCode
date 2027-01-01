@@ -41,7 +41,7 @@ describe('the list', () => {
     expect(body.runs).toEqual([
       {
         id: waits, caseKey: 'INV-2', subject: null, package: 'refunds', workflow: 'refund', workflowTitle: null, state: 'running', startedBy: { kind: 'api', id: who.key.id, name: 'auditor of finance' }, isTest: false, createdAt: expect.any(String), endedAt: null, deadlineAt: null, costUsd: '0',
-        waitsFor: [{ about: 'approval', id: 'approval of 2', role: 'finance-lead', people: [], name: null, key: null, since: at.toISOString(), until: until.toISOString() }],
+        waitsFor: [{ about: 'approval', id: 'approval of 2', role: 'finance-lead', people: [], name: null, key: null, since: at.toISOString(), until: until.toISOString(), pages: null }],
         // no run of an agent of another kit (ADK-7); door.integration.ts has those
         door: null,
       },
@@ -59,7 +59,7 @@ describe('the list', () => {
       await startStep(tx, { runId: waits, key: 'rest', step: 'rest', kind: 'wait', at: since })
       await moveStep(tx, { runId: waits, key: 'rest', to: 'waiting', until })
     })
-    const [event, time] = [{ about: 'event', id: 'money/1', name: 'invoice-paid' }, { about: 'time', id: 'rest', name: null, key: null }].map((one) => ({ role: null, people: [], since: since.toISOString(), until: until.toISOString(), ...one }))
+    const [event, time] = [{ about: 'event', id: 'money/1', name: 'invoice-paid' }, { about: 'time', id: 'rest', name: null, key: null }].map((one) => ({ role: null, people: [], since: since.toISOString(), until: until.toISOString(), pages: null, ...one }))
     for (const [caller, key] of [[who.auditor, 'Ada-1'], [who.operator, 'Ada-1'], [who.approver, null], [who.builder, null]] as const) {
       const { body: list } = await get('?search=EVENT-1', caller)
       const { body: one } = await get(`/${waits}`, caller)

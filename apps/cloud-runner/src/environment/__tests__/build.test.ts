@@ -15,7 +15,7 @@ import { runCommand } from '../run-command.ts'
 setDefaultTimeout(30_000)
 const linux = process.platform === 'linux' ? describe : describe.skip
 const SECRET = 'tK9-zQ4r+Lm7/xW2vB8nP5cY1hJ6sD3f'
-const GIT_TOKEN = 'ghs_9fQ2mZ7xK4vN8bT1cR6wY3pL5jH0dG'
+const GIT_TOKEN = 'ghs_9fQ2mZ7xK4vN8bT1cR6wY3pL5jH0dG' // gitleaks:allow: a test value, not a secret (OPS-05)
 const BUILD = '0197a000-0000-7000-8000-000000000001'
 
 let root: string

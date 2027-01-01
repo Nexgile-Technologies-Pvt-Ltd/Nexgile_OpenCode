@@ -135,6 +135,7 @@ test('with the keyboard, the focus stays at the place of a change', async ({ pag
   await page.keyboard.press('Enter')
   await field('tools.1').locator('select').selectOption('read:get-refund')
   await lengthOf('tools').toHaveAttribute('data-list', '2')
+  await expect(page.locator('[data-edit-said]'), 'the change is said about the list, not about the words on its button').toHaveText(/^Changed “[^“”]+” of “[^“”]+”\.$/)
   await expect(addTool, 'the next one can be added at once').toBeFocused()
   await tools.locator('[data-entry-take]').last().press('Enter')
   await lengthOf('tools').toHaveAttribute('data-list', '1')

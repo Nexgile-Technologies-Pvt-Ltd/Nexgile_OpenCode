@@ -396,7 +396,7 @@ describe('the webhook', () => {
     for (const part of ['Settings, Administration, API, New webhook', 'Issues, Comments', 'ENG', 'Signing secret', 'Until it is entered here, Nexgile takes no message.', 'by hand, with the address from']) expect(textOf(html)).toContain(part)
     // the secret goes only one way: none is told
     expect(textOf(html)).not.toContain('The secret is shown only now')
-    expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="off"/)
+    expect(html).toMatch(/<input[^>]*type="password"[^>]*autoComplete="new-password"/)
     expect(actions(html)).toEqual(['secret', 'nexgile', 'person', 'remove'])
     expect(textOf(html)).toContain('New address')
     // another one than the webhook's is asked for again; one that works, one that Nexgile made and one of another tracker are not

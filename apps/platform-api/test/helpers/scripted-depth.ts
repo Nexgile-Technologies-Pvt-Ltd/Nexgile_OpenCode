@@ -21,11 +21,13 @@ export interface DepthPlay {
   fill?(gap: { key: string; requirement: string; caseId: string | null; finding: string | null; text: string }, page: ShownPageText): Record<string, unknown> | null | undefined
   /** Which claims of a reader, or of a question for several gaps, do not hold: what they leave open. Nothing: each holds. */
   refuse?(claim: { requirement: string; caseId: string; says: string }, page: ShownPageText): string | undefined
+  /** What a criterion that names a source says beyond all of them: its words, and what they leave open. Nothing: it says only what they say. */
+  further?(criterion: { key: string; text: string; names: string[] }, page: ShownPageText): { part: string; why: string } | undefined
   /** In place of the whole answer. */
   reply?(kind: DepthPromptKind, prompt: string): string | undefined
 }
 
-export type DepthPromptKind = 'look' | 'proof' | 'find' | 'fill' | 'read' | 'compare' | 'place' | 'share'
+export type DepthPromptKind = 'look' | 'proof' | 'find' | 'fill' | 'read' | 'compare' | 'place' | 'share' | 'rests'
 
 export interface ShownPageText {
   title: string
@@ -45,6 +47,7 @@ const KINDS: ReadonlyArray<[string, DepthPromptKind]> = [
   ['do these sources say the same', 'compare'],
   ['where does each note belong', 'place'],
   ['which page settles each note', 'share'],
+  ['what did the writer add', 'rests'],
 ]
 /** The prompt in what the engine sends, which puts words of its own before it. */
 export const depthPromptIn = (text: string): string | null => {
@@ -91,6 +94,15 @@ export function depthAgent(play: DepthPlay = {}): (prompt: string) => string {
     if (kind === 'share') return block('depth-share', { notes: play.share?.(prompt) ?? [] })
     const page = shownPage(prompt)
     if (kind === 'find') return block('depth-find', { findings: play.findings?.(page) ?? [] })
+    if (kind === 'rests') {
+      const text = new Map(page.requirements.flatMap((r) => r.criteria.map((c) => [c.key, c.text])))
+      return block('depth-rests', {
+        criteria: [...prompt.matchAll(/^- (R\d+\.\d+) names: (.*)$/gm)].map(([, key, names]) => {
+          const said = play.further?.({ key: key!, text: text.get(key!)!, names: [...names!.matchAll(/<untrusted_words>(.*?)<\/untrusted_words>/g)].map((m) => m[1]!) }, page)
+          return { criterion: key, part: said?.part ?? text.get(key!)!.split(/\s+/).slice(-3).join(' '), source: '', said: said === undefined, ...(said ? { why: said.why } : {}) }
+        }),
+      })
+    }
     if (kind === 'proof') {
       const claims = [...prompt.matchAll(/^- (C|G)(\d+): (R\d+), (\S+): <untrusted_claim>(.*)<\/untrusted_claim>$/gm)].map(([, letter, n, key, caseId, says]) => ({ claim: `${letter}${n}`, requirement: page.requirements.find((r) => r.key === key)!.title, caseId: caseId!, says: says! }))
       return block('depth-proof', { claims: claims.map(({ claim, ...c }) => { const open = play.refuse?.(c, page); return { claim, why: open ?? 'It says so.', holds: open === undefined } }) })

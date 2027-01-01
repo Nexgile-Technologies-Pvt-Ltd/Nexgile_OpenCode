@@ -32,11 +32,12 @@ import { useWhileOn } from '../../while-on'
 import { AgentNotes } from './AgentNotes'
 import { REFRESH_MS } from './AgentPage'
 import { OwnerFields, ownerInput, Refused, rolesOf, tagsOf, useOrgPeople, type OwnerDraft, type OwnerKind } from './dialogs'
-import { EMPTY_NEW, fieldsOf, inputOf, isSame, keptOf, placeOf, type Fields, type NewFields } from './outside-fields'
+import { EMPTY_NEW, fieldsOf, hasEnded, inputOf, isSame, keptOf, placeOf, type Fields, type NewFields } from './outside-fields'
 import { nameOfField, OutsideForm } from './OutsideForm'
 import { Header, Noted, Said, Section } from './parts'
 import { conflictOf, registryProblem } from './registry-words'
 import { DoesMark, OtherPlatform, StateMark } from './Rows'
+import { useEntryTitle } from '../../project/title'
 
 /** What was refused. A password or a key in a field: which field it is. */
 function FormRefused({ error }: { error: unknown }) {
@@ -103,6 +104,7 @@ export function NewOutsidePage({ client = platform }: { client?: StudioClient })
                       <option value="">{t('studio.registry.folders.none')}</option>
                       {folders.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
                     </select>
+                    {choices.error !== null && <Problem error={choices.error} reading={choices.reading} onRetry={choices.again} />}
                   </div>
                   <TextField id="outside-tags" label={t('studio.registry.tags')} hint={t('studio.registry.note.tagsHint')} value={fields.tags} maxLength={L.tags * (L.tag + 2)} dir="auto" autoComplete="off" disabled={busy !== null} error={tagWrong} onChange={(event) => change({ ...fields, tags: event.target.value })} data-outside-tags="" />
                 </div>
@@ -175,7 +177,6 @@ const isWeb = (address: string): boolean => /^https?:\/\//i.test(address) && URL
 function About({ outside, now }: { outside: StudioOutsideAgent; now: number }) {
   const { t } = useTranslation()
   const { purpose, does, sees, platform: of, address, contractUntil, cardAddress } = outside
-  const hasEnded = contractUntil !== null && contractUntil < new Date(now).toISOString().slice(0, 10)
   return (
     <Section title={t('studio.registry.outside.what')} name="outside">
       <p dir="auto" className="max-w-4xl text-label whitespace-pre-line wrap-anywhere">{written(purpose)}</p>
@@ -184,7 +185,7 @@ function About({ outside, now }: { outside: StudioOutsideAgent; now: number }) {
         <Said label={t('studio.registry.outside.sees')} name="sees"><span className="whitespace-pre-line">{written(sees)}</span></Said>
         <Said label={t('studio.registry.outside.platform')} name="platform">{written(of)}</Said>
         <Said label={t('studio.registry.outside.address')} name="address">{address === '' ? '–' : isWeb(address) ? <a href={address} target="_blank" rel="noopener noreferrer" className={LINK}>{written(address)}</a> : written(address)}</Said>
-        <Said label={t('studio.registry.outside.contractUntil')} name="contract">{contractUntil === null ? '–' : hasEnded ? <span className="font-medium text-destructive">{t('studio.registry.outside.ended', { day: formatDay(contractUntil) })}</span> : formatDay(contractUntil)}</Said>
+        <Said label={t('studio.registry.outside.contractUntil')} name="contract">{contractUntil === null ? '–' : hasEnded(contractUntil, now) ? <span className="font-medium text-destructive">{t('studio.registry.outside.ended', { day: formatDay(contractUntil) })}</span> : formatDay(contractUntil)}</Said>
         <Said label={t('studio.registry.outside.cardAddress')} name="card">{cardAddress === null ? t('studio.registry.outside.noCardAddress') : written(cardAddress)}</Said>
       </dl>
       <p className="text-label-sm text-secondary">{t('studio.registry.outside.notSeen')}</p>
@@ -218,12 +219,12 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
   const org = useCurrentOrg()
   const { orgId, slug } = org
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.registry.page.title')
   const press = usePress()
   const params = { orgId, outsideId }
   const answer = useRead(useCallback(async (signal: AbortSignal) => ({ page: await client.call('studio.registry.outside', { params: { orgId, outsideId } }, { signal }), at: serverNow() }), [client, orgId, outsideId]))
   const { reading, again } = answer
   const { value, error } = useKeptAnswer(answer)
+  useEntryTitle(value?.page.item.outside?.name, t('studio.registry.page.title'))
   /** What a change answered: newer than what was read, until it is read again. */
   const [after, setAfter] = useState<{ page: StudioOutsidePage; of: unknown } | null>(null)
   const [isChanging, setChanging] = useState(() => keptOf(outsideId) !== null)
@@ -241,7 +242,7 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
       <Header heading={heading} title={name} orgSlug={slug} marks={page && <><OtherPlatform /><StateMark item={page.item} now={now} />{page.item.sign && <span className="text-secondary">{t('studio.registry.outside.askedAt', { time: formatDateTime(page.item.sign.askedAt) })}</span>}</>}>
         {page && mayEdit && !isChanging && <><SecondaryButton onClick={() => setChanging(true)} data-outside-edit="">{t('studio.registry.note.change')}</SecondaryButton><DangerButton onClick={() => setDeleting(true)} data-outside-delete="">{t('studio.registry.outside.delete')}</DangerButton></>}
       </Header>
-      {error !== null && <Problem error={error} reading={reading} onRetry={again} />}
+      {error !== null && <Problem isPage={!page} error={error} reading={reading} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.registry.page.loading')} />}
       {page && outside && (isChanging && mayEdit ? (
         <Change
@@ -261,12 +262,15 @@ function OpenOutside({ client, outsideId }: { client: StudioClient; outsideId: s
       {isDeleting && outside && (
         <ConfirmDialog
           name="registry-outside-delete" title={t('studio.registry.outside.deleteTitle', { name })} description={t('studio.registry.outside.deleteAbout')} confirmLabel={t('studio.registry.outside.delete')} busyLabel={t('studio.registry.note.busy')} danger describe={studioProblem} onClose={() => setDeleting(false)}
-          onConfirm={() => press().watch((async () => {
-            await untilGone(client.call('studio.registry.deleteOutside', { params }))
-            keepUnsent(placeOf(outsideId), null)
-            setDeleting(false)
-            navigateShell(studioAgentsPath(slug), { replace: true })
-          })())}
+          onConfirm={() => {
+            const now = press()
+            return now.watch((async () => {
+              await untilGone(client.call('studio.registry.deleteOutside', { params }))
+              keepUnsent(placeOf(outsideId), null)
+              setDeleting(false)
+              now.go(studioAgentsPath(slug), { replace: true })
+            })())
+          }}
         />
       )}
     </div>

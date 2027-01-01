@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, NUMBER_WATCH_IS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -43,6 +43,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const one = <T extends NotificationType>(type: T, data: unknown, c: RenderContext) => out.push({ type, email: renderEmail(type, data, c) })
   const digest = (items: DigestItem[], c: RenderContext) => out.push({ type: 'digest', email: renderDigest(items, c) })
   for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
+  // CTL-10: a company that runs the installation itself; nobody has a personal space there
+  if (!ctx.personal) for (const type of ['org.suspended', 'privacy.breach_notice'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, isSingleOrg: true })
   // QAL-1: each role, and nobody's name
   for (const role of SPECS_ROLES) one('specs.member.added', { ...SAMPLE_PAYLOADS['specs.member.added'], role, actorName: null }, ctx)
   for (const role of [null, ...SPECS_SHARE_ROLES]) one('specs.document.shared', { ...SAMPLE_PAYLOADS['specs.document.shared'], role, actorName: null }, ctx)
@@ -52,6 +54,17 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
   // QAL-2: both reasons, of one and of many, for who may give the access again and for who asks
   for (const some of [{ why: 'suspended', repositories: 3, mayRepair: false }, { why: 'removed', repositories: 2, elsewhere: 1 }, { why: 'suspended', elsewhere: 4 }] as const) one('specs.repositories.unread', { ...SAMPLE_PAYLOADS['specs.repositories.unread'], ...some }, ctx)
+  // CMP-8: what a change of a source means, for one entry and for several, and without any name
+  for (const what of ['stopped', 'asked', 'back'] as const) for (const more of [0, 1, 12]) one('company_map.source_changed', { ...SAMPLE_PAYLOADS['company_map.source_changed'], what, more }, ctx)
+  for (const actorName of [null, 'Olivia Owner']) for (const more of [0, 1, 12]) one('company_map.source_repaired', { ...SAMPLE_PAYLOADS['company_map.source_repaired'], actorName, more }, ctx)
+  for (const type of ['company_map.source_changed', 'company_map.source_repaired'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // DRF-3: the same of a document of Knowledge, with its name for who may open it and without one for who may not
+  for (const [source, name] of [[null, 'Sales handbook.docx'], [null, null]] as const) {
+    for (const what of ['stopped', 'asked', 'back'] as const) for (const more of [0, 3]) one('company_map.source_changed', { ...SAMPLE_PAYLOADS['company_map.source_changed'], source, name, what, more }, ctx)
+    for (const more of [0, 3]) one('company_map.source_repaired', { ...SAMPLE_PAYLOADS['company_map.source_repaired'], source, name, more }, ctx)
+  }
+  // CTL-9: a key that was taken away, and one that does not answer
+  one('customer_key.locked', { ...SAMPLE_PAYLOADS['customer_key.locked'], reason: 'no_answer' }, ctx)
   // MCH-10: one machine and several
   for (const type of ['machine.away', 'machine.disk_full', 'machine.outdated'] as const) for (const more of [undefined, 1, 3]) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
   one('environment.proposal_ended', { ...SAMPLE_PAYLOADS['environment.proposal_ended'], pullRequest: null }, ctx)
@@ -69,6 +82,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
       one('setup.handover_ending', { ...SAMPLE_PAYLOADS['setup.handover_ending'], step, personName, opened: personName !== null }, ctx)
     }
   }
+  // SHW-4: to write in it, and nobody's name
+  for (const detail of ['full', 'minimal'] as const) for (const actorName of ['Mia Member', null]) one('chat.shared', { ...SAMPLE_PAYLOADS['chat.shared'], can: 'write', actorName }, { ...ctx, detail })
   one('join_request.made', { ...SAMPLE_PAYLOADS['join_request.made'], personName: null }, ctx)
   one('role_request.made', { ...SAMPLE_PAYLOADS['role_request.made'], personName: null }, ctx)
   one('member.joined', { ...SAMPLE_PAYLOADS['member.joined'], memberName: null }, ctx)
@@ -103,7 +118,12 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // AUT-5: each limit of a task, one start and many, with minimal email detail (no name of the task), and both reasons why it switched itself off
   for (const by of TASK_FULL_BY) for (const count of [1, 47]) one('workspace.task_full', { ...SAMPLE_PAYLOADS['workspace.task_full'], by, count, ...(['hour', 'day', 'month'].includes(by) ? {} : { until: null }) }, ctx)
   for (const why of ['skipped', 'failed'] as const) for (const count of [1, 20]) one('workspace.task_off', { ...SAMPLE_PAYLOADS['workspace.task_off'], why, count, title: count === 1 ? null : 'Sort new alarms' }, ctx)
-  for (const type of ['workspace.task_full', 'workspace.task_off'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // AUT-4: a question because the check was not sure, one because it failed, and each reason why it can fail
+  for (const problem of [null, ...TASK_CHECK_PROBLEMS]) for (const count of [1, 12]) one('workspace.task_asks', { ...SAMPLE_PAYLOADS['workspace.task_asks'], problem, count }, ctx)
+  // CTL-11: who switched on the list of single people, and a person whose account is gone
+  one('benefit.people_shown', { ...SAMPLE_PAYLOADS['benefit.people_shown'], byName: null }, ctx)
+  for (const problem of TASK_CHECK_PROBLEMS) for (const count of [1, 12]) one('workspace.task_check_failed', { ...SAMPLE_PAYLOADS['workspace.task_check_failed'], problem, count, title: count === 1 ? null : 'Sort new alarms' }, ctx)
+  for (const type of ['workspace.task_full', 'workspace.task_off', 'workspace.task_asks', 'workspace.task_check_failed'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service' }, ctx)
   one('api_token.expiring', { ...SAMPLE_PAYLOADS['api_token.expiring'], kind: 'service', directory: true }, ctx)
   one('billing.payment_failed', { ...SAMPLE_PAYLOADS['billing.payment_failed'], reminder: true }, ctx)
@@ -156,7 +176,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], rules: { agree: 40, person: 3 } }, ctx)
   // WHL-5: the report of a run, with one page, without a price, with nothing to decide, and of a run that was stopped
   const report = { pages: 42, requirements: 161, criteria: 1284, minutes: 52, costUsd: 7.8, differs: 9, nobody: 5 }
-  for (const [state, more] of [['done', {}], ['stopped', {}], ['stopped', { differs: 0, nobody: 0 }], ['done', { differs: 1, nobody: 0, pages: 1, costUsd: null }], ['done', { differs: 0, nobody: 0, minutes: null }], ['done', { newProduct: true }], ['done', { newProduct: true, differs: 0, nobody: 0 }]] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state, failed: 0, report: { ...report, ...more } }, ctx)
+  for (const [state, more] of [['done', {}], ['stopped', {}], ['stopped', { differs: 0, nobody: 0 }], ['done', { differs: 1, nobody: 0, pages: 1, costUsd: null }], ['done', { differs: 0, nobody: 0, minutes: null }], ['done', { newProduct: true }], ['done', { newProduct: true, differs: 0, nobody: 0 }], ['done', { pages: 0, requirements: 0, criteria: 0 }], ['done', { pages: 0, requirements: 0, criteria: 0, costUsd: null }]] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], state, failed: 0, report: { ...report, ...more } }, ctx)
   one('specs.recovery_run.budget_low', { ...SAMPLE_PAYLOADS['specs.recovery_run.budget_low'], kind: 'check' }, ctx)
   one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], kind: 'check' }, ctx)
   for (const state of ['done', 'stopped'] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', state, done: 0, failed: 0, documents: 0, rules: { agree: 1, person: 1 } }, ctx)
@@ -232,13 +252,20 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('knowledge.connection_ending', { ...SAMPLE_PAYLOADS['knowledge.connection_ending'], system: 'jira_datacenter', kind: 'ended', relay: true, closesOn: null }, ctx)
   one('git.token_invalid', { ...SAMPLE_PAYLOADS['git.token_invalid'], relay: true }, ctx)
   // PRQ-6: each reason why somebody links their account
-  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
+  for (const o of [{ why: 'asked', several: true }, { why: 'ended' }, { why: 'sso' }] as const) {
+    one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o }, ctx)
+    // CTL-5: and for what they may read
+    one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], ...o, rights: true }, ctx)
+  }
+  one('git.account_needed', { ...SAMPLE_PAYLOADS['git.account_needed'], rights: true }, ctx)
   // QAL: each reason why an AI connection stopped
   // SCN-1: both reasons, of one and of many, with and without the repository (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     for (const why of ['taken', 'accepted_over'] as const) for (const count of [1, 3]) one('security.findings.new', { ...SAMPLE_PAYLOADS['security.findings.new'], why, count }, { ...ctx, detail })
     one('security.finding.assigned', SAMPLE_PAYLOADS['security.finding.assigned'], { ...ctx, detail })
+    for (const count of [1, 3]) one('security.packages.hit', { weaknesses: count, repositories: count, worst: 'critical' }, { ...ctx, detail })
   }
+  for (const why of BROWSER_SIGN_IN_STOPS) one('browser.sign_in_stopped', { ...SAMPLE_PAYLOADS['browser.sign_in_stopped'], why }, ctx)
   for (const stop of AI_CONNECTION_STOP_REASONS) one('ai.connection_failing', { ...SAMPLE_PAYLOADS['ai.connection_failing'], stop }, ctx)
   // SGN-2: an invitation and a new document for each role, with and without the name of who shares; and everything a guest
   // is sent, whose links and reason are a guest's (a personal space has none)
@@ -268,10 +295,43 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
     one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })
     for (const decision of ['approved', 'rejected'] as const) one('skills.version.decided', { ...SAMPLE_PAYLOADS['skills.version.decided'], decision }, { ...ctx, detail })
   }
+  // CMP-7: what became of an entry of the company map, with and without the names (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    const changed = SAMPLE_PAYLOADS['company_map.changed']
+    for (const became of COMPANY_MAP_BECAME) one('company_map.changed', { ...changed, became }, { ...ctx, detail })
+    for (const payload of [{ ...changed, more: 0, morePlaces: 0, since: null }, { ...changed, more: 3, morePlaces: 1 }]) one('company_map.changed', payload, { ...ctx, detail })
+  }
+  // PRV-2: a new version of the company map, or a new model, that answers worse
+  for (const what of ['found', 'unsure'] as const) one('company_map.wrong_found', { ...SAMPLE_PAYLOADS['company_map.wrong_found'], what }, ctx)
+  for (const what of ['better', 'right', 'refused'] as const) one('company_map.wrong_answered', { ...SAMPLE_PAYLOADS['company_map.wrong_answered'], what }, ctx)
+  for (const what of ['version', 'model'] as const) for (const worse of [1, 2]) one('company_map.worse', { what, worse }, ctx)
+  // USE-6: each rule, for the first time and still; over everything there is; from somebody else; and for whoever may not ask for it
+  const told = SAMPLE_PAYLOADS['company_map.number_told']
+  for (const is of NUMBER_WATCH_IS) for (const isStill of [false, true]) one('company_map.number_told', { ...told, is, isStill, ...(is === 'no_value' && { value: null, limit: null }) }, ctx)
+  one('company_map.number_told', { ...told, by: 'Olivia Owner', from: null, to: null, before: null, sources: [] }, ctx)
+  one('company_map.number_told', { ...told, by: 'Olivia Owner', numberId: null, title: null, value: null, unit: null, limit: null, before: null, from: null, to: null, sources: [] }, ctx)
+  one('company_map.number_told', told, { ...ctx, detail: 'minimal' })
+  for (const why of ['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer'] as const) for (const detail of ['full', 'minimal'] as const) one('company_map.watch_stopped', { ...SAMPLE_PAYLOADS['company_map.watch_stopped'], why, message: why === 'no_answer' ? 'The database did not answer.' : null }, { ...ctx, detail })
+  // CMP-6: whoever wrote a note is asked about it, and both hear what was decided
+  for (const detail of ['full', 'minimal'] as const) {
+    const [asked, decided] = [SAMPLE_PAYLOADS['company_map.note_asked'], SAMPLE_PAYLOADS['company_map.note_decided']]
+    for (const payload of [asked, { ...asked, entry: null, actorName: null }]) one('company_map.note_asked', payload, { ...ctx, detail })
+    for (const right of COMPANY_NOTE_CHOICES) for (const isYours of [true, false]) one('company_map.note_decided', { ...decided, right, isYours }, { ...ctx, detail })
+  }
+  // CTL-14: plugins that wait, whose place cannot be read, and that a workspace cannot use, with and without the names (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    const waits = SAMPLE_PAYLOADS['plugins.version.waits']
+    for (const payload of [waits, { ...waits, more: 1, marketplace: null }, { ...waits, more: 0 }, { ...waits, more: 0, version: null }]) one('plugins.version.waits', payload, { ...ctx, detail })
+    for (const isMarketplace of [true, false]) for (const problem of ['not_read', 'gone', 'refused'] as const) one('plugins.place.problem', { ...SAMPLE_PAYLOADS['plugins.place.problem'], isMarketplace, problem }, { ...ctx, detail })
+    for (const what of PLUGIN_TROUBLES) one('plugins.trouble', { ...SAMPLE_PAYLOADS['plugins.trouble'], what }, { ...ctx, detail })
+  }
   // STU-8 (#1580): what became of a release, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed', 'taken_back'] as const) one('studio.release.decided', { ...SAMPLE_PAYLOADS['studio.release.decided'], what }, { ...ctx, detail })
+    // BLD-9: a branch that comes into another one. Without a name it happened at the host
+    one('studio.promotion.waits', { ...SAMPLE_PAYLOADS['studio.promotion.waits'], actorName: null }, { ...ctx, detail })
+    for (const what of ['yes', 'no', 'came_in', 'closed', 'withdrawn', 'undone'] as const) for (const actorName of ['Ada Admin', null]) one('studio.promotion.decided', { ...SAMPLE_PAYLOADS['studio.promotion.decided'], what, actorName }, { ...ctx, detail })
     one('studio.rules.waits', { ...SAMPLE_PAYLOADS['studio.rules.waits'], actorName: null }, { ...ctx, detail })
     for (const what of ['approved', 'refused', 'signed'] as const) one('studio.rules.decided', { ...SAMPLE_PAYLOADS['studio.rules.decided'], what }, { ...ctx, detail })
     for (const what of ['number', 'time', 'rows'] as const) one('studio.answer.not_right', { ...SAMPLE_PAYLOADS['studio.answer.not_right'], what, actorName: what === 'rows' ? null : 'Eddie Editor' }, { ...ctx, detail })
@@ -338,6 +398,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const detail of ['full', 'minimal'] as const) {
     const answer = SAMPLE_PAYLOADS['data.answer']
     for (const check of ['same', 'differs', 'none'] as const) for (const second of ['2850', null]) one('data.answer', { ...answer, check, second: check === 'differs' ? second : null, period: second }, { ...ctx, detail })
+    one('data.answer', { ...answer, ownRows: true }, { ...ctx, detail })
     for (const moreRows of [0, 1, 30]) one('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North', value: '12' }, { label: 'South', value: null }], moreRows }, { ...ctx, detail })
     for (const why of ['later', 'left_out', 'no_rows', 'no_value', 'failed', 'no_right', 'no_place'] as const) one('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why, message: why === 'failed' ? 'There is no table "orders" here.' : null }, { ...ctx, detail })
   }
@@ -484,6 +545,7 @@ describe('an answer from a database (WIS-5)', () => {
     expect(subject).toBe('Active customers last week: 2,847 customers')
     for (const words of ['2,847 customers, 11% less than W 52', '4 January 2027 at 08:00 (Europe/Berlin)', 'sales', `/o/${SAMPLE_ORG.slug}/agents/data/${answer.pageId}`]) expect(said).toContain(words)
     expect(text('data.answer', { ...answer, check: 'differs', second: '2850' }).said).toContain('2,850')
+    expect([answer, { ...answer, ownRows: true as const }].map((one) => text('data.answer', one).said.includes('It counts only what you may see'))).toEqual([false, true])
     expect(text('data.answer', { ...answer, value: null, change: null, rows: [{ label: 'North <b>', value: '12' }], moreRows: 3 }).html).toContain('North &lt;b&gt;: 12 customers')
   })
   test('says no name where there is none to say', () => {
@@ -497,6 +559,97 @@ describe('an answer from a database (WIS-5)', () => {
     for (const { subject, said, html } of [text('data.answer', answer, 'minimal'), text('data.answer', { ...answer, value: null, rows: [{ label: 'North', value: '2847' }] }, 'minimal'), text('data.answer_missing', { ...SAMPLE_PAYLOADS['data.answer_missing'], why: 'failed', message: 'There is no table "salaries" here.' }, 'minimal')]) {
       for (const secret of ['2,847', '2847', 'Active customers', 'salaries', 'sales', 'North']) expect([secret, `${subject}${said}${html}`.includes(secret)]).toEqual([secret, false])
     }
+  })
+})
+
+describe('a note or a term beside the company map (CMP-6)', () => {
+  const { ctx } = ctxRecording()
+  const [asked, decided] = [SAMPLE_PAYLOADS['company_map.note_asked'], SAMPLE_PAYLOADS['company_map.note_decided']]
+  test('its writer is asked by name, and comes to the entry, or to the list when that one is not for them', () => {
+    const { subject, text } = renderEmail('company_map.note_asked', asked, { ...ctx, detail: 'full' })
+    expect(subject).toBe('Olivia Owner asks whether what you wrote about “active customer” is still right')
+    expect(text).toContain(`/o/${SAMPLE_ORG.slug}/map/entries?entry=word%2Factive-customer`)
+    const without = renderEmail('company_map.note_asked', { ...asked, entry: null, actorName: null }, { ...ctx, detail: 'full' })
+    expect([without.subject.startsWith('Someone asks'), without.text.includes(`/o/${SAMPLE_ORG.slug}/map/notes`), without.text.includes('active-customer')]).toEqual([true, true, false])
+  })
+  test('each of the two hears in words of their own what was decided', () => {
+    const texts = COMPANY_NOTE_CHOICES.flatMap((right) => [true, false].map((isYours) => renderEmail('company_map.note_decided', { ...decided, right, isYours }, { ...ctx, detail: 'full' }).text))
+    expect(new Set(texts).size).toBe(6)
+    for (const text of texts) expect(text).toContain('active customer')
+  })
+  test('names neither the word nor a person where an organisation keeps names out of emails', () => {
+    for (const { subject, text, html } of [renderEmail('company_map.note_asked', asked, { ...ctx, detail: 'minimal' }), ...COMPANY_NOTE_CHOICES.map((right) => renderEmail('company_map.note_decided', { ...decided, right }, { ...ctx, detail: 'minimal' }))]) {
+      for (const secret of ['active customer', 'Olivia']) expect([secret, `${subject}${text}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
+})
+
+describe('a change of the company map (CMP-7)', () => {
+  const { ctx } = ctxRecording()
+  const changed = SAMPLE_PAYLOADS['company_map.changed']
+  const mail = (over: Partial<typeof changed>, detail: 'full' | 'minimal' = 'full') => renderEmail('company_map.changed', { ...changed, ...over }, { ...ctx, detail })
+  test('says what became of it, where the reader uses it, and links to both versions', () => {
+    const { subject, text } = mail({})
+    expect(subject).toBe('“Turnover” says something else now')
+    for (const words of ['And one more entry changed.', 'You use it in:', 'Weekly turnover', 'Board numbers', 'And 2 more places.', `/o/${SAMPLE_ORG.slug}/map/versions?from=2026-12-22T09%3A00%3A00.000Z&to=2026-12-23T14%3A05%3A00.000Z`]) expect(text).toContain(words)
+    const only = mail({ more: 0, morePlaces: 0, since: null }).text
+    expect(['more entr', 'more place', 'from='].filter((words) => only.includes(words))).toEqual([])
+    expect(new Set(COMPANY_MAP_BECAME.map((became) => mail({ became }).subject)).size).toBe(COMPANY_MAP_BECAME.length)
+    expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
+  })
+  test('names neither the entry nor a place where an organisation keeps names out of emails', () => {
+    for (const became of COMPANY_MAP_BECAME) {
+      const { subject, text, html } = mail({ became }, 'minimal')
+      for (const secret of ['Turnover', 'turnover', 'Weekly', 'Board']) expect([secret, `${subject}${text}${html}`.includes(secret)]).toEqual([secret, false])
+    }
+  })
+})
+
+describe('an answer that somebody called wrong (DRF-5)', () => {
+  test('leads to what became of it, and says nothing of what anybody wrote', () => {
+    const { ctx } = ctxRecording()
+    for (const [type, whats] of [['company_map.wrong_found', ['found', 'unsure']], ['company_map.wrong_answered', ['better', 'right', 'refused']]] as const) {
+      const texts = whats.map((what) => renderEmail(type, { ...SAMPLE_PAYLOADS[type], what } as never, { ...ctx, detail: 'full' }))
+      expect(new Set(texts.map(({ subject }) => subject)).size).toBe(whats.length)
+      for (const { text } of texts) expect(text).toContain(`/o/${SAMPLE_ORG.slug}/map/quality?wrong=${SAMPLE_PAYLOADS[type].wrongId}`)
+    }
+  })
+})
+
+describe('what answers worse than before (PRV-2)', () => {
+  test('says how many questions, what answers until then, and where to decide', () => {
+    const { ctx } = ctxRecording()
+    const { subject, text } = renderEmail('company_map.worse', { what: 'version', worse: 2 }, { ...ctx, detail: 'full' })
+    expect(subject).toBe('A new version of the company map answers worse than before')
+    for (const words of ['2 questions that were right before', 'Answers go on coming out of the version before', `/o/${SAMPLE_ORG.slug}/map/quality?only=worse`]) expect(text).toContain(words)
+    expect(renderEmail('company_map.worse', { what: 'model', worse: 1 }, { ...ctx, detail: 'minimal' }).text).toContain('The model of before goes on answering')
+  })
+})
+
+describe('a number of the company map that somebody watches (USE-6)', () => {
+  const { ctx } = ctxRecording()
+  const told = SAMPLE_PAYLOADS['company_map.number_told']
+  const mail = (over: Partial<typeof told>, detail: 'full' | 'minimal' = 'full') => renderEmail('company_map.number_told', { ...told, ...over }, { ...ctx, detail })
+  test('says its value, its limit, its days and its sources, and leads to it', () => {
+    const { subject, text } = mail({})
+    expect(subject).toBe('“Deliveries on time” is 93.1%, under the limit of 95%')
+    for (const words of ['It should not be under 95%.', 'At the look before, it was 95.6%.', ...told.sources, `/o/${SAMPLE_ORG.slug}/map/entries?entry=number%2Fdeliveries-on-time`]) expect(text).toContain(words)
+    expect(text).not.toContain('watches this number')
+    expect(new Set(NUMBER_WATCH_IS.flatMap((is) => [false, true].map((isStill) => mail({ is, isStill }).subject))).size).toBe(NUMBER_WATCH_IS.length * 2)
+    expect(mail({ title: 'A <b>' }).html).not.toContain('<b>')
+  })
+  test('whoever may not ask for it hears who watches it, and neither its name nor a value', () => {
+    const { subject, text, html } = mail({ by: 'Olivia Owner', numberId: null, title: null, value: null, unit: null, limit: null, before: null, from: null, to: null, sources: [] })
+    expect(text).toContain('Olivia Owner watches this number')
+    for (const secret of ['Deliveries', 'deliveries', '93', '95', ...told.sources]) expect([secret, `${subject}${text}${html}`.replaceAll(/#[\da-f]{3,8}/gi, '').includes(secret)]).toEqual([secret, false])
+  })
+  test('names neither the number nor a value where an organisation keeps names out of emails', () => {
+    for (const is of NUMBER_WATCH_IS) {
+      const { subject, text } = mail({ is, by: 'Olivia Owner' }, 'minimal')
+      for (const secret of ['Deliveries', '93.1', '95.6', 'Olivia', ...told.sources]) expect([is, secret, `${subject}${text}`.includes(secret)]).toEqual([is, secret, false])
+    }
+    const stopped = renderEmail('company_map.watch_stopped', { ...SAMPLE_PAYLOADS['company_map.watch_stopped'], why: 'no_answer', message: 'relation "orders" does not exist' }, { ...ctx, detail: 'minimal' })
+    for (const secret of ['Deliveries', 'orders']) expect([secret, `${stopped.subject}${stopped.text}`.includes(secret)]).toEqual([secret, false])
   })
 })
 
@@ -573,6 +726,21 @@ describe('every type', () => {
       expect(e.text).toContain(main)
     }
   })
+
+  test('Outlook on Windows, which draws with Word, reads the width, the white ground and the button out of cells; a list of emails shows the first sentence beside the subject', () => {
+    const { ctx } = ctxRecording()
+    for (const type of TYPES) {
+      const { html } = renderEmail(type, SAMPLE_PAYLOADS[type], ctx)
+      const has = (part: string | RegExp) => expect([type, part, typeof part === 'string' ? html.includes(part) : part.test(html)]).toEqual([type, part, true])
+      has('<!--[if mso]><table role="presentation" align="center" width="560"')
+      has('<td bgcolor="#ffffff" style="background-color:#ffffff;')
+      // a link with room around its words stands in a cell that has it for Outlook
+      const withRoom = html.match(/<a [^>]*padding/g)?.length ?? 0
+      expect([type, html.match(/<td class="nx-button"[^>]* bgcolor="#18181b" style="[^"]*mso-padding-alt:13px 22px"><a /g)?.length ?? 0]).toEqual([type, withRoom])
+      const [, first] = /<div style="display:none;[^"]*">([^]*?)<\/div>/.exec(html) ?? []
+      expect([type, first !== undefined && first !== '' && html.split(first).length]).toEqual([type, 3])
+    }
+  })
 })
 
 describe("a person's personal space (ADR 0014)", () => {
@@ -580,7 +748,8 @@ describe("a person's personal space (ADR 0014)", () => {
   // (PERSONAL_SPACE_BLOCKED_ACTIONS), nobody shares a project of Studio there, no second person approves content rules, and who asks for documents would ask themselves, so these emails are never about one and keep the organisation's wording
   // `studio.given.waits` goes to the people at Nexgile who check, and never from a personal space: it gives nothing to others
   // a budget of a group, and asking somebody for more, need a second person
-  const neverPersonal = (type: string) => type === 'budget.group' || type.startsWith('budget.request') || type === 'invitation.received' || type === 'studio.given.waits' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type === 'workspace.asked_for' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.') || type === 'studio.given.decided'
+  // whoever switches on the list of single people is not told of it, and nobody else is there (CTL-11)
+  const neverPersonal = (type: string) => type === 'benefit.people_shown' || type === 'budget.group' || type.startsWith('budget.request') || type === 'invitation.received' || type === 'studio.given.waits' || type.startsWith('join_request.') || type.startsWith('role_request.') || type.startsWith('setup.') || type === 'member.joined' || type === 'member.access_ending' || type === 'org.deletion_scheduled' || type === 'specs.knowledge_source.asked' || type === 'workspace.transferred' || type === 'workspace.asked_for' || type.startsWith('sso.') || type.startsWith('guest.') || type === 'studio.agents.nobody' || type === 'studio.unit.no_administrator' || type.startsWith('studio.access.') || type.startsWith('studio.rules.') || type === 'studio.given.decided'
   const STORED = 'Stored-Name-Of-The-Space'
   const VARIANT = /_personalSpace(_(?:one|other))?$/
   const personal = (o: Partial<RenderContext> = {}) => ctxRecording({ personal: true, orgName: STORED, orgSlug: 'personal-abcdefghijkl', ...o }).ctx
@@ -613,6 +782,18 @@ describe("a person's personal space (ADR 0014)", () => {
     const asked: unknown[] = []
     renderEveryBranch({ ...ctxRecording().ctx, t: (key, options) => (asked.push(options?.context), base(key, options)) })
     expect(asked.filter((c) => c !== undefined)).toEqual([])
+  })
+
+  test('in an installation that a company runs itself, its own people suspend and are asked, and not ours (CTL-10)', () => {
+    for (const type of ['org.suspended', 'privacy.breach_notice'] as const) {
+      const ours = renderEmail(type, SAMPLE_PAYLOADS[type], ctxRecording().ctx)
+      const theirs = renderEmail(type, SAMPLE_PAYLOADS[type], { ...ctxRecording().ctx, isSingleOrg: true })
+      expect([ours.text, ours.html].every((text) => text.includes('contact Nexgile support') || text.includes('Contact Nexgile support'))).toBe(true)
+      for (const text of [theirs.text, theirs.html]) {
+        expect(text).not.toMatch(/Nexgile (support|suspended|found)/)
+        expect(text).toMatch(/whoever runs Nexgile in your company/i)
+      }
+    }
   })
 
   test('the sentences read: a limit, a thread without a title, the footer, a digest; an organisation is named as before', () => {
@@ -672,6 +853,23 @@ describe('escaping and header values', () => {
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
     expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
+  })
+
+  test('a name that somebody gave leads nowhere: no mail program finds an address in it, and no sign in it turns the text', () => {
+    const { ctx } = ctxRecording({ preferencesPath: null })
+    const names = { orgName: 'Claim at shop.example/pay', inviterName: 'www.evil.test \u202eadA' }
+    const { subject, text, html: page } = renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], ...names }, ctx)
+    for (const words of [text, page.replace(/<title>.*<\/title>/, '')]) {
+      expect(words).not.toMatch(/shop\.example|evil\.test|\u202e/)
+      expect(words).toContain('shop\u200c.example/pay')
+      expect(words).toContain('www\u200c.evil\u200c.test adA')
+    }
+    // nothing makes a link in a subject, and many filters for spam count such a sign there
+    expect(subject).toContain('www.evil.test adA')
+    // a domain that somebody has shown to be theirs is there to be copied
+    const domains = TYPES.filter((type) => 'domain' in SAMPLE_PAYLOADS[type]).map((type) => renderEmail(type, SAMPLE_PAYLOADS[type], ctx).text)
+    expect(domains.length).toBeGreaterThan(0)
+    for (const words of domains) expect(words).not.toContain('\u200c')
   })
 
   test('a subject is at most 120 characters', () => {
@@ -950,7 +1148,7 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
   /** Emails that say what an agent did or asks, or what its connection or budget does: none of it happens there, so none of them is written. */
   const OF_AGENTS = (type: string) =>
     ['thread.', 'studio.', 'automations.', 'budget.', 'specs.recovery_run.', 'specs.agent_work.'].some((group) => type.startsWith(group)) ||
-    ['ai.connection_failing', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready'].includes(type)
+    ['ai.connection_failing', 'benefit.people_shown', 'chat.shared', 'environment.proposal_ended', 'git.account_needed', 'specs.security_finding.reported', 'specs.skill_proposal.for_you', 'specs.urgent_fix.draft_ready', 'workspace.task_asks', 'workspace.task_check_failed'].includes(type)
   /** What the others may say, and why. */
   const STAYS: Readonly<Record<string, RegExp>> = {
     'privacy.breach_notice': /files or chats\.$/, // chats of before are kept, so they can be affected
@@ -959,6 +1157,8 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
     'setup.step_received': /which AI models/, // that step is not handed over there (setup-steps.ts of the web app)
     'setup.handover_finished': /what agents may use/, // the same step
     'specs.pages.sent': /of the agent|The agent wrote/, // it wrote them before AI was turned off, and they wait
+    'company_map.wrong_found': /the agent proposes a change$|^The agent looked why/, // it did so before AI was turned off, and its change waits
+    'company_map.wrong_answered': /^You said that an answer was wrong\. The agent looked at it/, // the same: somebody hears later what it found
     'knowledge.connection_ending': /the agent/, // a system that only an agent asks: nobody is told while none may (connections/care.ts)
   }
   const VARIANT = /_noAi(_(?:one|other))?$/

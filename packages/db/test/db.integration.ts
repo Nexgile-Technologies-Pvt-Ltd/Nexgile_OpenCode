@@ -8,6 +8,7 @@ import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError } from 
 import { patiently } from '../src/outage.ts'
 import { COPY_LOOK_MS } from '../src/pool.ts'
 import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
+import { asUpkeep } from '../src/upkeep.ts'
 import { testDb, waitFor } from './helpers.ts'
 
 let t: Awaited<ReturnType<typeof testDb>>
@@ -36,6 +37,26 @@ describe('timeouts', () => {
       await db.ping()
       await holder
       expect(await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1 as one`)).toEqual([{ one: 1 }])
+    } finally {
+      await db.close()
+    }
+  })
+
+  test('END-5: work that holds a connection and asks for another, of its own pool or of the other one, never stands still, however much of it comes at once', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 10, acquireTimeoutMs: 3_000 })
+    try {
+      const org = (fn: (tx: Tx) => Promise<unknown>) => db.withOrg(ORG_A.id, fn, { name: 'test.of_org' })
+      const platform = (fn: (tx: Tx) => Promise<unknown>) => db.system('jobs.claim', fn, { name: 'test.of_platform' })
+      const both = [[org, org], [org, platform], [platform, org], [platform, platform]] as const
+      const work = (n: number) => {
+        const [outer, inner] = both[n % both.length]!
+        return outer(async (tx) => {
+          await tx.sql`select pg_sleep(0.02)`
+          await inner((another) => another.sql`select 1`)
+        })
+      }
+      const ends = await Promise.allSettled(Array.from({ length: 120 }, (_, n) => work(n)))
+      expect(ends.flatMap((one) => (one.status === 'rejected' ? [String(one.reason)] : []))).toEqual([])
     } finally {
       await db.close()
     }
@@ -216,6 +237,43 @@ describe('plans', () => {
       await db.close()
     }
   }, 30_000)
+
+  test('one statement that is late with its kept plan is planned for its values from its next run on, when that helps, and the others of its transaction are not', async () => {
+    const said: Array<[string, number, number]> = []
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1, observer: { onPlanAnew: (name, kept, anew) => said.push([name, kept, anew]) } })
+    try {
+      const mode = (tx: Tx) => tx.named('test.mode')<{ mode: string }>`select current_setting('plan_cache_mode') as mode`.then(([row]) => row!.mode)
+      // late unless it is planned for its values, as the real ones are
+      const helped = (tx: Tx) => tx.named('test.helped')<{ mode: string }>`select current_setting('plan_cache_mode') as mode from pg_sleep(case current_setting('plan_cache_mode') when 'force_custom_plan' then 0 else 0.2 end)`.then(([row]) => row!.mode)
+      const busy = (tx: Tx) => tx.named('test.busy')<{ mode: string }>`select current_setting('plan_cache_mode') as mode from pg_sleep(0.2)`.then(([row]) => row!.mode)
+      const inTx = <T>(fn: (tx: Tx) => Promise<T>, name = 'route.specs.pages.read') => db.withOrg(ORG_A.id, fn, { name })
+      const [KEPT, ANEW] = ['force_generic_plan', 'force_custom_plan']
+      // all at once: what waited for the late one was not late itself. The first run on a connection does not count, two late ones do
+      for (let i = 0; i < 3; i++) expect(await inTx((tx) => Promise.all([mode(tx), helped(tx), mode(tx)]))).toEqual([KEPT, KEPT, KEPT])
+      expect(said).toEqual([])
+      expect(await inTx((tx) => Promise.all([mode(tx), helped(tx), mode(tx), helped(tx), mode(tx)]))).toEqual([KEPT, ANEW, KEPT, ANEW, KEPT])
+      expect(said).toEqual([['test.helped', expect.any(Number), expect.any(Number)]])
+      expect(said[0]![1]).toBeGreaterThanOrEqual(190)
+      expect(said[0]![2]).toBeLessThan(100)
+      // in every transaction of Specs, one after the other too; where PostgreSQL chooses itself nothing is set
+      expect(await inTx(async (tx) => [await helped(tx), await mode(tx)], 'authz.specs.pages.read')).toEqual([ANEW, KEPT])
+      expect(await inTx(async (tx) => [await helped(tx), await mode(tx)], 'route.orgs.audit.list')).toEqual(['auto', 'auto'])
+      // a transaction that chose plans for its values has them after it too
+      expect(await inTx(async (tx) => (await tx.sql`select set_config('plan_cache_mode', 'force_custom_plan', true)`, [await helped(tx), await mode(tx)]))).toEqual([ANEW, ANEW])
+
+      // one that takes its time with any plan is tried once, and left in peace
+      expect(await inTx(async (tx) => [await busy(tx), await busy(tx), await busy(tx), await busy(tx), await busy(tx), await mode(tx)])).toEqual([KEPT, KEPT, KEPT, ANEW, KEPT, KEPT])
+      expect(said).toHaveLength(1)
+
+      // one that fails says nothing about its plan, and its transaction is over as before
+      const fails = (tx: Tx) => tx.named('test.fails')`select 1 / (length(pg_sleep(0.2)::text) * 0)`
+      for (let i = 0; i < 4; i++) await expect(inTx(fails)).rejects.toThrow()
+      expect(await inTx(mode)).toBe(KEPT)
+      expect(said).toHaveLength(1)
+    } finally {
+      await db.close()
+    }
+  }, 30_000)
 })
 
 describe('outage', () => {
@@ -385,11 +443,15 @@ describe('outage', () => {
       let refused: unknown
       await copy(async () => {
         for (const _ of ['writes', 'reads']) open.push(await createDb({ url: t.url, env: 'test', poolMax: 2, observer }))
+        const upkeep: string[] = []
         for (const db of open) {
-          await db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`)
+          // a page opens, and leaves out what it would have put right first
+          await db.withOrg(ORG_A.id, (tx) => asUpkeep(tx, async () => void upkeep.push('an organisation')))
+          await db.system('db.server_stats', (tx) => asUpkeep(tx, async () => void upkeep.push('the system')))
           await db.system('db.server_stats', (tx) => tx.sql`select 1`)
           await db.ping()
         }
+        expect(upkeep).toEqual([])
         // a pool that is younger would lead to the same server again
         refused = await write(open[0]!)
         expect(refused).toBeInstanceOf(DbUnavailableError)
@@ -407,6 +469,11 @@ describe('outage', () => {
       expect(await write(reads)).toBe('written')
       for (const db of open) await db.ping()
       expect(replaced).toEqual([])
+      const upkeep: string[] = []
+      await reads.withOrg(ORG_A.id, (tx) => asUpkeep(tx, async () => void upkeep.push('an organisation')))
+      await reads.withUser(crypto.randomUUID(), (tx) => asUpkeep(tx, async () => void upkeep.push('a person')))
+      await reads.system('db.server_stats', (tx) => asUpkeep(tx, async () => void upkeep.push('the system')))
+      expect(upkeep).toEqual(['an organisation', 'a person', 'the system'])
     } finally {
       await Promise.all(open.map((db) => db.close()))
       await own.close()

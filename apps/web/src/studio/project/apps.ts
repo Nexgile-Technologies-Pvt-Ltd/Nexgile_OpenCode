@@ -3,7 +3,7 @@
  * loads those that it needs and no other.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { factsFor } from '@nexgile/agent-connectors/catalogue'
+import { factsFor } from '@nexgile/agent-connectors/late'
 import { appsNamed, NO_APPS } from '@nexgile/agent-spec/apps'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath } from '@nexgile/agent-spec/schema'

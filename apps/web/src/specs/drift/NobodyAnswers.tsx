@@ -110,7 +110,7 @@ export function NobodyAnswers({ settings, canManage, onSave }: { settings: Answe
       >
         {STEPS.map((step) => (
           <div key={step} className="flex min-w-0 flex-col gap-2">
-            <label className="flex w-fit min-w-0 items-start gap-2 text-label-sm font-medium">
+            <label className="flex w-fit pointer-coarse:min-h-11 min-w-0 items-start gap-2 text-label-sm font-medium">
               <input
                 type="checkbox"
                 className="mt-0.5 size-4 shrink-0"

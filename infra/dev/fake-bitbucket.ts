@@ -18,6 +18,7 @@ import { createFakeBitbucketCloud, type FakeBitbucketCloud, type FakeBitbucketRe
 import { createFakeBitbucketServer, type FakeBitbucketServer, type FakeServerBuild, type FakeServerRepository, type FakeServerToken } from '../../apps/platform-api/test/fakes/fake-bitbucket-server.ts'
 import { madeUpJobs } from '../../apps/platform-api/test/fakes/pipelines.ts'
 import { serveSources, type SourceServer } from '../../apps/platform-api/test/fakes/source-server.ts'
+import { makeNews, NEWS_TAKES } from './made-up-news.ts'
 import { BadCommand, failCommand, need, ownPages, portOf, runMadeUp, type Commands, type Input } from './made-up-server.ts'
 import { deliverHere } from './webhooks.ts'
 
@@ -112,6 +113,13 @@ function serverCommandsOf(dataCenter: FakeBitbucketServer): Commands {
         const kind = (i.kind ?? 'project') as FakeServerToken['kind']
         if (!['project', 'repository', 'person'].includes(kind)) throw new BadCommand('kind is project, repository or person')
         dataCenter.token(value, { kind, target: need(i.target, 'target'), permission: i.permission === 'read' ? 'read' : 'write', ...(kind === 'person' ? { user: dataCenter.user(i.person ?? 'ada') } : {}), ...(i.expiresAt === undefined ? {} : { expiresAt: Number(new Date(i.expiresAt)) }) })
+      },
+    },
+    server_sign_in: {
+      takes: '{ clientId, secret, redirect: <where Nexgile takes people back> } an application link with which people sign in, and { project: <key>, user, name?, permission?: "read" | "write" } a person who can (the page: `login=<user>` is who is signed in at the browser)',
+      run(i) {
+        if (i.clientId) dataCenter.oauth.register({ clientId: i.clientId, secret: need(i.secret, 'secret'), redirectUris: [need(i.redirect, 'redirect')], scopes: ['REPO_WRITE', 'REPO_READ'] })
+        if (i.user) dataCenter.signsIn(dataCenter.user(i.user, i.name), { [need(i.project, 'project') as string]: i.permission === 'read' ? 'read' : 'write' })
       },
     },
     server_commit: {
@@ -225,6 +233,15 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
         bitbucket.token(value, { kind, target: need(i.target, 'target'), scopes: i.scopes ?? WRITES, ...(i.expiresAt === undefined ? {} : { expiresAt: Number(new Date(i.expiresAt)) }) })
       },
     },
+    sign_in: {
+      takes: '{ clientId, secret, redirect: <where Nexgile takes people back> } an OAuth consumer with which people sign in, and { workspace, user, name?, permission?: "read" | "write" } a person who can (the page: `login=<user>` is who is signed in at the browser)',
+      run(i) {
+        if (i.clientId) bitbucket.oauth.register({ clientId: i.clientId, secret: need(i.secret, 'secret'), redirectUris: [need(i.redirect, 'redirect')], scopes: ['account', 'email', 'pullrequest:write'] })
+        if (!i.user) return
+        workspaceOf(i)
+        bitbucket.signsIn({ name: i.name ?? i.user, nickname: i.user, emails: [{ email: `${i.user}@people.test`, is_primary: true, is_confirmed: true }], workspaces: { [i.workspace]: i.permission === 'read' ? 'read' : 'write' } })
+      },
+    },
     commit: {
       takes: '{ workspace, name, files: { <path>: <text> | null }, branch?, from?, message?, also?: [<branch>] }: one commit on a branch, which is made when it is not there (from `from` or the main branch); null removes a file; `also` are new branches at this commit',
       run(i) {
@@ -281,7 +298,34 @@ function commandsOf(bitbucket: FakeBitbucketCloud, server: () => SourceServer): 
     },
     pipeline: {
       takes: '{ workspace, name, branch, steps: [{ name, state?: "failed" | "passed" | "running" | "waiting" | "manual" | "cancelled" | "skipped", reason?, log?, tests?: [{ name, message? }] }], custom? }: a pipeline of the head of a branch with these steps and their logs, and its build status',
-      run: i => ({ pipeline: repositoryOf(i).runPipeline(need(i.branch, 'branch'), madeUpJobs(i.steps), { custom: i.custom, keepsLogs: true }) }),
+      run(i) {
+        const repository = repositoryOf(i)
+        const branch = need(i.branch, 'branch') as string
+        const pipeline = repository.runPipeline(branch, madeUpJobs(i.steps), { custom: i.custom, keepsLogs: true })
+        // https://support.atlassian.com/bitbucket-cloud/docs/event-payloads/: the commit stands in an address
+        const status = repository.statuses(repository.git.head(branch)!).at(-1)
+        const key = 'repo:commit_status_updated'
+        if (status) {
+          const commit = { href: `https://api.bitbucket.org/2.0/repositories/${repository.fullName}/commit/${repository.git.head(branch)}` }
+          deliverHere(webhooks.filter(h => repository.fullName.startsWith(`${h.workspace}/`)).map(h => ({ url: h.url, ...bitbucketDelivery(h.secret, key, { ...repository.event({ changes: [] }), push: undefined, commit_status: { key: status.key, name: status.name, state: status.state, type: 'build', links: { commit } } }) })))
+        }
+        return { pipeline }
+      },
+    },
+    news: {
+      takes: `{ workspace, name, ${NEWS_TAKES}; Bitbucket has deployments of these: its checks are \`pipeline\`, and it has no issues and no releases`,
+      run(i) {
+        const repository = repositoryOf(i)
+        if (i.what !== 'deployment') throw new BadCommand('Bitbucket has deployments; its checks are those of `pipeline`')
+        return makeNews({
+          news: repository.news, branch: repository.mainBranch ?? 'main', shaOf: (branch) => repository.git.head(branch),
+          person(name) {
+            const user = people.get(name) ?? bitbucket.person(name)
+            people.set(name, user)
+            return { id: user.uuid, login: user.nickname, name: user.displayName }
+          },
+        }, i)
+      },
     },
     webhook: {
       takes: '{ workspace, url, secret?, remove? }: a webhook for every repository of a workspace, as its owner adds one: `commit` and `pull_request` then send their events there (to an address of this machine only)',

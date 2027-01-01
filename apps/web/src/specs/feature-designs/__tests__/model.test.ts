@@ -27,6 +27,13 @@ describe('what is said of a design', () => {
     expect(behindLine(designOf({ behind: [notIn('Gift cards')], behindCount: 1 }), day)).toEqual({ key: 'specs.featureDesigns.olderThan', values: { title: 'Gift cards', date: '2026-12-28' } })
     expect(behindLine(designOf({ behind: [notIn('Gift cards'), notIn('Basket')], behindCount: 22 }), day)).toEqual({ key: 'specs.featureDesigns.olderThanMore', values: { title: 'Gift cards', date: '2026-12-28', count: 21 } })
   })
+  test('older than the page of its feature, while nothing of it is built; a finished spec is named before it', () => {
+    const late = designOf({ state: 'behind', pageChangedAt: '2026-12-30T10:00:00.000Z' })
+    expect([stateLine(late), behindLine(late, day)]).toEqual([{ key: 'specs.featureDesigns.state.behindPage' }, { key: 'specs.featureDesigns.olderThanPage', values: { date: '2026-12-30' } }])
+    expect([stateLine(late).key, behindLine(late, day)!.key].filter((key) => !isSaid(key))).toEqual([])
+    expect(behindLine({ ...late, behind: [notIn('Gift cards')], behindCount: 1 }, day)!.key).toBe('specs.featureDesigns.olderThan')
+    expect(behindLine(designOf({ pageChangedAt: null }), day)).toBeNull()
+  })
   test('why nothing was suggested is said when somebody tried, and not of a spec that was finished before', () => {
     const none: SpecNotInDesign = notIn('Before', { state: 'none', reason: null })
     expect(notUpdatedKey([])).toBeNull()

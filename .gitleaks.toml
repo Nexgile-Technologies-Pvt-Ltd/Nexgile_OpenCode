@@ -42,11 +42,11 @@ regexTarget = "match"
 regexes = ['''^eyJhbGciOiJ[RF]UzI1NiJ9\.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ''']
 
 [[allowlists]]
-description = "What the made-up Confluence and ClickUp (infra/dev/fake-apps) answer, written into the examples of our connections by a program, so no line can carry a comment: the made-up token of a file's address (base64 of '65632|prices.csv|') and the ids of two fields."
+description = "What the made-up Confluence, ClickUp and Microsoft 365 (infra/dev/fake-apps) answer, written into the examples of our connections by a program, so no line can carry a comment: the made-up token of a file's address (base64 of '65632|prices.csv|'), the ids of two fields and of a person, and two marks of where a mailbox was read to."
 condition = "AND"
-paths = ['''^packages/agent-connectors/apps/(?:confluence|clickup)/examples\.yaml$''']
+paths = ['''^packages/agent-connectors/apps/(?:confluence|confluence-data-center|clickup|microsoft-365)/examples\.yaml$''']
 regexTarget = "match"
-regexes = ['''NjU2MzJ8cHJpY2VzLmNzdnw''', '''^key: (?:46d348b3-ccdd-4547-a16c-930ef61c9ae5|0617dcec-4545-4317-ad0c-6af0306df61c)''']
+regexes = ['''NjU2MzJ8cHJpY2VzLmNzdnw''', '''^key: (?:46d348b3-ccdd-4547-a16c-930ef61c9ae5|0617dcec-4545-4317-ad0c-6af0306df61c|fc518f765f3744dca622b489eeab3a71)''', '''deltatoken=(?:-AMmSGUqb2Uktqn0jU2KGsoN6pkqCUGo|lsdl61MnCyRzoMylCAwKhqW_qroIx_mx)''']
 
 [[allowlists]]
 description = "Made-up keys in two files of JSON, which know no comments: a case key that the test's own made-up key wraps (stored-events.json) and the made-up public halves of a Runtime's and a text's key (messages-6.json)."
@@ -54,6 +54,18 @@ condition = "AND"
 paths = ['''^packages/agent-runtime/src/record/__tests__/stored-events\.json$''', '''^packages/agent-spec/src/studio-link/__tests__/messages-6\.json$''']
 regexTarget = "match"
 regexes = ['''^wrappedCaseKey": "ZXhhbXBsZXMAAbmcgmtCMKVN''', '''^textKey": "OEOeMUbdBHmp37ttw3kJBUGx''', '''^key": "_bfqiEjBUJkhsoslYN87R35y''']
+
+[[allowlists]]
+description = "The made-up names of two keys with their numbers, as a record names a key and never shows it: in the sentences that a test of the Console keeps, and in two comments of the code."
+regexTarget = "match"
+regexes = ['''(?:partner|north-pgp)\.5f0c93ab12de7781''']
+
+[[allowlists]]
+description = "The first parts of two made-up locked texts in a file of JSON, which knows no comments (packages/protect: a text that is locked twice, one of them with a key of another program): only {\"alg\", \"enc\"} and the name of a key, in base64 twice."
+condition = "AND"
+paths = ['''^packages/protect/src/__tests__/samples\.json$''']
+regexTarget = "match"
+regexes = ['''^ZXlKaGJHY2lPaUFp(?:WkdseUlpd2dJbVZ1WXlJNklDSkJNalUyUjBOTklu|VWxOQkxVOUJSVkF0TWpVMklpd2dJbVZ1WXlJNklDSkJNalUyUjBOTklpd2dJbXRwWkNJNklDSmhJRzVoYldV)''']
 
 [[allowlists]]
 description = "The public key of the desktop app's Chrome extension (manifest.json's key, an RSA SubjectPublicKeyInfo that fixes the extension's ID): public by design, not a secret."

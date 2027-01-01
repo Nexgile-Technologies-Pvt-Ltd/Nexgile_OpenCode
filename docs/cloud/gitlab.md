@@ -78,6 +78,8 @@ webhook in GitLab:
    choose **Use it**. GitLab then signs what it sends. In an older GitLab, enter the **Secret token** that Nexgile shows.
 4. Under **Trigger**, choose **Push events** for all branches, **Tag push events** and **Merge request events**. If Nexgile reviews your merge
    requests, choose **Comments** as well: `/nexgile fix` under a comment is then answered at once.
+   If tasks wait for what happens in a repository, choose **Comments**, **Work item events**, **Pipeline events**,
+   **Deployment events** and **Releases events** as well: they then start at once, and not only with the next look after 15 minutes.
 5. Leave the SSL verification on, and select **Add webhook**.
 
 Do this in each project that you use in Nexgile. With Premium or Ultimate, an Owner can add one webhook to the whole group. Events

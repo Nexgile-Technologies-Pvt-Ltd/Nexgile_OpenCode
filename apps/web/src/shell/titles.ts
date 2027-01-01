@@ -30,6 +30,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   guestInvite: 'web.titles.guestInvite',
   setupStep: 'web.titles.setupStep',
   preview: 'web.titles.preview',
+  publishedCreation: 'web.titles.publishedCreation',
   guestHome: 'web.titles.shared',
   // The document's own title, once it is read: GuestDocumentPage
   guestDocument: 'web.titles.sharedDocument',
@@ -61,10 +62,15 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   security: 'web.titles.security',
   incidents: 'web.titles.incidents',
   searches: 'web.titles.searches',
+  attackTests: 'web.titles.attackTests',
   wiki: 'web.titles.wiki',
   dataAnswers: 'web.titles.dataPages',
   pullRequests: 'web.titles.pullRequests',
   allWork: 'web.titles.allWork',
+  talk: 'web.titles.talk',
+  published: 'web.titles.published',
+  sharedChats: 'web.titles.sharedChats',
+  ownComputers: 'web.titles.ownComputers',
   connectChat: 'web.titles.connectChat',
   home: 'web.titles.home',
   cowork: 'web.titles.cowork',
@@ -79,7 +85,9 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgSettingsHome: null,
   specs: 'web.titles.specs',
   studio: 'web.titles.studio',
+  companyMap: 'web.titles.companyMap',
   oauthConsent: 'web.titles.oauthConsent',
+  oauthDevice: 'web.titles.oauthDevice',
   oauthError: 'web.titles.oauthError',
   feedbackForm: 'web.titles.feedback',
   // OPS-14's own title
@@ -92,6 +100,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   devRunner: null,
   devRunnerCreation: null,
   devPieces: null,
+  devMap: null,
   notFound: 'web.titles.notFound',
 }
 

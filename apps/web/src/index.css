@@ -27,10 +27,10 @@
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";
 @import "../../../packages/ui/src/styles/finger-room.css";
+@import "../../../packages/ui/src/styles/copied.css";
 @import "./shell/select.css";
 @import "../../../packages/ui/src/styles/tour.css";
-/* Last of the shared styles: what a contrast theme of the system leaves out */
-@import "../../../packages/ui/src/styles/forced-colors.css";
+/* The last of the shared styles, what a contrast theme of the system leaves out (forced-colors.css), comes behind this file: seldom-styles.ts */
 
 /* Somebody uses a finger on a computer that also has a mouse (finger.ts): for what else only shows under the mouse */
 @custom-variant finger (&:where([data-finger], [data-finger] *));
@@ -96,6 +96,12 @@ html {
   --webui-css-zoom: 1;
 }
 
+/* What would be pushed down by the part above it, which waits for its answer (`packages/ui/src/lib/from-above.ts`) */
+[data-comes-below] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
 /* For the moment in which the page turns light or dark (`shell/theme.ts`) */
 .theme-turns, .theme-turns *, .theme-turns ::before, .theme-turns ::after {
   transition: none !important;
@@ -122,6 +128,48 @@ html {
   /* A line with a tick box or a round button is at least 24 px high, so that a finger meets one of them */
   label:has(> input[type="checkbox"], > input[type="radio"]) {
     min-height: 1.5rem;
+  }
+
+  /* Also where the words stand beside the box and not around it, alone or over their explanation: nothing moves for it */
+  :is(input[type="checkbox"], input[type="radio"]) + label,
+  :is(input[type="checkbox"], input[type="radio"]) + :not(label) > label:first-child {
+    margin-block: -0.3rem;
+    padding-block: 0.3rem;
+  }
+
+  /* Studio and the dialogs for a finger, where `data-finger-room` does not stand (finger-room.css): what is only as high as its words takes 24 px too.
+     A link that stands alone gets its room above and below it, so no line of a text moves; a switch stays as it is drawn and takes the presses around it. */
+  @media (pointer: coarse) {
+    /* The pages with `data-finger-room` have 44 px for what is a button; a link of theirs that stands alone takes its room here */
+    :root[data-finger-room] :is(main, dialog) a[href]:not([class*="after:inset-0"]) {
+      padding-block: 0.3rem;
+    }
+
+    :is([data-studio-area], body > dialog) {
+      a[href]:not([class*="after:inset-0"]) {
+        padding-block: 0.3rem;
+      }
+
+      :is(button, summary):not([role="switch"], [data-hit-area], [class*="after:inset-0"]) {
+        min-height: 1.5rem;
+      }
+
+      label:has(> :is(input[type="checkbox"], input[type="radio"])) {
+        min-height: 1.5rem;
+      }
+
+      /* A box without words around it, such as the first thing of a row */
+      input:is([type="checkbox"], [type="radio"]):not(label *) {
+        min-width: 1.5rem;
+        min-height: 1.5rem;
+      }
+
+      button[role="switch"]::after {
+        position: absolute;
+        inset: -0.25rem;
+        content: "";
+      }
+    }
   }
 }
 
@@ -207,13 +255,18 @@ html {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+  /* The notices stand beside the frame. Their own rules for less motion leave out the list that holds them. */
+  [data-sonner-toaster] {
+    transition: none !important;
+  }
 }
 
 /* The shell's own pages (Specs, settings): a field that draws no focus state of its own shows the focus ring. Their
  * filters, a work item's fields and the settings pages' selects are plain inputs, selects and textareas, not packages/ui's
  * `.field-surface`, and base.css takes the outline off text entry, so a keyboard user could not see which one had the
  * focus (UXQ-001 of the corner-case scenarios, 2026-12-21). A field that styles its own focus (a `focus:` or
- * `focus-visible:` ring, outline or border) keeps it. Not the shared app's screens, which render outside the frame. */
+ * `focus-visible:` ring, outline or border) keeps it. Their windows too: a `<dialog>` stands outside of the frame. Not the
+ * shared app's screens, which render outside of it as well. */
 @layer base {
   /* Keep utility focus rings inside text controls so zoom does not leave a line below them. */
   :where(
@@ -224,7 +277,7 @@ html {
     --tw-ring-inset: inset;
   }
 
-  [data-shell-frame]
+  :is([data-shell-frame], dialog)
     :where(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"]), textarea, select):not(
       .field-surface,
       [class*="focus-visible:ring"],
@@ -236,7 +289,7 @@ html {
     ):focus-visible,
   /* A date or time field's calendar button is inside the browser's own part of the field: while it has the focus,
    * the field matches :focus-within only. */
-  [data-shell-frame]
+  :is([data-shell-frame], dialog)
     :where(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]):not(
       .field-surface,
       [class*="focus-visible:ring"],
@@ -252,7 +305,7 @@ html {
 }
 
 /* A field that a link leads to (`useAskedField`) shows its focus also when the link was pressed with a mouse, where `:focus-visible` says nothing. */
-[data-shell-frame] [data-asked-field]:focus {
+:is([data-shell-frame], dialog) [data-asked-field]:focus {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
@@ -381,6 +434,22 @@ html {
   height: 24px !important;
 }
 
+/* For a finger it is 44 px (finger-room.css), and on the corner it would cover the first word: it stands inside, as in a workspace. */
+@media (pointer: coarse) {
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) {
+    padding-inline-end: 52px !important;
+  }
+  :root[data-finger-room] [data-sonner-toast]:not([data-type="error"]) [data-close-button] {
+    inset: 50% 4px auto auto !important;
+    width: 44px !important;
+    height: 44px !important;
+    transform: translateY(-50%) !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
+
 [data-sonner-toast][data-type="error"] [data-close-button] {
   inset: 8px 7px auto auto !important;
   width: 28px !important;
@@ -403,8 +472,8 @@ html {
 }
 
 [data-sonner-toast][data-type="error"] :is([data-close-button], .web-error-reference button):focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+  outline: 2px solid currentColor !important;
+  outline-offset: -2px !important;
 }
 
 [data-sonner-toast].web-request-error [data-description] {

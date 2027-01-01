@@ -325,6 +325,8 @@ export interface GitAccountCard {
   /** Where they do. */
   url: string;
   status: 'waiting' | 'linked';
+  /** A push of our bot waits for it: it pushes only what this person may push themselves (CTL-5). */
+  isBots?: boolean;
 }
 
 /**
@@ -377,8 +379,8 @@ export interface SkillProposalCard {
 
 /** A budget in money that is at its end (CTL-1, docs/cloud/budgets.md): what a chat says about it. */
 export interface BudgetEndNotice {
-  /** `group`: what the people of a group share (CTL-2). */
-  scope: 'organization' | 'person' | 'group';
+  /** `group`: what the people of a group share (CTL-2). `goal`: what the goal of a workstream may spend in a week (AUT-7), which the workspace counts itself. */
+  scope: 'organization' | 'person' | 'group' | 'goal';
   /** The name of that group, for the person whose work counts in it. */
   group?: string;
   /** The kind of work that the budget is for, or `all`. */
@@ -557,6 +559,8 @@ export interface Message {
   underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
+  /** What the step took, for the look back at the chat (WIS-6) */
+  took?: StepRecord;
   // Intermediate text (commentary between tool calls, not final response)
   isIntermediate?: boolean;
   // Hidden: a system-generated message that must reach the model (it drives a
@@ -595,7 +599,7 @@ export interface Message {
   // Turn ID: Correlation ID from the API's message.id, groups all messages in an assistant turn
   turnId?: string;
   // Status type for special status messages (retrying is transient renderer state)
-  statusType?: 'compacting' | 'compaction_complete' | 'retrying';
+  statusType?: 'compacting' | 'compaction_complete' | 'retrying' | 'computer_waits' | 'computer_answered';
   // Info level for info messages (determines icon/color)
   infoLevel?: 'info' | 'warning' | 'error' | 'success';
   // Error-specific fields (for typed errors with diagnostics)
@@ -676,6 +680,8 @@ export interface MessageOutside {
   id?: string;
   /** An integration sent it for the person, with a token of the organisation. */
   service?: true;
+  /** SHW-4, of the door `shared_chat`: the person may have files changed that this chat changed already. */
+  mayChange?: true;
 }
 
 /**
@@ -750,7 +756,7 @@ export interface StoredMessage {
   isIntermediate?: boolean;
   turnId?: string;
   // Status type (retry progress is not persisted by the session manager)
-  statusType?: 'compacting' | 'compaction_complete' | 'retrying';
+  statusType?: 'compacting' | 'compaction_complete' | 'retrying' | 'computer_waits' | 'computer_answered';
   // Info level for info messages (persisted for reload)
   infoLevel?: 'info' | 'warning' | 'error' | 'success';
   // Error display fields
@@ -812,6 +818,27 @@ export interface StoredMessage {
   underRules?: MessageUnderRules;
   /** ART-13: the artifact a create/update/delete_artifact call wrote (set by the server from the result) */
   artifact?: import('./artifact.ts').ArtifactToolRef;
+  /** Persisted copy of `Message.took` */
+  took?: StepRecord;
+}
+
+/**
+ * What one step of a chat took, for the look back at the chat (WIS-6, docs/cloud/look-back.md). Written while the look back is on. It is saved in the same
+ * write as the session's `tokenUsage`, so the two never tell different sums.
+ */
+export interface StepRecord {
+  /** A tool: from its start to its result (ms). */
+  ms?: number;
+  /** Of that it waited for a person (ms). */
+  waitedMs?: number;
+  /** A person said no to it. */
+  refused?: true;
+  /** What the requests of the running turn had cost when this step ended (US dollars, as `usage_update` tells it). */
+  spentUsd?: number;
+  /** On the last message of a turn: what the turn added to `tokenUsage`, and the last sum that `spentUsd` had, which may be an estimate. */
+  turn?: { costUsd: number; toldUsd: number; endedAt: number };
+  /** The step was not done here: `chat`, in the chat that this one was branched from; `place`, at another place, where the chat was for a while. */
+  elsewhere?: 'chat' | 'place';
 }
 
 /**
@@ -876,6 +903,7 @@ export type ErrorCode =
   | 'empty_response'         // The model ended the turn with no text and no tool call (ART-62)
   | 'output_limit'           // The model reached the longest answer it may give before it was finished
   | 'context_full'           // The request fills the model's context window: no room is left for an answer
+  | 'disk_full'              // The disk that the agent works on has no room left
   | 'queued_message_replay_failed'  // A message queued during an active turn could not be auto-replayed (#616)
   | 'sdk_binary_missing'     // SDK subprocess binary not present on disk (incomplete bundle)
   | 'sdk_cwd_missing'        // SDK subprocess cwd not present on disk (stale cross-machine import)
@@ -965,7 +993,7 @@ export interface PermissionRequest {
    * (`deletion`) or writes to a protected path such as `.git` or agent/hook configuration
    * (`protected_path`). These ask in every permission mode and are never remembered.
    */
-  alwaysAsk?: 'deletion' | 'protected_path' | 'rules';
+  alwaysAsk?: 'deletion' | 'protected_path' | 'own_rights' | 'rules';
   /**
    * The permission rule "Always Deny" saves to the workspace permissions.json (issue #13),
    * e.g. `{ capability: 'shell', match: 'git push *', effect: 'deny' }`. Absent: no "Always Deny".
@@ -1099,7 +1127,7 @@ export type AgentEvent =
   | { type: 'task_progress'; toolUseId: string; elapsedSeconds: number; turnId?: string }
   /** What a running background task of the session's own agent is doing (SDK `task_progress`). */
   | { type: 'task_activity'; taskId: string; toolUseId?: string; /** One-line, model-generated status ("Analyzing the auth module") when the SDK has one */ summary?: string; lastToolName?: string; toolUses?: number; turnId?: string }
-  | { type: 'task_completed'; taskId: string; status: 'completed' | 'failed' | 'stopped'; outputFile?: string; summary?: string; turnId?: string; toolUseId?: string; /** The session's own agent started it (a top-level tool call), not a subagent. */ launchedHere?: boolean }
+  | { type: 'task_completed'; taskId: string; status: 'completed' | 'failed' | 'stopped'; outputFile?: string; summary?: string; turnId?: string; toolUseId?: string; /** The session's own agent started it (a top-level tool call), not a subagent. */ launchedHere?: boolean; /** Its tool call waited for it until the end, so that call's result told how it went. */ inForeground?: true }
   | { type: 'workflow_agent_completed'; workflowId: string; agentId: string; turnId?: string }
   | { type: 'shell_killed'; shellId: string; turnId?: string }
   | { type: 'source_activated'; sourceSlug: string; originalMessage: string }

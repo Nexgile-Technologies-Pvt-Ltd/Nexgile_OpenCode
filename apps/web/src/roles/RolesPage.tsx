@@ -12,6 +12,7 @@ import type { OwnRoleList, RoleHolder } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { Notice, PrimaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
+import { SettingsGuide } from '../settings/components/SettingsGuide'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
@@ -22,7 +23,7 @@ import { apart, nameProps } from '../shell/display'
 import { useSetFlag } from '../shell/flags'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
-import { currentPath, navigateShell, useShellSearch } from '../shell/router'
+import { currentPath, useShellSearch, useWayFromHere } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { useUnsaved } from '../specs/hooks/useUnsaved'
 import { GiveDialog } from './GiveDialog'
@@ -62,7 +63,7 @@ function Loaded() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <SettingsPageHeading title={t('web.roles.title')}>{t('web.roles.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t('web.roles.title')}>{t('web.roles.description')} <SettingsGuide guide="company-control" section="roles-of-your-own" /></SettingsPageHeading>
         {list && (
           <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" disabled={isFull} aria-describedby={isFull ? fullId : undefined} onClick={() => setOpen({ kind: 'new', from: 'editor' })} data-role-new="">
             <Plus aria-hidden="true" className="size-4" />{t('web.roles.new.open')}
@@ -78,6 +79,7 @@ function Loaded() {
 }
 
 function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnRoleList; isFull: boolean; open: Open | null; onOpen(open: Open | null): void; onList(list: OwnRoleList): void; onReadAgain(): void }) {
+  const leadOn = useWayFromHere()
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -106,7 +108,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
     const query = new URLSearchParams(window.location.search)
     if (id === null) query.delete(ROLE_QUERY)
     else query.set(ROLE_QUERY, id)
-    navigateShell(currentPath() + (query.size > 0 ? `?${query}` : ''), isDeleted ? { isGone: true } : {})
+    leadOn(currentPath() + (query.size > 0 ? `?${query}` : ''), isDeleted ? { isGone: true } : {})
   }
   const said = useRef<HTMLParagraphElement>(null)
   const isGoneWith = useRef(false)

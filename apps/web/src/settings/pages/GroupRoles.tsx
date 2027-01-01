@@ -61,13 +61,13 @@ export function GroupRoles({ draft, lastTest, directory = null, tried, onChange 
                     aria-invalid={fault ? true : undefined}
                     aria-describedby={fault ? `${id}-fault-${i}` : undefined}
                     onChange={e => setRow(i, { group: e.target.value })}
-                    className={`${FIELD} flex-1 basis-56 ${fault ? 'border-destructive' : 'border-border'}`}
+                    className={`${FIELD} flex-1 basis-56 ${fault ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
                   />
                   <select
                     value={row.role}
                     aria-label={t('web.sso.groups.roleOf', { group: row.group.trim() || t('web.sso.groups.name') })}
                     onChange={e => setRow(i, { role: e.target.value as SsoGroupRole['role'] })}
-                    className={`${FIELD} w-32 border-border`}
+                    className={`${FIELD} w-32 border-[color:var(--border-control)]`}
                   >
                     {SSO_GROUP_ROLES.map(role => <option key={role} value={role}>{t(ROLE_KEYS[role])}</option>)}
                   </select>

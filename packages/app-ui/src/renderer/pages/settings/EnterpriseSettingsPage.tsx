@@ -31,7 +31,8 @@ import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSe
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { permittedPermissionMode, shownEntry } from '@nexgile/shared/managed-settings/match'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
-import { useHostCapabilities, useProviderHost } from '@/host'
+import { hostNow } from '@nexgile/ui/host-clock'
+import { useHostCapabilities, useProviderHost, useRoleAllows } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
 
 import {
@@ -127,6 +128,7 @@ const DAY_MS = 86_400_000
 const MANAGED_KEY_LABELS: Record<ManagedSettingKey, string> = {
   defaultPermissionMode: 'settings.enterprise.managed.key.defaultPermissionMode',
   allowBypassPermissions: 'settings.enterprise.managed.key.allowBypassPermissions',
+  allowCloudFolders: 'settings.enterprise.managed.key.allowCloudFolders',
   highestPermissionMode: 'settings.enterprise.managed.key.highestPermissionMode',
   allowedModels: 'settings.enterprise.managed.key.allowedModels',
   allowedMcpServers: 'settings.enterprise.managed.key.allowedMcpServers',
@@ -165,6 +167,8 @@ function ManagedSettingsSection() {
         return t(permissionLevelLabelKey(settings.highestPermissionMode))
       case 'allowBypassPermissions':
         return settings.allowBypassPermissions === false ? t('settings.enterprise.managed.bypassForbidden') : t('settings.enterprise.managed.bypassAllowed')
+      case 'allowCloudFolders':
+        return settings.allowCloudFolders === false ? t('settings.enterprise.managed.cloudFoldersForbidden') : t('settings.enterprise.managed.cloudFoldersAllowed')
       case 'allowedModels':
       case 'allowedMcpServers':
       case 'teamSteeringPaths': {
@@ -259,6 +263,7 @@ export default function EnterpriseSettingsPage() {
   const [otelError, setOtelError] = useState<string | undefined>()
   const [isSavingOtel, setIsSavingOtel] = useState(false)
   const [otelStatus, setOtelStatus] = useState<OpenTelemetryStatus | null>(null)
+  const mayTest = useRoleAllows('telemetry:sendOtelTest')
   const [isTesting, setIsTesting] = useState(false)
   const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
@@ -285,7 +290,7 @@ export default function EnterpriseSettingsPage() {
         includeContent: auditContent,
         includeArchived: auditArchived,
         workspaceIds: auditScope === 'current' && activeWorkspaceId ? [activeWorkspaceId] : undefined,
-        from: auditRange === 'all' ? undefined : Date.now() - Number(auditRange) * DAY_MS,
+        from: auditRange === 'all' ? undefined : hostNow() - Number(auditRange) * DAY_MS,
       })
       if (!result.canceled) setAuditResult(result)
     } catch (error) {
@@ -496,7 +501,7 @@ export default function EnterpriseSettingsPage() {
               </>
             }
           >
-            {otelStatus?.enabled && (
+            {otelStatus?.enabled && mayTest && (
               <Button variant="secondary" size="md" className="ml-3" onClick={handleTest} disabled={isTesting || isOtelDirty}>
                 {isTesting ? <><Spinner />{t('settings.enterprise.otel.testing')}</> : t('settings.enterprise.otel.sendTest')}
               </Button>

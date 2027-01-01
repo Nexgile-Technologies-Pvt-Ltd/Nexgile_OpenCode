@@ -199,17 +199,18 @@ export class Measurer {
     const known = await store.inArea(areaId, async (tx) => {
       const base = await getBase(tx, id)
       const of = base && (await getKnownQuestion(tx, id, question))
-      return of && { of, day: dayOf(clock.now(), (await getArea(tx))!.timeZone), ...(await placesIn(tx, base, version, of)) }
+      const { timeZone } = (await getArea(tx))!
+      return of && { of, timeZone, day: dayOf(clock.now(), timeZone), ...(await placesIn(tx, base, version, of)) }
     }, 'measurer.question')
     // somebody has deleted it in the meantime
     if (!known) return []
-    const { of, day, why, reader } = known
+    const { of, day, timeZone, why, reader } = known
     let { draft } = of
     const rows: MeasuredRow[] = []
     for (const way of missing) {
       const { settings } = ways[way] as MeasuredWay
       // the question was written by a person, and is about no case
-      const got: BaseAnswer = await withTextsOf(OF_NO_CASE, () => askBase(this.parts, { areaId, base: id, version, settings, reader, question: of.question, day, isTry: true, drafted: draft, signal, ...(settings === null && { by: 'both' as const }) }))
+      const got: BaseAnswer = await withTextsOf(OF_NO_CASE, () => askBase(this.parts, { areaId, base: id, version, settings, reader, question: of.question, day, timeZone, isTry: true, drafted: draft, signal, ...(settings === null && { by: 'both' as const }) }))
       if (got.draft !== null && draft === null) {
         draft = { text: got.draft, ms: got.draftMs }
         await store.inArea(areaId, (tx) => keepDraftOfQuestion(tx, question, draft!), 'measurer.draft')
@@ -330,7 +331,7 @@ export function questionIn(written: string): string | null {
 }
 
 /** What passes by itself. A model that the area does not have is not missing: that is how its bases are searched. */
-export const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'late', 'too_slow', 'no_money'])
+export const PASSES: ReadonlySet<string> = new Set(['not_ready', 'away', 'stopped', 'late', 'too_slow', 'no_money'])
 function lacksOf(answer: SearchAnswer | null, notDrafted: NotDrafted | null): string | null {
   const lacks = [['meaning', answer?.without], ['sorting', answer?.notSorted], ['draft', notDrafted]].flatMap(([what, why]) => (why && PASSES.has(why) ? [`${what}: ${why}`] : []))
   return lacks.length === 0 ? null : lacks.join(', ')

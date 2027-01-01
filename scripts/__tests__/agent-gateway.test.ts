@@ -29,6 +29,10 @@ const WAYS: Record<string, Array<{ methods: string[]; by: string[] }>> = {
   Session: [{ methods: ['change'], by: [`${RUNTIME}/connectors/sql/proof/place.ts`] }],
 }
 
+const METHODS = new Set(Object.values(WAYS).flatMap((ways) => ways.flatMap(({ methods }) => methods)))
+/** A name in the code that is none of the methods leads to none of them, so the type checker need not work out what stands before it. It takes gigabytes for all. */
+const mayLead = (name: ts.Node): boolean => !(ts.isIdentifier(name) || ts.isPrivateIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name)) || METHODS.has(name.text)
+
 /** The interface or class that declares a method, with everything that a class says it implements. */
 function ownersOf(declaration: ts.Declaration): string[] {
   const parent = declaration.parent
@@ -47,7 +51,7 @@ function callsOf(files: string[], options: ts.CompilerOptions, host?: ts.Compile
     if (!files.includes(source.fileName) || isTest(path) || path.startsWith(`${RUNTIME}/testing/`)) continue
     const visit = (node: ts.Node): void => {
       const name = ts.isPropertyAccessExpression(node) ? node.name : ts.isElementAccessExpression(node) ? node.argumentExpression : ts.isBindingElement(node) ? (node.propertyName ?? node.name) : null
-      if (name) {
+      if (name && (ts.isElementAccessExpression(node) && ts.isIdentifier(name) || mayLead(name))) {
         const symbols = symbolsOf(checker, node, name)
         for (const declaration of symbols.flatMap((symbol) => symbol.declarations ?? []))
           for (const owner of ownersOf(declaration)) {
@@ -103,7 +107,7 @@ describe('no way around the gateway', () => {
     expect(calls.filter((call) => !allowed(call))).toEqual([])
     // and it found the calls that are there
     for (const way of ['ToolConnector.read', 'ToolConnector.write', 'ToolConnector.document', 'Systems.write', 'Systems.document', 'Systems.ofCheck', 'Gateway.forCheck', 'Gateway.forProof', 'AttemptTools.call', 'ConnectorSource.of', 'ConnectorSource.ofCheck', 'Session.change']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
-    // TypeScript reads the whole Runtime for it: half a minute on a quiet machine, twice that beside other work
+    // TypeScript reads the whole Runtime for it: a third of a minute on a quiet machine, more beside other work
   }, 180_000)
 
   test('only the check of a database reads with a login that may write', () => {

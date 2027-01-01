@@ -242,6 +242,44 @@ describe('item mentions are stored with the links', () => {
 })
 
 describe('document and heading mentions', () => {
+  test("a document of a spec is said with its spec's title now, also after the spec was renamed; one of the project has none", async () => {
+    const m = await aProject()
+    await write(m.designId, '# Design\n\n## Storage\n\nA table.\n')
+    await write(m.requirementsId, '# Requirements\n\nSee [Checkout: Design](design.md), [Storage](design.md#storage) and [House rules](../../steering/rules.md).\n')
+    const titles = async () => (await mentions(m.requirementsId)).map((x) => [x.title, x.specTitle, x.found])
+    expect(await titles()).toEqual([
+      ['Design', 'Checkout', true],
+      ['Design', 'Checkout', true],
+      ['House rules', undefined, true],
+    ])
+    await w.t.db.withOrg(A, (tx) => tx.sql`update specs set title = 'Pay at the end' where org_id = ${A} and project_id = ${m.projectId}`, { userId: P.owner.userId })
+    expect((await titles()).map(([, specTitle]) => specTitle)).toEqual(['Pay at the end', 'Pay at the end', undefined])
+    // a deleted document is said to be gone, and nothing else of it; once it is there again, it is as before
+    const deleted = (at: Date | null) => w.t.db.withOrg(A, (tx) => tx.sql`update spec_documents set deleted_at = ${at} where org_id = ${A} and id = ${m.steeringId}`, { userId: P.owner.userId })
+    await deleted(new Date())
+    expect((await mentions(m.requirementsId)).filter((x) => !x.found)).toEqual([
+      { href: '../../steering/rules.md', target: 'document', ref: null, documentId: null, documentKind: null, documentName: null, specSlug: null, heading: null, title: null, status: null, found: false },
+    ])
+    await deleted(null)
+    expect((await titles())[2]).toEqual(['House rules', undefined, true])
+  })
+
+  test('a page that was deleted with its spec is said to be gone in the text of another one', async () => {
+    const m = await aProject()
+    const other = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' as const }, m.projectId, { name: 'Refunds', type: 'feature', flow: 'requirements-first' }), { userId: P.owner.userId })
+    await write(m.requirementsId, '# Requirements\n\nSee [Refunds: Requirements](../refunds/requirements.md) and [its start](../refunds/requirements.md#introduction).\n')
+    const said = async () => (await mentions(m.requirementsId)).map((x) => [x.href, x.documentId, x.title, x.specTitle, x.found])
+    const there = await said()
+    expect(there[0]).toEqual(['../refunds/requirements.md', other.documents.find((d) => d.kind === 'requirements')!.id, 'Requirements', 'Refunds', true])
+    expect((await w.call(P.owner, 'DELETE', `${org()}/specs/${other.spec.id}`)).status).toBe(204)
+    expect(await said()).toEqual([
+      ['../refunds/requirements.md', null, null, undefined, false],
+      ['../refunds/requirements.md#introduction', null, null, undefined, false],
+    ])
+    expect((await w.call(P.owner, 'POST', `${org()}/specs/${other.spec.id}/restore`, {})).status).toBe(200)
+    expect(await said()).toEqual(there)
+  })
+
   test('a heading link is found by its slug; renaming the heading breaks it and keeps the backlink', async () => {
     const m = await aProject()
     await write(m.steeringId, '# House rules\n\n## Session timeout\n\nAfter 15 minutes.\n')

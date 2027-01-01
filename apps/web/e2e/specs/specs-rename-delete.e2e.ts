@@ -117,8 +117,8 @@ test('a product document and a design document get another title and name, and a
   await client.call('specs.projectDocs.create', { params, body: { kind: 'steering', name: 'payemnts', title: 'Payemnts' } })
   await client.call('specs.projectDocs.create', { params, body: { kind: 'system_design', name: 'overveiw', title: 'Overveiw', scope: 'overview' } as never })
 
-  // the open page may ask once more for its comments or its checks when the text is deleted and the page has not left it yet
-  consoleGuard.allow(/\/documents\/[\w-]+\/(checks|comment-threads)(\?|$)/)
+  // the open page may ask once more for its comments, its checks or what it mentions when the text is deleted and the page has not left it yet
+  consoleGuard.allow(/\/documents\/[\w-]+\/(checks|comment-threads|mentions|links)(\?|$)/)
   for (const [tab, old, name] of [['product', 'payemnts', 'payments'], ['design', 'overveiw', 'overview']] as const) {
     await page.goto(`${specsPaths.project(team.orgSlug, 'RED')}/${tab}/${old}`)
     await (await inDocumentMenu(page, '[data-item-rename="document"]')).click()

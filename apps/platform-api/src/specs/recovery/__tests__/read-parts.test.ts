@@ -38,6 +38,14 @@ describe('which files are read', () => {
     expect(out.code.length + [...out.unread.values()].reduce((n, l) => n + l.length, 0)).toBe(out.files)
   })
 
+  test('with the tests they are code like any other; what only helps them stays out, and one of code that nothing uses too', () => {
+    const files = new Map(['src/cart.ts', 'src/cart.test.ts', 'src/old.test.ts', 'tests/orders.json', 'tests/logo.png', 'tests/jest.config.ts', 'tests/README.md', 'node_modules/x/test/a.js'].map((path) => [path, blob()] as const))
+    const out = sortFiles(files, NONE, new Set(['src/old.test.ts']), true)
+    expect(out.code.map((f) => f.path)).toEqual(['src/cart.test.ts', 'src/cart.ts'])
+    expect(Object.fromEntries(out.unread)).toEqual({ unused: ['src/old.test.ts'], tests: ['tests/orders.json', 'tests/logo.png', 'tests/jest.config.ts', 'tests/README.md', 'node_modules/x/test/a.js'] })
+    expect(sortFiles(files, NONE, new Set()).code.map((f) => f.path)).toEqual(['src/cart.ts'])
+  })
+
   test('a repository with tests alone has nothing to read', () => {
     const out = sortFiles(new Map([['tests/a_test.py', blob()], ['tests/b_test.py', blob()]]), NONE, new Set())
     expect(out.code).toEqual([])
@@ -54,6 +62,10 @@ describe('the files that are opened of a very large product', () => {
     const files = [file('a/util.ts', 90_000), file('a/Page.tsx'), file('a/order-controller.ts'), file('b/x.ts'), file('b/y.ts', 5_000), file('c/z.ts')]
     expect([...chosenFiles(files, 3)].sort()).toEqual(['a/Page.tsx', 'b/y.ts', 'c/z.ts'])
     expect([...chosenFiles(files, 5)].sort()).toEqual(['a/Page.tsx', 'a/order-controller.ts', 'b/x.ts', 'b/y.ts', 'c/z.ts'])
+  })
+
+  test('a test never takes the place of the code beside it', () => {
+    expect([...chosenFiles([file('a/Page.test.tsx', 90_000), file('a/util.ts'), file('b/x_test.go', 90_000), file('b/x.go')], 2)].sort()).toEqual(['a/util.ts', 'b/x.go'])
   })
 })
 

@@ -7,7 +7,7 @@ import { secretsOfFunctions, siteSecretName, sitesWithSignIn } from '@nexgile/ag
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, deleteTrouble, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
+import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, deleteTrouble, forgetConnectionLook, getConnection, getSecret, holdArea, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
 import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { workerSecretName } from '../workers/settings.ts'
 import { clean, NEW_REFUSED_TROUBLE } from './area-secrets.ts'
@@ -58,7 +58,7 @@ export interface ShownConnection extends Pick<ConnectionRow, 'name' | 'kind' | '
 }
 
 /** `not_right`: it does not do what the settings of the connection say. `part`: which of its secrets it is, where it has several. */
-export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'not_stored' | 'not_usable' | 'not_right' | 'wrong_time'; message: string; part?: string; time?: keyof SecretTimes }
+export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; code: 'no_connection' | 'changed' | 'not_stored' | 'not_usable' | 'not_right' | 'wrong_time'; message: string; part?: string; time?: keyof SecretTimes }
 
 /** The secret with which the system of a ready connection signs its events: its name for people, and the one of its row, which no connection can have. */
 export const EVENT_SECRET = 'events'
@@ -95,6 +95,7 @@ interface ToKeep {
   endsAt: Date | null
   oldUntil: Date | null
 }
+const isSameTime = (one: Date | null, other: Date | null): boolean => (one?.getTime() ?? null) === (other?.getTime() ?? null)
 const earlier = (one: Date | null, other: Date | null): Date | null => (one && other ? (one < other ? one : other) : one ?? other)
 
 /** Only the site knows whether a password is right. */
@@ -199,8 +200,11 @@ export class KeptSecrets {
     return null
   }
 
-  /** Another end of what is kept, such as after a look at the page of the vendor. A certificate says itself when it ends at the latest. */
-  async setEnd(areaId: string, name: string, endsAt: Date | null, actor: Person, part: string | null = null): Promise<SecretKept> {
+  /**
+   * Another end of what is kept, such as after a look at the page of the vendor. A certificate says itself when it ends at the latest. `was`: the end that somebody has seen before; another one
+   * since then is not overwritten.
+   */
+  async setEnd(areaId: string, name: string, endsAt: Date | null, actor: Person, part: string | null = null, was?: Date | null): Promise<SecretKept> {
     const { store, clock } = this.deps
     const wrongTime = this.problemOfTimes({ endsAt })
     if (wrongTime) return wrongTime
@@ -212,7 +216,9 @@ export class KeptSecrets {
       const value = this.valueOf(areaId, secret)
       const looked = value === null || (connection.kind !== 'worker' && part !== null) ? null : ((await this.deps.look?.(connection, value)) ?? null)
       const end = earlier(endsAt, looked?.problem === null ? looked.endsAt : null)
-      if (await setSecretEnds(tx, row, { endsAt: end, oldUntil: secret.oldUntil })) await addAreaEvent(tx, clock, { type: 'connection.secret_end_set', v: 1, actor, details: { connection: name, endsAt: end?.toISOString() ?? null, ...(part !== null && { part }) } })
+      await holdArea(tx)
+      if (await setSecretEnds(tx, row, { endsAt: end, oldUntil: secret.oldUntil }, was)) await addAreaEvent(tx, clock, { type: 'connection.secret_end_set', v: 1, actor, details: { connection: name, endsAt: end?.toISOString() ?? null, ...(part !== null && { part }) } })
+      else if (was !== undefined && !isSameTime((await getSecret(tx, row))?.endsAt ?? null, end)) return { kind: 'refused', code: 'changed', message: 'Somebody else has changed this day meanwhile. Look at it again.' }
       return { kind: 'kept', wasCut: false }
     }, 'secrets.set_end')
   }
@@ -223,6 +229,7 @@ export class KeptSecrets {
     return store.inArea(areaId, async (tx) => {
       const connection = await getConnection(tx, name)
       const row = connection && secretRows(connection).find((one) => one.part === part)?.row
+      await holdArea(tx)
       if (!row || (await deleteOldSecrets(tx, { name: row })).length === 0) return false
       // no call signs in with that one any more
       await deleteTrouble(tx, newRefused(row))
@@ -256,6 +263,8 @@ export class KeptSecrets {
 
   private async write(tx: AreaTx, areaId: string, name: string, values: readonly ToKeep[], actor: Person): Promise<void> {
     const { clock, keys } = this.deps
+    // before the secrets, as whoever changes the settings does: otherwise the two can wait for each other
+    await holdArea(tx)
     let signsInAnew = false
     for (const { part, row, value, endsAt, oldUntil } of values) {
       const before = await getSecret(tx, row)
@@ -285,6 +294,7 @@ export class KeptSecrets {
       // what nobody needs any more has only its own name
       const rows = part !== null || own.some(({ row }) => row === name) ? own : [...own, { row: name, part: null }]
       let [isRemoved, wasForSignIn] = [false, false]
+      await holdArea(tx)
       for (const one of rows) {
         if (!(await deleteStoredSecret(tx, one.row))) continue
         isRemoved = true

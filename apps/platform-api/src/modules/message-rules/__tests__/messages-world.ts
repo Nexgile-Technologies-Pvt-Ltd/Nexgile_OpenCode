@@ -1,6 +1,7 @@
 /** What the tests of the rules for messages stand on (CTL-13): the organisations of the sets of rules, a checking service and a provider of a model that are only made up. */
 import { afterAll, beforeAll, beforeEach } from 'bun:test'
 import { createHmac } from 'node:crypto'
+import { MeaningsAway } from '@nexgile/agent-runtime/content-checks/alone'
 import { type CreateMessageRuleBody, MessageRuleList, MessageRuleMade, type MessageRuleWhat, TriedMessage } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { madeUpSubjects } from '../../../../../../infra/dev/made-up-subjects.ts'
@@ -106,6 +107,18 @@ export async function tried(body: { text?: string; file?: { name: string; conten
 export const shown = (pieces: TriedMessage['text'] | null | undefined): string => (pieces ?? []).map((piece) => (typeof piece === 'string' ? piece : `<${piece.kind} ${piece.number}>`)).join('')
 export const events = () => w.t.admin<{ action: string; target_type: string; target_id: string; details: Record<string, unknown> }[]>`
   select action, target_type, target_id, details from audit_events where org_id = ${A()} and action like 'message_rule%' and occurred_at >= ${since}::text::timestamptz order by occurred_at, id`
+/** While `work` runs nobody can look for names in these texts, as on a machine with too little memory. */
+export async function withoutNames<T>(work: () => Promise<T>, inTexts = /./): Promise<T> {
+  const away = () => Promise.reject(new MeaningsAway('too_little_memory'))
+  const find = async (texts: readonly string[]) => (texts.some((text) => inTexts.test(text)) ? away() : texts.map(() => []))
+  app.deps.meaningFinder = { find, places: away, harms: away, whyNot: async () => 'too_little_memory', close: async () => {} }
+  try {
+    return await work()
+  } finally {
+    delete app.deps.meaningFinder
+  }
+}
+export const NAMES: MessageRuleWhat = { kind: 'personal', kinds: ['name'] }
 export const EMAIL: MessageRuleWhat = { kind: 'personal', kinds: ['email'] }
 export const HERON: MessageRuleWhat = { kind: 'words', words: ['Project Heron'] }
 export const ownService = (more: Partial<Extract<MessageRuleWhat, { kind: 'service' }>> = {}): MessageRuleWhat => ({ kind: 'service', url: service.url, seconds: 2, away: 'stop', everywhere: false, ...more })

@@ -719,7 +719,13 @@ export type UpdateThemeBody = z.infer<typeof UpdateThemeBody>
 
 /** The work item made from a theme: its key and id (the theme now links to it). */
 export const ThemeWorkItemAnswer = z.strictObject({ workItem: z.strictObject({ id: Id, key: z.string().max(16) }), link: FeedbackLink })
-export const CreateThemeSpecBody = z.strictObject({ type: SpecTypeSchema.default('feature') })
+/**
+ * The ids of the theme's links that the person saw beside the button. Has the theme got another one to a work item (a
+ * spec) since, nothing is made: 409 `conflict`, `details.reason: "made_meanwhile"`.
+ */
+const SeenLinks = z.array(Id).max(200)
+export const CreateThemeWorkItemBody = z.strictObject({ seen: SeenLinks.optional() })
+export const CreateThemeSpecBody = z.strictObject({ type: SpecTypeSchema.default('feature'), seen: SeenLinks.optional() })
 export const ThemeSpecAnswer = z.strictObject({ spec: z.strictObject({ id: Id, slug: z.string().max(200) }), link: FeedbackLink })
 
 export const CreateFeedbackLinkBody = z.discriminatedUnion('toKind', [
@@ -1071,6 +1077,7 @@ export const SPECS_FEEDBACK_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/themes/:themeId/work-items',
     params: ThemeParams,
+    body: CreateThemeWorkItemBody.optional(),
     response: ThemeWorkItemAnswer,
     status: 201,
     auth: 'session',

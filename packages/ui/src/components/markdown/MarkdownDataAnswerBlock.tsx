@@ -1,7 +1,7 @@
 /**
  * MarkdownDataAnswerBlock: the card of an answer to a question about data (WIS-5), from a ```data-answer fence with the file that `database_answer` wrote:
  * `{"src": "…/answer-0123456789ab.json"}`. The card is read from the file and never from the fence, so that a number is what the database gave and not what stands in
- * the text of an agent. A file that is no card, or that is gone, says so.
+ * the text of an agent. A file that is no card, or that is gone, says so. A card that the app did not write (`notOurs`) is shown as unchecked, and there is nothing to do with it.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -40,7 +40,7 @@ export function MarkdownDataAnswerBlock({ code, className }: { code: string; cla
   }, [src, onReadFile, isPicture, tries])
   if (isPicture) return <div className={className}><PreviewBlockFrame><PreviewBlockHeader icon={<BarChart3 />} title={t('dataAnswer.title')} /></PreviewBlockFrame></div>
   const read = state.src === src ? state : null
-  if (read?.card) return <DataAnswerCard card={read.card} className={className} actions={Actions && <Actions card={read.card} first={read.first ?? read.card} at={at} onCard={(card) => setState((last) => ({ ...last, card }))} />} />
+  if (read?.card) return <DataAnswerCard card={read.card} className={className} actions={Actions && !read.card.notOurs && <Actions card={read.card} first={read.first ?? read.card} at={at} onCard={(card) => setState((last) => ({ ...last, card }))} />} />
   const isWrong = src === null || !onReadFile || read?.isWrong
   return (
     <div className={className} data-answer-card={isWrong ? 'wrong' : 'reading'}>

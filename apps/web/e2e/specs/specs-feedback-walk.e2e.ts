@@ -16,7 +16,7 @@
  * - Open points and work items are gone through with the same arrows and keys.
  * The order, the filters and the rights on the server are in `apps/platform-api/src/feedback/__tests__/feedback.integration.ts`.
  */
-import type { Locator, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { isPlatformApiError, type FeedbackItem, type FeedbackStatus, type PlatformClient, type Theme } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
@@ -140,8 +140,8 @@ test('@speed EAS-3: from the third message of a filtered list to its end and bac
   await expect(step(page, 'after')).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('j')
   await holds(() => title(page).textContent(), inList[11]!.title, 500, 'the last message')
+  await expect.poll(async () => (await times()).length, { message: 'each step was measured' }).toBe(9)
   const took = await times()
-  expect(took).toHaveLength(9)
   console.log(`[eas-3] the next message: p95 ${percentile(took, 0.95)} ms, median ${percentile(took, 0.5)} ms`)
   if (await budgetCounts(page)) expect(percentile(took, 0.95)).toBeLessThan(300)
 
@@ -470,8 +470,9 @@ test('@speed EAS-3: in a list of 5,000 from the 120th message on, over the end o
     await expect(title(page)).toHaveText(nth(at))
   }
   await expect(count(page)).toHaveText(place(160, 5000))
+  // the last ones are counted with the next frame that is drawn, which a slow browser has not reached yet
+  await expect.poll(async () => (await times()).length, { message: 'each step was measured' }).toBe(40)
   const took = await times()
-  expect(took).toHaveLength(40)
   console.log(`[eas-3] the next of 5,000: p95 ${percentile(took, 0.95)} ms, median ${percentile(took, 0.5)} ms`)
   if (await budgetCounts(page)) expect(percentile(took, 0.95)).toBeLessThan(300)
   // the list had 150 rows; the one that was read last is the 160th

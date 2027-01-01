@@ -294,8 +294,8 @@ export class SecretsService {
     const now = new Date(this.now())
     const version = await this.versionIn(tx, workspaceId, now, only)
     const platformEnv: Record<string, string> = {}
-    // No agent works in the machine of a build, so nothing of the platform's own goes there.
-    const [build] = await tx.named('secrets.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind = 'environment_build'`
+    // No agent works in the machine of a build or of the code index, so nothing of the platform's own goes there.
+    const [build] = await tx.named('secrets.is_build')`select 1 from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and kind in ('environment_build', 'code_index')`
     if (!build) for (const name of PLATFORM_SECRET_NAMES) {
       const value = this.platformSecrets[name]
       if (value !== null && value !== '') platformEnv[name] = value

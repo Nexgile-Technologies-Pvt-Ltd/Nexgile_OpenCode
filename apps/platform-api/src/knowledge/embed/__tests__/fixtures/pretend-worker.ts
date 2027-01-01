@@ -5,8 +5,8 @@
 import { addedByWindows } from '../../../../__tests__/windows-environment.ts'
 
 const LENGTH = 384
-/** What a process gets from its shell or from Windows is not the service's. */
-const foreign = (name: string) => !['PATH', 'PWD', 'SHLVL', '_'].includes(name.toUpperCase()) && !addedByWindows(name)
+/** What a process gets from its shell or from Windows is not the service's, and that the library reports nothing to its maker (CTL-10) is no secret. */
+const foreign = (name: string) => !['PATH', 'PWD', 'SHLVL', '_', 'ORT_DISABLE_TELEMETRY'].includes(name.toUpperCase()) && !addedByWindows(name)
 const say = (x: unknown) => process.stdout.write(`${JSON.stringify(x)}\n`)
 if (process.argv.includes('--no-model')) process.exit(1)
 if (process.argv.includes('--never-ready')) await Bun.sleep(60_000)

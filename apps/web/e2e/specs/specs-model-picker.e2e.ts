@@ -133,8 +133,12 @@ test('in a chat: a word with what it is good for and what it costs, the names un
   const costOf = async (text: string, word: ModelWord) => {
     await question.fill(text)
     await now.click()
+    // the list hears the keyboard once it has the focus; the prices are known here, so they can be read before that
+    await expect(async () => expect(await menu(page).evaluate((el) => el.contains(document.activeElement))).toBe(true)).toPass({ timeout: 10_000 })
     const said = await inDollars(cost(page, word))
     await page.keyboard.press('Escape')
+    // an Enter in the same moment would still meet the open list
+    await expect(entry(page, word)).toHaveCount(0)
     return said
   }
   const [write, find] = [await costOf('Write a deep specification for trying a payment again.', 'strong'), await costOf('Where is the retry of a payment described?', 'strong')]
@@ -220,8 +224,10 @@ test('in a chat: a word with what it is good for and what it costs, the names un
     await page.emulateMedia({ colorScheme })
     for (const width of [1440, 1280, 640, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
-      await now.click()
+      // as long as a hand presses: the sheet has come under the mouse by then, and letting go there is no choice
+      await now.click({ delay: 120 })
       await expect(menu(page)).toBeVisible()
+      await expect(now).toHaveAttribute('data-model-word-choice', 'recommended')
       expect(await sideways(page), `${width} px, ${colorScheme}`).toBeLessThanOrEqual(0)
       await expect(async () => {
         const at = (await menu(page).boundingBox())!
@@ -230,8 +236,7 @@ test('in a chat: a word with what it is good for and what it costs, the names un
       }).toPass({ timeout: 5_000 })
       if (width < 640) for (const row of await menu(page).locator('[role^=menuitem]').all()) expect((await row.boundingBox())!.height, 'a thumb hits it').toBeGreaterThanOrEqual(44)
       if (width === 1280 || width === 320) {
-        // on a phone nothing but the sheet can be reached, as with the menu of a page
-        await expectNoSeriousViolations(page, width === 320 ? { include: '[data-model-word-menu]' } : {})
+        await expectNoSeriousViolations(page)
         await testInfo.attach(`picker-${width}-${colorScheme}.png`, { body: await page.screenshot(), contentType: 'image/png' })
       }
       await page.keyboard.press('Escape')

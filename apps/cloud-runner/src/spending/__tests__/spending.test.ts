@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { BudgetEndNotice } from '@nexgile/core/types'
 import type { RunnerSpendRequest } from '@nexgile/platform-client/internal'
 import type { LlmConnection } from '@nexgile/shared/config'
+import { typingAgent } from '@nexgile/server-core/services/code-completion/agent-name'
 import type { PlatformApi } from '../../platform-api.ts'
 import { UsageMeter, type SideUsageInput } from '../../telemetry/usage.ts'
 import type { RunnerEventEntry } from '../../events-outbox.ts'
@@ -24,6 +25,8 @@ let dir: string
 let platform: FakePlatform
 let payer: string | null
 let working: Set<string>
+/** Chats that have used what they themselves may cost. */
+let full: Set<string>
 let stopped: Array<[string, BudgetEndNotice]>
 let changes: number
 let events: RunnerEventEntry[]
@@ -39,16 +42,16 @@ function open(): Spending {
   })
   meter = new UsageMeter({ configDir: dir, enqueue: (more) => events.push(...more), spending: made.metered })
   made.setEngine({
-    sessionIds: () => ['chat-1', 'chat-2'], has: (id) => id.startsWith('chat-'), connectionOf: () => 'org-models', modelOf: () => 'm',
+    sessionIds: () => ['chat-1', 'chat-2'], has: (id) => id.startsWith('chat-'), connectionOf: () => 'org-models', modelOf: () => 'm', newChatConnection: () => 'org-models',
     spendingOf: () => ({ payer, work: 'chat' }), isWorking: (id) => working.has(id),
-    stopAtBudget: (id, end) => stopped.push([id, end]), budgetsChanged: () => changes++, look: () => {},
+    hasRoom: async (id) => !full.has(id), stopAtBudget: (id, end) => stopped.push([id, end]), budgetsChanged: () => changes++, look: () => {},
   })
   return made
 }
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'spending-'))
   platform = new FakePlatform(25_000_000)
-  payer = MIA; working = new Set(); stopped = []; changes = 0; events = []
+  payer = MIA; working = new Set(); full = new Set(); stopped = []; changes = 0; events = []
   spending = open()
 })
 afterEach(async () => {
@@ -82,6 +85,60 @@ describe('a request to a model', () => {
     expect(platform.asked[0]!.purses[0]).toMatchObject({ payer: MIA, work: 'chat' })
     expect(counted()).toEqual([expect.objectContaining({ payer: MIA, work: 'chat', priced: true, costUsd: 0.01, purse: platform.asked[0]!.purses[0]!.id })])
     expect(counted()[0]).not.toHaveProperty('budgetUsd')
+  })
+
+  it('for a suggestion while somebody types counts for whoever types, as work of its own', async () => {
+    on()
+    const agent = typingAgent(ADAM)
+    await use(200, { sessionId: agent })
+    meter.onSideUsage({ agent, userId: ADAM, connectionSlug: 'org-models', model: 'm', connectionKind: 'byok', tokens: { input: 0, output: 200, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.002 })
+    expect(platform.asked[0]!.purses[0]).toMatchObject({ payer: ADAM, work: 'typing' })
+    expect(counted()).toEqual([expect.objectContaining({ payer: ADAM, work: 'typing', priced: true, costUsd: 0.002 })])
+    expect(events[0]).toMatchObject({ userId: ADAM })
+    platform.amount = 0
+    on(2)
+    // Its end stops no chat
+    working.add('chat-1')
+    expect(await pass({ sessionId: agent })).toMatchObject({ state: 'refused', message: expect.stringContaining('used up') })
+    expect(stopped).toEqual([])
+  })
+
+  it('of a chat that has used what it may cost does not leave, whether the organisation keeps budgets or not', async () => {
+    working.add('chat-1').add('chat-2')
+    full.add('chat-1')
+    spending.onHeartbeat(undefined)
+    for (const hasBudgets of [false, true]) {
+      if (hasBudgets) on()
+      const ended = new AbortController()
+      const asked = pass({}, 'm', ended.signal)
+      // the engine ends the turn, and with it the request, which is not answered before
+      expect(await Promise.race([asked, Bun.sleep(10).then(() => 'waits')])).toBe('waits')
+      ended.abort()
+      expect(await asked).toEqual({ state: 'refused', status: 403, message: 'This work has used what it may cost. Do not try again.' })
+      // an engine that does not end it gets the same answer a moment later
+      expect(await pass()).toMatchObject({ state: 'refused', status: 403 })
+      // what asks no model goes, and so do another chat and one that does not work
+      expect(await pass({ method: 'GET', path: '/v1/models', body: undefined })).toBeNull()
+      if (hasBudgets) await use(1, { sessionId: 'chat-2' })
+      else expect(await pass({ sessionId: 'chat-2' })).toBeNull()
+    }
+    working.delete('chat-1')
+    await use(1)
+    expect(stopped).toEqual([])
+  })
+
+  it('of a connection without a key comes this way while money is counted, or one of its models has a price', async () => {
+    spending.onHeartbeat(undefined)
+    expect(spending.isForAll()).toBe(true)
+    const free = createSpending({
+      configDir: dir, token: () => 'token', hostedConnection: 'org-platform-default', api: { call: () => Promise.reject(new Error('away')) } as unknown as PlatformApi, connection: () => null,
+      connections: () => [connection({ models: ['small', 'unknown-model'], modelPrices: { small: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } } }), connection({ slug: 'org-keyed', authType: 'api_key', models: ['m'], modelPrices: { m: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 } } })],
+      report: () => {}, waiting: () => [],
+    })
+    expect(free.isForAll()).toBe(false)
+    free.onHeartbeat({ budgets: true, version: 1 })
+    expect(free.isForAll()).toBe(true)
+    await free.stop()
   })
 
   it('that lists models or counts tokens is no use of one', async () => {
@@ -136,6 +193,23 @@ describe('before a turn', () => {
     expect(await spending.before('chat-1')).not.toHaveProperty('person')
   })
 
+  it('of a run of an automation is asked before it has a chat, for whoever the automation works for, and with the model that it takes', async () => {
+    const run = { automationId: 'nightly_1' }
+    platform.amount = 0
+    spending.onHeartbeat(undefined)
+    expect(await spending.beforeRun(run)).toBeNull()
+    expect(platform.asked).toEqual([])
+    on()
+    expect(await spending.beforeRun(run)).toMatchObject({ scope: 'person', resetsAt: END.resetsAt })
+    expect(platform.asked.at(-1)!.purses[0]).toMatchObject({ payer: 'automation:nightly_1', work: 'automation' })
+    // whose budget it is knows the platform alone
+    expect(await spending.beforeRun({ ...run, connection: 'org-models', model: 'm' })).not.toHaveProperty('person')
+    expect(await spending.beforeRun({ ...run, model: 'small' })).toBeNull()
+    platform.amount = 1_000_000
+    on(2)
+    expect(await spending.beforeRun(run)).toBeNull()
+  })
+
   it('what the turn before it used and no report took counts for whoever that one was for', async () => {
     on()
     await use(1_000)
@@ -154,6 +228,24 @@ describe('before a turn', () => {
     expect(changes).toBe(2)
     spending.onHeartbeat(undefined)
     expect(changes).toBe(3)
+  })
+
+  it('after a start what waits asks once, also when a report brought the version of the change before the first heartbeat', async () => {
+    on(1)
+    await use(1_000)
+    const killed = spending
+    // Raised while no runner was there; the report of what the last one left is answered with the new version
+    platform.version = 2
+    changes = 0
+    spending = open()
+    spending.settled()
+    await spending.before('chat-1')
+    expect(changes).toBe(0)
+    on(2)
+    expect(changes).toBe(1)
+    on(2)
+    expect(changes).toBe(1)
+    await killed.stop()
   })
 })
 

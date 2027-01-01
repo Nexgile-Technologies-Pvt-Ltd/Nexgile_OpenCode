@@ -17,6 +17,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { useTaken } from '../../shell/use-taken'
 import { DOCUMENT_ACCEPT, documentProblem, pickProblem } from '../assistant/attached'
 import { keepUnsentDocuments, keepUnsentText } from '../assistant/unsent'
 import type { StudioClient } from '../home-store'
@@ -84,7 +85,7 @@ export default function StudioStartPage({ client = platform }: { client?: Studio
   const heading = usePageHeadingFocus()
   const mayCreate = memberAllows(org, 'studio.project.create')
   const starter = useMemo(() => new AgentStarter(client, org.orgId), [client, org.orgId])
-  const [draft] = useState(() => takeDraft('studio', org.slug))
+  const draft = useTaken(`draft:studio:${org.slug}`, () => takeDraft('studio', org.slug))
   const [text, setText] = useState(draft?.text ?? '')
   const [{ files, refused }, setGiven] = useState<GivenFiles>(() => withFiles([], draft?.files ?? []))
   const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)

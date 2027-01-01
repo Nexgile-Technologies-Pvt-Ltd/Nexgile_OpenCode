@@ -11,6 +11,7 @@ input:
     about: { type: string, title: What it is about, maxLength: 1000 }
     lists: { type: array, title: Its lists, minItems: 1, maxItems: 10, items: { type: string, maxLength: 100 } }
     seenBy: { type: string, title: Who sees it, enum: [people] }
+    workspace: { type: string, title: "Its workspace, if the account is in more than one", minLength: 1, maxLength: 200 }
   required: [name, about, lists, seenBy]
 output:
   type: object

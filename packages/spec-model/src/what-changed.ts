@@ -9,7 +9,7 @@ import { splitRuleRef } from './feature-rules.ts';
 import { swappedNames } from './name-places.ts';
 import { hasPlaceholder } from './placeholders.ts';
 import { sourceAnchorsOf } from './source-anchors.ts';
-import { changedPieces, likeness, refsOf, sentenceAt, stemsIn, swappedValues, textPieces, valueLanguageOf, type TextPiece } from './value-places.ts';
+import { changedPieces, likeness, numberOf, refsOf, sentenceAt, stemsIn, swappedValues, textPieces, valueLanguageOf, withoutValues, type TextPiece } from './value-places.ts';
 import { termKey } from './terms.ts';
 import { valueKey, valuesIn, type ValueLanguage, type WrittenValue } from './written-values.ts';
 
@@ -103,8 +103,6 @@ export function whatChanged(before: string, after: string, { kind, known = [], l
   return [...found, ...goneRules(before, after, kind, next, changed.flatMap((c) => (c.before && !c.after ? [c.before] : [])))];
 }
 
-const withoutValues = (text: string): string => valuesIn(text).reduceRight((left, v) => `${left.slice(0, v.from)}0${left.slice(v.to)}`, text);
-
 /**
  * Whether a page changed in more than what `whatChanged` tells: a rule that is new, or one that says something else beside its values and names.
  * Who has only put the new values into another page has not brought that page in step with these.
@@ -123,6 +121,28 @@ export function changedInMore(before: string, after: string, { kind, known = [],
     if (!c.after) return false;
     const [was, now] = [withoutValues(c.before.text), withoutValues(c.after.text)];
     return was !== now && swappedNames(was, now, { known, language: written }).length === 0;
+  });
+}
+
+export interface ChangedWords {
+  /** Null: it is new. */
+  was: string | null;
+  /** Null: it is gone. */
+  now: string | null;
+}
+
+/** Every line of a page that is another one than before, whole, in the order of the page; empty when so much changed that nothing is told apart. */
+export function changedWords(old: string, next: string): ChangedWords[] {
+  const changed = changedPieces(writtenPieces(old), writtenPieces(next));
+  const at = (c: (typeof changed)[number]) => (c.after ?? c.before!).line;
+  const isAnother = (was: string, now: string) => {
+    const [a, b] = [numberOf(was), numberOf(now)];
+    return a !== null && b !== null && a !== b;
+  };
+  return changed.toSorted((a, b) => at(a) - at(b)).flatMap(({ before, after }) => {
+    const [was, now] = [before?.text ?? null, after?.text ?? null];
+    // two rules are alike in their WHEN and SHALL: by their numbers one is gone and the other is new
+    return was !== null && now !== null && isAnother(was, now) ? [{ was, now: null }, { was: null, now }] : [{ was, now }];
   });
 }
 

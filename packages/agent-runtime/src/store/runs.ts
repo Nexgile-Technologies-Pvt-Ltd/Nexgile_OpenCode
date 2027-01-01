@@ -329,6 +329,8 @@ export interface RunFilter {
   begunBy?: string
   /** Only what people call a case: no answer in a conversation, and no run that another one has started. */
   onlyCases?: boolean
+  /** Without those that nobody has to look at: another run has repeated them, or they are tried again by themselves after this moment. The same goes for a run that such a run has started. */
+  withoutTriedAgainAt?: Date
   /** Only those that work with this choice of a connection, as the package calls it. */
   choice?: { connection: string; key: string }
   /** The last run of the page before. */
@@ -437,6 +439,20 @@ export async function holdRun(tx: AreaTx, runId: string): Promise<HeldRun | null
       select r.state, r.case_id as "caseId", r.workflow, l.digest as "releaseDigest" from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
       where r.area_id = ${tx.area} and r.id = ${runId} for no key update of r`,
   )
+}
+
+/**
+ * Holds the runs that this one names: the one that has started it, the one that it repeats and the first of those. Whoever changes a run twice in one transaction
+ * asks for them, and whoever deletes the data of their case holds all runs of it, the oldest first. So this comes before `holdRun`, for a run that is over.
+ */
+export async function holdRunsBefore(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`
+    select r.id from runs r where r.area_id = ${tx.area} and r.id in (select unnest(array[n.parent_run_id, n.repeats_run_id, n.origin_run_id]) from runs n where n.area_id = ${tx.area} and n.id = ${runId}) order by r.id for key share of r`
+}
+
+/** A transaction that is about to name this run asks for it before its case, as whoever deletes the data of the case does: PostgreSQL would ask only when the name is written. */
+export async function holdNamedRun(tx: AreaTx, runId: string): Promise<void> {
+  await sqlOf(tx)`select 1 from runs where area_id = ${tx.area} and id = ${runId} for key share`
 }
 
 /** The digest of the release that a run works with. It never changes. Null: there is no such run. */

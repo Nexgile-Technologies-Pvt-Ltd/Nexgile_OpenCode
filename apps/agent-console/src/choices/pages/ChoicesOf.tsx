@@ -11,7 +11,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { type AllChoices, type NameWithChoices, type Possible, settingOf } from '../setting.ts'
-import { leadsToWords, TONES, whoWords } from '../words.ts'
+import { leadsApart, TONES, whoWords } from '../words.ts'
 import { ChoiceDialog, type ChoiceDialogProps, TakeAway } from './ChoiceDialog.tsx'
 import { useFound } from './found.tsx'
 
@@ -66,14 +66,15 @@ export function ChoicesOf({ of, isAlone = false, level = 2, ...around }: Around 
   const { t } = texts
   const id = useId()
   const Heading = `h${level}` as const
-  const { title, connection, package: from, packageTitle, choices, usual, starts, isUnused, setting } = of
+  const { title, connection, package: from, packageTitle, choices, usual, starts, isUnused, isWaiting, setting } = of
   const name = visible(title ?? connection)
   const dialogs = dialogsOf(around, of, name)
   const { shown, field, more } = useFound(choices, name)
   const hasButtons = dialogs !== null && !isAlone
+  const leadsWords = leadsApart(texts, choices.map((one) => one.leadsTo))
   const titleOf = (key: string): string => visible(choices.find((one) => one.key === key)?.title ?? key)
   const columns = [
-    { id: 'key', name: t('choices.column.key'), ...(isAlone && { className: 'w-[30%]' }) }, { id: 'leads', name: t('choices.column.leads'), ...(isAlone && { className: 'w-[34%]' }) }, { id: 'for', name: t('choices.column.for') },
+    { id: 'key', name: t('choices.column.key'), ...(isAlone && { className: 'w-[30%]' }) }, { id: 'leads', name: t('choices.column.leads'), ...(isAlone && { className: 'w-[34%]' }) }, { id: 'for', name: t('choices.column.for'), ...(!isAlone && { className: 'w-[26%]' }) },
     ...(hasButtons ? [{ id: 'do', name: t('choices.column.do'), isUnseen: true }] : []),
   ]
   return (
@@ -87,6 +88,7 @@ export function ChoicesOf({ of, isAlone = false, level = 2, ...around }: Around 
       </div>
       <Waiting area={around.area} shared={around.shared} name={setting.name} />
       {isUnused && <Notice>{t(packageTitle === null ? 'choices.unused.package' : 'choices.unused')}</Notice>}
+      {isWaiting && !isAlone && <p className="text-label text-secondary">{t('choices.waiting')}</p>}
       {field}
       <Table label={t('choices.of', { name: visible(connection) })} columns={columns} look={hasButtons ? 'few' : isAlone ? 'tiny' : 'short'} isInCard>
         {shown.map(({ key, title: words, leadsTo, for: who }) => (
@@ -101,7 +103,7 @@ export function ChoicesOf({ of, isAlone = false, level = 2, ...around }: Around 
                 <span className="flex items-baseline gap-1.5">
                   <Dot tone={TONES[leadsTo.state]} className="translate-y-[-1px]" />
                   <span className="min-w-0 wrap-anywhere">
-                    {leadsToWords(texts, leadsTo)}
+                    {leadsWords(leadsTo)}
                     <span className="block text-secondary">{t(`choices.state.${leadsTo.state}`)}</span>
                   </span>
                 </span>
@@ -132,7 +134,7 @@ export function ChoicesOf({ of, isAlone = false, level = 2, ...around }: Around 
 /** A name for which the area has only the connection of the package yet. */
 export function NoChoicesYet({ of, ...around }: Around & { of: Possible }) {
   const { t } = useTexts()
-  const { package: from, packageTitle, connection } = of
+  const { package: from, packageTitle, connection, isWaiting } = of
   const name = visible(connection)
   const dialogs = dialogsOf(around, of, name)
   const setting = settingOf(of)
@@ -141,6 +143,7 @@ export function NoChoicesYet({ of, ...around }: Around & { of: Possible }) {
     <li data-choices={`${from}.${connection}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
       <span className="min-w-0 wrap-anywhere">
         <span className="font-medium">{name}</span> <span className="text-label text-secondary">{t('choices.of.package', { title: visible(packageTitle ?? from) })}</span>
+        {isWaiting && <span className="block text-label text-secondary">{t('choices.waiting')}</span>}
       </span>
       {isLeft ? <Waiting area={around.area} shared={around.shared} name={setting} /> : dialogs && <ChoiceDialog {...dialogs} choice={null} />}
     </li>

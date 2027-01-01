@@ -2,11 +2,13 @@
 import { expect, test } from 'bun:test'
 import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { GoneBefore, SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
-import { DataSessions, type OpenPlace } from '../sessions.ts'
+import { DataSessions, type Turned } from '../sessions.ts'
+import { freeTurn } from '../turns.ts'
 
-const open: OpenPlace = { orgId: 'org', id: 'one', placeVersion: 1, limits: { seconds: 5, bytes: 1e9 }, place: { system: 'postgresql', way: 'password', settings: {} }, secret: async () => 'a-word-of-its-own', relayed: null }
+const open: Turned = { turn: freeTurn(6), orgId: 'org', id: 'one', placeVersion: '1', personId: null, limits: { seconds: 5, bytes: 1e9, calls: null }, place: { system: 'postgresql', way: 'password', settings: {} }, secret: async () => 'a-word-of-its-own', relayed: null, access: null }
 /** Sessions whose turns end as `turns` say, one after the other. */
-function sessionsWith(...turns: Array<Error | number>): { ask: (signal?: AbortSignal) => Promise<number | null>; tried: () => number } {
+const sessionsWith = (...turns: Array<Error | number>) => sessionsOf(open, ...turns)
+function sessionsOf(open: Turned, ...turns: Array<Error | number>): { ask: (signal?: AbortSignal) => Promise<number | null>; tried: () => number } {
   let tried = 0
   const sessions = Object.create(new DataSessions({ allowPrivate: [] }, Date.now, async () => { throw new Error('no relay here') }), {
     of: { value: () => ({ secrets: ['a-word-of-its-own'], pool: { use: async () => { const turn = turns[tried++]; if (turn instanceof Error) throw turn; return turn } } }) },
@@ -32,6 +34,15 @@ test('what passes in a moment and was never sent is tried again, and nothing els
     await expect(one.ask()).rejects.toThrow(failure.message)
     expect([failure.message, one.tried()]).toEqual([failure.message, 1])
   }
+})
+
+test('whether a source is back is asked once (ACR-9), and a session that was dead before says nothing of it', async () => {
+  const isTry = { ...open, turn: { ...freeTurn(6), isTry: true } }
+  const one = sessionsOf(isTry, passes(), 7)
+  await expect(one.ask()).rejects.toThrow('Too many connections.')
+  expect(one.tried()).toBe(1)
+  const back = sessionsOf(isTry, new GoneBefore('gone'), 7)
+  expect([await back.ask(), back.tried()]).toEqual([7, 2])
 })
 
 test('a Stop ends the tries, and no failure says a secret', async () => {

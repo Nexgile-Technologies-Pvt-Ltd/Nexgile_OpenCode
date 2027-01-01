@@ -55,6 +55,8 @@ interface CdpPropertyDescriptor { name: string; value?: CdpRemoteObject; get?: C
 interface CdpEvaluateResult { result: CdpRemoteObject; exceptionDetails?: { text: string; exception?: CdpRemoteObject } }
 
 const THREAD_ID = 1
+/** How long a program may take to end after its inspector went away */
+const ENDS_WITHIN_MS = 5_000
 const SCOPE_NAMES: Record<string, string> = {
   local: 'Local', closure: 'Closure', block: 'Block', script: 'Script', global: 'Global',
   module: 'Module', catch: 'Catch', with: 'With', eval: 'Eval', wasmExpressionStack: 'Stack',
@@ -211,7 +213,7 @@ export class NodeDebugAdapter implements DapTransport {
         await this.launch(args as unknown as NodeLaunchArguments)
         return undefined
       case 'configurationDone':
-        await this.requireCdp().send('Runtime.runIfWaitingForDebugger')
+        await this.run()
         return undefined
       case 'setBreakpoints':
         return this.setBreakpoints(args)
@@ -311,6 +313,20 @@ export class NodeDebugAdapter implements DapTransport {
     this.event('process', { name: args.program, systemProcessId: child.pid, isLocalProcess: true, startMethod: 'launch' })
     this.event('thread', { reason: 'started', threadId: THREAD_ID })
     this.event('initialized')
+  }
+
+  /**
+   * Lets the program run. One that ends at once, for example because its file is missing, takes the inspector with it
+   * before that has answered: it did run, and its output and its exit say how it ended. Only when it stays without its
+   * inspector it is stopped, which nobody could debug.
+   */
+  private async run(): Promise<void> {
+    try {
+      await this.requireCdp().send('Runtime.runIfWaitingForDebugger')
+    } catch (error) {
+      if (this.cdp) throw error
+      setTimeout(() => this.killProgram(), ENDS_WITHIN_MS).unref?.()
+    }
   }
 
   private programStderr(text: string): void {

@@ -9,6 +9,7 @@
  * - A part of a draft is taken, and the rest is thrown away.
  * - A written procedure as the start: a picture is not taken, a PDF of four pages is read, its rules come with their sentences, and nothing
  *   is in the project before the person takes the draft.
+ * - Something between the browser and the platform holds streams back: the answer comes all the same (without a runner, the test writes it).
  * - No AI connection; a viewer; the chat of somebody else; another organisation; the switch off.
  * - The keyboard alone, a phone (320 px), and axe in both themes.
  */
@@ -18,20 +19,24 @@ import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.
 import { ACTION, change, raisedLimit, refund, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
+import { closeMessages } from '../support/notices.ts'
 import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
+import { inDatabase } from './support/all-findings.ts'
 import { assistant, propose } from './support/assistant.ts'
 import { shareModel } from './support/model.ts'
-import { deletedBeforePress, makeProject } from './support/projects.ts'
+import { deletedBeforePress, makeProject, projectPath } from './support/projects.ts'
 import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   // Docker adds and removes the networks of runners while the page loads (support/workspace.ts)
   consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+  // the critical findings that another test makes for the same person lie over the chats, and stay while the mouse waits there
+  await closeMessages(page)
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
@@ -146,6 +151,21 @@ test('from the first sentence to a saved version', async ({ page, org, scriptedM
   await page.reload()
   await expect(take(page)).toBeEnabled({ timeout: 30_000 })
   await expect(page.locator('[data-assistant-message="person"]')).toHaveCount(1)
+  // Somebody who comes back to the project later reads on its first page that the draft waits, and the whole line in the list of chats leads to it
+  const chat = new RegExp(`chat=${new URL(page.url()).searchParams.get('chat')}`)
+  await page.goto(projectPath(org, project))
+  await expect(page.locator('[data-assistant-waits="draft"]')).toContainText(en('studio.canvas.draftWaits'))
+  await expectAccessible(page)
+  await shot(page, 'draft-waits')
+  await page.locator('[data-to-assistant]').click()
+  await expect(page).toHaveURL(chat)
+  await page.locator('[data-all-chats]').click()
+  const line = page.locator('[data-assistant-chats="1"]').getByRole('listitem')
+  await expect(line).toContainText(/waits? for your decision/)
+  // Below the title, where the words about the draft stand
+  await line.click({ position: { x: 20, y: (await line.boundingBox())!.height - 12 } })
+  await expect(page).toHaveURL(chat)
+  await expect(take(page)).toBeEnabled({ timeout: 30_000 })
   // Two presses save once
   await take(page).dblclick()
   await expect(page.locator('[data-assistant-saved="2"]')).toBeVisible()
@@ -164,7 +184,10 @@ test('from the first sentence to a saved version', async ({ page, org, scriptedM
   await page.locator('[data-project-view="picture"]').click()
   await expect(page.locator('[data-step="ask-finance"]')).toBeVisible()
   // What the draft said would wait is what is left to do now: the approval of the owners
-  await expect(page.locator('[data-package-findings]')).toHaveAttribute('data-package-findings', String(waiting))
+  await expect(page.locator('[data-package-findings]')).toHaveCount(0)
+  await expect(page.locator('[data-package-waiting]')).toHaveAttribute('data-package-waiting', String(waiting))
+  await page.locator('[data-to-rules]').click()
+  await expect(page).toHaveURL(/\/map$/)
 })
 
 test('files are attached with the picker, by dropping and by pasting, and the ones that cannot be read say why', async ({ page, org, scriptedModel, consoleGuard }) => {
@@ -501,6 +524,33 @@ test('two windows, a lost request, too many words, another organisation, signed 
   await deletedBeforePress(page.locator('[data-assistant-send]'), org, project)
   await expect(page.getByRole('alert').or(page.locator('[data-studio-problem], [data-project-deleted]')).first()).toBeVisible()
   await shot(page, 'project-gone')
+})
+
+test('where the proxy of a company holds every stream back, the words come all the same, and the end is the end', async ({ page, org, scriptedModel }) => {
+  await shareModel(page.request, org, await scriptedModel(assistant({})))
+  const project = await makeProject(page.request, org, 'Refund a customer', list(refund()))
+  const [chat, answer, me] = [crypto.randomUUID(), crypto.randomUUID(), (await platformClient(page.request).call('me.get', {})).user.id]
+  await inDatabase(`
+    await sql\`insert into studio_chats (id, org_id, project_id, user_id, title) values (\${v.chat}, \${v.org}, \${v.project}, \${v.me}, 'Refunds')\`
+    await sql\`insert into studio_chat_messages (id, org_id, chat_id, role, text, created_at, finished_at) values (gen_random_uuid(), \${v.org}, \${v.chat}, 'person', 'Who approves?', now() - interval '2 seconds', now())\`
+    await sql\`insert into studio_chat_messages (id, org_id, chat_id, role, status) values (\${v.answer}, \${v.org}, \${v.chat}, 'assistant', 'streaming')\`
+  `, { org: org.id, project: project.id, me, chat, answer })
+  const writes = (text: string, status = 'streaming') => inDatabase(`
+    await sql\`update studio_chat_messages set text = \${v.text}, seq = seq + 1, status = \${v.status}, finished_at = case when \${v.status} = 'done' then now() end where org_id = \${v.org} and id = \${v.answer}\`
+  `, { org: org.id, answer, text, status })
+  // nobody answers it, as when the proxy waits for the end of a stream that has none
+  let streams = 0
+  await page.route('**/assistant/chats/*/events', () => void streams++)
+  await page.goto(assistantPath(org, project, `?chat=${chat}`))
+  await expect(answers(page)).toHaveCount(1)
+  await writes('Above 5,000 euros')
+  await expect(answers(page)).toContainText('Above 5,000 euros', { timeout: 15_000 })
+  await expect(page.locator('[data-assistant-stop]')).toBeVisible()
+  await writes('Above 5,000 euros the finance team approves.', 'done')
+  await expect(answers(page)).toContainText('the finance team approves.')
+  await expect(page.locator('[data-assistant-stop]')).toHaveCount(0)
+  await expect(box(page)).toBeEditable()
+  expect(streams).toBe(1)
 })
 
 test('without an AI connection, as a viewer, and when Studio is turned off', async ({ page, org, addMember, browser }) => {

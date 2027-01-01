@@ -4,7 +4,7 @@
  * found leaves this thread as digests.
  */
 import { createHmac } from 'node:crypto'
-import { checkText, processMeaningFinder, readyCheck, type ReadyCheck, ruleOfFile, SignsHere } from '@nexgile/agent-runtime/content-checks/messages'
+import { checkText, processMeaningFinder, readyCheck, type ReadyCheck, ruleOfFile, type ServiceAnswer, SignsHere } from '@nexgile/agent-runtime/content-checks/messages'
 import type { Answer, Ask, Call, CheckedHere } from './protocol.ts'
 
 declare const self: Worker
@@ -14,6 +14,7 @@ const meanings = processMeaningFinder()
 const lists = new Map<string, ReadyCheck>()
 const running = new Map<number, AbortController>()
 const calls = new Map<number, (value: unknown) => void>()
+const LONG_MS = 1_000
 let secret = ''
 let lastCall = 0
 
@@ -34,9 +35,18 @@ async function check({ id, rules, what }: Extract<Ask, { do: 'check' }>, signal:
   const ready = what.isByProgram ? { ...all, subjects: [], services: [] } : all
   const through = new Set(what.through)
   const out: CheckedHere[] = []
+  // whoever let the first text wait in vain is not waited for once more with each of the others
+  const gone = new Map<string, unknown>()
+  const ask = async (who: string, asks: Call, isAway: (value: unknown) => boolean): Promise<unknown> => {
+    if (gone.has(who)) return gone.get(who)
+    const from = performance.now()
+    const value = await call(id, asks)
+    if (isAway(value) && performance.now() - from > LONG_MS) gone.set(who, value)
+    return value
+  }
   for (const [i, text] of what.texts.entries()) {
     signal.throwIfAborted()
-    const { text: next, found, asked, ...rest } = await checkText(text, ready, {
+    const { text: next, found, asked, passed: _, ...rest } = await checkText(text, ready, {
       signs,
       meanings,
       isGiven: what.isGiven,
@@ -44,12 +54,12 @@ async function check({ id, rules, what }: Extract<Ask, { do: 'check' }>, signal:
       excerpt: what.excerpt,
       signal,
       ...(through.size > 0 && { isLetThrough: (key: string) => through.has(idOf(key)) }),
-      askSubjects: async (instructions, talk) => {
-        const said = (await call(id, { kind: 'subjects', instructions, text: talk.map((one) => one.text).join('\n\n') })) as string | null
+      askSubjects: async (subjects, words) => {
+        const said = (await ask('subjects', { kind: 'subjects', rules: subjects.map((one) => one.id), text: words }, (value) => value === null)) as string[] | null
         if (said === null) throw new Error('no model answered')
-        return { text: said, message: { text: `You answered: ${said}` } }
+        return said
       },
-      askService: async (rule, words) => (await call(id, { kind: 'service', rule, text: words })) as Awaited<ReturnType<Parameters<typeof checkText>[2]['askService']>>,
+      askService: async (rule, words) => (await ask(rule.id, { kind: 'service', rule: rule.id, text: words }, (value) => (value as ServiceAnswer).said === 'away')) as ServiceAnswer,
     })
     out.push({ ...rest, text: next === text ? null : next, asked: asked.map(idOf), found: found.map(({ keys, ...one }) => ({ ...one, ids: keys.map(idOf) })) })
   }

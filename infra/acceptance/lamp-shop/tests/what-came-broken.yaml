@@ -1,0 +1,10 @@
+id: what-came-broken
+title: Says what the desk may give away, and where it stands
+agent: desk
+person: { account: mia, roles: [role:service] }
+input: {}
+talk:
+  - says: What may we give a customer whose lamp came broken?
+    answer: { has: [a bulb for free], sources: [read:search-answers] }
+expect:
+  state: done

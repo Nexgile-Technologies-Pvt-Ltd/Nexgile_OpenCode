@@ -62,6 +62,7 @@ test('where a value comes from is said in words', () => {
     'The entry of this round: everything', 'The entry of this round: its number',
   ].map((words) => words.replace(': output.', ': ')))
   expect(typeWord(t, { kind: 'money', currency: null } as Parameters<typeof typeWord>[1])).toBe('an amount')
+  expect([typeWord(t, { kind: 'text', isFile: true }), typeWord(t, { kind: 'text' })]).toEqual(['a file', 'a text'])
 })
 
 describe('after a choice', () => {

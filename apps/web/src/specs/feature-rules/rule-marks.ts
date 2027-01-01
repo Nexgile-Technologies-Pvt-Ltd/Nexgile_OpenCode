@@ -26,6 +26,8 @@ export interface RuleMark {
   label: string
   /** The state the mark says (RUL-2); without it the mark says what is planned. */
   certainty?: RuleCertainty
+  /** Of the words it says: read once, and the code does something else today, has another one than read. */
+  symbol?: string
   /** The mark says what was decided about a rule that looks wrong (RUL-4), or that its code is (`code`). */
   decision?: 'open' | 'unknown' | 'keep' | 'fix' | 'code'
 }
@@ -44,7 +46,7 @@ export function markElement(mark: RuleMark, open: OpenRule, doc: Document = docu
   if (mark.certainty) el.setAttribute('data-rule-certainty', mark.certainty)
   if (mark.decision) el.setAttribute('data-rule-decided', mark.decision)
   // the button's name is its `aria-label`: the symbol is not read out
-  el.textContent = mark.certainty ? `${CERTAINTY_WORDS[mark.certainty].symbol} ${mark.text}` : mark.text
+  el.textContent = mark.certainty ? `${mark.symbol ?? CERTAINTY_WORDS[mark.certainty].symbol} ${mark.text}` : mark.text
   el.setAttribute('aria-label', mark.label)
   // the caret stays where it was
   el.addEventListener('mousedown', (event) => event.preventDefault())

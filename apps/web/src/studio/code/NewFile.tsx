@@ -10,7 +10,7 @@ import { formatBytes, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FOCUS } from '../changes/parts'
-import { idsOf, partsListed, takesSkillFiles, templateName } from '../edit/new-things'
+import { idsOf, partsListed, startsOn, takesSkillFiles, templateName, today } from '../edit/new-things'
 
 const hasName = (part: PartName) => PACKAGE_PARTS[part].after !== undefined
 /** The kinds that a person can choose from: a file that exists once, only while it is missing. */
@@ -55,7 +55,7 @@ export function NewFileDialog({ files, like, groupsOn, onClose, onMake }: { file
     : t(problem.why === 'most' ? 'studio.code.newFile.most' : 'studio.code.newFile.mostFiles', { most: formatNumber(problem.most) })
   const make = () => {
     if (problem !== null || chosen?.words === null || (isTemplate && !isWrittenHere && !chosen)) return setIsAsked(true)
-    onMake(filePath(part, name), chosen ? chosen.words! : newFile(part, name, files, new Date().toISOString().slice(0, 10)))
+    onMake(filePath(part, name), chosen ? chosen.words! : newFile(part, name, files, part === 'notes' ? today() : startsOn(files)))
   }
   return (
     <SettingsDialog

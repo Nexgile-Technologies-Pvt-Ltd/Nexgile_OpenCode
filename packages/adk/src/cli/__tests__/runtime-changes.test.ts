@@ -158,6 +158,9 @@ describe('install', () => {
     const partly = (await said([{ base: 'closed-tickets', connections: ['answers'], why: 'takes_nothing' }, { base: 'handbook', connections: ['handbook'], why: 'not_for_them', roles: ['clerk', 'visitor'] }])).error
     expect(partly).toContain('Not everything of it works with these knowledge bases of Finance yet:\n  "closed-tickets" takes no documents from workflows of the package "refund", so the steps that bring one end with a problem. Whoever owns the base allows it on the page of the knowledge base in the Console, under "Who may", at "Packages whose workflows bring documents".\n  People with the role clerk or visitor may use "refund" and may not search in "handbook", so it finds nothing there for them.')
     expect(partly).not.toContain('Before it can be activated')
+    const less = (await said([{ base: 'goodwill', connections: ['answers'], why: 'not_in_all', roles: ['clerk'] }])).error
+    expect(less).toContain('Some people find less than others:\n  People with the role clerk may use "refund" and may not search in "goodwill", so it answers them from its other knowledge bases alone. That is right')
+    expect(less).not.toContain('Not everything of it works')
   })
 
   test('prints the id alone on the standard output, so that activate can take it', async () => {

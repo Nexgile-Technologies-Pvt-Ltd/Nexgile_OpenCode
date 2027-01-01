@@ -32,6 +32,8 @@ export interface WebPage {
   isEnd: boolean
   /** The day of the last change, when the page says one. */
   changedOn: string | null
+  /** The day on which it came out first, when the page says one. */
+  madeOn: string | null
   /** It asks for a password. */
   asksForPassword: boolean
   /** Without scripts, it shows nothing or only that they are missing. */
@@ -110,6 +112,7 @@ export function readWebPage(html: string, { waitsFor = null, leavesOut = null }:
     goesTo: of('meta').flatMap((el) => (attribute(el, 'http-equiv').toLowerCase() === 'refresh' ? (/^\s*0*(?:\.\d+)?\s*[;,]\s*(?:url\s*=\s*)?["']?([^"']+)/i.exec(attribute(el, 'content'))?.[1]?.trim() ?? []) : []))[0] ?? null,
     isClosed: says('noindex'), isEnd: says('nofollow'),
     changedOn: meta('article:modified_time', 'og:updated_time', 'datemodified', 'last-modified', 'dcterms.modified') || null,
+    madeOn: meta('article:published_time', 'datepublished', 'dcterms.created', 'dcterms.issued', 'dc.date', 'dcterms.date', 'date', 'pubdate') || null,
   }
   // what is left out is no text. A menu among it still says where the other pages are, and what the page asks of programs holds
   const without = leavesOut === null ? [] : (elementsFor(page, leavesOut) ?? []).filter((el) => el !== page && el.localName !== 'html' && el.parentNode)

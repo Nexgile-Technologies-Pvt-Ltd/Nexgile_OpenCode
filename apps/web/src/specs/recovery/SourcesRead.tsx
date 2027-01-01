@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AudioLines, Code, FileText, Image, Mail, Mic, Plus, PenTool, Presentation, Sheet, Ticket, type LucideIcon } from 'lucide-react'
+import { AudioLines, Code, FileText, Image, Mail, MessageSquare, Mic, NotebookText, Plus, PenTool, Presentation, Sheet, Text, Ticket, type LucideIcon } from 'lucide-react'
 import { trackerName, type RecoveryArea, type RecoveryPromise, type RecoveryRun, type RecoverySourceFile, type RecoveryFileKind, type RecoverySources, type RecoverySourceTickets } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
@@ -17,6 +17,7 @@ import { knowledgeFilePath, knowledgePath } from '../paths'
 import type { RunParams } from './dialogs'
 import { isOver, recoveryProblem, type RecoveryProblem } from './model'
 import { usePersonName } from './parts'
+import { sourceTitle } from './product-tree'
 import { factsOfFile, hasNoSources, NOT_READ_KEYS, PROMISES_SHOWN, repositoriesRead, sortedSources, sourcesMark, SOURCES_SHOWN, type RepositoryRead } from './sources-model'
 
 export interface SourcePlace {
@@ -25,7 +26,8 @@ export interface SourcePlace {
 }
 
 const KIND_ICONS = { document: FileText, note: FileText, table: Sheet, slides: Presentation, drawing: PenTool, picture: Image, email: Mail, recording: Mic, transcript: AudioLines } as const satisfies Record<RecoveryFileKind, LucideIcon>
-const LINK = `${SPECS_LINK} hover:text-accent`
+const WRITTEN_ICONS = { page: NotebookText, description: Text, answers: MessageSquare } as const satisfies Record<RecoverySources['written'][number]['kind'], LucideIcon>
+const LINK = `${SPECS_LINK} hover:text-accent pointer-coarse:inline-block pointer-coarse:py-3.5`
 const HEADING = 'text-label-lg font-semibold'
 
 /** What the run read; null until it is known, and for a run that reads the code only. */
@@ -69,7 +71,7 @@ function Row({ icon: Icon, name, facts, ...data }: { icon: LucideIcon; name: Rea
 
 function ShowAll({ count, onPress, ...data }: { count: number; onPress(): void; [data: `data-${string}`]: string | number | undefined }) {
   const { t } = useTranslation()
-  return <button type="button" className={`${LINK} min-h-9 self-start text-label-sm`} onClick={onPress} {...data}>{t('specs.recovery.sources.showAll', { count, number: formatNumber(count) })}</button>
+  return <button type="button" className={`${LINK} min-h-9 self-start text-label-sm pointer-coarse:min-h-11`} onClick={onPress} {...data}>{t('specs.recovery.sources.showAll', { count, number: formatNumber(count) })}</button>
 }
 
 function RepositoryRow({ repository: r, started }: { repository: RepositoryRead; started: boolean }) {
@@ -83,7 +85,7 @@ function FileRow({ file, at, started }: { file: RecoverySourceFile; at: SourcePl
   return (
     <Row
       icon={KIND_ICONS[file.kind]}
-      name={<ShellLink href={knowledgeFilePath(at.orgSlug, at.projectKey, file.id)} className={LINK}><bdi>{file.name}</bdi></ShellLink>}
+      name={<ShellLink href={knowledgeFilePath(at.orgSlug, at.projectKey, file.id)} className={`${LINK} pointer-coarse:-my-2`}><bdi>{file.name}</bdi></ShellLink>}
       facts={formatList(factsOfFile(file, { started }).map((w) => (typeof w === 'string' ? w : t(w.key, w.values))), { style: 'narrow' })}
       data-source-file={file.id}
       data-source-state={file.state}
@@ -111,7 +113,7 @@ function NotRead({ files, at, run }: { files: readonly RecoverySourceFile[]; at:
   if (files.length === 0) return null
   return (
     <details className="min-w-0 text-label-sm" data-sources-not-read={files.length}>
-      <summary className="cursor-pointer py-2 font-medium">{t(run.startedAt === null ? 'specs.recovery.sources.willNotRead' : 'specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
+      <summary className="cursor-pointer py-2 font-medium pointer-coarse:py-3">{t(run.startedAt === null ? 'specs.recovery.sources.willNotRead' : 'specs.recovery.sources.notRead', { count: files.length, files: formatNumber(files.length) })}</summary>
       <ul className="flex min-w-0 flex-col gap-1.5 pb-1">
         {files.map((f) => (
           <li key={f.id} className="min-w-0 wrap-anywhere" data-source-file={f.id} data-source-why={f.why}>
@@ -136,6 +138,7 @@ export function WhatIRead({ run, areas, sources: s, at, mayAdd }: { run: Recover
       <h2 id={id} className={HEADING}>{t(started ? 'specs.recovery.sources.title' : 'specs.recovery.sources.titlePlanned')}</h2>
       <ul className="flex min-w-0 flex-col divide-y divide-border">
         {repositoriesRead(run, areas).map((r) => <RepositoryRow key={r.id} repository={r} started={started} />)}
+        {s.written.map((w, i) => <Row key={`${w.kind}${i}`} icon={WRITTEN_ICONS[w.kind]} name={<bdi>{w.kind === 'page' ? t('specs.recovery.tree.read.page', { name: w.name }) : sourceTitle({ kind: w.kind, title: w.name }, t)}</bdi>} facts="" data-source-written={w.kind} />)}
         {shown.map((f) => <FileRow key={f.id} file={f} at={at} started={started} />)}
         {s.tickets.map((one) => <TicketsRow key={one.id} tickets={one} named={s.tickets.some((other) => other !== one && trackerName(other.kind) === trackerName(one.kind))} started={started} />)}
       </ul>

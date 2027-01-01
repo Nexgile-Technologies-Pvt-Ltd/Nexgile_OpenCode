@@ -19,7 +19,8 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
-import { AgentJob, AgentJobAnswer, AgentReadiness } from './specs-agent-jobs.ts'
+import { AgentJob, AgentJobAnswer } from './specs-agent-jobs.ts'
+import { AgentReadiness } from './specs-agent-readiness.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 
 export const PAST_VERSION_LIMITS = {

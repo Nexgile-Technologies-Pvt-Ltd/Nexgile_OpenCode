@@ -355,7 +355,7 @@ describe('what people say', () => {
 
   test('only owners and admins accept, when the organisation says so', async () => {
     const { id, version } = await one()
-    expect((await ask(P().viewer, 'GET', '/settings')).body).toEqual({ acceptNeedsAdmin: false, tellFrom: 'high', version: 0, changedAt: null })
+    expect((await ask(P().viewer, 'GET', '/settings')).body).toEqual({ acceptNeedsAdmin: false, tellFrom: 'high', repairsAtOnce: 5, version: 0, changedAt: null })
     const set = await ask(P().owner, 'PUT', '/settings', { acceptNeedsAdmin: true, tellFrom: 'critical', version: 0 })
     expect(set.body).toMatchObject({ acceptNeedsAdmin: true, tellFrom: 'critical', version: 1 })
     try {
@@ -369,7 +369,7 @@ describe('what people say', () => {
       expect([late.status, late.body.error.details]).toEqual([409, { reason: 'changed', version: 1 }])
       // the same again is no change
       expect((await ask(P().admin, 'PUT', '/settings', { acceptNeedsAdmin: true, tellFrom: 'critical', version: 0 })).body.version).toBe(1)
-      expect((await audits(f.org)).filter((a) => a.action === 'security.settings_changed').map((a) => a.details)).toEqual([{ acceptNeedsAdmin: true, tellFrom: 'critical', before: { acceptNeedsAdmin: false, tellFrom: 'high' } }])
+      expect((await audits(f.org)).filter((a) => a.action === 'security.settings_changed').map((a) => a.details)).toEqual([{ acceptNeedsAdmin: true, tellFrom: 'critical', repairsAtOnce: 5, before: { acceptNeedsAdmin: false, tellFrom: 'high', repairsAtOnce: 5 } }])
     } finally {
       await f.w.t.admin`delete from security_settings where org_id = ${f.org}`
     }

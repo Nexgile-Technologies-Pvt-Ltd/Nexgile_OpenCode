@@ -91,7 +91,7 @@ last run of a test set is a completed test run here, with a test case for each t
   since** somebody linked the case to it says so too: whoever checked the case, and changed it if it had to be, presses
   **It still fits**. A case that was linked before 26 December 2026 does not say it for the criteria it had then. **Attachments** takes files as on
   a work item (at most 20).
-- The **discussion** takes comments with mentions of the project's members; **Show logs** unfolds the history.
+- The **discussion** takes comments with mentions of the project's members (Ctrl+Enter, Cmd+Enter on macOS, sends one); **Show logs** unfolds the history.
 - Every save carries the version the page read. If someone changed the case meanwhile, the page says so, keeps your
   change, and offers **Reload and apply my change again**; any other failure keeps it with **Retry**. The page reads the
   case again by itself when someone else changes it. A text that is open in its editor then still counts as the one from
@@ -124,8 +124,9 @@ last run of a test set is a completed test run here, with a test case for each t
   dialog says so and keeps what you typed; the fields you did not touch take the new values, so saving again does not
   undo the other change.
 - **End run** asks first, with the counts of each result and how many executions stay Untested; once ended, the run
-  is locked and the page shows only **Export CSV**. **Export CSV** downloads every execution whatever the page's
-  filters, named after the run.
+  is locked and the page shows only **Export CSV**. Somebody who was writing a result at that moment is told that it was
+  not recorded and keeps the words, to copy them or to **Log bug** with them. **Export CSV** downloads every execution
+  whatever the page's filters, named after the run.
 - The executions by case number, with a search, filters by result and tester, and **Group by** result or tester (in
   the address, so a reload or a copied link shows the same). The run's owner and admins tick executions and give
   them to a tester at once.
@@ -369,8 +370,8 @@ at most 500. A run is **Draft** when made, **In progress** once started (**Start
 - **Ending**: **End run** answers the counts of each result; ending a run that is not in progress answers 409
   `run_not_in_progress` (`details.status`).
 - **Export**: the CSV of every execution of the run, whatever the page's filters (UTF-8 with a byte order mark,
-  CRLF, its columns apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet)): case, title, steps (one line each, `1. action → expected`), result, tester, comment, started, finished (ISO
-  8601, UTC), the duration in seconds and who recorded the result, which is the only name of a result whose case has no
+  CRLF, its columns apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet)): case, title, steps (one line each, `1. action → expected`), result, tester, comment, started, finished (by the
+  clock of your computer; for a program without `timeZone` ISO 8601 in UTC), the duration in seconds and who recorded the result, which is the only name of a result whose case has no
   tester ("The agent, for …" for one that the agent recorded). A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return
   gets a leading `'`, so a spreadsheet shows it as text and never runs it as a formula. The file is named after the
   run (characters a file system refuses removed). Each download is in the audit log (`specs.test_run.exported`).
@@ -409,9 +410,9 @@ counts, results and field names, never a name, a step or a comment's text).
 | `POST /test-runs/:runId/executions/assign` | the owner or `tests.manage` | `ids` (up to 500 executions of the run) and `testerId` (or null); all or nothing (404 with `details.missing`) |
 | `GET /test-runs/:runId/export.csv` | `tests.read` | The CSV above; 10 a minute per person |
 | `GET /test-runs/:runId/cases.csv` | `tests.read` | The cases of the run as a table for a script; 10 a minute per person |
-| `POST /test-runs/:runId/results` | `tests.write` | What a script found, as a CSV file or an Excel workbook (`text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, at most 2 MB and 1,000 rows): answers `recorded`, `unchanged`, `refusedRows` and `refused` (the row, its case and the reason) |
+| `POST /test-runs/:runId/results` | `tests.write` | What a script found, as a CSV file or an Excel workbook (`text/csv` or `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, at most 2 MB and 25,000 rows): answers `recorded`, `unchanged`, `refusedRows` and `refused` (the row, its case and the reason) |
 | `GET /test-executions/:executionId` | `tests.read` | An execution with the case's copy, its comment, `mayRecord`, `mayAssign` and `nextUntestedId` (the next Untested execution of the same tester in the run, by case number, after this one and then from the start) |
-| `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result |
+| `PATCH /test-executions/:executionId` | `tests.write` (see the table above) | `result`, `comment`, `testerId`, with `version`; `startedAt` (when the tester began) is kept with the first result. Takes an `Idempotency-Key`: sent again after a lost answer, the result counts once and its `fileBug` files one bug |
 | `GET /test-executions/:executionId/attachments` | `tests.read` | The execution's evidence files that passed their checks, oldest first (upload and delete through [the attachments routes](attachments.md#evidence-on-test-results), target `test_execution`) |
 | `GET /test-cases/:caseId/executions` | `tests.read` | The case in every run, newest run first (the case page's execution history) |
 
@@ -433,7 +434,8 @@ A test case is linked to the rules of a [feature document](features.md) that it 
 is: **below**, **at** or **above** it ([Cases and rules](#cases-and-rules)).
 
 - **The section Rules** of the feature says for each rule how many test cases it has, and which limit has no case below, at or
-  above it. The link opens the list with the cases of this rule. Deprecated cases do not count.
+  above it. The link opens the list with the cases of this rule. Deprecated cases do not count. A limit is a number with words
+  like "at most", "from" or "maximum" beside it, or an end of a range ("8 to 64 characters"), in English, German or French.
 - **Draft test cases** in the menu of a feature document has the agent write them (the skill
   [Draft test cases](skills.md#draft-test-cases), for people who may write test cases). It gets the rules that have no case
   yet, the limits with their missing sides, and the lines of code that say the rule. It writes at least one case for each
@@ -487,9 +489,15 @@ files.
 
 3. **Import results** records each row as you. A row that cannot be taken is listed with its number and the reason, and the
    others are kept: a case that the run does not have, a case that is there twice, an unknown result, a comment that is missing,
-   longer than 10,000 characters, or holds a credential or personal data that the organisation refuses, a case that someone else tests, or a row with more or fewer cells than the first one
-   (put quotes around a text with a comma). A row that says what the run has already changes nothing, so the script may send
+   longer than 10,000 characters, or holds a credential or personal data that the organisation refuses, a case that someone else tests, or a row with more cells than the first one
+   or without the cell of its result (put quotes around a text with a comma; empty cells at the end of a row may be missing, as Excel leaves them out). A row that says what the run has already changes nothing, so the script may send
    the same file again. `untested` takes nobody's result back.
+
+**The table of the cases, filled in by hand.** Somebody can add the columns `result` and `comment` to the exported table and
+import that. It has a row for each step (`step`), and the steps of a case make one result: the worst of them (`fail`, then
+`blocked`, `invalid`, `skipped`, `untested`), with what was written beside any of them. A case passes when each of its steps does.
+A result in the first row of a case alone is that of the case, and a case without any result was not run. Where some steps
+pass and another has no result, or one that cannot be read, nothing is recorded for the case and that row is listed.
 
 A small script in Python, for a program that reads an amount and prints the shipping cost:
 
@@ -522,7 +530,7 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/csv" --data-binary
 ```
 
 A cell of the exported file that starts with `=`, `+`, `-` or `@` has a `'` in front, as in every export. A file that is no
-table, is an old (`.xls`) or locked workbook, lacks a column or has one twice, or has more than 1,000 rows is refused as a whole
+table, is an old (`.xls`) or locked workbook, lacks a column or has one twice, or has more than 25,000 rows is refused as a whole
 (400 `validation_failed`, `details.reason`: `not_a_table`, `unreadable`, `old_excel`, `locked`, `too_large`, `column_missing`,
 `column_twice`, `too_many_rows`).
 
@@ -588,7 +596,8 @@ in the app). A mention in the bug's discussion tells the person mentioned (`spec
   `BUG-<n>: <the bug's title>`, whose description says which bug it was made from (with a link back), what went wrong, the case's steps and
   preconditions, the expected result and the actual one (the result and its comment); its acceptance criterion is that
   the case passes when it is run again. Making one needs the right to create work items (`specs.workItem.write`, Editor
-  and above) besides `tests.write`: 403 without it, and nothing is made.
+  and above) besides `tests.write`: 403 without it, and nothing is made. When two people press the button at one moment,
+  one item is made; the second person is told and sees it, and may press again if the bug needs another one.
 
 A bug is planned in at most 20 work items (422 `limit_reached`, `work_items_per_bug`). Removing the last link moves a
 Planned bug back to Unresolved. A deleted work item stays on the bug as a link to a deleted item. The work item's page
@@ -668,7 +677,7 @@ The page **Tests** has a third tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`)
 | `GET /test-bugs/:bugId` | `tests.read` | The bug with its work items, the caller's `allowed` actions and `mayCreateWorkItem` |
 | `PATCH /test-bugs/:bugId` | `tests.write` | `title`, `description`, `status`, `declinedReason` (required to decline), `assigneeId`, with `version` |
 | `DELETE /test-bugs/:bugId` | `tests.manage` | Delete (soft); session only |
-| `POST /test-bugs/:bugId/work-items` | `tests.write` (to make one: `specs.workItem.write` too) | Promote: `workItem` (a key or id) or `create: true` |
+| `POST /test-bugs/:bugId/work-items` | `tests.write` (to make one: `specs.workItem.write` too) | Promote: `workItem` (a key or id) or `create: true`. With `create`, `seen` may hold the ids of the bug's work items that you know: if somebody made or linked another one since, nothing is made and the answer is 409 `conflict` with `reason: made_meanwhile` |
 | `DELETE /test-bugs/:bugId/work-items/:workItemId` | `tests.write` | Remove a link |
 | `GET /test-bugs/:bugId/history` | `tests.read` | The history, oldest first (`limit`, `cursor`) |
 | `GET /test-bugs/:bugId/comments`, `POST` | `tests.read`; `tests.comment` to post | The discussion |
@@ -779,7 +788,7 @@ the chat** goes to the chat on the Agent page (a chat is its person's own, so no
 
 **Run with agent** on a test run that is In progress (TST-4) has the project's agent run its Untested executions, one
 at a time in the order of their case numbers, in the browser of the project's agent workspace, and record each result
-as you, marked **Agent**. You give the test environment's address (http or https on port 80 or 443, without a user
+as you, marked **Agent**. A result that somebody records while the agent is on that case stays as it is: the agent leaves it and goes on with the next one. You give the test environment's address (http or https on port 80 or 443, without a user
 name or password, and never `localhost` or an address of a private network: the browser runs in the cloud; on the local stack also the fake model's `host.docker.internal:4120`, which serves a test's fixture
 web app, [local-stack.md](../cloud/local-stack.md#a-test-site-the-runners-browser-reaches); its host must be on the
 organisation's [network access list](../cloud/organisations-and-roles.md) (Settings → Network access)), and
@@ -814,8 +823,7 @@ it waits and looks again every minute. **Stop** (by whoever started it, the run'
 owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
 recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
 leaves that execution Untested. So does a limit of the organisation's plan that keeps the agent's workspace from starting: the time
-that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit. With
-`specs.full_depth` a run that finds all workspaces busy [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself.
+that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit. A run that finds all workspaces busy [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself.
 
 When the server restarts while the agent works (an update of Nexgile), the run goes on by itself after two to three
 minutes: with the next execution when the interrupted one already has its result, whose recording is then missing, else with

@@ -22,7 +22,7 @@ export interface MermaidExportColors {
 /** The artifact tokens (ART-12) a diagram is drawn in, per theme. */
 function exportColors(theme: ArtifactTheme): MermaidExportColors {
   const token = ARTIFACT_COLOR_TOKENS[theme]
-  return { bg: token.paper, fg: token.ink, accent: token.accent, line: token['ink-muted'], muted: token['ink-muted'], surface: token.well, border: token.rule }
+  return { bg: token.paper, fg: token.ink, accent: token.accent, line: token['ink-muted'], muted: token['ink-muted'], surface: token.well, border: token['ink-muted'] }
 }
 
 export const MERMAID_EXPORT_COLORS: Record<ArtifactTheme, MermaidExportColors> = {

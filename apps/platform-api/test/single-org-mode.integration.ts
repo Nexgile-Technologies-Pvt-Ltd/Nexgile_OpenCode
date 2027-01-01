@@ -74,6 +74,12 @@ describe('single-organisation mode: no second organisation', () => {
 })
 
 describe('single-organisation mode: no personal space', () => {
+  test('the web app hears it before it offers either: no space can be started, and the person stands in such an installation', async () => {
+    const person = await w.signIn(uniqueEmail('offer'))
+    const said = async (app: WorldApp) => [(await app.call(person, 'GET', '/api/v1/me/company')).body.mayStart, (await app.call(person, 'GET', '/api/v1/me')).body.isSingleOrg]
+    expect([await said(single), await said(w.app())]).toEqual([[false, true], [true, undefined]])
+  })
+
   test('a signed-in person cannot make a personal space (403 single_org)', async () => {
     const person = await w.signIn(uniqueEmail('member'))
     const res = await single.call(person, 'POST', '/api/v1/me/personal-space', undefined)

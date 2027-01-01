@@ -682,7 +682,8 @@ describe('deciding', () => {
       expect.objectContaining({ verb: 'specs.suggestion.created' }),
       { verb: 'specs.suggestion.outdated', source: 'system', actor: null, data: expect.objectContaining({ document_id: doc.id, kind: 'replace' }) },
     ])
-    expect(await markdownOf(doc.id)).not.toContain('Remove this')
+    // outdated is said of the page as it is now: this can come before its next copy is stored
+    await until(async () => !(await markdownOf(doc.id)).includes('Remove this'), 'the copy of the page without the paragraph', 5000)
   })
 
   test('#1116: an outdated suggestion waits again when an undo brings its text back, and can be accepted', async () => {
@@ -1170,7 +1171,7 @@ describe('bulk decisions', () => {
     yjsAdapter.edit(editor.doc(), doc.kind, (tr) => tr.insertText('whole ', part.from + ' Tell the '.length), 'editor')
     const reader = await connect(P.viewer, doc)
     await until(() => marksIn(reader, doc.kind).get(second.id)?.inserted === ' Tell the whole team by mail.', 'the typed word reached the server')
-    const inside = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'mail' } }, text: kept('phone') })
+    const inside = await createSuggestion(agentEnv(), agent, A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'mail' } }, text: kept('handwritten letter') })
     expect((await decide(P.owner, inside.id, 'accept')).status).toBe(200)
     expect((await bulk(P.owner, doc, { decision: 'accept', source: 'agent' })).body).toMatchObject({ decided: [], skipped: [{ id: second.id, reason: 'changed_after_proposal' }] })
   })

@@ -585,6 +585,18 @@ describe('the check at GitHub', () => {
     g.fake.clearFaults()
   })
 
+  test('the App of the organisation lacks a right: it is said so, and who sees to it; suspended, its repositories are not there', async () => {
+    const { key } = await added()
+    await enter(key!)
+    const [was] = await admin()`select permissions from git_installations where org_id = ${g.org.id}`
+    await admin()`update git_installations set permissions = ${{ metadata: 'read' }}::jsonb where org_id = ${g.org.id}`
+    expect(await answered(key!)).toMatchObject({ result: 'refused', said: expect.stringMatching(/App has not all the rights on GitHub.*an owner or admin must see to it/) })
+    await admin()`update git_installations set permissions = ${was.permissions}::jsonb, suspended_at = now() where org_id = ${g.org.id}`
+    expect((await check(key!)).status).toBe(404)
+    await admin()`update git_installations set suspended_at = null where org_id = ${g.org.id}`
+    expect(await answered(key!)).toMatchObject({ result: 'verified' })
+  })
+
   test('only a repository that is connected, and not without end', async () => {
     const { key } = await added()
     await enter(key!)

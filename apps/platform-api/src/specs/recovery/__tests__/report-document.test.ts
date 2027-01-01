@@ -150,6 +150,8 @@ describe('the file of the report', () => {
     const checked = { all: 1284, open: 2, agree: 1250, writtenAgain: 31, toAccept: 9, person: 20, decided: 12, skipped: 0 }
     expect(numbers({ checked, costUsd: null, written: { ...report().written, parts: 14 } })).toMatchObject({ 'Parts on the map': '14', 'Checked against the code': '1,262 of 1,284 agree' })
     expect(numbers({ costUsd: null })).not.toHaveProperty('Cost')
+    // WLK-1: a run that wrote the product too
+    expect(numbers({ written: { ...report().written, products: 4 } })).toMatchObject({ 'Pages about the product': '4', 'Design pages': '19' })
   })
 
   test('what was odd: a file about another product, and texts that speak to an agent, with where they stand; without any there is no such part (WLK-2)', () => {

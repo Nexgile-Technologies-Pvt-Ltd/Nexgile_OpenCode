@@ -132,11 +132,12 @@ describe('the words are others', () => {
     expect(now(doc, anchor)).toBeNull()
   })
 
-  test('its criterion went, and the same words stand in another requirement: a comment may point there, a change may not', () => {
+  test('its criterion went, and the same words stand in another requirement: nothing points there, and a comment from before that was noted may, a change not', () => {
     const doc = open()
     const anchor = anchorOf(doc, LOG, 'say so\n', '\nTHE SYSTEM SHALL check the prices')
     change(doc, anchor, (tr, { from, to }) => tr.delete(from, to))
-    expect(A.resolveAnchor(doc, KIND, anchor)).not.toBeNull()
+    expect(A.resolveAnchor(doc, KIND, anchor)).toBeNull()
+    expect(A.resolveAnchor(doc, KIND, { ...anchor, alike: undefined })).not.toBeNull()
     expect(now(doc, anchor)).toBeNull()
   })
 

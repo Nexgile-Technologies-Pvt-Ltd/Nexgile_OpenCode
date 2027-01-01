@@ -24,7 +24,7 @@ import { Panel } from './Panel'
 import { MultiSelectPanel } from './MultiSelectPanel'
 import { DetailEmptyState, SessionsEmptyState, StartNewSession } from './DetailEmptyState'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { peekAppHost, withoutWorkspaceText } from '@/host'
+import { peekAppHost, withoutWorkspaceText, useMayChangeChat } from '@/host'
 import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
 import { StoplightProvider } from '@/context/StoplightContext'
 import {
@@ -98,6 +98,7 @@ export function MainContentPanel({
 }: MainContentPanelProps) {
   const { t } = useTranslation()
   const { isSettingsPageAvailable } = useHostCapabilities()
+  const mayChangeChats = useMayChangeChat()
   const globalNavState = useNavigationState()
   const navState = navStateOverride ?? globalNavState
   const {
@@ -189,9 +190,9 @@ export function MainContentPanel({
     const count = ids.size
     setSendResourceType(type)
     setSendResourceIds([...ids])
-    setSendResourceLabel(`${count} ${type}${count !== 1 ? 's' : ''}`)
+    setSendResourceLabel(`${count} ${t(`sendResource.what.${type}`, { count })}`)
     setSendDialogOpen(true)
-  }, [])
+  }, [t])
 
   const selectedMetas = useMemo(() => {
     const metas: SessionMeta[] = []
@@ -326,6 +327,7 @@ export function MainContentPanel({
       return wrapWithStoplight(
         <Panel variant="grow" className={className}>
           <SourceInfoPage
+            key={`${activeWorkspaceId}/${navState.details.sourceSlug}`}
             sourceSlug={navState.details.sourceSlug}
             workspaceId={activeWorkspaceId || ''}
           />
@@ -576,14 +578,14 @@ export function MainContentPanel({
             count={selectionCount}
             sessionStatuses={sessionStatuses}
             activeStatusId={activeStatusId}
-            onSetStatus={handleBatchSetStatus}
+            onSetStatus={mayChangeChats ? handleBatchSetStatus : undefined}
             labels={labels}
             appliedLabelIds={appliedLabelIds}
-            onToggleLabel={handleBatchToggleLabel}
+            onToggleLabel={mayChangeChats ? handleBatchToggleLabel : undefined}
             projects={projectMenuOptions}
             activeProjectId={activeProjectId}
-            onSetProject={onSetSessionProjects ? handleBatchSetProject : undefined}
-            onArchive={handleBatchArchive}
+            onSetProject={mayChangeChats && onSetSessionProjects ? handleBatchSetProject : undefined}
+            onArchive={mayChangeChats ? handleBatchArchive : undefined}
             onClearSelection={clearMultiSelect}
           />
         </Panel>

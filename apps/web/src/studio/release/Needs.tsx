@@ -76,7 +76,8 @@ function More({ need, orgSlug, projectId, keyHref, releaseHref }: { need: Studio
         </>
       )
     case 'tests':
-      return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{message}</li>)}</ul>
+      // the report below names each case and rule, so its long sentence is not said twice
+      return need.reasons.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1" data-need-reasons="">{need.reasons.map(({ code, message }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{code === 'failed' ? t('studio.releases.need.tests.failed') : message}</li>)}</ul>
     case 'severity':
       return link(studioProjectPath(orgSlug, projectId, 'tests', queryOf({ page: 'judges', isSeverity: true })), t('studio.releases.need.severity.link'), 'severity')
     case 'number':
@@ -178,7 +179,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
           <li key={need.code} data-need={need.code} data-ok={need.ok} data-look={isNext || (!need.ok && need.code === 'key') ? 'next' : need.ok ? 'there' : 'missing'}>
             <span aria-hidden="true"><Icon className="size-4.5" strokeWidth={need.ok && !isNext ? 2.5 : 1.75} /></span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <p className="font-semibold wrap-anywhere"><span className="sr-only">{t(need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
+              <p className="font-semibold wrap-anywhere"><span className="sr-only">{t(isNext ? 'studio.releases.need.isNext' : need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
               <p dir="auto" className={`text-label-sm wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
               {need.code === 'number' && elsewhere !== null && <p dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</p>}
               {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} releaseHref={releaseHref} />}
@@ -191,7 +192,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
         <li data-release-places={places.length} data-look={places.length > 0 ? 'there' : 'next'}>
           <span aria-hidden="true">{places.length > 0 ? <Check className="size-4.5" strokeWidth={2.5} /> : <Server className="size-4.5" strokeWidth={1.75} />}</span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p className="font-semibold wrap-anywhere">{t('studio.releases.need.place.title')}</p>
+            <p className="font-semibold wrap-anywhere"><span className="sr-only">{t(places.length > 0 ? 'studio.releases.need.isThere' : 'studio.releases.need.isNext')} </span>{t('studio.releases.need.place.title')}</p>
             <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{places.length === 0 ? t(isOnlyForTests ? 'studio.releases.need.place.onlyTests' : 'studio.releases.need.place.none') : formatList(places.slice(0, 3).map(({ name, area }) => t('studio.releases.need.place.one', { area, runtime: name })))}</p>
             {places.length === 0 && offersTrial && <p className="text-label-sm text-secondary wrap-anywhere" data-place-trial="">{t('studio.releases.need.place.trial')}</p>}
             {places.length === 0 && <ShellLink href={studioRuntimesPath(orgSlug)} className={`${LINK} mt-auto w-fit pt-1`}>{t('studio.releases.need.place.link')}</ShellLink>}

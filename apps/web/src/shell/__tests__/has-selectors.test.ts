@@ -12,6 +12,10 @@
  *
  * Nor does it use Tailwind's `group-has-…` and `peer-has-…`, whatever they ask for: their rule ends in `*`, and one of them, which only
  * the example below named, took the roadmap from 97 % of its frames on time to 13 % (2026-12-28).
+ *
+ * And no rule goes from an attribute to whatever stands beside it, as `:not([role='status']) + *` does. An element that comes or goes with
+ * that attribute, on any page, has everything below its parent styled again: the words "Loading" beside a text of 512 KB, which are a
+ * `role="status"`, cost the look of all its 8,000 lines once more (2026-12-31).
  */
 import { expect, test } from 'bun:test'
 import { Glob } from 'bun'
@@ -93,6 +97,15 @@ function goesOnToAll(selector: string): boolean {
   return parts.slice(0, -1).some((part) => part.includes(':has(')) && !isOwn(parts.at(-1)!)
 }
 
+/** Whether a selector goes from an attribute to its neighbours, whatever they are: `[role=''] + *`, `.a > :not([hidden]) ~ :not(.b)`. */
+function reachesNeighbours(selector: string): boolean {
+  const beside = /^(.*[^\s+~>])\s*[+~]\s*([^\s+~>]+)$/s.exec(selector.replace(/\((?:[^()]|\([^()]*\))*\)/g, (inner) => inner.replaceAll(' ', '').replace(/[+~>]/g, '')).trim())
+  if (!beside) return false
+  // what a `:not()` leaves out says nothing about what is meant
+  const isOwn = /[.#[\w]/.test(beside[2]!.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '').replace(/::?[\w-]+/g, ''))
+  return !isOwn && cutAt(beside[1]!, (sign) => /[\s>+~]/.test(sign)).at(-1)!.includes('[')
+}
+
 /** Whether a part of the selector is an attribute alone (`[data-x]`, `> h1 > [data-x]`), not `.x[data-x]` or `input[…]`. */
 const asksByAttribute = (selector: string) => /(?:^|[\s>+~,(_])\[/.test(selector.trim())
 
@@ -151,4 +164,24 @@ test('no style is given to everything below or beside an element that has someth
 test('the classes that a test names are not part of the styles', () => {
   const css = readFileSync(join(SRC, 'index.css'), 'utf8')
   expect(css.indexOf('@source not "./**/__tests__/**";')).toBeGreaterThan(css.indexOf('@source "./**/*.{ts,tsx}";'))
+})
+
+test('what counts as a rule that reaches every neighbour', () => {
+  const all = [".a > :not([role='status']:empty) + *", '.a > [hidden] ~ *', '[role=""] + :not(.b)', '.a[data-x] + :last-child', '[data-x]+*', '.a > :not([hidden]) ~ :not([hidden])']
+  expect(all.map(reachesNeighbours)).toEqual(all.map(() => true))
+  const own = ['.a > * + *', '.a + *', '[role=""] + p', '[role=""] + .b', '[role=""] ~ [data-b]', '[role=""] + :is(.b, .c)', '[role=""] > *', '[role=""] *', '.a > [role=""]:empty', '[data-x] + .b > *']
+  expect(own.map(reachesNeighbours)).toEqual(own.map(() => false))
+})
+
+test('no style goes from an attribute to every neighbour', () => {
+  const found: string[] = []
+  let seen = 0
+  for (const file of new Glob('**/*.css').scanSync(SRC)) {
+    for (const selector of selectorsOf(readFileSync(join(SRC, file), 'utf8'))) {
+      if (/[+~]/.test(selector)) seen++
+      if (reachesNeighbours(selector)) found.push(`${file}: ${selector}`)
+    }
+  }
+  expect(seen).toBeGreaterThan(50)
+  expect(found).toEqual([])
 })

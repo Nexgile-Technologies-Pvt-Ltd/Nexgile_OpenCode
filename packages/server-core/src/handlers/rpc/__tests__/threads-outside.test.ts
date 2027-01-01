@@ -14,7 +14,7 @@ import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/
 import { configureThreadsService, resetThreadsServiceForTests } from '../../../threads/service'
 import { HANDLED_CHANNELS, registerThreadsOutsideHandlers } from '../threads-outside'
 
-const { START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK } = RPC_CHANNELS.threads
+const { START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK, OUTSIDE_WORKSTREAM } = RPC_CHANNELS.threads
 const WORKSPACE_ID = 'ws-dor1-test'
 const configFile = join(CONFIG_DIR, 'config.json')
 let savedConfig: string | null = null
@@ -61,10 +61,10 @@ function threads(over: Record<string, unknown> = {}): string[] {
 }
 
 describe('the channels of threads from outside', () => {
-  it('are four, and only the platform calls them', () => {
+  it('are five, and only the platform calls them', () => {
     const { handlers } = fakeServer()
     expect([...handlers.keys()]).toEqual([...HANDLED_CHANNELS])
-    expect([...HANDLED_CHANNELS]).toEqual([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK])
+    expect([...HANDLED_CHANNELS]).toEqual([START_OUTSIDE_THREAD, SEND_TO_OUTSIDE_THREAD, READ_OUTSIDE_THREAD, ANSWER_OUTSIDE_ASK, OUTSIDE_WORKSTREAM])
     for (const channel of HANDLED_CHANNELS) expect(CLOUD_CHANNELS[channel]).toMatchObject({ callers: 'platform' })
   })
 
@@ -83,6 +83,8 @@ describe('the channels of threads from outside', () => {
     }
     await expect(call(ANSWER_OUTSIDE_ASK, 'no-such-workspace', pressed)).rejects.toThrow('Workspace not found')
     for (const bad of [undefined, null, 'o1', {}, { ...pressed, askId: '' }, { ...pressed, answer: 'yes' }]) await expect(call(ANSWER_OUTSIDE_ASK, WORKSPACE_ID, bad)).rejects.toThrow('An answer needs the thread')
+    // no host here takes the news of a workstream, so none lives anywhere
+    expect(await call(OUTSIDE_WORKSTREAM, WORKSPACE_ID, { do: 'list' })).toMatchObject({ ok: false, code: 'feature_disabled' })
   })
 
   it('hand the request to the threads service with the id of the workspace', async () => {
@@ -94,6 +96,14 @@ describe('the channels of threads from outside', () => {
     expect(await call(READ_OUTSIDE_THREAD, WORKSPACE_ID, reading)).toMatchObject({ ok: false, code: 'thread_gone' })
     expect(await call(ANSWER_OUTSIDE_ASK, WORKSPACE_ID, pressed)).toEqual({ result: 'over' })
     expect(new Set(roots)).toEqual(new Set([WORKSPACE_ID]))
+  })
+
+  it('AUT-8: lists the workstreams of the workspace where their news is taken', async () => {
+    threads({ workstreamTold: () => {} })
+    const { call } = fakeServer()
+    await expect(call(OUTSIDE_WORKSTREAM, 'no-such-workspace', { do: 'list' })).rejects.toThrow('Workspace not found')
+    expect(await call(OUTSIDE_WORKSTREAM, WORKSPACE_ID, { do: 'list' })).toMatchObject({ ok: true, do: 'list' })
+    for (const bad of [undefined, null, {}, { do: 'merge' }, { do: 'say', projectId: 'p' }]) expect(await call(OUTSIDE_WORKSTREAM, WORKSPACE_ID, bad)).toMatchObject({ ok: false, code: 'invalid_input' })
   })
 
   it('start nothing while the switch is off', async () => {

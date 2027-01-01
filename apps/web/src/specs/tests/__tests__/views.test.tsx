@@ -371,6 +371,16 @@ describe('the case page', () => {
     expect(textOf(failed)).toContain(en('specs.tests.errors.notSaved'))
   })
 
+  test('what was not stored stands with the reason, whatever the fields show by then', () => {
+    const unstored = { title: 'Sign in <b>twice</b>', steps: [{ action: 'Press Sign in', expected: 'The start page' }, { action: 'Press it again', expected: '' }], defaultAssigneeId: ID(7) }
+    const html = casePage({ problem: testsProblem({ code: 'unavailable', status: 503 }), unstored })
+    const list = textOf(html.slice(html.indexOf('data-tests-unstored'), html.indexOf('data-case-retry')))
+    expect(list).toContain(`${en('specs.tests.field.title')}: Sign in <b>twice</b>`)
+    expect(list).toContain(`${en('specs.tests.field.steps')}: 1. Press Sign in The start page 2. Press it again`)
+    expect(list).toContain(en('specs.tests.field.assignee'))
+    expect(casePage({ unstored })).not.toContain('data-tests-unstored')
+  })
+
   test('a 422 on the title is shown under the title field, without a Retry that would be refused again', () => {
     const html = casePage({ problem: testsProblem({ code: 'invalid_test_case', status: 422, details: { field: 'body.title', rule: 'required' } }) })
     expect(html).toMatch(/aria-invalid="true"[^>]*data-case-field="title"/)

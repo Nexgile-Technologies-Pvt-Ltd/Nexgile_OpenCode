@@ -128,7 +128,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const asks = new FreshSearch(store, here, there)
   const hasFacts = (area: string): boolean => isOn(area) && hasFeature(settings, area, 'knowledge_facts')
   const onAsked = (area: string, base: string, details: Record<string, string | number>) => log.info('base_facts_asked', { area, base, ...details })
-  const aroundGraphs = { store, clock, places: graphs, isHeld: graphs.isHeld, mayLeave: graphs.mayLeave, log }
+  const aroundGraphs = { store, clock, places: graphs, isHeld: graphs.isHeld, mayNotLie: graphs.mayNotLie, mayLeave: graphs.mayLeave, log }
   const graphSearch = new FactGraphSearch({ ...aroundGraphs, isHeld: graphs.isHeldNow, onProblem: (area, base, what) => (what === 'disagrees' ? factGraphs.doubt(area, base) : factGraphs.ring()) })
   const factQuestions = new FactQuestions({ store, clock, drafts, there, graphs: graphSearch, onAsked })
   /** Which of several bases are asked for a question, and who reads the best parts of all of them again (KNW-8). */
@@ -164,7 +164,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
   const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas, isStopped, insideOf, signInOf, onChange, browsers, gates, reader: pageReader, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys), origin: `${origin}${path}` } })
   /** Where the part or the page of its connection rests, an index over there stays as it is: nobody has said that it shall go. */
   const keepsIndexes = (area: string): boolean => !newParts.rests(area, 'outside_index') && !newParts.rests(area, 'settings')
-  const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas().filter(keepsIndexes), isStopped, isHeld: indexes.isHeld, mayLeave: indexes.mayLeave })
+  const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas().filter(keepsIndexes), isStopped, isHeld: indexes.isHeld, mayNotLie: indexes.mayNotLie, mayLeave: indexes.mayLeave })
   indexes.onOwnProblem = (areaId, base) => ownIndexes.notAnswering(areaId, base)
   const factKeeper = new FactKeeper({ store, clock, drafts, areas: () => areas().filter(hasFacts), isStopped: async (areaId) => !hasFacts(areaId) || (await isStopped(areaId)), log })
   /** Where the part or the page of its connection rests, the facts over there stay as they are. */
@@ -190,7 +190,7 @@ export function createKnowledge({ settings, areaSettings, newParts, store, files
     measurements: new Measurements({ store, clock, outside: indexes, there, modelOf, ring }),
     facts,
     sources: new KnowledgeSources({ store, clock, outside: indexes, insideOf, signInOf, documents: { systems, rights: there, origin: `${origin}${path}` }, pages: { clock, fetch: network.fetch, gates, reader: pageReader, browsers, isStopped }, ring: () => reader.ring(), onChange }),
-    notices: new NoticeDoor({ store, clock, isOn: (area) => areas().includes(area), ring: () => reader.ring(), log }),
+    notices: new NoticeDoor({ store, clock, isOn, ring: () => reader.ring(), log }),
     connectorOf: (areaId) => (isOn(areaId) ? connector : null),
     part: {
       name: 'knowledge',

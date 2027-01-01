@@ -14,7 +14,7 @@ function runtime() {
   const changes: Array<{ number: number; put: Array<{ name: string; file: string }>; looks: number; waiting: number; by: { kind: string; id: string; name: string }; unreadable: number; same: number; endedAt: string | null; version: number | null; removed: number; at: string }> = []
   const back = new Set<() => void>()
   const made = {
-    files, changes, dropped: [] as string[],
+    files, changes, dropped: [] as string[], changedOn: [] as Array<readonly [string, string | null]>,
     /** Breaks a request before it is done, or its answer. */
     before: (_call: Call): unknown => null,
     after: (_call: Call): unknown => null,
@@ -22,9 +22,9 @@ function runtime() {
     same: 0,
     /** So many looks at a change until it is over. */
     looks: 2,
-    state: { awaySince: null as number | null, signedOut: false, isOldPage: false },
+    state: { awaySince: null as number | null, signedOut: false, isBetween: false, isOldPage: false, saidSince: null },
     come() {
-      made.state = { awaySince: null, signedOut: false, isOldPage: false }
+      made.state = { awaySince: null, signedOut: false, isBetween: false, isOldPage: false, saidSince: null }
       for (const listener of back) listener()
     },
     calls: [] as Call[],
@@ -49,7 +49,8 @@ function runtime() {
       if (id === 'files.get') return view(params.file)
       if (id === 'knowledge_bases.drop_file') return void made.dropped.push(files.get(params.file)!.name)
       if (id === 'knowledge_bases.change') {
-        const put = body.put as Array<{ name: string; file: string }>
+        const put = body.put as Array<{ name: string; file: string; fileChangedOn?: string }>
+        made.changedOn.push(...put.map(({ name, fileChangedOn }) => [name, fileChangedOn ?? null] as const))
         for (const { file } of put) if (!files.has(file) || files.get(file)!.base) throw no(400, 'bad_request', 'bad_file')
         for (const { file } of put) files.get(file)!.base = true
         const change = { number: changes.length + 1, put, looks: 0, waiting: put.length, by: { kind: 'person', id: 'mia', name: 'Mia' }, unreadable: 0, same: 0, endedAt: null, version: null, removed: 0, at: '2026-12-28T10:00:00Z' }
@@ -85,10 +86,13 @@ describe('a folder', () => {
   test('of thirty files is one change, and each file says what became of it', async () => {
     const { made, desk: make } = runtime()
     const desk = make()
+    // the Runtime reads until this test has seen it
+    made.looks = Infinity
     made.unreadable.set('Rules/7.pdf', 'password').set('Rules/9.pdf', 'scan')
     desk.add(choice(Array.from({ length: 30 }, (_, at) => `Rules/${at}.pdf`), { leftOut: 1 }), MOST)
     const reads = await until(desk, (now) => (now?.count.reads ?? 0) > 0)
     expect([reads.count.reads, reads.toRead, reads.isOver]).toEqual([30, 30, false])
+    made.looks = 1
     const end = await over(desk)
     expect(made.changes.map(({ put }) => put.length)).toEqual([30])
     expect(end).toMatchObject({ count: { added: 28, unreadable: 2, refused: 0 }, leftOut: 1, same: 0, error: null })
@@ -187,11 +191,11 @@ describe('the change itself', () => {
     expect(made.changes.length).toBe(1)
   })
 
-  test('is sent as often as it takes while the disk of the Runtime is full', async () => {
+  test.each([['disk_full', 'the disk of the Runtime is full'], ['no_changes', 'its database takes no changes']])('is sent as often as it takes, %s: while %s', async (reason) => {
     const { made, desk: make } = runtime()
     const desk = make()
     let times = 0
-    made.before = ({ id }) => (id === 'knowledge_bases.change' && ++times <= 12 ? no(503, 'unavailable', 'disk_full') : null)
+    made.before = ({ id }) => (id === 'knowledge_bases.change' && ++times <= 12 ? no(503, 'unavailable', reason) : null)
     desk.add(choice(['a.md']), MOST)
     expect((await over(desk)).count.added).toBe(1)
     expect([times, made.changes.length]).toEqual([13, 1])
@@ -208,6 +212,20 @@ describe('the change itself', () => {
     desk.goOn()
     expect(await over(desk)).toMatchObject({ error: null, count: { added: 2 } })
   })
+})
+
+test('says when each file was last changed on this computer, also of those that had arrived when the page was closed (KNW-9)', async () => {
+  const { made, kept, options } = runtime()
+  const file = (name: string, lastModified: number) => ({ name, file: new File(['A text.'], name, { type: 'text/plain', lastModified }) })
+  const at = Date.UTC(2024, 0, 8, 9)
+  // a file without a time says the beginning of 1970
+  const desk = new BaseDesk(options)
+  desk.add({ chosen: [file('old.txt', at), file('none.txt', 0)], leftOut: 0, lost: 0 }, 1_000_000)
+  await until(desk, (now) => now?.isOver === true)
+  expect(made.changedOn).toEqual([['old.txt', '2024-01-08T09:00:00.000Z'], ['none.txt', null]])
+  kept.set('nexgile-console.adding.mia.finance.rules', JSON.stringify([{ name: 'a.md', id: 'file-9', size: 5, changedAt: at }, { name: 'b.md', id: 'file-8', size: 5, changedAt: 'x' }]))
+  const fresh = new BaseDesk(options)
+  expect(fresh.getArrived().map(({ name }) => name)).toEqual(['a.md'])
 })
 
 describe('a page that was closed', () => {

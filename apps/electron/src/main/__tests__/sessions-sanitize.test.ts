@@ -12,6 +12,10 @@ import { sanitizeForTitle, startOfTitle, withBadgeLabels } from '@nexgile/server
 // ============================================================================
 
 describe('sanitizeForTitle', () => {
+  it('has nothing of the signs that stand for hidden words', () => {
+    expect(sanitizeForTitle('Write to [person 1 kfzqt], [email 12.3 kfzqt] and [email me]')).toBe('Write to […], […] and [email me]')
+  })
+
   describe('skill mentions', () => {
     it('strips [skill:slug] format', () => {
       expect(sanitizeForTitle('[skill:commit] fix the bug')).toBe('fix the bug')

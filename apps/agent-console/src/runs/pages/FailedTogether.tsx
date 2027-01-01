@@ -2,7 +2,8 @@
  * `problems/failed`: the runs that failed, put together by what failed. After an outage an operator lets all of one cause go on at once, with one
  * reason, and takes out those that somebody has done by hand in the meantime. The Runtime says of each what became of it (docs/agents/console.md).
  */
-import { useEffect, useState } from 'react'
+import { serverNow } from '@nexgile/ui/server-clock'
+import { useEffect, useId, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
@@ -78,7 +79,7 @@ export function FailedTogether({ area }: { area: AreaOfMe }) {
         <BecameOf area={area.id} became={became} />
         {data && groups.length === 0 && <Notice kind="good">{t('problems.together.none')}</Notice>}
         {groups.map((group) => (
-          <OneGroup key={keyOf(group)} area={area} group={group} known={known} times={times} onDone={setBecame} onLost={(sent) => setLost({ sent, since: Date.now() })} />
+          <OneGroup key={keyOf(group)} area={area} group={group} known={known} times={times} onDone={setBecame} onLost={(sent) => setLost({ sent, since: serverNow() })} />
         ))}
         {data?.more && <p>{t('problems.together.more')}</p>}
         {data !== undefined && data.cannot > 0 && (
@@ -102,6 +103,7 @@ export function FailedTogether({ area }: { area: AreaOfMe }) {
 function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfMe; group: Group; known: Shown<Failed>; times: Times; onDone(became: Became): void; onLost(sent: readonly One[]): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
+  const id = useId()
   const { package: name, workflow, workflowTitle, step, code, count, runs, isOneByOne } = group
   const [out, setOut] = useState<ReadonlySet<string>>(new Set())
   const [isOpen] = useState(runs.length <= SHORT)
@@ -132,12 +134,12 @@ function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfM
   }
   const tick = (id: string, isIn: boolean): void => setOut(new Set(isIn ? [...out].filter((one) => one !== id) : [...out, id]))
   return (
-    <Section title={t('problems.together.group', { step: visible(step.title ?? (step.id.startsWith('@') ? t('runs.itself') : step.id)), workflow: visible(workflowTitle ?? workflow) })}>
+    <Section also={`${id}-why ${id}-of`} title={t('problems.together.group', { step: visible(step.title ?? (step.id.startsWith('@') ? t('runs.itself') : step.id)), workflow: visible(workflowTitle ?? workflow) })}>
       <div className="space-y-3 rounded-lg border bg-paper px-4 py-4">
         <div>
           <p className="font-medium text-destructive">{t(first === last ? 'problems.together.countAt' : 'problems.together.count', { count, first, last })}</p>
-          <p className="break-words">{why ? t(why) : `(${code})`}</p>
-          <p className="text-label break-words text-secondary">{name}</p>
+          <p id={`${id}-why`} className="break-words">{why ? t(why) : `(${code})`}</p>
+          <p id={`${id}-of`} className="text-label break-words text-secondary">{name}</p>
         </div>
         {isOneByOne && <p>{t('problems.together.oneByOne')}</p>}
         <details open={isOpen}>

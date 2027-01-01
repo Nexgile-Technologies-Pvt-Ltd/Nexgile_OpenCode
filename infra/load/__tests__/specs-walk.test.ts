@@ -12,6 +12,7 @@ import { EventLines, eventSourceOf } from '../specs/event-source.ts'
 import { Book, memoryOfConnections, rowsOf, slowQueries, timesOf } from '../specs/measure.ts'
 import { filled, inTurn, longestRow, nameOf, OFTEN, PLACES, readPages, withPlaces, type Places } from '../specs/pages.ts'
 import { LARGE, sizeAt } from '../specs/product.ts'
+import { overFirst } from '../scenarios/S1-specs-large-product.ts'
 import { familiesOf, pageMsFor } from '../specs/runs.ts'
 
 const { pages } = readPages()
@@ -160,6 +161,12 @@ describe('the book', () => {
     const metrics = ['db_query_duration_seconds_sum{name="a",le="1"} 2', 'db_query_duration_seconds_count{name="a",le="1"} 4', 'db_query_duration_seconds_sum{name="b"} 3.5', 'db_query_duration_seconds_count{name="b"} 1'].join('\n')
     expect(slowQueries(metrics)).toEqual([{ name: 'b', count: 1, seconds: 3.5, meanMs: 3_500 }, { name: 'a', count: 4, seconds: 2, meanMs: 500 }])
   })
+
+  it('says what is over its budget before what is slow and may be: the forty at once would push the others out of the result', () => {
+    const rows = rowsOf(new Map([['all at once: tree', [3_000]], ['quick', [10]], ['move', [1_500]], ['all at once: home', [6_000]]]), (name) => (name.startsWith('all at once: ') ? 5_000 : 1_000))
+    expect(rows.map(({ name }) => name)).toEqual(['all at once: home', 'all at once: tree', 'move', 'quick'])
+    expect(overFirst(rows).map(({ name }) => name)).toEqual(['all at once: home', 'move', 'all at once: tree', 'quick'])
+  })
 })
 
 describe('what was written', () => {
@@ -254,7 +261,8 @@ describe('the door before the database', () => {
         const socket = connect(Number(port), host)
         sockets.push(socket)
         socket.on('error', () => {})
-        await new Promise((resolve) => socket.once('connect', resolve))
+        // a door that is shut can cut it before it has heard that it was connected
+        await new Promise((resolve) => socket.once('connect', resolve).once('close', resolve))
         return socket
       })
     } finally {
@@ -270,6 +278,7 @@ describe('the door before the database', () => {
       const isDone = () => parts.reduce((n, part) => n + part.length, 0) >= length
       socket.on('data', (bytes) => (parts.push(bytes), isDone() && resolve(Buffer.concat(parts))))
       socket.once('close', () => resolve(Buffer.concat(parts)))
+      if (socket.closed) resolve(Buffer.concat(parts))
     })
 
   it('lets everything through in its order, also much of it at once to somebody who reads slowly', () =>

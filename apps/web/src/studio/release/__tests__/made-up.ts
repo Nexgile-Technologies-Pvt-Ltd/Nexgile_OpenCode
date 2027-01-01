@@ -52,7 +52,7 @@ export const page = (more: Partial<StudioReleasePage> = {}): StudioReleasePage =
   approvers: [{ person: OLIVIA, role: 'owner', versions: 0 }], places: [{ runtimeId: IDS.acme, name: 'Plant one', area: 'finance', isThere: true }], report: report(), tests: { places: [], last: null }, open: [], may: { ask: true, askForTests: true, addReport: true, allow: true }, ...more,
 })
 export const details = (of: Partial<StudioRelease> = {}, more: Partial<StudioReleaseDetails> = {}): StudioReleaseDetails => StudioReleaseDetails.parse({
-  release: release(of), needs: needs(), before: { id: IDS.created, version: '1.3.0', digest: DIGEST, projectVersion: 4 }, editors: { people: [{ person: EDDIE, versions: 2 }], unknown: [] }, report: report(),
+  release: release(of), companyMap: null, needs: needs(), before: { id: IDS.created, version: '1.3.0', digest: DIGEST, projectVersion: 4 }, editors: { people: [{ person: EDDIE, versions: 2 }], unknown: [] }, report: report(),
   mayNotReview: null, may: { sign: false, takeBack: false, withdraw: true }, ...more,
 })
 

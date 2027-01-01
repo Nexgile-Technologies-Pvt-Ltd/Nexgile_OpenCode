@@ -21,8 +21,8 @@ export interface OrderProgramsOptions {
   settings: Pick<Settings, 'file' | 'folder'>
   env: Environment
   log: Log
-  /** What the program is told of the models that an area has now, with their keys: one line. */
-  modelsOf(area: string): Promise<string>
+  /** What the program is told of the area as it is now, with the keys of its models and its connections for tests: one line. */
+  areaNow(area: string, withModelsOf: string): Promise<string>
   /** The file of the program. */
   program?: string
 }
@@ -71,9 +71,9 @@ export class OrderPrograms {
    * area whose models it takes, because somebody there has asked for it.
    */
   async run({ id, area }: OrderInput['order'], [command, ...args]: readonly [string, ...string[]], { over, leaving, take, withModelsOf = area }: { over: AbortSignal; leaving: AbortSignal; take(line: unknown): void; withModelsOf?: string }): Promise<number> {
-    const { settings: { folder }, env, log, modelsOf, program = join(import.meta.dir, 'main.ts') } = this.options
-    const models = await modelsOf(withModelsOf)
-    const child = Bun.spawn([process.execPath, ...process.execArgv, program, command, '--settings', this.file, '--area', area, '--models-on-input', ...args], { cwd: folder, env: { ...process.env, ...env }, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+    const { settings: { folder }, env, log, areaNow, program = join(import.meta.dir, 'main.ts') } = this.options
+    const now = await areaNow(area, withModelsOf)
+    const child = Bun.spawn([process.execPath, ...process.execArgv, program, command, '--settings', this.file, '--area', area, '--pages-on-input', ...args], { cwd: folder, env: { ...process.env, ...env }, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
     let kill: ReturnType<typeof setTimeout> | undefined
     // it ends with its input, also when this program is killed
     const end = () => {
@@ -84,7 +84,7 @@ export class OrderPrograms {
     over.addEventListener('abort', end, { once: true })
     leaving.addEventListener('abort', endNow, { once: true })
     if (over.aborted) end()
-    else void child.stdin.write(`${models}\n`)
+    else void child.stdin.write(`${now}\n`)
     try {
       await Promise.all([eachLine(child.stdout, (text) => take(JSON.parse(text))), eachLine(child.stderr, (text) => passOn(log, id, text))])
       const code = await child.exited

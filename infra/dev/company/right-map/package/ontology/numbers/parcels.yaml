@@ -1,0 +1,12 @@
+id: parcels
+title: Number of parcels
+description: How many parcels left our sites.
+object: parcel
+formula: count()
+unit: parcels
+day: sent_at
+known: { from: 2026-12-01, to: 2026-12-31, where: site == "HAM", is: "21766" }
+state: approved
+source: { kind: person, ref: The lead of logistics }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

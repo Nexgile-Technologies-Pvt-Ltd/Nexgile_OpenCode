@@ -5,9 +5,9 @@
 import type { RepairState, Standing } from '@nexgile/agent-runtime/connectors/area'
 import { formsOfArea } from '@nexgile/agent-runtime/connectors'
 import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
-import { usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
+import { MAP_KINDS, mapOnConnection, usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
 import { SECRET_NAME, type ShownSecret } from '@nexgile/agent-runtime/secrets'
-import { type ConnectionEventRow, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
+import { type ConnectionEventRow, countPersonAccess, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { isInsteadOfFile } from '../area-settings/connections.ts'
 import { CONNECTION_NAME } from '../connectors-part.ts'
@@ -366,8 +366,10 @@ export const connectionRoutes = [
     answer: ConnectionForms,
     handle: async ({ runtime, area }) => {
       const has = (feature: AreaFeature): boolean => hasFeature(runtime.settings, area, feature)
-      const hasBrowser = (await runtime.hasBrowser?.()) === true
-      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
+      // the browser of an agent can also run in an account outside, and the area needs no browser of its own for it
+      const [isHere, isOutside] = [(await runtime.hasBrowser?.()) === true, has('computers') && runtime.outsidePlaces.browserOf(area) !== null]
+      const hasBrowser = isHere || isOutside
+      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasApps: has('app_sources'), hasComputers: hasBrowser && has('computers'), hasWorkbench: has('workbench') })
     },
   }),
   route({
@@ -460,7 +462,7 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/try',
     who: { kind: 'roles', roles: ['administrator'], people: true },
     feature: 'connections',
-    summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
+    summary: 'Tests a database with settings and a secret that are not saved yet, question by question. The last question asks for a new table, which the database has to refuse; a business system that is asked like a database is asked for the rights of its account instead. Nothing of it is kept. Without a secret, the one that is kept is tried, when it was given for the same place and the same account.',
     params: NameToSave,
     body: ToSave.pick({ settings: true, secret: true, named: true, test: true, replaces: true }).extend({ kind: z.enum(['sql']) }),
     errors: ['conflict', 'too_large'],
@@ -481,7 +483,7 @@ export const connectionRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/connections/:connection/uses',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
-    feature: ['connections', 'a2a'],
+    feature: ['connections', 'a2a', 'mcp'],
     summary: 'What works with a connection: the agents and workflows of every package in use, the reads and actions with which they do it, whether a person is asked before, what begins when something happens there, and the runs that wait until it works again.',
     params,
     answer: z.object({
@@ -506,20 +508,25 @@ export const connectionRoutes = [
       bases: z.array(Named),
       /** The knowledge base that is searched in this index of the company, or keeps its vectors there, or whose facts lie in this Neo4j or are asked together with it. Null: it is no such connection. */
       index: Named.nullable(),
+      /** So many people have connected an account of their own, with which agents work for them. It ends when the connection is removed. */
+      people: z.int(),
+      /** What the packages in use know of the company that lies here: things, numbers, links and single tables. `others`: the connections that each of them needs beside this one. `goesOn: false`: no question about it has an answer without this connection. Only where agents ask several sources (`across`). */
+      map: z.array(Named.extend({ kind: z.enum(MAP_KINDS), package: z.string(), others: z.array(z.string()), goesOn: z.boolean() })),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const { settings, store, releases } = runtime
       const mayRead = seesAllRuns(caller, area)
       const found = await store.inArea(area, async (tx) => {
         if (!(await listConnections(tx)).some(({ name }) => name === connection)) return null
-        return { identities: await listIdentities(tx), waiting: mayRead ? await listConnectionWaits(tx, connection, WAITING) : [] }
+        return { identities: await listIdentities(tx), waiting: mayRead ? await listConnectionWaits(tx, connection, WAITING) : [], people: (await countPersonAccess(tx)).get(connection) ?? 0 }
       }, 'connections.uses')
       if (!found) throw notThere()
       const open = settings.areas.some(({ id, forTests }) => id === area && forTests)
       const titleOf = titlesIn(await packagesForTitles(runtime, area))
       const allows = (await runtime.readyConnections.list(area)).find((one) => one.connection === connection)?.allows
+      const inUse = await releases.inUseWithState(area)
       return {
-        packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }).map((one) => ({
+        packages: usesOfConnection(inUse, found.identities, { connection, open }).map((one) => ({
           ...one,
           calls: one.calls.map((call) => ({ ...call, isAllowed: call.calls === null || (allows?.actions?.includes(call.calls.action) ?? true) })),
           starts: one.starts.map((start) => ({ ...start, isAllowed: allows?.starts?.includes(start.start) ?? true })),
@@ -528,6 +535,8 @@ export const connectionRoutes = [
         schedules: (await callsOver(runtime, area)).flatMap(({ connection: over, ...one }) => (over === connection ? [one] : [])),
         bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
         index: (await basesOfConnections(runtime, area)).get(connection) ?? null,
+        people: found.people,
+        map: hasFeature(settings, area, 'across') ? mapOnConnection(inUse, found.identities, connection) : [],
       }
     },
   }),
@@ -614,11 +623,18 @@ export const connectionRoutes = [
     summary: 'Says when the secret of a connection ends, or that nobody knows it. The operators hear of it 14 days before. A certificate says its last day itself, and no later one counts.',
     params,
     /** `part`: of a worker, the name of the secret. Of a ready connection `events`, for the one with which its system signs events. */
-    body: z.strictObject({ endsAt: GivenTime.nullable(), part: z.string().max(100).optional() }),
+    body: z.strictObject({
+      endsAt: GivenTime.nullable(),
+      part: z.string().max(100).optional(),
+      /** The end that somebody has seen before. When somebody else has set another one since, nothing happens and the answer is 409 with the reason `changed`. */
+      was: GivenTime.nullable().optional(),
+    }),
+    errors: ['conflict'],
     answer: null,
-    async handle({ runtime, area, caller, params: { connection }, body: { endsAt, part = null } }) {
+    async handle({ runtime, area, caller, params: { connection }, body: { endsAt, part = null, was } }) {
       const actor = personOf(caller)
-      const result = await runtime.keptSecrets.setEnd(area, connection, endsAt, actor, part)
+      const result = await runtime.keptSecrets.setEnd(area, connection, endsAt, actor, part, was)
+      if (result.kind === 'refused' && result.code === 'changed') throw new HttpError('conflict', result.message, { reason: 'changed' })
       if (result.kind === 'refused') throw result.code === 'wrong_time' ? wrongTime('endsAt', result.message) : new HttpError('not_found', result.message)
       runtime.log.info('secret_end_set', { area, connection, by: actor.id })
     },

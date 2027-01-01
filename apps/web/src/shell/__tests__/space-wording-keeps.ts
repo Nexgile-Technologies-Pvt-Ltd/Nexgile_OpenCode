@@ -66,6 +66,17 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'workspace.cloud.unreadable': 'desktop',
   'workspace.cloud.workspacesIn': 'desktop',
 
+  // The list of single people on the page Benefit: a personal space has one person and no such list
+  'web.benefit.people.notHere': 'team',
+  'web.benefit.people.showText': 'team',
+  'web.benefit.people.shown': 'team',
+  'web.benefit.people.told': 'team',
+  'web.benefit.problem.peopleNotShown': 'team',
+  'web.groups.add.nobody': 'team',
+  'web.groups.delete.people_one': 'team',
+  'web.groups.delete.people_other': 'team',
+  'web.notifications.email.benefit.people_shown.subject': 'team',
+  'web.notifications.email.benefit.people_shown.subjectNoName': 'team',
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to
   'web.notifications.email.budget.answered.subject_less': 'team',
   'web.notifications.email.budget.answered.subject_no': 'team',
@@ -119,6 +130,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.security.scanners.add.snykWrong': 'thirdParty',
   'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
+  'web.attackTests.noTargetsOthers': 'team',
   'web.incidents.setUp.onlyAdmins': 'team',
   'web.incidents.problem.notAllowed': 'team',
   'specs.automations.org.alerts.adminsOnly': 'team',
@@ -141,6 +153,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Cloud workspaces
   'cloud.agents.empty.descriptionNoCreate': 'team',
   'cloud.agents.ownerLeft': 'team',
+  // Only to people who may not change the settings: the owner of a personal space may
+  'cloud.cowork.code.nothingAsk': 'team',
   'cloud.errors.domainTaken': 'team',
   'cloud.errors.singleOrg': 'organisations',
   'cloud.errors.ssoRequired': 'team',
@@ -149,6 +163,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.account.gitAccounts.commits.sso': 'otherSpace',
   'web.notifications.inbox.gitAccount.sso': 'otherSpace',
   'gitAccountCard.linkForSso': 'otherSpace',
+  // CTL-5: the same
+  'cloud.rights.place.sso': 'otherSpace',
+  'cloud.rights.why.sso': 'otherSpace',
   'cloud.github.team.access': 'team',
   'cloud.github.team.account': 'team',
   'cloud.github.team.hint': 'team',
@@ -172,6 +189,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.access.about.people': 'team',
   'studio.access.elsewhere.store': 'team',
   'studio.access.find.none': 'team',
+  'studio.access.group.deletePeople_one': 'team',
+  'studio.access.group.deletePeople_other': 'team',
   'studio.access.letIn.reasonHint': 'team',
   'studio.access.means.release': 'team',
   'studio.access.newProjects.everyone': 'team',
@@ -197,9 +216,16 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
+  // what somebody reads who cannot connect a source or a model themselves, or may not ask: the person of a personal space can do all of it
+  'companyMap.ask.waits.model.others': 'team',
+  'companyMap.ask.waits.right.others': 'team',
+  'companyMap.ask.waits.source.others': 'team',
+  'companyMap.quality.refused.notAllowed': 'team',
+  'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',
   'studio.map.start.waitingView_other': 'team',
+  'studio.promotions.host.reviewer.team': 'otherTeam',
   'studio.registry.fieldBy.manages': 'team',
   'studio.registry.fields.managersToo': 'team',
   'studio.registry.misfit.no_member': 'team',
@@ -360,6 +386,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.orgAdmin': 'team',
   'specs.members.orgViewer': 'team',
   'specs.members.peopleFailed': 'team',
+  'specs.members.peopleNotRead': 'team',
   'specs.members.peopleLoading': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',
@@ -767,6 +794,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.people.column.signed_in.more': 'team',
   'web.settings.people.person.gone': 'team',
   'web.settings.people.shown.isOn': 'team',
+  // CTL-8 (#2388): what an organisation says to secrets of one person; the card is not in a personal space
+  'web.settings.ownSecrets.state.organizationWins': 'team',
+  'web.settings.ownSecrets.wins': 'team',
+  'web.settings.ownSecrets.winsOrganisation': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space
@@ -861,6 +892,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.own.makeSecretMore': 'team',
   // A kind of personal data: the name of a firm that stands in a text
   'studio.contentRules.signs.organisation': 'otherSpace',
+  'studio.contentRules.papers.notYours': 'team',
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   // no version of the rules can be approved in a personal space, so no set works there and no report is made
@@ -977,4 +1009,27 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.trackers.sync.errors.notAllowedLinear': 'thirdParty',
   'specs.trackers.sync.hint.labelsSentLinear': 'thirdParty',
   'specs.trackers.sync.webhook.stepsLinear': 'thirdParty',
+  // SHW-3 (#2341): a page that names the people who may open it is not offered in a personal space; the others speak of the organisation whose page it is
+  'web.languages.standard.help': 'team',
+  'cloud.published.ask.text': 'team',
+  'cloud.published.ask.textNobody': 'team',
+  'cloud.published.gone.text': 'otherSpace',
+  'cloud.published.visit.stranger': 'otherSpace',
+  // How far people may share a chat (SHW-4): the page is not in a personal space, where nobody else is
+  'cloud.sharedChat.rule.lead': 'team',
+  'cloud.sharedChat.share.look.locked': 'team',
+  'cloud.sharedChat.share.onlyRead': 'team',
+  'cloud.sharedChat.share.problem.rule': 'team',
+  'cloud.sharedChat.share.whom.nobody': 'team',
+  // CTL-10 (#2390): an installation for one organisation has no personal spaces
+  'web.company.single.line': 'organisations',
+  'web.invite.first.from': 'organisations',
+  'web.invite.first.line': 'organisations',
+  'web.notifications.email.org.suspended.ownBody': 'organisations',
+  'web.settings.installation.one': 'team',
+  'web.notifications.email.privacy.breach_notice.ownBody': 'organisations',
+  'web.oneOrg.line': 'organisations',
+  'web.oneOrg.notInvited': 'organisations',
+  'web.oneOrg.ssoUnavailable': 'organisations',
+  'web.oneOrg.suspended': 'organisations',
 }

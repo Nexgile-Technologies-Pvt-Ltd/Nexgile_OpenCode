@@ -6,7 +6,7 @@
  * Nothing of a text is kept here. The values that are hidden go to `values`, and whoever calls this decides where that is.
  */
 import { severerOf, type Severity, severityOfHarm, severityOfRule } from '@nexgile/agent-spec/content-rules'
-import { CONTENT_MEANINGS, type ContentAllowed, type ContentAnswer, type ContentChecks, type ContentPlace, type Json, type PersonalWord } from '../contracts/index.ts'
+import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_SHAPES, type ContentAllowed, type ContentAnswer, type ContentChecks, type ContentKind, type ContentPlace, type Json, type PersonalWord } from '../contracts/index.ts'
 import { CheckAway } from '../content-checks/check-away.ts'
 import { createContentChecks } from '../content-checks/checks.ts'
 import { type SaysTopics, tryFit } from '../content-checks/alone/try-fit.ts'
@@ -20,8 +20,9 @@ import type { OutsideCheck } from '../content-checks/outside-checks.ts'
 import { settledBySentence } from '../content-checks/settled-answer.ts'
 import { putValues, signsIn } from '../content-checks/signs.ts'
 import type { ContentPolicy } from '../content-checks/policy.ts'
+import { KINDS_TO_JUDGE } from '../content-checks/sense/judge.ts'
 import { placesOfWords } from '../content-checks/words-there.ts'
-import { mendSigns } from './mend.ts'
+import { mendSigns, plainlyForeign } from './mend.ts'
 import { contentOfCall, type NamedPolicy, nameOfPolicy } from './policy.ts'
 import { type GuardLanguage, saysAsk, saysBlocked, saysHeld, type WhyBlocked } from './says.ts'
 import { heldByRules, type ToolCall } from './tool-rules.ts'
@@ -177,6 +178,9 @@ class Guarding {
   private refused = false
   private holdsOrder: boolean
 
+  /** Of these kinds the talk can hold values behind signs. */
+  private readonly hides: ReadonlySet<ContentKind>
+
   /** For what needs only the values of the talk. */
   private readonly checks: ContentChecks
 
@@ -187,6 +191,7 @@ class Guarding {
   ) {
     this.allowed = (call.allowed ?? []).filter((one): one is ContentAllowed => !one.startsWith('tool:') && one !== 'order')
     this.holdsOrder = call.holdsOrder === true
+    this.hides = new Set<ContentKind>([...CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through')), 'own'])
     this.checks = createContentChecks({ values: options.values, policyOf: () => policy })
   }
 
@@ -203,7 +208,8 @@ class Guarding {
     const { options, policy } = this
     const checks = createContentChecks({ values: options.values, meanings: options.meanings, outside: options.outside ?? [], policyOf: () => policy })
     const personalWords = [...(await this.names()).values()]
-    const { verdict, value: checked, ...note } = await checks.check<Json>({ ...options.ref, place, value, allowed: this.allowed, personalWords, ...more }, options.signal)
+    const came = place === 'input' || place === 'from_outside' ? (mapTexts(value, (text) => plainlyForeign(text, this.hides)) as T) : value
+    const { verdict, value: checked, ...note } = await checks.check<Json>({ ...options.ref, place, value: came, allowed: this.allowed, personalWords, ...more }, options.signal)
     this.finds.addAnswer(note, policy, at)
     for (const { kind } of note.gaps) if (kind !== 'too_deep') this.gaps.add(kind)
     this.holdsOrder ||= note.raisesApproval
@@ -280,7 +286,8 @@ class Guarding {
     let only: GuardAnswer['only'] = null
     if (this.wants.size === 0 && talk[last]?.role === 'user') {
       const before = talk.slice(0, last).flatMap(({ role }, index) => (role === 'user' || role === 'assistant' ? [{ by: role === 'user' ? ('person' as const) : ('agent' as const), text: reads[index]! }] : []))
-      const fit = await tryFit({ text: came[last]!, reads: reads[last]!, before, policy: this.policy, topics: this.options.topics, signal: this.options.signal })
+      const written = async () => (await this.checks.reveal({ ...this.options.ref, value: came[last]!, kinds: KINDS_TO_JUDGE })).value
+      const fit = await tryFit({ text: came[last]!, written, reads: reads[last]!, before, policy: this.policy, topics: this.options.topics, signal: this.options.signal })
       if (fit?.agent === 'wait') throw new CheckAway(['topics'])
       const rule = (then: string | null): GuardFind['rule'] => (then === null || then === 'note' ? 'note' : 'refuse')
       if (fit?.sense && fit.sense.sure >= Number(fit.sense.least)) this.finds.add({ what: 'no_sense', kind: fit.sense.why, name: null, rule: rule(fit.sense.then), severity: 'low', count: 1, at: [at(last)] })

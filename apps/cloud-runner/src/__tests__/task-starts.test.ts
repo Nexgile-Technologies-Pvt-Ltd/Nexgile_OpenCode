@@ -4,8 +4,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { TASK_START_LIMITS } from '@nexgile/platform-client'
-import { RUNNER_EVENT_TYPES, RUNNER_MAX_BODY_BYTES, RunnerTasksRequest } from '@nexgile/platform-client/internal'
+import { RUNNER_EVENT_DATA_MAX_BYTES, RUNNER_EVENT_TYPES, RUNNER_MAX_BODY_BYTES, RunnerTasksRequest, TASK_EVENT_KINDS } from '@nexgile/platform-client/internal'
 import type { FullTask, TaskLimitNotice } from '@nexgile/shared/automations/task-limits'
+import { type GitHubEvent, GITHUB_EVENT_KINDS } from '@nexgile/shared/threads/github-events'
 import type { StartableTask, TaskRunChange } from '@nexgile/shared/threads/task-starts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
@@ -13,10 +14,12 @@ import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
 import {
   createTaskStarts,
   type OpenTaskRun,
+  TASK_EVENT_SEEN,
   TASK_LIMITS_CHANGED_EVENT,
   TASK_LIMITS_REACHED_EVENT,
   TASK_START_EVENT,
   type TaskStarts,
+  taskEventNotifier,
   taskLimitNotifier,
   taskLimitsSetNotifier,
   taskRunEvent,
@@ -371,5 +374,82 @@ describe('the limits of the tasks (AUT-5)', () => {
       [TASK_LIMITS_CHANGED_EVENT, '01a2273d-97a2-7000-9e62-918f72541c99', { taskId: 'a', change: 'raised', limits }],
       [TASK_LIMITS_CHANGED_EVENT, undefined, { taskId: 'a', change: 'set', limits }],
     ])
+  })
+})
+
+describe('the checks (AUT-4)', () => {
+  const seen: GitHubEvent = {
+    key: 'pr_opened:12', kind: 'pr_opened', at: '2026-12-31T19:00:00Z', ref: '#12', url: 'https://github.com/acme/shop/pull/12', title: 'Fix the total', author: 'mia-acme', body: 'It was wrong.',
+    fields: { author: 'mia-acme', base: 'main', head: 'fix', labels: ['bug'], draft: 'false' }, writeAccess: true,
+  }
+
+  it('the answer says which tasks have one', async () => {
+    answers = [async () => ({ open: [], checked: ['a'] })]
+    const one = starts()
+    one.start()
+    expect([await one.hasCheck('a'), await one.hasCheck('b')]).toEqual([true, false])
+    // one that takes it away
+    answers = [async () => ({ open: [] })]
+    await one.tell()
+    expect(await one.hasCheck('a')).toBe(false)
+  })
+
+  it('an event right after the start waits for the first answer; when none comes, the platform is asked all the same', async () => {
+    let answer!: (value: unknown) => void
+    answers = [() => new Promise((done) => { answer = done })]
+    const one = starts()
+    one.start()
+    const asked = one.hasCheck('a')
+    expect(await Promise.race([asked, Bun.sleep(15).then(() => 'waits')])).toBe('waits')
+    answer({ open: [], checked: [] })
+    expect(await asked).toBe(false)
+    // 60 seconds are 60 ms here
+    answers = [() => new Promise(() => undefined)]
+    const other = starts()
+    other.start()
+    const began = performance.now()
+    expect(await other.hasCheck('a')).toBe(true)
+    expect(performance.now() - began).toBeGreaterThan(40)
+  })
+
+  it('a platform of before has none; while the switch is off a check that is known holds its task back, and after the end there is none', async () => {
+    answers = [async () => { throw new PlatformApiError('tasks', 404, undefined, 'no such route') }]
+    const one = starts()
+    one.start()
+    expect(await one.hasCheck('a')).toBe(false)
+    answers = [async () => ({ open: [], checked: ['a'] })]
+    const other = starts()
+    other.start()
+    expect(await other.hasCheck('a')).toBe(true)
+    setDisabledFeatures(['cloud.task_starts'])
+    expect([await other.hasCheck('a'), await other.hasCheck('b')]).toEqual([true, false])
+    resetDisabledFeatures()
+    other.stop()
+    expect(await other.hasCheck('a')).toBe(false)
+  })
+
+  it('what such a task saw goes to the platform, and what another saw stays here', async () => {
+    const sent: RunnerEventEntry[] = []
+    const tell = taskEventNotifier({ emit: (events) => void sent.push(...events), hasCheck: async (taskId) => taskId === 'a' })
+    expect(await tell({ taskId: 'b', event: seen })).toBe(false)
+    expect(sent).toHaveLength(0)
+    expect(await tell({ taskId: 'a', event: seen })).toBe(true)
+    const data = RUNNER_EVENT_TYPES[TASK_EVENT_SEEN].parse(sent[0]!.data)
+    expect(data).toMatchObject({ taskId: 'a', kind: 'pr_opened', key: 'pr_opened:12', title: 'Fix the total' })
+    expect(data.mark).toContain('acme/shop')
+    expect(data.fields).toMatchObject({ number: '12', author: 'mia-acme', text: 'It was wrong.', host: 'github', repository: 'acme/shop' })
+  })
+
+  it('an event of any size and with odd texts is one that the platform takes', async () => {
+    for (const event of [{ ...seen, body: '😀'.repeat(90_000), title: 't'.repeat(5_000) }, { ...seen, title: '', body: '\u0000\ud800' }, { ...seen, key: 'k'.repeat(900), url: undefined }] as GitHubEvent[]) {
+      const sent: RunnerEventEntry[] = []
+      expect(await taskEventNotifier({ emit: (events) => void sent.push(...events), hasCheck: async () => true })({ taskId: 'a', event })).toBe(true)
+      expect(RUNNER_EVENT_TYPES[TASK_EVENT_SEEN].safeParse(sent[0]?.data).success).toBe(true)
+      expect(Buffer.byteLength(JSON.stringify(sent[0]!.data))).toBeLessThanOrEqual(RUNNER_EVENT_DATA_MAX_BYTES)
+    }
+  })
+
+  it('both sides know the same kinds of event', () => {
+    expect([...TASK_EVENT_KINDS].sort()).toEqual([...GITHUB_EVENT_KINDS].sort())
   })
 })

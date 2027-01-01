@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, Page } from '@playwright/test'
 import { findLawSet, LAW_SET_IDS, type SetsInUse, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesReport } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -95,7 +96,7 @@ const tells = async (runtime: RulesRuntime, areas: Array<{ id: string; proofs?: 
   expect((await runtime.of.send('POST', '/now', JSON.stringify({ keepsBack, areas: areas.map((area) => ({ waiting: null, budget: null, ...area })) }))).status).toBe(200)
 const savedFile = async (page: Page, format: 'pdf' | 'json') => {
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator(`[data-set-report="${format}"]`).click()])
-  return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) }
+  return { name: file.suggestedFilename(), bytes: await readFile(await savedAt(file)) }
 }
 
 test('GDPR: switched on after a look at the difference, three questions answered, approved, and the report says who approved what', async ({ page, org, addMember, browser }) => {

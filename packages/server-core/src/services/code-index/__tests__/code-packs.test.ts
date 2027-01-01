@@ -13,7 +13,7 @@ import { checkCodePackReadRequest, checkCodePackRequest, CODE_PACK_LIMITS, type 
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CodeGraphs, hiddenFiles, resolveCodeGraphRuntime } from '../../code-graph/index.ts'
 import { desktopLimits } from '../../code-graph/limits.ts'
-import { CodePackFailure, CodePacks, RepoCodeIndexes, type CodePacksOptions } from '../index.ts'
+import { CodePackFailure, CodePacks, RepoCodeIndexes, type CodeIndexRoot, type CodePacksOptions } from '../index.ts'
 
 let tmp: string
 let n = 0
@@ -34,7 +34,7 @@ const FILES = {
   'README.md': '# Shop\n\nConfirms orders by mail.\n',
 }
 
-function world(overrides: Partial<CodePacksOptions> = {}) {
+function world(overrides: Partial<CodePacksOptions> = {}, { isPushed = true, ownClone = false } = {}) {
   const base = join(tmp, `w${++n}`)
   const remote = join(base, 'remote.git')
   const work = join(base, 'work')
@@ -51,12 +51,13 @@ function world(overrides: Partial<CodePacksOptions> = {}) {
     git(work, 'push', '-q', 'origin', 'HEAD:main')
     return git(work, 'rev-parse', 'HEAD')
   }
-  const first = push('first', FILES)
+  const first = isPushed ? push('first', FILES) : ''
   const workspace = join(base, 'workspace')
   const mountPath = join(workspace, 'shop')
   mkdirSync(workspace, { recursive: true })
   git(base, 'clone', '-q', remote, mountPath)
-  const root = { repository: 'acme/shop', path: join(workspace, '.index', 'acme__shop'), defaultBranch: 'main', mountPath }
+  // `ownClone`: the hidden machine reads the files of its clone themselves
+  const root: CodeIndexRoot = { repository: 'acme/shop', path: ownClone ? mountPath : join(workspace, '.index', 'acme__shop'), defaultBranch: 'main', mountPath, ...(ownClone ? { ownClone } : {}) }
   const indexes = new RepoCodeIndexes({ roots: () => [root], cacheDir: join(base, 'cache'), watch: false })
   const id = randomUUID()
   const lines: Array<Record<string, unknown>> = []
@@ -128,6 +129,27 @@ describe('the index as a file', () => {
     expect(ready(await w.made('index', { commit: w.first })).commit).toBe(commit)
   })
 
+  it('of a repository without a commit says so, and its first push is read; another default branch that is not there is something else', async () => {
+    for (const ownClone of [false, true]) {
+      const w = world({}, { isPushed: false, ownClone })
+      expect(await w.made()).toEqual({ state: 'failed', code: 'empty' })
+      const commit = w.push('first', FILES)
+      const first = ready(await w.made('index', { commit }))
+      expect(first.commit).toBe(commit)
+      expect((await (await w.open(w.bytesOf('index', first)!)).names('confirmOrder')).map(name => name.name)).toEqual(['confirmOrder'])
+      const next = w.push('refund', { 'src/refund.ts': 'export function refundOrder() {}\n' })
+      expect(ready(await w.made('index', { commit: next })).commit).toBe(next)
+    }
+
+    const other = world()
+    other.root.defaultBranch = 'trunk'
+    expect(await other.made()).toEqual({ state: 'failed', code: 'commit_not_found' })
+    // A clone that is not there says nothing
+    other.root.mountPath = join(other.base, 'gone')
+    expect(await other.indexes.hasNoCommit('acme/shop')).toBe(false)
+    expect(await other.indexes.hasNoCommit('acme/none')).toBe(false)
+  })
+
   it('is made once for two that ask at the same time, and not again for the same commit', async () => {
     let written = 0
     const w = world({ writeIndex: async (at, out) => { written++; await Bun.sleep(50); writeFileSync(out, at.commit); return { files: 1, total: 1, version: 7 } } })
@@ -161,10 +183,21 @@ describe('the index as a file', () => {
   it('opens a repository that is opened on demand first, and says why that did not work', async () => {
     const opened: string[] = []
     const codes: Array<string | null> = [null, 'auth_failed', 'too_large', 'low_disk', 'something_new']
-    const w = world({ repositoryOf: async () => ({ name: 'acme/shop', onDemand: true }), open: async id => { opened.push(id); return codes.shift()! } })
+    const w = world({ repositoryOf: async () => ({ name: 'acme/shop', onDemand: true }), open: async id => { opened.push(id); return { failed: codes.shift()!, old: null } } })
     expect(ready(await w.made()).commit).toBe(w.first)
     for (const code of ['auth_failed', 'too_large', 'low_disk', 'fetch_failed']) expect(await w.made()).toEqual({ state: 'failed', code: code as never })
     expect(opened).toEqual(Array.from({ length: 5 }, () => w.id))
+  })
+
+  it('a Git host that does not give what was pushed: the files of before are not given out as the newest ones', async () => {
+    const asked: boolean[] = []
+    const w = world({ repositoryOf: async () => ({ name: 'acme/shop', onDemand: true }), open: async (_id, newest) => { asked.push(newest); return { failed: null, old: 'auth_failed' } } })
+    expect(await w.made()).toEqual({ state: 'failed', code: 'auth_failed' })
+    // A commit that is in the clone is what was asked for
+    expect(ready(await w.made('index', { commit: w.first })).commit).toBe(w.first)
+    // One that is not: why, and not that nobody knows the commit
+    expect(await w.made('index', { commit: 'a'.repeat(40) })).toEqual({ state: 'failed', code: 'auth_failed' })
+    expect(asked).toEqual([true, false, false])
   })
 
   it('says what is wrong: no such repository, a commit of nowhere, no room, a clone that is not there', async () => {

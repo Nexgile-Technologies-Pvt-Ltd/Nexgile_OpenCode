@@ -1,5 +1,8 @@
 /** platform-api as a program of its own on a port that it keeps: a test kills it and starts it again, and the people find it at the same address. */
+import { rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ServerMemory } from '../../../apps/platform-api/scripts/collab-harness.ts'
 import { spawnOnDb } from '../../../apps/platform-api/test/helpers/platform-db.ts'
 import type { PlatformProcess } from '../../../apps/platform-api/test/helpers/process.ts'
@@ -22,6 +25,7 @@ export class Program {
   private readonly before: string[] = []
   /** Seconds of a processor that the programs before this one used. */
   private usedBefore = 0
+  private readonly clockFile = join(tmpdir(), `walk-clock-${crypto.randomUUID()}`)
 
   private constructor(
     readonly role: ProgramRole,
@@ -34,9 +38,9 @@ export class Program {
   ) {}
 
   /** `env` may name the program's own address, which nobody knows before: `(address) => env`. */
-  static async start(role: ProgramRole, databaseUrl: string, env: (address: string) => Record<string, string>, command: readonly string[] = []): Promise<Program> {
+  static async start(role: ProgramRole, databaseUrl: string, env: (address: string) => Record<string, string>, command: readonly string[] = [], internalPort?: number): Promise<Program> {
     const port = await freePort()
-    const program = new Program(role, databaseUrl, port, await freePort(), env(`http://127.0.0.1:${port}`), command)
+    const program = new Program(role, databaseUrl, port, internalPort ?? (await freePort()), env(`http://127.0.0.1:${port}`), command)
     await program.start()
     return program
   }
@@ -55,7 +59,7 @@ export class Program {
 
   async start(): Promise<void> {
     if (this.now) throw new Error(`The ${this.role} is there already.`)
-    this.now = spawnOnDb(this.databaseUrl, { ...this.env, PLATFORM_ROLE: this.role, PLATFORM_PORT: String(this.port), PLATFORM_INTERNAL_PORT: String(this.internalPort) }, [...this.command, 'bun', 'test/fixtures/walk-process.ts'])
+    this.now = spawnOnDb(this.databaseUrl, { ...this.env, NEXGILE_TEST_CLOCK_FILE: this.clockFile, PLATFORM_ROLE: this.role, PLATFORM_PORT: String(this.port), PLATFORM_INTERNAL_PORT: String(this.internalPort) }, [...this.command, 'bun', 'test/fixtures/walk-process.ts'])
     await this.now.waitForListening(180_000)
   }
 
@@ -70,12 +74,19 @@ export class Program {
     this.now = null
   }
 
+  /** Its clock goes wrong by so many milliseconds from now on, as when the clock of its machine jumps; 0: it is right again. */
+  clock(ms: number): void {
+    writeFileSync(this.clockFile, String(ms))
+    if (this.pid !== null) process.kill(this.pid, 'SIGUSR2')
+  }
+
   async stop(): Promise<void> {
     const program = this.now
     if (!program) return
     program.kill('SIGTERM')
     await Promise.race([program.exited, Bun.sleep(15_000)])
     await this.kill()
+    rmSync(this.clockFile, { force: true })
   }
 
   /** Its memory now, and all seconds of a processor since the first start. */

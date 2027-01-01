@@ -24,6 +24,7 @@ import { LINK, Problem } from '../../changes/parts'
 import { useKeptAnswer, useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../../layout'
+import { useOnce } from '../../once'
 import { studioHostedPath } from '../../paths'
 import { useStep } from '../../release/parts'
 import { goThere, type GoTo, KeysDialog, LeaveDialog } from '../real/EndCard'
@@ -70,7 +71,8 @@ export function MoveView({ client, orgId, orgSlug, look, copies, error, onRetry,
   const works = hosted?.state === 'ready'
   const isNone = error !== null && statusOf(error) === 404
   const params = { orgId }
-  const make = () => void run('make', async () => onCopies(await client.call('studio.hosted.makeExport', { params, body: { hostedId: copies!.hostedId } })))
+  const once = useOnce()
+  const make = () => void run('make', async () => onCopies(await once('make', (idempotencyKey) => client.call('studio.hosted.makeExport', { params, body: { hostedId: copies!.hostedId } }, { idempotencyKey }))))
   return (
     <div className={STUDIO_PAGE} data-studio-hosted-move={file?.state ?? 'none'} data-ready={copies || isNone ? '' : undefined}>
       <header className="flex min-w-0 max-w-5xl flex-col items-start gap-3">
@@ -120,6 +122,7 @@ export function MoveView({ client, orgId, orgSlug, look, copies, error, onRetry,
               <li>{t('studio.hosted.move.bring')}</li>
               <li>{t('studio.hosted.move.signIn')}</li>
               <li>{t('studio.hosted.move.compare')}</li>
+              <li>{t('studio.hosted.move.connect')}</li>
             </ol>
             <a href={MOVE_GUIDE_URL} target="_blank" rel="noopener" className={`${LINK} self-start`}>{t('studio.hosted.move.guide')}<span className="sr-only"> {t('studio.trial.newTab')}</span></a>
           </Step>

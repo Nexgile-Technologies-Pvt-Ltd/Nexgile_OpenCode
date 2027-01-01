@@ -118,6 +118,14 @@ describe('an approval', () => {
 })
 
 describe('the end', () => {
+  test('says what it cost: less than a cent is not nothing, and what nobody knows is not zero', () => {
+    const cost = (over: Partial<ShownThread>) => end(over, SHOWS_ALL).text.split('\n\n').at(-1)
+    expect(cost({ spentUsd: 0.0004 })).toBe('3 min, less than 0.01 US dollars.')
+    expect(cost({ spentUsd: 0, costUnknown: true })).toBe('3 min, cost not known.')
+    expect(cost({ spentUsd: 0 })).toBe('3 min, 0.00 US dollars.')
+    expect(threadLine(thread({ spentUsd: 0, costUnknown: true }), SHOWS_ALL, NOW)).toEndWith('3 min, cost not known.')
+  })
+
   const pullRequest = { number: 214, url: 'https://git.test/acme/shop/pull/214', state: 'open', checks: 'passing' } as ShownThread['pullRequest']
 
   test('has the report, how the checks stand, how many files changed, and never a way to merge', () => {
@@ -143,6 +151,8 @@ describe('the end', () => {
 
   test('says who stopped it, or why it failed, and where the work is', () => {
     expect(end({ state: 'stopped', stoppedBy: 'Eddie', branch: 'cowork/total' }).text).toBe('**Stopped: Repair the total**\n\nEddie stopped it.\n\nWhat was done until then is in the branch cowork/total.')
+    expect(end({ state: 'stopped', errorCode: 'access_lost' }).text).toContain('It was stopped: the person who asked for it may no longer work in the workspace.')
+    expect(end({ state: 'stopped', errorCode: 'thread_stopped' }).text).toContain('\n\nIt was stopped.')
     expect(end({ state: 'failed' }).text).toContain('It could not be finished')
     expect(labels(end({ pullRequest: { ...pullRequest!, url: 'javascript:alert(1)' } }))).toEqual(['Open in Cowork'])
   })

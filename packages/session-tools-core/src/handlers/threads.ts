@@ -17,6 +17,7 @@ import type {
   MessageProjectToolInput,
   MessageThreadToolInput,
   PlanThreadsToolInput,
+  StackThreadsToolInput,
   ProposeThreadsToolInput,
   ReportStepToolInput,
   ReportToProjectToolInput,
@@ -33,6 +34,7 @@ import type {
   ThreadActionToolResult,
 } from '../context.ts';
 import type { ReportIncidentToolInput } from '../incident-report.ts';
+import type { MeasureToolInput } from '../measure.ts';
 import type { ToolResult } from '../types.ts';
 import { errorResponse, successResponse } from '../response.ts';
 
@@ -135,6 +137,18 @@ export async function handleReportIncident(ctx: SessionToolContext, args: Report
   }
 }
 
+/** SCN-5: `measure`: a thread has a number of its repair kept, which the app read from what a program said; the answer says what to do when there is none. */
+export async function handleMeasure(ctx: SessionToolContext, args: MeasureToolInput): Promise<ToolResult> {
+  const measure = ctx.threadReport?.measure;
+  if (!measure) return errorResponse('measure is only available to a thread that repairs a finding of a search for speed, tests, unused code or accessibility.');
+  try {
+    const result = await measure.call(ctx.threadReport, args);
+    return successResponse(result.message);
+  } catch (error) {
+    return errorResponse(`measure refused: ${toError(error)}`);
+  }
+}
+
 /** CWK-4: `try_it_out`: another agent tries the change out as a user. The call waits for it; the answer says what does not hold. */
 export async function handleTryItOut(ctx: SessionToolContext, args: TryItOutToolInput): Promise<ToolResult> {
   const tryOut = ctx.threadReport?.tryOut;
@@ -225,6 +239,12 @@ export async function handleProposeThreads(ctx: SessionToolContext, args: Propos
 export async function handlePlanThreads(ctx: SessionToolContext, args: PlanThreadsToolInput): Promise<ToolResult> {
   const tools = ctx.threads;
   return cardTool('plan_threads', tools?.planThreads ? () => tools.planThreads!(args) : undefined);
+}
+
+/** PRQ-10: `stack_threads`: look at a large branch, post the card of a stack, start it, or add a part. */
+export async function handleStackThreads(ctx: SessionToolContext, args: StackThreadsToolInput): Promise<ToolResult> {
+  const tools = ctx.threads;
+  return cardTool('stack_threads', tools?.stackThreads ? () => tools.stackThreads!(args) : undefined);
 }
 
 /** THR-17: `start_attempts`: an attempts card with each attempt's expected cost, or start one when the person says go. */

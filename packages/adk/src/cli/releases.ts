@@ -58,8 +58,8 @@ export interface MissingBase {
   base: string
   connections: string[]
   /** Only the first three stop an activation. With `no_label`, `base` is the label. */
-  why: 'not_there' | 'not_open' | 'no_label' | 'not_approved' | 'takes_nothing' | 'not_for_them'
-  /** With `not_for_them`: the people who may not search there. */
+  why: 'not_there' | 'not_open' | 'no_label' | 'not_approved' | 'takes_nothing' | 'not_for_them' | 'not_in_all'
+  /** With the last two: the people who may not search there. */
   roles?: string[]
 }
 const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string, roles: readonly string[]) => string>> = {
@@ -69,6 +69,7 @@ const BASE_IS: Readonly<Record<MissingBase['why'], (base: string, name: string, 
   not_approved: (base) => `"${base}" is not approved for decisions. Its owner approves the version that is there.`,
   takes_nothing: (base, name) => `"${base}" takes no documents from workflows of the package "${name}", so the steps that bring one end with a problem. Whoever owns the base allows it on the page of the knowledge base in the Console, under "Who may", at "Packages whose workflows bring documents".`,
   not_for_them: (base, name, roles) => `People with the role ${roles.join(' or ')} may use "${name}" and may not search in "${base}", so it finds nothing there for them. Whoever owns the base can let them.`,
+  not_in_all: (base, name, roles) => `People with the role ${roles.join(' or ')} may use "${name}" and may not search in "${base}", so it answers them from its other knowledge bases alone. That is right when they shall not read "${base}".`,
 }
 const sayBase = (name: string) => ({ base, why, roles = [] }: MissingBase): string => `  ${BASE_IS[why](base, name, roles)}`
 /** Knowledge bases that stop an activation. */
@@ -79,9 +80,11 @@ export const closedBases = (missing: readonly MissingBase[] = [], name: string, 
 /** Those that stop nothing: the release works, and not everything of it does what it could. */
 export const baseNote = (missing: readonly MissingBase[] = [], name: string, area: string): string[] => {
   const [waiting, others] = [missing.filter(({ why }) => why === 'not_approved'), missing.filter(({ why }) => why === 'takes_nothing' || why === 'not_for_them')]
+  const partly = missing.filter(({ why }) => why === 'not_in_all')
   return [
     ...(waiting.length === 0 ? [] : [`Its agents decide nothing by ${waiting.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...waiting.map(sayBase(name))]),
     ...(others.length === 0 ? [] : [`Not everything of it works with ${others.length === 1 ? 'this knowledge base' : 'these knowledge bases'} of ${area} yet:`, ...others.map(sayBase(name))]),
+    ...(partly.length === 0 ? [] : ['Some people find less than others:', ...partly.map(sayBase(name))]),
   ]
 }
 export const stateOf = ({ isActive, state }: Release): string => (isActive ? 'active' : state)

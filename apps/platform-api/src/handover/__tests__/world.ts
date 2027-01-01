@@ -228,7 +228,17 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
     await sql`insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes, created_by, deleted_at) values (${studio}, ${orgId}, ${title}, 1, 0, 0, 0, ${me}, ${at})`
     await sql`insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret) values (${set}, ${orgId}, ${studio}, 'Last year', 'rule', 'refund-allowed', ${me}, ${'s'.repeat(64)})`
     if (at === null) add('studio_test_set', set)
+    await sql`insert into studio_registry_notes (org_id, project_id, agent, owner_id, changed_at) values (${orgId}, ${studio}, 'refund-helper', ${me}, now())`
+    if (at === null) add('studio_agent', `${studio}:refund-helper`)
   }
+
+  const [outside, skill, table] = [id(), id(), id()]
+  await sql`insert into studio_registry_outside (org_id, id, name, platform, purpose, does, sees, owner_id, created_at, changed_at) values (${orgId}, ${outside}, ${`Travel ${++n}`}, 'Another platform', 'Books trips', 'acts', 'Names', ${me}, now(), now())`
+  add('studio_outside_agent', outside)
+  await sql`insert into studio_texts (id, org_id, name, version, owner_id) values (${skill}, ${orgId}, ${`refund-talk-${++n}`}, 1, ${me})`
+  add('studio_skill', skill)
+  await sql`insert into studio_decision_tables (id, org_id, name, version, owner_id) values (${table}, ${orgId}, ${`refunds-${++n}`}, 1, ${me})`
+  add('studio_decision_table', table)
 
   const knowledge = id()
   const ai = id()
@@ -245,6 +255,9 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
       values (${orgId}, ${finding}, ${repository}, 'security', 'sql_injection', 'high', 'sure', 'A query is put together out of texts', 'own_scan:own_scan', 'security:sql_injection', ${state}, now(), ${me}, now(), now(), now(), ${state === 'repaired' ? new Date() : null}, now())`
     if (state === 'confirmed' && removedAt === null) add('code_finding', finding)
   }
+  const source = id()
+  await sql`insert into company_sources (org_id, id, name, system, root_id, owner_id, created_by, created_at, updated_at) values (${orgId}, ${source}, ${`ERP ${++n}`}, 'sqlserver', ${source}, ${me}, ${me}, now(), now())`
+  add('company_source', source)
   // where the platform keeps imported databases: nobody has to look after it
   await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, installed_by) values (${id()}, ${orgId}, 'import', ${`import-${++n}`}, 'imports', 'Organization', ${me})`
 

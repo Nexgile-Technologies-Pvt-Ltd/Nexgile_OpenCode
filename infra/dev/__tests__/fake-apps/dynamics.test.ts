@@ -315,3 +315,68 @@ describe('commands and ordered failures', () => {
     expect(() => apps.openWorld({ dynamics: { cases: [{ subject: 'x', nothing: 1 }] } })).toThrow()
   })
 })
+
+describe('tables of a company, and what Dataverse adds up (ACR-8)', () => {
+  const columns = { new_name: { type: 'String', most: 50 }, new_worth: { type: 'Money' }, new_kind: { type: 'Picklist', choices: { 1: 'Large', 2: 'Small' } }, new_at: { type: 'DateTime' }, new_day: { type: 'DateTime', day: true }, new_who: { type: 'Lookup', to: 'contact' } }
+  const rows = [{ new_name: 'Müller', new_worth: 0.1, new_kind: 1, new_at: '2027-01-01T00:00:00.700Z', new_day: '2027-01-01' }, { new_name: 'MULLER', new_worth: 0.2, new_kind: 1, new_at: '2027-01-02T00:00:00Z' }, { new_name: 'Ost', new_worth: 5 }]
+  const open = async (more: object = {}) => {
+    const world = apps.openWorld({ dynamics: { tables: { new_deal: { label: 'Deal', columns, rows } }, ...more } })
+    const token = ((await world.do('dynamics', 'token', { person: 'mia' })) as { access_token: string }).access_token
+    const get = (path: string, query: Record<string, string> = {}, headers: Record<string, string> = {}, as = token) => ask(`${world.at(DYNAMICS_HOST)}${DATA}/${path}?${search(query)}`, 'GET', undefined, { authorization: `Bearer ${as}`, ...headers })
+    return { world, get, apply: (text: string) => get('new_deals', { $apply: text }) }
+  }
+
+  it('adds up by groups, for which "Müller" and "MULLER" are one, and leaves out a group without a value', async () => {
+    const { apply } = await open()
+    expect((await apply('aggregate($count as n,new_worth with sum as s,new_worth with average as a,new_at with max as last)')).body.value).toEqual([{ n: 3, s: 5.3, a: 1.7666666666666666, last: '2027-01-02T00:00:00Z' }])
+    expect((await apply('groupby((new_kind),aggregate($count as n,new_worth with sum as s))')).body.value).toEqual([{ n: 2, s: 0.3, new_kind: 1 }, { n: 1, s: 5 }])
+    expect((await apply("filter(new_name eq 'muller')/groupby((new_name),aggregate($count as n))")).body.value).toEqual([{ n: 2, new_name: 'Müller' }])
+    expect((await apply("filter(new_name eq 'nobody')/aggregate($count as n,new_worth with sum as s)")).body.value).toEqual([{ n: 0 }])
+  })
+  it('refuses what Dataverse does not add up, and more than 50,000 rows', async () => {
+    const { apply, get } = await open()
+    for (const text of ['groupby((new_at))', 'aggregate(new_name with sum as s)', 'aggregate(new_kind with max as s)', 'aggregate(new_worth with countdistinct as s)', 'aggregate(nothing with sum as s)', 'groupby((new_kind),aggregate($count as new_kind))', 'aggregate($count as n)/filter(n gt 1)', "filter(new_name eq 'a'"]) expect([text, await code(apply(text))]).toEqual([text, [400, '0x80060888']])
+    expect(await code(get('new_deals', { $apply: 'aggregate($count as n)', $orderby: 'new_name' }))).toEqual([400, '0x80060888'])
+    expect(await code((await open({ most_added: 2 })).apply('aggregate($count as n)'))).toEqual([400, '0x8004E023'])
+  })
+  it('counts, sorts a lookup by the name of its row, and cuts a time to the second', async () => {
+    const { get } = await open()
+    const { body } = await get('new_deals', { $select: 'new_at', $count: 'true', $filter: 'new_at gt 2027-01-01T00:00:00Z', $orderby: 'new_at' }, { prefer: 'odata.include-annotations="Microsoft.Dynamics.CRM.totalrecordcountlimitexceeded"' })
+    expect([body['@odata.count'], body['@Microsoft.Dynamics.CRM.totalrecordcountlimitexceeded'], body.value.map((one: any) => one.new_at)]).toEqual([2, false, ['2027-01-01T00:00:00Z', '2027-01-02T00:00:00Z']])
+    expect((await get('RetrieveTotalRecordCount(EntityNames=@p1)', { '@p1': '["new_deal"]' })).body.EntityRecordCountCollection).toMatchObject({ Keys: ['new_deal'], Values: [3] })
+    expect(await code(get('new_deals', { $filter: 'new_day ge 2027-01-01T00:00:00Z' }))).toEqual([400, '0x80060888'])
+    expect(await code(get('new_deals', { $filter: Array.from({ length: 501 }, () => 'new_kind eq 1').join(' or ') }))).toEqual([400, '0x8004430C'])
+    // the server of this made-up service can be the first who finds it too long
+    expect([414, 431]).toContain((await get('new_deals', { $filter: `new_name eq '${'x'.repeat(33_000)}'` })).status)
+  })
+  it('a page goes on behind the last row, whatever has come in between', async () => {
+    const { world, get } = await open()
+    const first = await get('new_deals', { $select: 'new_name' }, { prefer: 'odata.maxpagesize=2' })
+    for (let at = 0; at < 5; at++) await world.do('dynamics', 'make', { table: 'new_deal', fields: { new_name: `later ${at}` } })
+    const seen = first.body.value.map((one: any) => one.new_dealid)
+    for (let link = new URL(first.body['@odata.nextLink']); ; ) {
+      const next = await get('new_deals', Object.fromEntries(link.searchParams), { prefer: 'odata.maxpagesize=2' })
+      seen.push(...next.body.value.map((one: any) => one.new_dealid))
+      if (next.body['@odata.nextLink'] === undefined) break
+      link = new URL(next.body['@odata.nextLink'])
+    }
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(seen.length).toBeGreaterThanOrEqual(3)
+  })
+  it('says what each user may do, and a role can show only the rows of their own', async () => {
+    const { world, get } = await open()
+    const { users } = world.state('dynamics') as any
+    const rights = async (person: 'mia' | 'victor') => (await get(`systemusers(${users[person]})/Microsoft.Dynamics.CRM.RetrieveUserPrivileges()`)).body.RolePrivileges.filter((one: any) => one.PrivilegeName.endsWith('new_deal')).map((one: any) => `${one.PrivilegeName} ${one.Depth}`)
+    expect(await rights('victor')).toEqual(['prvReadnew_deal Global'])
+    expect(await rights('mia')).toHaveLength(8)
+    await world.do('dynamics', 'role', { person: 'mia', writes: false, table: 'new_deal', reads: 'own' })
+    expect(await rights('mia')).toEqual(['prvReadnew_deal Basic'])
+    expect((await get('new_deals')).body.value).toEqual([])
+    await world.do('dynamics', 'role', { person: 'mia', table: 'new_deal', reads: 'none' })
+    expect(await code(get('new_deals'))).toEqual([403, '0x80040220'])
+  })
+  it('refuses a start with a table that it does not understand', async () => {
+    const start = (tables: unknown) => () => apps.openWorld({ dynamics: { tables } } as never)
+    for (const tables of [[], { account: {} }, { new_x: { colums: {} } }, { new_x: { columns: { new_a: { type: 'Text' } } } }, { new_x: { columns: { new_a: { type: 'Lookup' } } } }, { new_x: { columns: { new_a: { type: 'Lookup', to: 'new_y' } } } }, { new_x: { columns: { new_a: { type: 'Picklist' } } } }, { new_x: { columns: {}, rows: [{ new_b: 1 }] } }, { new_x: { columns: { new_a: { type: 'Integer' } }, rows: [{ new_a: 'many' }] } }]) expect(start(tables)).toThrow()
+  })
+})

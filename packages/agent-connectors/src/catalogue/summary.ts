@@ -40,6 +40,13 @@ export const summaryOf = (app: AppDescription): AppSummary => ({
   starts: Object.entries(app.starts ?? {}).map(([id, { title, words, about }]) => ({ id, title, words, ...(about && { about }) })),
 })
 
+/** What a system can do, by id alone: enough to know whether the catalogue still has something. */
+export interface SystemDoes {
+  actions: string[]
+  starts: string[]
+}
+export const doesOf = ({ actions, starts }: AppSummary): SystemDoes => ({ actions: actions.map(({ id }) => id), starts: starts.map(({ id }) => id) })
+
 export const systemOf = ({ actions: _, starts: __, ...system }: AppSummary): SystemSummary => system
 
 export type { Repeat }

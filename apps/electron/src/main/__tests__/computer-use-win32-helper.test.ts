@@ -10,7 +10,8 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { WIN32_HELPER_SOURCE, decodeHelperOutput, parseTypeResult, typeTimeoutMs } from '../computer-use/driver-win32'
+import { WIN32_HELPER_SOURCE } from '@nexgile/shared/computer-use/win32-helper'
+import { decodeHelperOutput, parseTypeResult, typeTimeoutMs } from '../computer-use/driver-win32'
 import { run, runFailureDetail } from '../computer-use/driver'
 
 const hasMono = spawnSync('mcs', ['--version']).status === 0 && spawnSync('mono', ['--version']).status === 0

@@ -63,7 +63,7 @@ export function WorkspaceCreationScreen({
       const workspace = await window.electronAPI.createWorkspace(folderPath, name)
       onWorkspaceCreated(workspace)
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('toast.failedToCreateWorkspace'), {
         description: message,
       })
@@ -78,7 +78,7 @@ export function WorkspaceCreationScreen({
       const workspace = await window.electronAPI.addCloudWorkspace(choice)
       onWorkspaceCreated(workspace)
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('toast.failedToCreateWorkspace'), {
         description: message,
       })

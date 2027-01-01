@@ -16,16 +16,16 @@ import type { AppDeps } from '../../../http/deps.ts'
 import type { GitRemote } from '../../../specs/repo-sync/git-fetch.ts'
 import { productOf } from '../bitbucket/place.ts'
 import { rulesOf } from '../connections.ts'
-import { GitHubError, isGitHubUnavailable } from '../github/client.ts'
-import { GitHubTokenRefusedError } from '../github/tokens.ts'
+import { GitHubError } from '../github/client.ts'
 import { HostUnavailableError, sendGitLab, type FetchRules } from '../gitlab.ts'
-import { ownAccess } from '../person/at-server.ts'
+import { noAccessAtGitHub, ownAccess } from '../person/at-server.ts'
 import { basic } from '../person/host-git.ts'
 import { HostAway } from '../person/hosts.ts'
 import { PersonRefusal } from '../person/words.ts'
 import type { PersonRepository } from '../person/workspace.ts'
 import { credentialOf, tokenOf } from '../token-store.ts'
 import { SafeFetchError } from '../../../http/safe-fetch.ts'
+import { fetchOut } from '../../installation/gate.ts'
 import type { SignedRepository } from './workspace.ts'
 
 /** What a server says of one commit; null: it does not know the commit (any more). `unsaid`: it says nothing about signatures. */
@@ -96,9 +96,7 @@ async function atGitHub(deps: AppDeps, orgId: string, repository: SignedReposito
       }
     }
   } catch (err) {
-    if (isGitHubUnavailable(err)) throw new HostAway('GitHub did not answer.')
-    if (err instanceof GitHubError || err instanceof GitHubTokenRefusedError) throw new PersonRefusal(403, 'GitHub does not let the organisation\'s App read this repository.')
-    throw err
+    throw noAccessAtGitHub(err)
   }
   return said
 }
@@ -151,5 +149,5 @@ export async function remoteOf(deps: AppDeps, orgId: string, repository: SignedR
   }
   const { authorization } = await ownAccess({ deps, who: { orgId }, repository: { ...repository, defaultBranch: null } as PersonRepository })
   // GitHub's address is the deployment's own, which may be in its own network; the others are the customers'
-  return { cloneUrl, authorization, rules: repository.provider === 'github' ? { via: (url, init) => fetch(url, init) } : rulesOf(deps.gitTokens) }
+  return { cloneUrl, authorization, rules: repository.provider === 'github' ? { via: fetchOut('git_host') } : rulesOf(deps.gitTokens) }
 }

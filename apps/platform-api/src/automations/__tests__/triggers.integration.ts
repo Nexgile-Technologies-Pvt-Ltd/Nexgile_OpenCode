@@ -24,7 +24,7 @@ import { runWebhookJob, WEBHOOK_JOB } from '../../modules/git/github/webhooks.ts
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { recordSpecsEvent, registerSpecsActivityJobs, specsActivityJobKind, type SpecsVerb } from '../../specs/activity.ts'
 import type { SpecsRole } from '../../specs/authz.ts'
-import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../specs/store.ts'
+import { archiveProject, createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, restoreProject, type SpecsContext } from '../../specs/store.ts'
 import { createSpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { createWorkItemsFixture } from '../../specs/work-items/__tests__/fixtures.ts'
 import { AUTOMATIONS_ACCESS_SUBSCRIBER, startAutomationAccessPauses } from '../access.ts'
@@ -455,6 +455,92 @@ describe('project events', () => {
   })
 })
 
+// ---- an archived project ----
+
+describe('a project that rests: archived, or read only (part of #2231)', () => {
+  const actor = () => ({ userId: P.owner.userId, source: 'person' as const })
+  const archive = (id: string) => w.t.db.withOrg(A, (tx) => archiveProject(tx, sctx, actor(), id), { userId: P.owner.userId })
+  const restore = (id: string) => w.t.db.withOrg(A, (tx) => restoreProject(tx, sctx, actor(), id), { userId: P.owner.userId })
+  const view = async (id: string) => (await call(P.owner, 'GET', `${org()}/automations/${id}`)).body.automation
+  const told = async (id: string) => (await w.t.admin`select type from notifications where payload->>'automationId' = ${id}`).length
+
+  test('at its time nothing runs, nothing is paused and nobody is told that somebody lost access; after a restore it goes on at its next time', async () => {
+    const p = await project()
+    const trigger = { type: 'schedule', cron: '0 9 * * *', timezone: 'UTC' }
+    const auto = await automation(p.id, trigger)
+    const first = new Date(auto.nextRunAt)
+    await archive(p.id)
+    await runAt(SCHEDULE_JOB, auto.id, first.getTime() + 2_000)
+    const second = nextRunTime(trigger as never, first)!
+    await runAt(SCHEDULE_JOB, auto.id, second.getTime() + 2_000)
+    expect(await runsOf(auto.id)).toEqual([])
+    await restore(p.id)
+    const third = nextRunTime(trigger as never, second)!
+    const back = await view(auto.id)
+    expect([back.state, back.pausedReason, back.nextRunAt, back.lastRun]).toEqual(['active', null, third.toISOString(), null])
+    await runAt(SCHEDULE_JOB, auto.id, third.getTime() + 2_000)
+    expect((await runsOf(auto.id)).map((r) => [r.status, r.skippedReason])).toEqual([['queued', null]])
+    expect(await told(auto.id)).toBe(0)
+  })
+
+  test('what happened a moment before it was archived, and a push after it, start nothing, also not after a restore', async () => {
+    const p = await project()
+    const repo = await repository(p.id)
+    const onFiles = await automation(p.id, { type: 'knowledge_file_added' })
+    const onEdits = await automation(p.id, { type: 'document_edited', quietMinutes: 15 })
+    const onPush = await automation(p.id, { type: 'code_push', repositoryId: repo.id })
+    const spec = await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/specs`, { name: 'Goes', type: 'feature' })
+    const file = (n: number) => activity(p.id, 'specs.knowledge.file_added', 'knowledge_file', Bun.randomUUIDv7(), { project_id: p.id, version: 1, kind: 'file', size_bytes: n, content_type: 'application/pdf' })
+    await file(1)
+    await activity(p.id, 'specs.document.changed', 'spec_document', spec.body.documents[0].id, { project_id: p.id, revision: 2, size_bytes: 10, previous_size_bytes: 9 })
+    await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(7_001))
+    // the jobs of the file, of the edit and of the push wait when the project goes; another file's event was not looked at yet
+    expect((await runJobs(ACTIVITY_JOB)).filter(Boolean)).toEqual([])
+    for (const [kind, auto] of [[EVENT_JOB, onFiles], [DEBOUNCE_JOB, onEdits], [PUSH_JOB, onPush]] as const) expect(await jobsOf(kind, auto.id)).toHaveLength(1)
+    await file(2)
+    await archive(p.id)
+    await deliver()
+    expect(await runDue(DEBOUNCE_JOB, onEdits.id, w.clock.now + 86_400_000)).toBe(1)
+    await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(7_002))
+    expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    await restore(p.id)
+    await deliver()
+    expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    for (const auto of [onFiles, onEdits, onPush]) {
+      expect(await runsOf(auto.id)).toEqual([])
+      const back = await view(auto.id)
+      expect([back.state, back.pausedReason, await told(auto.id)]).toEqual(['active', null, 0])
+    }
+    await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(7_003))
+    expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    expect((await runsOf(onPush.id)).map((r) => [r.status, r.summary.commit])).toEqual([['queued', SHA(7_003)]])
+  })
+
+  test('a project whose system was switched off is read only: its automations rest too, say so, and go on when it is opened again (RPL-9)', async () => {
+    const p = await project()
+    const repo = await repository(p.id)
+    const trigger = { type: 'schedule', cron: '0 9 * * *', timezone: 'UTC' }
+    const daily = await automation(p.id, trigger)
+    const onPush = await automation(p.id, { type: 'code_push', repositoryId: repo.id })
+    const [plan, closing] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`insert into parity_plans (id, org_id, project_id, name, old_project_name) values (${plan}, ${A}, ${p.id}, 'The old shop', 'Shop')`
+    await w.t.admin`insert into parity_closings (id, org_id, project_id, plan_id, read_only_project_id, switched_off_on, closed_at) values (${closing}, ${A}, ${p.id}, ${plan}, ${p.id}, '2026-12-01', now())`
+    const shown = await view(daily.id)
+    expect([shown.state, shown.pausedReason]).toEqual(['project_read_only', null])
+    const first = new Date(daily.nextRunAt)
+    await runAt(SCHEDULE_JOB, daily.id, first.getTime() + 2_000)
+    await push(repo, Bun.randomUUIDv7(), 'refs/heads/main', SHA(7_101))
+    expect((await runJobs(PUSH_JOB)).filter(Boolean)).toEqual([])
+    for (const auto of [daily, onPush]) expect([await runsOf(auto.id), await told(auto.id)]).toEqual([[], 0])
+    await w.t.admin`delete from parity_closings where id = ${closing}`
+    const second = nextRunTime(trigger as never, first)!
+    const back = await view(daily.id)
+    expect([back.state, back.nextRunAt]).toEqual(['active', second.toISOString()])
+    await runAt(SCHEDULE_JOB, daily.id, second.getTime() + 2_000)
+    expect((await runsOf(daily.id)).map((r) => r.status)).toEqual(['queued'])
+  })
+})
+
 // ---- generated work items ----
 
 describe('the run-as person loses the project (AUTO-1)', () => {
@@ -845,15 +931,16 @@ describe('several triggers (AUTO-3)', () => {
   test('a schedule and a once time: the next run is the sooner; each time runs once, naming its trigger; two due at the same minute run once', async () => {
     const p = await project()
     const hour = Math.ceil(w.clock.now / 3_600_000) * 3_600_000 + 3_600_000
-    const yearly = { type: 'schedule', cron: '0 0 1 1 *', timezone: 'UTC' }
+    // half a year away, so that the once time is always the sooner one, also on New Year's Eve
+    const yearly = { type: 'schedule', cron: `0 0 1 ${((new Date(hour).getUTCMonth() + 6) % 12) + 1} *`, timezone: 'UTC' }
     const auto = await several(p.id, [yearly, { type: 'once', runAt: new Date(hour).toISOString() }])
     expect(auto.nextRunAt).toBe(new Date(hour).toISOString())
     await runAt(SCHEDULE_JOB, auto.id, hour + 1000)
-    const jan = nextRunTime(yearly as never, new Date(hour))!
+    const later = nextRunTime(yearly as never, new Date(hour))!
     expect((await runsOf(auto.id)).map((r) => r.summary)).toEqual([{ type: 'once', triggerIndex: 1, dueAt: new Date(hour).toISOString() }])
-    expect((await call(P.viewer, 'GET', `${org()}/automations/${auto.id}`)).body.automation.nextRunAt).toBe(jan.toISOString())
-    expect((await jobsOf(SCHEDULE_JOB, auto.id)).map((j) => j.payload.dueAt)).toEqual([jan.toISOString()])
-    await runAt(SCHEDULE_JOB, auto.id, jan.getTime() + 1000)
+    expect((await call(P.viewer, 'GET', `${org()}/automations/${auto.id}`)).body.automation.nextRunAt).toBe(later.toISOString())
+    expect((await jobsOf(SCHEDULE_JOB, auto.id)).map((j) => j.payload.dueAt)).toEqual([later.toISOString()])
+    await runAt(SCHEDULE_JOB, auto.id, later.getTime() + 1000)
     expect((await runsOf(auto.id)).map((r) => [r.summary.type, r.summary.triggerIndex])).toEqual([
       ['once', 1],
       ['schedule', 0],

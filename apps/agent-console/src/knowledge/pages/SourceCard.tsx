@@ -1,6 +1,6 @@
 /** One source of a knowledge base: how it stands, what the last reading brought, and for whoever may do it what is read and how often. */
 import { useId, useRef, useState } from 'react'
-import { type Shown, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { type Shown, useConsole, useNow, useTexts, useWayOn } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -295,7 +295,8 @@ const WAYS = ['stay', 'go'] as const
 
 export function DeleteSource({ area, base, source, known }: OfSource) {
   const { t } = useTexts()
-  const { client, address } = useConsole()
+  const { client } = useConsole()
+  const leadOn = useWayOn()
   // nobody would ask any more who may read them there, so they cannot stay
   const isBound = source.system?.rights === 'there'
   const usual = isBound ? 'go' : 'stay'
@@ -318,7 +319,7 @@ export function DeleteSource({ area, base, source, known }: OfSource) {
       onDone={() => {
         void known.refresh()
         // on the page of the source alone there is nothing left
-        address.go(basePath(area.id, base.id, 'sources'))
+        leadOn(basePath(area.id, base.id, 'sources'))
       }}
       goesAway
     >

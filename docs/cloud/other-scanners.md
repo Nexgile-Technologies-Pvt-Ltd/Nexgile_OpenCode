@@ -59,6 +59,8 @@ Below the list stands what one start can repair:
 
 **Start** asks from which severity on, and for how many pull requests at most. The worst come first. It shows each package with the version that is there, the one it goes to, how large the step is, and the files that name it.
 
+What the [searches for speed, unused code, tests and barriers](quality-searches.md) found has groups of its own, in its own view: one kind of finding, in pull requests of at most five findings in at most five files.
+
 Then the pull requests are made one after the other:
 
 - At most five are open at once (Settings of the page: 1 to 20). The next one begins when one is merged or closed. This number holds for the organisation, not for each group.

@@ -3,11 +3,14 @@ import { createHash } from 'node:crypto'
 import { isIP } from 'node:net'
 import type { RelaySystem } from '@nexgile/platform-client'
 import type { PlatformConfig } from '../../config.ts'
+import { usualHosts } from '../../modules/installation/workspaces.ts'
 import { STARTING_EGRESS_HOSTS } from '../../modules/runners/env.ts'
 import { runnersApiBase } from '../../specs/code-imports/token.ts'
 import providerHostsFile from '../../../../../infra/runner/security/provider-hosts.json' with { type: 'json' }
 
 export const PRIVATE_NETWORK_FLAG = 'cloud.private_network'
+/** Payload: an organisation's id. What is open there for whom is something else than before. */
+export const SYSTEMS_CHANNEL = 'relay_systems'
 
 export const SYSTEM_LIMITS = {
   /** Connections that are open at the same time from one workspace, to all systems together; or to one database that chats ask. */
@@ -41,10 +44,10 @@ export const digestOf = (s: Pick<RelaySystem, 'kind' | 'address' | 'hosts' | 'po
  * Names that no relay can take: those of Nexgile itself, and those that every workspace reaches anyway for its packages, its Git and its AI
  * model. A relay that answered for one of them would get what programs send there: tokens for GitHub, or the key of a model.
  */
-export function takenHosts(config: Pick<PlatformConfig, 'publicUrl' | 'specsAgent' | 'runners'>): (host: string) => boolean {
+export function takenHosts(config: Pick<PlatformConfig, 'publicUrl' | 'specsAgent' | 'runners' | 'singleOrg' | 'github'>): (host: string) => boolean {
   const { docker, fly, kubernetes } = config.runners
   const own = [config.publicUrl, runnersApiBase(config), docker.platformUrl, fly?.platformUrl, kubernetes?.platformUrl].flatMap((url) => (url ? [hostOf(new URL(url).hostname)] : []))
-  const all = [...STARTING_EGRESS_HOSTS, ...providerHostsFile.hosts, ...own]
+  const all = [...STARTING_EGRESS_HOSTS, ...usualHosts(config), ...providerHostsFile.hosts, ...own]
   const exact = new Set(all.filter((h) => !h.startsWith('*.')))
   const below = all.filter((h) => h.startsWith('*.')).map((h) => h.slice(1))
   return (host) => exact.has(host) || below.some((b) => host.endsWith(b))

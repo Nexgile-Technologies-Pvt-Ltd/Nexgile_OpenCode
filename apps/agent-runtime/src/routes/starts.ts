@@ -598,7 +598,7 @@ export const startRoutes = [
     async handle({ runtime, request, caller, area, body: { event, key, value } }) {
       // The same name of another caller, or for another event, means something else
       const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
-      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId })
+      const heard = await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId, by: actorOf(caller) })
       if (heard > 0) runtime.recording?.tape.told({ event, key, value: value as JsonObject }, runtime.clock.now())
       return { heard }
     },

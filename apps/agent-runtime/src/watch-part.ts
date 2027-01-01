@@ -24,7 +24,7 @@ import type { Settings } from './settings.ts'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-export function watchPart({ settings, identities, accessKeys, secretEnds, pages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds, namesGone, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; secretEnds: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; modelEnds: ModelEnds; namesGone: NamesGone; clock: Clock; log: Log }): Part {
+export function watchPart({ settings, identities, accessKeys, secretEnds, pages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds, namesGone, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; secretEnds: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; modelEnds: ModelEnds; namesGone: Pick<NamesGone, 'round' | 'listen'>; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loops: Promise<unknown> = Promise.resolve()
   let deaf: Array<() => void> = []

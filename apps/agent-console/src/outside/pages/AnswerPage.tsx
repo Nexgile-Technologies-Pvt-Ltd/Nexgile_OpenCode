@@ -2,6 +2,7 @@
  * `answer/<area>#<link>`: the page of somebody outside the company who is asked for one answer (docs/agents/outside-answers.md). They have no
  * account. The link alone shows nothing of the case: they ask for a code, which comes by email, and it opens the page in this browser.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { fieldsOf, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import { addressOf, ApiError } from '../../api/client.ts'
@@ -261,20 +262,20 @@ function Ending({ standing, area }: { standing: Exclude<Standing, 'open'> | 'unk
 
 function Starting() {
   const { t } = useTexts()
-  const { awaySince } = useConnection()
-  return <Page title={t('answer.title')}>{awaySince === null && <Waiting />}</Page>
+  const { saidSince } = useConnection()
+  return <Page title={t('answer.title')}>{saidSince === null && <Waiting />}</Page>
 }
 
 /** A page without a frame, and without the way into the Console: whoever stands here has no account. */
 function Alone({ of, main, children }: { of?: string | undefined; main?: RefObject<HTMLElement>; children: ReactNode }) {
   const { t, language } = useTexts()
-  const { awaySince } = useConnection()
+  const { saidSince } = useConnection()
   const design = useLook()
   return (
     <div className="min-h-dvh" style={inColours(design)}>
       {design && <Head design={design} />}
       <Said when="away" isAside className="empty:hidden px-4 pt-3">
-        {awaySince !== null && <Notice kind="bad" title={t('answer.away', { time: clockIn(language, awaySince) })}>{t('answer.away.more')}</Notice>}
+        {saidSince !== null && <Notice kind="bad" title={t('answer.away', { time: clockIn(language, saidSince) })}>{t('answer.away.more')}</Notice>}
       </Said>
       <div className="mx-auto max-w-2xl px-4 py-8 sm:py-14">
         {of && <p className="mb-6 border-b border-subtle pb-3 font-semibold break-words">{visible(of)}</p>}
@@ -291,6 +292,6 @@ function Alone({ of, main, children }: { of?: string | undefined; main?: RefObje
 /** The times of the area, as they stand in the email. */
 function useTimesOf(timeZone: string): Times {
   const { language } = useTexts()
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   return timesIn(language, timeZone, now, now)
 }

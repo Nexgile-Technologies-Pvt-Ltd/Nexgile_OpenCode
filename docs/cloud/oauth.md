@@ -26,6 +26,8 @@ limits and audit record are in [docs/specs/mcp.md](../specs/mcp.md), and how to 
 | `GET /.well-known/oauth-protected-resource/gateway` | Protected resource metadata of the runner gateway (the desktop app, HND-05) |
 | `POST /api/v1/oauth/register` | Dynamic client registration (RFC 7591), public clients only |
 | `GET /api/v1/oauth/authorize` | Authorization (RFC 6749 §4.1, PKCE S256, RFC 8707 `resource`, RFC 9207 `iss`) |
+| `POST /api/v1/oauth/device_authorization` | [Sign in with a code](#sign-in-with-a-code): the program gets its codes (RFC 8628, form body) |
+| `POST /api/v1/oauth/device` | The person typed the code of a program (session, CSRF; answers the request that the consent page asks about) |
 | `POST /api/v1/oauth/token` | Code exchange and refresh (form body) |
 | `POST /api/v1/oauth/revoke` | Revocation (RFC 7009, form body) |
 | `GET /api/v1/oauth/requests/:requestId` | The consent page's view of a request (session) |
@@ -43,10 +45,11 @@ public routes only), so browser-based clients such as the MCP Inspector work. Th
 web app's Vite server answers preflights itself and allows only `localhost` origins, so run a browser-based client
 on `localhost` there (the MCP Inspector does); platform-api itself answers every origin.
 
-The authorization server metadata names the four endpoints above, `response_types_supported: ["code"]`,
+The authorization server metadata names the endpoints to register, authorize, get tokens and revoke them, `response_types_supported: ["code"]`,
 `grant_types_supported: ["authorization_code", "refresh_token"]`, `code_challenge_methods_supported: ["S256"]`,
 `token_endpoint_auth_methods_supported: ["none"]`, `client_id_metadata_document_supported: true` and
-`authorization_response_iss_parameter_supported: true` (RFC 9207). The MCP SDK's own schemas parse every document
+`authorization_response_iss_parameter_supported: true` (RFC 9207). While the switch `cloud.terminal_program` is on for anybody it also names
+`device_authorization_endpoint` and the third grant type `urn:ietf:params:oauth:grant-type:device_code`. The MCP SDK's own schemas parse every document
 (`metadata.test.ts`).
 
 ## Resources and scopes
@@ -75,9 +78,19 @@ Scopes, from `apps/platform-api/src/authz/scopes.ts` (`OAUTH_SCOPE_ACTIONS`):
 - `cowork:read` and `cowork:write` (DOR-3): see the workspaces and threads of the person in Cowork, and start threads, write to them and stop them, at
   `/mcp` ([Start and follow threads from another AI tool](threads-from-other-tools.md)). Every client may ask for them. They are the API token scopes
   `threads:read` and `threads:write` under another name.
+- `cowork:approve` (CLI-2): say yes or no to what a thread asks to be allowed, as the person. First-party clients only: the program for the terminal
+  asks for it on `/api`, together with the two above ([the cloud from the terminal](../terminal/cloud.md)). It is no API token scope.
+- `company_map:read`, `data:read` and `company_map:write` (USE-8): see what counts in the company map, ask the company's systems through it, and propose entries for it, at `/mcp`
+  ([Ask the company map from another AI tool](company-map-from-other-tools.md)). Every client may ask for them. They are the API token scopes of the same names. Each one is a right of its own: the page
+  lets a person leave out any of them. On `/api`, where only our own programs sign in, the one for the terminal asks for `data:read` alone (USE-2), to [ask in words](../terminal/data.md).
+
+Those three exist only while the switch `cloud.company_map` is on for anybody, and `data:read` only while `cloud.data_agent` is too, in the same way as the ones below. A person is asked for them when
+an organisation of theirs has the map and lets other AI tools in. Our own programs are no other AI tools: for them it is enough that an organisation has the map. The document of `/api` names `data:read` while both
+switches are on for anybody.
 
 `cowork:*` exist only while the switch `cloud.start_outside` is on for anybody: the metadata documents of `/mcp` and of the server name them then, and so does the
-401 of `/mcp` (`scope="…"`), because some clients ask for that alone. A client that asks for them while the switch is off signs in without
+401 of `/mcp` (`scope="…"`), because some clients ask for that alone. The document of `/api` names them and `cowork:approve` while
+`cloud.terminal_program` is on for anybody too, so our own program knows whether to ask. A client that asks for them while the switch is off signs in without
 them, and gets `invalid_scope` when it asks for nothing else. A person in no organisation with the switch is not asked for them.
 
 A request without `scope` gets `specs:read` and `specs:write`. Organisation access is never stored in a token: every call is authorised again
@@ -167,10 +180,36 @@ keeps what it had.
 When the first-party client asks for nothing its live grant does not already cover, the request says `covered` and
 the page allows it without asking.
 
+## Sign in with a code
+
+CLI-1 (#2370), behind the switch `cloud.terminal_program` ([kill-switches.md](../runbooks/kill-switches.md)): `nexgile login cloud` in a terminal
+opens no page that could answer it, and often runs on a server. So it signs in with RFC 8628 (`modules/oauth/device.ts`):
+
+1. `POST /api/v1/oauth/device_authorization` with `client_id`, `scope` and `resource` (each `resource` is a parameter of its own) answers
+   `device_code` (`ngdc_…`, for the program), `user_code` (`WDJB-MJHT`, for the person), `verification_uri` (`/oauth/device`),
+   `verification_uri_complete` (the same with `?code=`), `expires_in` (600) and `interval` (5). Only a first-party client may ask: another one
+   gets `unauthorized_client`.
+2. The person signs in at `/oauth/device` on any computer and types the code. Small letters, spaces and dashes do not matter. A code that came
+   with the address only stands in the field: nothing happens before the person goes on.
+3. The consent page asks, always, also when a live grant covers everything. It shows the code to compare, what the program calls itself
+   (its `User-Agent`), when it began, and from which address, with a word on whether that is the place of this browser.
+4. The program asks `POST /api/v1/oauth/token` every five seconds with `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`
+   and `client_id`, and hears `authorization_pending`, `slow_down` (it asked too early, and from now on waits five seconds longer),
+   `access_denied`, `expired_token`, or gets its tokens, once. A second use of the code ends the tokens that the first use gave.
+
+Everything after the code is the way of any other sign-in: the same request row, decision, grant, single sign-on, limits and audit actions. Who has the
+switch in none of their organisations can type no code (403 `feature_disabled`), and an allowed one gives no tokens after the switch went off for
+everybody (`unauthorized_client`). One address gets 60 codes in ten minutes; one person types 20 in ten minutes, of 25,600,000,000 that there are.
+
+The program uses the first-party client of the desktop app, because both share the account of the computer. Connected apps therefore lists it by that name, with "Last seen as nexgile/…" beneath.
+
+What it does not protect from: somebody who sends their own code to a person, and a person who allows it. Therefore other clients cannot use it, the
+page asks each time, names the address, and says in words to allow only what one began oneself.
+
 ## Tokens
 
-Codes, access tokens and refresh tokens are opaque: `ngac_`, `ngat_` and `ngrt_` followed by 43 base64url
-characters (32 random bytes). Only their SHA-256 is stored. Logs redact the three prefixes like other tokens.
+Codes, access tokens and refresh tokens are opaque: `ngac_`, `ngdc_`, `ngat_` and `ngrt_` followed by 43 base64url
+characters (32 random bytes). Only their SHA-256 is stored. Logs redact these prefixes like other tokens.
 
 `POST /api/v1/oauth/token` takes `application/x-www-form-urlencoded`, each parameter at most once, and answers
 `{ access_token, token_type: "Bearer", expires_in, refresh_token, scope }` with `Cache-Control: no-store` and
@@ -184,6 +223,8 @@ characters (32 random bytes). Only their SHA-256 is stored. Logs redact the thre
   optional narrower `scope` (a wider one is `invalid_scope`). The refresh token rotates: the answer has a new one. A
   rotated token presented again within 10 seconds is only refused (two requests of the client racing); later it
   revokes the whole grant, audited `oauth.refresh_reuse` and `oauth.grant_revoked` (actor `system`).
+
+- `grant_type=urn:ietf:params:oauth:grant-type:device_code`: [Sign in with a code](#sign-in-with-a-code).
 
 An access token works for `OAUTH_ACCESS_TOKEN_TTL_SECONDS` (1 hour) for one resource. A refresh token stops after
 `OAUTH_REFRESH_IDLE_DAYS` (30) without use, and every token of a family stops `OAUTH_REFRESH_ABSOLUTE_DAYS` (90)
@@ -244,6 +285,8 @@ an organisation owner never sees another person's.
   already set up keep signing in, refreshing and passing `verifyAccessToken`, so nobody is signed out. It is checked
   in `modules/oauth/handlers.ts` rather than by the route binder, which would answer 403 `feature_disabled` instead
   of an OAuth error.
+- **Switch** `cloud.terminal_program` (off by default; [kill-switches.md](../runbooks/kill-switches.md)): signing in with a code. Off for
+  everybody, codes that were given before end at once; programs that are signed in stay so (Connected apps signs one out).
 - **Operator commands** (`bun run admin oauth …`, each with `--reason` of at most 200 characters and `--operator`):
   `revoke-client --client <id>` revokes every live grant of the client and its tokens (`oauth.grant_revoked`, reason
   `admin`, one per grant); `--disable` also turns the client off (authorize shows `client_disabled`, its tokens are
@@ -282,6 +325,8 @@ and `OAuthVerifyErrors` (page, more than 1 percent of token checks failing on th
   refresh rotation, `iss` in the response) has a test named after it.
 - `apps/web/e2e/oauth-consent.e2e.ts` (WEB-11's suite): a registered client, the consent page (what it shows, its Tab
   order, axe), Allow and Allow read only, Connected apps and Revoke, and the error page.
+- Signing in with a code: `modules/oauth/__tests__/device.integration.ts` (the server), `packages/server-core/src/cloud/__tests__/cloud-code-sign-in.test.ts`
+  (the program's engine), and `apps/web/e2e/terminal-program.e2e.ts` (the real program and the pages).
 - Test helpers for later issues, in `apps/platform-api/test/helpers/oauth.ts`:
   `issueTestGrant({ db, userId, clientId?, scopes, resources, resource?, now? })` writes a grant and a token pair
   directly (`{ accessToken, refreshToken, grantId }`); `approveConsentForTest({ baseUrl, authorizeUrl, email,
@@ -317,6 +362,9 @@ except that a loopback URI's port is ignored on both sides.
 | `OAUTH_EXTRA_REDIRECT_SCHEMES` | empty | Private-use redirect schemes allowed besides https and loopback |
 
 ## Data
+
+Migration `0759_oauth_device_codes.sql` adds `oauth_device_codes` (the two codes of a sign-in with a code, from where and as what the program
+asked), reached only through `Db.system`; the daily `oauth.cleanup` job deletes its rows with their request.
 
 Migration `0039_oauth.sql` adds five global tables ([database.md](database.md)): they belong to a person or to no
 one, never to an organisation. `oauth_clients` is written only through `Db.system('oauth.clients')`;

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { AGENT_CHAT_LIMITS, PAGE_FLAG_REASONS, ROUTES, type PageFlag, type PageTake } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
 import { takeOverPath } from '../../paths'
-import { changeWords, flagWords, groupsOf, isForOnePress, isSentHere, isTooLong, laterTake, leavable, madePath, mayReadPage, maySend, nextWaiting, pageKey, sendProblem, takenWords, takeOver, takeOverOf, takeOverProblem, takeProblem, textMark, textToSend, typeWords, withoutRequirements, writtenWords, type OwnWords } from '../model'
+import { changeWords, flagWords, groupsOf, isForOnePress, isSentHere, isTooLong, laterTake, leavable, madePath, mayReadPage, maySend, nextWaiting, pageKey, placeWords, sendProblem, takenWords, takeOver, takeOverOf, takeOverProblem, takeProblem, textMark, textToSend, typeWords, withoutRequirements, writtenWords, type OwnWords } from '../model'
 import { ANSWER, CHAT, FIRST, page, SECOND, text } from './fixtures'
 
 const RUN = '00000000-0000-4000-8000-0000000000b1'
@@ -107,6 +107,11 @@ describe('what a person leaves out', () => {
     const whole = text(FIRST, SECOND)
     expect(withoutRequirements(whole, 'feature', [])).toBe(whole)
     expect(withoutRequirements(whole, 'feature', ['REQ-CAN-9', '1.1'])).toBe(whole)
+  })
+  test('a place on a button is called by the words of its heading, and never by the ID that the machine made of them', () => {
+    const journeys = '# Users and journeys\n\n## The way of an invoice\n\n### It goes to the ledger\n\nAt once.\n'
+    expect([...placeWords(journeys, 'product', ['#it-goes-to-the-ledger', '#gone-since', '1.2', 'REQ-CAN-001']).values()]).toEqual(['It goes to the ledger', 'gone-since', '1.2', 'REQ-CAN-001'])
+    expect(placeWords(journeys, 'product', []).size).toBe(0)
   })
   test('the text that is sent has the own words without what was left out; without own words the agent’s is taken as it is', () => {
     expect(textToSend(null)).toBeUndefined()

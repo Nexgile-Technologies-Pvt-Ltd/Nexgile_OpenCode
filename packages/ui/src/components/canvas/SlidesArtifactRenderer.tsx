@@ -50,9 +50,10 @@ export interface SlidesArtifactRendererProps {
 
 /** Compiles the content; keeps the last good deck while a new version does not compile. */
 function useCompiledDeck(content: string | undefined, canvas: CompiledCanvas | undefined, title: string | undefined, defaultTheme: CanvasTheme | undefined) {
+  const { t } = useTranslation()
   return React.useMemo((): { canvas?: CompiledCanvas; error?: string } => {
     if (canvas) return { canvas }
-    if (content === undefined) return { error: 'No deck' }
+    if (content === undefined) return { error: t('canvas.deck.noDeck') }
     try {
       return { canvas: compileCanvasSpec(JSON.parse(content), 'slides', title, { defaultTheme }) }
     } catch (error) {

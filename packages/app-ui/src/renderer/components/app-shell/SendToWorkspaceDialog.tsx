@@ -105,7 +105,7 @@ export function SendToWorkspaceDialog({
       onOpenChange(false)
       setSelectedWorkspaceId(null)
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error'
+      const message = error instanceof Error ? error.message : t('common.unknownError')
       toast.error(t('sendToWorkspace.failedToSend', { count }), {
         id: toastId,
         description: message,
@@ -151,7 +151,7 @@ export function SendToWorkspaceDialog({
             onClick={() => onOpenChange(false)}
             disabled={isTransferring}
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
           <TransferButton
             onClick={handleTransfer}
@@ -172,6 +172,7 @@ function TransferButton({ onClick, disabled, isTransferring, progress }: {
   isTransferring: boolean
   progress: number
 }) {
+  const { t } = useTranslation()
   const wrapperRef = useRef<HTMLDivElement>(null)
   const rectRef = useRef<SVGRectElement>(null)
   const [perim, setPerim] = useState(0)
@@ -185,7 +186,7 @@ function TransferButton({ onClick, disabled, isTransferring, progress }: {
   return (
     <div ref={wrapperRef} className="relative">
       <Button variant="primary" onClick={onClick} disabled={disabled}>
-        {isTransferring ? 'Sending...' : 'Send'}
+        {isTransferring ? t('sendResource.sending') : t('sendResource.send')}
       </Button>
       {isTransferring && (
         <svg

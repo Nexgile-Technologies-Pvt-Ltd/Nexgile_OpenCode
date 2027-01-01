@@ -5,6 +5,7 @@
  */
 import { byTitle, type Choice, choicesOf, type ChoicesToSee, type ConnectionChoices, placeOfChoices } from '@nexgile/agent-runtime/connection-choices'
 import { listAccessKeys } from '@nexgile/agent-runtime/store'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { choicesNow, NOTHING_TO_CHOOSE } from '../area-settings/connection-choices.ts'
 import { addressesOf } from '../area-settings/connections.ts'
@@ -95,7 +96,13 @@ export const withChoices = <T extends { input: object; connections: readonly Cho
 /** What the settings file says about new ones: by its own words for one that it does not name. */
 const OF_A_NEW_ONE = 'connectionChoices.a_a'
 
-const Named = z.object({ package: z.string(), /** Null: no active release has this package. */ packageTitle: z.string().nullable(), connection: z.string() })
+const Named = z.object({
+  package: z.string(),
+  /** Null: no release has this package, neither an active one nor one that waits to be activated. */
+  packageTitle: z.string().nullable(), connection: z.string(),
+  /** Only a release that nobody has activated yet has this connection. What stands here holds as soon as it is active. */
+  isWaiting: z.boolean(),
+})
 
 export const connectionChoiceRoutes = [
   route({
@@ -116,10 +123,10 @@ export const connectionChoiceRoutes = [
         choices: z.array(z.object({ key: z.string(), title: z.string(), leadsTo: LeadsTo, for: Who.nullable() })),
         /** As the package asks for it, or as its choices have it. Null: neither says one. */
         kind: z.string().nullable(),
-        /** The active release has no connection of this name, so nobody can choose it. */
+        /** No release has a connection of this name, neither the active one nor one that waits to be activated, so nobody can choose it. */
         isUnused: z.boolean(),
       })),
-      /** Connections of the active packages that have no choices yet, with their kinds. */
+      /** Connections of the active packages, and of the releases that wait to be activated, that have no choices yet, with their kinds. */
       possible: z.array(Named.extend({ packageTitle: z.string(), kind: z.string() })),
       /** What a choice can lead to: the connections of the area. */
       connections: z.array(LeadsTo),
@@ -131,22 +138,32 @@ export const connectionChoiceRoutes = [
     async handle({ runtime, area, caller }) {
       await runtime.areaSettings.look()
       const all: ConnectionChoices = choicesNow(runtime.settings, runtime.areaSettings)(area)
-      const packages = new Map((await runtime.releases.inUseWithState(area, { active: true })).map(({ pkg }) => [pkg.manifest.name, pkg]))
+      const active = new Map((await runtime.releases.inUse(area, { active: true })).map((pkg) => [pkg.manifest.name, pkg]))
+      // a release that needs one of several accounts cannot be activated before somebody has said which ones there are
+      const waiting = new Map((await runtime.releases.toActivate(area)).map((pkg) => [pkg.manifest.name, pkg]))
+      const needs = (name: string, connection: string) => {
+        const has = (pkg: AgentPackage | undefined) => pkg?.connections?.connections[connection]
+        const [now, next] = [has(active.get(name)), has(waiting.get(name))]
+        return { kind: (now ?? next)?.kind ?? null, packageTitle: (active.get(name) ?? waiting.get(name))?.manifest.title ?? null, isWaiting: now === undefined && next !== undefined, isUnused: now === undefined && next === undefined }
+      }
       const leadsTo = await connectionsIn(runtime, area)
       const who = await namesOfKeys(runtime, area, Object.values(all).flatMap(({ choices }) => Object.values(choices).map((one) => one.for ?? null)))
       const settings = new Map((await settingsToSee(runtime, area, Object.keys(all).map((key) => runtime.settingsDesk.one(area, `connectionChoices.${key}`)))).map((one) => [one.name, one]))
       const names = Object.entries(all).map(([key, { title, usual, starts, choices }]) => {
         const { package: name, connection } = placeOfChoices(key)
-        const pkg = packages.get(name)
+        const { kind, ...needed } = needs(name, connection)
         return {
-          package: name, packageTitle: pkg?.manifest.title ?? null, connection, setting: settings.get(`connectionChoices.${key}`)!, title: title ?? null, usual: usual ?? null, starts: { ...starts },
+          package: name, ...needed, connection, setting: settings.get(`connectionChoices.${key}`)!, title: title ?? null, usual: usual ?? null, starts: { ...starts },
           choices: Object.entries(choices).map(([own, one]) => ({ key: own, title: one.title ?? own, leadsTo: leadsTo(one.connection), for: who(one.for ?? null) })).sort(byTitle),
-          kind: pkg?.connections?.connections[connection]?.kind ?? Object.values(choices).map((one) => leadsTo(one.connection).kind).find((kind) => kind !== null) ?? null,
-          isUnused: pkg?.connections?.connections[connection] === undefined,
+          kind: kind ?? Object.values(choices).map((one) => leadsTo(one.connection).kind).find((kind) => kind !== null) ?? null,
         }
       })
-      const possible = [...packages.values()].flatMap((pkg) => Object.entries(pkg.connections?.connections ?? {}).flatMap(([connection, { kind }]) =>
-        NOTHING_TO_CHOOSE.has(kind) || Object.hasOwn(all, `${pkg.manifest.name}_${connection}`) ? [] : [{ package: pkg.manifest.name, packageTitle: pkg.manifest.title, connection, kind }]))
+      const possible = [...active.values(), ...waiting.values()].flatMap((pkg) => Object.entries(pkg.connections?.connections ?? {}).flatMap(([connection, { kind }]) => {
+        const { isWaiting } = needs(pkg.manifest.name, connection)
+        // the active release has it too, so it stands there already
+        const isTwice = !isWaiting && pkg !== active.get(pkg.manifest.name)
+        return isTwice || NOTHING_TO_CHOOSE.has(kind) || Object.hasOwn(all, `${pkg.manifest.name}_${connection}`) ? [] : [{ package: pkg.manifest.name, packageTitle: pkg.manifest.title, connection, kind, isWaiting }]
+      }))
       const byName = (a: { package: string; connection: string }, b: { package: string; connection: string }): number => a.package.localeCompare(b.package, 'en') || a.connection.localeCompare(b.connection, 'en')
       const connections = Object.entries(runtime.areaSettings.of(area, 'connections')).flatMap(([name, { kind }]) => (NOTHING_TO_CHOOSE.has(kind) ? [] : [leadsTo(name)])).sort((a, b) => a.connection.localeCompare(b.connection, 'en'))
       const keys = SEES_RIGHTS.some((role) => rolesOf(caller, area).has(role)) ? (await runtime.store.inArea(area, (tx) => listAccessKeys(tx, { workingAt: runtime.clock.now(), limit: 1_000 }), 'choices.keys')).map(({ id, name }) => ({ id, name })) : []

@@ -1,0 +1,6 @@
+{
+  "name": "example/garage",
+  "type": "project",
+  "require": { "php": "^8.3", "laravel/framework": "^11.36" },
+  "autoload": { "psr-4": { "App\\": "app/" }, "files": ["app/Support/helpers.php"] }
+}

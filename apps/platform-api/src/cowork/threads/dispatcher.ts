@@ -61,6 +61,8 @@ import {
   mayWork,
   RESYNC_JOB,
   RESYNC_WORKING_MS,
+  rightsEnded,
+  settleWork,
   START_OUTSIDE_FLAG,
   startDeadlineMs,
   STOP_JOB,
@@ -73,13 +75,16 @@ import {
   type EndInput,
 } from './service.ts'
 import { forgetTask, hasEnded, heldThreads, isUuid, readFiles, readTask, readThreadRow, ROOM_JOB, settleMessage, threadsWaitingForTrust, waitingMessages, waitsForTrust, wasTrusted, type MessageRow, type ThreadFile, type ThreadRow } from './store.ts'
+import { PERSON_OFF_JOB } from './person-off.ts'
 import { applyChange, type OutsideChange } from './sync.ts'
 
 export const RUNNER_CALL_TIMEOUT_MS = 30_000
 /** A job that says nothing for this long is not at the runner any more: the next one goes on. */
 export const HOLD_MS = 15 * 60_000
-/** Between two looks whether the repositories are there. */
-const CLONING_EVERY_MS = 5_000
+/** Between two looks whether the repositories are there, or whether the runner has heard of a switch. */
+const AGAIN_EVERY_MS = 5_000
+/** A runner has heard of a switch after this long (it asks every 30 seconds): what it says then is so. */
+export const SWITCH_HEARD_MS = 120_000
 /** A thread that should work, on a runner that says nothing, ends after this long. */
 export const SILENT_MS = 30 * 60_000
 /** Messages that one job gives before it lets others work. */
@@ -167,6 +172,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       task: asked.task,
       ...(asked.context.length > 0 ? { context: asked.context } : {}),
       ...filesOf(files),
+      ...(asked.changes ? { changes: { baseCommit: asked.changes.baseCommit, patch: Buffer.from(asked.changes.patch).toString('base64') } } : {}),
       folder: `${REPOSITORY_MOUNT_ROOT}/${row.repository}`,
       repository: row.repository!,
       ...(row.baseBranch ? { baseBranch: row.baseBranch, ...(row.ontoBase ? { ontoBase: true } : {}) } : {}),
@@ -175,6 +181,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       openPullRequest: row.openPullRequest,
       ...(row.sources ? { sources: row.sources } : {}),
       ...(PLAN_DOORS.has(row.door) ? { tellPlan: true } : {}),
+      ...(row.measured ? { tellMeasured: true } : {}),
       // AUT-6: no secret besides these, and no command besides these and those that every thread that only reads may run
       ...(row.alarmRules ? { secrets: row.alarmRules.secrets, ...(row.alarmRules.looks ? { tellIncident: true, readCommands: row.alarmRules.readCommands } : {}) } : {}),
     },
@@ -243,7 +250,12 @@ async function atRunner(env: CoworkThreadsEnv, ctx: JobContext, step: AtRunner):
     const askedAt = performance.now()
     const answer = await call(env, step)
     // switched on here a moment ago: the runner hears of it with its next heartbeat
-    if ((answer as { code?: unknown } | null)?.code === 'feature_disabled' && ctx.attempt < ctx.maxAttempts) throw new Error('the runner does not know yet that work from outside is switched on')
+    const askedFor = step.kind === 'start' ? step.row.createdAt : step.message.createdAt
+    if ((answer as { code?: unknown } | null)?.code === 'feature_disabled' && env.now() - askedFor.getTime() < SWITCH_HEARD_MS) {
+      await comeBack(env, ctx, step, 'switch')
+      ctx.log.info('The runner of a thread from outside does not know yet that such work is switched on', { event: 'cowork_threads.switch', thread_id: step.row.id, org_id: step.row.orgId, workspace_id: step.row.workspaceId, step: step.kind })
+      return false
+    }
     await (step.kind === 'start' ? started(env, ctx, step, answer as StartOutsideThreadResult, performance.now() - askedAt) : delivered(env, ctx, step, answer as SendToOutsideThreadResult))
     await place.began()
     return true
@@ -295,8 +307,8 @@ async function started(env: CoworkThreadsEnv, ctx: JobContext, step: Extract<AtR
       return
     }
     await forgetTask(tx, row.id)
-    if (row.alarmRules && !answer.keepsLimits) {
-      // a runner of before AUT-6 gave it every secret of the workspace
+    // a runner of before AUT-6 gave it every secret of the workspace; one of before CLI-2 lets it work without the changes that came along
+    if ((row.alarmRules && !answer.keepsLimits) || (step.request.changes && !answer.hasChanges)) {
       const ended = await endThread(env, tx, current, { state: 'failed', code: 'workspace_too_old', message: 'Its workspace runs an older version. Restart the workspace, and start it again.' }, { runnerThreadId: now.threadId, runnerProjectId: now.projectId, runnerProjectSlug: now.projectSlug, stopAskedAt: new Date(env.now()) })
       return enqueueStop(env, tx, ended.id)
     }
@@ -325,6 +337,13 @@ async function waitForTrust(env: CoworkThreadsEnv, ctx: JobContext, { id, orgId,
   await inOrg(env, orgId, 'cowork.threads.trusted_meanwhile', async (tx) => {
     if (await wasTrusted(tx, workspaceId, repository!, tookMs + 1_000)) await enqueueTrusted(tx, workspaceId, repository!, `${id}:${ctx.jobId}`)
   })
+}
+
+/** Somebody's account was switched off: what works for them here ends, unless they are back by now. */
+async function personOff(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const { userId } = payload as { userId?: string }
+  if (!ctx.orgId || typeof userId !== 'string' || !isUuid(userId)) return
+  await inOrg(threadsEnv(), ctx.orgId, 'cowork.threads.person_off', (tx) => rightsEnded(tx, [userId]))
 }
 
 async function trusted(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
@@ -363,6 +382,7 @@ async function delivered(env: CoworkThreadsEnv, ctx: JobContext, step: Extract<A
       return
     }
     await settleMessage(tx, message.id, { state: 'taken', how: answer.how }, at)
+    await settleWork(tx, row.id, message.id)
     await applyChange(env, tx, row.workspaceId, now, { asAnswer: true, goesOn: answer.how !== 'budget' && answer.how !== 'again' })
     ctx.log.info('A message from outside was given to its thread', { event: 'cowork_threads.message_taken', thread_id: row.id, message_id: message.id, org_id: row.orgId, how: answer.how })
   })
@@ -393,12 +413,16 @@ export function endForCallError(err: unknown): EndInput | null {
   return null
 }
 
+/** The thread is looked at again in some seconds, without using up the attempts of this job. */
+const comeBack = (env: CoworkThreadsEnv, ctx: JobContext, { row }: AtRunner, why: 'cloning' | 'switch') =>
+  inOrg(env, row.orgId, `cowork.threads.${why}`, (tx) => letGo(env, tx, row.id, ctx.jobId, () => enqueueWork(tx, row.id, `${why}:${Bun.randomUUIDv7()}`, new Date(env.now() + AGAIN_EVERY_MS))))
+
 async function callFailed(env: CoworkThreadsEnv, ctx: JobContext, step: AtRunner, err: unknown): Promise<false> {
   const { row } = step
   const detail = detailOf(err)
   const line = { thread_id: row.id, org_id: row.orgId, workspace_id: row.workspaceId, step: step.kind, attempt: ctx.attempt, detail }
   if (err instanceof RunnerCallError && err.detail === 'starting') {
-    await inOrg(env, row.orgId, 'cowork.threads.cloning', (tx) => letGo(env, tx, row.id, ctx.jobId, () => enqueueWork(tx, row.id, `cloning:${Bun.randomUUIDv7()}`, new Date(env.now() + CLONING_EVERY_MS))))
+    await comeBack(env, ctx, step, 'cloning')
     ctx.log.info('A thread from outside waits for the first clone of its workspace', { event: 'cowork_threads.cloning', ...line })
     return false
   }
@@ -568,7 +592,7 @@ async function room(payload: Record<string, unknown>, ctx: JobContext): Promise<
 }
 
 /** Reaching a runner may take minutes: these jobs leave half of the worker to the others. */
-const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)) }
+const AT_RUNNERS: JobPlaces = { most: (concurrency) => Math.max(1, Math.ceil(concurrency / 2)), isInTurn: true }
 
 export function registerCoworkThreadJobs(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
@@ -579,6 +603,7 @@ export function registerCoworkThreadJobs(registry: JobRegistry): void {
   add(STOP_JOB, { threadId: sample }, 5, stop)
   add(WATCHDOG_JOB, { threadId: sample, deadline: 1_764_000_000_000 }, 3, watchdog)
   add(TRUSTED_JOB, { workspaceId: sample, repository: 'acme/shop' }, 5, trusted)
+  add(PERSON_OFF_JOB, { userId: sample }, 5, personOff)
   add(RESYNC_JOB, { threadId: sample, every: 600_000, n: 2_940_000 }, 3, resync)
   add(ROOM_JOB, { orgId: sample, threadId: sample, n: 1 }, 3, room)
 }

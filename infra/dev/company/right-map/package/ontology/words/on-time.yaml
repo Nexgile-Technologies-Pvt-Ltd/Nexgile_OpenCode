@@ -1,0 +1,9 @@
+id: on-time
+title: On time
+description: An order is on time when it left our house on the promised day or before. The day of arrival does not count.
+language: en
+stands_for: { number: orders-on-time }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: An order is on time when it left our house on the promised day or before. }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

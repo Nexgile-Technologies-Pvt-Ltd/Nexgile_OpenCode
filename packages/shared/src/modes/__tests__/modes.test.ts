@@ -77,7 +77,7 @@ describe('tool groups for both backends (MSH-01)', () => {
       expect({ name, cls: classifyModeTool(name) }).toEqual({ name, cls: 'read' });
     }
     for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']) expect({ name, cls: classifyModeTool(name) }).toEqual({ name, cls: 'edit' });
-    for (const name of ['Bash', 'BashOutput', 'KillShell', 'Monitor', 'PowerShell', 'mcp__session__dev_server']) {
+    for (const name of ['Bash', 'BashOutput', 'KillShell', 'Monitor', 'PowerShell', 'mcp__session__dev_server', 'mcp__session__phone_tool']) {
       expect({ name, cls: classifyModeTool(name) }).toEqual({ name, cls: 'command' });
     }
     for (const name of ['mcp__github__create_issue', 'api_stripe', 'mcp__session__browser_tool', 'mcp__session__source_get_prompt']) {
@@ -100,14 +100,14 @@ describe('tool groups for both backends (MSH-01)', () => {
 
   it('offers Code every tool on both backends', () => {
     // Except plan_exit (planning modes), spec_checkpoint (Spec mode) and a project coordinator's tools (Coordinator mode, THR-03).
-    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual(['mcp__session__plan_exit', 'mcp__session__spec_checkpoint', 'mcp__session__start_thread', 'mcp__session__list_threads', 'mcp__session__message_thread', 'mcp__session__stop_thread', 'mcp__session__resolve_thread', 'mcp__session__propose_threads', 'mcp__session__plan_threads', 'mcp__session__start_attempts', 'mcp__session__ask_person', 'mcp__session__recommend_setup', 'mcp__session__change_instructions', 'mcp__session__add_folder', 'mcp__session__remove_folder', 'mcp__session__schedule_task']);
+    expect(claudeDisallowedToolsForMode(mode('code'))).toEqual(['mcp__session__plan_exit', 'mcp__session__spec_checkpoint', 'mcp__session__start_thread', 'mcp__session__list_threads', 'mcp__session__message_thread', 'mcp__session__stop_thread', 'mcp__session__resolve_thread', 'mcp__session__propose_threads', 'mcp__session__plan_threads', 'mcp__session__start_attempts', 'mcp__session__stack_threads', 'mcp__session__ask_person', 'mcp__session__recommend_setup', 'mcp__session__change_instructions', 'mcp__session__add_folder', 'mcp__session__remove_folder', 'mcp__session__schedule_task']);
     expect(piDisabledToolsForMode(mode('code'))).toEqual([]);
     expect(isToolOfferedInMode(mode('code'), 'SomeFutureTool')).toBe(true);
   });
 
   it('does not offer edit and command tools in Chat, on either backend', () => {
     const claude = claudeDisallowedToolsForMode(mode('chat'));
-    for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'BashOutput', 'KillShell', 'Monitor', 'mcp__session__dev_server']) {
+    for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'BashOutput', 'KillShell', 'Monitor', 'mcp__session__dev_server', 'mcp__session__phone_tool']) {
       expect(claude).toContain(name);
     }
     for (const name of ['Read', 'Grep', 'Glob', 'WebFetch']) expect(claude).not.toContain(name);

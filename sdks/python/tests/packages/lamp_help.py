@@ -91,7 +91,7 @@ sending_costs = rule(
     input={
         "contact": data.text(title="How we reach them", min=1, max=200),
         "message": data.text(title="What they write", min=1, max=5000),
-        "talk": data.text(title="What was said before", max=100_000, optional=True),
+        "talk": data.text(title="What was said before", max=100_000),
     },
     deadline="7d",
 )
@@ -101,7 +101,7 @@ def service(w: Steps) -> None:
         "answer",
         title="Answer them",
         to=SERVICE,
-        question=f"Somebody on the website wants a person. You reach them here: {w.input.contact}\n\n{w.input.message}\n",
+        question=f"Somebody on the website wants a person. You reach them here: {w.input.contact}\n\n{w.input.message}\n\nWhat was said before:\n\n{w.input.talk}\n",
         form=[form.choice("what", done, label="What did you do?", required=True)],
         deadline="2d",
         stand_in=HEAD,

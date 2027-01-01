@@ -169,7 +169,7 @@ describe('on the page', () => {
   test('the app file and the way to Slack have the name, the command and the address, and no secret', async () => {
     await save({ ...SLACK, name: 'Finanz-Agenten', command: '/Finanzen', colour: '#123ABC' }, SLACK_SECRETS)
     const response = await fetch(`${program.url}${PAGE}/slack/app-file`, { headers: ada.headers })
-    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/json', 'attachment; filename="slack-app.json"'])
+    expect([response.status, response.headers.get('content-type'), response.headers.get('content-disposition')]).toEqual([200, 'application/json', 'attachment; filename="slack-app-finance.json"'])
     const file = await response.json() as Record<string, any>
     const url = 'https://tools.example.com/agents/api/v1/channels/slack/finance'
     expect(file).toMatchObject({ display_information: { name: 'Finanz-Agenten', background_color: '#123abc' }, features: { slash_commands: [{ command: '/finanzen', url }] }, settings: { event_subscriptions: { request_url: url }, socket_mode_enabled: false } })
@@ -205,6 +205,11 @@ describe('on the page', () => {
     await takeAway()
     expect((await listed()).channels).toEqual([])
     expect(await t.owner`select count(*)::int as n from channel_secrets`).toEqual([{ n: 0 }] as never)
+    // the token was given back to Slack, which sends this app nothing any more
+    expect(await say('Hello?')).toMatchObject({ sent: false })
+    // and when somebody lets the app in there again, nobody here knows it
+    slack.reset()
+    await over(eventsOf(program))
     expect((await say('Hello?') as { answer: { status: number } }).answer.status).toBe(401)
   })
 })

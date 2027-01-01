@@ -10,7 +10,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { answerTable } from '../checking'
 import { insertRow, write } from '../edits'
 import { BothChangedList, Findings } from '../Findings'
-import { Grid, widthsOf, type GridProps } from '../Grid'
+import { Grid, paperColumnsOf, widthsOf, type GridProps } from '../Grid'
 import { at } from '../keys'
 import type { TableRule } from '../rule-file'
 import { caseOf, isSameDecision } from '../tries'
@@ -44,6 +44,19 @@ describe('the grid', () => {
     expect(page).toContain('aria-label="country, Row 1"')
     expect(words(page)).toContain('When country DE, AT, or CH When amount a number or an amount in EUR Then by team, finance, or board Then days a whole number Note')
     expect(words(page)).toContain('2 large DE, AT >= 1000.00 finance 3')
+  })
+
+  test('on paper each column has room for its longest word, and the widest give way first where the sheet is full', () => {
+    const least = (texts: string[][]) => [...paperColumnsOf(texts.map(() => 186), texts).matchAll(/minmax\((\d+)px, 186fr\)/g)].map(([, width]) => Number(width))
+    expect(least([['any', ''], ['The contract holds.', 'no'], ['not-covered']])).toEqual([44, 75, 68])
+    const full = least(Array.from({ length: 10 }, (_, index) => [index < 5 ? 'paid' : 'extraordinarily']))
+    expect(full.slice(0, 5)).toEqual([45, 45, 45, 45, 45])
+    expect(new Set(full.slice(5)).size).toBe(1)
+    expect(full.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(690)
+    expect(full[9]).toBeGreaterThan(90)
+    // so many that no sheet holds them: each keeps the least that can be read, and a text without an end does not take the sheet
+    expect(new Set(least(Array.from({ length: 30 }, () => ['x'.repeat(5_000)])))).toEqual(new Set([44]))
+    expect(least([['x'.repeat(5_000)], []])).toEqual([100, 44])
   })
 
   test('of 500 rows only those in sight are drawn, and the row with the focus also when it is far away', () => {

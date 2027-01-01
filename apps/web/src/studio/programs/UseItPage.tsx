@@ -19,7 +19,6 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
 import { Problem } from '../changes/parts'
 import { useKeptAnswer, useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -28,6 +27,7 @@ import { studioProjectPath, studioUseItPath } from '../paths'
 import { FIELD, LABEL } from '../tests/parts'
 import { Example } from './UseExample'
 import { addressTyped, EXAMPLE_ADDRESS, EXAMPLE_AREA, isArea, keyOfPlace, NEWEST, placeIn, type UsedKind, type UsedOne } from './use-it'
+import { useEntryTitle } from '../project/title'
 
 /** What a version of the package says about this one. `why`: it cannot be read, or has no such workflow or agent. */
 type Known = { of: UsedOne; facts: PackageFacts; known(of: UsedOne): PackageFacts | null } | { why: 'broken' | 'gone' }
@@ -55,7 +55,6 @@ export function UseIt({ client, projectId, kind, name }: { client: StudioClient;
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.useIt.title')
   const id = useId()
   const query = new URLSearchParams(useShellSearch())
   const params = useMemo(() => ({ orgId: org.orgId, projectId }), [org.orgId, projectId])
@@ -74,6 +73,7 @@ export function UseIt({ client, projectId, kind, name }: { client: StudioClient;
   /** For a version that works nowhere, and for a Runtime that does not say where it is. */
   const [typed, setTyped] = useState({ address: '', area: '' })
   const known = files.value
+  useEntryTitle(known && 'facts' in known ? known.facts.title : null, t('studio.useIt.title'))
   const go = (more: Record<string, string>) => {
     for (const [key, one] of Object.entries(more)) query.set(key, one)
     navigateShell(studioUseItPath(org.slug, projectId, { kind, name }, Object.fromEntries(query)), { replace: true })
@@ -100,7 +100,7 @@ export function UseIt({ client, projectId, kind, name }: { client: StudioClient;
         <div className="flex min-w-0 max-w-5xl flex-col gap-3" data-use-it-where={place ? keyOfPlace(place) : NEWEST}>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <label htmlFor={`${id}-where`} className={LABEL}>{t('studio.useIt.where')}</label>
-            <select id={`${id}-where`} value={place ? keyOfPlace(place) : NEWEST} onChange={(event) => go({ at: event.target.value })} className={`${FIELD} w-auto max-w-full min-w-0 truncate`}>
+            <select id={`${id}-where`} value={place ? keyOfPlace(place) : NEWEST} onChange={(event) => go({ at: event.target.value })} className={`${FIELD} h-9 w-auto max-w-full min-w-0 truncate max-md:h-11`}>
               {value.places.map((one) => <option key={keyOfPlace(one)} value={keyOfPlace(one)}>{wordsOf(t, one)}</option>)}
               <option value={NEWEST}>{t('studio.useIt.where.newest', { number: value.project.version })}</option>
             </select>
@@ -113,12 +113,12 @@ export function UseIt({ client, projectId, kind, name }: { client: StudioClient;
               <div className="flex min-w-0 flex-wrap gap-3">
                 <div className="flex min-w-0 basis-80 flex-col gap-1">
                   <label htmlFor={`${id}-address`} className={LABEL}>{t('studio.useIt.address')}</label>
-                  <input id={`${id}-address`} type="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={300} enterKeyHint="done" placeholder={EXAMPLE_ADDRESS} value={typed.address} onChange={(event) => setTyped({ ...typed, address: event.target.value })} aria-describedby={`${id}-why`} className={FIELD} />
+                  <input id={`${id}-address`} type="url" dir="ltr" autoComplete="off" spellCheck={false} maxLength={300} enterKeyHint="done" placeholder={EXAMPLE_ADDRESS} value={typed.address} onChange={(event) => setTyped({ ...typed, address: event.target.value })} aria-describedby={`${id}-why`} className={`${FIELD} h-9 max-md:h-11`} />
                 </div>
                 {!place && (
                   <div className="flex min-w-0 basis-48 flex-col gap-1">
                     <label htmlFor={`${id}-area`} className={LABEL}>{t('studio.useIt.area')}</label>
-                    <input id={`${id}-area`} dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={63} enterKeyHint="done" placeholder={EXAMPLE_AREA} value={typed.area} onChange={(event) => setTyped({ ...typed, area: event.target.value })} aria-describedby={`${id}-why`} className={FIELD} />
+                    <input id={`${id}-area`} dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={63} enterKeyHint="done" placeholder={EXAMPLE_AREA} value={typed.area} onChange={(event) => setTyped({ ...typed, area: event.target.value })} aria-describedby={`${id}-why`} className={`${FIELD} h-9 max-md:h-11`} />
                   </div>
                 )}
               </div>
@@ -140,7 +140,7 @@ export function UseIt({ client, projectId, kind, name }: { client: StudioClient;
           <p className="text-label">{t('studio.useIt.noChat')}</p>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <label htmlFor={`${id}-workflow`} className={LABEL}>{t('studio.useIt.workflow')}</label>
-            <select id={`${id}-workflow`} value={workflow.name} onChange={(event) => go({ workflow: event.target.value })} className={`${FIELD} w-auto max-w-full min-w-0 truncate`}>
+            <select id={`${id}-workflow`} value={workflow.name} onChange={(event) => go({ workflow: event.target.value })} className={`${FIELD} h-9 w-auto max-w-full min-w-0 truncate max-md:h-11`}>
               {works.map((one) => <option key={one.name} value={one.name}>{written(one.title)}</option>)}
             </select>
           </div>

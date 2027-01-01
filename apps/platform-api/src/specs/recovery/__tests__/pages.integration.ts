@@ -277,6 +277,8 @@ describe('a long run writes the design of the system (DGN-2)', () => {
       await x.w.t.admin`update recovery_readings set state = 'done', answer = '{}', started_at = ${now}, ended_at = ${now} where run_id = ${id}`
       await x.w.t.admin`update recovery_runs set state = 'planned', planned_at = ${now}, read_at = ${now}, budget_usd = 100 where id = ${id}`
       const toCome = (await runOf(p, id)).pages?.waiting ?? 0
+      // whoever approves the tree is told the same number, with what it will cost
+      expect((await x.ok(P.editor, 'GET', `${at(p)}/${id}/tree`)).designPages).toBe(toCome)
       agent.turns = []
       await x.ok(P.editor, 'POST', `${at(p)}/${id}/tree/approval`, { version: 1 })
       return { id, toCome }
@@ -550,13 +552,16 @@ describe('when something goes wrong', () => {
     const p = await x.project()
     await x.connect(p, 'duo')
     let dead = true
+    // said to the end: the key of an answer ends with the lease, and one that still speaks then would hear so
+    let spoken = 0
     agent.pages = async (t) => {
       if (!dead) return writePage(t)
       works(await propose(t))
+      spoken += 1
       return null
     }
     const id = await started(p)
-    await work(p, id, { until: async () => pageTurns().length === 2 && (await proposed(p)).size >= 2 })
+    await work(p, id, { until: async () => spoken === 2 && (await proposed(p)).size >= 2 })
     // nobody renews the lease of a service that is gone
     dead = false
     await x.w.t.admin`update recovery_jobs set lease_until = ${new Date(x.w.clock.now - 1)} where state = 'running'`

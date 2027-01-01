@@ -48,7 +48,7 @@ const RAG_REGIONS = [
 ] as const
 
 export const STORES = {
-  pgvector: { title: 'PostgreSQL with pgvector', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
+  pgvector: { title: 'PostgreSQL (pgvector)', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
   yugabytedb: { title: 'YugabyteDB', over: 'sql', ways: ['password', 'certificate'], example: 'documents-db.example.com' },
   singlestore: { title: 'SingleStore', over: 'sql', ways: ['password'], example: 'documents-db.example.com' },
   'azure-ai-search': { title: 'Azure AI Search', over: 'http', ways: ['machine', 'key', 'oauth'], example: 'https://example.search.windows.net', audience: 'https://search.azure.com' },

@@ -16,6 +16,7 @@
  * - Below them the places that approved specs are published to (SRC-17, `PublishTargets.tsx`), which are no connections.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { Cable, Plus } from 'lucide-react'
 import { isMeetingKind, KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection, type KnowledgeConnectionKind } from '@nexgile/platform-client'
@@ -57,7 +58,7 @@ import { throughRelay } from './relayed-systems'
 
 type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'tools'; connection: KnowledgeConnection; isNew?: boolean } | { kind: 'signIn' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
-const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name, shownLocale()) || a.id.localeCompare(b.id, shownLocale())
 
 export default function ConnectionsPage() {
   const { t, i18n } = useTranslation()

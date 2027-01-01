@@ -7,10 +7,10 @@
  * is the whole group.
  * Its stderr is read and dropped, because it may quote the file.
  */
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
-import { setPriority, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readdir, readFile } from 'node:fs/promises'
+import { setPriority } from 'node:os'
 import { KNOWLEDGE_LOCKED_REASONS } from '@nexgile/platform-client/schemas/specs-knowledge'
+import { type FolderForNow, folderForNow } from '@nexgile/file-readers/folders'
 import { isDiskFull } from '@nexgile/file-readers/office-run'
 import { residentBytes } from '@nexgile/text-vectors/memory'
 import { NO_ROOM_EXIT } from './converter-exits.ts'
@@ -79,9 +79,12 @@ const NEWLINE = 10
 
 /** Runs `cmd` on `bytes` and gives its output piece by piece, then how it ended. Leaving the loop early stops the child. */
 export async function* converterOutput(cmd: readonly string[], bytes: Uint8Array, limits: ConverterLimits, signal?: AbortSignal): AsyncGenerator<Uint8Array, ConverterEnd> {
-  const dir = await mkdtemp(join(tmpdir(), 'nexgile-knowledge-')).catch((err: unknown) => {
+  let dir: FolderForNow
+  try {
+    dir = folderForNow('knowledge')
+  } catch (err) {
     throw isDiskFull(err) ? new ExtractUnavailable(NO_ROOM) : err
-  })
+  }
   let failure: ExtractFailure | null = null
   let child: ReturnType<typeof Bun.spawn> | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -111,7 +114,7 @@ export async function* converterOutput(cmd: readonly string[], bytes: Uint8Array
       stderr: 'pipe',
       detached: GROUPS,
       // Only these two: the child must hold no DATABASE_URL, storage keys or tokens.
-      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', TMPDIR: dir },
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', TMPDIR: dir.path },
     })
     const pid = child.pid
     limits.onSpawn?.(pid)
@@ -167,6 +170,6 @@ export async function* converterOutput(cmd: readonly string[], bytes: Uint8Array
     // also what a converter that ended by itself left behind
     stop()
     await child?.exited.catch(() => undefined)
-    await rm(dir, { recursive: true, force: true })
+    await dir.away()
   }
 }

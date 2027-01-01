@@ -161,6 +161,14 @@ other one opens in one single column. A page cannot see that setting, so it goes
 German, French, Spanish, Italian, Dutch, Portuguese or Russian gives semicolons, and numbers such as `4,5`. In Swiss German the
 numbers stay `4.5`.
 
+A time is written `2027-01-01 11:17:12`, so that the spreadsheet takes it for a time and can filter and group it, by the clock of your
+computer, and the head of the column says which one that is: `Updated (Europe/Berlin)`. Change requests and urgent fixes are by UTC, as the
+quarters of their file are, and their heads say that. A program that asks for such a table names the clock with `timeZone` (for work items with `tz`);
+without it, a time stays `2027-01-01T10:17:12.721Z`, except in the list of agents of Studio, which is then by UTC.
+
+A name that looks like a number or a day has a `'` before it: a control `5.10` would be the number 5.1 in a spreadsheet, a release `2.0`
+the number 2, and a work item `MAR-1` the first of March. Excel and LibreOffice change such a name when they open the file, and say nothing.
+
 **Everything is in one column?** Then your browser speaks another language than your Excel. In Excel, open an empty workbook, press
 **Data**, **From Text/CSV**, and choose the file: it finds the columns by itself.
 
@@ -230,7 +238,8 @@ date count; a phase with one date lasts that day:
 - "My work" uses each project's own phases.
 
 **Planning with the agent** (WI-2). In Ask the agent, the built-in skill [Phase planning](skills.md#phase-planning)
-gives each item without a phase the earliest phase after the items it waits for, [Review current
+gives each item without a phase the earliest phase after the items it waits for, and plans the phases too while there are
+none, [Review current
 phase](skills.md#review-current-phase) comments on the current phase's items that are too big, too vague or wait for
 a later phase, and [Duplicate check](skills.md#duplicate-check) merges duplicates (canceled, never deleted). The
 phases and cancels are a list under the agent's answer: **Apply changes** makes them as you with the same bulk edit as

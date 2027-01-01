@@ -1,6 +1,7 @@
 /** What Studio keeps of a test report for the trend over all versions (QUA-6). Pure, and called in the process that reads the report. */
 import { mainPart, numbersOf, outcomesOf, type TestName, type TestOutcomes, type TestReportFile } from '@nexgile/agent-spec/test-report'
-import { STUDIO_TREND_LIMITS as L, type StudioTrendNumbers } from '@nexgile/platform-client'
+import type { StudioTrendNumbers } from '@nexgile/platform-client'
+import { STUDIO_TREND_LIMITS as L } from '@nexgile/platform-client/schemas/studio-test-trend'
 
 export interface KeptNumbers {
   /** The digest of the tests that ran. */

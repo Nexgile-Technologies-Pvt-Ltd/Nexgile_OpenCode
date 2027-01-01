@@ -5,11 +5,15 @@
  *
  * What the agent says is text from outside, also here: it is drawn as text, and a link in it is only its letters.
  */
+// First: an older browser gets here what the rest calls
+import '@nexgile/ui/older-browsers'
 import { lettersOn, type TalkSettings, type WindowMessage } from '@nexgile/agent-spec/public-window'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { follow } from '../api/follow-stream.ts'
 import { type Face, type LiveEvent, type Message, type Proof, Refusal, type Talk, VisitorApi } from './api.ts'
 import { drawn, icon, type Inside, make, typed } from './draw.ts'
 import './page.css'
+import { put } from './put.ts'
 import { VisitorSecret } from './visitor.ts'
 import { wordsIn } from './words.ts'
 
@@ -149,7 +153,7 @@ function arrange(): void {
   const sorted = [...all.entries()].sort(([one], [other]) => (one || Infinity) - (other || Infinity))
   all.clear()
   for (const [turn, one] of sorted) all.set(turn, one)
-  let before = day.format(new Date())
+  let before = day.format(new Date(serverNow()))
   turns.replaceChildren(...sorted.flatMap(([, { part, message }]) => {
     const on = day.format(new Date(message.at))
     const isNew = on !== before
@@ -165,7 +169,7 @@ function settle(): void {
   sendButton.hidden = busy
   stopButton.hidden = !busy
   stopButton.disabled = isSending
-  talkPart.ariaBusy = String(busy)
+  put(talkPart, { ariaBusy: busy })
   const isShut = face.state !== 'open' && all.size === 0
   writing.hidden = isShut || personForm !== null
   clearTimeout(slow)
@@ -187,7 +191,10 @@ function drawChoices(): void {
 
 // --- What does not go on --------------------------------------------------------------------------------------------------------------
 
+/** What stands there are words of the company itself, and not that something did not work. */
+let isOfCompany = false
 function say(...inside: Inside[]): void {
+  isOfCompany = false
   keepAtEnd(() => notice.replaceChildren(...inside.filter((one) => one !== null && one !== false)), true)
 }
 const hush = (): void => notice.replaceChildren()
@@ -204,6 +211,7 @@ function sayWhy(error: unknown, again?: () => void): void {
     reason === 'over' && make('button', { type: 'button', className: 'plain', onclick: () => begin() }, words('newTalk')),
     (reason === 'line' || reason === 'too_fast') && again !== undefined && make('button', { type: 'button', className: 'plain', onclick: again }, words('again')),
   )
+  isOfCompany = ofCompany !== null
 }
 
 // --- Writing --------------------------------------------------------------------------------------------------------------------------
@@ -235,7 +243,7 @@ async function send(text: string): Promise<void> {
   const isTyped = field.value === text
   if (isTyped) setField('')
   keepAtEnd(() => {
-    show({ turn: 0, at: new Date().toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
+    show({ turn: 0, at: new Date(serverNow()).toISOString(), said: text, answer: '', state: 'works', canTryAgain: false })
     arrange()
     settle()
   }, true)
@@ -258,6 +266,8 @@ async function send(text: string): Promise<void> {
     all.get(0)?.part.remove()
     all.delete(0)
     if (field.value === '') setField(text)
+    // nothing is written, and whoever walks through the page with a screen reader would read there that it is
+    heard.textContent = ''
     sayWhy(error, () => void send(text))
     field.focus()
   }
@@ -499,7 +509,8 @@ function proofPart({ id, kind, label, nextAt }: Proof): HTMLElement {
 
 let personForm: HTMLFormElement | null = null
 function openPerson(): void {
-  hush()
+  // what the company says to somebody in need, with the number of a helpline, stays while they write
+  if (!isOfCompany) hush()
   const contact = make('input', { id: 'contact', type: 'text', autocomplete: 'email', maxLength: 200, dir: 'auto', enterKeyHint: 'next' })
   contact.setAttribute('aria-describedby', 'contact-how')
   const message = make('textarea', { id: 'message', rows: 3, dir: 'auto', value: field.value, enterKeyHint: 'enter' })
@@ -511,7 +522,7 @@ function openPerson(): void {
     make('h2', {}, words('person')),
     make('label', { htmlFor: 'contact' }, words('person.contact')), make('p', { id: 'contact-how' }, words('person.contact.how')), contact,
     make('label', { htmlFor: 'message' }, words('person.message')), message,
-    all.size > 0 && make('p', {}, words('person.talk')),
+    face.takesTalk && all.size > 0 && make('p', {}, words('person.talk')),
     says,
     make('div', { className: 'line' }, go, back),
   )
@@ -533,10 +544,10 @@ function openPerson(): void {
     const of = `${how}\n${what}`
     key = key?.of === of ? key : { of, key: newKey() }
     try {
-      await patiently(() => api.toPerson(how, what, key!.key, talk))
+      const help = await patiently(() => api.toPerson(how, what, key!.key, talk))
       if (field.value.trim() === what) setField('')
       closePerson()
-      say(make('p', { dir: 'auto' }, typed(words('person.done', { contact: how }))))
+      say(help !== null && make('p', { dir: 'auto' }, typed(help)), make('p', { dir: 'auto' }, typed(words('person.done', { contact: how }))))
     } catch (error) {
       const { reason, say: ofCompany } = error instanceof Refusal ? error : new Refusal('line')
       hush()
@@ -549,15 +560,20 @@ function openPerson(): void {
     event.stopPropagation()
     closePerson()
   }
-  personForm = form
-  below.prepend(form)
-  settle()
-  contact.focus()
+  // the form takes the room of what was said last, and whoever read that reads it still
+  keepAtEnd(() => {
+    personForm = form
+    below.prepend(form)
+    settle()
+  })
+  contact.focus({ preventScroll: true })
 }
 function closePerson(): void {
-  personForm?.remove()
-  personForm = null
-  settle()
+  keepAtEnd(() => {
+    personForm?.remove()
+    personForm = null
+    settle()
+  })
   if (writing.hidden) title.focus()
   else field.focus()
 }
@@ -581,7 +597,7 @@ function begin(): void {
 
 function openMore(isOpenNow: boolean): void {
   more.hidden = !isOpenNow
-  moreButton.ariaExpanded = String(isOpenNow)
+  put(moreButton, { ariaExpanded: isOpenNow })
   newButton.disabled = all.size === 0 || isBusy()
   deleteButton.disabled = secret.get() === null
 }
@@ -667,8 +683,10 @@ window.addEventListener('message', ({ source, data }: MessageEvent<Partial<Windo
   if (source !== parent || data?.nexgile !== 'opened') return
   talkPart.scrollTop = talkPart.scrollHeight
   // on a telephone the keyboard would lie over everything
-  if (isByTouch() || writing.hidden) title.focus()
-  else field.focus()
+  const first = isByTouch() || writing.hidden ? title : field
+  first.focus()
+  // Safari gives the keyboard to nothing in a frame that was hidden a moment ago, until it has drawn the frame once
+  if (document.activeElement !== first) requestAnimationFrame(() => document.activeElement === document.body && first.focus())
 })
 
 /** What was said before, with the browser of the same visitor. */
@@ -683,6 +701,7 @@ async function goOn(): Promise<void> {
     }
     await read()
     settle()
+    if (now.handedOver && !notice.hasChildNodes()) say(make('p', { dir: 'auto' }, words('person.there')))
     talkPart.scrollTop = talkPart.scrollHeight
   } catch (error) {
     sayWhy(error, () => void goOn())

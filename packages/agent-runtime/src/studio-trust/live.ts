@@ -7,6 +7,7 @@
  * there about a key holds, whatever a page says about the same one.
  */
 import { readPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
+import { eachOf } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent, type AreaEventInput, type RuntimeKeys } from '../record/index.ts'
 import { addStudioTrust, type AdminTx, type AreaActor, holdStudioTrust, listStudioTrust, lookAtStudioTrust, type Store, takeTrustForRecord, type TrustRow } from '../store/index.ts'
@@ -33,6 +34,8 @@ export type AskResult = { kind: 'asked'; request: number } | { kind: 'off' | 'no
 /** `gone`: it was answered, or there is none. `own`: whoever asked cannot agree. */
 export type AnswerResult = { kind: 'done' } | { kind: 'off' | 'gone' | 'too_old' | 'own' | 'in_file' | 'name_taken' }
 
+/** Areas whose records are written at the same time. The others who ask the database meanwhile need their connections. */
+const RECORDS_AT_ONCE = 4
 const NOTHING: TrustState = { keys: new Map(), requests: [] }
 
 export class StudioTrust {
@@ -100,7 +103,7 @@ export class StudioTrust {
       this.change = change
       if (!isFirst) for (const listener of this.listeners) listener()
     }
-    for (const areaId of behind) await this.writeInRecord(areaId, change)
+    await this.writeInRecords(behind, change)
   }
 
   /**
@@ -218,16 +221,17 @@ export class StudioTrust {
 
   // ── the record of each area ────────────────────────────────────────────────
 
-  /** Whichever copy comes first writes what the record of an area lacks, so none is missing after a copy was killed. */
-  private async writeInRecord(areaId: string, change: number): Promise<void> {
+  /** Whichever copy comes first writes what the record of an area lacks, so none is missing after a copy was killed. Whoever decides about a key waits for it. */
+  private async writeInRecords(areas: readonly string[], change: number): Promise<void> {
+    if (areas.length === 0) return
     const { store, clock, keys } = this.options
     // the record is signed, so nobody who writes a line by hand gets it in there
     const all = (await store.asAdministrator(listStudioTrust, 'studio_trust.record')).filter((row) => checkTrustSeal(keys, row) === 'right')
-    await store.inArea(areaId, async (tx) => {
+    await eachOf(areas, RECORDS_AT_ONCE, (areaId) => store.inArea(areaId, async (tx) => {
       const last = await takeTrustForRecord(tx, change)
       if (last === null) return
       for (const row of all.filter((one) => one.change > last && one.change <= change)) await addAreaEvent(tx, clock, { ...eventOf(row), actor: actorOf(row.by) })
-    }, 'studio_trust.record')
+    }, 'studio_trust.record'))
   }
 }
 

@@ -32,7 +32,7 @@ const REPO = 'acme-dev/hello-world'
 const REPO_ID = randomUUID()
 const FAKE_MODEL = 'fake-model'
 const GITHUB_NAME = 'fake-github.test'
-const SECRET = 'nxg-test-R7wq2Lk9Vb4Xs1Tz8Pd6'
+const SECRET = 'nxg-test-R7wq2Lk9Vb4Xs1Tz8Pd6' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 const skipReason = process.platform !== 'linux' ? 'Linux only (the runner image)'
   : isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'

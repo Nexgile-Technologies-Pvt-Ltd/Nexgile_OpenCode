@@ -77,6 +77,8 @@ export interface ChatProgramKind {
   appPage?(program: Pick<OpenProgram, 'settings'> & { state: ChatProgramState; word: string | null }, at: KindDeps['at']): string | null
   /** The place of a channel itself, outside its threads, for what the platform says there first. Without it a channel only hears answers. */
   placeOf?(room: { outsideId: string; isPrivate: boolean }): string | null
+  /** The thread that begins with a message in the place of a channel itself (AUT-8). Null: that channel has no threads. */
+  placeUnder?(place: string, message: string): string | null
   /** What a task can wait for in a channel (AUT-2). Without it nobody waits for anything there. */
   listens?: {
     /** It says who puts which sign on a message. */

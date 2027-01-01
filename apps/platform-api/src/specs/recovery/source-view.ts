@@ -109,12 +109,20 @@ export async function sourcesOfRun(tx: OrgTx, run: RunRow, viewerId: string): Pr
 
   const trackers = await trackersOf(tx, projectId)
   return {
+    written: run.isNew ? await writtenOf(tx, run.id) : [],
     files,
     moreFiles: mine.length - shown.length,
     closed: { files: closed.length + shown.length - named.length, read: closed.filter((id) => readIds.has(id)).length },
     tickets: await ticketsRead(tx, trackers, reads.tickets),
     ...(await onPaper(tx, run, viewerId, trackers)),
   }
+}
+
+/** What of the project itself the tree was made of, as it was written down when the run was planned. */
+async function writtenOf(tx: OrgTx, runId: string): Promise<RecoverySources['written']> {
+  return tx.named('specs.recovery.sources.written')<RecoverySources['written'][number]>`
+    select r ->> 'kind' as kind, r ->> 'name' as name from recovery_runs cross join lateral jsonb_array_elements(tree -> 'read') with ordinality as x(r, n)
+    where org_id = ${tx.orgId} and id = ${runId} and r ->> 'kind' in ('page', 'description', 'answers') order by n`
 }
 
 async function statesOf(tx: OrgTx, files: readonly RunFile[], reads: readonly FileRead[], forTree: ReadonlySet<string>): Promise<Map<string, FileState>> {

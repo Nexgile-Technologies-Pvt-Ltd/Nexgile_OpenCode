@@ -492,7 +492,8 @@ several criteria for one constant, the places are simply fewer or more.
 
 **When two sides say the same** is told by what their values mean, not by their letters: "more than 60 days late", "after 60 days" and "from the
 61st day" are one value, "at least 60 days" and "more than 60 days" are two, and `90 days`, `ninety days` and `2160 hours` are one. What stands in
-brackets behind a value explains it and does not count. When a text gets other words, its value follows them.
+brackets behind a value explains it and does not count. When a text gets other words, its value follows them. That holds for a name too: where the
+text said `points` and says `card_points` now, the value is `card_points`, and a longer name never counts as the shorter one that stands in it.
 
 **A side may say more than the question asks.** "Two letters from more than 28 days late" says what "28 days" says beside code that has 35:
 the sides differ in the days, and the two texts agree in these. So they are one side of the question, nothing has to change in the one that

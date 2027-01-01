@@ -2,8 +2,10 @@
  * Areas of the bench in which one name of a package stands for several accounts (TOL-2, #2151): three made-up suppliers behind "supplier", a workflow that a
  * person starts by hand, by the clock or by an event, and that asks somebody from 500 euros on, and an agent to talk with that reads an order.
  */
+import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import type { Program } from '../program.ts'
 import { ChoicesWorld, ORDER_FILES, reads, returns } from './choices-world.ts'
+import { installedRelease } from './installed-release.ts'
 import { openFilesIn } from './worker-shop.ts'
 
 export const CHOICE_AREAS = ['haberdashery', 'milliner', 'tailory', 'clothworks', 'hosiery', 'drapery', 'lacework', 'glovery']
@@ -46,6 +48,12 @@ export class ChoiceAreas {
     const order = { 'workflows/order.yaml': returns('order')['workflows/order.yaml']!.replace('title: Take back an order', 'title: Order from a supplier').replace(/^triggers: .*$/m, `triggers:${TRIGGERS}`) }
     const look = { 'workflows/look.yaml': reads('look')['workflows/look.yaml']!.replace('title: Take back an order', 'title: Look at an order') }
     await openFilesIn(area, program, named({ ...ORDER_FILES, ...CLERK, ...more }), [order, look])
+  }
+
+  /** The package `spares` is installed, and nobody can activate it yet: it calls its connection `depot`, and the area has none of this name. */
+  async installIn(program: Program, area: string): Promise<void> {
+    const files = Object.entries({ ...reads('look'), ...ORDER_FILES }).map(([path, text]) => [path, text.replace(/^connection: shop$/m, 'connection: depot').replace('  shop: {', '  depot: { title: The depot,')])
+    await installedRelease(program, { files: packageOf(Object.fromEntries(files), 'spares') }, area)
   }
 
   stop = (): Promise<unknown> => this.world.stop()

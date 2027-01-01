@@ -131,6 +131,9 @@ describe('all of it at once', () => {
     expect([place.way, place.nowText]).toEqual(['suggest', ''])
     const now = await x.done(s, c.id, 'change', [place])
     expect(now.places.find((p) => p.id === place.id)!.state).toBe('suggested')
+    // who decides it reads why it is there
+    const [why] = (await x.w.t.admin`select note from spec_suggestions where document_id = ${other.id}`) as Array<{ note: string }>
+    expect(why!.note).toMatch(/^The rule “.*every refused invoice back to the supplier by email\.” was taken back\.$/)
     expect(await x.markdownOf(other.id)).toContain('The system sends each refused invoice')
     expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${now.places.find((p) => p.id === place.id)!.suggestionId}/accept`, {})).status).toBe(200)
     await x.settle()
@@ -168,8 +171,9 @@ describe('as the person may', () => {
     expect(pages.map((p) => p.state)).toEqual(pages.map(() => 'suggested'))
     expect(now.places.filter((p) => ['test', 'item', 'title'].includes(p.foundOn)).every((p) => p.state === 'flagged' && p.reason === 'no_right')).toBe(true)
     expect(now.places.find((p) => p.foundOn === 'term')!.state).toBe('open')
-    const rows = (await x.w.t.admin`select id, author_user_id as who, status from spec_suggestions where document_id = ${e.limits.id}`) as Array<{ id: string; who: string; status: string }>
+    const rows = (await x.w.t.admin`select id, author_user_id as who, status, note from spec_suggestions where document_id = ${e.limits.id}`) as Array<{ id: string; who: string; status: string; note: string }>
     expect([rows.length, new Set(rows.map((r) => r.who)), new Set(rows.map((r) => r.status))]).toEqual([pages.length, new Set([x.P.commenter.userId]), new Set(['pending'])])
+    expect(new Set(rows.map((r) => r.note))).toEqual(new Set([`The value was changed. It is “${c.now}” now, and no longer “${c.was}”.`]))
     const [first, second] = pages
     expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${first!.suggestionId}/accept`, {})).status).toBe(200)
     expect((await x.app.call(x.P.editor, 'POST', `${x.org()}/suggestions/${second!.suggestionId}/reject`, {})).status).toBe(200)

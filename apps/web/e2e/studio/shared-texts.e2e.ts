@@ -19,6 +19,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { filesOf, save } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
@@ -168,6 +169,31 @@ test('written once, taken into a project, and a newer version only when a person
     await expect(looks.getByText(en('studio.errors.notAllowed'))).toBeVisible()
     await expect(looks.locator('[data-text-form]')).toHaveCount(0)
   })
+})
+
+test('answers get lost: a text that the project has by then is taken, once, and so is its newer version', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const { text: { id } } = await makeText(page.request, org)
+  const project = await makeProject(page.request, org, 'Leave', await leave())
+  const taken = async () => (await filesOf(page.request, org, project)).version
+  await page.goto(projectPath(org, project))
+  await openTexts(page)
+  // the browser asks twice more by itself
+  const line = await loseAnswers(page, /\/texts\/take$/)
+  await page.locator('[data-text-choose="how-we-write"]').click()
+  await page.locator('[data-text-take="ask"]').click()
+  await expect(page.locator('[data-text-said]')).toHaveText(en('studio.texts.choose.done').replace('{{name}}', 'How we write').replace('{{version}}', '1'))
+  await expect(page.locator('[data-project-text="how-we-write"]')).toBeVisible()
+  expect([line.lost(), await taken()]).toEqual([3, 2])
+
+  await writeText(page.request, org, id, 'Write sentences of ten words.')
+  await page.reload()
+  await openTexts(page)
+  await page.locator('[data-text-choose="how-we-write"]').click()
+  await page.locator('[data-text-take="ask"]').click()
+  await expect(page.locator('[data-text-said]')).toContainText('2')
+  await expect(page.locator('[data-project-text="how-we-write"] [data-text-old]')).toHaveCount(0)
+  expect([line.lost(), await taken()]).toEqual([6, 3])
 })
 
 test('nothing gets lost: two people, a page that is loaded again, words of a project’s own, a password, and deleting', async ({ page, org, consoleGuard }) => {

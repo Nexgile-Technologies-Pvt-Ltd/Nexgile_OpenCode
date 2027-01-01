@@ -42,7 +42,7 @@ import { allocateRuleIds } from '../rule-ids.ts'
 import { SPECS_RETENTION_DAYS, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { namesForDesign } from '../feature-designs/places.ts'
 import { enqueueReconcile } from '../work-items/queue.ts'
-import { headingsThere, moveBack, moveDocument, moveOn, moveSpec, moveTalk, moveTests, searchFollows } from './join-moves.ts'
+import { headingsThere, holdWhatMoves, moveBack, moveDocument, moveOn, moveSpec, moveTalk, moveTests, searchFollows } from './join-moves.ts'
 import { whyNot } from './join-reasons.ts'
 import { withLinksFrom } from './moved-text.ts'
 import { pairsOf } from './pairs.ts'
@@ -283,6 +283,7 @@ async function move(env: JoinEnv, orgId: string, actor: SpecsChangeActor, joinId
       if (isJoined(now)) return null
       const at = new Date(env.specs.now())
       const versions = { ...env.specs, maxDocumentBytes: env.maxDocumentBytes }
+      await holdWhatMoves(tx, now.specId!, (await documentsOfSpec(tx, now.specId!)).map((d) => d.id))
       // the locked and stored text of each, with what somebody typed until now; nothing more is stored there from here on
       for (const d of await documentsOfSpec(tx, now.specId!)) {
         const v = await writeDocumentVersion(tx, d.id, { kind: 'auto', ...(d.kind === 'requirements' ? { name: SECOND_PAGE_NAME } : {}), createdBy: actor.userId }, versions)
@@ -463,6 +464,7 @@ export async function takeJoinBack(env: JoinEnv, orgId: string, actor: SpecsChan
       const [taken] = await tx.named('specs.one_page.join.slug_taken')<{ title: string }>`
         select title from specs where org_id = ${tx.orgId} and project_id = ${projectId} and slug = ${specSlug} and deleted_at is null`
       if (taken) throw refused('slug_taken', 'A newer spec of the project has the name of the second page.', { slug: specSlug })
+      await holdWhatMoves(tx, join.specId, [join.featureId, ...(join.designId ? [join.designId] : []), ...documents.map((d) => d.id)])
       await tx.named('specs.one_page.join.put_spec_back')`update specs set deleted_at = null, updated_at = ${at} where org_id = ${tx.orgId} and id = ${join.specId}`
       // what was deleted before the join stays deleted
       await tx.named('specs.one_page.join.put_back')`update spec_documents set deleted_at = null where org_id = ${tx.orgId} and spec_id = ${join.specId} and deleted_at = ${join.joinedAt}`

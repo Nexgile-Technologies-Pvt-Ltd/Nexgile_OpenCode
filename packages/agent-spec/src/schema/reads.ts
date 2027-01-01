@@ -1,10 +1,12 @@
 /** `ontology/reads/<id>.yaml`: one way to read from a business system. It changes nothing there. */
 import { z } from 'zod'
-import { type ReadCall, ReadCallSchema } from './calls.ts'
+import { type ActionCall, type ReadCall, ReadCallSchema } from './calls.ts'
 import { DataSchemaSchema, ObjectDataSchema } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
+import type { BusinessObject } from './objects.ts'
 import { questionShapeProblems } from './question-read.ts'
 import { IdSchema } from './text.ts'
+import { type MapThing, sourceOfPart } from './things.ts'
 
 /** What the parts of documents are for that a read gives. */
 export const DOCUMENT_USES = ['explain', 'decide'] as const
@@ -35,6 +37,7 @@ export const ReadSchema = z
     if ('question' in value.call) {
       if (value.object !== undefined) ctx.addIssue({ code: 'custom', message: 'A question goes over several objects, and they stand in "question". Take "object" out.', path: ['object'] })
       for (const { path, message } of questionShapeProblems(value)) ctx.addIssue({ code: 'custom', message, path })
+      value.call.across?.forEach((name, index) => { if (name === value.connection) ctx.addIssue({ code: 'custom', message: `"${name}" is the connection of this read already. Here stand the others.`, path: ['call', 'across', index] }) })
     }
     if (('facts' in value.call || 'ask_facts' in value.call) && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A read of facts gives a list: the facts, one after the other.', path: ['output', 'type'] })
     if ('page' in value.call && value.output.type !== 'array') ctx.addIssue({ code: 'custom', message: 'A page gives a list: its parts, one after the other.', path: ['output', 'type'] })
@@ -47,6 +50,32 @@ export const ReadSchema = z
   })
   .meta({ id: 'Read', title: 'Read' })
 export type Read = z.infer<typeof ReadSchema>
+
+/** Every connection that a read may ask: its own, and the others of a question over several sources. */
+export const connectionsOfRead = ({ connection, call }: { connection: string; call: ReadCall | ActionCall }): string[] => ('question' in call ? [connection, ...(call.across ?? [])] : [connection])
+
+/** An object about which a question can be, and the connection in which it lies. */
+export interface AskedObject {
+  id: string
+  connection: string
+}
+/**
+ * The objects that the questions of a read reach: those that it names, and of each thing the parts that lie in its connections. Each stands here once.
+ * What is not in the package, and what a question of another connection would have to ask, is left out: the check of the package says it.
+ */
+export function objectsAsked(read: Pick<Read, 'connection' | 'call'>, { objects, things }: { objects: Readonly<Record<string, BusinessObject>>; things: Readonly<Record<string, MapThing>> }): AskedObject[] {
+  const { call } = read
+  if (!('question' in call)) return []
+  // with one connection the objects are of this one, and a mistake in it stays a mistake of the object
+  if (call.across === undefined) return call.question.map((id) => ({ id, connection: read.connection }))
+  const sources = new Set(connectionsOfRead(read))
+  const own = <T>(all: Readonly<Record<string, T>>, id: string): T[] => (Object.hasOwn(all, id) ? [all[id]!] : [])
+  const found = new Map<string, AskedObject>()
+  const add = (id: string, connection: string | undefined): void => { if (connection !== undefined && sources.has(connection)) found.set(id, { id, connection }) }
+  for (const id of call.question) for (const { questions } of own(objects, id)) add(id, questions?.connection)
+  for (const thing of (call.things ?? []).flatMap((id) => own(things, id))) for (const [part, one] of Object.entries(thing.in)) if (Object.hasOwn(objects, one.object)) add(one.object, sourceOfPart(part, one))
+  return [...found.values()]
+}
 
 /**
  * True when nothing found is an answer without a value (`null`): one row of a database, by its table or with a query, and one record of

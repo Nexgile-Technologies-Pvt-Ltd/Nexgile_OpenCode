@@ -15,11 +15,10 @@ import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMI
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { withReason } from '../agent-step/content-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
-import { pause } from '../clock/index.ts'
 import {
   type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, KINDS_FOR_WORK, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
 } from '../contracts/index.ts'
-import { besideTheStep } from '../engine/step-at-work.ts'
+import { timeLimit } from '../engine/time-limit.ts'
 import { keptInAnswer } from '../files/in-answer.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import type { KeptPlace } from '../kept-values/index.ts'
@@ -731,7 +730,7 @@ export class WorkflowRun {
   async within<T>(timeoutMs: number, signal: AbortSignal, says: { message: string; again: boolean }, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const { clock } = this.services
     const [over, done] = [new AbortController(), new AbortController()]
-    void besideTheStep(() => pause(clock, timeoutMs, done.signal)).then(() => over.abort(new Error('It took too long')), () => {})
+    void timeLimit(clock, timeoutMs, done.signal).then(() => over.abort(new Error('It took too long')), () => {})
     try {
       return await work(AbortSignal.any([signal, over.signal]))
     } catch (error) {

@@ -13,7 +13,9 @@ import { randomBytes } from 'node:crypto'
 import { BadCommand, basicOf, isRecord, jsonOf, mediaType, onlyFields, textIn, type Answer, type AppCall, type AppService, type Around, type Input } from './core.ts'
 import { deskToken, maybeText } from './desk.ts'
 import { currencyIn, filterOf, No, readBody, shown, sorted, versionOf, wantedOf, type Wanted } from './sap/odata.ts'
-import { CURRENCIES, isNew, keptIn, MATERIALS, placesOf, type Row, SERVICES, START, type Table, TABLES, TAXES } from './sap/tables.ts'
+import { applied, describedOf } from './sap/description.ts'
+import { type OwnService, readServices, rowsFrom } from './sap/own-services.ts'
+import { CURRENCIES, isNew as isNewOfSap, keptIn, MATERIALS, placesOf, type Row, SERVICES as SERVICES_OF_SAP, START, type Table, TABLES as TABLES_OF_SAP, TAXES } from './sap/tables.ts'
 
 export const DEV_SAP = { host: 'my000000-api.s4hana.ondemand.com', client: '100', user: 'NEXGILE_AGENTS' } as const
 const HOST = DEV_SAP.host
@@ -51,12 +53,18 @@ export function createSap(around: Around): AppService {
   /** Those that the check of invoices has blocked itself. The service does not show it. */
   let blocked: Map<string, string>
   let printed: Set<string>
+  /** The services that the company has made, and what each of two people may see of them. */
+  let own: Map<string, OwnService>
+  let tables: Readonly<Record<string, Table>>
+  let services: Readonly<Record<string, string>>
+  let sights: Array<{ user: string; set: string; field: string; values: string[] }>
   let counts: { invoice: number; goods: number; sale: number; order: number }
   let released: string[]
 
   const today = () => now().toISOString().slice(0, 10)
   const moment = () => now().toISOString().replace(/\.\d{3}Z$/, 'Z')
-  const keyOf = (set: string, row: Row): string => TABLES[set]!.keys.map(name => String(row[name] ?? '')).join('/')
+  const isNew = (service: string): boolean => own.get(service)?.version === 4 || isNewOfSap(service)
+  const keyOf = (set: string, row: Row): string => tables[set]!.keys.map(name => String(row[name] ?? '')).join('/')
   const rowsOf = (set: string): Map<string, Kept> => { const kept = keptIn(set); if (!sets.has(kept)) sets.set(kept, new Map()); return sets.get(kept)! }
   const all = (set: string): Row[] => [...rowsOf(set).values()].map(({ row }) => row)
   const put = (set: string, row: Row): Row => { rowsOf(set).set(keyOf(keptIn(set), row), { row, version: around.next() }); return row }
@@ -65,6 +73,7 @@ export function createSap(around: Around): AppService {
   const below = (table: Table, row: Row, link: string): Row[] => { const { set, by } = table.links![link]!; return all(set).filter(one => by.every(name => one[name] === row[name])) }
 
   function reset(): void {
+    own = new Map(); tables = TABLES_OF_SAP; services = SERVICES_OF_SAP; sights = []
     sets = new Map(); sessions = new Map(); closed = new Set(); ended = new Set(); blocked = new Map(); released = []
     printed = new Set(['90000001'])
     counts = { invoice: 5105600200, goods: 4900000000, sale: 2, order: 4500000003 }
@@ -109,9 +118,9 @@ export function createSap(around: Around): AppService {
   // ── Reading ─────────────────────────────────────────────────────────────────────────────
 
   function shownRow(set: string, { row, version }: Kept, wanted: Wanted, isExact: boolean): Record<string, unknown> {
-    const table = TABLES[set]!
+    const table = tables[set]!
     const isV4 = isNew(table.service)
-    const place = `${around.at(HOST)}${SERVICES[table.service]}/${set}(${table.keys.map(name => `${table.keys.length > 1 ? `${name}=` : ''}'${encodeURIComponent(String(row[name] ?? ''))}'`).join(',')})`
+    const place = `${around.at(HOST)}${services[table.service]}/${set}(${table.keys.map(name => `${table.keys.length > 1 ? `${name}=` : ''}'${encodeURIComponent(String(row[name] ?? ''))}'`).join(',')})`
     const fields = Object.entries(table.fields).filter(([name]) => wanted.fields === null || wanted.fields.has(name)).map(([name, kind]) => [name, shown(kind, row[name], currencyIn(row), isV4, isExact)])
     const links = Object.entries(table.links ?? {}).filter(([name]) => wanted.open.has(name) || (!isV4 && (wanted.fields === null || wanted.fields.has(name)))).map(([name, { set: inner, one }]) => {
       const open = wanted.open.get(name)
@@ -125,43 +134,72 @@ export function createSap(around: Around): AppService {
     }
   }
 
-  const KNOWN = ['$filter', '$select', '$expand', '$orderby', '$top', '$skip', '$format', '$skiptoken', 'sap-client']
-  function read({ path, query, headers, pageSize }: AppCall, service: string, inner: string): Answer {
+  const KNOWN = ['$filter', '$select', '$expand', '$orderby', '$top', '$skip', '$format', '$skiptoken', '$inlinecount', '$count', '$apply', 'sap-client']
+  function read({ path, query, headers, pageSize }: AppCall, service: string, inner: string, user: User): Answer {
     const v4 = isNew(service)
+    const of = Object.entries(tables).filter(([, table]) => table.service === service)
+    if (inner === '/$metadata') return { status: 200, headers: { 'content-type': 'application/xml' }, body: describedOf(service, of, v4) }
+    /** What this user may see of a set. */
+    const seen = (set: string): Row[] => sights.filter(one => one.user === user.name && one.set === set).reduce((rows, { field, values }) => rows.filter(row => values.includes(String(row[field] ?? ''))), all(set))
+    const meant = (set: string, filter: string | null): Row[] => {
+      const needed = Object.entries(tables[set]!.fields).filter(([name, kind]) => typeof kind === 'object' && kind.needed === true && !new RegExp(`\\b${name}\\b`).test(filter ?? '')).map(([name]) => name)
+      if (needed.length > 0) throw new No(400, '/IWBEP/CM_MGW_RT/176', `Required filter properties are missing: ${needed.join(', ')}`)
+      return filter === null ? seen(set) : seen(set).filter(filterOf(tables, tables[set]!, filter, v4, below))
+    }
+    const counted = /^\/(\w+)\/\$count$/.exec(inner)?.[1]
+    if (counted !== undefined) {
+      const { set } = placeIn(service, `/${counted}`)
+      if (tables[set]!.counts === false) throw new No(501, '/IWBEP/CM_MGW_RT/021', `$count is not supported for ${set}`)
+      return { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' }, body: String(meant(set, query.get('$filter')).length) }
+    }
     if (!/json/.test(headers.accept ?? '') && query.get('$format') !== 'json') return { status: 200, headers: { 'content-type': 'application/atom+xml' }, body: '<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"/>' }
     const unknown = [...query.keys()].find(name => !KNOWN.includes(name))
     if (unknown !== undefined) throw new No(400, '/IWBEP/CM_MGW_RT/002', `Unknown query option ${unknown}`)
     if (inner === '/' || inner === '') {
-      const names = Object.entries(TABLES).filter(([, table]) => table.service === service).map(([name]) => name)
+      const names = of.map(([name]) => name)
       return { status: 200, body: v4 ? { '@odata.context': '$metadata', value: names.map(name => ({ name, url: name })) } : { d: { EntitySets: names } } }
     }
     const { set, key } = placeIn(service, inner)
-    const table = TABLES[set]!
+    const table = tables[set]!
     const isExact = /IEEE754Compatible=true/i.test(headers.accept ?? '')
-    const wanted = wantedOf(table, query.get('$select'), query.get('$expand'))
+    const wanted = wantedOf(tables, table, query.get('$select'), query.get('$expand'))
     if (key !== null) {
       const kept = there(set, key)
       const body = shownRow(set, kept, wanted, isExact)
       return { status: 200, body: v4 ? body : { d: body } }
     }
     const [filter, order, top] = [query.get('$filter'), query.get('$orderby'), query.get('$top')]
-    if (top !== null && !/^\d{1,9}$/.test(top)) throw new No(400, '/IWBEP/CM_MGW_RT/002', 'Invalid value for $top')
-    const isMeant = filter === null ? () => true : filterOf(table, filter, v4, below)
-    let rows = all(set).filter(isMeant)
-    if (order !== null) rows = sorted(table, rows, order, below)
+    for (const name of ['$top', '$skip']) if (query.has(name) && !/^\d{1,9}$/.test(query.get(name)!)) throw new No(400, '/IWBEP/CM_MGW_RT/002', `Invalid value for ${name}`)
+    if (query.has(v4 ? '$inlinecount' : '$count')) throw new No(400, '/IWBEP/CM_MGW_RT/002', `${v4 ? '$inlinecount is one of version 2' : '$count is a part of the address'}`)
+    const isCounted = query.get('$inlinecount') === 'allpages' || query.get('$count') === 'true'
+    const most = own.has(service) ? (table.page ?? Number.POSITIVE_INFINITY) : MOST_ROWS
+    if (query.has('$apply')) {
+      if (!v4) throw new No(501, '/IWBEP/CM_MGW_RT/021', 'The query option $apply is not one of version 2')
+      if (filter !== null || order !== null || top !== null) throw new No(400, '/IWBEP/CM_V4_MED/003', '$apply stands alone here')
+      const apply = applied(table, query.get('$apply')!)
+      const groups = apply.rows(meant(set, apply.filter), isExact)
+      const at = Number(query.get('$skiptoken') ?? 0)
+      return { status: 200, body: { '@odata.context': `$metadata#${set}`, value: groups.slice(at, at + most), ...(groups.length > at + most && { '@odata.nextLink': `${set}?$skiptoken=${at + most}` }) } }
+    }
+    let rows = meant(set, filter)
+    const count = rows.length
+    if (order !== null) rows = sorted(tables, table, rows, order, below)
+    // without an order, a table of SAP gives its rows in any one
+    else if (own.has(service)) rows = [...rows].reverse()
+    rows = rows.slice(Number(query.get('$skip') ?? 0))
     if (top !== null) rows = rows.slice(0, Number(top))
-    const [from, size] = [Number(query.get('$skiptoken') ?? 0), Math.min(MOST_ROWS, pageSize ?? MOST_ROWS)]
+    const [from, size] = [Number(query.get('$skiptoken') ?? 0), Math.min(most, pageSize ?? most)]
     const shownRows = rows.slice(from, from + size).map(row => shownRow(set, rowsOf(set).get(keyOf(keptIn(set), row))!, wanted, isExact))
     const more = new URLSearchParams(query)
     more.set('$skiptoken', String(from + size))
     const next = rows.length > from + size ? `${around.at(HOST)}${path}?${more}` : null
-    return { status: 200, body: v4 ? { '@odata.context': `$metadata#${set}`, value: shownRows, ...(next !== null && { '@odata.nextLink': next }) } : { d: { results: shownRows, ...(next !== null && { __next: next }) } } }
+    return { status: 200, body: v4 ? { '@odata.context': `$metadata#${set}`, ...(isCounted && { '@odata.count': count }), value: shownRows, ...(next !== null && { '@odata.nextLink': next }) } : { d: { ...(isCounted && { __count: String(count) }), results: shownRows, ...(next !== null && { __next: next }) } } }
   }
 
   /** `/A_SalesOrder('1')` and `/A_SupplierInvoice(SupplierInvoice='5105600101',FiscalYear='2027')`. */
   function placeIn(service: string, path: string): { set: string; key: string | null } {
     const [, set = '', key] = /^\/(\w+)(?:\((.*)\))?$/.exec(path) ?? []
-    const table = Object.hasOwn(TABLES, set) ? TABLES[set]! : undefined
+    const table = Object.hasOwn(tables, set) ? tables[set]! : undefined
     if (table?.service !== service) throw new No(404, '/IWBEP/CM_MGW_RT/020', `Resource not found for segment '${set || path.slice(1, 60)}'`)
     if (key === undefined) return { set, key: null }
     const values = new Map([...key.matchAll(/(?:(\w+)=)?'((?:[^']|'')*)'/g)].map(([, name = table.keys[0]!, value]) => [name, value!.replaceAll("''", "'")]))
@@ -373,7 +411,7 @@ export function createSap(around: Around): AppService {
     if (set === 'A_SupplierInvoice' && kept.row.SupplierInvoiceStatus !== 'A') throw business('M8/407', 'Only an invoice that is parked can be deleted')
     if (set === 'A_SalesOrder' && kept.row.OverallSDProcessStatus !== 'A') throw business('V1/501', `Sales order ${key} has subsequent documents and cannot be deleted`)
     rowsOf(set).delete(key)
-    for (const { set: inner, by } of Object.values(TABLES[set]!.links ?? {})) for (const [id, { row }] of rowsOf(inner)) if (by.every(name => row[name] === kept.row[name])) rowsOf(inner).delete(id)
+    for (const { set: inner, by } of Object.values(tables[set]!.links ?? {})) for (const [id, { row }] of rowsOf(inner)) if (by.every(name => row[name] === kept.row[name])) rowsOf(inner).delete(id)
   }
 
   const POSTS: Readonly<Record<string, (body: unknown, user: User) => Row>> = { A_SupplierInvoice: postInvoice, A_MaterialDocumentHeader: postGoods, A_SalesOrder: makeSale }
@@ -407,11 +445,11 @@ export function createSap(around: Around): AppService {
     if (closed.has(`*/${service}`) || closed.has(`${user.name}/${service}`)) throw new No(403, '/IWFND/MED/170', `No service found for namespace '', name '${service}', version '0001'`)
     if (call.method === 'GET' || call.method === 'HEAD') {
       const token = call.headers['x-csrf-token']?.toLowerCase() === 'fetch' ? fetched(user) : {}
-      const answer = service === 'API_BILLING_DOCUMENT_SRV' && path === '/GetPDF' ? printedBill(call) : read(call, service, path)
+      const answer = service === 'API_BILLING_DOCUMENT_SRV' && path === '/GetPDF' ? printedBill(call) : read(call, service, path, user)
       return { ...answer, headers: { ...answer.headers, ...token } }
     }
     if (!isGuarded(call, user)) return { status: 403, headers: { 'x-csrf-token': 'Required', 'content-type': 'text/plain; charset=utf-8' }, body: 'CSRF token validation failed' }
-    if (user.readsOnly) throw new No(403, '/IWBEP/CM_MGW_RT/160', `User ${user.name} has no authorization to change data`)
+    if (user.readsOnly || own.has(service)) throw new No(403, '/IWBEP/CM_MGW_RT/160', `User ${user.name} has no authorization to change data`)
     return changed(call, service, path, user)
   }
   reset()
@@ -427,7 +465,7 @@ export function createSap(around: Around): AppService {
     label: 'SAP S/4HANA: partners, orders, goods, invoices and stock',
     hosts: [HOST],
     handle(call) {
-      const [service, base] = Object.entries(SERVICES).find(([, path]) => call.path === path || call.path.startsWith(`${path}/`)) ?? []
+      const [service, base] = Object.entries(services).find(([, path]) => call.path === path || call.path.startsWith(`${path}/`)) ?? []
       if (service === undefined || base === undefined) return page(404, 'Not found')
       try {
         return api(call, service, decodeURIComponent(call.path.slice(base.length)))
@@ -437,7 +475,7 @@ export function createSap(around: Around): AppService {
       }
     },
     failure(kind, call, retryAfter) {
-      const [service = 'API_BUSINESS_PARTNER'] = Object.entries(SERVICES).find(([, path]) => call.path.startsWith(path)) ?? []
+      const [service = 'API_BUSINESS_PARTNER'] = Object.entries(services).find(([, path]) => call.path.startsWith(path)) ?? []
       if (kind === 'limit_429') return { status: 429, headers: { 'retry-after': String(retryAfter), 'content-type': 'text/plain' }, body: 'Too Many Requests' }
       if (kind === 'error_500') return refusal(service, new No(500, 'SY/530', 'An exception was raised (ordered)'))
       const user = basicOf(call.headers.authorization)?.user
@@ -452,12 +490,15 @@ export function createSap(around: Around): AppService {
     guide: {
       follows: [`${HUB}/products/SAPS4HANACloud/apis/ODATA`, ...['API_BUSINESS_PARTNER', 'API_PURCHASEORDER_PROCESS_SRV', 'CE_PURCHASEORDER_0001', 'API_MATERIAL_DOCUMENT_SRV', 'API_MATERIAL_STOCK_SRV', 'API_SUPPLIERINVOICE_PROCESS_SRV', 'API_SALES_ORDER_SRV', 'API_BILLING_DOCUMENT_SRV'].map(name => `${HUB}/api/${name}/overview`), `${NOTES}/3475617`, `${NOTES}/3365110`, `${NOTES}/3769779`, 'https://www.odata.org/documentation/odata-version-2-0/json-format/'],
       read: '2026-12-29',
-      notPlayed: ['answers as Atom (XML): only JSON', '$batch, $metadata, $count, and links below a record as a question of their own', 'sign-in with a certificate or OAuth', 'other goods movements than a receipt for an order and its cancellation', 'prices with conditions, taxes on sales, deliveries and new invoices to customers', 'the check for doubled invoices: it is a setting of each company, and off here', 'the exact codes of the messages of a business rule'],
+      notPlayed: ['answers as Atom (XML): only JSON', '$batch, $search, and links below a record as a question of their own', 'sign-in with a certificate or OAuth', 'other goods movements than a receipt for an order and its cancellation', 'prices with conditions, taxes on sales, deliveries and new invoices to customers', 'the check for doubled invoices: it is a setting of each company, and off here', 'the exact codes of the messages of a business rule'],
       refusals: [
         { what: 'A wrong user or password, or another client than 100', answer: '401, as a page of the server', document: `${HUB}/api/API_BUSINESS_PARTNER/overview` },
         { what: 'A change without the token and the cookie of one session, or after its end (30 minutes without use)', answer: '403 "CSRF token validation failed", with x-csrf-token: Required', document: `${NOTES}/3475617` },
         { what: 'A service that nobody has switched on, or that this user may not use', answer: '403 /IWFND/MED/170', document: `${NOTES}/3365110` },
         { what: 'A field that a set does not have, a day without datetime\'…\', a number where a text belongs', answer: '400', document: 'https://www.odata.org/documentation/odata-version-2-0/uri-conventions/' },
+        { what: 'In version 2 an amount without "M" or a large number without "L", a number with more places than its field, a text that is longer than its field', answer: '400', document: 'https://www.odata.org/documentation/odata-version-2-0/uri-conventions/' },
+        { what: 'A condition on a field that takes none, or one value only, and a question without a condition that the set needs', answer: '400', document: 'https://sap.github.io/odata-vocabularies/docs/v2-annotations.html' },
+        { what: '$apply in version 2, or for a set that does not add up', answer: '501', document: 'https://docs.oasis-open.org/odata/odata-data-aggregation-ext/v4.0/odata-data-aggregation-ext-v4.0.html' },
         { what: 'A change of a partner, an invoice or an order of a customer without If-Match', answer: '428', document: `${HUB}/api/API_SALES_ORDER_SRV/overview` },
         { what: 'The same with an old version', answer: '412', document: `${HUB}/api/API_SALES_ORDER_SRV/overview` },
         { what: 'An invoice that does not add up, in a closed period, or with more places than its currency has', answer: '400, with what is wrong in errordetails', document: `${HUB}/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview` },
@@ -473,11 +514,30 @@ export function createSap(around: Around): AppService {
         run(input) {
           onlyFields(input, 'name', 'on', 'user')
           const [name, user] = [textIn(input, 'name'), maybeText(input, 'user') ?? '*']
-          if (!Object.hasOwn(SERVICES, name)) throw new BadCommand(`name is one of ${Object.keys(SERVICES).join(', ')}`)
+          if (!Object.hasOwn(services, name)) throw new BadCommand(`name is one of ${Object.keys(services).join(', ')}`)
           if (user !== '*' && !USERS.some(one => one.name === user)) throw new BadCommand(`user is one of ${USERS.map(one => one.name).join(', ')}`)
           if (typeof input.on !== 'boolean') throw new BadCommand('on is true or false')
           if (input.on) closed.delete(`${user}/${name}`)
           else closed.add(`${user}/${name}`)
+        },
+      },
+      see: {
+        takes: '{ "user": "MIA", "set": "Kunden", "field": "Region", "values": ["Nord"] }: of this set the user sees only the records with these values',
+        run(input) {
+          onlyFields(input, 'user', 'set', 'field', 'values')
+          const [user, set, field] = [textIn(input, 'user'), textIn(input, 'set'), textIn(input, 'field')]
+          if (!USERS.some(({ name }) => name === user) || tables[set]?.fields[field] === undefined || !Array.isArray(input.values)) throw new BadCommand('user, set and field are ones that are there, and values is a list')
+          sights.push({ user, set, field, values: input.values.map(String) })
+        },
+      },
+      change: {
+        takes: '{ "set": "Kunden", "add"?: [{ … }], "remove"?: [["4711"]] }: somebody adds records to a service that the company has made, or deletes some by their keys',
+        run(input) {
+          onlyFields(input, 'set', 'add', 'remove')
+          const set = textIn(input, 'set')
+          if (!own.has(tables[set]?.service ?? '')) throw new BadCommand('set is one of a service that the company has made')
+          for (const row of rowsFrom(tables[set]!, input.add ?? [])) put(set, row)
+          for (const key of Array.isArray(input.remove) ? input.remove : []) rowsOf(set).delete((key as unknown[]).map(String).join('/'))
         },
       },
       end_sessions: { takes: '{}: every session ends, and every token with it', run(input) { onlyFields(input); sessions.clear() } },
@@ -548,8 +608,16 @@ export function createSap(around: Around): AppService {
         },
       },
     },
-    begin(start) {
-      if (!isRecord(start) || Object.keys(start).some(set => !Object.hasOwn(TABLES, set) || keptIn(set) !== set) || Object.values(start).some(rows => !Array.isArray(rows))) throw new BadCommand(`sap begins with rows by their set: { "A_PurchaseOrder": [{ "PurchaseOrder": "4500000001", … }], … }. The sets are ${Object.keys(TABLES).filter(set => keptIn(set) === set).join(', ')}`)
+    begin(all) {
+      if (!isRecord(all)) throw new BadCommand('sap begins with an object')
+      const { services: made, ...start } = all
+      if (made !== undefined) {
+        own = readServices(made)
+        services = { ...SERVICES_OF_SAP, ...Object.fromEntries([...own].map(([name, { path }]) => [name, path])) }
+        tables = { ...TABLES_OF_SAP, ...Object.fromEntries([...own.values()].flatMap(one => Object.entries(one.tables))) }
+        for (const { rows } of own.values()) for (const [set, some] of Object.entries(rows)) for (const row of some) put(set, row)
+      }
+      if (Object.keys(start).some(set => !Object.hasOwn(TABLES_OF_SAP, set) || keptIn(set) !== set) || Object.values(start).some(rows => !Array.isArray(rows))) throw new BadCommand(`sap begins with rows by their set: { "A_PurchaseOrder": [{ "PurchaseOrder": "4500000001", … }], … }, and with "services" of the company itself (sap/own-services.ts). The sets are ${Object.keys(TABLES_OF_SAP).filter(set => keptIn(set) === set).join(', ')}`)
       for (const [set, rows] of Object.entries(start)) {
         const known = (rows as unknown[]).map(row => { try { return readRow(set, row) } catch (error) { throw new BadCommand(`${set}: ${(error as Error).message}`) } })
         rowsOf(set).clear()
@@ -561,7 +629,7 @@ export function createSap(around: Around): AppService {
 }
 /** A row of a test, as the state shows it. */
 function readRow(set: string, value: unknown): Row {
-  const table = TABLES[set]!
+  const table = TABLES_OF_SAP[set]!
   if (!isRecord(value)) throw new Error('each row is an object')
   const wrong = Object.keys(value).find(name => !Object.hasOwn(table.fields, name))
   if (wrong !== undefined) throw new Error(`there is no field ${JSON.stringify(wrong.slice(0, 60))}`)

@@ -1,6 +1,7 @@
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { roundPath, roundsPath } from './address.ts'
 import { stateText } from './words.ts'
 
@@ -13,8 +14,10 @@ export const NEWEST_ROUNDS = (area: string) => ({ params: { area }, query: { lim
 export function NewestRounds({ area }: { area: string }) {
   const texts = useTexts()
   const { t } = texts
-  const { data } = useAnswer('quality_rounds.list', NEWEST_ROUNDS(area), { every: (last) => (last?.rounds.some(({ state }) => state === 'working') ? WORKING_MS : OVER_MS) })
-  if (!data || data.rounds.length === 0) return null
+  const known = useAnswer('quality_rounds.list', NEWEST_ROUNDS(area), { every: (last) => (last?.rounds.some(({ state }) => state === 'working') ? WORKING_MS : OVER_MS) })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (data.rounds.length === 0) return null
   return (
     <section aria-labelledby="newest-rounds" data-newest-rounds className="rounded-lg border bg-paper px-4 py-3 text-label">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">

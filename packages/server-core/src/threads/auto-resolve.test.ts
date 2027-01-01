@@ -582,6 +582,14 @@ describe('the person\'s message to a resolved thread (as Claude\'s project threa
     expect(record(project.slug, id).personSaid).toHaveLength(2)
     expect(log).toEqual([])
 
+    // SHW-4: words of somebody with whom the chat is shared alone stay marked as theirs, and are there once
+    const outside = { door: 'shared_chat', id: 'n1' }
+    const fromReader = { ...send, options: { outside, author: { id: 'user-victor', name: 'Victor' }, sentAs: 'shared:n1' } }
+    expect(await service.sendFromChat('ws', sessionId, 'And the tips?', fromReader)).toBe(true)
+    await until(() => delivered.length === 3)
+    expect(delivered[2]!.options).toMatchObject(fromReader.options)
+    delivered.pop()
+
     // Another chat's words, the app's own messages and /compact are not the thread's
     expect(await service.sendFromChat('ws', 'another-chat', 'Hello', send)).toBe(false)
     expect(await service.sendFromChat('ws', sessionId, 'Go on.', { ...send, options: { hidden: true } })).toBe(false)

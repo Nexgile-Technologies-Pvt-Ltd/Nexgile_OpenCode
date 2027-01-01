@@ -319,11 +319,12 @@ test('WLK-1: once the first documents of a new product are read the page says wh
   const shop = await knowledgeShop(team, { [VIEWER]: 'viewer' })
   const next = page.locator('[data-knowledge-next]')
   const go = next.getByRole('button', { name: en('specs.agent.getStarted.planButton'), exact: true })
+  await setFlag('specs.full_depth', '--deny-org', team.orgSlug)
   await start(page, team, shop)
   await addFiles(page, [md('Before the switch.md')])
   await expect(next, 'without the switch the page is as it was').toHaveCount(0)
 
-  await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
+  await setFlag('specs.full_depth', '--remove-deny-org', team.orgSlug, '--allow-org', team.orgSlug)
   await expect(async () => {
     await openShown(page, team, shop.path, homeOf(page))
     await expect(go).toBeVisible({ timeout: 5_000 })
@@ -544,8 +545,11 @@ test('somebody with a part of the project has a list of the files that are linke
   await their.locator('[data-tree-filter-button]').click()
   await their.locator('[data-tree-search]').fill('discount')
   await expect(their.locator('[data-knowledge-search-page="done"]')).toBeVisible()
-  await expect(their.locator('[data-knowledge-hit]')).toHaveCount(0)
-  await expectLines(their, [])
+  // where the search by meaning runs, it can find their own file, and says that it is by meaning
+  const hits = their.locator('[data-knowledge-hit]')
+  await expect(hits.filter({ hasNotText: 'Parcels.md' })).toHaveCount(0)
+  await expect(hits.filter({ hasNot: their.locator('[data-knowledge-hit-meaning]') })).toHaveCount(0)
+  await expect.poll(async () => (await linesOf(their)).filter((line) => !line.includes('Parcels.md'))).toEqual([])
   const prices = (await shop.files()).find((file) => file.name === 'Prices.md')!
   await openShown(their, team, `${shop.path}/${prices.id}`, their.locator('[data-knowledge-file-gone]'))
   await expect(their.getByRole('main')).not.toContainText('Prices.md')
@@ -582,9 +586,12 @@ test('300 files at once, dropped on a folder: how far it is, the tree stays quic
   await expect(dialogOf(page, 'knowledge-add-question')).toContainText('You chose 300 files')
   await page.locator('[data-knowledge-add-first]').click()
   const all = page.locator('[data-knowledge-adding-list]')
-  for (const count of ['200', '300']) {
+  // the two files of before are in it as well when the first of them is still being read
+  await expect(all).toHaveAttribute('data-knowledge-adding-list', /^10[02]$/)
+  const hundred = Number(await all.getAttribute('data-knowledge-adding-list'))
+  for (const more of [100, 200]) {
     await page.locator('[data-knowledge-adding-next]').click()
-    await expect(all).toHaveAttribute('data-knowledge-adding-list', count, { timeout: 60_000 })
+    await expect(all).toHaveAttribute('data-knowledge-adding-list', String(hundred + more), { timeout: 60_000 })
   }
   await expect(page.locator('[data-knowledge-adding-next]')).toHaveCount(0)
   const countIn = async () => (await clientOf(team).call('specs.knowledge.project.folders.list', { params: shop.params })).folders.find((folder) => folder.name === 'Everything')!.fileCount

@@ -166,6 +166,7 @@ actions:
     docs: https://api.sap.com/api/API_BUSINESS_PARTNER/overview
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: API_BUSINESS_PARTNER
     input:
@@ -367,6 +368,7 @@ actions:
     docs: https://api.sap.com/api/API_MATERIAL_DOCUMENT_SRV/overview
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: API_MATERIAL_DOCUMENT_SRV
     input:
@@ -612,6 +614,7 @@ actions:
     docs: https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: never
     unseen: true
     right: API_SUPPLIERINVOICE_PROCESS_SRV
@@ -636,6 +639,7 @@ actions:
     docs: https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: API_SUPPLIERINVOICE_PROCESS_SRV
     input:
@@ -666,6 +670,7 @@ actions:
     docs: https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: API_SUPPLIERINVOICE_PROCESS_SRV
     input: { type: object, properties: { invoice: { type: string, title: Number of the invoice in SAP, maxLength: 10 }, year: { type: string, title: Fiscal year, maxLength: 4 } }, required: [invoice, year] }
@@ -814,6 +819,7 @@ actions:
     docs: https://api.sap.com/api/API_SALES_ORDER_SRV/overview
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: API_SALES_ORDER_SRV
     input:
@@ -843,6 +849,7 @@ actions:
     docs: https://api.sap.com/api/API_SALES_ORDER_SRV/overview
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: API_SALES_ORDER_SRV
     input: { type: object, properties: { order: { type: string, title: Number of the order, maxLength: 10 } }, required: [order] }

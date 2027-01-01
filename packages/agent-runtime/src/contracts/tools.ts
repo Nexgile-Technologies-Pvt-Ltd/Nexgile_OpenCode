@@ -17,6 +17,20 @@ export interface AnsweredBack extends AskedBack {
   responses: Record<string, JsonObject>
 }
 
+/** Takes the rows of an answer piece by piece. */
+export interface RowsInto {
+  /** The most bytes of all the rows. */
+  mostBytes: number
+  /**
+   * A promise when it has enough for now: whoever gives the rows waits for it before the next ones, where it can.
+   *
+   * - Repeat: the rows are there twice. Whoever has given some does not begin again.
+   * - Restart: what it has is gone, and the question is asked anew.
+   * - Cancel: it takes no more and lets go of what it has.
+   */
+  take(rows: Array<Array<string | null>>): Promise<void> | void
+}
+
 /** One call to a business system. Everything in it is checked by the gateway before. */
 export interface ToolCall {
   areaId: string
@@ -75,6 +89,8 @@ export interface ToolCall {
   takeFile?: TakeFile
   /** The largest file that the area of the call takes, in bytes. Left out: as large as in an area that has said nothing. */
   mostOfAFile?: number
+  /** For a part of a question over several sources (docs/agents/questions-across.md): its rows go on as they come, and the outcome holds none of them. Not there: the outcome is the whole answer. */
+  rowsInto?: RowsInto
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
   /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */
@@ -325,6 +341,8 @@ export interface ReadUse {
   ms: number
   /** So many documents were looked at, from a database that keeps documents and says it. */
   documents?: number
+  /** So many calls were made for it, to a system that is no database and lets a company make only so many in a day. */
+  calls?: number
 }
 
 /** The terms of a system do not allow to keep what it answered. */
@@ -371,7 +389,7 @@ export type ToolOutcome = (
       more: boolean
       /**
        * What the reader has to know about the answer, in plain words: "The data is a copy and 10 minutes old." An agent and the record get
-       * them. The words are ours: they name a field when that helps, and never quote a value or a text of the system.
+       * them. The words are ours, and name a field or a thing when that helps. A model reads them as data, because anybody can give a thing its name.
        */
       notes: string[]
       /** From a read of documents: those that it has found, the best ones first. Another read has none. */
@@ -464,8 +482,24 @@ export type FoundWrite =
   /**
    * `waitsFor`, `waitsUntil`: as in the answer to the write. `cannotTell`: the connector could show it for sure, and not now, such as while a search
    * does not know what is new, or while the system does not answer. Then a check of the package that does not show it proves nothing either.
+   * `mayBeAPart`: the work has several steps, and only the connector can tell a part from the whole. Then a check of the package that shows something proves
+   * nothing either, and the look is made again later.
    */
-  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true }
+  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true; mayBeAPart?: true }
+
+/** What has to be known of a source before somebody makes the plan of a question over several (docs/agents/questions-across.md). */
+export interface PartsTaken {
+  /** So many keys of another source go into one question to this one. */
+  mostKeys: number
+  /** Each question reads the whole table, whatever it asks for, as a warehouse does. */
+  readsWhole: boolean
+  /** Big and small letters are the same for it, as they are for most databases of MySQL and SQL Server. */
+  anyCapitals: boolean
+  /** It can choose the rows of one table by those of another one in the same question. */
+  canChoose: boolean
+  /** About how many rows each of these tables has, by its id. Null: it does not say it. */
+  rows: ReadonlyMap<string, number | null>
+}
 
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another
@@ -512,6 +546,16 @@ export interface ToolConnector {
    * - Cancel: rejects.
    */
   test?(asked: TestAsked): Promise<ConnectionTest>
+
+  /**
+   * What this source is like for a part of a question over several sources. `tables`: of the business map, as the `operation` of a question has them. A connector without this method
+   * answers no part. It reads what the source says about its tables, and no row.
+   *
+   * - Repeat: safe.
+   * - Restart: call again.
+   * - Cancel: ends with `not_known` and the code `canceled`.
+   */
+  forParts?(asked: Pick<ToolCall, 'areaId' | 'connection' | 'timeoutMs' | 'wakeMs'> & { tables: ReadonlyArray<JsonObject> }, signal?: AbortSignal): Promise<PartsTaken | Exclude<ToolOutcome, { kind: 'done' }>>
 
   /**
    * Whether a write changes the very record that a read gives, so that the version of this read can be its `expectVersion`. Both go through

@@ -139,7 +139,7 @@ export function useCodeSearch(orgId: string, projectId: string | null, words: st
       client.call('specs.search.code', { params: { orgId, projectId }, query: { q: words } }, { signal: ac.signal, retry: false }).then(
         (page) => {
           if (ac.signal.aborted) return
-          const waking = (page.state === 'asleep' || page.state === 'no_answer') && Date.now() < wakesUntil.current
+          const waking = (page.state === 'asleep' || page.state === 'no_answer' || page.machine !== undefined) && Date.now() < wakesUntil.current
           setState({ status: 'done', page, problem: null, waking })
           if (waking) timer = setTimeout(ask, WAKING_MS)
         },

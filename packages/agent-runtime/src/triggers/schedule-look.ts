@@ -38,6 +38,7 @@ const WHY = {
   no_such_workflow: 'No active release of this area has this workflow.',
   only_by_events: 'This workflow begins only when another system tells something: nobody can write down what it brings along.',
   needs_person: 'This workflow does something in the name of a person or with the rights of a person, and nobody is there when the clock starts it.',
+  needs_file: 'This workflow has to begin with a file, and the clock has none to give.',
 } as const
 const NO_DAY = 'No day has this time.'
 const ALL_LEFT_OUT = 'Every day with this time is left out, so nothing would ever start.'

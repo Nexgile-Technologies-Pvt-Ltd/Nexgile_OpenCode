@@ -18,13 +18,19 @@ import { LEFT_OUT } from '../contracts/documents.ts'
 import { CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
 const personalFields = new WeakSet<z.ZodType>()
+/** Fields of an older version that hold personal data and that it did not mark. The record keeps them as they are, and shows them like the marked ones. */
+const unmarkedFields = new WeakSet<z.ZodType>()
 
-function personal<T extends z.ZodType>(schema: T): T {
-  // A schema of its own, so that marking one field does not mark every field with the same form.
-  const marked = schema.clone() as T
-  personalFields.add(marked)
-  return marked
+function marks(fields: WeakSet<z.ZodType>) {
+  return <T extends z.ZodType>(schema: T): T => {
+    // A schema of its own, so that marking one field does not mark every field with the same form.
+    const marked = schema.clone() as T
+    fields.add(marked)
+    return marked
+  }
 }
+const personal = marks(personalFields)
+const unmarked = marks(unmarkedFields)
 
 const json = z.custom<Json>((value) => notJson(value) === null, 'is not JSON')
 const jsonObject = z.custom<JsonObject>(
@@ -108,6 +114,94 @@ const decision = z.strictObject({
 
 type FormOf<T extends RunEventType> = { [V in Extract<RunEvent, { type: T }>['v']]: z.ZodType<Extract<RunEvent, { type: T; v: V }>> }
 
+// A version of an event never gets a field or a word that it did not have: a version of the Runtime from before would refuse the event, and nobody could open
+// its case there. What is new stands in the next version, and is written only where there is something new, so that the one from before knows all others.
+const startedWithHeaders = z.strictObject({
+  type: z.literal('run.started'),
+  v: v2,
+  workflow: name,
+  startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name, package: name.optional(), agent: name.optional() }),
+  input: personal(json),
+  headers: personal(z.record(name, words)),
+  connections: z.record(name, name).optional(),
+  uses: z.array(z.union([z.strictObject({ package: name, range: name, version: name, digest: name }), z.strictObject({ package: name, range: name, problem: words })])).optional(),
+})
+const memoryUsed = z.strictObject({
+  type: z.literal('memory.used'),
+  v: v1,
+  step: name,
+  does: z.enum(['recall', 'remember']),
+  memory: name.nullable(),
+  entries: z.array(name).max(1_000),
+  programs: z.record(name, name).optional(),
+  found: z.strictObject({ words: count, meaning: count, both: count }).optional(),
+  only_words: name.optional(),
+  model: name.optional(),
+  refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'classed', 'changed', 'objected']).nullable(),
+  input: personal(jsonObject),
+  output: personal(jsonObject),
+})
+const codeEnded = z.strictObject({
+  type: z.literal('code.ended'),
+  v: v1,
+  step: name,
+  requestKey: name,
+  result: z.enum(['done', 'failed', 'broke_off', 'lost', 'refused']),
+  limit: z.enum(BOX_LIMITS).nullable(),
+  refusal: z.enum(CODE_REFUSALS).nullable(),
+  way: z.enum(BOX_WAYS).nullable(),
+  limits: z.strictObject({ seconds: count, memory: count, processes: count, disk: count, output: count, files: count }).nullable(),
+  times: z.strictObject({ waitedMs: milliseconds, startMs: milliseconds, tookMs: milliseconds }).nullable(),
+  exit: z.int().nullable(),
+  output: personal(printed),
+  errors: personal(printed),
+  files: personal(codeFiles),
+})
+const computerOpened = z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() })
+const databaseAsked = z.strictObject({
+  type: z.literal('database.asked'),
+  v: v1,
+  requestKey: name,
+  connection: name,
+  system: name,
+  sql: personal(longText),
+  values: personal(z.array(z.string()).max(10_000)),
+  part: name.optional(),
+  tables: z.array(name).max(1_000),
+  links: z.array(name).max(1_000),
+  numbers: z.array(name).max(1_000),
+  person: name,
+  today: name,
+  limits: z.strictObject({ rows: count, bytes: count.nullable() }),
+  example: name.optional(),
+  partly: z.array(name).max(1_000).optional(),
+  brief: longText.optional(),
+  way: personal(z.array(wayStep).max(1_000).optional()),
+})
+const databasePutTogether = z.strictObject({
+  type: z.literal('database.put_together'),
+  v: v1,
+  requestKey: name,
+  things: z.array(name).max(1_000),
+  sources: z.array(z.strictObject({ id: name, connection: name, title: name, tables: z.array(name).max(1_000), rows: count, bytes: count, readBytes: count.nullable(), times: count, keys: z.strictObject({ count, from: name }).nullable(), ms: count })).max(1_000),
+  rows: count.nullable(),
+  ms: count,
+  together: z.strictObject({ ms: count, memoryBytes: count }).nullable(),
+  code: name.nullable(),
+})
+const caseGivenOut = z.strictObject({
+  type: z.literal('case.given_out'),
+  v: v1,
+  test: name,
+  askedBy: name,
+  agreedBy: name,
+  replaced: z.array(z.strictObject({ kind: name, count })).max(100),
+  // whoever has the file finds the case by it
+  digest: personal(name),
+  file: personal(z.string().max(MOST_GIVEN_OUT)),
+  note: personal(z.string().max(MOST_GIVEN_OUT).optional()),
+})
+
 /** Every form that was ever written. Add a version; never change or remove one. */
 export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'run.started': {
@@ -118,16 +212,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name }),
       input: personal(json),
     }),
-    2: z.strictObject({
-      type: z.literal('run.started'),
-      v: v2,
-      workflow: name,
-      startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name, package: name.optional(), agent: name.optional() }),
-      input: personal(json),
-      headers: personal(z.record(name, words)),
-      connections: z.record(name, name).optional(),
-      uses: z.array(z.union([z.strictObject({ package: name, range: name, version: name, digest: name }), z.strictObject({ package: name, range: name, problem: words })])).optional(),
-    }),
+    2: startedWithHeaders,
+    3: startedWithHeaders.extend({ v: v3, connections: z.record(name, name) }),
   },
   'file.given': {
     1: z.strictObject({
@@ -400,21 +486,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'memory.used': {
-    1: z.strictObject({
-      type: z.literal('memory.used'),
-      v: v1,
-      step: name,
-      does: z.enum(['recall', 'remember']),
-      memory: name.nullable(),
-      entries: z.array(name).max(1_000),
-      programs: z.record(name, name).optional(),
-      found: z.strictObject({ words: count, meaning: count, both: count }).optional(),
-      only_words: name.optional(),
-      model: name.optional(),
-      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'harmful', 'marked', 'of_a_person', 'classed', 'changed', 'objected']).nullable(),
-      input: personal(jsonObject),
-      output: personal(jsonObject),
-    }),
+    1: memoryUsed,
+    2: memoryUsed.extend({ v: v2, refused: z.literal('classed') }),
   },
   'memory.proposed': {
     1: z.strictObject({
@@ -506,25 +579,11 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'code.ended': {
-    1: z.strictObject({
-      type: z.literal('code.ended'),
-      v: v1,
-      step: name,
-      requestKey: name,
-      result: z.enum(['done', 'failed', 'broke_off', 'lost', 'refused']),
-      limit: z.enum(BOX_LIMITS).nullable(),
-      refusal: z.enum(CODE_REFUSALS).nullable(),
-      way: z.enum(BOX_WAYS).nullable(),
-      limits: z.strictObject({ seconds: count, memory: count, processes: count, disk: count, output: count, files: count }).nullable(),
-      times: z.strictObject({ waitedMs: milliseconds, startMs: milliseconds, tookMs: milliseconds }).nullable(),
-      exit: z.int().nullable(),
-      output: personal(printed),
-      errors: personal(printed),
-      files: personal(codeFiles),
-    }),
+    1: codeEnded,
+    2: codeEnded.extend({ v: v2, way: z.literal('e2b') }),
   },
   'code.kept': { 1: z.strictObject({ type: z.literal('code.kept'), v: v1, step: name, requestKey: name, receipt: name }) },
-  'computer.opened': { 1: z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds }) },
+  'computer.opened': { 1: computerOpened, 2: computerOpened.extend({ v: v2, place: name }) },
   'computer.acted': {
     1: z.strictObject({
       type: z.literal('computer.acted'), v: v1, step: name, number: count, act: z.enum(COMPUTER_DOES),
@@ -937,24 +996,18 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   },
   'outside.ended': { 1: z.strictObject({ type: z.literal('outside.ended'), v: v1, outsideId: name, result: z.enum(['not_needed', 'taken_back', 'over', 'closed', 'not_delivered', 'not_allowed']), by: name.nullable() }) },
   'database.asked': {
-    1: z.strictObject({
-      type: z.literal('database.asked'),
-      v: v1,
-      requestKey: name,
-      connection: name,
-      system: name,
-      sql: personal(longText),
-      values: personal(z.array(z.string()).max(10_000)),
-      tables: z.array(name).max(1_000),
-      links: z.array(name).max(1_000),
-      numbers: z.array(name).max(1_000),
-      person: name,
-      today: name,
-      limits: z.strictObject({ rows: count, bytes: count.nullable() }),
-      example: name.optional(),
-      partly: z.array(name).max(1_000).optional(),
-      brief: longText.optional(),
-      way: personal(z.array(wayStep).max(1_000).optional()),
+    1: databaseAsked,
+    2: databaseAsked.extend({ v: v2, part: name }),
+  },
+  'database.put_together': {
+    1: databasePutTogether,
+    2: databasePutTogether.extend({
+      v: v2,
+      map: z.array(z.strictObject({ entry: name, title: name, from: name.nullable() })).max(10_000),
+      partners: z.array(z.strictObject({
+        kind: z.enum(['lost', 'empty']), of: z.strictObject({ connection: name, object: name, title: name }), partner: z.strictObject({ connection: name, object: name, title: name }), link: name.nullable(),
+        rows: count.nullable(), without: count.nullable(), share: z.number().min(0).max(100).nullable(), level: z.enum(['none', 'below', 'beside', 'no_number', 'not_counted']),
+      })).max(1_000).nullable(),
     }),
   },
   'other_agent.told': {
@@ -1000,7 +1053,25 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       verdict: z.enum(['pass', 'ask', 'refuse']),
       found: z.array(z.strictObject({ kind: z.enum([...CONTENT_SHAPES, 'own']), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places, ...howBad })).max(100),
       harms: z.array(z.strictObject({ harm: z.enum(CONTENT_HARMS), level: z.enum(HARM_LEVELS), rule: z.enum(HARM_RULES), count, paths: places })).max(CONTENT_HARMS.length).optional(),
-      // a reason can name somebody
+      checks: z.array(z.strictObject({
+        check: name, says: z.enum(CHECK_SAYS), reason: unmarked(words.nullable()), isAway: z.literal(true).optional(), isForGood: z.literal(true).optional(),
+        judged: z.strictObject({ question: name.nullable(), rule: words, sets: z.array(name).max(50), severity: z.enum(SEVERITIES), path: z.string().max(2_000), sentence: unmarked(words), words: unmarked(words.nullable()), asks: name.optional() }).optional(),
+      })).max(100).optional(),
+      judging: z.strictObject({ asked: count, calls: count, costUsd: decimal, tookMs: milliseconds, without: name.nullable() }).optional(),
+      marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional(), ...howBad })).max(1_000),
+      gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
+      raisesApproval: z.boolean(),
+    }),
+    2: z.strictObject({
+      type: z.literal('content.checked'),
+      v: v2,
+      step: name.nullable(),
+      requestKey: name.nullable(),
+      place: z.enum(CONTENT_PLACES),
+      verdict: z.enum(['pass', 'ask', 'refuse']),
+      found: z.array(z.strictObject({ kind: z.enum([...CONTENT_SHAPES, 'own']), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places, ...howBad })).max(100),
+      harms: z.array(z.strictObject({ harm: z.enum(CONTENT_HARMS), level: z.enum(HARM_LEVELS), rule: z.enum(HARM_RULES), count, paths: places })).max(CONTENT_HARMS.length).optional(),
+      // a reason can name somebody, and the sentence is theirs
       checks: z.array(z.strictObject({
         check: name, says: z.enum(CHECK_SAYS), reason: personal(words.nullable()), isAway: z.literal(true).optional(), isForGood: z.literal(true).optional(),
         judged: z.strictObject({ question: name.nullable(), rule: words, sets: z.array(name).max(50), severity: z.enum(SEVERITIES), path: z.string().max(2_000), sentence: personal(words), words: personal(words.nullable()), asks: name.optional() }).optional(),
@@ -1024,18 +1095,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'case.given_out': {
-    1: z.strictObject({
-      type: z.literal('case.given_out'),
-      v: v1,
-      test: name,
-      askedBy: name,
-      agreedBy: name,
-      replaced: z.array(z.strictObject({ kind: name, count })).max(100),
-      // whoever has the file finds the case by it
-      digest: personal(name),
-      file: personal(z.string().max(MOST_GIVEN_OUT)),
-      note: personal(z.string().max(MOST_GIVEN_OUT).optional()),
-    }),
+    1: caseGivenOut,
+    2: caseGivenOut.extend({ v: v2, note: personal(z.string().max(MOST_GIVEN_OUT)) }),
   },
   'case.kept_back': { 1: z.strictObject({ type: z.literal('case.kept_back'), v: v1, test: name, mayHaveLeft: z.boolean() }) },
   'case.classed': {
@@ -1115,50 +1176,84 @@ export function checkEvent(event: { type: string; v: number }): RunEvent {
 
 const inside = (schema: z.ZodType): z.ZodType => (schema instanceof z.ZodNullable || schema instanceof z.ZodOptional ? inside(schema.unwrap() as z.ZodType) : schema)
 
-/** The fields of an event that can hold personal data, such as `output`, and `problem.message` for a part of another one. */
-export function personalFieldsOf(type: string, v: number): string[] {
-  return Object.entries(formOf(type, v).shape).flatMap(([field, schema]) => {
-    if (personalFields.has(schema as z.ZodType)) return [field]
-    const parts = inside(schema as z.ZodType)
-    return parts instanceof z.ZodObject ? Object.keys(parts.shape).filter((part) => personalFields.has(parts.shape[part] as z.ZodType)).map((part) => `${field}.${part}`) : []
-  })
+/** A field with a mark. `steps`: the way to it, with `[]` for each one of a list. */
+interface Marked {
+  way: string
+  steps: string[]
+  schema: z.ZodType
 }
+
+function* markedIn(schema: z.ZodType, fields: WeakSet<z.ZodType>, steps: string[] = []): Generator<Marked> {
+  const parts = inside(schema)
+  if (fields.has(schema)) yield { way: steps.join('.').replaceAll('.[]', '[]'), steps, schema }
+  else if (parts instanceof z.ZodObject) for (const [part, one] of Object.entries(parts.shape)) yield* markedIn(one as z.ZodType, fields, [...steps, part])
+  else if (parts instanceof z.ZodArray) yield* markedIn(parts.element as z.ZodType, fields, [...steps, '[]'])
+}
+
+const found = new Map<z.ZodType, { personal: Marked[]; unmarked: Marked[] }>()
+function markedOf(type: string, v: number): { personal: Marked[]; unmarked: Marked[] } {
+  const form = formOf(type, v)
+  let known = found.get(form)
+  if (!known) found.set(form, (known = { personal: [...markedIn(form, personalFields)], unmarked: [...markedIn(form, unmarkedFields)] }))
+  return known
+}
+
+/** The fields of an event that can hold personal data, such as `output`, `problem.message` for a part of another one, and `checks[].reason` for a part of each one of a list. */
+export const personalFieldsOf = (type: string, v: number): string[] => markedOf(type, v).personal.map(({ way }) => way)
 
 const asObject = (value: Json | undefined): JsonObject | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null)
 
-/** The two halves of an event: what stays as long as the record, and what goes with the personal data of its case, by the names of `personalFieldsOf`. */
+/** Each place to which these steps lead: `output`, `problem.message`, `checks[0].reason`. Undefined: nothing stands there. None leads to a part of something that is not there. */
+function* placesIn(value: Json | undefined, [step, ...rest]: readonly string[], way = ''): Generator<{ way: string; value: Json | undefined }> {
+  if (step === undefined) yield { way, value }
+  else if (step === '[]') {
+    if (Array.isArray(value)) for (const [at, one] of value.entries()) yield* placesIn(one, rest, `${way}[${at}]`)
+  } else if (asObject(value)) yield* placesIn(asObject(value)![step], rest, way === '' ? step : `${way}.${step}`)
+}
+const isAnywhere = (event: object, marked: readonly Marked[]): boolean => marked.some(({ steps }) => !placesIn(event as JsonObject, steps).next().done)
+
+/** Whether a part of this event goes with the personal data of its case. One whose only such fields are in a list has none when the list is empty or not there. `event`: the whole one, or the half that stays. */
+export function hasPersonalPart(event: { type: string; v: number }): boolean {
+  const { personal } = markedOf(event.type, event.v)
+  return personal.some(({ steps }) => !steps.includes('[]')) || isAnywhere(event, personal)
+}
+/** Whether an older version has left such a value in the half that stays. */
+export const hasUnmarked = (event: { type: string; v: number }): boolean => isAnywhere(event, markedOf(event.type, event.v).unmarked)
+/** One of the two: who has no right to the values of the case does not read all of this event. */
+export const hasPersonal = (event: { type: string; v: number }): boolean => hasPersonalPart(event) || hasUnmarked(event)
+
+/** `value` with another one at this place, or without it: undefined. A part of something that is not there stays away. */
+function withAt(value: Json, [step, ...rest]: readonly string[], put: Json | undefined): Json {
+  if (Array.isArray(value)) return value.map((one, at) => (String(at) === step ? withAt(one, rest, put) : one))
+  const parts = asObject(value)
+  if (parts === null || step === undefined) return value
+  const { [step]: before, ...others } = parts
+  if (rest.length > 0) return before === undefined ? value : { ...parts, [step]: withAt(before, rest, put) }
+  return put === undefined ? others : { ...parts, [step]: put }
+}
+const stepsTo = (way: string): string[] => way.match(/[^.[\]]+/g)!
+
+/** The two halves of an event: what stays as long as the record, and what goes with the personal data of its case, by its places: `output`, `problem.message`, `checks[0].reason`. */
 export function splitPersonal(event: RunEvent): { clear: JsonObject; personal: JsonObject } {
-  const clear = { ...event } as unknown as JsonObject
+  let clear = { ...event } as unknown as JsonObject
   const personal: JsonObject = {}
-  for (const name of personalFieldsOf(event.type, event.v)) {
-    const [field, part] = name.split('.') as [string, string?]
-    const from = part === undefined ? clear : asObject(clear[field])
-    const { [part ?? field]: value, ...rest } = from ?? {}
-    // a problem that is not there, or one without details
-    if (value === undefined) continue
-    personal[name] = value
-    if (part === undefined) delete clear[field]
-    else clear[field] = rest
+  for (const { steps } of markedOf(event.type, event.v).personal) {
+    for (const { way, value } of placesIn(clear, steps)) {
+      // such as a problem without details
+      if (value === undefined) continue
+      personal[way] = value
+      clear = withAt(clear, stepsTo(way), undefined) as JsonObject
+    }
   }
   return { clear, personal }
 }
 
 /** An event from its two halves. Null: its personal data was deleted or is not shown, and each personal field has the emptiest value that its form allows. */
 export function joinPersonal(clear: JsonObject, personal: JsonObject | null): RunEvent {
-  const { type, v } = clear as { type: string; v: number }
-  return checkEvent(joined(clear, personal ?? emptyPersonal(type, v)) as unknown as RunEvent)
+  return checkEvent(joined(clear, personal ?? emptied(clear, 'personal')) as unknown as RunEvent)
 }
 
-function joined(clear: JsonObject, personal: JsonObject): JsonObject {
-  const event = { ...clear }
-  for (const [name, value] of Object.entries(personal)) {
-    const [field, part] = name.split('.') as [string, string?]
-    const parent = asObject(event[field])
-    if (part === undefined) event[field] = value
-    else if (parent) event[field] = { ...parent, [part]: value }
-  }
-  return event
-}
+const joined = (clear: JsonObject, personal: JsonObject): JsonObject => Object.entries(personal).reduce((event, [way, value]) => withAt(event, stepsTo(way), value) as JsonObject, { ...clear })
 
 /** The two halves of an event whose form this version does not know. */
 export function newerEvent({ type, v, ...fields }: JsonObject, personal: JsonObject | null): NewerEvent {
@@ -1171,20 +1266,21 @@ export const asWritten = (event: RunEvent | NewerEvent): JsonObject =>
 
 const EMPTY: readonly Json[] = [null, '', [], {}, { texts: [], sentences: [], passages: [], sources: [] }]
 
-/** Each personal field with its emptiest value. One that may be missing is left out. */
-function emptyPersonal(type: string, v: number): JsonObject {
-  const { shape } = formOf(type, v)
+/** Each of these fields that the event has room for, with its emptiest value. One that may be missing is left out. */
+function emptied(clear: JsonObject, which: 'personal' | 'unmarked'): JsonObject {
+  const { type, v } = clear as { type: string; v: number }
   return Object.fromEntries(
-    personalFieldsOf(type, v).flatMap((name) => {
-      const [field, part] = name.split('.') as [string, string?]
-      const schema = (part === undefined ? shape[field] : (inside(shape[field] as z.ZodType) as z.ZodObject).shape[part]) as z.ZodType
+    markedOf(type, v)[which].flatMap(({ way, steps, schema }) => {
       if (schema.safeParse(undefined).success) return []
       const value = EMPTY.find((empty) => schema.safeParse(empty).success)
-      if (value === undefined) throw new TypeError(`The personal field ${name} of ${type} has no empty value`)
-      return [[name, value]]
+      if (value === undefined) throw new TypeError(`The personal field ${way} of ${type} has no empty value`)
+      return [...placesIn(clear, steps)].map((place) => [place.way, value])
     }),
   )
 }
 
 /** The event for somebody who has no right to the data of the case: every personal field has its emptiest value, and the rest is as it was. */
-export const withoutPersonal = (event: RunEvent): RunEvent => joinPersonal(splitPersonal(event).clear, null)
+export function withoutPersonal(event: RunEvent): RunEvent {
+  const { clear } = splitPersonal(event)
+  return joinPersonal(hasUnmarked(event) ? joined(clear, emptied(clear, 'unmarked')) : clear, null)
+}

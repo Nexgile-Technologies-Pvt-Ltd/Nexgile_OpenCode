@@ -125,6 +125,10 @@ export const restrictedClasses = (all: readonly ClassRules[]): InformationClass[
 /** The class of a document, by what its head says and by its markings, in every scheme: it is looked at when it comes in, and an area can get its rules later. */
 export const classInDocument = (head: unknown, texts: readonly string[]): InformationClass | null => highestClass(CLASS_SCHEME_IDS.map((scheme) => highestClass([markingInValue(head, scheme)?.class, markingInValue(texts, scheme)?.class])))
 
+/** The class of a document of a package: what its head says, or a marking in it, whichever is higher. */
+export const classOfDocument = ({ class: said, title, source, body }: { class?: InformationClass | undefined; title: string; source?: string | undefined; body: string }): InformationClass | null =>
+  highestClass([said, classInDocument([title, source ?? null], [body])])
+
 /** The classes that somebody with these roles may not see. */
 export const hiddenFrom = (all: readonly ClassRules[], roles: ReadonlySet<string>): InformationClass[] =>
   INFORMATION_CLASSES.filter((one) => {

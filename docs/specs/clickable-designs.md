@@ -31,7 +31,8 @@ A project has at most 200 drawings, a drawing at most 50 versions, and slides ar
   marked in the drawing. Press a part in the drawing, and its criterion is marked in the list. A criterion that no part shows is
   named, with **Ask the agent to add it**.
 - **Full screen**, for a meeting. Slides turn with the arrow keys, and **Save as PDF** prints one slide on a page.
-  A slide with too much on it is shown smaller, as a whole, so that nothing of it is cut.
+  A slide with too much on it is shown whole, never cut: text in a narrow column first gets the width of the slide, and what is still too much is
+  shown smaller.
 - **Versions** (**History** beside the drawing): each one with who made it, when, and what changed. An earlier one can be looked at; the newest is what everybody sees.
 
 ## Talk about it

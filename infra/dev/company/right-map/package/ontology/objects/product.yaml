@@ -1,0 +1,20 @@
+id: product
+title: Products
+description: All lamps that we sell or have sold.
+table: dbo.MARA
+key: [product_no]
+fields:
+  product_no: { type: string, title: Product number, column: MATNR, description: "18 digits. 000000000000000020 is the lamp L-20.", agents_may: [show, join] }
+  group: { type: string, title: Product group, column: MATKL, agents_may: [show, group, join] }
+  price: { type: string, format: decimal, currency: EUR, title: List price, column: NETPR, agents_may: [show] }
+  standard_cost: { type: string, format: decimal, currency: EUR, title: Standard cost, column: STPRS, agents_may: [show] }
+  created_on: { type: string, format: date, title: On sale since, column: ERSDA, agents_may: [show, group] }
+  last_day_of_sale: { type: string, nullable: true, format: date, title: Last day of sale, column: AUSLAUF, description: "Empty: it is on sale.", agents_may: [show, group] }
+questions:
+  connection: erp
+  also: [lamps, articles]
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.MARA }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

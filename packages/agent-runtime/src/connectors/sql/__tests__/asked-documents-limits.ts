@@ -1,6 +1,6 @@
 /** What a question to documents may take, and documents that nobody would have thought of (KNW-6). Real servers are asked, because each version has its own mind about them. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { Decimal128, Double, Int32, Long, type Document } from 'mongodb'
+import { Binary, BSONRegExp, Decimal128, Double, Int32, Long, MinKey, Timestamp, type Document } from 'mongodb'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { askableFor, askedOperation, type Asks } from '../../../gateway/asked.ts'
 import type { TestMongo } from '../../../testing/mongo.ts'
@@ -22,6 +22,7 @@ const MAP = {
     person: object('people', ['no'], { no: text('_id'), team: text() }),
     odd: object('odd', ['id'], { id: text('_id'), n: decimal(), whole: whole(), at: time(), name: text('na me'), city: text('address.city') }, 'America/New_York'),
     'odd-berlin': object('odd', ['id'], { id: text('_id'), at: time() }, 'Europe/Berlin'),
+    rare: object('rare', ['id'], { id: whole('_id'), city: text() }),
     'odd-part': object('odd.lists[].parts[]', ['id', 'no'], { id: text('_id'), list: text('lists[].name'), no: whole('lists[].parts[].no') }),
   },
   links: { 'event-person': { title: 'Who did it', from: { object: 'event', fields: ['person'] }, to: { object: 'person', fields: ['no'] }, many: 'from' } },
@@ -109,8 +110,9 @@ export function askedLimitsTests(server: () => TestMongo): void {
     }, 60_000)
 
     test('looks into another collection only over an index of it', async () => {
-      const query = 'select p.team, count(*) from event e join person p on e.person = p.no group by p.team order by 1'
-      expect((await linesOf(query)).map(([team]) => team)).toEqual(['T-0', 'T-1', 'T-2'])
+      // 50,000 of the 200,000: each of them looks once, and a busy machine needs more than the five seconds of a question for all of them
+      const query = 'select p.team, count(*) from event e join person p on e.person = p.no where e.id < 50000 group by p.team order by 1'
+      expect(await linesOf(query)).toEqual([['T-0', '16670'], ['T-1', '16670'], ['T-2', '16660']])
       const by = MAP.objects.person.fields.no!.column
       MAP.objects.person.fields.no!.column = 'badge'
       try {
@@ -178,6 +180,15 @@ export function askedLimitsTests(server: () => TestMongo): void {
 
     test('a name with a space, a field that is a document in one and a text in the next, and names that no question can hold', async () => {
       expect(await linesOf('select id, name, city from odd where name is not null or city is not null order by id')).toEqual([['double', '5', null], ['large', 'a', 'Wien']])
+    })
+
+    test('among thousands of texts a few that are none: a whole document, a list, a pattern and something binary are nothing in every version, and end no question', async () => {
+      const none = [new Binary(Buffer.from('Wien')), { name: 'Wien' }, ['Wien'], new BSONRegExp('Wien'), new Timestamp({ t: 1, i: 1 }), new MinKey()]
+      // in the middle, where the look at the first and the newest documents does not see them
+      await shop.db.collection<Document>('rare').insertMany(Array.from({ length: 5_000 }, (_, _id) => ({ _id, city: none[_id - 2_500] ?? 'Graz' })) as Document[])
+      expect(await linesOf('select city, count(*) from rare group by city order by 1')).toEqual([['Graz', String(5_000 - none.length)], [null, String(none.length)]])
+      expect(await linesOf("select count(*) from rare where city like '%Wien%'")).toEqual([['0']])
+      expect(await linesOf('select id from rare where city is null order by id')).toEqual(none.map((_, at) => [String(2_500 + at)]))
     })
 
     test('a list in a list, an empty one, and one value where the others have a list', async () => {

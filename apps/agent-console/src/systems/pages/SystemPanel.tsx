@@ -3,7 +3,8 @@ import { type AppSummary, loadApp } from '@nexgile/agent-connectors/late'
 import { type ReactNode, type RefObject, useMemo } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { mayConnect } from '../../http-services/address.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -16,6 +17,7 @@ import { askedBefore, isAllowed, type Connected, isFree, type PackageUse, stateO
 import { mayTest, TestConnection } from '../TestConnection.tsx'
 import { ConnectNow } from './ConnectNow.tsx'
 import { FactsAndLetIn } from './Facts.tsx'
+import { Whose } from './Whose.tsx'
 
 export interface SystemPanelProps {
   heading: RefObject<HTMLHeadingElement>
@@ -71,12 +73,12 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
             </div>
           )}
           {!mayAdd && (
-            <p className="text-label text-secondary">
-              {t('connections.none.ask')}{' '}
-              <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
-                {t('connections.setUp.title')}
+            <div className="text-label text-secondary">
+              {maySee({ needs: 'connections.save' }, area.roles) ? <SettingsOff area={area} says="connect.closed.off" /> : <p>{t('connections.none.ask')}</p>}
+              <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">
+                {t('connections.setOneUp')}
               </Link>
-            </p>
+            </div>
           )}
         </div>
       ) : (
@@ -154,13 +156,6 @@ function Row({ area, app, connection, isAsking, timeZone, test }: { area: string
   )
 }
 const DAY_MS = 24 * 60 * 60_000
-
-export function Whose({ connection: { ready: { way, isInstalled, people, actsFor } } }: { connection: Connected }) {
-  const { t } = useTexts()
-  if (way === 'service_account') return <span>{t('connections.whose.service_account', { count: actsFor!.length })}</span>
-  if (isInstalled) return <span>{t('connections.whose.installed')}</span>
-  return <span>{way === 'person' ? people ? t('connections.whose.people', { count: people }) : t('connections.whose.nobody') : t(way === 'area' ? 'connections.whose.area' : `connections.whose.${way}`)}</span>
-}
 
 function AllowedWithUses({ connection, ...rest }: Omit<AllowedProps, 'uses'>) {
   const known = useAnswer('connections.uses', { params: { area: rest.area, connection: connection.name } }, { every: USES_MS })

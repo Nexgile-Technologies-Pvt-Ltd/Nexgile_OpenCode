@@ -14,6 +14,9 @@ const AROUND = [['', 'x'], ['# a', '\u2028x']] as const
 /** So long may a text of 32,000 signs take on any machine: nobody notices it. */
 const SHORT_MS = 60
 
+/** Three times in a row: a machine that had much else to do for a moment makes nobody slow. */
+const isEachTime = (isSlow: () => boolean): boolean => [1, 2, 3].every(isSlow)
+
 /** Which of these readers of one text takes more than twice as long for twice the text, and on what. Whatever else they say of such a text does not count. */
 export function slowOn(readers: Readonly<Record<string, (text: string) => unknown>>): string[] {
   return Object.entries(readers).flatMap(([name, read]) => {
@@ -30,16 +33,27 @@ export function slowOn(readers: Readonly<Record<string, (text: string) => unknow
     for (const run of RUNS) {
       for (const [before, behind] of AROUND) {
         const text = (length: number): string => before + run.repeat(Math.ceil(length / run.length)).slice(0, length) + behind
-        const told = (ms: number, length: number): string => `${name}: ${Math.round(ms)} ms for ${JSON.stringify(before)} and ${length} signs of ${JSON.stringify(run)}`
-        // short ones first: a reader that tries every way to divide a text would never come back from a longer one
-        for (const [length, most] of [[500, 10], [2_000, 40]] as const) if (msOf(text(length), 1) > most && msOf(text(length), 5) > most) return [told(msOf(text(length), 1), length)]
+        const told = (length: number): string => `${name}: ${Math.round(msOf(text(length), 1))} ms for ${JSON.stringify(before)} and ${length} signs of ${JSON.stringify(run)}`
+        // short ones first: a reader that tries every way to divide a text would never come back from a longer one. One that takes 9 ms for 500 signs takes 12
+        // on a busy machine: that is slow only when it is far more than for half of them, or ten times as long
+        for (const [length, most] of [[500, 10], [2_000, 40]] as const) {
+          if (msOf(text(length), 1) <= most) continue
+          const isSlow = (): boolean => {
+            const [half, whole] = [msOf(text(length / 2), 5), msOf(text(length), 5)]
+            return whole > most * 10 || (whole > most && whole > half * 3)
+          }
+          if (isEachTime(isSlow)) return [told(length)]
+        }
         const once = msOf(text(8_000), 1)
         if (once < SHORT_MS / 16) continue
         const long = msOf(text(32_000), 1)
         if (long < SHORT_MS) continue
         // four times the text: 4 times the time, 16 times where each sign looks at all others. The fastest of some: another program on the machine does not count
-        const [one, four] = [msOf(text(8_000), 4), msOf(text(32_000), 3)]
-        if (four > SHORT_MS && four > one * 9) return [told(four, 32_000)]
+        const isSlow = (): boolean => {
+          const [one, four] = [msOf(text(8_000), 4), msOf(text(32_000), 3)]
+          return four > SHORT_MS && four > one * 9
+        }
+        if (isEachTime(isSlow)) return [told(32_000)]
       }
     }
     return []

@@ -13,12 +13,13 @@ import { useTranslation } from 'react-i18next'
 import { Archive, ArrowLeft, Check, CircleDashed, Download, Lock, MinusCircle, Snowflake } from 'lucide-react'
 import type { ProgrammeNumbers, ProgrammeReleaseProject, ProgrammeReleaseView, WorkItemStatus } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -342,13 +343,9 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
           describe={programmeProblem}
           onClose={close}
           onConfirm={async () => {
-            try {
-              await client.call('specs.programmeReleases.delete', { params })
-            } catch (error) {
-              // somebody else deleted it meanwhile, which is what was wanted
-              if (!programmeProblem(error).gone) throw error
-            }
-            navigateShell(back, { isGone: true })
+            const leadOn = wayFromHere()
+            await unlessGone(client.call('specs.programmeReleases.delete', { params }))
+            leadOn(back, { isGone: true })
           }}
         />
       )}

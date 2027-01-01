@@ -28,7 +28,7 @@ export const MAY_NOT: Record<MayNot, string> = {
   not_asked: 'This waits for people with another role.',
   not_yet: 'You stand in for this from the deadline on. Until then the others are asked.',
   own: 'You started this, or it happens in your name. Another person has to decide.',
-  wanted: 'You asked for exactly this change, or chose somebody outside who answers it. Another person has to decide.',
+  wanted: 'You wanted this instead of an earlier request, or chose somebody outside who answers it. Another person has to decide.',
 }
 export const NOT_FOUND = refused('not_found', 'This does not exist any more.')
 

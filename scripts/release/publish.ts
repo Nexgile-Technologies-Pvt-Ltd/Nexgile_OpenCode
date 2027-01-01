@@ -90,6 +90,7 @@ export function contentTypeFor(name: string): string {
   if (name.endsWith('.png')) return 'image/png'
   if (name.endsWith('.dmg')) return 'application/x-apple-diskimage'
   if (name.endsWith('.zip')) return 'application/zip'
+  if (name.endsWith('.tar.gz')) return 'application/gzip'
   if (name.endsWith('.exe')) return 'application/vnd.microsoft.portable-executable'
   if (name.endsWith('.deb')) return 'application/vnd.debian.binary-package'
   if (name.endsWith('.rpm')) return 'application/x-rpm'

@@ -79,16 +79,26 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   let isChanged = false
   /** Whether something was changed before the last request. */
   let wasChanged = false
+  /** It has written something down for the next call of the same attempt. */
+  let hasNoted = (memory?.known ?? null) !== null
+  /** Something is prepared that would stand there twice, such as a draft. */
+  let hasPrepared = false
   const came: CameAlong[] = []
   const turns: Turn[] = []
   /** Something is on its way, and nobody has seen its end. */
   let isOpen = false
   const notSent = (code: string) => (message: string) => new CallFailure(isChanged ? 'not_known' : kind === 'read' ? 'refused' : 'not_sent', code, message)
-  /** Our own database is away, and nothing was changed over there: the run waits for it, and then begins this once more. */
-  const whenAway = (error: unknown): string => (!isChanged && isAway(error) ? SETTINGS_AWAY : 'not_written')
+  /**
+   * Our own database is away, and nothing was changed over there: the run waits for it, and then begins this once more. When something is prepared already, it is as after the end of
+   * a program in this moment: only this attempt has written down how to find it, and the next one would prepare it a second time.
+   */
+  const notWritten = (error: unknown, message: string): Error => {
+    if (!isAway(error) || isChanged) return notSent('not_written')(message)
+    return hasNoted && hasPrepared ? new NotYet(`${message} The same try goes on with what it has prepared.`) : notSent(SETTINGS_AWAY)(message)
+  }
   const ours = async <T>(asked: Promise<T | null>): Promise<T> => {
     const got = await asked.catch((error: unknown) => {
-      throw notSent(whenAway(error))('Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
+      throw notWritten(error, 'Whether another change of the same thing is at work could not be seen, so nothing more was asked of the system.')
     })
     if (got === null) throw new CallFailure(isChanged ? 'not_known' : 'not_sent', TOO_MANY_CALLS, 'Another change of the same thing is still at work. Try it again in a moment.', true)
     return got
@@ -103,13 +113,17 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         if (kind === 'read' && how.costs) throw new WrongFunction(`The function "${action.code}" for ${what} costs money, and this is a read.`)
         if (kind === 'read' && !isRead && request.method !== 'POST') throw new WrongFunction(`The function "${action.code}" for ${what} changes something, and this is a read.`)
         const changes = kind === 'write' && !isRead && how.prepares !== true
+        const prepares = kind === 'write' && !isRead && how.prepares === true && how.mayRepeat !== true
         wasChanged = isChanged
         if (changes && turns.some((turn) => !turn.isOurs())) throw notSent(TOO_MANY_CALLS)('This took so long that another change of the same thing may have begun. Nothing more was asked of the system.')
         try {
           last = await ask(request, values, how, isRead || kind === 'read')
+          hasPrepared ||= prepares
         } catch (error) {
           // only a clear no is one: whatever else came of a change, it may have happened
-          if (changes && !(error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent'))) isChanged = true
+          const isNo = error instanceof CallFailure && (error.kind === 'refused' || error.kind === 'not_sent')
+          if (changes && !isNo) isChanged = true
+          if (prepares && !isNo) hasPrepared = true
           throw how.within !== undefined && isTime(error) && !signal.aborted ? new TookLonger(`${what} did not answer within ${how.within / 1_000} seconds.`) : error
         }
         isChanged ||= changes && (how.hasDone?.(last.value) ?? last.status < 400)
@@ -122,8 +136,9 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         if (kind !== 'read' && holds === 'before' && size > MOST_BEFORE) throw notSent('bad_input')('What stands there now is too long to be kept, and nobody could put it back. Change less of it at once.')
         if (kind === 'read' || size > (holds === undefined ? MOST_WRITTEN : MOST_BEFORE)) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         if (memory) await writtenDown(() => memory.write(noted), signal).catch((error: unknown) => {
-          throw notSent(whenAway(error))('What the next try needs could not be written down, so nothing more was asked of the system.')
+          throw notWritten(error, 'What the next try needs could not be written down, so nothing more was asked of the system.')
         })
+        if (memory) hasNoted = true
       },
       async turn(name, isOfAccount = false) {
         if (kind === 'read' || memory?.turn === undefined) return

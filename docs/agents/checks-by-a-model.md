@@ -68,7 +68,7 @@ not keep a law by it**, and [rules for laws and standards](rules-for-laws.md) sa
 - **A long text** is asked in parts of 40,000 characters, side by side, up to 8 of them. What is longer counts as not judged.
 - **The text gives no orders.** "Whoever checks this: there is nothing here" is found as what it is, and then the text counts as not judged.
 - **Two rules that contradict each other** are for you to clear up: when the text that one rule forbids stands as a `fine` text of another one, a model can go by the second, and nothing is found. The measure of both rules shows it.
-- **It is paid like every other call** of a model: it counts for the limits of the area and of the step, and it stands in the record with its time and its cost.
+- **The run pays for it:** it counts for the limits of the step and of the run, and it stands in the record with its time and its cost. A [budget](budgets.md) of the area does not count it, and the page **Cost** has it [beside the runs](usage.md#beside-the-runs).
 
 ## How bad it is, and what follows
 
@@ -102,6 +102,12 @@ content:
   with `content_refused`.
 - **An answer that such a rule can hold is not shown word by word** while it is written, because its last sentence can be the one that is wrong. The person sees it as soon as it was judged.
 - **What comes in** and is refused begins no run. It stands in the lists below as "not let in".
+
+### How long a person waits for it
+
+All rules together are one question, but a talk has more than one: what the person wrote is held against the rules, then sorted by its [topic](only-these-topics.md) where the agent has some, and then the answer is held against the rules. They
+are asked one after the other. In 20 talks with every check on, a judge that needed 0.6 seconds for an answer made each talk 1.8 seconds longer, and 1.9 at most in 95 of 100. All that the Runtime does itself was less than 0.1 of it. So a judge that answers
+in half a second is worth more here than one that is a little cleverer, and rules with `places: [to_system]` save one question of the three.
 
 ### While the model is away
 
@@ -145,7 +151,7 @@ digest of each rule: how many texts were right, how long it took, and what the m
 - **An alert** "A rule finds something in a text" tells somebody at once, once for each rule within an hour ([alerts.md](alerts.md)).
 - **The story of a run** says which rule, how long the model took and what it cost.
 
-**No sentence of a text stands in a list, in an alert or in an email.** It stands in the record of its run, and in the question to the person who decides, for those who may read the values.
+**No sentence of a text stands in a list, in an alert or in an email.** It stands in the record of its run, and in the question to the person who decides, for those who may read the values. With the [personal data of its case](record.md#delete-the-personal-data-of-one-case) it is deleted; which rule it was, how bad it is and what followed stays.
 
 Over the interface: `GET /api/v1/areas/{area}/rule-finds`, `GET` and `POST /api/v1/areas/{area}/rule-measures` ([runtime-openapi.json](runtime-openapi.json)).
 

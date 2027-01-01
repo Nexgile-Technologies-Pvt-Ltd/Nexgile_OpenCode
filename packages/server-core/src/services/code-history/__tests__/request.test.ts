@@ -9,6 +9,9 @@ import type { CodeHistoryAnswer, CodeHistoryRequest } from '@nexgile/shared/prot
 import { answerCodeHistoryRequest, type CodeHistoryRepository } from '../request.ts'
 import { AUTHOR, BuiltRepository, git } from './repository.ts'
 
+/** Git 2.45 and later end a time in UTC with "Z" (macOS has such a one), the ones before with "+00:00". */
+const midnight = (day: string): string => expect.stringMatching(new RegExp(`^${day}T00:00:00(Z|\\+00:00)$`))
+
 const FILE = 'src/terms.ts'
 const terms = (limit: number, note = '') => `export function dueDate(invoice) {\n  const limit = ${limit}${note}\n  return addDays(invoice.date, limit)\n}\n`
 /** What a key of a cloud provider looks like, put together here so that this file has none. */
@@ -42,8 +45,8 @@ describe('answerCodeHistoryRequest', () => {
     const answer = answered(await ask(second, {}, { log: fields => logged.push(fields) }))
     expect(answer).toMatchObject({ total: 2, passedOver: 0, end: 'first', comments: [], commentsCommit: null })
     expect(answer.changes).toEqual([
-      { commit: second, date: '2020-01-03T00:00:00+00:00', how: 'changed', file: FILE, from: 2, to: 2, message: expect.stringContaining('The law gives public buyers a week more.'), difference: expect.stringMatching(/^-.*limit = 30\n\+.*limit = 37$/m) },
-      { commit: first, date: '2020-01-02T00:00:00+00:00', how: 'added', file: 'lib/terms.ts', from: 2, to: 2, message: 'Add terms', difference: expect.stringContaining('limit = 30') },
+      { commit: second, date: midnight('2020-01-03'), how: 'changed', file: FILE, from: 2, to: 2, message: expect.stringContaining('The law gives public buyers a week more.'), difference: expect.stringMatching(/^-.*limit = 30\n\+.*limit = 37$/m) },
+      { commit: first, date: midnight('2020-01-02'), how: 'added', file: 'lib/terms.ts', from: 2, to: 2, message: 'Add terms', difference: expect.stringContaining('limit = 30') },
     ])
     expect(answer.people.sort()).toEqual([AUTHOR, 'Rita Reviewer', 'paula@acme.test', 'rita@acme.test'])
     expect(logged).toEqual([{ result: 'first', seconds: expect.any(Number), changes: 2, fetched_kb: 0 }])

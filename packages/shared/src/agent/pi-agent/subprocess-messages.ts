@@ -7,8 +7,10 @@
 
 import type { AgentEvent } from '@nexgile/core/types'
 import type { PiLargeResultGateRequest, PiLargeResultGateResponse } from '../backend/pi/protocol.ts'
+import { noteRefusedWork } from '../../rule-sets/refused-work.ts'
 import { askLargeResultFilter } from '../../utils/large-response.ts'
 import { keyProxyError, parseError } from '../errors.ts'
+import { writeInEditor } from '../editor/index.ts'
 import type { AgentKeyGrant } from '../key-broker.ts'
 import type { LLMQueryResult } from '../llm-tool.ts'
 import { PiAgent } from '../pi-agent.ts'
@@ -29,15 +31,28 @@ export async function handleLargeResultGateRequest(this: PiAgent, msg: PiLargeRe
 }
 
 /**
- * Send a JSONL command to the subprocess stdin.
+ * Send a JSONL command to the subprocess stdin. A request that cannot be sent is refused at once: the process ended
+ * between its start and this line, so nothing would answer, and whoever asked would wait for the time limit.
  */
 export function send(this: PiAgent, cmd: Record<string, unknown>): void {
   if (!this.subprocess?.stdin?.writable) {
     this.debug('Cannot send to subprocess: stdin not writable');
+    if (typeof cmd.id === 'string') refuseUnsent.call(this, cmd.id);
     return;
   }
   const line = JSON.stringify(cmd);
   this.subprocess.stdin.write(line + '\n');
+}
+
+/** Refuses the one that waits for the answer to a request, if anybody does. */
+function refuseUnsent(this: PiAgent, id: string): void {
+  const reason = new Error('The agent process has ended');
+  (this.takePendingEphemeral(this.pendingLlmQueries, id) ?? this.takePendingEphemeral(this.pendingMiniCompletions, id))?.reject(reason);
+  for (const waiting of [this.pendingEnsureSessionReady, this.pendingCompactions, this.pendingAutoCompactionToggles, this.pendingRuntimeConfigUpdates]) {
+    const request = waiting.get(id);
+    waiting.delete(id);
+    request?.reject(reason);
+  }
 }
 
 /**
@@ -106,6 +121,13 @@ export function handleLine(this: PiAgent, line: string): void {
       void handleLookAtResultRequest.call(this, msg as unknown as LookAtResultRequest);
       break;
 
+    case 'write_in_editor_request': {
+      // An allowed change of a file that the person may have in an editor (CLI-3). Without a yes the subprocess writes it
+      const { requestId, toolCallId, path, text } = msg as unknown as { requestId: string; toolCallId: string; path: string; text: string };
+      void writeInEditor(this.config.session?.id, toolCallId, path, text).catch(() => false).then((isWritten) => this.send({ type: 'write_in_editor_response', requestId, isWritten }));
+      break;
+    }
+
     case 'large_result_gate_request':
       // Subprocess asks whether a large tool result needs a summary (toggle `largeResults`)
       void this.handleLargeResultGateRequest(msg as unknown as PiLargeResultGateRequest);
@@ -140,6 +162,11 @@ export function handleLine(this: PiAgent, line: string): void {
     case 'side_usage':
       // What a side request used, whoever waits for its answer
       reportSideUsage(this.config, typeof msg.model === 'string' ? msg.model : undefined, msg.tokens as SideTokens, Number(msg.costUsd) || 0);
+      break;
+
+    case 'address_refused':
+      // The commands and the fetched pages of this chat start there, under the rules that it was told
+      if (typeof msg.host === 'string') noteRefusedWork({ by: 'rules', what: 'network', sessionId: this.config.session?.id, host: msg.host });
       break;
 
     case 'llm_query_result': {

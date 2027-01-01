@@ -1,7 +1,7 @@
 /**
  * Runs in the browser, not in the test: a side sheet with a text that can be changed, put into the page that is open
  * (`specs-side-sheet.e2e.ts`). It uses the app's own component, and is there until the screens that have such a text come
- * (WRK-1, #1881). The development server gives it to the page.
+ * (WRK-1, #1881). The development server or the build for the tests gives it to the page.
  */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'

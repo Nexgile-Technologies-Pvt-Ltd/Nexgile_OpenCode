@@ -49,6 +49,7 @@ network to their own.
 
 - Calls that carry a signature: webhooks of Git hosts, of Jira, Slack, Teams, Figma and email, and of the payment service. They prove who they are and bring only
   what happened.
+- A message to the [address of a task](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/cloud/start-a-task.md), and an alarm of a monitoring tool: a program of yours calls, not a person, and it proves itself with the secret of that address.
 - What people write to the bot of a chat program ([Slack](/guides/cowork-slack), [Microsoft Teams](/guides/cowork-teams)), and what they press there: the call comes from the chat program, which does not say where
   the person is. Whoever connects an account to the bot does it on a page of the organisation, so that is checked. Where **Code** is
   off, nobody can approve anything in a channel. If work must not be started from outside either, do not connect a chat program.
@@ -71,6 +72,6 @@ If no Owner can sign in or read their email any more, support helps after it has
 ## What is written down
 
 - **The audit log** has each change of the list (`address_list.updated`): whether it watches or is on, how many ranges it has, and which were added and removed (up to 50 of each). It has each refusal as a decision that was
-  denied, for one person, address and organisation once an hour.
+  denied, for one person, address and organisation once an hour. Whichever door they tried first writes it, also the address of a preview.
 - **Would have been refused** and **Refused** on the page: who, from which address, with which program, how often, first and last. Such a row is deleted 30 days after its last time.
 - The export of the organisation has the list and these rows. The export of a person has the rows about themselves.

@@ -22,21 +22,24 @@ export async function branchesNow(env: BranchEnv, tx: OrgTx): Promise<BranchesAt
   return branchesAtOnce({ plan: (await env.workspacesMost?.(tx)) ?? null, own: (await readOwnAgentLimits(tx)).own.jobsAtOnce })
 }
 
-/** Settles the names of the pages before anybody writes, and ends the waiting branches that have nothing to do or no money of their own left. The branches that wait after it. */
-export async function readyBranches(tx: OrgTx, run: RunRow, waiting: readonly AreaRow[], at: Date): Promise<{ waiting: AreaRow[]; written: RunPage[] }> {
+/** Settles the names of the pages before anybody writes, and ends the waiting branches that have nothing to do or no money of their own left. The branches that wait after it, and how many pages each has to write. */
+export async function readyBranches(tx: OrgTx, run: RunRow, waiting: readonly AreaRow[], at: Date): Promise<{ waiting: AreaRow[]; written: RunPage[]; toWrite: ReadonlyMap<string, number> }> {
   await namePages(tx, run, at)
   const [tree, written, said] = [await treePages(tx, run), await writtenPages(tx, run.id), await saidOfProduct(tx, run, waiting)]
   const left: AreaRow[] = []
+  const toWrite = new Map<string, number>()
   for (const area of waiting) {
-    const isDone = area.branch !== null && branchState(area, tree, written, said).left.length === 0
+    const pages = area.branch === null ? null : branchState(area, tree, written, said).left.length
+    const isDone = pages === 0
     if (!isDone && !isBranchSpent(area)) {
       left.push(area)
+      if (pages !== null) toWrite.set(area.id, pages)
       continue
     }
     if (!isDone) await dropUnfinished(tx, run.id, area.branch ?? {})
     await writeArea(tx, { ...area, state: isDone ? 'done' : 'failed', lastError: isDone ? null : 'branch_budget', finishedAt: at }, at)
   }
-  return { waiting: left, written }
+  return { waiting: left, written, toWrite }
 }
 
 /** Of these branches the ones that may begin now. The pages of the product are written before any feature, since all others take its people, its words and its limits from them. */

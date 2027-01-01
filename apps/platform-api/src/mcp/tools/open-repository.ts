@@ -57,6 +57,10 @@ export const NOT_READ: Readonly<Record<RepositoryNotReadReason, string>> = {
   no_access: 'the person cannot open it on GitHub, and the organisation lets you read only the repositories they can open there',
   not_github: 'the organisation lets you read only the repositories the person can open on GitHub, and it is not on GitHub',
   github_unavailable: 'GitHub did not say whether the person may open it: try again later',
+  account_needed: 'the person has no linked account at its Git host that works, and the organisation lets you read only the repositories they can open there',
+  account_no_access: 'the person cannot open it at its Git host, and the organisation lets you read only the repositories they can open there',
+  host_unavailable: 'its Git host did not say whether the person may open it: try again later',
+  no_sign_in: 'nobody can sign in at its Git host from here, and the organisation lets you read only the repositories that the person can open there',
 }
 
 type Connected = Awaited<ReturnType<typeof connectedRepositories>>

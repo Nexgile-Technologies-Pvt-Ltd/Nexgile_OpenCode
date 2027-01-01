@@ -17,7 +17,7 @@ import NotFoundPage from '../../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell } from '../../../shell/router'
+import { wayFromHere } from '../../../shell/router'
 import { useShownAs } from '../../../shell/was-here'
 import { useCopyLinkEntry } from '../../components/copy-link'
 import { PageBar } from '../../components/PageBar'
@@ -27,7 +27,7 @@ import { openSheet, useSheet, type SheetRef } from '../../components/sheet-addre
 import { SideSheet } from '../../components/SideSheet'
 import { SPECS_PANEL } from '../../components/specs-styles'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
-import { WithProject } from '../../pages/ProjectHomePage'
+import { WithProject } from '../../pages/WithProject'
 import { askPath, severalAnswersPath } from '../../paths'
 import { useMayAsk } from '../may-ask'
 import { costWords, type AgentProblem } from '../model'
@@ -102,10 +102,11 @@ function Page({ org, project, severalId, client }: PageProps) {
     refresh()
   })
   const again = async (now: SeveralAnswers) => {
+    const leadOn = wayFromHere()
     const sent = await client.call('specs.severalAnswers.again', { params: { orgId: org.orgId, severalId: now.line.id }, body: {} }, { idempotencyKey: createIdempotencyKey() })
     setIsAsking(false)
     if (store().snapshot().chatId === now.chatId) void store().readAgain()
-    if (sent.answer.several) navigateShell(severalAnswersPath(org.slug, project.key, sent.answer.several.id))
+    if (sent.answer.several) leadOn(severalAnswersPath(org.slug, project.key, sent.answer.several.id))
   }
 
   const line = several?.line

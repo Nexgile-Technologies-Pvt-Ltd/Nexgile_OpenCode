@@ -18,6 +18,7 @@ import type { RunnerEndpoint, RunnerProvider, RunnerSpec } from '../../platform-
 import { snapshotTags, SnapshotError, type VolumeSnapshots } from '../../platform-api/src/modules/runners/volume-snapshots.ts'
 import type { Asked } from './line.ts'
 import { errorWords, type Log } from './log.ts'
+import { Refusal } from './refusal.ts'
 
 export interface Machine {
   runners: RunnerProvider
@@ -33,15 +34,6 @@ const OPEN_MS = 10_000
 const HEALTH_MS = 5_000
 /** An app hears that a visitor is still there, as from the platform's own runners (`modules/previews/socket.ts`). */
 const PING_MS = 30_000
-
-export class Refusal extends Error {
-  constructor(
-    readonly code: CallFailure,
-    message: string,
-  ) {
-    super(message)
-  }
-}
 
 export class Work {
   /** The last piece of work of each workspace. */

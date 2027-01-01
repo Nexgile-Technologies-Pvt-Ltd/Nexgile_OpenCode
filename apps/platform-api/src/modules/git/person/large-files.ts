@@ -8,7 +8,7 @@
  *   then pass through here, and nothing is kept;
  * - an answer that has our access anywhere else goes nowhere.
  *
- * Whether somebody may push there is asked before, as them (proxy.ts).
+ * Whether somebody may push there is asked before, as them (proxy.ts; for our bot's pushes: bot-writes.ts).
  */
 import { personPushBase, type PersonRepository } from './workspace.ts'
 import { PERSON_PUSH_USER } from '@nexgile/platform-client/internal'
@@ -56,8 +56,11 @@ export function operationOf(body: Uint8Array): 'upload' | 'download' | null {
   }
 }
 
-/** What Git LFS asks before and after the files. `userId`: who pushes them; null: they are fetched. */
-export async function askAboutFiles(job: Job, userId: string | null, { method, below, search, body }: LfsRequest): Promise<Response> {
+/** Who pushes the files: a person, or our bot for these people. Null: they are fetched. */
+export type Pusher = { userId: string } | { for: string[] } | null
+
+/** What Git LFS asks before and after the files. */
+export async function askAboutFiles(job: Job, pusher: Pusher, { method, below, search, body }: LfsRequest): Promise<Response> {
   const { repository } = job
   const own = await ownAccess(job)
   const res = await askServer(job, `${lfsUrlOf(repository)}${below}${search}`, own.authorization, {
@@ -66,7 +69,7 @@ export async function askAboutFiles(job: Job, userId: string | null, { method, b
   if (Number(res.headers.get('content-length') ?? 0) > ANSWER_BYTES) throw new HostAway('The Git server answered with too much.')
   const text = await res.text().catch(() => { throw new HostAway('The Git server broke off its answer.') })
   if (text.length > ANSWER_BYTES) throw new HostAway('The Git server answered with too much.')
-  const told = res.status === 200 && below === '/info/lfs/objects/batch' ? await withOurAddresses(job, userId, text, own) : text
+  const told = res.status === 200 && below === '/info/lfs/objects/batch' ? await withOurAddresses(job, pusher, text, own) : text
   // what it answers is for the workspace; an access of ours is not
   if (own.secrets.some((secret) => told.includes(secret))) throw new HostAway('The Git server answered with an access.')
   return answer(res.status, told, res.headers.get('content-type'))
@@ -79,7 +82,7 @@ interface Action {
   expires_at?: unknown
 }
 
-async function withOurAddresses(job: Job, userId: string | null, text: string, own: OwnAccess): Promise<string> {
+async function withOurAddresses(job: Job, pusher: Pusher, text: string, own: OwnAccess): Promise<string> {
   const { deps, who, repository } = job
   let batch: { objects?: unknown }
   try {
@@ -102,7 +105,7 @@ async function withOurAddresses(job: Job, userId: string | null, text: string, o
       }
       // our access is for this server alone
       if (!href || href.origin !== server.origin || href.username || href.password || typeof object.oid !== 'string' || !/^[0-9a-f]{64}$/.test(object.oid)) throw new HostAway('The Git server wants its access at another address.')
-      const { token, expiresAt } = await signAccess(deps.keys, deps.config.publicUrl, 'file', { orgId: who.orgId, workspaceId: who.workspaceId, repositoryId: repository.id, userId, at: href.href, way }, deps.now())
+      const { token, expiresAt } = await signAccess(deps.keys, deps.config.publicUrl, 'file', { orgId: who.orgId, workspaceId: who.workspaceId, repositoryId: repository.id, userId: null, ...pusher, at: href.href, way }, deps.now())
       const others = Object.fromEntries(Object.entries(header).filter(([k]) => k !== key))
       object.actions![name] = { href: `${reachedAt(deps)}/${repository.id}.git/info/lfs/files/${object.oid}`, header: { ...others, Authorization: basic(PERSON_PUSH_USER, token) }, expires_at: expiresAt }
     }

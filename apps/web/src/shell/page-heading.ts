@@ -60,3 +60,17 @@ export function useLateHeadingFocus(): (heading: HTMLElement | null) => void {
     if (!isBusyElsewhere(heading)) heading.focus({ preventScroll: true })
   }, [])
 }
+
+/**
+ * The same for what opens from a list that is gone then, as on a narrow page, and with it the link that had the focus: `opened` names it. Its
+ * heading comes with its answer, later than the page. What the page came with leaves the focus at the heading of the page.
+ */
+export function useOpenedHeadingFocus(opened: string | null, isAlone: boolean): (heading: HTMLElement | null) => void {
+  const given = useRef(opened)
+  useEffect(() => { if (opened === null) given.current = null }, [opened])
+  return useCallback((heading) => {
+    if (!heading || !isAlone || given.current === opened) return
+    given.current = opened
+    if (!isBusyElsewhere(heading)) heading.focus()
+  }, [opened, isAlone])
+}

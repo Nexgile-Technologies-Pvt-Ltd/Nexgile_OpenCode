@@ -5,8 +5,8 @@ variable "env" {
   description = "Environment: staging, production or ops."
   type        = string
   validation {
-    condition     = contains(["staging", "production", "ops"], var.env)
-    error_message = "env must be staging, production or ops."
+    condition     = contains(["staging", "production", "ops"], var.env) || can(regex("^cust[a-z0-9]{1,6}$", var.env))
+    error_message = "env must be staging, production or ops, or cust and up to 6 lowercase letters and digits (an installation for one customer, CTL-10)."
   }
 }
 
@@ -25,6 +25,16 @@ variable "zone_name" {
   validation {
     condition     = can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.zone_name))
     error_message = "zone_name must be a lower-case DNS name without a trailing dot, for example staging.example.com."
+  }
+}
+
+variable "cdn_shared_with" {
+  description = "Azure only: a certificate id of the environment's other zone (its certificate_ids), whose Front Door profile this zone's names join, since an environment has one profile. In a list, because the id is known only after the first apply. The other clouds ignore it."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(var.cdn_shared_with) <= 1
+    error_message = "cdn_shared_with holds one certificate id at most."
   }
 }
 
@@ -65,6 +75,33 @@ variable "cdn_certificate_names" {
   validation {
     condition     = length(setsubtract(toset(var.cdn_certificate_names), toset(var.certificate_names))) == 0
     error_message = "Each CDN certificate name must also be in certificate_names."
+  }
+}
+
+variable "cdn_own_certificates" {
+  description = "Azure only: certificates of the customer's own for names that Front Door serves, by host name, in the call that makes the environment's Front Door profile. Each is a certificate (not a secret) of a Key Vault in the same subscription; Front Door reads the newest version of it by itself. A name for everything below a domain (*.example.com) needs one, because Front Door does not renew a managed certificate for it. The other clouds make that certificate themselves and ignore this."
+  type = map(object({
+    key_vault_id = string
+    name         = string
+  }))
+  default = {}
+  validation {
+    condition = alltrue([for host, c in var.cdn_own_certificates : (
+      can(regex("^(\\*\\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", host)) &&
+      can(regex("(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\\.KeyVault/vaults/[a-z0-9-]{3,24}$", c.key_vault_id)) &&
+      can(regex("^[A-Za-z0-9-]{1,127}$", c.name))
+    )])
+    error_message = "Each certificate has a host name as its key, the id of its Key Vault (/subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.KeyVault/vaults/<name>) and its name there."
+  }
+}
+
+variable "own_certificate_ids" {
+  description = "Azure only: which of certificate_names have a certificate of the customer's own, by host name (cdn_own_certificate_ids of the call that makes the profile). The other clouds ignore it."
+  type        = map(string)
+  default     = {}
+  validation {
+    condition     = length(setsubtract(toset(keys(var.own_certificate_ids)), toset(var.certificate_names))) == 0
+    error_message = "Each name in own_certificate_ids must also be in certificate_names."
   }
 }
 

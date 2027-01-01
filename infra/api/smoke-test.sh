@@ -6,6 +6,7 @@
 #      GET /healthz answers 200, and it runs as a non-root uid;
 #   4. it reads the text of a scanned page (DRD-5): the engine, its languages and the PDF reader are in the image.
 #   5. the model of Knowledge's search by meaning (LNG-1.2) gives a vector, as that uid and without a network: no text leaves the machine for it.
+#   6. further down: a package of Studio and uploaded data in processes of their own, and the closed process of questions over several sources (ACR-2).
 #
 #   bash infra/api/smoke-test.sh                       tests nexgile/platform-api:dev
 #   NEXGILE_IMAGE_API=<image> bash infra/api/smoke-test.sh
@@ -128,6 +129,18 @@ uploaded="$(docker run --rm --network none "$IMAGE" bun -e '
 case "$uploaded" in
   *'"ok":true'*'"kind":"email"'*) echo "the process reads the columns of a table" ;;
   *) fail "the process for test data answered: $(printf '%s' "$uploaded" | cut -c1-200)" ;;
+esac
+
+echo "== the closed process that puts the parts of several sources together, without a network and with nothing to write on"
+together="$(docker run --rm --network none --read-only "$IMAGE" bun -e '
+  const { askClosed } = await import("@nexgile/data-across/join")
+  const part = { name: "part", columns: [{ name: "worth", type: "number" }], rows: [[["0.1"], ["0.2"]]] }
+  console.log(JSON.stringify(await askClosed({ tables: [part], statements: [{ sql: "select sum(worth) from part", limit: 1 }] })))
+  process.exit(0)' | tail -n 1)" \
+  || fail "the closed process did not answer"
+case "$together" in
+  '{"ok":true,'*'"rows":[["0.3"]]'*) echo "it adds 0.1 and 0.2: 0.3" ;;
+  *) fail "the closed process answered: $(printf '%s' "$together" | cut -c1-300)" ;;
 esac
 
 echo "platform-api image smoke test passed"

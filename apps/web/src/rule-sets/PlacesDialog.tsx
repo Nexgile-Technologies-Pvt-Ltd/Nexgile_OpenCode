@@ -6,6 +6,7 @@ import { useId, useRef, useState } from 'react'
 import { Bot, Building2, CalendarClock, DoorOpen, GitBranch, Monitor, Users, X, type LucideIcon } from 'lucide-react'
 import { RULE_PLACES, RULE_SET_LIMITS, type RulePlace, type RulePlaceCandidate, type RulePlaceRef, type RuleSet, type RuleSetPlace } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../format'
+import { GroupsLink } from '../groups/GroupsLink'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { ProblemNotice } from '../settings/components/ProblemNotice'
@@ -162,6 +163,7 @@ function Give({ orgId, set, words, isPersonal, round, onGiven }: { orgId: string
       {!answer && state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="rule-places" />}
       {shown && shown.length === 0 && <p className="text-label-sm text-secondary" role="status" data-rule-give-none="">{t(asked ? 'web.settings.ruleSets.give.notFound' : 'web.settings.ruleSets.give.nothing')}</p>}
+      {shown && shown.length === 0 && !asked && kind === 'group' && <GroupsLink />}
       {shown && shown.length > 0 && (
         <ul className="flex max-h-56 flex-col overflow-y-auto rounded-md border border-border" aria-busy={state.status === 'loading'}>
           {shown.map((one) => {

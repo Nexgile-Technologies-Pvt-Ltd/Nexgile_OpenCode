@@ -57,7 +57,8 @@ export class MachineReleases {
   /** A file of the version that is served now, without its first `from` bytes. Any other name is unknown, whatever lies in the folder. */
   async program(asked: string, from = 0): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; name: string } | null> {
     const newest = await this.newest()
-    const name = asked.replace(/-x86_64$/, '-x64').replace(/-aarch64$/, '-arm64')
+    // as `uname -m` has the processor, and as Windows wants a program to be called
+    const name = asked.replace(/\.exe$/, '').replace(/-x86_64$/, '-x64').replace(/-aarch64$/, '-arm64')
     const said = newest?.release.files[name]
     if (!said || !RELEASE_FILE.test(name)) return null
     const file = Bun.file(join(this.o.dir!, name))

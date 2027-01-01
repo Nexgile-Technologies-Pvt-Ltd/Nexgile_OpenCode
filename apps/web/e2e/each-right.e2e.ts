@@ -10,6 +10,7 @@ import { RIGHT_IDS, RIGHTS, type CoworkRight, type RightId } from '@nexgile/plat
 import { setFlag } from './support/admin.ts'
 import { connectRepositories, setFindings } from './support/code-findings.ts'
 import { expect, test } from './support/fixtures.ts'
+import { madeUpIncidents } from './support/incidents.ts'
 import { localStack } from './support/notifications.ts'
 import { platformClient } from './support/platform.ts'
 import { giveRole, makeRole, rolesOn } from './support/roles.ts'
@@ -25,8 +26,8 @@ type Place = [path: string, there: string]
 const inStudio = (action: string): Place => ['studio', `[data-studio-right="${action}"][data-has="true"]`]
 
 const SWITCHES = [
-  'cloud.environments', 'cloud.own_machines', 'cloud.data_agent', 'cloud.person_budgets', 'cloud.rule_sets',
-  'studio.enabled', 'studio.gaps.org', 'studio.gaps.lib', 'specs.skills_library', 'specs.knowledge_removals', 'specs.knowledge_connections',
+  'cloud.environments', 'cloud.own_machines', 'cloud.data_agent', 'cloud.person_budgets', 'cloud.rule_sets', 'cloud.incident_agent',
+  'studio.enabled', 'studio.gaps.org', 'studio.gaps.lib', 'specs.skills_library', 'specs.knowledge_removals', 'specs.knowledge_connections', 'cloud.company_map',
 ]
 
 test('each right brings its button, and without it the button is not there', async ({ page, org, addMember, signInAs, browser, consoleGuard }) => {
@@ -48,6 +49,12 @@ test('each right brings its button, and without it the button is not there', asy
   const open = await client.call('specs.projects.create', { params, body: { name: 'Shop', key: 'SHOP', visibility: 'private' } })
   await client.call('specs.members.put', { params: { ...params, projectId: open.id, userId: victor }, body: { role: 'editor' } })
 
+  // an alarm that no agent looked into: everybody reads it, and somebody may have it looked into
+  const [incident] = await madeUpIncidents({ org, project: open, repositories: [{ id: shop! }] }, null, [{ title: 'Checkout answers 500', state: 'not_looked' }])
+
+  // a word that waits for somebody who may approve it
+  await client.call('companyMap.create', { params, body: { kind: 'word', content: { id: 'turnover', title: 'Turnover', description: 'What customers pay, without tax.', language: 'en', owner: 'role:sales-head', valid: { from: '2027-01-01', until: null }, source: { kind: 'person', ref: 'Olivia Owner' } } } })
+
   const PLACES: Record<Outside, Place> = {
     'workspaces.create': ['home', '[data-home-start]'],
     'workspaces.manage': ['settings/workspaces', '[data-workspace-name]'],
@@ -64,6 +71,8 @@ test('each right brings its button, and without it the button is not there', asy
     'knowledge.erase': ['settings/knowledge', '#removed'],
     'data.ask': ['settings/databases', '[data-settings-nav="databases"]'],
     'data.manage': ['settings/databases', '[data-connect]'],
+    'company_map.write': ['map/entries', '[data-map-new]'],
+    'company_map.approve': ['map/entries?entry=word/turnover', '[data-decide="approve"]'],
     'skills.review': ['specs/skills-library', '[data-library-settings]'],
     'studio.build': ['studio', '[data-studio-new]'],
     'studio.entries.approve': inStudio('studio.entry.approve'),
@@ -84,7 +93,7 @@ test('each right brings its button, and without it the button is not there', asy
     'audit.read': ['settings/audit', '[data-settings-nav="audit"]'],
     'findings.work': ['agents/security', '[data-take-in]'],
     'findings.manage': ['agents/security', '[data-finding-settings]'],
-    'incidents.work': ['agents/incidents', '[data-incidents]'],
+    'incidents.work': [`agents/incidents/${incident}`, '[data-look-now]'],
     'incidents.manage': ['agents/incidents', '[data-set-up-incidents]'],
     'usage.read': ['settings/usage', '[data-usage-daily-from]'],
     'budgets.manage': ['settings/usage', '[data-budget-add]'],

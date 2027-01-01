@@ -9,6 +9,7 @@
  *
  * Titles, names and descriptions are plain text here; the bug page draws the description as Markdown.
  */
+import { PeopleNotRead } from '../components/lists-not-read'
 import { FilterFold } from '../components/FilterFold'
 import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
@@ -390,15 +391,16 @@ export interface NewBugDialogProps {
   where: { runId?: string; executionId?: string }
   /** What the dialog says about where it was found ("Run “Smoke”, TC-3"). */
   whereLabel?: ReactNode
-  /** The description it starts with (an execution's comment). */
+  /** The title and the description it starts with (an execution's comment; what a run that had ended did not take). */
+  title?: string
   description?: string
   onClose(): void
   onCreated(answer: TestBugAnswer): void
 }
 
-export function NewBugDialog({ orgId, projectId, client, people, where, whereLabel, description = '', onClose, onCreated }: NewBugDialogProps) {
+export function NewBugDialog({ orgId, projectId, client, people, where, whereLabel, title = '', description = '', onClose, onCreated }: NewBugDialogProps) {
   const { t } = useTranslation()
-  const [values, setValues] = useState<BugValues>({ title: '', description, assignee: '' })
+  const [values, setValues] = useState<BugValues>({ title, description, assignee: '' })
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TestsProblem | null>(null)
@@ -453,6 +455,7 @@ export function NewBugDialog({ orgId, projectId, client, people, where, whereLab
       {(problem?.faults ?? []).filter((f) => !['title', 'description', 'assigneeId'].includes(f.field)).map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-bug-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
+      <PeopleNotRead client={client} orgId={orgId} projectId={projectId} />
       <TestsProblemNotice problem={problem && !problem.faults ? problem : null} onRetry={() => void submit()} retrying={busy} />
     </SettingsDialog>
   )

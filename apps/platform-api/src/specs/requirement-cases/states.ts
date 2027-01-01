@@ -15,7 +15,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_CASE_LIMITS, type CasedRequirementStates, type DocumentCaseStates, type PutCaseStateBody, type RequirementCaseState } from '@nexgile/platform-client'
 import { casedRequirementsOf, hasCases, type CasedCriterion, type CasedRequirement } from '@nexgile/spec-model/cased-requirements'
-import { caseApplies } from '@nexgile/spec-model/requirement-cases'
+import { casesOfWords } from '@nexgile/spec-model/requirement-cases'
 import { sameAnchorWords } from '@nexgile/spec-model/source-anchors'
 import { parseStableRequirementId } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
@@ -106,9 +106,9 @@ export function statesOf(page: Pick<CasedPage, 'cases' | 'rows'>, requirement: C
   let sha: string | null = null
   const own = new Set(requirement.criteria.map((c) => c.anchor))
   const shaOf = (row: StateRow) => (row.state === 'answered' && row.criteria.some((c) => !c.gone && !own.has(c.anchor)) ? readSha(requirement, row.criteria) : (sha ??= requirementSha(requirement)))
-  const words = { title: requirement.title, story: requirement.story, criteria: requirement.criteria.map((c) => c.text) }
+  const appliesTo = casesOfWords({ title: requirement.title, story: requirement.story, criteria: requirement.criteria.map((c) => c.text) })
   return page.cases.map((one): RequirementCaseState => {
-    const applies = caseApplies(one.id, words)
+    const applies = appliesTo(one.id)
     const row = countsOf(page.rows.get(keyOf(requirement.anchor, one.id)))
     if (!row) return { caseId: one.id, applies, ...NOTHING, criteria: [] }
     return {

@@ -11,6 +11,7 @@
 
 import type { ErrorCode } from '@nexgile/core/types';
 import { getProviderMetadata } from '../config/provider-metadata.ts';
+import { ERROR_SENTENCES, errorSentence } from './error-sentences.ts';
 
 export type { ErrorCode };
 
@@ -58,9 +59,10 @@ export interface AgentError {
 }
 
 /**
- * Error definitions with user-friendly messages and recovery actions
+ * Error definitions with user-friendly messages and recovery actions. The app shows these texts through `builtIn` (`shared/i18n/built-in.ts`), in the language of
+ * the person who reads them.
  */
-const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalError' | 'details'>> = {
+export const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalError' | 'details'>> = {
   invalid_api_key: {
     title: 'Invalid API Key',
     message: 'Your API key was rejected. It may be invalid or expired.',
@@ -207,8 +209,8 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
   },
   // CTL-13: always with the sentence of the workspace that held it back, which says what helps
   message_rules: {
-    title: "Held back by your organisation's rules",
-    message: 'The rules of your organisation look at every text before a model gets it. This request stayed in the workspace.',
+    title: 'Held back by a rule for messages',
+    message: 'Every text is checked against the rules for messages before a model gets it. This request stayed in the workspace.',
     actions: [
       { key: 'r', label: 'Retry', action: 'retry' },
     ],
@@ -220,6 +222,15 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     actions: [],
     // The same request on the same model is stopped again
     canRetry: false,
+  },
+  // #2305: "ENOSPC: no space left on device, write" is nothing that a person can act on
+  disk_full: {
+    title: 'The disk is full',
+    message: 'The agent could not go on, because the disk has no room left. Delete files that nobody needs, then retry.',
+    actions: [
+      { key: 'r', label: 'Retry', action: 'retry' },
+    ],
+    canRetry: true,
   },
   image_too_large: {
     title: 'Image Too Large',
@@ -283,9 +294,9 @@ const ERROR_DEFINITIONS: Record<ErrorCode, Omit<AgentError, 'code' | 'originalEr
     retryDelayMs: 1000,
   },
   sdk_cwd_missing: {
-    title: 'Branch source unavailable on this machine',
+    title: 'Branch source unavailable',
     message:
-      "The folder this branched session was forked from doesn't exist on this machine. " +
+      "The folder this branched session was forked from doesn't exist here. " +
       'This typically happens after importing a session from another workspace. ' +
       'Retrying will start a fresh fork from a summary of the parent conversation.',
     actions: [
@@ -406,7 +417,7 @@ function buildProxyErrorMessage(errorMessage: string, fullErrorText: string): st
   }
 
   const suffix = details.length > 0 ? ` (${details.join(', ')})` : '';
-  return `Received an unexpected HTML error page${suffix} instead of a JSON API response. This is usually caused by a proxy, firewall, or captive portal intercepting the request. Check your proxy settings in Settings > Network.`;
+  return errorSentence('htmlPage', { details: suffix });
 }
 
 /**
@@ -498,6 +509,9 @@ export function parseError(
 
   const heldBack = keyProxyAnswer(fullErrorText, 'message_rules');
   if (heldBack) return { code: 'message_rules', ...ERROR_DEFINITIONS.message_rules, message: heldBack, originalError: errorMessage, providerInfo };
+
+  // What the system says of a disk without room. It says it for a program of ours, never for the model
+  if (/\b(?:ENOSPC|EDQUOT): /.test(fullErrorText)) return { code: 'disk_full', ...ERROR_DEFINITIONS.disk_full, originalError: errorMessage, providerInfo };
 
   const hasStatus = (...codes: number[]) => namesHttpStatus(fullErrorText, ...codes);
 
@@ -602,7 +616,7 @@ export function parseError(
       return {
         code,
         ...definition,
-        message: `Model "${modelMatch[1]}" does not support tool/function calling, which is required for Nexgile Code. Please choose a different model with tool support in Settings.`,
+        message: errorSentence('noTools', { model: modelMatch[1] }),
         originalError: errorMessage,
         providerInfo,
       };
@@ -654,15 +668,11 @@ export function createAgentError(
 export function agentProcessEndedError(end: { code: number | null; signal: string | null; lastError?: string; inCloud: boolean }): AgentError {
   const reason = end.signal ? `signal ${end.signal}` : `code ${end.code}`;
   const killed = end.signal === 'SIGKILL';
-  const why = !killed
-    ? `Its process ended unexpectedly (${reason}).`
-    : end.inCloud
-      ? 'The system ended its process, most likely because the workspace ran out of memory. Stop an app or a build you do not need, or give the workspace a larger size.'
-      : 'The system ended its process, most likely because this computer ran out of memory. Close programs you do not need.';
+  const why = !killed ? errorSentence('ended', { reason }) : errorSentence(end.inCloud ? 'noMemoryInCloud' : 'noMemoryHere');
   return {
     ...createAgentError('unknown_error', `Pi subprocess exited unexpectedly (${reason})`),
-    title: 'The agent stopped',
-    message: `${why} What it did so far is kept: send your message again, or ask it to go on.`,
+    title: errorSentence('stopped'),
+    message: `${why} ${errorSentence('kept')}`,
     ...(end.lastError && !killed ? { details: [end.lastError] } : {}),
   };
 }
@@ -676,14 +686,14 @@ export class AgentEndedAtStart extends Error {
 }
 
 /** What only who looks after a shared connection can repair, not who chats with it. */
-const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, string>> = {
-  invalid_api_key: 'The provider rejected the API key of this AI connection.',
-  invalid_credentials: 'The credentials of this AI connection are missing or invalid.',
-  expired_oauth_token: 'The sign-in of this AI connection has expired.',
-  billing_error: 'The account behind this AI connection has a billing issue.',
-  data_policy_error: "The data policy of this AI connection's account does not allow this model.",
-  invalid_model: 'The provider does not know this model.',
-  context_full: "The chat and the agent's instructions fill the context window that this AI connection gives the model.",
+const SHARED_CONNECTION_MESSAGES: Partial<Record<ErrorCode, keyof typeof ERROR_SENTENCES>> = {
+  invalid_api_key: 'sharedKey',
+  invalid_credentials: 'sharedCredentials',
+  expired_oauth_token: 'sharedSignIn',
+  billing_error: 'sharedBilling',
+  data_policy_error: 'sharedDataPolicy',
+  invalid_model: 'sharedNoModel',
+  context_full: 'sharedContextFull',
 };
 
 /**
@@ -695,12 +705,12 @@ export function sharedConnectionError(error: AgentError): AgentError {
   const problem = SHARED_CONNECTION_MESSAGES[error.code];
   if (!problem) return error;
   // The cloud's key proxy names its own reason (RUN-23), which says more than the code does
-  const reason = keyProxyRefusalReason(error.originalError ?? '') ?? problem;
+  const reason = keyProxyRefusalReason(error.originalError ?? '') ?? errorSentence(problem);
   // The connection's other models still answer
-  const instead = error.code === 'invalid_model' || error.code === 'context_full' ? 'choose another model' : 'choose a model of another connection';
+  const instead = error.code === 'invalid_model' || error.code === 'context_full' ? 'sharedOtherModel' : 'sharedOtherConnection';
   return {
     ...error,
-    message: `${reason} Your organisation shares this connection: an owner or admin can repair it in the organisation's AI settings, or you ${instead}.`,
+    message: `${reason} ${errorSentence(instead)}`,
     actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
   };
 }
@@ -713,7 +723,7 @@ export function cloudConnectionError(error: AgentError): AgentError {
   if (error.code !== 'network_error') return error;
   return {
     ...error,
-    message: "The workspace could not reach the AI service, or the answer broke off. Try again. If it stays like this, ask an organisation admin to check the AI connection and the workspace's network access.",
+    message: errorSentence('cloudNetwork'),
   };
 }
 

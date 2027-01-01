@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Key, KeyRound, User, Lock, Eye, EyeOff, CheckCircle2, ShieldCheck, XCircle, type LucideIcon } from 'lucide-react'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -219,7 +220,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
 
   // Get field labels
   const credentialLabel = authLabels?.credential ||
-    (authCredentialMode === 'bearer' ? 'Bearer Token' : 'API Key')
+    (authCredentialMode === 'bearer' ? t('credentialRequest.bearerToken') : t('credentialRequest.apiKey'))
   const usernameLabel = authLabels?.username || 'Username'
   const basePasswordLabel = authLabels?.password || 'Password'
   const passwordLabel = getPasswordLabel(basePasswordLabel, passwordRequired)
@@ -371,7 +372,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                 <Input
                   id={`auth-username-${authRequestId}`}
                   name="username"
-                  autoComplete="username"
+                  autoComplete="off"
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
@@ -394,7 +395,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                 <Input
                   id={`auth-password-${authRequestId}`}
                   name="password"
-                  autoComplete="current-password"
+                  {...KEY_FIELD}
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -429,7 +430,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                   <Input
                     id={`auth-header-${authRequestId}-${index}`}
                     name={headerName}
-                    autoComplete="off"
+                    {...KEY_FIELD}
                     type={showPassword ? 'text' : 'password'}
                     value={headerValues[headerName] || ''}
                     onChange={(e) => setHeaderValues(prev => ({
@@ -439,7 +440,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                     enterKeyHint="done"
                     onKeyDown={handleKeyDown}
                     className="pl-9 pr-9"
-                    placeholder={`Enter ${headerName}`}
+                    placeholder={t('credentialRequest.enter', { headerName })}
                     autoFocus={index === 0}
                     disabled={isSubmitting}
                   />
@@ -472,7 +473,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
               <Input
                 id={`auth-value-${authRequestId}`}
                 name="credential"
-                autoComplete="current-password"
+                {...KEY_FIELD}
                 type={showPassword ? 'text' : 'password'}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}

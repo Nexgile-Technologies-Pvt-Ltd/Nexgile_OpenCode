@@ -1,0 +1,16 @@
+/* The bars of Settings, Benefit (CTL-11). Agents have the colour of the product, people a grey beside it. Checked with the validator for colours of
+   charts against both surfaces: the two stay apart for people who see less colour, and each has 3:1 against the page. */
+.benefit-bars {
+  --bar-agents: #006c63;
+  --bar-people: #8a9497;
+}
+.dark .benefit-bars {
+  --bar-agents: #03b3a5;
+  --bar-people: #6a7275;
+}
+@media (forced-colors: active) {
+  .benefit-bars {
+    --bar-agents: Highlight;
+    --bar-people: GrayText;
+  }
+}

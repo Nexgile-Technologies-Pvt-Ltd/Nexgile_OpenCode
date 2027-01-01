@@ -19,6 +19,7 @@
  */
 
 import { normalizeSearchText, searchItems } from '@nexgile/shared/search'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -28,6 +29,7 @@ import { closeSettings } from '@/atoms/workbench'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner } from '@nexgile/ui'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { MarketplaceLoadFailed } from './MarketplaceLoadFailed'
@@ -47,6 +49,7 @@ import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { skillsSourceProblemText } from './skills-source-problem-text'
 import { skillsUpdateCheckProblems } from './skills-update-check'
 import { SOURCE_NAMES, type MarketplaceSkillInstallScope } from '@nexgile/shared/skills/marketplace/types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import type {
   MarketplaceInstallScope,
   MarketplaceInstallState,
@@ -59,6 +62,8 @@ import type {
   SkillsMarketplacePage as MarketplacePage,
   SkillsMarketplaceTab,
 } from '@nexgile/shared/skills/marketplace/types'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
+import { useRoleAllows } from '@/host'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -167,7 +172,7 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
             </Badge>
           )}
         </span>
-        {skill.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{skill.description}</span>}
+        {skill.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{builtIn(skill.description)}</span>}
         <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-tertiary" data-testid="skills-marketplace-source">
           {[
             skill.author ? t('skillsMarketplace.byAuthor', { author: skill.author }) : null,
@@ -177,7 +182,7 @@ function SkillRow({ skill, onOpen }: { skill: MarketplaceSkill; onOpen: () => vo
           ].filter(Boolean).join(' · ')}
           {typeof skill.stars === 'number' && skill.stars > 0 && (
             <span role="img" className="inline-flex items-center gap-0.5" aria-label={t('skillsMarketplace.stars', { count: skill.stars })}>
-              · <Star className="size-3" aria-hidden />{skill.stars.toLocaleString()}
+              · <Star className="size-3" aria-hidden />{skill.stars.toLocaleString(shownLocale())}
             </span>
           )}
         </span>
@@ -216,7 +221,7 @@ function InstalledRow({ skill }: { skill: LoadedSkill & { source: MarketplaceSki
           <span className={settingsUI.label}>{skill.metadata.name}</span>
           <Badge>{skill.source === 'plugin' && skill.pluginName ? t('skillsMarketplace.scope.pluginNamed', { name: skill.pluginName }) : t(SCOPE_LABEL_KEYS[skill.source])}</Badge>
         </span>
-        {skill.metadata.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{skill.metadata.description}</span>}
+        {skill.metadata.description && <span className={cn(settingsUI.description, settingsUI.labelDescriptionGap, 'line-clamp-2 block')}>{builtIn(skill.metadata.description)}</span>}
         <span className="mt-0.5 block truncate font-mono text-caption text-tertiary" title={skill.path}>{skill.path}</span>
       </span>
     </button>
@@ -283,7 +288,7 @@ function AddFromUrl({ onResolved }: { onResolved: (skill: MarketplaceSkill) => v
     try {
       const result = await window.electronAPI.resolveSkillGithubUrl(url.trim())
       if (result.ok) {
-        setUrl('')
+        setUrl(unlessTypedOn(url, ''))
         onResolved(result.skill)
       } else {
         setError(result.error)
@@ -328,7 +333,7 @@ function AddFromUrl({ onResolved }: { onResolved: (skill: MarketplaceSkill) => v
 }
 
 function formatResetTime(resetAt: number): string {
-  return new Date(resetAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return new Date(resetAt).toLocaleTimeString(shownLocale(), { hour: 'numeric', minute: '2-digit' })
 }
 
 function StatusBanner({ page, offline, onRetry, retrying }: { page: MarketplacePage | null; offline: boolean; onRetry: () => void; retrying: boolean }) {
@@ -411,7 +416,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
     setBusy(true)
     try {
       const result = await window.electronAPI.setSkillsMarketplaceGithubToken(token)
-      setValue('')
+      if (token !== null) setValue(unlessTypedOn(token, ''))
       onChanged(result.githubToken)
       toast.success(result.githubToken ? t('skillsMarketplace.github.saved') : t('skillsMarketplace.github.removed'))
     } catch (error) {
@@ -434,7 +439,7 @@ function GithubTokenSection({ hasToken, onChanged }: { hasToken: boolean; onChan
             value={value}
             onChange={(e) => setValue(e.target.value)}
             className="w-64"
-            autoComplete="off"
+            {...KEY_FIELD}
           />
           <Button size="sm" variant="secondary" disabled={busy || !value.trim()} onClick={() => void save(value)}>
             {t('skillsMarketplace.github.save')}
@@ -486,6 +491,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
   // The preview request in flight: its downloads' and scan's progress line and Cancel (SKL-04)
   const [detailScanId, setDetailScanId] = React.useState<string | undefined>()
   const policy = useSkillsPolicy(activeWorkspaceId, workingDirectory)
+  const mayInstall = useRoleAllows('skills:marketplaceInstall')
 
   const loadDetail = React.useCallback(async (skill: MarketplaceSkill) => {
     const request = ++detailRequestRef.current
@@ -657,7 +663,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
 
   const filteredInstalled = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = [...installedSkills].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
+    const list = [...installedSkills].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name, shownLocale()))
     return searchItems(list, q, s => [s.metadata.name || s.slug, s.slug, s.metadata.description])
   }, [installedSkills, query])
 
@@ -669,11 +675,13 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
 
   const filteredMarketplaceInstalls = React.useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = [...installs].sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name) || a.scope.localeCompare(b.scope))
+    const list = [...installs].sort((a, b) => (a.displayName || a.name).localeCompare(b.displayName || b.name, shownLocale()) || a.scope.localeCompare(b.scope, shownLocale()))
     return searchItems(list, q, s => [s.displayName || s.name, s.name])
   }, [installs, query])
 
-  const installActions = (loaded?: SkillDetail) => openSkill && (
+  const installActions = (loaded?: SkillDetail) => openSkill && (!mayInstall ? (
+    <p className="text-label-sm text-secondary" data-testid="skills-marketplace-owner-only">{t('cloud.sources.ownerOnly')}</p>
+  ) : (
     <SkillInstallActions
       key={loaded?.installKey ?? 'not-loaded'}
       detail={loaded}
@@ -689,7 +697,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
         return rest
       })}
     />
-  )
+  ))
 
   const refreshButton = tab === 'installed' ? undefined : (
     <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
@@ -750,7 +758,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
             {t('skillsMarketplace.community.notReviewed')}
           </div>
         )}
-        {tab === 'community' && !(policy?.failedClosed !== undefined || policy?.installFromUrl === false) && <AddFromUrl onResolved={openDetail} />}
+        {tab === 'community' && mayInstall && !(policy?.failedClosed !== undefined || policy?.installFromUrl === false) && <AddFromUrl onResolved={openDetail} />}
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="relative min-w-48 flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
@@ -850,7 +858,7 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
         )}
       </SettingsSection>
 
-      {tab !== 'installed' && <GithubTokenSection hasToken={hasToken} onChanged={(next) => { setHasToken(next); void load({ refresh: true }) }} />}
+      {tab !== 'installed' && mayInstall && <GithubTokenSection hasToken={hasToken} onChanged={(next) => { setHasToken(next); void load({ refresh: true }) }} />}
       </>)}
     </SettingsPage>
   )

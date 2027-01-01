@@ -11,7 +11,7 @@ import type { ListRuleReasonsQuery, ListRuleWishesQuery, RuleReasonPair, RuleRea
 import { RULE_REASON_REVIEW_LIMITS } from '@nexgile/platform-client'
 import { RULE_FIT } from '@nexgile/spec-model/rule-reasons-prompt'
 import { ApiError } from '../../http/errors.ts'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import { peopleOf } from '../parity/reads.ts'
@@ -51,7 +51,10 @@ export async function hiddenFrom(tx: OrgTx, projectId: string, viewer: Pick<View
 const SEEN = (tx: OrgTx, hidden: Hidden) => tx.fragment`
   (w.file_id is null or not (w.file_id = any(${uuidArray(hidden.files)}::uuid[]))) and (w.repository_id is null or not (w.repository_id = any(${uuidArray([...hidden.repositories])}::uuid[])))`
 
-/** The project's features of today are looked up once. As a condition on each rule they are looked up for each: 0.4 s for 60,000 rules. */
+/**
+ * The project's features of today are looked up once. As a condition on each rule they are looked up for each: 0.4 s for 60,000 rules. Their ids
+ * are taken as one array: right after an import, before PostgreSQL counted the rows, it read the whole list again for each rule (1.2 s).
+ */
 const FEATURES = (tx: OrgTx, projectId: string, documentId: string | null) => tx.fragment`
   features as materialized (
     select d.id, d.title, d.name as slug from spec_documents d
@@ -62,12 +65,12 @@ const RULES_IN_FEATURES = (tx: OrgTx, projectId: string, documentId: string | nu
   select r.id, r.document_id, r.ref, r.anchor, r.text, r.position, r.text_key, d.title, d.slug
   from (${RULES(
     tx,
-    tx.fragment`f.project_id = ${projectId} and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid) and f.document_id in (select id from features)`,
+    tx.fragment`f.project_id = ${projectId} and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid) and f.document_id = any(array(select id from features))`,
   )}) r join features d on d.id = r.document_id where ${HOLDS(tx, tx.fragment`r`)}`
 /** For numbers: neither the words of the rules nor their places among the sources, which have to be sorted for. */
 const RULES_TO_COUNT = (tx: OrgTx, projectId: string) => tx.fragment`
   select f.id, f.text_key from feature_rules f
-  where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null and f.document_id in (select id from features) and ${HOLDS(tx, tx.fragment`f`)}`
+  where f.org_id = ${tx.orgId} and f.project_id = ${projectId} and f.gone_at is null and f.document_id = any(array(select id from features)) and ${HOLDS(tx, tx.fragment`f`)}`
 
 /** Every rule in the text of the project's features with its state: `states`, one row each, and `pairs`, those that the person sees. */
 const STATES = (tx: OrgTx, projectId: string, hidden: Hidden, { documentId = null, isToCount = false }: { documentId?: string | null; isToCount?: boolean } = {}) => tx.fragment`
@@ -361,7 +364,7 @@ export interface BestReason extends Pick<RuleReasonsOfRule, 'ruleId' | 'document
  * may open. Where the organisation shows code only to who may open its repository, no merged work is named: who that is, only the host can say.
  */
 export async function bestReasons(tx: OrgTx, projectId: string, who: { userId: string; forEverybody?: true }, of: { ruleIds: readonly string[] } | { documentIds: readonly string[] }): Promise<BestReason[]> {
-  const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
+  const readable = (await isReadByPerson(tx)) ? new Set<string>() : null
   const hidden = await hiddenFrom(tx, projectId, { userId: who.userId, readable })
   if (who.forEverybody) {
     const closed = await tx.named('specs.rule_reasons.files_of_some')<{ id: string }>`

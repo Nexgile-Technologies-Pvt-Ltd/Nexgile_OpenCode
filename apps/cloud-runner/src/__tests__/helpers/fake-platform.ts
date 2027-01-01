@@ -148,7 +148,7 @@ export interface FakePlatform {
   /** SAG-03: the list `library-skills` answers now. */
   librarySkillList(): RunnerLibrarySkillList
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
-  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> | null): void
+  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers' | 'phones'>> | null): void
   /** MCH-12: the systems of the company's network, from the next heartbeat on; `open` connects to one of them or throws `TunnelFailed`. */
   setSystems(list: RunnerSystems, open: (open: SystemOpen) => Promise<Duplex>): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
@@ -194,6 +194,8 @@ export interface FakePlatformOptions {
   dataKey?: FakeDataKey
   /** `register`'s `settings.heartbeatSeconds` (default 30, PLT-15's). */
   heartbeatSeconds?: number
+  /** CTL-7: the organisation has sets of rules, and this is their version; a test routes `GET …/rules` itself. */
+  rulesVersion?: string
   /** RUN-08: `register`'s `settings.idleStopMinutes` (default 30, PLT-07's). */
   idleStopMinutes?: number
   /** `register`'s session token lifetime (default 24 hours, PLT-15's). */
@@ -388,7 +390,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
   let systems: { list: RunnerSystems; open: (open: SystemOpen) => Promise<Duplex> } | null = null
-  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers'>> = {}
+  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures' | 'enabledFeatures' | 'containers' | 'phones'>> = {}
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const sourceSignIns: SourceSignInRecordRequest[] = []
   const github = opts.github
@@ -483,6 +485,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       workspace: workspaceInfo(),
       platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
       settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: opts.idleStopMinutes ?? 30 },
+      ...(opts.rulesVersion === undefined ? {} : { rulesVersion: opts.rulesVersion }),
       ...(heartbeatExtra.containers ? { containers: heartbeatExtra.containers } : {}),
     }, noStore)
   })

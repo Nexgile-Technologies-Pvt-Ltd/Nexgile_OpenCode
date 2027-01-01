@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { STUDIO_REGISTRY_LIMITS as L, StudioRegistryConflict, StudioRegistryViews, StudioReleasePage } from '@nexgile/platform-client'
 import { addMember, uniqueEmail, type Answer } from '../../../../test/helpers/two-orgs.ts'
 import { registerStudioRegistryLeavers } from '../leavers.ts'
+import { lockRegistry, writeNotes } from '../store.ts'
 import { agent, names, OUTSIDE, refOf, registryWorld, type RegistryWorld } from './registry-world.ts'
 
 setDefaultTimeout(120_000)
@@ -240,6 +241,23 @@ describe('somebody who answers for agents leaves', () => {
     expect(await r.list({ owner: 'nobody' })).toMatchObject({ total: 3 })
     expect((await r.w.call(leaver, 'DELETE', `/api/v1/orgs/${r.A}/members/${leaver.userId}`)).status).toBeLessThan(500)
     expect(await r.w.t.admin`select 1 from notifications where type = 'studio.agents.nobody'`).toHaveLength(2)
+  })
+
+  test('somebody writes a tag at the same moment: the person who left does not come back with it', async () => {
+    const project = await r.project('Refunds', [agent('a', 'One')])
+    const leaver = await r.w.signIn(uniqueEmail('leaver'))
+    await addMember(r.w, r.A, leaver, 'admin')
+    await r.note(['One'], { owner: { kind: 'person', id: leaver.userId } })
+    let goes: Promise<Answer>
+    await r.w.t.db.withOrg(r.A, async (tx) => {
+      // as `note` does it: it has read who answers, and writes it again with the tag
+      await lockRegistry(tx)
+      goes = r.w.call(r.owner, 'DELETE', `/api/v1/orgs/${r.A}/members/${leaver.userId}`)
+      await Bun.sleep(400)
+      await writeNotes(tx, [{ projectId: project, agent: 'a', folderId: null, ownerId: leaver.userId, ownerRole: null, tags: ['new'] }], r.editor.userId, new Date())
+    }, { userId: r.editor.userId })
+    expect((await goes!).status).toBe(204)
+    expect(await notes(['One'])).toMatchObject([{ owner: null, tags: ['new'] }])
   })
 
   test('nobody answers for their skills and decision tables any more either, and only the record says so', async () => {

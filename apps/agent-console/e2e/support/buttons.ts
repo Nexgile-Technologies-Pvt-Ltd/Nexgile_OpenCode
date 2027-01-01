@@ -54,6 +54,8 @@ export interface PressedButton {
    * comes, which is read from its top.
    */
   hears: RegExp | null
+  /** What came of it can look the same as before, to the letter. Every other press leaves something else in the window. */
+  looksAsBefore?: true
   open(bench: Bench, context: BrowserContext): Promise<Opened>
 }
 
@@ -138,6 +140,8 @@ async function toTry(bench: Bench, context: BrowserContext, action: string, fiel
   const words = unique('Tried')
   const written = (): Locator => form.getByLabel(field!)
   if (field) await written().fill(words)
+  // the list of the actions is long, and the form can come after its first button
+  await expect(form.getByRole('button', { name: 'Try it', exact: true })).toBeVisible()
   await settled(page)
   const tries = async (): Promise<Array<{ state: string }>> => (await get('runs?limit=100')).runs.filter((run: any) => run.startedBy.id === id && run.workflow === `action:${action}`)
   return { page, form, words, tries, ...(field && { written }) }
@@ -364,13 +368,17 @@ const withQuestion = (bench: Bench, context: BrowserContext, path = '/test/quest
     await first?.(send, id)
   })
 /** The page "Test a search" for two bases that are searched as one (KNW-8), with so many known questions. `isLong`: a slow model writes for each of them first. */
-async function ofGroup(bench: Bench, context: BrowserContext, { questions = 1, area = BASE_AREA, isLong = false, path = async () => '', first }: { questions?: number; area?: string; isLong?: boolean; path?: (get: Get, label: string) => Promise<string>; first?: (send: Send, label: string) => Promise<unknown> } = {}) {
+async function ofGroup(bench: Bench, context: BrowserContext, { questions = 1, area = BASE_AREA, isLong = false, age, path = async () => '', first }: { questions?: number; area?: string; /** Of the first of the two. */ age?: object; isLong?: boolean; path?: (get: Get, label: string) => Promise<string>; first?: (send: Send, label: string) => Promise<unknown> } = {}) {
   const label = unique('group')
   const one = await madeBase(bench, { area, labels: [label], changes: [[rule('late')]] })
   await madeBase(bench, { area, labels: [label], title: 'Shops', changes: [[rule('shops', 5)]] })
   let place = ''
   const { page, get } = await at(bench, context, area, 'knowledge-bases', ['administrator', 'support'], {
     async first(send, look) {
+      if (age) {
+        const { seen } = await look(`knowledge-bases/${one}/settings`)
+        await send('PATCH', `knowledge-bases/${one}/settings`, { age, seen })
+      }
       if (isLong) {
         const { seen } = await look(`knowledge-bases/${one}/settings`)
         await send('PATCH', `knowledge-bases/${one}/settings`, { draft: true, seen })
@@ -2721,7 +2729,9 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, one } = await httpService(bench, context, { isThere: true, hasOld: true })
       const goesOn = main(page).getByText('The one of before goes on until')
       await expect(goesOn).toBeVisible()
-      return { page, button: () => main(page).getByRole('button', { name: 'End it now' }), shows: () => expect(goesOn).toHaveCount(0), count: async () => ((await one()).oldUntil === null ? 1 : 0) }
+      await settled(page)
+      await main(page).getByRole('button', { name: 'End it now' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'End it now' }), shows: () => expect(goesOn).toHaveCount(0), count: async () => ((await one()).oldUntil === null ? 1 : 0) }
     },
   },
   'a connection of the settings file that is taken over': {
@@ -3249,7 +3259,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'more of a limit, for this month': {
     route: 'budgets.give',
-    hears: /^USD\s50\.00 more is there, only for this month\./,
+    hears: /^You gave USD\s50\.00 more, only for this month\./,
     async open(bench, context) {
       const { page, budgets, id, rows } = await budgetsOf(bench, context, 'made')
       await budgets.getByRole('button', { name: /^Give more: / }).click()
@@ -3562,6 +3572,17 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Take every role away' }), shows: says(page, `${leaves} has no role in this area any more.`), count: async () => ((await get(`people?search=${leaves}`)).people.length === 0 ? 1 : 0) }
     },
   },
+  'somebody is here again': {
+    route: 'people.is_back',
+    hears: / has the roles of their groups again from the next sign-in on\./,
+    async open(bench, context) {
+      const back = unique('Luzi')
+      const { id } = await bench.tell('person', { name: back, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'], { first: (send) => send('DELETE', `people/${id}`) })
+      await page.getByRole('button', { name: `${back} is here again` }).click()
+      return { page, button: () => page.getByRole('button', { name: 'Give the roles of the groups back' }), shows: says(page, `${back} has the roles of their groups again from the next sign-in on.`), count: async () => ((await get(`people-who-left?search=${back}`)).people.length === 0 ? 1 : 0) }
+    },
+  },
   'a role that is given': {
     route: 'people.change_role',
     hears: / has the role “Auditor” now\./,
@@ -3853,6 +3874,8 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'a look at the memory before the night': {
     route: 'memory.look',
+    // it says when somebody last looked, in minutes: twice in one minute is the same sentence
+    looksAsBefore: true,
     hears: /^The Runtime has looked at everything\.$/,
     async open(bench, context) {
       await bench.tell('forgotten')
@@ -5374,6 +5397,37 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: button('Run them'), shows: () => expect(main(page)).toContainText('In 1 of 1 question.'), count: async () => ((await measured()).newest === null ? 0 : 1) }
     },
   },
+  'one way for the age of documents to count in several knowledge bases': {
+    route: 'knowledge_bases.set_settings',
+    hears: /^1 knowledge base has this setting now\./,
+    async open(bench, context) {
+      // each base is asked for on its own, so one of the two has it already
+      const { page, button, get, label } = await ofGroup(bench, context, { questions: 0, age: { days: 400, floor: 0.3, day: 'changed', field: null } })
+      const slider = (): Locator => main(page).getByRole('slider', { name: 'Newer counts more' })
+      // it stands at that place already, and a press there means this place for all
+      await slider().dispatchEvent('click')
+      await button('Keep it for 1 knowledge base')().click()
+      return {
+        page, button: () => dialog(page).getByRole('button', { name: 'Keep them', exact: true }),
+        async shows() {
+          await expect(dialog(page)).toHaveCount(0)
+          await expect(main(page).getByRole('button', { name: /^Keep it for/ })).toHaveCount(0)
+          await expect(slider()).toHaveAttribute('aria-valuetext', /^After 400 days half as much/)
+        },
+        count: async () => ((await get(`knowledge-groups/days?label=${label}`)).bases as Array<{ age: unknown }>).every(({ age }) => age !== null) ? 1 : 0,
+      }
+    },
+  },
+  'the known questions with and without the age of the documents': {
+    route: 'knowledge_groups.measure',
+    hears: /^The measurement runs\./,
+    async open(bench, context) {
+      const { page, button, measured } = await ofGroup(bench, context)
+      await main(page).getByRole('slider', { name: 'Newer counts more' }).fill('4')
+      // the two bases were brought in the same moment, so which part comes first says nothing here
+      return { page, button: button('Measure both'), shows: () => expect(main(page).locator('[data-way=own]')).toContainText('%'), count: async () => ((await measured()).newest === null ? 0 : 1) }
+    },
+  },
   'a measurement of several knowledge bases that is stopped': {
     route: 'knowledge_groups.stop_measuring',
     hears: /^Stopped\. What was measured stays\./,
@@ -5739,7 +5793,8 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, card, did } = await secretOf(bench, context, { isRenewed: true })
       await settled(page)
-      return { page, button: () => card('Renew').getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
+      await card('Renew').getByRole('button', { name: 'End the old one now' }).click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'End the old one now' }), shows: () => expect(card('Renew')).not.toContainText('The old value goes on until'), count: () => did('old_ended') }
     },
   },
   'the first key for steps that encrypt': {

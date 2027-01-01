@@ -22,9 +22,9 @@ A project that only some people see has a mark beside its name, in the list and 
 | Right | What it allows |
 | --- | --- |
 | Look at it (`look`) | read all of it: the procedure, the rules, the tests, the versions, the tries and the releases |
-| Change it (`change`) | also change it, try it, run its tests, work on it with the assistant, ask for a release |
-| Approve releases (`release`) | also approve entries of the business map and releases, sign or take back a release, start a release in a Runtime |
-| Manage the project (`manage`) | also say who sees the project, connect it with Git, put it into the [app store](app-store.md), delete it |
+| Change it (`change`) | also change it, try it, run its tests, work on it with the assistant, ask for a release, [bring a branch into another one](bring-into.md) |
+| Approve releases (`release`) | also approve entries of the business map and releases, say yes to a branch that waits for a protected one, sign or take back a release, start a release in a Runtime |
+| Manage the project (`manage`) | also say who sees the project, connect it with Git, choose its [way](ways.md) from development to live, put it into the [app store](app-store.md), delete it |
 
 A right on a project never allows more than the person's [role in the organisation](../cloud/organisations-and-roles.md): a Viewer who may "change" a project still only reads it, and
 the list says so beside the name. Of several rights (their own, and those of their groups) a person has the highest.
@@ -54,7 +54,7 @@ there already stay as they are. [A new project from this one](projects.md#a-new-
 A group is made under **Access to projects** with a name and a description, and Owners and Admins put people in it. A person can be in several. Groups that the company's
 [directory](../cloud/directory.md) sends are there too and are changed only in the directory. When the directory cannot be reached, the groups stay as they were last.
 
-A group that is deleted, in Studio or in the directory, is gone from every project that named it. A person who leaves the organisation loses all of it at once.
+A group that is deleted, in Studio or in the directory, is gone from every project that named it. Before somebody deletes it in Studio, the page says how many people are in it and what they no longer have then: projects, units, roles, budgets, sets of rules, shared chats. A person who leaves the organisation loses all of it at once.
 
 ## Owners and Admins
 
@@ -77,7 +77,7 @@ project, so a query that forgets to ask cannot show them. `authorize()` then ask
 | Place | For whoever does not see the project |
 | --- | --- |
 | Each route below `/studio/projects/:projectId` | 404, as for an id that never was |
-| Lists, searches, the agents of all projects with what is noted about them, the progress on Home, shared texts, the assistant and its tools | not there, and not counted |
+| Lists, searches, the agents of all projects with what is noted about them, the progress on Home, shared texts, the assistant and its tools | not there, and not counted. One exception: who may delete a text, a skill, a judge, a decision table or a way from development to live is told how many more projects have it, and never which |
 | Notifications and emails | none are sent, and earlier ones are gone from the list |
 | A link in an old email or an invitation | the page says that the project is not there |
 | The number of a release that a private project has already, a folder in Git that belongs to one | said without the name of the project |
@@ -107,7 +107,7 @@ Owners and Admins open **Access to projects** and look under **One person** for 
 
 A private project is named here with its title, also when it is shut to the Owner or Admin who looks, as in the list of the projects that are shut to them. Nothing in it can be read, and to go in they still have to give a reason.
 
-**When somebody leaves**, the page has the steps in their order: give what needs somebody else to another person, then take them out of the organisation under Settings, Members. That ends their keys and every right in Studio at once, and nobody answers any more for what is still theirs. A role in a Runtime is not one of Studio: in the Console of each Runtime an administrator presses [Has left](console.md#people-and-keys).
+**When somebody leaves**, the page has the steps in their order: give what needs somebody else to another person, then take them out of the organisation under Settings, Members. What they answer for (agents, agents of other platforms, skills, decision tables and sets of settled cases) can go to somebody else in one step: **Pass on** beside their name there, or **Remove**, which shows the same list first ([handover](../specs/handover.md)). That also gives on what is in projects that are shut to whoever does it. Private projects that nobody else manages and units without another administrator are given on one by one. That ends their keys and every right in Studio at once, and nobody answers any more for what is still theirs. A role in a Runtime is not one of Studio: in the Console of each Runtime an administrator presses [Has left](console.md#people-and-keys).
 
 ## The routes
 

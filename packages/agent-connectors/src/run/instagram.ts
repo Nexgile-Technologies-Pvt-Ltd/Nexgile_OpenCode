@@ -6,6 +6,7 @@
  * the word that publishes it. A container is published once and never again, so its number says what became of a post whose answer got lost. An answer to a
  * comment and a message have no such number and are found again by their text and their time.
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, NotDone, NotReady, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, got, type Query, sent } from './asking.ts'
@@ -145,7 +146,7 @@ async function postToCome({ input, ask, file }: Pick<ShowParts, 'input' | 'ask' 
   for (const one of [...pictures, ...(isText(cover) ? [cover] : [])]) await pictureFits(file, one)
   const files = [...pictures, ...(isText(video) ? [video] : []), ...(isText(cover) ? [cover] : [])]
   const part: ShownPart = { ...(isText(text) && { text }), files, ...(pictures.length > 0 && { described: pictures.map((_, index) => (isText(shows[index]) ? shows[index] : null)) }), raw: { ...(isText(text) && { caption: text }) } }
-  return { as: asAccount(await ourselves({ ask })), parts: [part], facts: [...(input.onlyReels === true ? [{ kind: 'stands_in' as const, value: 'Reels' }] : []), { kind: 'seen_by', value: 'Everybody' }] }
+  return { as: asAccount(await ourselves({ ask })), parts: [part], facts: [...(input.onlyReels === true ? [{ kind: 'stands_in' as const, value: 'Reels' }] : []), { kind: 'seen_by', value: SEEN_BY.everybody }] }
 }
 
 /** Instagram fetches a file from here. */
@@ -558,7 +559,7 @@ export const SHOW: AppShows[string] = {
       if (hidden === true && !parts.known) throw new BadInput('This comment is hidden, and Instagram takes no answer to it. Show it again before.')
     })
     const [{ to, raw }] = shown.parts as [ShownPart]
-    return { ...shown, parts: [{ to: to!, text: String(parts.input.text), raw: raw! }], facts: [...shown.facts!, { kind: 'seen_by', value: 'Everybody' }] }
+    return { ...shown, parts: [{ to: to!, text: String(parts.input.text), raw: raw! }], facts: [...shown.facts!, { kind: 'seen_by', value: SEEN_BY.everybody }] }
   },
   // what a first try has deleted cannot be read any more
   'comment-that-goes': async (parts) => (parts.known ? { parts: [{ raw: { comment: numberOf(parts.input.comment) } }] } : bare(await commentToSee(parts))),

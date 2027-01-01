@@ -12,6 +12,8 @@ export type Fields = Readonly<Record<string, unknown>>
 
 /** What a check found. `path` is the place in the file. */
 export interface Finding {
+  /** Its kind, where the check of the package gave one. */
+  code?: string
   file: string
   path: StepPath
   message: string

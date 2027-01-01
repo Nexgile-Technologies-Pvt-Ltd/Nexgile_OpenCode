@@ -1,2 +1,7 @@
-/* See kept-bar.ts: whatever takes the focus is scrolled above the bar at the bottom, and never left behind it */
-[data-has-kept-bar] :is(a, button, input, select, textarea, summary, [tabindex]):not([data-kept-bar] *) { scroll-margin-bottom: var(--kept-bar, 0px); }
+/* See kept-bar.ts: whatever takes the focus is scrolled beside the bar that stays, and never left behind it. It has to be room of the box that scrolls: with
+   room around what takes the focus, a browser leaves alone what is in the window already, also behind the bar. Nothing moves while somebody writes in the bar.
+   Only the box itself needs the height. Given on to all that is in it, each press that changes the bar made the browser work out the look of a thousand rows
+   anew, which took more than a second on a slow computer */
+@property --kept-bar { syntax: '<length>'; inherits: false; initial-value: 0px; }
+[data-has-kept-bar='bottom']:not(:has(.kept-bar :focus)) { scroll-padding-bottom: var(--kept-bar, 0px); }
+[data-has-kept-bar='top']:not(:has(.kept-bar :focus)) { scroll-padding-top: var(--kept-bar, 0px); }

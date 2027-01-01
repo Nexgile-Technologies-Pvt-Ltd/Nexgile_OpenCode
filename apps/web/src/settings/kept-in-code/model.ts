@@ -2,7 +2,8 @@
  * CLI-10: the settings that somebody keeps in code (docs/cloud/settings-api.md, "Kept in code"), as the pages say it: which token wrote them and when. What a
  * person said about them ("Change anyway") holds until the page is loaded anew or the token writes the setting again.
  */
-import type { ManagedSetting } from '@nexgile/platform-client'
+import type { ManagedSetting, SettingsKind } from '@nexgile/platform-client'
+import { statusOf } from '../../shell/errors'
 
 export const SETTINGS_API_FLAG = 'cloud.settings_api'
 /** So often a page asks again: a token writes while the page is open. */
@@ -30,6 +31,26 @@ export interface KeptGroup {
 
 /** The titles come from the platform, which says "the organisation"; a personal space is none (ADR 0014). */
 export const titleIn = (title: string, personal: boolean, space: string): string => (personal ? title.replace(/\bthe organisation\b/g, space) : title)
+
+/** What the card of a page is about: all of it, or, where the page shows its settings in several places, only these kinds. */
+export const onlyOf = (items: readonly ManagedSetting[], kinds: readonly SettingsKind[] | undefined): readonly ManagedSetting[] => (kinds ? items.filter(({ kind }) => kinds.includes(kind)) : items)
+
+/**
+ * Takes the mark of each away, one after the other. `gone` holds those that went, also when a later one is refused: of hundreds the platform may take only the
+ * first at once, and the next press goes on with the others.
+ */
+export async function forgetEach(items: readonly ManagedSetting[], gone: Set<ManagedSetting>, unmark: (item: ManagedSetting) => Promise<unknown>): Promise<void> {
+  for (const item of items) {
+    if (gone.has(item)) continue
+    try {
+      await unmark(item)
+    } catch (error) {
+      // somebody else, or the code itself, was first
+      if (statusOf(error) !== 404) throw error
+    }
+    gone.add(item)
+  }
+}
 
 /** One group for each token, the one that wrote last first; in it the kinds in the order of the platform, and the names in the order of a person's language. */
 export function groupsOf(items: readonly ManagedSetting[], locale: string): KeptGroup[] {

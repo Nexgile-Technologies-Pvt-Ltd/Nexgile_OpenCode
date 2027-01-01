@@ -1,8 +1,9 @@
 /** What holds for each test before it leaves the Runtime, whether it goes alone or with others (QUA-3, EVA-6): nothing real is left in it, and the rules of the area let it go. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { ClassDesk } from '../classes/index.ts'
 import { MeaningsAway } from '../content-checks/index.ts'
 import { CONTENT_MEANINGS, type ContentChecks, type JsonObject } from '../contracts/index.ts'
-import { type AreaTx, type CaseTestRow, getRelease, getRun, type Store } from '../store/index.ts'
+import { type AreaTx, asRuntime, type CaseTestRow, getRelease, getRun, type Store } from '../store/index.ts'
 import type { AskedFor } from './body.ts'
 import { type Finder, NotLookedAt } from './finder.ts'
 import type { MadeUpCase, Right } from './made-up-case.ts'
@@ -16,8 +17,16 @@ export interface Refused {
   reason: string | null
 }
 
+/**
+ * Which of these runs belong to a case with a class from which something follows (GRD-3): its texts stay in it, and nothing of it is given out. Work that finds no such case (`openOnly`) asks here
+ * too, so that it can say why one is missing.
+ */
+export const classedOf = ({ store, classes }: { store: Store; classes?: Pick<ClassDesk, 'closedRuns'> }, areaId: string, runIds: readonly string[]): Promise<ReadonlySet<string>> =>
+  asRuntime(() => store.inArea(areaId, async (tx) => (await classes?.closedRuns(tx, runIds)) ?? new Set<string>(), 'case_tests.classed'))
+
 /** What the area lets leave to a system, its own words and the servers of the company count here too. That kinds of data stand in it is no matter: they are made up. */
-export async function lookedAtByRules({ store, content }: { store: Store; content: Pick<ContentChecks, 'check'> }, areaId: string, { runId, id }: Pick<CaseTestRow, 'runId' | 'id'>, value: JsonObject, signal: AbortSignal): Promise<{ asks: AskedFor[] } | Refused | { problem: 'gone' }> {
+export async function lookedAtByRules({ store, content, classes }: { store: Store; content: Pick<ContentChecks, 'check'>; classes?: Pick<ClassDesk, 'closedRuns'> }, areaId: string, { runId, id }: Pick<CaseTestRow, 'runId' | 'id'>, value: JsonObject, signal: AbortSignal): Promise<{ asks: AskedFor[] } | Refused | { problem: 'gone' | 'classed' }> {
+  if ((await classedOf({ store, classes }, areaId, [runId])).has(runId)) return { problem: 'classed' }
   const run = await store.inArea(areaId, (tx) => getRun(tx, runId), 'case_tests.run')
   if (!run) return { problem: 'gone' }
   const { found, checks = [], harms = [], refusedBy } = await content.check({ areaId, caseId: run.caseId, place: 'to_system', value, about: { run: runId, workflow: run.workflow, tool: { kind: 'action', id: `case-test:${id}` } } }, signal)

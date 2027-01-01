@@ -2,7 +2,7 @@
  * What a source says, made fit to be kept (SCN-1): every secret cut down to its first signs, every text to its length, every path to one form.
  * The print of the code is made here too, so what is stored never comes from code that still holds a secret.
  */
-import { CODE_FINDING_LIMITS } from '@nexgile/platform-client'
+import { CODE_AMOUNT_UNITS, CODE_FINDING_LIMITS, type CodeAmount } from '@nexgile/platform-client'
 import { type CodePrint, codePrint, type CodeWindow, maskSecretLines } from '@nexgile/shared/security-scan/fingerprint'
 import { cweNumbers, weaknessKind } from '@nexgile/shared/security-scan/weakness-kinds'
 import { cleanValue } from '../../audit/clean-text.ts'
@@ -31,6 +31,7 @@ export interface CleanFinding {
   code: CodeWindow | null
   print: CodePrint | null
   dependency: Dependency | null
+  amount: CodeAmount | null
   advisories: string[]
   url: string | null
   groupKey: string
@@ -81,6 +82,9 @@ function shownCode(code: CodeWindow, startLine: number, endLine: number): CodeWi
   return { startLine: first, lines: lines.map((text) => (text.length > L.codeLineChars ? `${[...text].slice(0, L.codeLineChars - 1).join('')}…` : text)) }
 }
 
+const amountOf = (amount: CodeAmount | null | undefined): CodeAmount | null =>
+  amount && Number.isFinite(amount.value) && amount.value >= 0 && amount.value <= 1e12 && CODE_AMOUNT_UNITS.includes(amount.unit) ? { value: amount.value, unit: amount.unit, of: oneLine(amount.of, 200) } : null
+
 /** The name that a source has for its finding. One that holds a secret is kept as its hash: cut down, two of them could look alike. */
 function keyOf(key: string | null | undefined): string | null {
   const kept = cut(key, 500)
@@ -114,7 +118,7 @@ export function cleanFinding(incoming: IncomingFinding, source: string): CleanFi
     path: cleanPath(found.path), startLine, endLine,
     code: code && startLine !== null ? shownCode(code, startLine, endLine!) : null,
     print: code && startLine !== null ? codePrint(code, startLine, endLine!) : null,
-    dependency, advisories: [...new Set((found.advisories ?? []).map((id) => oneLine(id, 60)).filter((id) => id !== null))].slice(0, 20),
+    dependency, amount: amountOf(found.amount), advisories: [...new Set((found.advisories ?? []).map((id) => oneLine(id, 60)).filter((id) => id !== null))].slice(0, 20),
     url: webAddress(found.url),
     groupKey: dependency ? `package:${dependency.ecosystem}:${dependency.name}` : kind === 'other' ? `rule:${source}:${rule ?? title}` : `${area}:${kind}`,
   }

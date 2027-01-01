@@ -94,7 +94,7 @@ export const repairs = (folder = 'shop', price = '1.19'): Says[] => [
   shell(`cat >> test/price.test.js <<'END'
 test('a lamp for 100.00 net costs 119.00', () => assert.equal(priceOf(10000), 11900))
 END
-sed -i 's/net \\* 1[.0-9]*/net * ${price}/' src/price.js && node --test 2>&1 | tail -8`, { folder }),
+sed -i 's/net \\* 1[.0-9]*/net * ${price}/' src/price.js && node --test --test-reporter=tap 2>&1 | tail -8`, { folder }),
   uses('commit', { message: 'The price of a lamp has the right tax' }),
 ]
 export const REQUEST: JsonObject = { title: 'The price of a lamp has the right tax', text: 'The tax was added as 90 percent. It is 19 percent now, and a test holds it.' }

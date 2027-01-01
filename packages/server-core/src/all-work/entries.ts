@@ -6,7 +6,7 @@
  * Secrets are masked in everything that leaves the chat; what holds one can not be approved from the list, because it is not shown as it is.
  */
 import type { PermissionArgument } from '@nexgile/core/types'
-import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client'
+import { noBidiControls, withoutBidiControls } from '@nexgile/platform-client/schemas/common'
 import type { PermissionRequest, UserQuestionRequest } from '@nexgile/shared/protocol'
 import { THREAD_WORDS, WORK_LIMITS, type WorkAsk, type WorkEntry, type WorkOpenReason, type WorkPullRequest, type WorkState } from '@nexgile/shared/all-work/types'
 import { approvalReason, threadWaitNow } from '@nexgile/shared/threads/approvals'

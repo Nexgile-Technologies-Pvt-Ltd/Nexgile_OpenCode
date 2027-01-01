@@ -168,7 +168,7 @@ describe('the page behind the button', () => {
 
 describe('an email to people of the area', () => {
   /** Two people have the role, so the approval of each call is asked of both. */
-  const inside = async (mail?: { subject: string; text: string; design?: string }): Promise<string> => {
+  const inside = async (mail?: { subject: string; text: string; design?: string; foreign?: string[] }): Promise<string> => {
     const runId = await o.w.newRun()
     return (await o.w.approvals.ask(refundRequest(o.w, runId, { ...(mail && { mail: { kinds: [], ...mail } }) }))).approvalId
   }
@@ -208,6 +208,11 @@ describe('an email to people of the area', () => {
     // a text of a case is a text, and never HTML
     expect(own!.html).toContain('Refund &lt;b&gt;4711&lt;/b&gt;')
     expect(own!.html).not.toContain('<b>4711</b>')
+    await o.clean()
+    // nor does an address in it become a link
+    await inside({ subject: 'Refund 4711', text: 'For Ada, www.evil.test: see www.partner.test.', foreign: ['www.evil.test:'] })
+    const [typed] = await later()
+    for (const words of [typed!.text, typed!.html!]) expect(words).toContain('For Ada, www\u200c.evil\u200c.test: see www.partner.test.')
     await o.clean()
     const ids = [await inside({ subject: 'One', text: 'First.', design: 'claims' }), await inside({ subject: 'Two', text: 'Second.', design: 'claims' })]
     const [both] = await later()

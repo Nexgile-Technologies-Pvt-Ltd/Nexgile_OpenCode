@@ -1,7 +1,7 @@
 /**
  * GRD-7: the third set for the small model of towns and jobs, marked like the second one (`unseen-texts.ts`): `{t:…}` a town, `{c:…}` a country, `{r:…}` a region,
- * `{o:…}` an organisation, `{j:…}` a job. Fifty letters and fifty texts with nothing, in each language. They were read once, by the model that is in the
- * repository, and nothing was changed after that: this is the number to believe. Whoever makes a new model writes new texts.
+ * `{o:…}` an organisation, `{j:…}` a job. Fifty letters and fifty texts with nothing, in each language. The first model of the
+ * repository read them once and found 85 of 100 organisations and 84 of 100 jobs. The one of today was made with that in mind, so they say nothing new about it.
  */
 export const LAST_EN: readonly string[] = `
 I placed the order from my office at {o:Hallmere Surveyors} in {t:Dorchester}. I'm a {j:quantity surveyor}. The parcel was handed to a neighbour who has since moved to {c:Kenya}. Can you trace it? We cover all of {r:Wiltshire}.

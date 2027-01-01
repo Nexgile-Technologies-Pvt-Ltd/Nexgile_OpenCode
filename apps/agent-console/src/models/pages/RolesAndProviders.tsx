@@ -1,4 +1,5 @@
 /** `areas/<area>/models`: which model plays each role, which ones step in for it, with which values they work, and the providers behind them (docs/agents/models.md). */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useMemo, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { endingIn, EVERY_CATALOGUE_MS } from '../catalogue.ts'
@@ -9,9 +10,11 @@ import { ProviderCard } from './ProviderCard.tsx'
 import { RoleCard } from './RoleCard.tsx'
 import { areOpen } from '../used-by.ts'
 import { whereOf } from '../words.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { EVERY_MS, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -46,8 +49,8 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   const [every, setEvery] = useState(EVERY_MS)
   const known = useAnswer('models.list', { params: { area: area.id } }, { every })
   const catalogue = useAnswer('models.catalogue', { params: { area: area.id } }, { every: EVERY_CATALOGUE_MS })
-  const [shown, setShown] = useState(FIRST_ROLES)
-  const [shownProviders, setShownProviders] = useState(FIRST_PROVIDERS)
+  const [shown, setShown] = useOpened('roles', FIRST_ROLES)
+  const [shownProviders, setShownProviders] = useOpened('providers', FIRST_PROVIDERS)
   /** Somebody has just added it, and wants to know whether this model of it answers. */
   const [added, setAdded] = useState<Added | null>(() => broughtProvider(area.id))
   const { data } = known
@@ -56,8 +59,8 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   if (next !== every) setEvery(next)
   const isLong = useIsLong(search !== '' || (data?.roles.length ?? 0) > FEW_ROLES || (data?.connections.length ?? 0) > FEW_PROVIDERS)
   const [found, providers] = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
-    const fits = (...parts: readonly string[]): boolean => words.every((word) => parts.join(' ').toLowerCase().includes(word))
+    const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
+    const fits = (...parts: readonly string[]): boolean => words.every((word) => lookedFor(parts.join(' ')).includes(word))
     return [
       (data?.roles ?? []).filter(({ role, models, packages }) => fits(role, ...packages, ...models.flatMap(({ connection, model }) => [connection, model]))),
       (data?.connections ?? []).filter((one) => fits(one.name, whereOf(texts, one), ...one.labels, ...one.tested.map(({ model }) => model))),
@@ -79,7 +82,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
       <p className="-mt-2 mb-6 max-w-4xl text-secondary sm:-mt-5">{t('models.what')}</p>
       {data && data.roles.every(({ setting }) => setting === null) && maySee({ needs: 'settings.set' }, area.roles) && (
         <div className="mb-6 max-w-4xl">
-          <Notice>{t('models.closed.off')}</Notice>
+          <Notice><SettingsOff area={area} says="models.closed.off" /></Notice>
         </div>
       )}
       {data && catalogue.data && endingIn(catalogue.data).length > 0 && <OpenPage page={ENDING} area={area.id} catalogue={catalogue.data} />}
@@ -115,12 +118,12 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
             {isFirst && beside}
             <section aria-label={t('models.provider.list')} hidden={providers.length === 0 && search !== ''} className="grid grid-cols-[minmax(0,1fr)] gap-4">
               {data.newOnes.map(({ name, by, reason }) => (
-                <Notice key={name} title={t('models.provider.new.waits', { name: visible(name) })}>
+                <Notice key={name} titleId={`waits-${name}`} title={t('models.provider.new.waits', { name: visible(name) })}>
                   <p className="wrap-anywhere">
                     {visible(by.name ?? t('shell.somebody'))}: {visible(reason)}
                   </p>
                   {maySee({ needs: 'settings.proposals' }, area.roles) && (
-                    <Link to={areaPath(area.id, 'changes')} className="font-medium underline underline-offset-2">
+                    <Link to={areaPath(area.id, 'changes')} aria-describedby={`waits-${name}`} className="font-medium underline underline-offset-2">
                       {t('models.closed.changes')}
                     </Link>
                   )}

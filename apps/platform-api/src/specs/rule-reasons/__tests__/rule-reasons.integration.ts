@@ -14,7 +14,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Connections } from '@nexgile/platform-client'
-import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../../../modules/repository-rights/person-access.ts'
 import { connectionsOf } from '../../connections/service.ts'
 import { readExcel } from '../../old-system-files/__tests__/read-excel.ts'
 import { readerOf } from '../../requirement-sources.ts'
@@ -359,6 +359,16 @@ describe('only what is new', () => {
     r.w.clock.now += 3_700_000
     await r.follow()
     expect((await r.get(s)).check!.state).toBe('done')
+    // an archived project is not compared, and does not pause for it: after a restore it goes on
+    await r.w.t.admin`update rule_reason_checks set spent_usd = 0 where project_id = ${s.projectId}`
+    await r.w.t.admin`update spec_projects set archived_at = now() where id = ${s.projectId}`
+    await r.follow()
+    await r.settle()
+    await r.w.t.admin`update spec_projects set archived_at = null where id = ${s.projectId}`
+    expect((await r.get(s)).check).toMatchObject({ state: 'done', follows: true })
+    await r.follow()
+    expect((await r.get(s)).check!.state).toBe('reading')
+    await r.settle()
     // stopping it ends the following
     await r.app.call(r.P.editor, 'POST', `${s.url}/stop`)
     expect((await r.get(s)).check).toMatchObject({ state: 'done', follows: false })
@@ -431,6 +441,18 @@ describe('what people say', () => {
     expect(same.map((o) => o.status)).toEqual([200, 200])
     expect(await r.w.t.admin`select quote from requirement_sources where document_id = ${s.documentId} and removed_at is null and quote like '%needs a person%'`).toHaveLength(1)
     expect(answered(await r.decide(s, 'keep', [{ ruleId: Bun.randomUUIDv7(), wishId: Bun.randomUUIDv7() }]))).toEqual([404, 'not_found', null])
+  })
+
+  test('kept and taken back by two people at the same moment: the source is there exactly when the reason is kept', async () => {
+    const { s, pair } = await scene()
+    for (let n = 0; n < 15; n++) {
+      const all = await Promise.all([r.decide(s, 'keep', [pair('SHP-77')]), r.decide(s, n % 2 ? 'refuse' : 'take_back', [pair('SHP-77')], r.P.second), ...(n % 3 ? [] : [r.decide(s, 'keep', [pair('SHP-77')], r.P.second)])])
+      expect(all.map((o) => o.status)).toEqual(all.map(() => 200))
+      const [now] = await r.w.t.admin<{ decision: string | null; source: string | null; live: number }[]>`
+        select p.decision, p.source_id as source, (select count(*)::int from requirement_sources x where x.document_id = ${s.documentId} and x.removed_at is null) as live
+        from rule_reason_pairs p where p.rule_id = ${pair('SHP-77').ruleId} and p.wish_id = ${pair('SHP-77').wishId}`
+      expect({ round: n, live: now!.live, isWritten: now!.source !== null }).toEqual({ round: n, live: now!.decision === 'kept' ? 1 : 0, isWritten: now!.decision === 'kept' })
+    }
   })
 
   test('the reason is a change or an entry of a file: its sentence is written down with where it comes from', async () => {

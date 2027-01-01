@@ -9,8 +9,10 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { found, working } from './support/all-findings.ts'
 import { ABOUT, addLetters, casesNow, letterFiles, part as scoresPart, told } from './support/classes.ts'
 import { rulesNow, rulesPath } from './support/content-rules.ts'
+import { card as findingCard, findingOf, findingPath, isOpen as isFindingOpen, mistake } from './support/findings.ts'
 import { inOwnStore, sendToNexgile, setGiven, saysYes } from './support/given.ts'
 import { answers, fourGroups, ImproveRuntime, improvePath, isShown as isImproveShown, lookedAt, said as improveSaid, triedChange } from './support/improve.ts'
 import { COMPLETE, isShown as isJudgesShown, judgesPath, makeJudge, markLetters, part as judgesPart, said as judgesSaid } from './support/judges.ts'
@@ -283,4 +285,24 @@ test('a project that was given to others is taken back, before somebody has look
     await page.goto('about:blank').catch(() => {})
     await setGiven(page.request, org, false)
   }
+})
+
+test('a note to a finding is written once, also when the page knows by then that something has changed', async ({ page, org }) => {
+  const { runtime, placed: [desk] } = await working(page.request, org, [{ name: 'helpdesk', title: 'IT', agents: [{ id: 'help-desk', title: 'Help desk' }] }])
+  const name = 'Asks for the room twice'
+  await found(page.request, org, desk!, runtime, [mistake(name, [1, 2], { agent: 'help-desk' }, { kind: 'tone', worst: 'medium', isMoney: false })])
+  const { finding } = await findingOf(page.request, org, desk!.project, name)
+  await page.goto(findingPath(org, desk!.project, finding.id))
+  await isFindingOpen(page)
+
+  const [give, notes] = [page.locator('[data-give]'), findingCard(page, 'history').locator('blockquote')]
+  await give.locator('[data-give-note]').fill('asked the owner of the base to split it')
+  await pressedTwice(page, /\/findings\/[^/]+\/give$/, give.locator('[data-give-save]'))
+  await expect(give.locator('[data-give-saved]')).toBeVisible()
+  await expect(notes).toHaveText(['asked the owner of the base to split it'])
+
+  // the same words again are a second note, when somebody means them
+  await give.locator('[data-give-note]').fill('asked the owner of the base to split it')
+  await give.locator('[data-give-save]').click()
+  await expect(notes).toHaveCount(2)
 })

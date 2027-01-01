@@ -35,7 +35,7 @@ export function PlanFromFiles({ org, project, client }: { org: CurrentOrg; proje
   }, [client, isOffered, orgId, project.id])
   if (!isOffered || hasCode) return null
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-knowledge-next="">
+    <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-knowledge-next="">
       <div className="flex min-w-0 flex-1 basis-64 flex-col gap-2">
         <p className="wrap-anywhere">{t('specs.knowledge.strip.plan')}</p>
         <WritesIn client={client} orgId={orgId} project={project} language={view.language} onChanged={refresh} />

@@ -5,6 +5,7 @@
  * on one connection, from the first call that waits, whatever the number of calls: one that waits holds no connection and no transaction. A
  * notification is a hint: the thread is read again, with the rights that the caller has then. When the listening connection was
  * replaced all of them look again, and at the end of its time each looks once more, so a lost one costs time and nothing else.
+ * `channel`: the same for something else than threads, such as the shared chats (SHW-4).
  */
 import type { Db } from '@nexgile/db'
 import type { Logger } from '../../../observability/logger.ts'
@@ -43,7 +44,7 @@ export class ThreadFollowers {
   private listening: Promise<{ unlisten(): Promise<void> }> | null = null
   private look: ReturnType<typeof setInterval> | null = null
 
-  constructor(private readonly deps: { db: Pick<Db, 'listen'>; logger: Pick<Logger, 'warn'>; isDraining(): boolean }) {}
+  constructor(private readonly deps: { db: Pick<Db, 'listen'>; logger: Pick<Logger, 'warn'>; isDraining(): boolean; channel?: string }) {}
 
   get count(): number {
     return this.total
@@ -54,13 +55,13 @@ export class ThreadFollowers {
   }
 
   private async listen(): Promise<void> {
-    this.listening ??= this.deps.db.listen(FOLLOW_CHANNEL, (id) => this.waiting.get(id)?.forEach((one) => one.ring()), { onListen: () => this.ringAll() })
+    this.listening ??= this.deps.db.listen(this.deps.channel ?? FOLLOW_CHANNEL, (id) => this.waiting.get(id)?.forEach((one) => one.ring()), { onListen: () => this.ringAll() })
     try {
       await this.listening
     } catch (err) {
       // without it a call waits until its time is over and reads the thread then; the next one tries again
       this.listening = null
-      this.deps.logger.warn('Changes of threads are not heard', { event: 'cowork_threads.follow_not_heard', err })
+      this.deps.logger.warn('Changes of threads are not heard', { event: 'cowork_threads.follow_not_heard', channel: this.deps.channel ?? FOLLOW_CHANNEL, err })
     }
   }
 

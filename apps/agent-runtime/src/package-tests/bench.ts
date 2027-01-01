@@ -16,14 +16,16 @@ import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgi
 import { type Functions, type InnerRuns, StepProblem } from '@nexgile/agent-runtime/interpreter'
 import { MadeUpPictures } from '@nexgile/agent-runtime/pictures'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
+import { featuresOf } from '@nexgile/agent-runtime/releases'
 import { giveRole, putApprovedPage, putConnection, putPerson, sha256, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
-import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestRepository, TestRepositoriesSchema, type TestStoredFile } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestRepository, TestRepositoriesSchema, type TestStoredFile, VISITOR_ROLE } from '@nexgile/agent-spec/schema'
+import type { Lent } from '../connections-for-tests.ts'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
-import { hasFeature } from '../features.ts'
+import { type AreaFeature, hasFeature } from '../features.ts'
 import { startProgram, type PartsBase, type Program, type ProgramOptions } from '../program.ts'
 import type { Part } from '../parts.ts'
 import { KEYS_OF_TESTS } from '../protect-keys.ts'
@@ -38,6 +40,7 @@ import { searchFor, TestPages } from './pages.ts'
 import { TestRepositories } from './repositories.ts'
 import { type Tested, TestReleases, throwawayKey, type TestKey } from './release.ts'
 import { openRunsOf, ProgramRoom } from './room.ts'
+import { IN_TEST } from './in-test.ts'
 import { isShared, openSystems } from './systems.ts'
 import { RoomWorkers, type TestWorkers, TIMES_IN_TESTS } from './workers.ts'
 import { Writes } from './writes.ts'
@@ -49,6 +52,8 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
   workers?: TestWorkers | null
   /** Other packages whose flows and agents the tested ones may use, by their names. Without one, a test answers itself in its place. */
   others?: ReadonlyMap<string, AgentPackage>
+  /** What the Runtime lends to the tests of a draft: the secrets and the accounts of connections that stand on its pages. */
+  lent?: Lent
   /** How long the end of a test may take, once it is over. */
   endRunsMs?: number
   /** Around every model that this program asks, such as the limit of money of a round (QUA-4). */
@@ -56,6 +61,11 @@ export interface ProgramBenchOptions extends Pick<ProgramOptions, 'log' | 'env' 
 }
 
 const ROOMS = 100
+/**
+ * Each room is an area of the program, with all that an area does by itself. So there come moments when a hundred of them ask for one of its few
+ * connections to the database at once. Nobody looks at a page meanwhile, and on a computer with a lot to do a test would otherwise not run.
+ */
+const WAIT_FOR_CONNECTION_MS = 60_000
 /** Usually a moment. */
 const END_RUNS_MS = 30_000
 /** A made-up system gets links to files as the real one does, whatever the area allows. */
@@ -143,6 +153,13 @@ function withoutRows(pkg: AgentPackage, test: PackageTest): NonNullable<PackageT
   return Object.fromEntries(Object.entries(test.start ?? {}).filter(([name]) => !rows.has(name)))
 }
 
+/** The values that a workflow keeps, and the tries of its starts: an area without these parts lacks only the pages on which people look at them, and a test looks for itself. */
+const OF_PACKAGES: readonly AreaFeature[] = ['memory', 'schedules']
+function giveParts(area: { features: AreaFeature[] }, packages: readonly AgentPackage[]): void {
+  const asked = new Set(packages.flatMap(featuresOf))
+  area.features.push(...OF_PACKAGES.filter((part) => asked.has(part) && !area.features.includes(part)))
+}
+
 /** What the test says that agents remember, as runs before it would have left it. */
 const memoryOf = (pkg: AgentPackage, { memory = [] }: PackageTest) =>
   memory.map(({ agent, about, text }) => {
@@ -175,9 +192,6 @@ const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, 
 
 /** The time of a test jumps from look to look, so a task that is never finished is given up after few of them. */
 const TASKS_IN_TESTS: Partial<FollowTimes> = { roundMs: 200, pausesMs: [5_000, 60_000, 3_600_000, 43_200_000] }
-
-/** What stands in the test itself: nothing is asked of the system behind such a connection. */
-const IN_TEST: ReadonlySet<string> = new Set(['git', 'sftp', 'sharepoint', 'web'])
 
 /** Tests need an own database and a mode in which nobody works. The answer is the area whose connections and models they get. */
 export function areaIn({ development, areas }: Settings): AreaSettings {
@@ -258,6 +272,10 @@ export class ProgramBench implements Bench {
     this.area = areaIn(settings)
     this.wait = new OneWait(options.waitForDatabaseMs)
     this.connections = this.area.connections.filter(({ kind, test }) => test !== undefined && !IN_TEST.has(kind))
+  }
+
+  whyNoWay(connection: string): string | null {
+    return this.options.lent?.noWay.get(connection) ?? null
   }
 
   hasOwnSystems(pkg: AgentPackage): boolean {
@@ -352,7 +370,9 @@ export class ProgramBench implements Bench {
     try {
       const own = recordedConnections(pkg, test)
       const answered = [...own, ...(others.releases.length > 0 ? [ANSWERS_OF_THE_TEST] : [])]
-      const all = withUsedByOthers(pkg, before.flatMap(({ real }) => (real ? [real] : [])))
+      const usedReal = before.flatMap(({ real }) => (real ? [real] : []))
+      const all = withUsedByOthers(pkg, usedReal)
+      giveParts(runtime.settings.areas.find(({ id }) => id === areaId)!, [pkg, ...usedReal])
       const recorded = test.recorded || own.length > 0 ? new RecordedSystems(pkg, test, () => runtime.clock.now()) : null
       if (recorded) this.recorded.set(areaId, recorded)
       const named = this.connections.filter(({ name }) => isNamed(all, name) && !answered.includes(name))
@@ -361,7 +381,7 @@ export class ProgramBench implements Bench {
       const bases = basesOf(pkg, test)
       const nobodys = Object.keys(test.start ?? {}).find((name) => !isNamed(all, name))
       if (nobodys !== undefined) throw new CannotTest('no_such_connection', `The test says with what "${nobodys}" begins, and this package has no such connection.${others.releases.length > 0 ? ` If it is one of ${others.releases.map(({ package: name }) => `"${name}"`).join(' or ')}, give the test that package.` : ''}`)
-      const systems = await openSystems(named, withoutRows(pkg, test) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(all), shelves, bases.flatMap(({ connections }) => connections))
+      const systems = await openSystems(named, withoutRows(pkg, test) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(all), shelves, bases.flatMap(({ connections }) => connections), this.options.lent?.accounts)
       try {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
@@ -369,7 +389,8 @@ export class ProgramBench implements Bench {
         await this.furnish(runtime, areaId, { roles: [...new Set([pkg, ...before.flatMap(({ real }) => (real ? [real] : []))].flatMap((one) => rolesFor(one, test.start)))].sort(), person, people, urls: systems.urls, shelves, pkg: all, bases, answered })
         await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys, search: runtime.search.memory }, areaId, memoryOf(pkg, test))
         await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
-        if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, idOf(person), given)
+        // somebody without an account in the company has none at its systems either
+        if (person && !person.roles?.includes(VISITOR_ROLE)) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, idOf(person), given)
         if (person) for (const name of answered) if (withPerson(pkg, name)) await runtime.personAccess.give(areaId, name, idOf(person), { access: 'nothing', refresh: null, seconds: null })
         for (const [name, given] of await systems.ownAccounts()) await runtime.areaAccess.give(areaId, name, STARTER, given)
         const actor = { kind: 'person' as const, id: STARTER }
@@ -511,7 +532,7 @@ export class ProgramBench implements Bench {
   }
 
   private async programAt(at: Date | null, waitForDatabaseMs: number): Promise<Running> {
-    const { rooms = ROOMS, workers, endRunsMs: _ms, around: _, ...options } = this.options
+    const { rooms = ROOMS, workers, endRunsMs: _ms, around: _, lent, ...options } = this.options
     const { settings, area } = this
     const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
     const [judgeArea, ...free] = areas as [string, ...string[]]
@@ -521,7 +542,7 @@ export class ProgramBench implements Bench {
     for (const id of left) this.over.add(id)
     areas.push(...left)
     // a test can talk with an agent and begin with a file, and says what stands in a knowledge base and in the tables, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'chat' as const, 'connections' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
+    const features = [...new Set([...area.features, 'chat' as const, 'connections' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const, 'across' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -531,9 +552,9 @@ export class ProgramBench implements Bench {
       telemetry: { record: null, openTelemetry: null },
       releases: { keys: [(await this.ownKey()).key.trust] },
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
-      areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
+      areas: areas.map((id) => ({ ...area, id, name: id, features: [...features], connections: this.connections, files: { ...area.files, linkMinutes: area.files.linkMinutes ?? LINK_MINUTES }, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, waitForDatabaseMs, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, waitForDatabaseMs, waitForConnectionMs: WAIT_FOR_CONNECTION_MS, pictureModels: new MadeUpPictures(), protectKeys: KEYS_OF_TESTS, ...(lent && { lentSecrets: lent.secrets }), computers: this.pages.computers, aroundBenches: reachingNothing, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, addressNow: () => `${this.running!.program.url}${settings.address.path}`, aroundFunctions: this.aroundFunctions, aroundRuns: this.aroundRuns, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, git: this.repositories, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     for (const id of left) inTime(endRuns(program.runtime, id), this.options.endRunsMs ?? END_RUNS_MS).catch(() => {})
     return { program, judgeArea, free, startMs: clock.now().getTime() - began, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }

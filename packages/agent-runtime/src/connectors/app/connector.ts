@@ -905,7 +905,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         // The mark says it for sure, so what went wrong here is no proof for anybody: no answer, too many calls, or a function that says itself that
         // nobody can tell. A clear no of the system is one about us: then the check of the package is all there is
         const isAboutUs = kind === 'refused' && code !== 'bad_input' && !isBusy(code)
-        return { kind: 'not_known', code, message, ...(!isAboutUs && { cannotTell: true as const }) }
+        // it works in steps and has written down how far it came: a quote without its lines looks like a quote to everybody else
+        const mayBeAPart = (call.memory?.known ?? null) !== null
+        return { kind: 'not_known', code, message, ...(!isAboutUs && { cannotTell: true as const, ...(mayBeAPart && { mayBeAPart: true as const }) }) }
       }
       const { times, goesOn } = (found ?? {}) as { times?: number; goesOn?: boolean }
       if (times === undefined) return null

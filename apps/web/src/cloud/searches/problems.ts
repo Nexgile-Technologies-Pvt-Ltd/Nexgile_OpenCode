@@ -1,7 +1,7 @@
 /** Why something about a search was refused, and why a search waits or stands still, in words. */
 import type { CodeSearchReason, RepositoryCodeSearches } from '@nexgile/platform-client'
 import { agentsProblem } from '../agents/agents-errors'
-import { codeOf, detailString, invalidPaths, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+import { busyWords, codeOf, detailString, invalidPaths, isHandledBySession, lastWords, reasonOf, retryAfterOf, statusOf } from '../../shell/errors'
 
 export interface SearchRefusal {
   key: string
@@ -22,6 +22,9 @@ export const NOT_READY_KEYS: Readonly<Record<NonNullable<RepositoryCodeSearches[
   repository_gone: 'web.searches.notReady.repositoryGone',
   no_branch: 'web.searches.notReady.noBranch',
 }
+
+/** Why one search cannot begin though others can. */
+export const KIND_NOT_READY_KEYS: Readonly<Record<NonNullable<RepositoryCodeSearches['searches'][number]['notReady']>, string>> = { no_code_graph: 'web.searches.notReady.noCodeGraph' }
 
 /** While it waits, and while it stands still: what goes on by itself, and what needs somebody. */
 export const REASON_KEYS: Readonly<Record<CodeSearchReason, string>> = {
@@ -44,6 +47,9 @@ export const REASON_KEYS: Readonly<Record<CodeSearchReason, string>> = {
   limit_reached: 'web.searches.reason.limitReached',
   interrupted: 'web.searches.reason.interrupted',
   internal: 'web.searches.reason.internal',
+  code_graph_off: 'web.searches.reason.codeGraphOff',
+  code_graph_failed: 'web.searches.reason.codeGraphFailed',
+  language_unknown: 'web.searches.reason.languageUnknown',
 }
 
 const REASONS: Readonly<Record<string, SearchRefusal>> = {
@@ -52,6 +58,7 @@ const REASONS: Readonly<Record<string, SearchRefusal>> = {
   changed_meanwhile: { key: 'web.searches.refused.changed', isOld: true },
   no_ai_connection: { key: NOT_READY_KEYS.no_ai_connection, isOld: true },
   no_branch: { key: NOT_READY_KEYS.no_branch, isOld: true },
+  no_code_graph: { key: KIND_NOT_READY_KEYS.no_code_graph, isOld: true },
   runner_provider_not_configured: { key: NOT_READY_KEYS.no_runners, isOld: true },
 }
 
@@ -75,7 +82,8 @@ export function searchRefusal(error: unknown): SearchRefusal {
   if (code === 'forbidden' || status === 403) return { key: 'web.searches.refused.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'web.searches.refused.gone', isOld: true }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
-  if (code === 'network' || code === 'timeout' || code === 'unavailable') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const busy = busyWords(error)
+  if (busy) return busy
+  return lastWords(error)
 }

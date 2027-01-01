@@ -8,6 +8,7 @@ import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { NO_OWNER, ownersOfRun } from '../../code-owners/model'
 import { AreaList, AREAS_SHOWN } from '../AreaList'
 import { Runs } from '../RecoveryPage'
+import { StartedByOther } from '../StartForm'
 import { PlaceName } from '../parts'
 import { GonePages, LeftOut, Merges, NoRoom, PagesProgress, readAreas, refreshEvery, RESTING_REFRESH_MS, RunFacts, useStateText, WORKING_REFRESH_MS } from '../RunView'
 import { area, BANK, done, repository, run, SHOP } from './fixtures'
@@ -31,6 +32,26 @@ test('a run that was paused or stopped is read again soon while an area still en
     expect(refreshEvery(run({ state, areas }))).toBe(WORKING_REFRESH_MS)
     expect(refreshEvery(run({ state, areas: { ...areas, waiting: 2, running: 0 } }))).toBe(RESTING_REFRESH_MS)
   }
+})
+
+test('#2231: the form gave way to the run of somebody else: who started it, and the limit that does not count for it', () => {
+  const says = (by: typeof OLIVIA | null, budgetUsd: number | null, other: { isAny: boolean; budgetUsd: number | null }, maySetBudget = true) =>
+    textOf(render(createElement(StartedByOther, { run: { createdBy: by, budgetUsd }, other: { runId: uid(1), ...other }, userId: OLIVIA.id, maySetBudget })))
+  const [person, chosen] = [`${EDDIE.name} started this run while you were here. Only one goes on at a time.`, 'What you chose here does not count for it. It is kept for the next one.']
+  const limit = 'You wanted to spend $3.00 at most, and this run has no budget yet. “Set the budget” gives it one.'
+  expect(says(EDDIE, null, { isAny: false, budgetUsd: null })).toBe(person)
+  expect(says(EDDIE, null, { isAny: true, budgetUsd: null })).toBe(`${person} ${chosen}`)
+  expect(says(EDDIE, null, { isAny: true, budgetUsd: 3 })).toBe(`${person} ${chosen} ${limit}`)
+  // the run has a budget, or the person may not set one
+  expect(says(EDDIE, 50, { isAny: true, budgetUsd: 3 })).toBe(`${person} ${chosen}`)
+  expect(says(EDDIE, null, { isAny: true, budgetUsd: 3 }, false)).toBe(`${person} ${chosen}`)
+  // one's own run, of another tab: only a limit that is missing is worth a word
+  expect(says(OLIVIA, null, { isAny: true, budgetUsd: 3 })).toBe(`You started this run in another tab. Only one goes on at a time. ${chosen} ${limit}`)
+  for (const other of [{ isAny: true, budgetUsd: null }, { isAny: false, budgetUsd: null }]) expect(says(OLIVIA, null, other)).toBe('')
+  expect(says(OLIVIA, 3, { isAny: true, budgetUsd: 3 })).toBe('')
+  expect(says(null, null, { isAny: false, budgetUsd: null })).toStartWith('A former member started this run')
+  // a name is a name
+  expect(render(createElement(StartedByOther, { run: { createdBy: { ...EDDIE, name: EVIL }, budgetUsd: null }, other: { runId: uid(1), isAny: false, budgetUsd: null }, userId: OLIVIA.id, maySetBudget: true }))).not.toContain('<img')
 })
 
 test('in a run that is over nothing waits any more', () => {
@@ -60,7 +81,7 @@ describe('where a run is', () => {
     expect(said({ state: 'done', way: 'tree' }, false)).toContain('area by area')
     expect(said({ state: 'planned', allowed: [] })).toContain('nobody started the run yet')
     expect(said({ state: 'stopped' })).toContain('Somebody stopped the run')
-    expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run started')
+    expect(said({ state: 'stopped', startedAt: null })).toContain('discarded before the run wrote anything')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start', 'budget'] })).toContain('Say what the run may cost')
     expect(said({ state: 'planned', budgetUsd: null, allowed: ['plan', 'start'] })).toContain('An owner or admin of the project says first')
     expect(said({})).toBe('The agent works on 1 area.')
@@ -84,6 +105,19 @@ describe('where a run is', () => {
     expect(said({ areas, restsUntil, allowed: [] })).toBe(rests)
     // nothing failed for good yet, so there is no such button
     expect(said({ areas: { ...areas, failed: 0 }, restsUntil, allowed: ['plan'] })).toBe(rests)
+  })
+
+  test('before there is a tree it says what the reading waits for, and what is being done otherwise', () => {
+    const [areas, restsUntil] = [{ waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 }, '2026-12-31T08:01:42.000Z']
+    const reading = { state: 'reading' as const, way: 'tree' as const, areas, reading: { step: 'parts' as const, parts: 2, read: 0 } }
+    expect(said({ ...reading, restsUntil })).toBe(en('specs.recovery.now.rests', { time: formatDateTime(restsUntil) }))
+    expect(said({ ...reading, noMachine: true })).toBe(en('specs.recovery.now.noMachine'))
+    expect(said(reading)).toContain(en('specs.recovery.now.reading'))
+    // WLK-1: with a large tree the comparison takes minutes, and "one agent makes one tree" was said all the time
+    const compared = { step: 'tree' as const, parts: 2, read: 2, compared: { done: 3, of: 9 } }
+    expect(said({ ...reading, reading: compared })).toContain(en('specs.recovery.now.comparingTree'))
+    expect(said({ ...reading, isNew: true, reading: compared })).toContain(en('specs.recovery.now.comparingTreeNew'))
+    expect(said({ ...reading, reading: { step: 'tree', parts: 2, read: 2 } })).toContain(en('specs.recovery.now.makingTree'))
   })
 
   test('a paused run with a tree speaks of helpers, and one without of areas', () => {
@@ -186,6 +220,8 @@ describe('where a run is', () => {
     // WHL-5: with a tree there is a report, and nobody looks through the chats
     expect(facts({ questions: 2 })).toContain('2 questions that the code does not answer. They are in the chats')
     expect(facts({ questions: 2, way: 'tree' })).toContain('2 questions that the code does not answer. They are in the report.')
+    // WLK-5: with the switch off there is no report to look in, and the chats can be opened
+    expect(textOf(render(createElement(RunFacts, { run: run({ questions: 2, way: 'tree' }), areas: [], hasReport: false, onReview: nothing })))).toContain('2 questions that the code does not answer. They are in the chats of their areas.')
     expect(facts({ state: 'planned', startedAt: null, startedBy: null, questions: 0 })).not.toMatch(/Works for|Documents|Questions/)
   })
 })
@@ -208,6 +244,10 @@ describe('the areas', () => {
     expect(html).toContain('data-recovery-area-error="unchanged"')
     expect(html).not.toMatch(/text-destructive"[^>]*data-recovery-area-error/)
     expect(textOf(html)).not.toMatch(/Tried|Why it is left out/)
+    // nobody can take it back into a run that ended: the words name the way that is left
+    const ended = textOf(list(run({ state: 'done', allowed: [] }), [done(1), area(2, { name: 'Orders', files: 0, state: 'left_out', lastError: 'unchanged', page })]))
+    expect(ended).toContain('A new run reads it again with “Read files again that a document describes already”.')
+    expect(ended).not.toContain('Take it back in')
   })
 
   test('only the person whose chat it is creates its documents, once nothing works on it any more', () => {

@@ -25,7 +25,7 @@ an answer in the document, not only in the note of an old suggestion.
   a feature that no line of code says ([rule-evidence.md](rule-evidence.md#read-concluded-or-confirmed)): it is listed
   with the place, and is not counted as a source. What somebody wrote when they **changed the code** of a rule becomes a source
   with **Keep as source** under the answer to **Why?** ([rule-evidence.md](rule-evidence.md#why-a-rule-is-as-it-is)), and only there.
-- **What people wrote of the project itself** (with `specs.full_depth`, only by an agent, for [a product without code](recovery-runs.md#a-product-without-code)):
+- **What people wrote of the project itself** (only by an agent, for [a product without code](recovery-runs.md#a-product-without-code)):
   its description, a product page, or an answer that the person gave in Get started. It is a source of the kind "what a person said", with the name of the
   text and its heading, or with who answered and when. The server finds the words in the text of that moment and keeps them; a later change of the text
   does not change the source, and it is not looked for again.
@@ -251,7 +251,7 @@ five Owners and Admins of the file's project.
 - **It is not a difference**, as the answer to the question of **No longer right**, counts as **Still right**, unless the push changed more
   than the difference is about ([rule-evidence.md](rule-evidence.md#when-it-is-decided-which-side-is-wrong)).
 - **Before an approval**, the bar above the document and the Approve dialog say how many sources of the phase changed. A spec's
-  policy can keep a phase from being approved until each was looked at: **Changed sources block an approval**, off at first
+  policy can keep a phase from being approved until each was looked at: **Changed or withdrawn sources block an approval**, off at first
   ([approvals.md](approvals.md#who-may-approve)).
 - **Who is told**: who looks after the spec (whom it was [passed on](handover.md) to, else who made it) and the people who may approve the
   document, once a day for a file, as **Sources changed** in the app and by email ([notifications](../cloud/notifications.md)). It

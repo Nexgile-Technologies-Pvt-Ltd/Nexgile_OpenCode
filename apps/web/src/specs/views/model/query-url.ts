@@ -25,6 +25,7 @@ import {
   type WorkItemTableColumn,
   type WorkItemViewQuery as ViewQuery,
 } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
 import { workItemsPath } from '../../paths'
 
 /** The filters the address may hold, in the order it writes them (`id` is the live updates' own, never in a link). */
@@ -261,14 +262,14 @@ export function listQuery(
 
 /**
  * WI-6: the CSV export's query: the view's filters and sort as the table reads them, the table's columns in their order,
- * and the viewer's time zone when a filter follows the calendar.
+ * and the viewer's time zone, for the filters that follow the calendar and for the times in the file.
  */
 export function exportQuery(state: Pick<ViewState, 'filters' | 'sort'>, columns: readonly WorkItemTableColumn[], tz: string | null = viewerTimeZone()): WorkItemExportQueryInput {
-  return withTimeZone({ ...state.filters, ...(state.sort.length > 0 ? { sort: [...state.sort] } : {}), columns: [...columns] } as WorkItemExportQueryInput & { phase?: string[] }, tz) as WorkItemExportQueryInput
+  return { ...state.filters, ...(state.sort.length > 0 ? { sort: [...state.sort] } : {}), columns: [...columns], tz: tz ?? 'UTC' } as WorkItemExportQueryInput
 }
 
 /** The downloaded file's name: the project's key and today where the viewer is (`NEX-work-items-2027-03-14.csv`). */
-export function exportFileName(projectKey: string, now: number = Date.now(), tz: string | null = viewerTimeZone()): string {
+export function exportFileName(projectKey: string, now: number = serverNow(), tz: string | null = viewerTimeZone()): string {
   return `${projectKey}-work-items-${dateInTimeZone(now, tz ?? 'UTC')}.csv`
 }
 

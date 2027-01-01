@@ -1,0 +1,3 @@
+/** What an export holds of what people asked the company map (USE-10): privacy.ts writes them, and `EXPORTED_COLUMNS` (privacy/export-tables.ts) names them. The words of a question go to its person alone. */
+export const MAP_ASK_ORG_COLUMNS = { company_map_asked: ['org_id', 'id', 'person_id', 'state', 'reasons', 'connection_id', 'model', 'rounds', 'usd', 'created_at', 'ended_at'] } as const satisfies Record<string, readonly string[]>
+export const MAP_ASK_PERSONAL_COLUMNS = { company_map_asked: ['org_id', 'id', 'question', 'follows', 'state', 'reasons', 'plan', 'created_at'] } as const satisfies Record<string, readonly string[]>

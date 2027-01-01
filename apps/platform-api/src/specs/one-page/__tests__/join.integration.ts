@@ -10,6 +10,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { syncFeatureRules } from '../../feature-rules.ts'
 import { indexForActivity } from '../../search/index.ts'
 import { joinPair, takeJoinBack } from '../join.ts'
@@ -277,6 +278,29 @@ describe('what comes in between', () => {
     for (const words of [...PAY.criteria, ...SHIP.criteria, 'THE SYSTEM SHALL say 1.', 'THE SYSTEM SHALL say 2.', 'A line of round 1.', 'A line of round 2.']) expect([words, times(text, words)]).toEqual([words, 1])
     // from now on nothing is stored there any more, and whoever types is told
     await expect(o.write(spec.requirementsId, '# Too late', 'requirements')).rejects.toThrow()
+  })
+
+  // whoever approves a spec, answers in a comment or changes a work item has that first, and then asks for a document
+  test.each(['specs', 'spec_comment_threads', 'work_items'] as const)('somebody has a row of %s in hand in the moment of joining, and of taking it back: neither waits for the other', async (table) => {
+    const projectId = await o.project()
+    const { feature, spec } = await o.pair(projectId, 'Checkout')
+    const thread = await o.comment(spec.requirementsId, 'Which cards?', 'charge the card once')
+    const item = good(await o.call(o.P.editor, 'POST', `/spec-projects/${projectId}/work-items`, { title: 'Take a card', specId: spec.id }), 201).body
+    const id = { specs: spec.id, spec_comment_threads: thread.id, work_items: item.id }[table]
+    const meanwhile = async (documentId: string, work: () => Promise<unknown>) => {
+      let working!: Promise<unknown>
+      await o.w.t.admin.begin(async (tx) => {
+        await tx`select 1 from ${tx(table)} where id = ${id} for no key update`
+        working = work()
+        expect(await answeredOrWaiting(o.w, working)).toBe('waiting')
+        await tx`set local lock_timeout = '2s'`
+        await tx`select 1 from spec_documents where id = ${documentId} for no key update`
+      })
+      return working
+    }
+    const { joinId } = good((await meanwhile(spec.requirementsId, () => o.join(projectId, feature, spec.id))) as Awaited<ReturnType<typeof o.join>>).body
+    good((await meanwhile(feature, () => o.takeBack(projectId, joinId))) as Awaited<ReturnType<typeof o.takeBack>>)
+    good(await o.bySlug(projectId, spec.slug))
   })
 
   test('somebody who never stops writing: it says so after a while, and nothing is half done', async () => {

@@ -76,6 +76,12 @@ export function commentMentions(body: string): string[] {
   return out
 }
 
+/**
+ * What of the quoted text stood at another place too when the thread was started: the words, their whole sentence, or all that the quote
+ * holds. After these words were deleted, the thread is not on the others.
+ */
+export const QuoteAlike = z.enum(['words', 'sentence', 'whole'])
+
 /** Where a thread points: a range (relative positions and the quote) or the whole document. */
 export const CommentAnchor = z.union([
   z.strictObject({
@@ -83,6 +89,7 @@ export const CommentAnchor = z.union([
     start: SuggestionRelativePosition,
     end: SuggestionRelativePosition,
     quote: z.strictObject({ exact: z.string().max(COMMENT_LIMITS.quoteExact), prefix: z.string().max(COMMENT_LIMITS.quoteContext), suffix: z.string().max(COMMENT_LIMITS.quoteContext) }),
+    alike: QuoteAlike.optional(),
   }),
   z.strictObject({ type: z.literal('document') }),
 ])
@@ -94,7 +101,7 @@ export type CommentAnchor = z.infer<typeof CommentAnchor>
  * text, 409 `anchor_ambiguous` or `anchor_not_found` otherwise), or the whole document.
  */
 export const CommentAnchorInput = z.union([
-  z.strictObject({ type: z.literal('range'), start: SuggestionRelativePosition, end: SuggestionRelativePosition, quote: SuggestionQuote }),
+  z.strictObject({ type: z.literal('range'), start: SuggestionRelativePosition, end: SuggestionRelativePosition, quote: SuggestionQuote, alike: QuoteAlike.optional() }),
   z.strictObject({ type: z.literal('quote'), quote: SuggestionQuote }),
   z.strictObject({ type: z.literal('document') }),
 ])

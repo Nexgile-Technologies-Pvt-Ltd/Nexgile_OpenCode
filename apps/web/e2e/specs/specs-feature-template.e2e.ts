@@ -300,17 +300,26 @@ test('odd texts are said and never lost: no Requirements, nothing at all, too lo
 
   // Saved, but the answer got lost: Try again finds the very text stored and says so, not that somebody else was here
   await markdown(page).fill(mine.replace('Mine.', 'Mine, stored once.'))
+  // The project says at once that the template changed, and what the page reads then ends the problem by itself: that waits here
+  const pressed = Promise.withResolvers<void>()
+  let isLost = false
   await page.route(url, async route => {
-    if (route.request().method() !== 'PUT') return route.continue()
-    await route.fetch()
-    return route.abort()
-  }, { times: 1 })
+    if (route.request().method() === 'PUT' && !isLost) {
+      isLost = true
+      await route.fetch()
+      return route.abort()
+    }
+    await pressed.promise
+    return route.continue()
+  })
   await save(page).click()
   await expect(page.locator('[data-specs-problem]')).toBeVisible()
   await page.getByRole('button', { name: en('specs.project.retry') }).click()
+  pressed.resolve()
   await expect(page.getByText(words('feature.saved'))).toBeVisible()
   await expect(page.getByText(words('changedMeanwhile'))).toHaveCount(0)
   await expect(markdown(page)).toHaveValue(mine.replace('Mine.', 'Mine, stored once.'))
+  await page.unroute(url)
   await markdown(page).fill(mine)
   await save(page).click()
   await expect(state(page)).toBeVisible()

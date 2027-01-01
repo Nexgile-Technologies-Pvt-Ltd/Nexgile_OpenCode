@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ChartLine, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioTrendFormat, StudioTrendReport } from '@nexgile/platform-client'
-import { formatDateTime, formatNumber } from '../../format'
+import { browserTimeZone, formatDateTime, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -16,7 +16,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { holdsWords } from '../../shell/find-words'
-import { fileNameOf } from '../../specs/demands/model'
+import { fileNameOf } from '../../specs/file-name'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { LINK, Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
@@ -32,6 +32,7 @@ import { lookOf, ONE_LINE, Sample } from './looks'
 import { DRAWN_JUDGES, FIRST_JUDGES, judgesOf, keyOfJudge, linesOf, MEASURES, pointsOf, scaleOf, SPANS, type Measure, type Span } from './values'
 import { changedWords, costWords, judgeWords, pointWords, rightWords, sayValue, timeOf } from './words'
 import './trend.css'
+import { useFindInAddress } from '../find-in-address'
 
 /** So many lines of the table at first, and with each press. */
 const PAGE = 50
@@ -60,7 +61,7 @@ export function Trend({ client, params, place, hrefOf, onMove, version }: TrendP
   const versions = useMemo(() => pointsOf(reports, null).length, [reports])
   const points = useMemo(() => pointsOf(reports, place.span), [reports, place.span])
   const save = (format: StudioTrendFormat) => void file.run(format, async () => {
-    const res = await platform.download('studio.testReports.file', { params, query: { format, ...(format === 'csv' && spreadsheetQuery()) } })
+    const res = await platform.download('studio.testReports.file', { params, query: { format, ...(format === 'csv' && { timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() }) } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), `test-reports.${format}`))
   })
   const turn = (to: Partial<TestsPlace>) => navigateShell(hrefOf({ ...place, ...to }), { replace: true })
@@ -172,7 +173,7 @@ function Table({ reports, hrefOf, onMove }: { reports: readonly StudioTrendRepor
   const { t } = useTranslation()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useFindInAddress('find')
   const [most, setMost] = useState(PAGE)
   const lines = useMemo(() => (isOpen ? reports.map((report) => ({ report, changed: changedWords(t, report) })) : []), [isOpen, reports, t])
   const found = lines.filter(({ report: { version, release, read }, changed }) => holdsWords(search, String(version), release?.version ?? '', read ? t(`studio.trend.result.${read.result}`) : t('studio.trend.unread'), ...changed, ...(read?.numbers.judges.map(({ title }) => title) ?? [])))

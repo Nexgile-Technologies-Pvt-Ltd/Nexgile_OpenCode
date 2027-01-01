@@ -101,6 +101,8 @@ export type StartResult =
       waitsFor?: BudgetStopTold
       /** Of a start with an access key that has a budget: what is left of it now. */
       own?: OwnBudget & { seconds: number }
+      /** Of `StartRequest.asksForPerson`: where help is, for whoever may hurt themselves. In German or English. */
+      say?: string
     }
   | StartRefused
 
@@ -138,6 +140,11 @@ export interface StartRequest {
   takesWordsForFiles?: boolean
   /** When the run fails, it is tried again as a whole, as this says (STP-5). Not when the case has its run already. */
   tryAgain?: TryAgainSetting
+  /**
+   * Whoever writes this wants a person of the company (TLK-2). Signs that they may hurt themselves hold nothing back then, or nobody could reach them: the case begins at once,
+   * the people of the area hear of it, and `say` tells the writer where help is.
+   */
+  asksForPerson?: boolean
   /** Written with the new run, in the same transaction, and not when the case has its run already. What it throws takes the start back. */
   alsoWrite?(tx: AreaTx, runId: string): Promise<void>
 }
@@ -207,7 +214,7 @@ export interface StartsOptions {
     /** Null: there is no such release here, or it cannot be read any more. */
     load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
   }
-  content: Pick<ContentChecks, 'check'>
+  content: Pick<ContentChecks, 'check' | 'knownIn'>
   hidesInName: HidesInName
   /** Whom to tell and what to say when an input can hurt people. Left out: what holds until an area writes something else. */
   harm?: HarmDesk

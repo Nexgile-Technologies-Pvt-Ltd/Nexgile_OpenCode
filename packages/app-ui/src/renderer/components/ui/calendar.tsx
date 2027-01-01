@@ -6,6 +6,8 @@
  */
 
 import * as React from 'react'
+import { getDateLocale } from '@nexgile/shared/i18n/date-locale'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { DayButton, DayPicker, getDefaultClassNames } from 'react-day-picker'
 
@@ -18,6 +20,7 @@ function Calendar({
   showOutsideDays = true,
   captionLayout = 'label',
   formatters,
+  locale = getDateLocale(shownLocale('en')),
   ...props
 }: React.ComponentProps<typeof DayPicker>) {
   const defaultClassNames = getDefaultClassNames()
@@ -26,10 +29,11 @@ function Calendar({
     <DayPicker
       showOutsideDays={showOutsideDays}
       captionLayout={captionLayout}
+      locale={locale}
       formatters={{
         // Show short month names in the dropdown (Jan, Feb, ...)
         formatMonthDropdown: (date) =>
-          date.toLocaleString('default', { month: 'short' }),
+          date.toLocaleString(shownLocale(), { month: 'short' }),
         ...formatters,
       }}
       className={cn(

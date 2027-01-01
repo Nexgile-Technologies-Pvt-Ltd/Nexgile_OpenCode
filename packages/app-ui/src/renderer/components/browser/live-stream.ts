@@ -63,6 +63,14 @@ export interface LiveStream {
   dispose(): void
 }
 
+/**
+ * What the view says. While the connection is away it says that it connects again, and it does so by itself (`onReconnected`): the last picture would look like
+ * one that is live, and what was asked in that moment (the offline banner makes the picture smaller, which asks for another size) failed for no other reason.
+ */
+export function shownState(state: LiveStreamState, isAway: boolean): LiveStreamState['kind'] {
+  return isAway && (state.kind === 'live' || state.kind === 'failed' || state.kind === 'stalled') ? 'restarting' : state.kind
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

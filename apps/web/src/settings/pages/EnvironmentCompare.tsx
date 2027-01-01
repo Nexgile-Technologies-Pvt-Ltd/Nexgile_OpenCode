@@ -86,7 +86,7 @@ function VersionField({ label, value, options, onChange }: { label: string; valu
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
-      <select id={id} value={value} onChange={event => onChange(Number(event.target.value))} className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      <select id={id} value={value} onChange={event => onChange(Number(event.target.value))} className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
         {options.map(option => <option key={option.number} value={option.number}>{option.label}</option>)}
       </select>
     </div>

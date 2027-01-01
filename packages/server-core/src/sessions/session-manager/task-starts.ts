@@ -29,8 +29,8 @@ type Given = { projectId: string; threadId: string; at: number }
 
 /** Starts that were handed to a thread and are not in its chat yet (a worktree that comes back takes minutes). */
 const onTheirWay = new Map<string, Given>()
-/** The call that a workspace works on: the next one waits for it. */
-const calls = new Map<string, Promise<unknown>>()
+/** The call that a workspace works on, of each program: the next one waits for it. */
+const callsOf = new WeakMap<SessionManager, Map<string, Promise<unknown>>>()
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -38,6 +38,8 @@ export async function startTasks(this: SessionManager, workspaceId: string, star
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) throw new Error('Workspace not found')
   if (!Array.isArray(starts) || starts.length > TASK_STARTS_PER_CALL) throw new Error(`The starts of tasks are a list of at most ${TASK_STARTS_PER_CALL}`)
+  const calls = callsOf.get(this) ?? new Map<string, Promise<unknown>>()
+  callsOf.set(this, calls)
   const before = calls.get(workspace.id) ?? Promise.resolve()
   const until = Date.now() + CALL_MS
   const own = before.catch(() => undefined).then(() => startInOrder.call(this, workspace.id, starts, until))
@@ -84,6 +86,8 @@ async function startOne(this: SessionManager, workspaceId: string, start: TaskSt
   onTheirWay.delete(start.id)
   try {
     const run = await this.runScheduledTask({ workspaceId, taskId: start.taskId, trigger: 'start', start })
+    // AUT-3: the task's own look at GitHub starts it for the same event at this moment
+    if (run.underWay) return null
     if (run.limit?.waits) return { taskId: start.taskId, by: run.limit.by, until: run.limit.until }
     if (run.skipped !== undefined) return { id: start.id, state: 'skipped', reason: run.skipped, ...(run.limit ? { limit: { by: run.limit.by, until: run.limit.until } } : {}) }
     if (run.threadId && run.projectId && run.continued) {
@@ -116,7 +120,12 @@ async function isKept(this: SessionManager, workspaceId: string, start: TaskStar
 
 /** AUT-5: a start that waited for the limits of its task and went to a thread that is there: until its words are on the disk. */
 export async function waitedArrived(this: SessionManager, workspaceId: string, waited: string, given: { projectId: string; threadId: string }): Promise<void> {
-  await hasArrived.call(this, workspaceId, { waited }, given, ON_ITS_WAY_MS)
+  await stampArrived.call(this, workspaceId, { waited }, given)
+}
+
+/** Waits until a start is in the thread that it was given to; false when it never came. */
+export async function stampArrived(this: SessionManager, workspaceId: string, start: StampedStart, given: { projectId: string; threadId: string }): Promise<boolean> {
+  return hasArrived.call(this, workspaceId, start, given, ON_ITS_WAY_MS)
 }
 
 async function hasArrived(this: SessionManager, workspaceId: string, start: StampedStart, given: { projectId: string; threadId: string }, forMs: number): Promise<boolean> {

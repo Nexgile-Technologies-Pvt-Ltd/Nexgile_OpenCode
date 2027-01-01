@@ -16,7 +16,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FIGMA_LIMITS } from '@nexgile/platform-client'
 import { moveBy, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
+import { answeredOrWaiting, oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { useShownSourcesSwitch } from '../../source-changes/switch.ts'
+import { storeFrame } from '../store.ts'
 import * as world from './frames-world.ts'
 import { A, audits, call, calls, choose, clear, closeWorld, connect, draw, errorOf, jobs, name, newDoc, newFile, nextDay, ofProject, openWorld, orgPath, P, payFrame, picture, rest, run, sources, stillRight, sweep, toCheck, TOKEN, view, wordsIn } from './frames-world.ts'
 
@@ -241,6 +243,23 @@ describe('a frame changes', () => {
     expect(errorOf(await stillRight(P.editor, doc, before!))).toEqual([409, 'conflict', 'changed_again'])
   })
 
+  test('"still right" is said while the file is looked at: it waits for the frame, and has nothing that the look asks for next', async () => {
+    const { file, pay, doc } = await shown()
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    await nextDay()
+    const [source] = await sources(doc)
+    const said = await oneAfterTheOther(
+      world.w,
+      (tx) => tx`select 1 from figma_frames where id = ${source!.frame!.frameId} for no key update`,
+      () => stillRight(P.editor, doc, source!),
+      async (tx) => {
+        await tx`select 1 from requirement_sources where id = ${source!.id} for no key update`
+        await tx`select 1 from requirement_source_frames where source_id = ${source!.id} for update`
+      },
+    )
+    expect([said.status, (await states(doc))['1.1']]).toEqual([200, 'same'])
+  })
+
   test('only the versions that a place rests on, and their pictures, are kept', async () => {
     const { file, pay, doc, first } = await shown()
     const label = wordsIn(pay, 'Pay now')
@@ -259,6 +278,35 @@ describe('a frame changes', () => {
     expect(await versions()).toEqual([4])
     expect((await picture(P.viewer, first.frame!.frameId, 1)).status).toBe(404)
     expect((await picture(P.viewer, first.frame!.frameId, 4)).status).toBe(302)
+  })
+})
+
+describe('two at the same moment', () => {
+  test('a reading stores the frames of a file while somebody names some of them: neither waits for the other', async () => {
+    const { w } = world
+    const { file, done, chosen, doc, first } = await shown()
+    /** `other` has the file, as both have it first, and then asks for its frames. */
+    const beside = async <T>(other: () => Promise<T>): Promise<T> => {
+      let doing: Promise<T> | undefined
+      await w.t.admin.begin(async (tx) => {
+        await tx`select 1 from figma_files where id = ${chosen.id} for no key update`
+        doing = other()
+        expect(await answeredOrWaiting(w, doing)).toBe('waiting')
+        await tx`set local lock_timeout = '2s'`
+        await tx`select 1 from figma_frames where file_id = ${chosen.id} for update`
+      })
+      return doing!
+    }
+    // as a reading does it: the frames, and then that the file was read
+    const reading = () =>
+      w.t.db.withOrg(A, async (tx) => {
+        const { gone } = await storeFrame(tx, first.frame!.frameId, 'gone', new Date(w.clock.now))
+        await tx.sql`update figma_files set updated_at = now() where id = ${chosen.id}`
+        return gone
+      })
+    expect(await beside(reading)).toBe(2)
+    expect(await states(doc)).toEqual({ '1.1': 'gone', '1.2': 'same', '1.3': 'gone' })
+    expect((await beside(() => name(P.editor, doc, file.link(done.id), '1.1'))).status).toBe(201)
   })
 })
 

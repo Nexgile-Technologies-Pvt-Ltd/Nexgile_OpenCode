@@ -389,8 +389,14 @@ export const CONNECTION_PLACES: readonly Place[] = [
   {
     file: 'apps/agent-runtime/src/package-tests/bench.ts',
     what: 'What stands behind it in a test when that is not a made-up system with a world for each test.',
-    knows: or(compared, inside('const IN_TEST')),
-    nothing: { for: ['http', 'mcp', 'a2a', 'sql', 'servicenow', 'app'], because: 'the settings of the test name a made-up system' },
+    knows: compared,
+    nothing: { for: ['http', 'mcp', 'a2a', 'sql', 'servicenow', 'app', 'sharepoint'], because: 'the settings of the test name a made-up system, or its content stands in the test' },
+  },
+  {
+    file: 'apps/agent-runtime/src/package-tests/in-test.ts',
+    what: 'Whether its content stands in the test itself, so that nothing outside is asked.',
+    knows: inside('const IN_TEST'),
+    nothing: { for: ['http', 'mcp', 'a2a', 'sql', 'servicenow', 'app', 'worker', 'documents', 'tables', 'knowledge'], because: 'the settings of the test name a made-up system, or something else stands behind it' },
   },
   { file: 'infra/dev', what: 'A made-up service that refuses what the real one refuses, with the address of the page that says so. `agents:dev` starts it.', knows: has((name) => `\\b${name}\\b`) },
   // --- Studio, and the pages ---

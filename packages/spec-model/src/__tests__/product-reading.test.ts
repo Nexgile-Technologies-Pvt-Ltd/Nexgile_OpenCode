@@ -70,6 +70,12 @@ describe('the prompt of a part', () => {
     expect(alone).toContain('The file is F1.');
   });
 
+  test('what to do with tests is said only when somebody asked for them', () => {
+    const one = { kind: 'code', items, part: 1, of: 1, language: 'English' } as const;
+    expect(buildReadPartPrompt({ ...one, withTests: true })).toContain('it has its place at the feature that it checks');
+    expect(buildReadPartPrompt(one)).not.toContain('Tests are among the files');
+  });
+
   test('asks documents for something else than code', () => {
     const p = buildReadPartPrompt({ kind: 'documents', items: [{ key: 'D1', name: 'Handbook, Orders', text: 'Returns' }], part: 1, of: 1, language: 'English' });
     expect(p).toContain('<untrusted_piece key="D1" name="Handbook, Orders">');

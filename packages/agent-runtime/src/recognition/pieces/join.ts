@@ -64,17 +64,22 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
     return { word, on: on.map(({ piece }) => piece) }
   })))
 
+  const under = new Map<KeptPiece, Array<{ word: KeptWord; on: KeptPiece[] }>>(pieces.map((piece) => [piece, []]))
+  for (const one of lines.flat(2)) for (const piece of one.on) under.get(piece)!.push(one)
+
   // printed words are taken from the first reading, whose words a person can put right one by one. The second one helps where the first was not sure
   for (const { piece } of placed) {
     if (piece.kind !== 'print' && piece.kind !== 'table') continue
-    const under = lines.flat(2).filter(({ on, word }) => on.includes(piece) && word.text !== '')
-    const isKnown = under.length > 0 && under.every(({ word }) => word.isSure) && (piece.kind !== 'print' || lengthOf(under) >= 0.8 * plain(piece.text).length) && !piece.corrected
-    if (!isKnown && (isSurePiece(piece) || piece.kind === 'table' || under.length === 0) && !under.some(({ word }) => word.corrected)) used.add(piece)
+    const read = under.get(piece)!.filter(({ word }) => word.text !== '')
+    const isKnown = read.length > 0 && read.every(({ word }) => word.isSure) && (piece.kind !== 'print' || lengthOf(read) >= 0.8 * plain(piece.text).length) && !piece.corrected
+    if (!isKnown && (isSurePiece(piece) || piece.kind === 'table' || read.length === 0) && !read.some(({ word }) => word.corrected)) used.add(piece)
   }
   for (const { piece } of placed) if (piece.kind !== 'print' && piece.kind !== 'table') used.add(piece)
 
   const labels = new Set<KeptWord>(placed.filter(({ piece }) => used.has(piece)).flatMap((one) => labelOf(one, lines.map((cells) => cells.flat().map(({ word }) => ({ word, ...level({ x: word.x * scale, y: word.y * scale }), h: word.h * scale }))))))
-  const isGone = ({ word, on }: { word: KeptWord; on: readonly KeptPiece[] }): boolean => word.corrected === undefined && (labels.has(word) || on.some((piece) => used.has(piece) && isSaidBy(piece, word)))
+  const ink = new Set<KeptWord>(pieces.flatMap((piece) => sameInkOf(piece, under.get(piece)!.map(({ word }) => word))))
+  const isGone = ({ word, on }: { word: KeptWord; on: readonly KeptPiece[] }): boolean =>
+    word.corrected === undefined && (labels.has(word) || ink.has(word) || on.some((piece) => used.has(piece) && (isSaidBy(piece, word) || isSaidBy(before(piece), word))))
   const kept = lines.map((cells) => cells.map((cell) => cell.filter((one) => !isGone(one)).map(({ word }) => word)))
   const out: Array<{ line: JoinedLine; u: number; v: number; from: number; to: number }> = kept.flatMap((cells) => {
     const words = cells.flat()
@@ -100,6 +105,12 @@ export function joined(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angl
 export function usedOf(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angle'> | null, found: KeptPieces): { words: ReadonlySet<KeptWord>; pieces: ReadonlySet<KeptPiece> } {
   const lines = joined(page, found)
   return { words: new Set(lines.flatMap((line) => ('cells' in line ? line.cells.flat() : []))), pieces: new Set(lines.flatMap((line) => ('piece' in line ? [line.piece] : []))) }
+}
+
+/** What people see as found on a page. Print that the first reading has read just as well stands among the words of the page, and is no thing of its own. */
+export function shownOn(page: Pick<KeptPage, 'lines' | 'width' | 'height' | 'angle'> | null, found: KeptPieces): KeptPiece[] {
+  const { pieces } = usedOf(page, found)
+  return piecesOn(found).filter((piece) => piece.kind !== 'print' || piece.corrected !== undefined || pieces.has(piece))
 }
 
 /**
@@ -140,6 +151,23 @@ function labelOf({ piece, v }: { piece: KeptPiece; v: number }, lines: ReadonlyA
       }
     }
   return []
+}
+
+/** The piece as it was read, before a person has put it right: what the first reading has made of it is as wrong. */
+const before = (piece: KeptPiece): KeptPiece => (piece.corrected ? ({ ...piece, ...piece.corrected.was } as KeptPiece) : piece)
+
+/**
+ * A note by hand that the first reading has read word for word, with one word a little otherwise: "lose" for "loose". A short word alone says too little
+ * for that (`isAlmost`), but here the others stand around it. A number with another digit is another number here too.
+ */
+function sameInkOf(piece: KeptPiece, under: readonly KeptWord[]): KeptWord[] {
+  const own = before(piece)
+  if (own.kind !== 'handwriting') return []
+  const said = own.text.split(/\s+/).map(plain).filter(Boolean)
+  const read = under.filter(({ text }) => plain(text) !== '')
+  if (said.length < 3 || read.length !== said.length) return []
+  const others = read.filter(({ text }, at) => plain(text) !== said[at])
+  return others.length === 1 && !/\p{N}/u.test(plain(others[0]!.text) + said[read.indexOf(others[0]!)]!) ? others : []
 }
 
 /** Whether the piece says this word already, or the word is what the first reading made of the piece. */

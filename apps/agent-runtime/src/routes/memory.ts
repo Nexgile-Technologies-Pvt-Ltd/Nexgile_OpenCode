@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, GivenTime, Id, reason, Search, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { About, aboutOf, assertHere, CHANGERS, EntryCursor, entryCursor, FEATURE, FoundBy, FromProgram, fromProgram, HELD, Memory, OnlyWords, OWN, ownPerson, peopleOf, READERS, viewerOf, WeightNow, weightNow, zoneOf } from './memory-shared.ts'
@@ -447,9 +448,9 @@ export const memoryRoutes = [
       /** Of the area. All times of the page stand in it. */
       timeZone: z.string(),
     }),
-    async handle({ runtime, area }) {
+    async handle({ runtime, area, caller }) {
       const timeZone = zoneOf(runtime, area)
-      const { months, counts, idle } = await runtime.memory.growth(area, timeZone)
+      const { months, counts, idle } = await runtime.memory.growth(area, timeZone, viewerOf(caller, area))
       const deletions = await runtime.memory.deletions(area)
       return { months, counts: counts.map(({ after, ...one }) => ({ ...one, month: after - 1 })), idle, deletions: deletions.map(({ id, what, entries, left, at }) => ({ id, what, entries, left, at })), timeZone }
     },
@@ -561,16 +562,17 @@ export const memoryRoutes = [
     summary: 'Everything that `my_memory.list` shows on all of its pages, as a file to take along: as JSON for programs, or as Markdown to read.',
     query: z.object({ format: z.enum(['json', 'markdown']).default('json'), /** Of the words around the entries in Markdown. */ language: z.enum(EXPORT_LANGUAGES).default('en') }),
     answer: { own: 'A file: JSON as below, or in Markdown a text with a heading for each agent.', json: { 200: OwnFile } },
-    async handle({ runtime, area, caller, query }) {
+    async handle({ runtime, requestId, area, caller, query }) {
       const person = ownPerson(caller)
       const [entries, waiting, { objectedAt }] = await Promise.all([runtime.ownMemory.all(area, person), runtime.ownMemory.waiting(area, person), runtime.ownMemory.count(area, person)])
       if (entries.length + waiting.length === 0 && objectedAt === null) assertHere(caller, area)
       const names = await namesIn(runtime, area, peopleIn(entries))
       const found = entries.map((one) => ownOf(one, names))
       const proposals = waiting.map(proposalOf)
-      const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="memory-about-me.${ending}"` })
+      const file = (type: string, ending: string): Record<string, string> => ({ 'content-type': type, 'content-disposition': `attachment; filename="memory-about-me-${area}.${ending}"` })
       if (query.format === 'markdown') return new Response(ownAsMarkdown(found, proposals, { language: query.language, timeZone: zoneOf(runtime, area), objectedAt }), { headers: file('text/markdown; charset=utf-8', 'md') })
-      return new Response(`${JSON.stringify(OwnFile.parse({ format: 'nexgile.my-memory/v1', objectedAt, entries: found, proposals }), null, 2)}\n`, { headers: file('application/json', 'json') })
+      const own = await inForm(OwnFile, { format: 'nexgile.my-memory/v1', objectedAt, entries: found, proposals }, runtime, { route: 'my_memory.export', request: requestId })
+      return new Response(`${JSON.stringify(own, null, 2)}\n`, { headers: file('application/json', 'json') })
     },
   }),
   route({

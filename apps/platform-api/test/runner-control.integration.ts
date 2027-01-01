@@ -24,7 +24,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { createLocalJWKSet, jwtVerify } from 'jose'
-import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
+import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat, RunnerHeartbeatResponse, RunnerPeopleResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { changeFlag } from '../src/flags/store.ts'
@@ -705,7 +705,7 @@ describe('heartbeats', () => {
     expect(before.answer.containers).toBeUndefined()
     const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
       await changeFlag(w.t.db, 'cloud.containers', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-5 test' })
-      await app.deps.flags.refresh()
+      await app.deps.flags.reread()
     }
     try {
       await flag({ enabled: true, allowOrgs: [A()] })
@@ -724,6 +724,30 @@ describe('heartbeats', () => {
     } finally {
       await flag({ enabled: false })
     }
+  })
+
+  test('phones (MCH-8): with the switch on, the register answer and every heartbeat say whether the licence is accepted, and nothing without it', async () => {
+    const phones = async (r: { session: string }) => (await rc('POST', 'heartbeat', r.session, heartbeatBody())).body.phones
+    const flag = async (rules: { enabled: boolean; allowOrgs?: string[] }) => {
+      await changeFlag(w.t.db, 'cloud.phone_emulator', () => rules, { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'MCH-8 test' })
+      await app.deps.flags.refresh()
+    }
+    const accept = (isAccepted: boolean) => app.call(ctx.members.A.admin, 'PUT', `/api/v1/orgs/${A()}/settings/phones`, { isAccepted, licence: '2019-01-16' })
+    const before = await running()
+    expect([before.answer.phones, await phones(before)]).toEqual([undefined, undefined])
+    try {
+      await flag({ enabled: true, allowOrgs: [A()] })
+      expect(await phones(before)).toEqual({ licenceAccepted: false })
+      expect((await accept(true)).status).toBe(200)
+      const [ours, theirs] = [await running(), await running(B())]
+      expect([ours.answer.phones, await phones(ours)]).toEqual([{ licenceAccepted: true }, { licenceAccepted: true }])
+      expect([theirs.answer.phones, await phones(theirs)]).toEqual([undefined, undefined])
+      await accept(false)
+      expect(await phones(ours)).toEqual({ licenceAccepted: false })
+    } finally {
+      await flag({ enabled: false })
+    }
+    expect(await phones(before)).toBeUndefined()
   })
 
   test('secretsVersion changes when a secret of the workspace changes', async () => {
@@ -912,6 +936,7 @@ describe('limits and listeners', () => {
       'runner.refresh': { key: 'runner', limit: 10, windowSeconds: 3600 },
       'runner.heartbeat': { key: 'runner', limit: 6, windowSeconds: 60 },
       'runner.gitCredentials': { key: 'runner', limit: 60, windowSeconds: 3600 },
+      'runner.people': { key: 'runner', limit: 120, windowSeconds: 60 },
       'runner.protectorKey': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.secrets': { key: 'runner', limit: 30, windowSeconds: 3600 },
       'runner.events': { key: 'runner', limit: 120, windowSeconds: 60 },
@@ -1044,7 +1069,7 @@ describe('git-credentials', () => {
     expect(r.answer.workspace.repositories.map((x: { cloneUrl: string }) => x.cloneUrl)).toEqual(g.names.slice(0, 2).map((name) => `http://runner-gateway.test:${port}/${name}.git`))
     const res = await rc('POST', 'git-credentials', r.session, {})
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'no-store'])
-    const bot = await app.deps.git.botIdentity()
+    const bot = await app.deps.git.botIdentity(res.body.credentials[0].token)
     expect(res.body.credentials).toEqual([
       {
         provider: 'github',
@@ -1329,7 +1354,7 @@ describe('events', () => {
     const flag = async (on: boolean) => {
       await w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${OWN_ROLES_FLAG}, ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
         on conflict (key) do update set rules = excluded.rules, updated_at = now()`
-      await api.deps.flags.refresh()
+      await api.deps.flags.reread()
     }
     const r = await running()
     const place = async (who: Person, role: 'editor' | 'viewer') => expect((await api.call(owner, 'PUT', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${who.userId}`, { role })).status).toBeLessThan(300)
@@ -1339,7 +1364,15 @@ describe('events', () => {
       w.clock.now += 11_000
       const answer = await rc('POST', 'heartbeat', r.session, heartbeatBody())
       expect(answer.status).toBe(200)
-      return RunnerHeartbeatResponse.parse(answer.body).people
+      const beat = RunnerHeartbeatResponse.parse(answer.body).people
+      // the same list, asked for by itself: right before a merge (LST-3)
+      expect((await now()).people).toEqual(beat)
+      return beat
+    }
+    const now = async () => {
+      const answer = await rc('GET', 'people', r.session)
+      expect([answer.status, answer.headers.get('cache-control')]).toEqual([200, 'no-store'])
+      return RunnerPeopleResponse.parse(answer.body)
     }
     const byId = (list: ReadonlyArray<{ id: string }>) => [...list].sort((a, b) => (a.id < b.id ? -1 : 1))
     expect(await people()).toBeUndefined()
@@ -1355,6 +1388,13 @@ describe('events', () => {
       expect(list.map((one) => ({ ...one, rights: one.rights && [...one.rights].sort() }))).toEqual(byId([
         { id: owner.userId, isOwner: true, rights: undefined }, { id: editor.userId, rights: undefined }, { id: viewer.userId, rights: ['cowork.sources.use', 'cowork.threads.start'] },
       ] as never) as never)
+      // what changes now is said now, without a heartbeat between
+      const support = `/api/v1/orgs/${A()}/roles/${made.body.id}`
+      const withMerge = await api.call(owner, 'PATCH', support, { expectedVersion: made.body.version, rights: ['cowork.threads.start', 'cowork.merge'] })
+      expect(withMerge.status).toBe(200)
+      expect((await now()).people!.find((one) => one.id === viewer.userId)!.rights).toContain('cowork.merge')
+      expect((await api.call(owner, 'PATCH', support, { expectedVersion: withMerge.body.version, rights: ['cowork.threads.start'] })).status).toBe(200)
+      expect((await now()).people!.find((one) => one.id === viewer.userId)!.rights).toEqual(['cowork.threads.start'])
       // taken away in the workspace: gone with the next answer
       expect((await api.call(owner, 'DELETE', `/api/v1/orgs/${A()}/workspaces/${r.id}/access/${viewer.userId}`)).status).toBeLessThan(300)
       expect((await people())!.map((one) => one.id)).toEqual([owner.userId, editor.userId].sort())
@@ -1542,7 +1582,7 @@ describe('platform calls and GitHub wakes (M3)', () => {
     // The GitHub wakes as main.ts subscribes them for the worker role, with a limit store on the world's clock, and
     // a worker that runs only the github.webhook job (the other Git jobs would sync this file's installations).
     m3.wakeLimits = new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 })
-    m3.removeWakes = registerRunnerGitHubWakes({ bus: w.deps.git.bus, db: w.t.db, runners: m3.runners, rateLimitStore: m3.wakeLimits, logger: m3.log.logger, metrics })
+    m3.removeWakes = registerRunnerGitHubWakes({ bus: w.deps.git.bus, db: w.t.db, runners: m3.runners, rateLimitStore: m3.wakeLimits, logger: m3.log.logger, metrics, now: () => w.clock.now })
     const registry = new JobRegistry()
     registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, jobCtx) => runWebhookJob(w.deps.git, payload, jobCtx) })
     m3.workerLog = createCapturingLogger({ env: 'test', version: 'test' })
@@ -1777,6 +1817,46 @@ describe('platform calls and GitHub wakes (M3)', () => {
     await m3Until(async () => (await row(r.id)).desired_state === 'running', 'the wake after the window', 30_000)
     expect(await auditRows('workspace.started', { orgId: A(), targetId: r.id })).toHaveLength(2)
     await m3Until(() => deliveryDone(third.deliveryId), 'the third delivery')
+    await m3.runners.idle()
+  })
+
+  test('LST-6: a workspace that runs is told at its next heartbeat to which of its pull requests something happened, once, when nothing more has happened for 5 seconds', async () => {
+    const repos = await repositories(A(), 1)
+    const [repo] = repos.names
+    const [r, other] = [await m3Running(A(), repos), await m3Running(A(), repos)]
+    const beat = async (of: Registered, numbers: number[]) => {
+      const res = await rc('POST', 'heartbeat', of.session, heartbeatBody({ watchedPullRequests: numbers.map((number) => ({ repo: repo!.toUpperCase(), number })) }), { via: m3.app })
+      expect(res.status).toBe(200)
+      return res.body.changedPullRequests as unknown
+    }
+    expect([await beat(r, [7, 8]), await beat(other, [9])]).toEqual([undefined, undefined])
+    const send = async (event: string, payload: object) => {
+      const sent = await webhook(event, { installation: { id: Number(repos.installationExternalId) }, repository: { id: Number(repos.externalIds[0]), full_name: repo, private: true }, ...payload })
+      await m3Until(() => deliveryDone(sent.deliveryId), `the delivery of ${event}`)
+    }
+    const review = { action: 'submitted', pull_request: { number: 7, state: 'open' }, review: { id: 1, state: 'commented' } }
+    await send('pull_request_review', review)
+    w.clock.now += 3_000
+    await send('pull_request_review_comment', { ...review, action: 'created' })
+    w.clock.now += 3_000
+    // comments still come in
+    expect(await beat(r, [7, 8])).toBeUndefined()
+    w.clock.now += 3_000
+    expect(await beat(other, [9])).toBeUndefined()
+    expect(await beat(r, [7, 8])).toEqual([{ repo: repo!, number: 7 }])
+    expect(await beat(r, [7, 8])).toBeUndefined()
+    // a check that only begins is nothing to read; one that is over is
+    const check = (action: string) => ({ action, check_run: { id: 5, name: 'test', status: action === 'completed' ? 'completed' : 'queued', pull_requests: [{ number: 8 }, { number: 9 }] } })
+    await send('check_run', check('created'))
+    w.clock.now += 6_000
+    expect(await beat(r, [7, 8])).toBeUndefined()
+    await send('check_run', check('completed'))
+    w.clock.now += 6_000
+    expect([await beat(r, [7, 8]), await beat(other, [9])]).toEqual([[{ repo: repo!, number: 8 }], [{ repo: repo!, number: 9 }]])
+    // one that stopped reads everything when it wakes
+    await m3Stop(other.id)
+    await send('check_run', check('completed'))
+    expect([...((await w.t.admin`select changed_at from runner_watches where workspace_id = ${other.id}`) as Array<{ changed_at: Date | null }>)]).toEqual([{ changed_at: null }])
     await m3.runners.idle()
   })
 

@@ -57,7 +57,11 @@ export function useAnsweredLines<Done extends string>({ at, isThere, isOvertaken
     ;(lines[Math.min(place, lines.length - 1)] ?? top.current)?.focus()
     voice.say(say(ended))
   })
+  /** The address of a list that went away. */
+  const wentAt = useRef<string | null>(null)
   const onSent = (line: Line<Done>): void => {
+    // the line and its list were gone before the answer came
+    if (wentAt.current !== null) return void (wentAt.current === address.here() && voice.say(say(line.ended)))
     sent.current = line
     waitFor(line)
   }
@@ -65,6 +69,7 @@ export function useAnsweredLines<Done extends string>({ at, isThere, isOvertaken
     const here = address.here()
     return () => {
       // with its last line the whole list can go, and with that even the page of somebody who has no role here
+      wentAt.current = here
       if (sent.current === null || address.here() !== here) return
       document.querySelector<HTMLElement>('main h1')?.focus()
       voice.say(say(sent.current.ended))

@@ -31,7 +31,7 @@ let says: () => string
 let isAway = false
 beforeAll(async () => {
   shop = await openLetterShop({
-    ofModel: ', sees: true', ofField: ', reading: itself', inSettings: (text) => text.replace(/^( {4}timeZone: Europe\/Berlin\n)/m, `$1    features: [files, settings]\n    content: { places: { to_model: { ${LET_THROUGH} } } }\n`),
+    ofModel: ', sees: true', ofField: ', reading: itself', inSettings: (text) => text.replace(/^( {4}timeZone: Europe\/Berlin\n)/m, `$1    features: [files, settings, organization_rules]\n    content: { places: { to_model: { ${LET_THROUGH} } } }\n`),
     options: { pageReadingTimes: { everyMs: 50 }, readsHere: () => ({ read: async (page) => (here.push(page), hereSays()) }) },
   })
   ada = await addPerson(shop.program, 'Ada', { finance: ['administrator'] })
@@ -129,6 +129,21 @@ describe('the rules of the area', () => {
     await over(second.look)
     expect([daysOf(), askedForPages().length]).toEqual([14, 1])
     await hidesCards('note')
+  })
+
+  test('say something about classes (GRD-3): a page of which nobody can say the class goes to no model, and the record says why', async () => {
+    await set({ by: 'main', sends: 'all' })
+    const content = { places: { to_model: { card: 'note' } } }
+    await put('content', { ...content, classes: [{ scheme: 'pspf', rules: [{ from: 'protected', models: { labels: ['for-protected'] } }] }] })
+    const { run } = await scribbled()
+    await until('the page was looked at', async () => (await eventsOf(run, 'file.page_read')).length > 0, 60_000)
+    expect(await eventsOf(run, 'file.page_read')).toMatchObject([{ reader: 'main', why: 'not_allowed', costUsd: '0', pieces: 0 }])
+    // the step of the agent waits until an administrator names a model for this class
+    await until('the agent has asked for its model', async () => (await eventsOf(run, 'model.called')).length > 0, 60_000)
+    expect(await eventsOf(run, 'model.called')).toMatchObject([{ failure: 'not_for_agent' }])
+    // neither the page nor a word of the case has come to the model
+    expect(shop.model.requests!.filter((request) => request.includes(`S-${orders}`) || request.includes('You read one page'))).toEqual([])
+    await put('content', content)
   })
 
   test('what the model has read is looked at as every text of a file: an order in a note is marked, and what follows waits for a person', async () => {

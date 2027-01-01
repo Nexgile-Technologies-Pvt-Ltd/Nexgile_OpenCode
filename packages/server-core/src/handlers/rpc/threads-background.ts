@@ -10,7 +10,7 @@
  * - `threadsWatchSummary`: the watched pull requests, the GitHub event triggers and the earliest retry wait, for
  *   the heartbeat (PLT-07 wakes a stopped runner at its `nextWakeAt`).
  * - `appClosedThreadsOf` and `resumeThreads`: the threads a runner stop cut off, and Resume on them.
- * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake).
+ * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake); `readChangedPullRequests`: those that the platform names.
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
  *   runs missed while the runner was stopped.
  * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
@@ -28,6 +28,7 @@ import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
 import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
 import { onOwnMachine, projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
 import { waitsForBudget } from '@nexgile/shared/threads/state'
+import { prBaseBranch } from '@nexgile/shared/threads/pull-requests'
 import type { RunModels } from '@nexgile/shared/threads/run-models'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import type { WorkItemThreadAsk } from '@nexgile/shared/threads/work-items'
@@ -116,6 +117,9 @@ function threadsIndexOf(p: Pick<BackgroundProject, 'workspaceRootPath' | 'slug'>
   return index
 }
 
+/** #2352: a request to a model is about to leave: whether the thread of this chat has money for it. */
+export const mayAskModel = async (sessionId: string): Promise<boolean> => !threadsServiceStarted() || getThreadsService().runner.mayAskModel(sessionId)
+
 /** CTL-1: a budget was changed: the threads and coordinators that wait for money look now. */
 export function budgetsChanged(): void {
   if (!threadsServiceStarted()) return
@@ -131,10 +135,17 @@ export async function rulesChanged(): Promise<void> {
   await Promise.all(getWorkspaces().map(({ id }) => service.rulesChanged(id)))
 }
 
+/** AUT-7: goals that are a number were switched on or off here. */
+export function goalsSwitched(): void {
+  if (!threadsServiceStarted()) return
+  const { goals } = getThreadsService()
+  goals?.switched(threadsProjects())
+}
+
 /** CTL-7: a chat that waited for a sign-in goes on with these words. False: it is no thread, and goes on by itself. */
 export const takeNotice = (...notice: Parameters<ThreadsService['takeNotice']>): boolean => getThreadsService().takeNotice(...notice)
 
-/** Threads whose turn runs on this machine (their record says `running`, and they do not wait for money) and coordinator turns that run, in every project. */
+/** Threads whose turn runs on this machine (their record says `running`, and they do not wait for money), and coordinator turns and rounds of goals that run, in every project. */
 export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {
   let threadsWorking = 0
   for (const p of projects) {
@@ -146,7 +157,9 @@ export function threadsActivity(projects: BackgroundProject[] = threadsProjects(
       // A project whose threads cannot be read counts nothing
     }
   }
-  const coordinatorTurns = threadsServiceStarted() ? (getThreadsService().coordinatorIfStarted?.runningTurns() ?? 0) : 0
+  const service = threadsServiceStarted() ? getThreadsService() : null
+  // AUT-7: a round of a goal measures by itself, before it asks the coordinator
+  const coordinatorTurns = (service?.coordinatorIfStarted?.runningTurns() ?? 0) + (service?.goals?.underWay() ?? 0)
   return { threadsWorking, coordinatorTurns }
 }
 
@@ -171,7 +184,7 @@ export function githubRepoOfFolder(folder: string | undefined): string | undefin
 export interface ThreadsWatchSummary {
   pullRequests: Array<{ repo: string; number: number }>
   githubTriggers: Array<{ repo: string; event: string }>
-  /** The earliest time a thread waits to try again (epoch ms), or null. */
+  /** The earliest time a thread waits to try again, or the next round of a goal (epoch ms); or null. */
   nextRetryAt: number | null
 }
 
@@ -180,6 +193,7 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
   const pullRequests = new Map<string, { repo: string; number: number }>()
   const githubTriggers = new Map<string, { repo: string; event: string }>()
   let nextRetryAt: number | null = null
+  const goals = threadsServiceStarted() ? getThreadsService().goals : null
   for (const p of projects) {
     let index: ThreadsIndex | null = null
     try {
@@ -187,10 +201,11 @@ export function threadsWatchSummary(projects: BackgroundProject[] = threadsProje
     } catch {
       index = null
     }
-    const triesAt = (at: string | undefined) => {
-      const until = at ? Date.parse(at) : NaN
+    const wakesAt = (until: number) => {
       if (Number.isFinite(until) && until > now && (nextRetryAt === null || until < nextRetryAt)) nextRetryAt = until
     }
+    const triesAt = (at: string | undefined) => wakesAt(at ? Date.parse(at) : NaN)
+    wakesAt(goals?.wakesAt(p.workspaceRootPath, p.slug) ?? NaN)
     triesAt(index?.coordinatorWaitsUntil)
     for (const thread of index?.threads ?? []) {
       if (thread.resolvedAt) continue
@@ -225,6 +240,12 @@ export async function readWatchedPullRequestsNow(): Promise<void> {
   await getThreadsService().prWatcher.readAllNow()
 }
 
+/** LST-6: reads the PRs to which something happened, as the platform says it. Does nothing while Threads has not started. */
+export async function readChangedPullRequests(changed: ReadonlyArray<{ repo: string; number: number }>): Promise<void> {
+  if (!threadsServiceStarted()) return
+  await getThreadsService().prWatcher.readNow(changed)
+}
+
 /** A thread's title, for its notification (undefined when the thread or its workspace is not found). */
 export function threadTitle(workspaceId: string, projectSlug: string, threadId: string): string | undefined {
   const workspace = getWorkspaces().find(w => w.id === workspaceId)
@@ -240,6 +261,15 @@ export function threadAndChat(which: { sessionId: string } | { threadId: string 
   for (const project of threadsProjects()) {
     const thread = threadsIndexOf(project).threads.find(t => !t.movedToFolderAt && ('sessionId' in which ? t.sessionId === which.sessionId : t.id === which.threadId))
     if (thread?.sessionId) return { threadId: thread.id, sessionId: thread.sessionId }
+  }
+  return undefined
+}
+
+/** MCH-13: the thread whose chat this is, and the branch from which it began, by its name at the remote. Undefined for any other chat. */
+export function beginningOfChat(sessionId: string): { threadId: string; branch?: string } | undefined {
+  for (const project of threadsProjects()) {
+    const thread = threadsIndexOf(project).threads.find(t => t.sessionId === sessionId && !t.movedToFolderAt)
+    if (thread) return { threadId: thread.id, ...(thread.base ? { branch: prBaseBranch(thread.base) } : {}) }
   }
   return undefined
 }
@@ -277,6 +307,7 @@ export function stopBackgroundWatchers(): void {
   service.prWatcher.stop()
   service.githubEvents.stop()
   service.issues.stop()
+  service.goals?.stop()
 }
 
 /** The parts of a scheduled task the runner reads (RUN-08's `nextWakeAt` and missed runs). */

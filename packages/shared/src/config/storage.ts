@@ -106,6 +106,8 @@ export {
   getSubagentModel,
   setSubagentModel,
   HOOK_MODELS,
+  getCodeCompletion,
+  setCodeCompletion,
   getHookModel,
   setHookModel,
   getHookProfile,

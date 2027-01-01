@@ -84,11 +84,17 @@ function plainNumber(value: number): string | null {
   return Math.abs(value) >= 1 ? BigInt(value).toString() : value.toFixed(30).replace(/0+$/, '').replace(/\.$/, '')
 }
 
+/** Without the signs that nobody sees: some programs leave them out of a value, and others end the number there. */
+const seen = (text: string): string => text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '')
+
 /** What a value can mean as a number. "1,500" is a thousand and a half to some and 1.5 to others, and both count. Empty: it is no number. */
 function numbersOf(leaf: Leaf): string[] {
   if (typeof leaf === 'number') return [plainNumber(leaf)].filter((one) => one !== null)
   if (typeof leaf !== 'string') return []
-  const text = leaf.normalize('NFKC').trim()
+  return [...new Set([leaf, seen(leaf)])].flatMap(numbersIn)
+}
+function numbersIn(written: string): string[] {
+  const text = written.normalize('NFKC').trim()
   if (PLAIN.test(text)) return [text]
   const isBelow = /^[^\p{L}\p{N}]*[-−–]\s*(?:\p{Sc}|[A-Z]{3})?\s*\d/u.test(text)
   const readings = factsIn(text, { hasNames: false }).flatMap(({ kind, readings: all }) => (kind === 'number' ? all.filter((one) => PLAIN.test(one)) : []))
@@ -99,18 +105,19 @@ function numbersOf(leaf: Leaf): string[] {
 }
 
 const plain = (text: string): string => text.normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase()
-/** Without what people put between the groups of a number or a code. */
-const tight = (text: string): string => plain(text).replace(/[\s.\-_/]/gu, '')
+/** Without what people put between the groups of a number or a code, and without what nobody sees. */
+const tight = (text: string): string => plain(seen(text)).replace(/[\s.\-_/]/gu, '')
 
 /** `unreadable`: nobody can say where it leads, or two programs would read it in two ways. */
 type Host = { host: string } | { unreadable: true }
 
-const WEB = /(?:\b[a-z][a-z0-9+.-]{0,20}:)?[\\/]{2}[^\s"'<>`|]+/giu
+/** Programs take `https:evil.example` and `https:/evil.example` for the same as with two slashes. */
+const WEB = /(?:(?:\b[a-z][a-z0-9+.-]{0,20}:)?[\\/]{2}|\b(?:https?|wss?|ftp):[\\/]?(?=[^\s\\/]))[^\s"'<>`|]+/giu
 const MAIL = /[^\s"'<>`|,;:()[\]]+@[^\s"'<>`|,;()]+/gu
 
 function hostOfWeb(address: string): Host {
   // behind an address in a sentence stands what belongs to the sentence
-  const authority = (/^(?:[a-z][a-z0-9+.-]*:)?[\\/]{2,}([^/?#]*)/iu.exec(address)?.[1] ?? '').replace(/[.,;:!?)}*_…]+$/u, '')
+  const authority = (/^(?:(?:https?|wss?|ftp):[\\/]*|(?:[a-z][a-z0-9+.-]*:)?[\\/]{2,})([^/?#]*)/iu.exec(address)?.[1] ?? '').replace(/[.,;:!?)}*_…]+$/u, '')
   // programs do not agree who the server is in `//good.example\@bad.example` and in `//a@b@c`
   if (authority.includes('\\') || authority.split('@').length > 2 || /[\p{Cc}\p{Cf}]/u.test(address)) return { unreadable: true }
   try {
@@ -118,6 +125,16 @@ function hostOfWeb(address: string): Host {
   } catch {
     return { unreadable: true }
   }
+}
+
+const OF_WEB = /^(?:https?|wss?|ftp):/iu
+/** Programs leave a tab and a new line out of an address. Where that leads to another server than the one that can be read here, nobody can say where it goes. A list of addresses is none. */
+function isBroken(text: string, read: readonly Host[]): boolean {
+  const [first = '', ...more] = text.split(/[\t\n\r]+/)
+  const whole = [first, ...more].join('')
+  if (more.length === 0 || !OF_WEB.test(whole) || !URL.canParse(whole) || more.some((one) => OF_WEB.test(one))) return false
+  const { hostname } = new URL(whole)
+  return !read.some((one) => 'host' in one && one.host === plainHost(hostname))
 }
 
 function hostOfName(text: string): Host | null {
@@ -144,7 +161,8 @@ function hostsOf(leaf: Leaf, address: 'is' | 'may_be' | 'no'): Host[] {
   if (typeof leaf !== 'string') return address === 'is' && leaf !== null ? [{ unreadable: true }] : []
   const text = leaf.trim()
   if (text === '') return []
-  const web = text.match(WEB) ?? []
+  const web = (text.match(WEB) ?? []).map(hostOfWeb)
+  if (isBroken(text, web)) return [{ unreadable: true }]
   const rest = text.replace(WEB, ' ')
   const mail = (rest.match(MAIL) ?? []).map((one): Host => {
     try {
@@ -153,15 +171,17 @@ function hostsOf(leaf: Leaf, address: 'is' | 'may_be' | 'no'): Host[] {
       return { unreadable: true }
     }
   })
-  const all = [...web.map(hostOfWeb), ...mail]
+  const all = [...web, ...mail]
   if (all.length > 0) return all
+  // `evil.example` with a sign in it that nobody sees: one program goes there, and another one nowhere
+  if (seen(text) !== text) return hostsOf(seen(text), address).map(() => ({ unreadable: true }))
   if (address !== 'is' && !LIKE_A_HOST.test(text) && !(address === 'may_be' && NAME.test(text))) return []
   const one = hostOfName(text)
   return one !== null && (address === 'is' || 'host' in one) ? [one] : address === 'is' ? [{ unreadable: true }] : []
 }
 
 const isIn = (list: readonly string[], host: string): boolean => {
-  const names = list.filter((one) => one !== 'inside').map((one) => (/^\*?\./.test(one) ? one : nameOf(one)))
+  const names = list.filter((one) => one !== 'inside').map(seen).map((one) => (/^\*?\./.test(one) ? one : nameOf(one)))
   if (isNamed(names, { hostname: host, host })) return true
   const place = list.includes('inside') ? placeOfName(host) : null
   return place === 'inside' || place === 'never'
@@ -204,7 +224,7 @@ function heldPlace(rule: ToolRule, values: Json): Hold | null {
       if (rule.is || rule.isNot) {
         const text = String(leaf)
         if (rule.is?.some((one) => tight(one) === tight(text) && (tight(one) !== '' || plain(one) === plain(text)))) return { path: at }
-        if (rule.isNot && !rule.isNot.some((one) => plain(one) === plain(text))) return { path: at }
+        if (rule.isNot && !rule.isNot.some((one) => plain(one) === plain(text) || plain(seen(one)) === plain(text))) return { path: at }
         continue
       }
       const numbers = numbersOf(leaf)

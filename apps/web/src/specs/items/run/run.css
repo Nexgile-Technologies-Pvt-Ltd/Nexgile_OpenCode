@@ -57,7 +57,7 @@
   border-radius: .25rem;
   background: var(--fill-pressed);
 
-  & > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-solid); transition: inline-size .3s; }
+  & > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-mark); transition: inline-size .3s; }
   @media (forced-colors: active) { border: 1px solid; & > span { background: Highlight; } }
 }
 .run-bars li:is([data-state=failed], [data-state=stopped], [data-state=not_possible]) .run-bar {
@@ -208,7 +208,7 @@ button.run-tried-time {
   cursor: pointer;
 
   &:hover { background: var(--fill-selected, var(--accent-tint)); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
   &[aria-current] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
   @media (forced-colors: active) { border: 1px solid; &[aria-current] { border-width: 3px; } }
 }
@@ -220,7 +220,7 @@ button.run-tried-time {
 .run-change {
   margin: 0;
   padding: .25rem .75rem;
-  border-inline-start: 3px solid var(--accent-solid);
+  border-inline-start: 3px solid var(--focus-ring);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -362,7 +362,7 @@ video ~ .run-film-says { position: absolute; inset: 0; justify-content: center; 
 [data-run-film-pictures] .run-film-full { margin-inline-start: 0; }
 /* The lower edge: how far it is, with a gap where a chapter begins. What is pressed is higher than what is seen */
 .run-film-line {
-  --line: linear-gradient(to right, var(--accent-solid) var(--at), var(--film-line) var(--at));
+  --line: linear-gradient(to right, var(--accent-mark) var(--at), var(--film-line) var(--at));
   position: relative;
   height: 1.5rem;
   background: var(--line) bottom / 100% .375rem no-repeat;
@@ -387,7 +387,7 @@ video ~ .run-film-says { position: absolute; inset: 0; justify-content: center; 
   }
   @media (forced-colors: active) { background: Canvas; & > input { appearance: auto; } }
 }
-[dir=rtl] .run-film-line { --line: linear-gradient(to left, var(--accent-solid) var(--at), var(--film-line) var(--at)); }
+[dir=rtl] .run-film-line { --line: linear-gradient(to left, var(--accent-mark) var(--at), var(--film-line) var(--at)); }
 .run-film-tick { position: absolute; width: .1875rem; height: .375rem; background: var(--film); inset-block-end: 0; }
 .run-film-foot {
   display: flex;

@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { API_TOKEN_SCOPE_NAMES } from '@nexgile/platform-client'
 import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
 import { z } from 'zod'
 import { ACTIONS } from '../../authz/actions.ts'
@@ -97,6 +98,11 @@ describe('the catalogue', () => {
     const refused = ACTIONS.filter((action) => !AUDIT_ACTIONS['authz.denied'].details.safeParse({ action, reason: 'role' }).success)
     expect(refused).toEqual([])
     expect(AUDIT_ACTIONS['authz.denied'].details.safeParse({ action: 'Specs.read', reason: 'role' }).success).toBe(false)
+  })
+
+  test('a token with every scope there is can be made: the record takes its scopes, however many there are', () => {
+    const details = { kind: 'personal', scopes: [...API_TOKEN_SCOPE_NAMES], role: null, expires_at: '2027-02-28T12:00:00.000Z', source: 'api' }
+    expect(AUDIT_ACTIONS['api_token.created'].details.safeParse(details).error).toBeUndefined()
   })
 
   test('a sample with an extra key is refused (strict schemas)', () => {

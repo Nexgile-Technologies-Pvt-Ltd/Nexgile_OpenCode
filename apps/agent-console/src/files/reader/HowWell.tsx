@@ -98,7 +98,7 @@ function Running({ test: { done, pages, costUsd, mostUsd }, act, stop }: { test:
   return (
     <div data-running className="space-y-2 rounded-lg border border-subtle px-3 py-2 text-label">
       <p>{text}</p>
-      <progress aria-label={t('reads.well')} aria-valuetext={text} value={done} max={pages} className="h-2 w-full accent-(--color-accent)" />
+      <progress aria-label={t('reads.well')} aria-valuetext={text} value={done} max={pages} className="h-2 w-full accent-(--accent-solid)" />
       {mostUsd !== null && <p className="text-secondary">{t('reads.well.spent', { cost: dollarsIn(language, costUsd), most: dollarsIn(language, mostUsd) })}</p>}
       {stop && (
         <Button disabled={act.isBusy} onClick={stop}>

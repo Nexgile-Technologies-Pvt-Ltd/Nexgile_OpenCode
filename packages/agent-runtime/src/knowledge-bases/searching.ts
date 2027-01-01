@@ -7,13 +7,13 @@
  */
 import { createHash } from 'node:crypto'
 import { Finder, type FixedCondition, searchWords, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
-import type { SearchWay } from '@nexgile/agent-spec/schema'
+import type { SearchAge, SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock, Decimal } from '../contracts/index.ts'
 import { dayOf } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, type SearchAnswer, settingsProblem, type WithoutMeaning } from '../search/index.ts'
+import { type Aged, EARLIER_SETTINGS, type FoundPart, MOST_PARTS_ASKED, type NotSorted, type OutsideOfBases, type SearchAnswer, settingsProblem, type WithoutMeaning } from '../search/index.ts'
 import {
-  type AreaTx, type BaseDocumentRow, type BaseRow, countReadBefore, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getBase, hiddenThere, sourcesWithRights, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
+  type AreaTx, type BaseDocumentRow, type BaseRow, countDays, countReadBefore, type DaysInBase, countWithoutVectors, draftCostOf, dropRebuild, findKnownQuestion, getArea, getBase, hiddenThere, sourcesWithRights, getPersonInArea, getRebuild, getVersion, listAreaPeople, type MadeBy, makeSettingsVersion, type Mark, needsRebuild, type RebuildProgress, rebuildProgress, type RebuildRow, type SearchSettings, setFirstSettings, setRebuild, type Store, versionTimes,
 } from '../store/index.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, settingsOutside } from './allowed.ts'
 import { approvedOn } from './approval.ts'
@@ -52,6 +52,8 @@ export interface HowItSearches {
 }
 
 export interface FoundInBase extends Pick<FoundPart, 'place' | 'text' | 'by' | 'inWords' | 'inMeaning' | 'likeness' | 'score'> {
+  /** Null: the age of its document did not count. */
+  aged: Omit<Aged, 'isFirst' | 'since'> | null
   document: Pick<BaseDocumentRow, 'id' | 'name' | 'title'> & { address: string | null; version: string; /** When this version came. Null: the base does not keep it any more. */ at: Date | null }
   /** Where a person reads it in the original. Null: nobody has said where that is. */
   address: string | null
@@ -110,6 +112,8 @@ export interface AskedOfBase {
   /** Left out: as the settings say it. */
   by?: SearchWay
   limit?: number
+  /** As the read of an agent says it. */
+  age?: SearchAge
   version?: number
   /** Other settings for this one search. Nothing is kept. */
   tries?: Partial<SearchSettings>
@@ -162,7 +166,7 @@ export class BaseSearching {
       const problem = settingsProblem(next)
       if (problem !== null) throw new BaseRefused('bad_settings', problem)
       if (now !== null && Bun.deepEquals(now, next)) return this.viewOf(tx, areaId, { base, may })
-      if (seen !== undefined && seen !== tokenOf(base, rebuild)) throw new BaseRefused('changed', 'Somebody else has changed how this knowledge base is searched since you have opened it. Look at it once more, and then change it.')
+      if (seen !== undefined && seen !== settingsToken(base, rebuild)) throw new BaseRefused('changed', 'Somebody else has changed how this knowledge base is searched since you have opened it. Look at it once more, and then change it.')
       const madeBy = madeByOf(asker)
       const at = clock.now()
       if (base.latest === base.startsAfter) {
@@ -221,15 +225,16 @@ export class BaseSearching {
   async search(areaId: string, asker: Asker, id: string, { question, version, tries, signal, as, where, isForDecision = false, ...own }: AskedOfBase): Promise<SearchedBase> {
     const { store, clock, modelsOf } = this.parts
     const index = this.parts.outside?.of(areaId, id) ?? null
-    const { edition, settings, day, reader, known, isHeld, waiting } = await store.inArea(areaId, async (tx) => {
+    const { edition, settings, day, timeZone, reader, known, isHeld, waiting } = await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, as === undefined || as === 'nobody' ? 'search' : 'set', { ...(as === 'nobody' && { orElse: 'set' }) })
       if (tries && !may.change) throw new BaseRefused('not_allowed', 'Only whoever may change this knowledge base tries other settings.')
       const edition = index ? base.startsAfter : await editionFor(tx, base, may, version)
       const row = edition === base.startsAfter ? null : (await getVersion(tx, id, edition))!
-      const day = await today(tx, clock)
+      const { timeZone } = (await getArea(tx))!
+      const day = dayOf(clock.now(), timeZone)
       const reader = as === undefined ? readerOf(asker) : as === 'nobody' ? NO_READER : await this.readerAs(tx, base, asker, as.person, edition)
       const model = modelsOf(areaId).meaning
-      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(index ? await settingsOutside(tx, base) : row ? row.settings : base.settings, tries), day, isHeld: isForDecision && (index !== null || (row !== null && approvedOn(base, row, day) === null)), reader, known: may.change ? await findKnownQuestion(tx, id, question.trim()) : null, waiting: row && model !== null ? await countWithoutVectors(tx, { shelf: base.shelf, edition, model }, MOST_WAITING) : 0 }
+      return { edition: edition === base.startsAfter ? 0 : edition, settings: tried(index ? await settingsOutside(tx, base) : row ? row.settings : base.settings, tries), day, timeZone, isHeld: isForDecision && (index !== null || (row !== null && approvedOn(base, row, day) === null)), reader, known: may.change ? await findKnownQuestion(tx, id, question.trim()) : null, waiting: row && model !== null ? await countWithoutVectors(tx, { shelf: base.shelf, edition, model }, MOST_WAITING) : 0 }
     }, 'bases.may_search')
     const nothing = { known: known?.id ?? null, draft: null, notDrafted: null, ...NOTHING_FOUND }
     if (edition === 0 && !index) return { ...nothing, version: 0 }
@@ -237,7 +242,7 @@ export class BaseSearching {
     const limit = own.limit === undefined ? undefined : Math.min(own.limit, MOST_PARTS_ASKED)
     // before a base had settings, a person who did not say how got both ways
     const by = own.by ?? (settings === null ? 'both' : undefined)
-    const { answer: found, draft, notDrafted, limit: given, by: way } = await fromOutside(askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(signal && { signal }) }))
+    const { answer: found, draft, notDrafted, limit: given, by: way } = await fromOutside(askBase(this.parts, { areaId, base: id, version: edition, settings, reader, question, day, timeZone, isForDecision, isTry: tries !== undefined, ...(where && { where }), ...(by !== undefined && { by }), ...(limit !== undefined && { limit }), ...(own.age && { age: own.age }), ...(signal && { signal }) }))
     if (!found) return { ...nothing, version: edition, draft, notDrafted }
     const { answer, onlyOwn } = as === undefined || as === 'nobody' ? { answer: found, onlyOwn: [] } : await this.ownOnly(areaId, asker, id, found)
     const numbers = index ? [] : [...answer.parts, ...answer.under, ...answer.alike].map(({ of }) => Number(of.about.version))
@@ -264,6 +269,20 @@ export class BaseSearching {
       const seen = withoutDocuments(answer, await hiddenThere(tx, base, documentsIn(answer), await there.namesOf(tx, base, readerOf(asker))))
       return { answer: { ...seen, more: false, underCount: seen.under.length }, onlyOwn: sources.map(({ title }) => title) }
     }, 'bases.only_own')
+  }
+
+  /**
+   * Which days the documents have of the version that answers, or of the newest one for whoever changes the base: only of those that this one may read. Null:
+   * they stand in an index of the company, and nobody has counted them.
+   */
+  days(areaId: string, asker: Asker, id: string): Promise<(DaysInBase & { version: number }) | null> {
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const { base, may } = await baseFor(tx, asker, id, 'search', { orElse: 'change' })
+      if (this.parts.outside?.of(areaId, id)) return null
+      const version = may.change ? base.latest : base.inUse
+      const names = await (this.parts.there ?? ONLY_HERE).namesOf(tx, base, readerOf(asker))
+      return { version: version === base.startsAfter ? 0 : version, ...(await countDays(tx, base.shelf, { edition: version, reader: may.change ? null : names, readerThere: names })) }
+    }, 'bases.days')
   }
 
   /** For whom somebody can search: everybody with a role in the area, by name. Only for whoever may search as somebody else. */
@@ -300,8 +319,8 @@ export class BaseSearching {
       rebuild: rebuild && { what: rebuild.what, settings: rebuild.settings ?? EARLIER_SETTINGS, madeBy: rebuild.madeBy, madeAt: rebuild.madeAt, ...(await rebuildProgress(tx, base, rebuild, meaning)) },
       readBefore: may.change ? await this.readBefore(tx, base) : null,
       drafts: { day, ...(await draftCostOf(tx, base.id, day)) },
-      models: { meaning: meaning !== null, sorts, drafts },
-      seen: tokenOf(base, rebuild),
+      models: { meaning: meaning !== null || this.parts.outside?.of(areaId, base.id)?.comparesItself === true, sorts, drafts },
+      seen: settingsToken(base, rebuild),
     }
   }
 
@@ -323,15 +342,15 @@ function tried(settings: SearchSettings | null, tries: Partial<SearchSettings> |
 }
 
 /** Documents come and go all day long, and that is nothing that somebody who changes the settings has to look at again. */
-const tokenOf = ({ settings }: Pick<BaseRow, 'settings'>, rebuild: RebuildRow | null): string =>
+export const settingsToken = ({ settings }: Pick<BaseRow, 'settings'>, rebuild: RebuildRow | null): string =>
   createHash('sha256').update(JSON.stringify([settings, rebuild?.settings ?? null, rebuild?.madeAt.toISOString() ?? null])).digest('hex').slice(0, 24)
 
 /** Each part with the words of the question that stand in it, and with what somebody has said of it. */
 export function shownFor(question: string, marks: readonly Mark[], times: ReadonlyMap<number, Date>): (part: FoundPart) => FoundInBase {
   const words = [...new Set(tellingWords(searchWords(question)))]
   const finder = new Finder(words)
-  return ({ of, alsoIn, number, place, text, by, inWords, inMeaning, likeness, score }) => ({
-    number, place, text, by, inWords, inMeaning, likeness, score, alsoIn: alsoIn.map(({ name }) => name),
+  return ({ of, alsoIn, number, place, text, by, inWords, inMeaning, likeness, score, aged }) => ({
+    number, place, text, by, inWords, inMeaning, likeness, score, aged: aged ? { fits: aged.fits, place: aged.place, weight: aged.weight, day: aged.day } : null, alsoIn: alsoIn.map(({ name }) => name),
     words: [...finder.countIn(wordsOf(`${of.title} ${place} ${text}`)).keys()].sort((a, b) => a - b).map((at) => words[at]!),
     is: saidOfPart(marks, { names: [of.name, ...alsoIn.map(({ name }) => name)], text }),
     address: addressOfPart(of.about, place),

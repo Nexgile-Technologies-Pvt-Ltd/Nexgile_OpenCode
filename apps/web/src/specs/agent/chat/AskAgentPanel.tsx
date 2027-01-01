@@ -57,6 +57,7 @@ import { useSession } from '../../../shell/session'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
 import { allMembers } from '../../every-page'
+import { NotRead, useChoices, type Choices } from '../../components/choices'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
 import { pasteQuestion } from '../../markdown-paste'
@@ -113,7 +114,7 @@ import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './ref
 import { filesBusy, filesFailed, memoryKey, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
-import { codeReadKey, isGettingCode, isInLine, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
+import { codeReadKey, isGettingCode, isInLine, linkOpensIt, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { useDockSpace, useKeepPlace } from './keep-place'
 import { KnowledgeRead } from './KnowledgeRead'
@@ -286,7 +287,8 @@ function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string;
         {file.name}
       </span>
       <span className="text-foreground/65">{formatBytes(file.sizeBytes, { locale })}</span>
-      <span className={bad ? 'text-destructive' : 'text-foreground/70'} data-chat-file-status="">
+      {/* what went wrong is a sentence: a line of its own under the name, and the × stays beside the name */}
+      <span className={bad ? 'order-1 basis-full text-destructive' : 'text-foreground/70'} data-chat-file-status="">
         {t(fileStatusKey(file), { percent: formatNumber(file.percent, { locale }) })}
       </span>
       {file.status === 'uploading' && <progress max={100} value={file.percent} aria-label={t('specs.agent.chat.files.progress', { name: file.name })} className="h-1.5 w-16 accent-[var(--color-accent)]" />}
@@ -295,7 +297,7 @@ function FileChip({ file, locale, onRemove }: { file: DraftFile; locale: string;
           type="button"
           onClick={() => onRemove(file.key)}
           aria-label={t('specs.agent.chat.files.remove', { name: file.name })}
-          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${bad ? 'ml-auto' : ''}`}
           data-chat-file-remove=""
         >
           <span aria-hidden="true">×</span>
@@ -311,7 +313,8 @@ function BoxChips({ state, locale, onRemoveReference, onRemoveFile }: { state: C
   const { t } = useTranslation()
   if (state.references.length === 0 && state.files.length === 0) return null
   return (
-    <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
+    // many files scroll here, so that the question and Ask stay in sight
+    <ul className="chat-chips -m-0.5 flex max-h-[30dvh] min-w-0 flex-wrap gap-1.5 overflow-y-auto p-0.5" aria-label={t('specs.agent.chat.refs.list')} data-chat-chips="">
       {state.references.map((r) => (
         <li
           key={r.key}
@@ -828,7 +831,7 @@ function ProposalCard({
       {proposal.kind === 'work_item_changes' && <ProposedItemChanges proposal={proposal} place={place} {...(onFollow ? { onFollow } : {})} />}
       {proposal.kind === 'work_item_changes' && !applied && (
         <p className="text-label-sm text-foreground/70" data-proposal-note="">
-          {itemChangesNote(proposal, t)}
+          {itemChangesNote(proposal, t, locale)}
         </p>
       )}
       {proposal.kind === 'feedback' && <ProposedFeedbackChange proposal={proposal} applied={applied !== null} />}
@@ -885,7 +888,7 @@ function ProposalCard({
           )}
         </div>
       ) : null}
-      {onTakeBack && mayTakeBack(proposal, Date.now(), testsWrite) && (
+      {onTakeBack && mayTakeBack(proposal, serverNow(), testsWrite) && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={once(() => onTakeBack(message.id, proposal.id))} aria-describedby={`${aboutId} ${backId}`} data-proposal-take-back={proposal.id}>
             {t('specs.agent.chat.proposal.takeBack')}
@@ -1065,7 +1068,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       {message.repositoriesNotRead && message.repositoriesNotRead.length > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-not-read={message.repositoriesNotRead.map(r => r.fullName).join(',')}>
           {t('specs.agent.chat.notRead', { count: message.repositoriesNotRead.length, repositories: namesInSentence(message.repositoriesNotRead.map(r => r.fullName), t, props.locale) })}
-          {message.repositoriesNotRead.some(r => r.reason === 'not_linked') && (
+          {message.repositoriesNotRead.some(r => linkOpensIt(r.reason)) && (
             <>
               {' '}
               <a href="/account/git-accounts" className="font-medium underline" data-answer-not-read-link="">{t('specs.agent.chat.notReadLink')}</a>
@@ -1570,7 +1573,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {...(props.questionRef ? { questionRef: props.questionRef } : {})}
           />
           <PersonalDataHint text={state.draft} onHide={(next) => onQuestion(next, next.length)} />
-          <div className="flex flex-col gap-0.5 text-label-sm text-destructive" aria-live="polite" data-chat-notices="">
+          <div className="flex flex-col gap-0.5 text-label-sm text-destructive empty:hidden" aria-live="polite" data-chat-notices="">
             {state.notices.map((n, i) => (
               <p key={i} data-chat-notice={n.key}>
                 {t(n.key, n.values)}
@@ -1792,26 +1795,21 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   else if (ref) (ref as { current: T | null }).current = value
 }
 
-/** AGT-4.3: the project's members the picker offers, read when it first opens, by name. */
-function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson[] | null {
-  const [people, setPeople] = useState<MentionPerson[] | null>(null)
-  useEffect(() => {
-    if (!wanted || !pick || people !== null) return
-    let stale = false
-    allMembers(pick.client, pick).then(
-      (items) => {
-        if (!stale) setPeople(items.flatMap((m) => (m.displayName && !m.accountDeleted ? [{ userId: m.userId, name: m.displayName }] : [])))
-      },
-      () => {
-        // the items can still be picked
-        if (!stale) setPeople([])
-      },
-    )
-    return () => {
-      stale = true
-    }
-  }, [pick, wanted, people])
-  return people
+/** AGT-4.3: the project's members the picker offers, read when it first opens, by name. The items can still be picked where they could not be read. */
+function usePeople(pick: PickSource | undefined, wanted: boolean): Choices<MentionPerson> {
+  const [hasAsked, setHasAsked] = useState(wanted)
+  if (wanted && !hasAsked) setHasAsked(true)
+  const { client, orgId, projectId } = pick ?? {}
+  return useChoices<MentionPerson>(
+    'people',
+    useMemo(
+      () =>
+        hasAsked && client && orgId && projectId
+          ? async () => (await allMembers(client, { orgId, projectId })).flatMap((m) => (m.displayName && !m.accountDeleted ? [{ userId: m.userId, name: m.displayName }] : []))
+          : null,
+      [hasAsked, client, orgId, projectId],
+    ),
+  )
 }
 
 export interface AgentSkillsSource {
@@ -1856,7 +1854,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
   const setupDone = useBecameReady(state, 'chat')
   const setup =
     r && needsSetup(state, 'chat') && state.readiness ? (
-      <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).load()} />
+      <AgentSetupCard client={r.client} orgId={r.orgId} orgSlug={r.orgSlug} readiness={state.readiness} onChanged={() => readinessStoreFor(r.client, r.orgId, r.projectId).reload()} />
     ) : null
   return { setup, setupDone }
 }
@@ -1898,7 +1896,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         })
         return
       }
-      // the row of a chat archived out of the list goes away with its menu button: the focus goes to New chat
+      // a chat that is pinned stands elsewhere in the list, and its menu button is another one: the focus goes along. The row of a chat archived out
+      // of the list goes away with its button: the focus goes to New chat
       const view = document.activeElement instanceof Element ? document.activeElement.closest('[data-agent-chat]') : null
       void store.update(chat.id, CHAT_ACTION_CHANGES[action]).then((out) => {
         if (!out.ok) {
@@ -1906,7 +1905,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           return
         }
         setSaid(t(ACTION_SAID[action], { title }))
-        if (view?.isConnected && isFocusLost()) view.querySelector<HTMLElement>('[data-chat-new]')?.focus()
+        if (view?.isConnected && isFocusLost()) (view.querySelector<HTMLElement>(`[data-chat-row="${chat.id}"] [data-chat-menu-button]`) ?? view.querySelector<HTMLElement>('[data-chat-new]'))?.focus()
       })
     },
     [store, t, clearActionProblem, showActionProblem],
@@ -1921,9 +1920,9 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // AGT-6: Share, for a person whose role may comment, while sharing is on
   // BIG-2: a page arrives with its text
   const withText = useSetFlag('specs.full_depth', changes?.orgId ?? pick?.orgId ?? null)
-  // NXT-2: Ask several
-  const hasSeveral = useSetFlag(SEVERAL_FLAG, pick?.orgId ?? null) && !!pick
+  // NXT-2: Ask several; a guest asks as usual
   const org = useOptionalCurrentOrg()
+  const hasSeveral = useSetFlag(SEVERAL_FLAG, pick?.orgId ?? null) && !!pick && !org?.guest
   const several: AskAgentViewProps['several'] = hasSeveral
     ? {
         client: pick.client, orgId: pick.orgId, projectId: pick.projectId, settingsHref: org && mayConnect(org) ? `/o/${encodeURIComponent(org.slug)}/settings/ai` : null,
@@ -2121,7 +2120,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           documentId={null}
           client={pick.client}
           kinds={CHAT_PICK_KINDS}
-          people={people}
+          people={people.items}
+          peopleNotRead={<NotRead choices={people} />}
           title={t('specs.agent.chat.refs.pickerTitle')}
           typedSoFar={typedSoFar}
           onChoose={(target, heading, tell) => {

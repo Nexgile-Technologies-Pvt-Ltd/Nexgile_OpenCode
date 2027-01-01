@@ -1,7 +1,10 @@
 /** The budgets of an area: for whom, how much, what is used now and what happens at the end. A row opens to who has used what, what was given on top, and the ways to change it. */
-import { Fragment, type ReactNode, useEffect, useId, useState } from 'react'
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { LookFor } from '@nexgile/ui/look-for'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { useOpened } from '../../state/use-opened.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -37,16 +40,16 @@ export function BudgetList({ area, budgets, timeZone, wanted, settings, onPick }
   const { t, language } = texts
   const id = useId()
   const [search, setSearch] = useState('')
-  const [isAll, setAll] = useState(false)
+  const [isAll, setAll] = useOpened('all', false)
   const [open, setOpen] = useState(wanted)
   useEffect(() => {
     if (wanted !== null) setOpen(wanted)
   }, [wanted])
   const isLong = budgets.length > FIRST_ROWS
-  const words = search.trim().toLocaleLowerCase(language)
+  const words = lookedFor(search.trim())
   const named = budgets.map((budget) => ({ budget, name: nameOf(texts, budget, area.name) }))
   const found = named
-    .filter(({ budget, name }) => words === '' || `${name} ${budget.packageTitle ?? ''} ${budget.id}`.toLocaleLowerCase(language).includes(words))
+    .filter(({ budget, name }) => words === '' || lookedFor(`${name} ${budget.packageTitle ?? ''} ${budget.id}`).includes(words))
     .toSorted((a, b) => ORDER.indexOf(a.budget.for) - ORDER.indexOf(b.budget.for) || a.name.localeCompare(b.name, language) || a.budget.id.localeCompare(b.budget.id))
   const first = isAll ? found : found.slice(0, FIRST_ROWS)
   // the one that the address asks for is there, however many stand before it
@@ -58,7 +61,7 @@ export function BudgetList({ area, budgets, timeZone, wanted, settings, onPick }
       {isLong && (
         <label className="mb-3 block max-w-xs text-label">
           <span className="mb-1 block text-secondary">{t('budgets.search')}</span>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={FIELD} />
+          <LookFor value={search} onLook={setSearch} className={FIELD} />
         </label>
       )}
       {found.length === 0 ? (
@@ -77,51 +80,9 @@ export function BudgetList({ area, budgets, timeZone, wanted, settings, onPick }
               </tr>
             </thead>
             <tbody role="rowgroup" className="@max-2xl:block">
-              {shown.map(({ budget, name }) => {
-                const isOpen = open === budget.id
-                const part = highestOf(budget)
-                const limit = part?.subject === null ? part.limit : (budget.each?.limit ?? budget.limit)
-                const isShut = isClosed({ limit })
-                const isStopped = budget.atEnd !== 'warn' && partsOf(budget).some(({ hasNothingFree }) => hasNothingFree)
-                return (
-                  <Fragment key={budget.id}>
-                    <tr role="row" data-budget={budget.id} className="border-t border-subtle first:border-t-0 align-top @max-2xl:block @max-2xl:px-3 @max-2xl:py-3">
-                      <th role="rowheader" scope="row" className={`px-3 py-3 text-start font-normal @max-2xl:block @max-2xl:p-0 ${CELL}`}>
-                        <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-${budget.id}` : undefined} onClick={() => setOpen(isOpen ? null : budget.id)} className="inline-flex min-h-6 max-w-full items-baseline gap-1.5 text-start font-medium underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center">
-                          <span aria-hidden className={`w-2 shrink-0 text-center text-secondary motion-safe:transition-transform ${isOpen ? 'rotate-90' : ''}`}>
-                            ›
-                          </span>
-                          <span className="min-w-0 wrap-anywhere">{name}</span>
-                        </button>
-                        {budget.for === 'agent' && <span className="block ps-3.5 text-secondary wrap-anywhere">{visible(budget.packageTitle ?? budget.package ?? '')}</span>}
-                      </th>
-                      <td role="cell" className={`px-3 py-3 @max-2xl:block @max-2xl:p-0 @max-2xl:ps-3.5 ${CELL}`}>{amountIn(texts, budget.what, limit)}</td>
-                      <td role="cell" className={`px-3 py-3 @max-2xl:block @max-2xl:p-0 @max-2xl:ps-3.5 ${CELL}`}>{t(`budgets.in.${budget.per}`)}</td>
-                      <td role="cell" className={`px-3 py-3 @max-2xl:block @max-2xl:px-0 @max-2xl:py-1.5 @max-2xl:ps-3.5 ${CELL}`}>
-                        {isShut ? (
-                          <Pill>{t('budgets.closed')}</Pill>
-                        ) : (
-                          <>
-                            <Bar part={part} />
-                            <span className={`mt-1 block wrap-anywhere ${isStopped ? 'font-medium text-destructive' : 'text-secondary'}`}>{stateOf(texts, budget, timeZone)}</span>
-                          </>
-                        )}
-                      </td>
-                      <td role="cell" className={`px-3 py-3 wrap-anywhere @max-2xl:block @max-2xl:p-0 @max-2xl:ps-3.5 ${CELL}`}>
-                        <span className="@2xl:hidden text-secondary">{t('budgets.column.end')}: </span>
-                        {isShut && budget.says !== null ? t('runs.quoted', { text: visible(budget.says) }) : endIn(texts, budget)}
-                      </td>
-                    </tr>
-                    {isOpen && (
-                      <tr role="row" className="@max-2xl:block">
-                        <td role="cell" colSpan={COLUMNS.length} id={`${id}-${budget.id}`} className="px-3 pt-0 pb-4 @max-2xl:block @2xl:ps-6.5">
-                          <Depth area={area} budget={budget} timeZone={timeZone} settings={settings} onPick={onPick} />
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                )
-              })}
+              {shown.map(({ budget, name }) => (
+                <Row key={budget.id} area={area} budget={budget} name={name} id={`${id}-${budget.id}`} isOpen={open === budget.id} onOpen={setOpen} timeZone={timeZone} settings={settings} onPick={onPick} />
+              ))}
             </tbody>
           </table>
         </div>
@@ -134,6 +95,64 @@ export function BudgetList({ area, budgets, timeZone, wanted, settings, onPick }
     </>
   )
 }
+
+interface RowProps extends Pick<BudgetListProps, 'area' | 'timeZone' | 'settings' | 'onPick'> {
+  budget: Budget
+  name: string
+  /** Of what the open row shows. */
+  id: string
+  isOpen: boolean
+  onOpen(budget: string | null): void
+}
+
+/** A part of its own: between two of a thousand rows the browser takes the next letter that somebody types. */
+function Row({ area, budget, name, id, isOpen, onOpen, timeZone, settings, onPick }: RowProps) {
+  const texts = useTexts()
+  const { t } = texts
+  const part = highestOf(budget)
+  const limit = part?.subject === null ? part.limit : (budget.each?.limit ?? budget.limit)
+  const isShut = isClosed({ limit })
+  const isStopped = budget.atEnd !== 'warn' && partsOf(budget).some(({ hasNothingFree }) => hasNothingFree)
+  return (
+    <>
+      <tr role="row" data-budget={budget.id} className="border-t border-subtle first:border-t-0 align-top @max-2xl:block @max-2xl:px-3 @max-2xl:py-3">
+        <th role="rowheader" scope="row" className={`px-3 py-3 text-start font-normal @max-2xl:block @max-2xl:p-0 ${CELL}`}>
+          <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? id : undefined} onClick={() => onOpen(isOpen ? null : budget.id)} className="inline-flex min-h-6 max-w-full items-baseline gap-1.5 text-start font-medium underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center">
+            <span aria-hidden className={`w-2 shrink-0 text-center text-secondary motion-safe:transition-transform ${isOpen ? 'rotate-90' : ''}`}>
+              ›
+            </span>
+            <span className="min-w-0 wrap-anywhere">{name}</span>
+          </button>
+          {budget.for === 'agent' && <span className="block ps-3.5 text-secondary wrap-anywhere">{visible(budget.packageTitle ?? budget.package ?? '')}</span>}
+        </th>
+        <td role="cell" className={`px-3 py-3 @max-2xl:block @max-2xl:p-0 @max-2xl:ps-3.5 ${CELL}`}>{amountIn(texts, budget.what, limit)}</td>
+        <td role="cell" className={`px-3 py-3 @max-2xl:block @max-2xl:p-0 @max-2xl:ps-3.5 ${CELL}`}>{t(`budgets.in.${budget.per}`)}</td>
+        <td role="cell" className={`px-3 py-3 @max-2xl:block @max-2xl:px-0 @max-2xl:py-1.5 @max-2xl:ps-3.5 ${CELL}`}>
+          {isShut ? (
+            <Pill>{t('budgets.closed')}</Pill>
+          ) : (
+            <>
+              <Bar part={part} />
+              <span className={`mt-1 block wrap-anywhere ${isStopped ? 'font-medium text-destructive' : 'text-secondary'}`}>{stateOf(texts, budget, timeZone)}</span>
+            </>
+          )}
+        </td>
+        <td role="cell" className={`px-3 py-3 wrap-anywhere @max-2xl:block @max-2xl:p-0 @max-2xl:ps-3.5 ${CELL}`}>
+          <span className="@2xl:hidden text-secondary">{t('budgets.column.end')}: </span>
+          {isShut && budget.says !== null ? t('runs.quoted', { text: visible(budget.says) }) : endIn(texts, budget)}
+        </td>
+      </tr>
+      {isOpen && (
+        <tr role="row" className="@max-2xl:block">
+          <td role="cell" colSpan={COLUMNS.length} id={id} className="px-3 pt-0 pb-4 @max-2xl:block @2xl:ps-6.5">
+            <Depth area={area} budget={budget} timeZone={timeZone} settings={settings} onPick={onPick} />
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
 /** The line below a row is the one of the row that is open, and on a phone the row has it as a whole. */
 const CELL = 'border-b-0'
 

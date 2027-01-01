@@ -73,7 +73,7 @@ export async function readClosing(tx: OrgTx, planId: string, opts: { lock?: bool
   const [row] = await tx.named('specs.closing.list')<ClosingRow>`
     select id, project_id as "projectId", plan_id as "planId", read_only_project_id as "readOnlyProjectId", version, switched_off_on::text as "switchedOffOn", closed_at as "closedAt",
       closed_by as "closedBy", open_reason as "openReason", proposal
-    from parity_closings where org_id = ${tx.orgId} and plan_id = ${planId} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    from parity_closings where org_id = ${tx.orgId} and plan_id = ${planId} ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ?? null
 }
 

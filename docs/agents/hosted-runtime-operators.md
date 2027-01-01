@@ -62,7 +62,7 @@ A fixed address for the way out costs about 4 US dollars a month for each app an
 8. **Do the [first one](#the-first-one)**, then offer it to one organisation after the other:
 
    ```sh
-   bun run admin flags set studio.gaps.hst --enabled true --allow-org <slug>
+   bun run admin flags set studio.gaps.hst --enabled true --allow-org <slug> --reason "<text>" --operator <email>
    ```
 
 ## The settings

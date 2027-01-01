@@ -1,0 +1,10 @@
+create table cafes (id serial primary key, name text not null, street text not null, town text not null, picture bytea, notes text not null default '');
+create table people (id serial primary key, cafe_id int references cafes (id), role text not null);
+create table sessions (token text primary key, person_id int not null references people (id), ends_at timestamptz not null);
+create table products (id serial primary key, name text not null, oven text not null, cents int not null, is_sold boolean not null default true);
+create sequence order_numbers;
+create table orders (id serial primary key, number text not null, cafe_id int not null references cafes (id), day date not null, state text not null);
+create index orders_cafe_day on orders (cafe_id, day);
+create index orders_day on orders (day);
+create table order_lines (order_id int not null references orders (id), product_id int not null references products (id), pieces int not null, primary key (order_id, product_id));
+create table round_stops (driver_id int not null references people (id), day date not null, place int not null, cafe_id int not null references cafes (id), primary key (driver_id, day, place));

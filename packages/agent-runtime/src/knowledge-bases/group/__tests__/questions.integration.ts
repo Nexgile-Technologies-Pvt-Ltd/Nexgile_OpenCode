@@ -66,7 +66,7 @@ afterAll(async () => {
   await t?.drop()
 })
 
-const ask = (question: string, parts = group): Promise<GroupAnswer> => askGroup(parts, { areaId: AREA, bases: BASES, choosing: USUAL_CHOOSING, question, day: DAY, limit: FIRST })
+const ask = (question: string, parts = group): Promise<GroupAnswer> => askGroup(parts, { areaId: AREA, bases: BASES, choosing: USUAL_CHOOSING, question, day: DAY, timeZone: 'UTC', limit: FIRST })
 const p95 = (all: readonly number[]): number => all.toSorted((a, b) => a - b)[Math.ceil(all.length * 0.95) - 1]!
 type Right = (typeof HUNDRED)[number]
 const isRight = ([, base, document, section]: Right) => (part: { base?: string; of: { name: string }; place: string }): boolean => (part.base === undefined || part.base === base) && part.of.name === document && part.place.split(' > ').includes(section)
@@ -77,14 +77,14 @@ describe.skipIf(!there)('four hundred questions over fourteen bases', () => {
     expect([questions.length, FOURTEEN.length]).toEqual([100, 14])
     for (const [question, base, document, section] of questions) expect([question, FOURTEEN.find(({ id }) => id === base)?.documents[document]?.[section] !== undefined]).toEqual([question, true])
     await ask('Is everything awake?')
-    await askBase({ search: single }, { areaId: AREA, base: 'travel', version: 1, settings: SETTINGS, reader: NO_READER, question: 'Is everything awake?', day: DAY })
+    await askBase({ search: single }, { areaId: AREA, base: 'travel', version: 1, settings: SETTINGS, reader: NO_READER, question: 'Is everything awake?', day: DAY, timeZone: 'UTC' })
     const rows: Array<{ question: string; right: string; at: number; isAsked: boolean; place: number; alone: number; again: number; ms: number; aloneMs: number; scores: string }> = []
     for (const one of questions) {
       const [question, right] = one
       const got = await ask(question)
       expect([question, got.chosen.by, got.chosen.why, got.asked.filter(({ trouble }) => trouble !== null)]).toEqual([question, 'meaning', null, []])
       const begun = performance.now()
-      const alone = await askBase({ search: single }, { areaId: AREA, base: right, version: 1, settings: SETTINGS, reader: NO_READER, question, day: DAY })
+      const alone = await askBase({ search: single }, { areaId: AREA, base: right, version: 1, settings: SETTINGS, reader: NO_READER, question, day: DAY, timeZone: 'UTC' })
       const aloneMs = performance.now() - begun
       const again = sorts ? await ask(question, { ...group, again: { isThere: () => true, read: (asker, asked, hits, isTry, signal) => search.again(asker, asked, hits, true, signal) } }) : null
       rows.push({

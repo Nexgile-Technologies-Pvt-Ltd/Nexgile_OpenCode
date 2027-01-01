@@ -32,7 +32,7 @@ import { WorkflowCanvas } from '../canvas/WorkflowCanvas'
 import { stepTitles } from '../changes/comparison'
 import { InWords, talkOf } from '../changes/InWords'
 import { FOCUS, LINK, Problem } from '../changes/parts'
-import { useRead } from '../changes/use-read'
+import { useRead, useReadBack } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { Says } from '../ontology/EntryView'
@@ -141,7 +141,7 @@ function Talk({ agents }: { agents: readonly AgentPackage['agents'][string][] })
   )
 }
 
-const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
+const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link'], ['things', 'thing'], ['words', 'word']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
 
 /** What is in the package, in words. A file that can not be read stands among the files. */
 export function Inside({ opened: { files, read }, wantedFile }: { opened: Opened; wantedFile: string | null }) {
@@ -354,7 +354,8 @@ function Ready({ id, client }: { id: ReadyId; client: StudioClient }) {
   // Those for one industry stand behind the switch (LIB-4)
   if (one.industry && more === 'off') return <NotFoundPage />
   if (error !== null) return <div className={LOADING}><Problem error={error} onRetry={again} /></div>
-  if (!value || (one.industry && more === 'wait')) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
+  // what there is to change stands above the flow, and nobody knows yet whether it is shown
+  if (!value || (more === 'wait' && (one.industry || value.change !== null))) return <LoadingRows className={LOADING} label={t('studio.store.loadingOne')} />
   return <Look client={client} one={one} opened={value.opened} hrefOf={hrefOf} onChanged={again} change={more === 'on' ? value.change : null} />
 }
 
@@ -372,7 +373,7 @@ export function EntryPage({ entryId, client = platform }: { entryId: string; cli
     const { files } = await client.call('studio.store.package', { params: { orgId, entryId, number: version.number } }, { signal })
     return { entry, version, opened: await openFiles(new Map(files.map(({ path, content }) => [path, bytesOfWords(content)]))) }
   }, [client, orgId, entryId, asked])
-  const { value, error, reading, again } = useRead(read)
+  const { value, error, reading, again } = useReadBack(read)
   const one = useMemo(() => value && versionOnShelf(value.entry, value.version), [value])
   const hrefOf = useCallback((place: Place) => studioStoreEntryPath(slug, entryId, { version: asked, from, ...place }), [slug, entryId, asked, from])
   const off = useWhileOn(error, orgId)

@@ -22,6 +22,7 @@ import {
   RunnerCallError,
   type CallRunner,
   type RunnerCallDeps,
+  type RunnerCallOptions,
   type RunnerCallTarget,
   type SubscribeRunner,
 } from '../../src/modules/runners/call-runner.ts'
@@ -34,7 +35,7 @@ export interface RecordedCall {
   /** The arguments of a call (none for a subscription). */
   args: unknown[]
   actingFor: PlatformCallActingFor
-  wake: boolean
+  wake: NonNullable<RunnerCallOptions['wake']>
   timeoutMs: number
   /** How long the call would wait for a runner that still clones its repositories (only when it asked to). */
   startingMs?: number
@@ -71,7 +72,7 @@ export function createFakeRunnerCalls(options: { services?: Readonly<Record<stri
   const open = new Set<OpenSubscription>()
 
   const callRunner: CallRunner = async <T,>(target: RunnerCallTarget, channel: string, args: readonly unknown[], opts: Parameters<CallRunner>[3]): Promise<T> => {
-    checkPlatformCall(services, String(opts.service), channel, 'channel', opts.actingFor)
+    checkPlatformCall(services, String(opts.service), channel, 'channel', opts.actingFor, args)
     const call: RecordedCall = {
       kind: 'call',
       target: { orgId: target.orgId, workspaceId: target.workspaceId },

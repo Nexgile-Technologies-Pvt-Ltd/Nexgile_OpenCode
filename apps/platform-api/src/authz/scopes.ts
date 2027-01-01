@@ -27,6 +27,12 @@
  * scopes `threads:read` and `threads:write` under the names that a person reads on the consent page (`SAME_AS_TOKEN_SCOPE`); a personal
  * API token with those has them at `/mcp` (mcp/auth.ts).
  *
+ * CLI-2 opens the API for threads to `cowork:read` and `cowork:write` of our own program, and adds `cowork:approve`, which is first-party only: a
+ * person answers in the terminal what a thread asks to be allowed. No API token has a scope for that.
+ *
+ * USE-8 adds the OAuth scopes `company_map:read`, `company_map:write` and `data:read`: the company map, and questions to the company's sources with its words, for
+ * other AI tools at `/mcp`. They are the API token scopes of those names.
+ *
  * A route names the scopes that reach it (`scopes` in packages/platform-client), so an action in a scope's list
  * matters only on that scope's routes:
  * - `workspaces:write` includes `workspace.list`: starting and stopping are authorised as `workspace.list` plus the
@@ -76,8 +82,17 @@ export const SCOPES = {
   'machines:write': ['machine.read', 'machine.manage'],
   // WIS-3: the wikis of repositories; whoever may see a repository may read its wiki (wiki/access.ts)
   'wiki:read': ['repo.list'],
+  // WIS-1: the code index of the platform; whoever may see a repository may search its code (code-index/hosted/access.ts). Building and removing are for who connects repositories
+  'code_index:read': ['repo.list'],
+  'code_index:write': ['repo.list', 'git.installation.manage'],
   // WIS-4: the databases that a chat can ask, what is in them, and the record of the questions; only those that are open for the person of the token
   'data:read': ['data.ask'],
+  // CMP-1: the company map. Writing is proposing: what a token sends is a draft, and no scope approves one. Its entries are also a kind of the settings API (USE-9), whose routes ask for
+  // `org.read` besides
+  'company_map:read': ['org.read', 'company_map.read'],
+  'company_map:write': ['org.read', 'company_map.read', 'company_map.write'],
+  // USE-9: only the numbers that a person chose for the token (company-map/numbers/). It reads nothing of the map, no connection and no note
+  'company_map:ask': ['data.ask'],
   // PRQ-4: the pull requests of repositories; whoever may see a repository may read them (pull-requests/access.ts)
   'pull_requests:read': ['repo.list'],
   // CTL-3: the organisation's own roles, and who has them
@@ -130,6 +145,12 @@ export const OAUTH_SCOPE_ACTIONS = {
   // DOR-3: threads of Cowork from other AI tools
   'cowork:read': SCOPES['threads:read'],
   'cowork:write': SCOPES['threads:write'],
+  // CLI-2: a person's answer from the terminal (first-party only); no API token has the like
+  'cowork:approve': ['workspace.list', 'cowork.approve'],
+  // USE-8: the company map and the company's sources from other AI tools. What somebody writes there is a proposal
+  'company_map:read': SCOPES['company_map:read'],
+  'company_map:write': SCOPES['company_map:write'],
+  'data:read': SCOPES['data:read'],
 } as const satisfies Record<OAuthScope, readonly Action[]>
 
 /** An OAuth scope that opens the same as an API token scope of another name. */

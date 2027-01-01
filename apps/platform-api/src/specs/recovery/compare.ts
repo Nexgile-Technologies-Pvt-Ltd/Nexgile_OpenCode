@@ -26,6 +26,7 @@ import { readMessage } from '../agent-chat/store.ts'
 import type { WithFlags } from '../flags/stored.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { earlierPages, newSince, ticketKey } from './earlier-pages.ts'
 import { filesLeftOutOf } from './left-out.ts'
 import { readsOfRun, type ReadOf } from './source-store.ts'
 import { isTestFile } from './plan.ts'
@@ -37,14 +38,15 @@ export const COMPARED_CHARS = { least: 15_000, most: 45_000 } as const
 /** Answers of one run that compare. */
 export const COMPARISONS_MOST = 8
 /** Characters of the pages that it compares them with. */
-const PAGES_CHARS = 160_000
+export const PAGES_CHARS = 160_000
 /** A text of which less than this fits is left to the next answer. */
 const LEAST_CHARS = 1_000
 const TICKETS_LOOKED_AT = 1_000
 /** Files asked at once whether they are open to the person just now. */
 const FILES_ASKED = 50
 
-export type ComparedText = { file: RunFile & { folder: string[] }; text: string; isPart: boolean } | { ticket: RunTicket; text: string }
+/** `isNew`: no answer of an earlier run compared it as it is now, and pages of such runs stand beside it (earlier-pages.ts). */
+export type ComparedText = ({ file: RunFile & { folder: string[] }; text: string; isPart: boolean } | { ticket: RunTicket; text: string }) & { isNew?: true }
 
 export interface TextsToCompare {
   texts: ComparedText[]
@@ -133,6 +135,34 @@ export const textsToCompare = (tx: OrgTx, who: SourceReader, runId: string): Pro
   // the work of a run is planned for nobody: a file that only some may open is there for the person who started it
   tx.readFilesAs({ userId: who.userId }, () => textsLeft(tx, who, runId))
 
+interface Counting {
+  files: RunFile[]
+  /** Those of them that not everybody of the project may open. */
+  closed: Set<string>
+  tickets: RunTicket[]
+}
+
+/** The files and tickets that count for a run that this person started, without those that it leaves out. */
+export async function whatCounts(tx: OrgTx, who: SourceReader, leftOut: ReadonlySet<string>, o: { isCompared?(ticket: string): boolean; isSeen?(file: string): boolean } = {}): Promise<Counting> {
+  const { isCompared = () => false, isSeen = () => false } = o
+  const files = (who.knowledge ? await filesOf(tx, who) : []).filter((f) => !leftOut.has(f.id) && standingOf(f.told) === 'counts').toSorted((a, b) => Number(isSeen(b.id)) - Number(isSeen(a.id)))
+  const closed = new Set((await restrictedAmong(tx, who.projectId, await peopleOf(tx, who.projectId), files.map((f) => f.id))).map((f) => f.id))
+  const tickets = who.tickets ? (await ticketsOf(tx, who.projectId, [], TICKETS_LOOKED_AT)).tickets.filter((t) => standingOf(t.told) === 'counts' && !isCompared(`${t.trackerId}:${t.key}`)) : []
+  return { files, closed, tickets }
+}
+
+/**
+ * #2420: a run that wrote no page has only those of the runs before to lay something beside, and there only what is new since (earlier-pages.ts). `compared`
+ * gets what was compared then. Of a run with pages of its own, and of one that has none at all beside it, everything counts.
+ */
+async function besidePages(tx: OrgTx, runId: string, all: Counting, compared: Map<string, Array<{ from: number; to: number }>>): Promise<Counting> {
+  if ((await readDocuments(tx, runId)).length > 0 || (await earlierPages(tx, runId)).length === 0) return all
+  const open = all.files.filter((f) => !all.closed.has(f.id))
+  const fresh = await newSince(tx, runId, { files: open.map((f) => f.id), tickets: all.tickets })
+  for (const [key, ranges] of fresh.before.files) compared.set(key, mergeRanges([...(compared.get(key) ?? []), ...ranges]))
+  return { files: open.filter((f) => fresh.files.has(f.id)), closed: new Set(), tickets: all.tickets.filter((t) => fresh.tickets.has(ticketKey(t.trackerId, t.key))) }
+}
+
 async function textsLeft(tx: OrgTx, who: SourceReader, runId: string): Promise<TextsToCompare> {
   const [compared, reads, leftOut] = [await comparedIn(tx, runId), await readsOfRun(tx, runId), await filesLeftOutOf(tx, runId)]
   const out: TextsToCompare = { texts: [], reads: [], left: 0 }
@@ -186,9 +216,8 @@ async function textsLeft(tx: OrgTx, who: SourceReader, runId: string): Promise<T
   }
 
   const seen = new Set(reads.files.map((r) => r.fileId))
-  const counting = (who.knowledge ? await filesOf(tx, who) : []).filter((f) => !leftOut.has(f.id) && standingOf(f.told) === 'counts').toSorted((a, b) => Number(seen.has(b.id)) - Number(seen.has(a.id)))
-  const closed = new Set((await restrictedAmong(tx, who.projectId, await peopleOf(tx, who.projectId), counting.map((f) => f.id))).map((f) => f.id))
-  const tickets = who.tickets ? (await ticketsOf(tx, who.projectId, [], TICKETS_LOOKED_AT)).tickets.filter((t) => standingOf(t.told) === 'counts' && !compared.tickets.has(`${t.trackerId}:${t.key}`)) : []
+  const all = await whatCounts(tx, who, leftOut, { isCompared: (key) => compared.tickets.has(key), isSeen: (id) => seen.has(id) })
+  const { files: counting, closed, tickets } = await besidePages(tx, runId, all, compared.files)
   const words = await wordsOfTickets(tx, tickets)
   const answers = (await readJobs(tx, runId, { kind: 'sources', state: 'done' })).length
   const ofFiles = (await charsOfFiles(tx, counting.map((f) => f.id))) - compared.chars
@@ -210,6 +239,8 @@ export interface ComparedPage extends Pick<DocumentRow, 'name' | 'title' | 'kind
   headings: string[]
   /** What was flagged already. */
   flagged: string[]
+  /** #2420: a run before wrote it, and it is in the project: only what is new is compared with it (earlier-pages.ts). */
+  isEarlier?: true
 }
 
 /**
@@ -234,11 +265,12 @@ export function pagesByText(pages: ReadonlyArray<ReadonlySet<string>>, texts: Re
 
 /**
  * The features of the tree that no page of this run is about, because one of before is, or because a person left them out. What a text says of them
- * does not belong on a page about something else, also when that is the nearest one of a small second run.
+ * does not belong on a page about something else, also when that is the nearest one of a small second run. `shown`: documents that the answer sees.
  */
-export async function featuresElsewhere(tx: OrgTx, runId: string): Promise<string[]> {
+export async function featuresElsewhere(tx: OrgTx, runId: string, shown: readonly string[] = []): Promise<string[]> {
   const rows = await tx.named('specs.recovery.features_elsewhere')<{ name: string }>`
     select f.name from recovery_features f where f.org_id = ${tx.orgId} and f.run_id = ${runId} and (f.state = 'left_out' or f.document_id is not null)
+      and (f.document_id is null or f.document_id <> all(${uuidArray(shown)}::uuid[]))
       and not exists (select 1 from recovery_documents d where d.org_id = f.org_id and d.run_id = f.run_id and (d.feature_id = f.id or d.document_id = f.document_id)) order by f.code, f.id`
   return rows.map((r) => r.name)
 }

@@ -33,6 +33,12 @@ const SHOWN = String.raw`(?:(?<=\[date[ \u00A0][\d.]{1,13}[ \u00A0][a-z]{${TAG_L
  * a backslash before the first one alone belongs to the text, as in the path of a file.
  */
 export const SIGN = new RegExp(String.raw`(?:\\(?=\[[^\]\\]{1,90}\\\]))?\[(${Object.values(LABELS).join('|')})[ \u00A0](\d{1,9}(?:\.\d{1,3})?)[ \u00A0]([${LETTERS}]{${TAG_LENGTH}})${SHOWN}\\?\]`, 'gi')
+const LETTERS_IN_SIGN = new RegExp(String.raw`(\[(?:${Object.values(LABELS).join('|')})[ \u00A0]\d{1,9}(?:\.\d{1,3})?[ \u00A0])[${LETTERS}]{${TAG_LENGTH}}`, 'gi')
+/**
+ * The text with the same letters in each sign, at the same places: for the small models. They read what stands around a word, and letters that were drawn for a case would
+ * decide now and then whether an `und` beside them is part of an address. So the same text gets the same answer in every case.
+ */
+export const withSameLetters = (text: string): string => (text.includes('[') ? text.replace(LETTERS_IN_SIGN, '$1kfzqt') : text)
 /** What a person or a program outside wrote to look like one. */
 const LIKE_A_SIGN = new RegExp(String.raw`\[\s{0,5}((?:${Object.values(LABELS).join('|')})\s{1,5}\d{1,9}(?:\.\d{1,3})?)(\s{1,5}[a-z]{${TAG_LENGTH}}(?:(?<=\[\s{0,5}date\s[^\]]{1,30})\s[^\[\]\\\n]{1,60})?)?\s{0,5}\\?\]`, 'gi')
 
@@ -69,6 +75,9 @@ export function newTag(): string {
   }
   return tag
 }
+
+/** Letters made of a digest: the same ones for the same digest. */
+export const tagFrom = (digest: Uint8Array): string => Array.from({ length: TAG_LENGTH }, (_, i) => LETTERS[(digest[2 * i]! * 256 + digest[2 * i + 1]!) % LETTERS.length]).join('')
 
 /** An address of the web, or what a form sends: `https://…`, `&name=…`. */
 const ADDRESS = new RegExp(String.raw`(?:https?://|[?&][\w.-]{1,40}=)(?:${SIGN.source}|[^\s<>"'\x60])*`, 'gi')

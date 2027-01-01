@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { FileTable } from '../../schema/index.ts'
-import { type FileCell, type FileRow, MOST_FILE_ROWS, rowsOfFile } from '../index.ts'
+import { type FileCell, type FileRow, MOST_FILE_ROWS, type OnlyRows, rowsOfFile, rowsOnly } from '../index.ts'
 
 const cell = (is: unknown): FileCell => (typeof is === 'string' ? { kind: 'text', text: is } : typeof is === 'number' ? { kind: 'number', shown: String(is), exact: String(is) } : typeof is === 'boolean' ? { kind: 'boolean', is } : (is as FileCell))
 const day = (text: string, time = '00:00:00'): FileCell => ({ kind: 'number', shown: text, exact: '46000', day: text, time })
@@ -137,7 +137,54 @@ describe('which rows count', () => {
     })
     const all = many(MOST_FILE_ROWS)
     expect(all.ok && all.rows.length).toBe(200_000)
-    expect(many(MOST_FILE_ROWS + 1)).toEqual({ ok: false, code: 'too_large', message: 'This table has more than 200,000 rows. Split the file, or let the system behind it be read directly.' })
+    expect(many(MOST_FILE_ROWS + 1)).toEqual({ ok: false, code: 'too_large', message: 'This table has more than 200,000 rows. Say with "where" which of them are needed, split the file, or let the system behind it be read directly.' })
+  })
+  test('only those with a value, or with one of a list, and a table may have many more', () => {
+    const TABLE: FileTable = { columns: { part: {}, pieces: { type: 'whole' }, price: { type: 'decimal', optional: true }, day: { type: 'date', optional: true }, at: { type: 'time', optional: true }, open: { type: 'boolean', optional: true } } }
+    const rows = sheet(
+      ['part', 'pieces', 'price', 'day', 'at', 'open'],
+      ['P-10', 1, '12.50', day('2027-01-04'), day('2027-01-04', '09:30:00'), true], ['P-20', 2, 12.5, null, null, false], ['p-10', 3, null, null, null, null], ['Müller', 4, null, null, null, null], [null, null, null], ['P-30', 5, 7, null, null, null],
+    )
+    const those = (only: OnlyRows) => {
+      const got = rowsOfFile(TABLE, 'Europe/Berlin', (take) => rows.forEach(take), only)
+      return got.ok ? got.rows.map((row) => (row as { pieces: number }).pieces) : got.message
+    }
+    expect(those({ part: ['P-10'] })).toEqual([1])
+    expect(those({ part: ['P-10', 'P-30', 'P-99'] })).toEqual([1, 5])
+    // two ways to write one letter
+    expect(those({ part: ['Mu\u0308ller'] })).toEqual([4])
+    // 12.5 and 12.50 are one number, whoever wrote it
+    expect(those({ price: ['12.50'] })).toEqual([1, 2])
+    expect(those({ price: [12.5], part: ['P-20'] })).toEqual([2])
+    expect(those({ pieces: ['3'] })).toEqual([3])
+    expect(those({ day: ['2027-01-04'] })).toEqual([1])
+    expect(those({ at: ['2027-01-04T08:30:00Z'] })).toEqual([1])
+    expect(those({ open: [false] })).toEqual([2])
+    expect(those({ part: [] })).toEqual([])
+    expect(those({ part: ['P-1', 'P-2'] })).toEqual([])
+  })
+  test('a cell that has to be looked at says what is wrong with it, and one of a row that nobody wants does not', () => {
+    const rows = sheet(['part', 'pieces'], ['P-10', 1], ['P-20', 'many'], [null, 3])
+    const those = (only: OnlyRows, end = 4) => {
+      const got = rowsOfFile({ columns: { part: {}, pieces: { type: 'whole' } } }, 'UTC', (take) => rows.slice(0, end).forEach(take), only)
+      return got.ok ? got.rows : got.message
+    }
+    expect(those({ part: ['P-10'] }, 3)).toEqual([{ part: 'P-10', pieces: 1 }])
+    expect(those({ part: ['P-20'] }, 3)).toContain('In row 3 the cell of "pieces" (B3) is not a whole number.')
+    expect(those({ pieces: [1] })).toContain('(B3) is not a whole number.')
+    expect(those({ part: ['P-10'] })).toContain('In row 4 the cell of "part" (A4) is empty.')
+  })
+  test('of a million rows, those that fit, and not more of them than a list may have', () => {
+    const many = (only: OnlyRows) => rowsOfFile({ columns: { a: { type: 'whole' }, b: {} } }, 'UTC', (take) => {
+      take({ number: 1, cells: new Map([[0, cell('a')], [1, cell('b')]]) })
+      for (let i = 1; i <= 1_000_000; i++) take({ number: i + 1, cells: new Map([[0, cell(i)], [1, cell(i % 3 === 0 ? 'x' : 'y')]]) })
+    }, only)
+    expect(many({ a: [1, 999_999, 2_000_000] })).toEqual({ ok: true, rows: [{ a: 1, b: 'y' }, { a: 999_999, b: 'x' }] })
+    expect(many({ b: ['x'] })).toEqual({ ok: false, code: 'too_large', message: 'This table has more than 200,000 rows that fit. Ask for fewer with "where", split the file, or let the system behind it be read directly.' })
+  }, 30_000)
+  test('rows that are there already are chosen in the same way', () => {
+    const columns = { part: {}, price: { type: 'decimal' as const, optional: true as const } }
+    expect(rowsOnly([{ part: 'a', price: '1.50' }, { part: 'b', price: '1.5' }, { part: 'a' }], { columns }, { price: ['1.5'] })).toEqual([{ part: 'a', price: '1.50' }, { part: 'b', price: '1.5' }])
   })
   test('more characters than a value may have are refused while they are read', () => {
     const text = 'x'.repeat(32_000)

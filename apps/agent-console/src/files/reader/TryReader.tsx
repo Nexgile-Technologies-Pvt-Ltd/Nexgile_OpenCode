@@ -6,7 +6,6 @@ import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { dollarsIn } from '../../ui/dollars.ts'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
-import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
@@ -58,7 +57,8 @@ export function TryReader({ area, known, by, name, settings }: TryReaderProps) {
         </div>
       )}
       <div role="alert" className="empty:hidden">
-        {state.kind === 'unsure' && <NoAnswer text="reads.try.unsure" at={known.at} lost={state} />}
+        {/* the page cannot see whether a page was read there, so it never says that none was */}
+        {state.kind === 'unsure' && <Notice kind="bad">{t('reads.try.unsure')}</Notice>}
       </div>
       {state.kind === 'error' && <ErrorNotice error={state.error} />}
     </div>

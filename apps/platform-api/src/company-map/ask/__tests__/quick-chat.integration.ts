@@ -1,0 +1,56 @@
+/** USE-10 (#2474): the chat without a workspace hands a question about the data of the organisation over to Ask, and offers that only to somebody who may have the answer. */
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { type AskWorld, askWorld } from './ask-world.ts'
+
+const TOOL = 'ask_company_data'
+let w: AskWorld
+let colleague: Person
+
+beforeAll(async () => {
+  w = await askWorld()
+  colleague = await w.w.signIn('colleague@a.test')
+  await addMember(w.w, w.A, colleague, 'editor')
+  await w.flag('cloud.cowork.direct', true)
+}, 120_000)
+afterAll(async () => { await w?.close() }, 60_000)
+beforeEach(() => { w.model.reset(); w.w.clock.now += 61_000 })
+
+const say = async (message: string, more: object = { data: true }, who: Person = w.P.editor) => {
+  const { status, text } = await w.app.call(who, 'POST', `/api/v1/orgs/${w.A}/ai/cowork`, { message, turns: [], ...more })
+  expect(status, text).toBe(200)
+  return text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>)
+}
+
+test('a question about their data is handed over: the chat says so, and nothing that the model wrote beside it counts as an answer', async () => {
+  w.model.reset(() => ({ calls: [[TOOL, {}]] }))
+  expect((await say('How many customers do we have?')).at(-1)).toEqual({ done: true, scope: null, data: true })
+  const [asked] = w.model.asked
+  expect(asked!.tools).toEqual(['request_execution', TOOL])
+  // what it is told has no name of a source and no table
+  expect(JSON.stringify(asked)).not.toMatch(/shop|Customers and orders|sales\./)
+})
+
+test('any other message is answered as before', async () => {
+  w.model.reset(() => ({ text: 'Hello.' }))
+  expect((await say('Hello')).at(-1)).toEqual({ done: true, scope: null })
+  w.model.reset(() => ({ calls: [['request_execution', { scope: 'personal' }]] }))
+  expect((await say('Run this')).at(-1)).toEqual({ done: true, scope: 'personal' })
+})
+
+test('it is offered to nobody who cannot have it: a browser that shows no card, a person without a source, a switch that is off', async () => {
+  w.model.reset(() => ({ text: 'I cannot see that.' }))
+  const offered = async (...args: Parameters<typeof say>) => { await say(...args); return w.model.asked.at(-1)!.tools.includes(TOOL) }
+  expect(await offered('How many customers?')).toBe(true)
+  expect(await offered('How many customers?', {})).toBe(false)
+  await w.x.change(w.sales.id, { audience: { of: 'people', people: [w.P.editor.userId] } } as never)
+  expect([await offered('How many customers?', undefined, colleague), await offered('How many customers?')]).toEqual([false, true])
+  for (const flag of ['cloud.company_map', 'cloud.data_agent']) {
+    await w.flag(flag, false)
+    expect(await offered('How many customers?')).toBe(false)
+    await w.flag(flag, true)
+  }
+  // a model that names the tool all the same is not believed
+  w.model.reset(() => ({ calls: [[TOOL, {}]] }))
+  expect((await say('How many customers?', {})).at(-1)).toMatchObject({ error: 'provider' })
+})

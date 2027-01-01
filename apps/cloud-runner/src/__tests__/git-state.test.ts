@@ -64,7 +64,8 @@ describe('the state of a folder', () => {
     }
     const at = 'a'.repeat(40)
     expect(gitStateOf(made('up', 'ref: refs/heads/../../../secret', { secret: at }))).toBeNull()
-    expect(gitStateOf(made('markup', 'ref: refs/heads/<b>', { 'refs/heads/<b>': at }))).toBeNull()
+    // Windows has no file of this name
+    if (process.platform !== 'win32') expect(gitStateOf(made('markup', 'ref: refs/heads/<b>', { 'refs/heads/<b>': at }))).toBeNull()
     expect(gitStateOf(made('lines', `ref: refs/heads/a\r\nx: y`, {}))).toBeNull()
     expect(gitStateOf(made('no-commit', 'ref: refs/heads/a', { 'refs/heads/a': 'hello' }))).toBeNull()
     const dir = join(root, 'elsewhere')

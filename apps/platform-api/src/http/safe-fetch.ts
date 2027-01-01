@@ -7,7 +7,8 @@
  *   refused when **any** address is loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local
  *   (169.254.0.0/16, the metadata address included), unspecified, multicast or reserved, an IPv6 unique-local,
  *   link-local, loopback or multicast address, or an IPv6 address that carries one of these (mapped, NAT64, 6to4), unless it is inside one of
- *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments).
+ *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments), or of those that the installation allows for calls of this
+ *   kind (`out`; `PLATFORM_ALLOW_PRIVATE_DATA_HOSTS` for the programs that people connect, CTL-10).
  * - Redirects are refused (`redirect: 'manual'`) unless the caller allows up to `maxRedirects` of them (HND-06's client
  *   metadata documents allow 3; PLT-06 and PLT-18 allow none). Each hop's URL goes through the same checks, its host
  *   is resolved and checked again, and a hop to another origin drops `Authorization`, `Cookie` and the caller's
@@ -18,6 +19,11 @@
  *   (SRC-4: files of a document system) an answer with a 2xx status keeps its body as a stream for the caller, who caps
  *   it; `timeoutMs` then ends with the headers, and the caller's `signal` ends the body.
  *
+ * In an installation whose network knows no name outside (`PLATFORM_PROXY_RESOLVES`, CTL-10) a name that is not found goes to the company's proxy as it is,
+ * which looks it up. A name that is found is checked as always.
+ *
+ * Each call says to whom it goes (`out`), and is refused while the installation keeps that kind closed (CTL-10).
+ *
  * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
  * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
  * blocks private ranges from platform-api (docs/cloud/git-hosts.md). With `pinned: true` (DOR-2) it is closed here too: the
@@ -25,20 +31,22 @@
  */
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
+import type { OutgoingKind } from '@nexgile/platform-client'
+import { allowedInside, isClosed, proxyResolves } from '../modules/installation/gate.ts'
 
 export const SAFE_FETCH_TIMEOUT_MS = 10_000
 export const SAFE_FETCH_MAX_BYTES = 5 * 1024 * 1024
 /** Most redirects a caller may allow. */
 export const SAFE_FETCH_MAX_REDIRECTS = 5
 
-export type SafeFetchReason = 'scheme' | 'userinfo' | 'invalid_url' | 'host_not_allowed' | 'address_blocked' | 'dns_failed' | 'timeout' | 'redirect' | 'too_large' | 'network'
+export type SafeFetchReason = 'scheme' | 'userinfo' | 'invalid_url' | 'host_not_allowed' | 'address_blocked' | 'dns_failed' | 'timeout' | 'redirect' | 'too_large' | 'network' | 'closed'
 
 export class SafeFetchError extends Error {
   override readonly name = 'SafeFetchError'
   constructor(
     readonly reason: SafeFetchReason,
     message: string,
-    /** The blocked range (`address_blocked`) or the redirect status (`redirect`); never a token or a body. */
+    /** The blocked range (`address_blocked`), the redirect status (`redirect`) or the kind (`closed`); never a token or a body. */
     readonly detail?: string,
   ) {
     super(message)
@@ -46,6 +54,8 @@ export class SafeFetchError extends Error {
 }
 
 export interface SafeFetchOptions {
+  /** To whom it goes (CTL-10, modules/installation/outgoing.ts): refused with `closed` while this installation lets nothing out to them. */
+  out: OutgoingKind
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
   headers?: Record<string, string>
   /** Header names (any case) also dropped on a hop to another origin, as `Authorization` and `Cookie` are. */
@@ -198,7 +208,7 @@ async function systemResolve(host: string): Promise<readonly string[]> {
   return found.map((f) => f.address)
 }
 
-type TargetOptions = Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'>
+type TargetOptions = Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'> & { out?: OutgoingKind }
 
 /** Checks the URL and every address of its host; throws `SafeFetchError`. Returns the parsed URL. */
 export const checkTarget = async (input: string | URL, opts: TargetOptions = {}): Promise<URL> => (await checkedTarget(input, opts)).url
@@ -221,12 +231,15 @@ async function checkedTarget(input: string | URL, opts: TargetOptions): Promise<
     try {
       addresses = await (opts.resolve ?? systemResolve)(host)
     } catch {
+      // In a network that knows no name outside, the company's proxy looks it up, and refuses what it must not lead to
+      if (!opts.resolve && hasProxy() && proxyResolves()) return { url, addresses: [] }
       throw new SafeFetchError('dns_failed', 'the host name does not resolve')
     }
     if (addresses.length === 0) throw new SafeFetchError('dns_failed', 'the host name does not resolve')
   }
+  const allowed = [...(opts.allowAddresses ?? []), ...(opts.out ? allowedInside(opts.out) : [])]
   for (const a of addresses) {
-    const range = blockedRange(a, opts.allowAddresses)
+    const range = blockedRange(a, allowed)
     if (range) throw new SafeFetchError('address_blocked', 'the host resolves to an address that may not be called', range)
   }
   return { url, addresses }
@@ -287,7 +300,8 @@ async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> 
 }
 
 /** One call to a customer-given host, under the rules above. */
-export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}): Promise<SafeResponse> {
+export async function safeFetch(input: string | URL, opts: SafeFetchOptions): Promise<SafeResponse> {
+  if (isClosed(opts.out)) throw new SafeFetchError('closed', 'this installation lets no calls out to this kind of host', opts.out)
   const maxRedirects = opts.maxRedirects ?? 0
   if (!Number.isInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > SAFE_FETCH_MAX_REDIRECTS) {
     throw new TypeError(`safeFetch follows 0 to ${SAFE_FETCH_MAX_REDIRECTS} redirects`)
@@ -314,7 +328,8 @@ export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}
       res = await doFetch(url.href, {
         method,
         headers,
-        ...(body !== undefined ? { body } : {}),
+        // the browser's types, which the web app's tests read this file with, know fewer kinds of bytes
+        ...(body !== undefined ? { body: body as RequestInit['body'] } : {}),
         redirect: 'manual',
         signal,
       })

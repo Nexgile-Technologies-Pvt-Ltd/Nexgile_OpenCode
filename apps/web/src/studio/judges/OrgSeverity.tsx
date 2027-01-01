@@ -11,6 +11,7 @@ import type { StudioClient } from '../home-store'
 import { focusLater, type TakeFocus } from '../meanwhile'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSeen } from '../seen'
 import { Refused } from './parts'
 import { markWords, saysTheSame, severityProblem } from './severity-fields'
 import { SeverityMark } from './Severity'
@@ -39,6 +40,7 @@ export function OrgSeverity({ client, orgId, judge, severity: { now, ready, isOw
   const fields = useRef<HTMLFormElement>(null)
   const moving = useRef<TakeFocus | null>(null)
   const isOpen = draft !== null
+  const [was, orTold] = useSeen(now, JSON.stringify, isOpen)
   useEffect(() => {
     moving.current?.(isOpen ? (fields.current?.querySelector<HTMLElement>('select, input') ?? null) : button.current)
     moving.current = null
@@ -50,7 +52,7 @@ export function OrgSeverity({ client, orgId, judge, severity: { now, ready, isOw
   }
   const save = (severity: JudgeSeverity | null) => run('severity', async () => {
     try {
-      await client.call('studio.judges.severity', { params: { orgId, judgeId: judge.id as Parameters<typeof client.call<'studio.judges.severity'>>[1]['params']['judgeId'] }, body: { severity, was: now } })
+      await orTold(client.call('studio.judges.severity', { params: { orgId, judgeId: judge.id as Parameters<typeof client.call<'studio.judges.severity'>>[1]['params']['judgeId'] }, body: { severity, was: was! } }))
       open(null)
       onSaved(severity === null)
     } catch (caught) {
@@ -61,7 +63,7 @@ export function OrgSeverity({ client, orgId, judge, severity: { now, ready, isOw
   const problem = draft && severityProblem(t, draft, counts)
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border px-3 py-3" data-org-severity={isOwn ? 'own' : 'ready'}>
-      <h4 id={id} className="font-semibold">{t('studio.judges.severity.title')}</h4>
+      <h3 id={id} className="font-semibold">{t('studio.judges.severity.title')}</h3>
       {!isOpen && (
         <ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
           {rangesOf(now as JudgeSeverity, counts).map((range) => <li key={range.severity} className="flex items-center gap-2 tabular-nums">{markWords(t, counts, range)} <SeverityMark severity={range.severity} /></li>)}

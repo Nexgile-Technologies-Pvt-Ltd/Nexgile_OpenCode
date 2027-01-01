@@ -91,7 +91,8 @@ test('three places say how each of them tells what is new: SharePoint sends noti
     // what the page looks like beside the picture of the issue
     await page.setViewportSize({ width: 1440, height: 1100 })
     await inBothThemes(page)
-    await test.info().attach('three places', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+    // in WebKit, Playwright puts a style on the page for each picture, and the page refuses it
+    if (test.info().project.name !== 'webkit') await test.info().attach('three places', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
     const [first, second, third] = await Promise.all([sharePoint, google, confluence].map(async (card) => (await card.boundingBox())!))
     expect(second!.x).toBeGreaterThan(first!.x + first!.width)
     expect(third!.x).toBe(second!.x)
@@ -273,7 +274,7 @@ test('long and strange names stay whole, also on a phone, in German and in the d
   }
 })
 
-test('with 1,000 changes that came in, the page of the source is there within a second', async ({ page, context, bench }) => {
+test('with 1,000 changes that came in, the page of the source is there within a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   await asAdministrator(bench, context)
   const base = await documentBase(bench, context)

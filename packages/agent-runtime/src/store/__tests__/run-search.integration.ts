@@ -64,6 +64,9 @@ describe('a search', () => {
     expect(await find('GRÖSSE')).toEqual([])
     expect(await find('GRÖßE-3')).toEqual(['run-8', 'run-7'])
     expect(await find('größe-31')).toEqual(['run-7'])
+    // copied out of a PDF: the letter in two signs, and a blank of another width
+    expect(await find('gro\u0308ße-31')).toEqual(['run-7'])
+    expect(await find('GRO\u0308ßE\u00a0Ü')).toEqual(['run-5'])
     expect(await find('größe')).toEqual(['run-8', 'run-7', 'run-5'])
     expect(await find('morning')).toEqual(['run-8', 'run-7'])
     expect(await find('morning', { limit: 1 })).toEqual(['run-8'])

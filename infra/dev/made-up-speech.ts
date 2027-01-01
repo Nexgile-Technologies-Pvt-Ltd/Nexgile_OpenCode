@@ -26,9 +26,20 @@ export type MadeUpLanguage = keyof typeof MADE_UP_WORDS
 /** Not a word: the service answers 503 the first time that it hears a piece with this in it. */
 export const AWAY = 'away'
 
+/** Words of a talk with the agent (EVR-4). They come after all others, so that those keep their frequency. */
+export const TALK_WORDS = {
+  en: [
+    'Yes.', 'No.', 'What waits for me?', 'How far is the export?', 'Tell it:', 'only new ones.', 'Stop.', 'Start a task:', 'write the tests.', 'delete the old files.', 'Goodbye.', 'and', 'How much did it cost?', 'Yes, but', 'Okay.', 'use the blue one.',
+    'I am still thinking', 'What is new?',
+  ],
+  de: ['Ja, bitte.', 'Was wartet auf mich?', 'Sag ihm:', 'nur die neuen.', 'Nein, danke.', 'Starte eine Aufgabe:', 'schreib die Tests.'],
+} as const
+export type TalkLanguage = keyof typeof TALK_WORDS
+
 const VOCABULARY: ReadonlyArray<{ language: MadeUpLanguage | null; word: string }> = [
   ...(Object.keys(MADE_UP_WORDS) as MadeUpLanguage[]).flatMap((language) => MADE_UP_WORDS[language].map((word) => ({ language, word }))),
   { language: null, word: AWAY },
+  ...(Object.keys(TALK_WORDS) as TalkLanguage[]).flatMap((language) => TALK_WORDS[language].map((word) => ({ language, word }))),
 ]
 const LOWEST_HZ = 400
 const STEP_HZ = 60
@@ -43,7 +54,7 @@ export const PAUSE_SECONDS = 1.5
 export type MadeUpSentence = readonly [MadeUpLanguage, ...Array<number | typeof AWAY>]
 
 function indexOf(language: MadeUpLanguage, word: number | typeof AWAY): number {
-  const at = word === AWAY ? VOCABULARY.length - 1 : VOCABULARY.findIndex((entry) => entry.language === language && entry.word === MADE_UP_WORDS[language][word])
+  const at = word === AWAY ? VOCABULARY.findIndex((entry) => entry.word === AWAY) : VOCABULARY.findIndex((entry) => entry.language === language && entry.word === MADE_UP_WORDS[language][word])
   if (at < 0) throw new Error(`there is no word ${word} in ${language}`)
   return at
 }
@@ -56,17 +67,30 @@ const joined = (language: MadeUpLanguage | null, words: readonly string[]): stri
 
 /** The samples of somebody who says the sentences, with a pause after each. */
 export function sayInTones(sentences: readonly MadeUpSentence[], options: { sampleRate?: number; pauseSeconds?: number; loudness?: number } = {}): Float32Array {
+  return tones(sentences.map(([language, ...words]) => words.map((word) => indexOf(language, word))), options)
+}
+
+/** The same with the words as they are written, of any of the lists: `['Tell it:', 'only new ones.']`. */
+export function sayWords(words: readonly string[], options: { sampleRate?: number; pauseSeconds?: number; loudness?: number } = {}): Float32Array {
+  return tones([words.map((word) => {
+    const at = VOCABULARY.findIndex((entry) => entry.word === word)
+    if (at < 0) throw new Error(`there is no word ${word}`)
+    return at
+  })], options)
+}
+
+function tones(sentences: ReadonlyArray<readonly number[]>, options: { sampleRate?: number; pauseSeconds?: number; loudness?: number }): Float32Array {
   const { sampleRate = 48_000, pauseSeconds = PAUSE_SECONDS, loudness = 0.3 } = options
   const tone = Math.round(WORD_SECONDS * sampleRate)
   const between = Math.round(BETWEEN_SECONDS * sampleRate)
   const pause = Math.round(pauseSeconds * sampleRate)
-  const length = sentences.reduce((sum, [, ...words]) => sum + words.length * (tone + between) + pause, 0)
+  const length = sentences.reduce((sum, words) => sum + words.length * (tone + between) + pause, 0)
   const samples = new Float32Array(length)
   const edge = 0.01 * sampleRate
   let at = 0
-  for (const [language, ...words] of sentences) {
+  for (const words of sentences) {
     for (const word of words) {
-      const turn = (2 * Math.PI * hzOf(indexOf(language, word))) / sampleRate
+      const turn = (2 * Math.PI * hzOf(word)) / sampleRate
       for (let i = 0; i < tone; i++) samples[at + i] = loudness * Math.min(1, i / edge, (tone - i) / edge) * Math.sin(turn * i)
       at += tone + between
     }

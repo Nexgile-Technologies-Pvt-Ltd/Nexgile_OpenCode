@@ -2,14 +2,17 @@
  * The project's terms in the reading view (DSI-4 step 4): while a person reads a live document (Viewing), the terms
  * agreed for its project are underlined thinly, each with its meaning on focus and on the pointer (`term-marks.ts`).
  * A person can turn it off, for every document, in this browser (`localStorage`, a convenience only).
+ *
+ * USE-5: where the company map has words for whoever reads, its words, things and numbers are underlined too, unless the project defines them itself. Their card has more in it (`MapWordCards.tsx`).
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Term } from '@nexgile/spec-model/terms'
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { projectTerms } from './project-terms'
-import { setTermMarks, termMarksKey } from './term-marks'
+import { NO_MAP_WORDS, type ProjectMapWords, withMapWords, wordOfTerm } from './map-words'
+import { projectMapWords, projectTerms } from './project-terms'
+import { type DrawnCards, type OpenCard, setTermMarks, termMarksKey } from './term-marks'
 
 export const TERMS_READING_STORAGE_PREFIX = 'nexgile.specs.terms.reading.'
 
@@ -46,6 +49,8 @@ export interface TermMeaningsTarget {
   kind: string
   /** The person reads the live document: Viewing, and no version in its place. */
   reading: boolean
+  /** USE-5: a document given to a guest, who cannot read the project: the words that came with it, and no list is asked for. */
+  given?: ProjectMapWords | undefined
 }
 
 export interface TermMeanings {
@@ -53,32 +58,45 @@ export interface TermMeanings {
   offered: boolean
   on: boolean
   setOn: (on: boolean) => void
+  /** The card of a word of the company map that is open. */
+  card: OpenCard | null
+  map: ProjectMapWords
 }
 
 const NONE: readonly Term[] = []
 
 export function useTermMeanings(editor: Editor | null, target: TermMeaningsTarget, api: SpecsClient = platform): TermMeanings {
-  const { orgId, projectId, userId, kind, reading } = target
+  const { orgId, projectId, userId, kind, reading, given } = target
   const [on, setOnState] = useState(() => termsShown(userId))
-  const [terms, setTerms] = useState<readonly Term[]>(NONE)
+  const [own, setOwn] = useState<readonly Term[]>(NONE)
+  const [map, setMap] = useState<ProjectMapWords>(NO_MAP_WORDS)
+  const [card, setCard] = useState<OpenCard | null>(null)
   // a skill is an instruction to an agent, not a text of the project
   const wanted = reading && editor !== null && kind !== 'skill'
 
   useEffect(() => {
     if (!wanted) return
+    if (given) return void setMap(given)
     let stopped = false
     void projectTerms(api, orgId, projectId).then((list) => {
-      if (!stopped) setTerms(list.filter((term) => term.meaning.trim() !== ''))
+      if (!stopped) setOwn(list)
+    })
+    void projectMapWords(api, orgId, projectId).then((list) => {
+      if (!stopped) setMap(list)
     })
     return () => {
       stopped = true
     }
-  }, [api, orgId, projectId, wanted])
+  }, [api, given, orgId, projectId, wanted])
+
+  // a word of the project's own list means nothing of the map, also when nobody has written yet what it means
+  const terms = useMemo(() => withMapWords(own, map).filter((term) => term.meaning.trim() !== ''), [own, map])
+  const drawn = useMemo((): DrawnCards | null => (map.items.length === 0 ? null : { has: (term) => wordOfTerm(term, map) !== null, show: setCard }), [map])
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !termMarksKey.getState(editor.state)) return
-    editor.view.dispatch(setTermMarks(editor.state.tr, wanted && on ? terms : NONE))
-  }, [editor, on, terms, wanted])
+    editor.view.dispatch(setTermMarks(editor.state.tr, wanted && on ? terms : NONE, drawn))
+  }, [drawn, editor, on, terms, wanted])
 
   const setOn = useCallback(
     (next: boolean) => {
@@ -87,5 +105,5 @@ export function useTermMeanings(editor: Editor | null, target: TermMeaningsTarge
     },
     [userId],
   )
-  return { offered: wanted && terms.length > 0, on, setOn }
+  return { offered: wanted && terms.length > 0, on, setOn, card, map }
 }

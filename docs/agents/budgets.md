@@ -91,7 +91,7 @@ A call goes when less is used than the limit, counting the calls that are on the
 | `slow` | Beyond the limit one call goes at a time, in the order in which they came. Nothing is refused, and a loop goes on slowly |
 | `refuse` | A step that has not asked a model yet fails with `budget_over`, and its `on_failure` can answer it. A step that has begun is **not** cut: it comes to its end |
 
-A run counts for `runs` when it begins, so a budget of runs has nothing to ask before a call. A model that judges the [quality](quality.md) of runs that are over, checks texts, or names what cases have in common is not asked by a run, and no budget counts it.
+A run counts for `runs` when it begins, so a budget of runs has nothing to ask before a call. A model that judges the [quality](quality.md) of runs that are over, checks texts, or names what cases have in common is not asked by a run, and no budget counts it. The page **Cost** says [what that costs](usage.md#beside-the-runs).
 
 When the database cannot be asked, no call goes unseen: the step tries again until it answers.
 
@@ -161,7 +161,7 @@ The page **Limits** of the Console has them all, at `areas/<area>/limits`. Whoev
 - **More for once** has what was given and is there now, with the reason and by whom.
 - **What a program hears** shows the answer that a program gets, with the numbers of a limit of this area for keys.
 - **Change** and **Take it away** stand in the open row. Only one that was made in the Console can be taken away there. What stands in the settings file is taken away in the file.
-- **Whoever starts a run** by hand reads on that page why nothing was started. A run that waits says on its own page whose budget it is and when it begins, without an amount.
+- **Whoever starts a run** by hand reads on that page why nothing was started. A run that waits says on its own page whose budget it is and when it begins, without an amount. Afterwards the page names both times, when somebody started the run and when it began, and counts how long it took from the second one.
 
 ## What it counts
 

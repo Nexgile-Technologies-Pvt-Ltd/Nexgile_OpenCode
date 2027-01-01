@@ -19,6 +19,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { signupGateFor } from '../../beta/allowlist.ts'
+import { LANGUAGES_FLAG, myLanguages } from '../../languages/index.ts'
 import { meOrganisations } from '../orgs/handlers.ts'
 import { loadOrgProvider, providerForEmail, startOrgSignIn } from '../sso/sign-in.ts'
 import { OrgStore } from '../orgs/store.ts'
@@ -30,6 +31,7 @@ import { effectiveExpiry } from './session-expiry.ts'
 import { sessionOf } from './sessions.ts'
 import { cut, IdentityStore } from './store.ts'
 import { csrfTokenFor, isTokenShape, pkceChallenge, randomToken, sha256 } from './tokens.ts'
+import { networkOf } from '../../http/middleware/client-ip.ts'
 
 type Routes = typeof ROUTES
 
@@ -133,7 +135,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           ctx.responseHeaders.set('Cache-Control', 'no-store')
           return { location: `/sign-in?${page.toString()}` }
         }
-        const starts = await deps.rateLimitStore.hit(`auth.starts:${ctx.clientIp}`, STARTS_PER_IP_MINUTE, 60)
+        const starts = await deps.rateLimitStore.hit(`auth.starts:${networkOf(ctx.clientIp)}`, STARTS_PER_IP_MINUTE, 60)
         if (!starts.allowed) {
           // A browser follows this address: a page that says it, not an error in the API's own form.
           metrics.rateLimitRefusals.inc({ route: ctx.route.id })
@@ -179,7 +181,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         const started = performance.now()
         let providerMs = 0
         const info = requestInfo(ctx)
-        const lockKey = `auth.callback.failed:${ctx.clientIp}`
+        const lockKey = `auth.callback.failed:${networkOf(ctx.clientIp)}`
         // Locked out after `FAILED_CALLBACK_LIMIT` callbacks that looked like an attack, even with a valid state.
         const lock = await deps.rateLimitStore.peek(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
         if (!lock.allowed) {
@@ -284,7 +286,8 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         const s = session(ctx)
         const me = await store.me(s.userId)
         if (!me) throw new ApiError('unauthenticated', undefined, { headers: { 'Set-Cookie': clearSessionCookie(names) } })
-        const { memberships, currentOrgId } = await meOrganisations(orgs, ctx)
+        const { memberships, currentOrgId, standards } = await meOrganisations(orgs, ctx)
+        const languages = myLanguages(deps.flags, s.userId, me, standards)
         // Use the same in-memory rules and user context as flags.org. The shell
         // can draw its product links before the full set of flags arrives.
         const productFlags = Object.fromEntries(memberships.filter(m => !m.suspended).map(({ orgId }) => {
@@ -303,7 +306,9 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           session: { id: s.sessionId, createdAt: s.createdAt.toISOString(), expiresAt: effectiveExpiry(s).toISOString() },
           memberships,
           productFlags,
+          ...(languages && { languages }),
           currentOrgId,
+          ...(config.singleOrg && { isSingleOrg: true as const }),
           ...(me.emailVerified && me.email && config.operators.includes(me.email.toLowerCase()) && { operates: true as const }),
         }
       },
@@ -349,10 +354,15 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
       audit: { none: 'the identity store writes user.name_changed in the transaction of the change' },
       async handle(ctx, { body }) {
         const s = session(ctx)
+        if (body.language !== undefined || body.browserLanguage !== undefined) {
+          const { standards } = await meOrganisations(orgs, ctx)
+          if (!myLanguages(deps.flags, s.userId, { language: null, browserLanguage: null }, standards)) throw new ApiError('feature_disabled', undefined, { details: { flag: LANGUAGES_FLAG } })
+        }
         // The session was read a moment ago, so the person exists; null is a deletion that ran in between.
         const profile = await store.updateProfile(s.userId, body, requestInfo(ctx))
         if (!profile) throw new ApiError('unauthenticated')
-        return profile
+        const { language, ...said } = profile
+        return { ...said, ...(body.language !== undefined && { language }) }
       },
     },
 

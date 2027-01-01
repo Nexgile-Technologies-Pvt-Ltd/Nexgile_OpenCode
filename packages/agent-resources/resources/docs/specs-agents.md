@@ -29,8 +29,19 @@ choose a skill.
 - The answer names its sources. Press one to see the place.
 - **Cancel** stops an answer. While it is written you can already send the next question.
 - **Plan first** makes the agent say what it would change before it changes anything.
-- **Which AI model answers:** **Model** beside the question box, for this chat. The list has what your organisation allows. The
-  default and the list are set in the organisation's **Settings** > **AI** by its owners and admins.
+- **How strong the AI model is:** one word beside the button that sends. **Recommended** decides by what you ask: a strong model
+  writes, a quick one finds. **Strong** is for long and hard pages, **Quick** for questions. Beside each stands about what it costs,
+  and **Details** has the names of the models that your organisation allows.
+
+## Longer work, and a whole product
+
+- **A long page in one request:** ask for it, such as "Write a complete specification of the matching of invoices". The agent writes on for up
+  to an hour and keeps every piece. You can close the page: a message comes when it is done. **Go on** writes what is left.
+- **When all workspaces are busy:** your request waits in line and begins by itself. The card shows its place, **Who is busy?**, and
+  **Take it out of the line**.
+- **The whole product at once:** **Write down what the product does** on the project's **Home** (Editors and above). The agents read the
+  code and the documents, show one tree of the product with about what it costs, and write all pages after you said yes.
+  What a run may cost is said by the project's Owners and Admins.
 
 ## Your chats
 
@@ -57,6 +68,9 @@ The agent suggests. It never decides, approves, deletes or merges anything.
   is there before you press the button on it, such as **Create**. A card can wait as long as you like: when what it is about was
   renamed, changed or deleted meanwhile, the button changes nothing and says why, or makes it and names the requirements that say
   something else by now.
+- **Many new pages at once:** **Take over** lists them, those with a flag first. **Accept all without a flag** makes the rest with one press,
+  and **Undo** takes that back for a day.
+- **Flags:** a flag says where something is wrong: two sources contradict each other, something is missing or unclear, or it is written twice. You decide it.
 - **What waits in the whole project:** the project's **Home**, under **Waits for you**.
 
 ## What it does for a document
@@ -146,8 +160,8 @@ or you type `/` in the question box.
 | What one job or one cloud run cost | The tab **Agent** of the document, or the box **Cowork builds this** of the work item |
 
 How much agents may spend, and how many answers a person has each day (60 at first), is set by the organisation's owners and
-admins in **Settings** > **AI**. A single answer stops at 0.50 USD or 3 minutes, one that follows a large skill at 5 USD or 15
-minutes.
+admins in **Settings** > **AI**. The answer to a question stops at 0.50 USD or 3 minutes, a request to write at 10 USD or an hour, or
+at what your organisation set.
 
 ## When something goes wrong
 
@@ -156,7 +170,8 @@ minutes.
 | A card with **Set up**, or whom to ask | There is no AI connection yet. An owner or admin of the organisation sets it up. |
 | No **Draft with agent** in the menu | Your role is Viewer or Commenter, or you chose **Viewing**. |
 | "The agent stopped with an error before it finished." | Try again. If it keeps happening, an owner or admin of the organisation looks at the AI connection: a key that expired, or a model that is gone. |
-| "The answer took too long and was stopped." | Ask for one part at a time. For a whole document, use **Draft with agent**. |
+| "Your request waits in line" | All workspaces of your plan are busy. It begins by itself; you can close the page. |
+| "The answer took too long and was stopped." | Say what it should write, such as "Write the requirements of …": then it takes the time it needs. |
 | "You used your 60 answers of today." | A new day starts at midnight UTC. |
 | "Agent drafting is turned off for now" | Nexgile has paused these jobs. Suggestions that are there stay. |
 

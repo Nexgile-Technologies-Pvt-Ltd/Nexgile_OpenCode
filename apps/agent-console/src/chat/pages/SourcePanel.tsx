@@ -126,7 +126,7 @@ function Unsourced({ sentence: { text, missing, says, sources }, onOpen }: { sen
   return (
     <Scrolls>
       <blockquote dir="auto" className="border-s-4 border-control ps-3 break-words whitespace-pre-wrap">{visible(text)}</blockquote>
-      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: visible(new Intl.ListFormat(language, { type: 'conjunction' }).format(missing)) })}</p>}
+      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: new Intl.ListFormat(language, { type: 'conjunction' }).format(missing.map(visible)) })}</p>}
       {says !== '' && <p className="break-words">{t('sentences.says', { says: visible(says) })}</p>}
       {sources.length === 0 ? (
         missing.length === 0 && says === '' && <p className="text-secondary">{t('sentences.nothingAbout')}</p>

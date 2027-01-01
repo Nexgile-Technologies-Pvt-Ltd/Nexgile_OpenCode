@@ -9,6 +9,7 @@
  * a link someone else took away meanwhile is gone from the list with the next read.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { unlessGone } from '../specs-errors'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -398,7 +399,7 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
   }
   const accept = (change: SpecRuleChange) => void send(change.id, () => client.call('specs.ruleChanges.update', { params: { orgId, specId, changeId: change.id }, body: { status: 'active' } }), 'specs.rules.link.accepted', setRowError)
   const remove = async (change: SpecRuleChange) => {
-    const ok = await send(change.id, () => client.call('specs.ruleChanges.delete', { params: { orgId, specId, changeId: change.id } }), change.status === 'proposed' ? 'specs.rules.link.dismissed' : 'specs.rules.link.removed', setRowError)
+    const ok = await send(change.id, () => unlessGone(client.call('specs.ruleChanges.delete', { params: { orgId, specId, changeId: change.id } })), change.status === 'proposed' ? 'specs.rules.link.dismissed' : 'specs.rules.link.removed', setRowError)
     if (ok) (opener.current ?? box.current)?.focus()
   }
 

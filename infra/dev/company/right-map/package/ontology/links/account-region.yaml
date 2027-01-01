@@ -1,0 +1,10 @@
+id: account-region
+title: is in
+description: North becomes NORTH.
+from: { object: account, fields: [region], key_rule: { capitals: true } }
+to: { thing: region }
+many: from
+state: approved
+source: { kind: database, ref: crm, place: crm.accounts.region }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

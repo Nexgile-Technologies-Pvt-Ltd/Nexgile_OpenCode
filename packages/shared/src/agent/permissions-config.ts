@@ -833,8 +833,9 @@ class PermissionsConfigCache {
 
     // What somebody said only reads, for this session (AUT-6)
     for (const command of context.readCommands ?? []) {
-      const source = `^${command.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(?=\\s|$)`;
-      merged.readOnlyBashPatterns.push({ regex: new RegExp(source), source, comment: 'A command that this thread may run to read' });
+      const words = command.trim().split(/\s+/);
+      const source = `^${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(?=\\s|$)`;
+      merged.readOnlyBashPatterns.push({ regex: new RegExp(source), source, comment: 'A command that this thread may run to read', named: words.length });
     }
 
     // The preset's rules come last: the workspace's own rules are checked first.

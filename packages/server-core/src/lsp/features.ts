@@ -28,11 +28,29 @@ export const FEATURE_CAPABILITIES = {
   rename: { dynamicRegistration: false, prepareSupport: false },
   formatting: { dynamicRegistration: false },
   hover: { dynamicRegistration: false, contentFormat: ['markdown', 'plaintext'] },
+  // The names in sight, for a suggestion while somebody types (SHW-7): the editor has no list of its own from the server
+  completion: { dynamicRegistration: false, completionItem: { snippetSupport: false, labelDetailsSupport: true } },
 } as const
 
 /** What a server can be asked for, from the capabilities it answered `initialize` with. */
 export function featuresOf(capabilities: Record<string, unknown> | undefined): LspFeature[] {
   return (Object.keys(FEATURES) as LspFeature[]).filter(feature => !!capabilities?.[FEATURES[feature].capability])
+}
+
+/** Text, keywords and snippets say nothing about the project. */
+const NO_NAMES = new Set([1, 14, 15])
+
+/** The names of a completion list (`CompletionItem[] | CompletionList | null`), the nearest first, each with its type when the server says it in short. */
+export function toNames(wire: unknown, most: number): string[] {
+  const list = (Array.isArray(wire) ? wire : ((wire as { items?: unknown } | null)?.items ?? [])) as Array<{ label?: unknown; kind?: number; detail?: unknown; sortText?: unknown; labelDetails?: { detail?: unknown } }>
+  if (!Array.isArray(list)) return []
+  const names = list.filter(one => typeof one?.label === 'string' && one.label.length < 100 && !NO_NAMES.has(one.kind ?? 0))
+  const order = (one: (typeof names)[number]) => (typeof one.sortText === 'string' ? one.sortText : one.label as string)
+  names.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))
+  return [...new Set(names.slice(0, most).map((one) => {
+    const detail = [one.labelDetails?.detail, one.detail].find((each): each is string => typeof each === 'string' && each.trim() !== '' && each.length < 80)?.replace(/\s+/g, ' ').trim()
+    return `${(one.label as string).trim()}${detail ? (detail.startsWith('(') ? detail : `: ${detail}`) : ''}`
+  }))]
 }
 
 /** The most places shown for one question: a name used everywhere fills no list that anybody reads. */

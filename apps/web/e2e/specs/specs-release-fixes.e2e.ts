@@ -19,7 +19,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { setFlag } from '../support/admin.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
-import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, signedGitlabDelivery } from '../support/gitlab.ts'
+import { fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, ownGitlabProject, signedGitlabDelivery } from '../support/gitlab.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
@@ -36,7 +36,7 @@ const WITHIN_A_MINUTE = { timeout: 60_000, intervals: [1_000] }
 interface Repository {
   id: string
   fullName: string
-  /** Paths of the test start here: the fake GitLab keeps one repository between runs. */
+  /** Paths of the test start here. */
   root: string
   main: string
   /** Makes a branch at a commit, or deletes it (null, with the commit it was at), and tells platform-api. */
@@ -71,23 +71,23 @@ async function onGitHub(team: SpecsTeam, fakeGithub: FakeGithubHelpers): Promise
 /** The fake GitLab sends no webhooks: they are signed here. */
 async function onGitLab(team: SpecsTeam): Promise<Repository> {
   const token = fakeGitlabToken()
-  const project = `/api/v4/projects/${encodeURIComponent(FAKE_GITLAB_PROJECT)}`
+  const own = await ownGitlabProject('release-fixes')
+  const project = `/api/v4/projects/${own.id}`
   const client = clientOf(team)
   const connected = await client.call('git.connections.create', { params: { orgId: team.orgId }, body: { provider: 'gitlab', baseUrl: stack.fakeGitlab, token, label: 'Fake GitLab' } })
   const signing = newGitlabSigningToken()
   await client.call('git.connections.webhook', { params: { orgId: team.orgId, installationId: connected.installation.id }, body: { signingToken: signing.text } })
-  const projectId = ((await fakeGitlabRequest('GET', project, { token })).body as { id: number }).id
   const there = new Map<string, Set<string>>([['main', new Set()]])
   const tell = async (branch: string, before: string, after: string, commits: Array<{ id: string; message: string; added: string[]; modified: string[] }>) => {
     const d = signedGitlabDelivery(
       'Push Hook',
-      { object_kind: 'push', before, after, ref: `refs/heads/${branch}`, checkout_sha: after === ZERO ? null : after, project_id: projectId, project: { id: projectId, path_with_namespace: FAKE_GITLAB_PROJECT, default_branch: 'main' }, commits: commits.map((c) => ({ ...c, removed: [] })), total_commits_count: commits.length },
+      { object_kind: 'push', before, after, ref: `refs/heads/${branch}`, checkout_sha: after === ZERO ? null : after, project_id: own.id, project: { id: own.id, path_with_namespace: own.path, default_branch: 'main' }, commits: commits.map((c) => ({ ...c, removed: [] })), total_commits_count: commits.length },
       signing.key,
     )
     expect((await fetch(`${stack.api}/api/v1/webhooks/gitlab/${connected.installation.id}`, { method: 'POST', headers: d.headers, body: d.body })).status).toBe(202)
   }
   return {
-    ...connected.repositories.find((r) => r.fullName === FAKE_GITLAB_PROJECT)!,
+    ...connected.repositories.find((r) => r.fullName === own.path)!,
     root: `release-fixes-${randomBytes(4).toString('hex')}/`,
     main: 'main',
     async branch(name, commit, was) {
@@ -416,7 +416,7 @@ test('RPO-14, on GitLab: a fix on a release branch is listed with its commit on 
     await expect.poll(() => openFixes(team, project.id), { message: 'the fix within a minute', ...WITHIN_A_MINUTE }).toEqual([`${short(fixed)} ${release} missing`])
     const page = team.owner.page
     await openShown(page, team, releasesPage(team, 'RL'), row(page, fixed))
-    await expect(row(page, fixed).locator('a').first()).toHaveAttribute('href', new RegExp(`/${FAKE_GITLAB_PROJECT}/-/commit/${fixed}$`))
+    await expect(row(page, fixed).locator('a').first()).toHaveAttribute('href', new RegExp(`/${repo.fullName}/-/commit/${fixed}$`))
     await repo.push('main', { [login]: LOGIN('5') }, 'Lock after five tries, on main')
     await expect(row(page, fixed)).toHaveCount(0, { timeout: 60_000 })
     await section(page).locator('[data-release-fixes-show-closed]').click()

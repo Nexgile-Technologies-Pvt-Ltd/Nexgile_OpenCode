@@ -5,7 +5,7 @@
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, StudioLinkCaseTaken, studioLinkSignedText, StudioLinkNews, StudioLinkNowTold, StudioLinkPaired, StudioLinkTestsTaken, StudioLinkTold, textKeysOf,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkProofDay, type StudioLinkTestsWanted, type StudioLinkUse, type TextKeys, type OrderProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkCaseSet, type StudioLinkDay, type StudioLinkNow, type StudioLinkPair, type StudioLinkProofDay, type StudioLinkSources, StudioLinkSourcesTold, type StudioLinkSourceTables, StudioLinkSourceTablesTold, type StudioLinkTestsWanted, type StudioLinkUse, type TextKeys, type OrderProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { RULES_FILE_MOST_BYTES } from '@nexgile/agent-spec/content-rules'
 import { DESIGN_FILE_MOST_BYTES } from '@nexgile/agent-spec/mail-designs'
@@ -196,6 +196,21 @@ export class StudioClient {
   /** The use of agents on whole days. An older Studio knows no such message: `not_found`. */
   async tellUse(use: StudioLinkUse, signal?: AbortSignal): Promise<void> {
     await this.signed('POST', '/use', { body: JSON.stringify(use), ...(signal && { signal }) })
+  }
+
+  /** The databases of the areas that let Studio know them. An older Studio knows no such message: `not_found`. */
+  async tellSources(sources: StudioLinkSources, signal?: AbortSignal): Promise<StudioLinkSourcesTold> {
+    const told = StudioLinkSourcesTold.safeParse(json(await this.signed('POST', '/sources', { body: JSON.stringify(sources), ...(signal && { signal }) })))
+    // a page of a proxy that says 200 has not taken it
+    if (!told.success) throw new StudioAway('not_studio')
+    return told.data
+  }
+
+  /** A page of the tables of one of them. */
+  async tellSourceTables(page: StudioLinkSourceTables, signal?: AbortSignal): Promise<StudioLinkSourceTablesTold> {
+    const told = StudioLinkSourceTablesTold.safeParse(json(await this.signed('POST', '/source-tables', { body: JSON.stringify(page), ...(signal && { signal }) })))
+    if (!told.success) throw new StudioAway('not_studio')
+    return told.data
   }
 
   /** Gives a test out of a real case. Null: Studio has it, also when it had it before. An older Studio knows no such message: `not_found`. */

@@ -3,8 +3,10 @@
  * Run by `bun run test:platform studio/improve/__tests__/watches` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { WAITS_MS } from '../../runtimes/orders.ts'
 import { watchRuntimes } from '../../runtimes/jobs.ts'
+import { dropRuntime } from '../../hosted/steps.ts'
 import { lookAround } from '../looking.ts'
 import { improveEnv } from '../routes.ts'
 import { changesOf, DAY_MS, EVERY_SIGN, findingsWorld, type FindingsWorld, type Groups, HOUR_MS, type Improve, twoAgents } from './findings-world.ts'
@@ -322,6 +324,21 @@ describe('a proposal by itself', () => {
     expect(await w.watch()).toMatchObject({ spentUsd: '0.48' })
   })
 
+  test('begins with a look at the moment in which the answer of another look comes: none waits for the other', async () => {
+    await w.set({ proposeFrom: 'high' })
+    await w.round()
+    await w.found(await w.order<Groups>('groups'), [w.group(NAME, [2, 3, 6])])
+    w.j.m.w.clock.now += DAY_MS
+    const round = await oneAfterTheOther(
+      w.j.m.w,
+      // as the answer does it: its turn first, and then the findings
+      (tx) => tx`select pg_advisory_xact_lock(hashtextextended(${`studio-improve:${w.project}`}, 0))`,
+      () => w.round(),
+      (tx) => tx`select id from studio_findings where org_id = ${w.org} order by id for update`,
+    )
+    expect(round).toEqual({ looks: 1, changes: 1, failed: 0 })
+  })
+
   test('goes to the next one when nothing helped, and does not try the same again', async () => {
     await w.set({ proposeFrom: 'low', every: 'week', afterLow: null })
     await w.round()
@@ -391,4 +408,26 @@ describe('what somebody sets', () => {
     const nowhere = await put({ area: 'try-out' })
     expect([nowhere.status, nowhere.body.error.details.reason]).toEqual([409, 'not_allowed'])
   })
+})
+
+test('a Runtime goes while somebody works with what belongs to it: none waits for the other', async () => {
+  await w.set({ proposeFrom: 'high' })
+  await w.round()
+  await w.found(await w.order<Groups>('groups'), [w.group('Reads the amount of the old form', [2, 3, 6])])
+  const { t } = w.j.m.w
+  const isBack = 'nothing of this stays'
+  // what each of them holds before it names the Runtime in a new row
+  for (const first of ['studio_agent_watches', 'studio_runtime_orders', 'studio_findings', null]) {
+    const goes = () => t.db.withOrg(w.org, async (tx) => {
+      await dropRuntime(tx, w.runtime.id, new Date())
+      throw new Error(isBack)
+    }).catch((err: Error) => err.message)
+    const said = await oneAfterTheOther(
+      w.j.m.w,
+      (tx) => first === null ? tx`select pg_advisory_xact_lock(hashtextextended(${`studio-agents:${w.runtime.id}`}, 0))` : tx.unsafe(`select from ${first} where runtime_id = '${w.runtime.id}' for update`),
+      goes,
+      (tx) => tx`select from studio_runtimes where id = ${w.runtime.id} for key share`,
+    )
+    expect([first, said]).toEqual([first, isBack])
+  }
 })

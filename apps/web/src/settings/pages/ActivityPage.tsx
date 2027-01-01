@@ -6,6 +6,7 @@
  * never reach them: PLT-10 leaves them out of the answer.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Activity, History } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { ListCount, ListEmpty } from '../components/SettingsList'
@@ -21,7 +22,7 @@ import { usePagedList } from '../components/use-paged-list'
 import { formatShortDateTime } from '../format'
 import { activityLink, activitySentence, activityTitle, relativeTime } from './activity-model'
 
-const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** Pages of `workspaces.list` read for the filter and the links (100 each). */
 const WORKSPACE_PAGES_MAX = 10
@@ -35,7 +36,7 @@ async function openableWorkspaces(orgId: string): Promise<Workspace[]> {
     if (!answer.nextCursor) break
     cursor = answer.nextCursor
   }
-  return all.sort((a, b) => a.name.localeCompare(b.name))
+  return all.sort((a, b) => a.name.localeCompare(b.name, shownLocale()))
 }
 
 export default function ActivityPage() {

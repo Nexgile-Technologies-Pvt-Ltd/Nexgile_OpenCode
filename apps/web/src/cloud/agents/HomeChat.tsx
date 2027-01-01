@@ -10,7 +10,8 @@ import { flagsStore } from '../../shell/flags'
 import { currentPath, navigateShell, normalisePath, workspaceVisibility } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
 import { canCreateWorkspace, canInstallApp, usagePath } from './agents-model'
-import { chatDeps, starter, useHomeChat } from './chat-launch'
+import { chatDeps, starter } from './chat-launch'
+import { useHomeChat } from './home-chat-state'
 import { OUT_OF_LINE, type ChatStartState } from './chat-start'
 import { HomeChatFrame } from './HomeChatFrame'
 import { MessageInLine } from './MessageInLine'
@@ -104,7 +105,7 @@ export function HomeChat({ chat, slug, orgId, userId, embedded }: ChatIdentity &
                 retry()
               }
             }}
-            aria-label={t('cloud.start.title')} className="w-full rounded-xl border border-border bg-background p-3" />}
+            aria-label={t('cloud.start.title')} className="w-full rounded-xl border border-[color:var(--border-control)] bg-background p-3" />}
           <div className="flex flex-wrap gap-2">
             <button type="button" data-chat-retry="" disabled={editing && !text.trim()} onClick={retry}
               className="rounded-lg bg-accent-solid px-4 py-2 text-label text-on-accent disabled:opacity-50">{t(editing ? 'cloud.cowork.send' : 'common.retry')}</button>

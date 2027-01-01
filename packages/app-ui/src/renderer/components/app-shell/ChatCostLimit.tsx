@@ -26,7 +26,7 @@ export function ChatCostLimit({ sessionId, spentUsd, isUnpriced = false, limitUs
 }) {
   const { t, i18n } = useTranslation()
   const id = React.useId()
-  const mayChange = useRoleAllows(RPC_CHANNELS.sessions.COMMAND)
+  const mayChange = useRoleAllows(RPC_CHANNELS.sessions.COMMAND, [sessionId, { type: 'setCostLimit' }])
   const limit = limitUsd ?? null
   const [text, setText] = React.useState(limit === null ? '' : String(limit))
   const [saving, setSaving] = React.useState(false)

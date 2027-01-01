@@ -27,6 +27,7 @@ const MOST = 60
 
 /** What can stand between two parts of a name: `Museum of Glass`, `Kliniken ohne Zaun`, `Bank für Wein`. */
 const BETWEEN = new Set('& + of de del della di do da van von vom der den des dem das for für and und et y the la le am an im in zum zur ohne mit'.split(' '))
+export const isBetween = (word: string | undefined): boolean => word !== undefined && BETWEEN.has(word)
 /** A longer row of words with a capital is a title or a text in capitals. */
 const RUN_MOST = 7
 

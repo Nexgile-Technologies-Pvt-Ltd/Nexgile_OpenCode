@@ -28,11 +28,11 @@ const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny')
 const nothing = () => new ApiError('not_found')
 
-/** Whether the settings name them. The address of their account has to be proved. */
-export async function checksGiven({ config, db }: Pick<AppDeps, 'config' | 'db'>, userId: string): Promise<boolean> {
-  if (config.givenCheckers.length === 0) return false
-  const [me] = await db.withUser(userId, (tx) => tx.named('studio.given.checker')<{ email: string }>`select lower(primary_email::text) as email from users where id = ${userId} and email_verified`, { name: 'studio.given.checker' })
-  return me !== undefined && config.givenCheckers.includes(me.email)
+/** Whether the settings name them, in a transaction for this person. The address of their account has to be proved. */
+export async function checksGiven(tx: Tx, { givenCheckers }: Pick<AppDeps['config'], 'givenCheckers'>, userId: string): Promise<boolean> {
+  if (givenCheckers.length === 0) return false
+  const [me] = await tx.named('studio.given.checker')<{ email: string }>`select lower(primary_email::text) as email from users where id = ${userId} and email_verified`
+  return me !== undefined && givenCheckers.includes(me.email)
 }
 
 interface Row {
@@ -148,8 +148,10 @@ const reportJson = ({ id, organization, number, kind, words, at, answeredAt, ans
 export function givenCheckerHandlers(deps: AppDeps): Handlers<typeof GIVEN_CHECKER_ROUTES> {
   const env: GivenEnv = givenEnv(deps)
   const requireChecker = async (ctx: RequestContext): Promise<string> => {
-    if (ctx.principal.kind !== 'user' || !(await checksGiven(deps, ctx.principal.userId))) throw nothing()
-    return ctx.principal.userId
+    if (ctx.principal.kind !== 'user') throw nothing()
+    const { userId } = ctx.principal
+    if (!(await deps.db.withUser(userId, (tx) => checksGiven(tx, deps.config, userId), { name: 'studio.given.checker' }))) throw nothing()
+    return userId
   }
   const everywhere = <T>(name: string, work: (tx: Tx) => Promise<T>): Promise<T> => (deps.db as Db).system('studio.given', work, { name })
   const read = (userId: string, givenId: string, number: number | null): Promise<Row> => everywhere('studio.given.check_one', (tx) => findOne(tx, userId, givenId, number))

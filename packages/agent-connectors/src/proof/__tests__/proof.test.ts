@@ -47,6 +47,12 @@ describe('where a real answer is not as the copy', () => {
   test('something else in a field, and a field without a value', () => {
     expect(at({ ...TASK, id: '7', done: null })).toEqual(['kind data.*.id: number / text', 'empty data.*.done: yes_no / empty'])
   })
+  test('nothing, where the copy never has a value: it does not know what belongs there', () => {
+    const never = shapeOf({ assignee: null, due: null })
+    expect(apart(never, { assignee: { name: 'x' }, due: '2027-04-01' })).toEqual([])
+    expect(apart(never, { due: null })).toMatchObject([{ what: 'missing', at: 'assignee' }])
+    expect(apart(joined(never, shapeOf({ assignee: 'x', due: null })), { assignee: { name: 'x' }, due: 7 })).toMatchObject([{ what: 'kind', at: 'assignee', ours: 'empty|text', theirs: 'object' }])
+  })
   test('each place once, however many entries there are', () => {
     expect(apart(copy, { data: Array.from({ length: 300 }, () => ({ ...TASK, id: 'x' })) })).toHaveLength(1)
   })

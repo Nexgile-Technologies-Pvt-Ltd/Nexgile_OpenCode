@@ -7,6 +7,7 @@
  * statement takes more along than its own rows.
  */
 import type { OrgTx } from '@nexgile/db'
+import { forgetCopies } from '../company-map/uses.ts'
 
 export type InOrg = <T>(fn: (tx: OrgTx) => Promise<T>) => Promise<T>
 
@@ -347,6 +348,7 @@ export async function purgeProject(inOrg: InOrg, projectId: string, mayGo: (tx: 
       await tx.named('studio.projects.purge_notices')`
         delete from notifications where org_id = ${tx.orgId} and type like 'studio.%' and payload ->> 'projectId' = ${projectId}
           and exists (select 1 from studio_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and (p.access = 'people' or p.unit_id is not null))`
+      await forgetCopies(tx, projectId)
       await tx.named('studio.projects.purge')`delete from studio_projects where org_id = ${tx.orgId} and id = ${projectId}`
       return 'gone' as const
     })
@@ -400,6 +402,16 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
     table: 'studio_rule_examples', rows: 500,
     go: (tx, rows) => tx.named('studio.org.purge_rule_examples')`
       delete from studio_rule_examples where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_rule_examples where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_control_states', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_control_states')`
+      delete from studio_control_states where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_control_states where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_paper_files', rows: 500,
+    go: (tx, rows) => tx.named('studio.org.purge_paper_files')`
+      delete from studio_paper_files where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_paper_files where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
     // each up to a few megabytes, with its signed file

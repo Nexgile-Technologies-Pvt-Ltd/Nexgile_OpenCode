@@ -9,15 +9,22 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./ask-lines": "./src/ask-lines.ts",
     "./build-server": "./src/build-server.generated.ts",
+    "./company-map-routes": "./src/company-map-routes.ts",
+    "./computer-line": "./src/computer-line.ts",
     "./connect-snippets": "./src/connect-snippets.ts",
     "./internal": "./src/internal/index.ts",
     "./mcp-tools": "./src/mcp-tools.ts",
     "./cowork-mcp-tools": "./src/cowork-mcp-tools.ts",
+    "./company-map-mcp-tools": "./src/company-map-mcp-tools.ts",
+    "./errors": "./src/errors.ts",
     "./newer-answers": "./src/newer-answers.ts",
     "./routes": "./src/routes.ts",
     "./schemas/*": "./src/schemas/*.ts",
-    "./studio-routes": "./src/studio-routes.ts"
+    "./skills-library": "./src/skills-library.ts",
+    "./studio-routes": "./src/studio-routes.ts",
+    "./tunnel-line": "./src/tunnel-line.ts"
   },
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit && bun ../../node_modules/typescript-7/bin/tsc --noEmit -p test/tsconfig.json",

@@ -2,11 +2,15 @@
  * How the numbers of an answer to a question about data are written (WIS-5), in the card, in a message and in an email. `changeOf` gives a key of `en.json` with its
  * values. Browser-safe: no Node imports.
  */
-import type { AnswerCard } from './answer.ts';
+import type { AnswerCard, AnswerPoints } from './answer.ts';
 
 /** A program keeps this many digits of a number. One with more is written from its text. */
 const SAFE_DIGITS = 15
 export const isSafe = (value: string): boolean => value.replace(/[eE].*$/, '').replace(/\D/g, '').replace(/^0+/, '').length <= SAFE_DIGITS
+
+const DATE = /^\d{4}(?:-(?:\d{2}|W\d{1,2}|Q\d))?(?:-\d{2})?(?:[ T]\d{2}:\d{2}.*)?$|^(?:W|KW|CW|Q|S)\s?\d{1,2}\b/i
+/** Whether the rows are one time after the other, so that a line between them says something. */
+export const isInTime = (points: AnswerPoints, row: 'first' | 'last' | 'all'): boolean => points.labels.length > 1 && (row !== 'all' || points.labels.every((label) => DATE.test(label.trim())))
 
 const isCurrency = (unit: string): boolean => /^[A-Z]{3}$/.test(unit) && !new Set(['SQL', 'URL', 'API', 'PDF', 'NEW', 'ALL']).has(unit) && (Intl.supportedValuesOf?.('currency').includes(unit) ?? false)
 const PERCENT = /^(?:%|percent|per ?cent|prozent)$/i

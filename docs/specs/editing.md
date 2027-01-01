@@ -383,10 +383,12 @@ it as one, and export and import keep it byte for byte:
 | A component or data model (`#` and a letter, DOC-3) | Its page in the web app with `#` and its name as text: `[#BillingService](https://<host>/o/<org>/specs/NEX/design/components/BillingService)` |
 
 In the editor a mention shows as a chip: the link's text, then what it names now, such as "Store the card token · In
-progress" for a work item or the document's title for a document. A chip leads to the item's or document's page. A
-mention whose item is gone says **Not found**, and a heading link whose heading was renamed or removed says **Heading
-not found** (the link is by the heading's slug); the document still lists the link under **Linked from**. The chips
-are drawn beside the text and never change it.
+progress" for a work item or the document's title for a document. For a document of a feature the title stands with the
+feature's name before it, such as "Checkout: Design", so a feature that was renamed after the mention shows its new name
+beside the old one in the text. Where the link's text says the same already, the chip is only an arrow. A chip leads to
+the item's or document's page. A mention whose item or document is gone says **Not found**, and a heading link whose
+heading was renamed or removed says **Heading not found** (the link is by the heading's slug); the document still lists
+the link under **Linked from**. The chips are drawn beside the text and never change it.
 
 Only items of the document's own organisation and project are mentions; a link to another organisation's or
 project's item is an ordinary outside link. A work item, feedback item or theme lists the documents that mention it
@@ -415,6 +417,9 @@ first task**; the comment itself shows only while it is selected (Ctrl+A), and n
 | Saving… | Changes are on their way to the server |
 | Saved | Everything typed is on the server |
 | Offline. Your changes are kept on this device and sent when you are back. | No connection; typing goes on |
+| Offline. What others write comes when you are back. | No connection, for somebody who only reads the page |
+| Nothing can be saved at the moment. What you write is kept on this device and saved as soon as that works again. | The service answers and cannot store anything, for example while its database is being looked after; typing goes on |
+| Nothing can be changed at the moment. You can still read everything. | The same, for somebody who only reads the page |
 | Read only | The server lets this person read only (the reason is shown) |
 | You were signed out. Sign in again to send your changes. | The session ended; **Sign in again** comes back to this document |
 | You no longer have access | The person was removed from the project |
@@ -428,6 +433,11 @@ document's stored copy (the connection closes with 4500); "Offline" is only for 
 
 **A newer version's content.** If someone on a newer version of the app adds something this version cannot show,
 this version keeps it as it is for everyone, stops editing, and asks to reload. It never removes what it cannot show.
+
+**The text comes, and the live connection does not.** While nothing can be changed, or where a network lets web pages through and no live
+connection, a browser that had the document open before shows its own copy. Any other shows the text as it was saved last, to read, under
+"This is the text as it was saved last. What others write comes when this page is connected again." The document opens by itself as soon as
+it can, in the same place.
 
 ## Working offline
 

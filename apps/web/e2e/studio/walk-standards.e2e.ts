@@ -12,6 +12,7 @@ import { readFile } from 'node:fs/promises'
 import type { Browser, Locator, Page } from '@playwright/test'
 import { asksPerson, dayAfter, findLawSet, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { StudioRulesPeriod } from '@nexgile/platform-client'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -229,7 +230,7 @@ test('three standards from the switch to the report: cards that nobody keeps, fi
       await expect(texts).toHaveAttribute('data-verdict', 'held')
       await shot(page, '4-the-report')
       const [saved] = await Promise.all([page.waitForEvent('download'), page.locator('[data-time-save="json"]').click()])
-      const text = (await readFile(await saved.path())).toString()
+      const text = (await readFile(await savedAt(saved))).toString()
       const report = StudioRulesPeriod.parse(JSON.parse(text))
       await test.info().attach('report.json', { body: text })
       expect(report.sets.map(({ id }) => id)).toEqual([...STANDARDS])

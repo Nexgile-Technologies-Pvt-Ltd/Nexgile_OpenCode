@@ -136,10 +136,31 @@ describe('a try from its start to its end', () => {
     expect((await late!).status).toBe(200)
     expect(await look(id)).toMatchObject({ try: { costUsd: '0.05' }, steps: [{ step: { key: 'read' } }] })
   })
+  test('the files that a step wrote are on the page by name, with the address of the Console while its Runtime tells it and is connected', async () => {
+    const other = await connected()
+    const [{ id }] = (await start({ runtimeId: other.id })) as [StudioTry]
+    await other.news()
+    const written = [{ run: Bun.randomUUIDv7(), file: Bun.randomUUIDv7(), name: 'turnover-2026-12.json' }]
+    expect((await other.progress(id, { steps: [{ key: 'write', written }], costUsd: '0' })).status).toBe(200)
+    expect((await look(id)).steps).toMatchObject([{ step: { key: 'write', written } }])
+    const tell = async (console: string | null) => expect((await other.send('POST', '/now', JSON.stringify({ keepsBack: [], areas: [], console }))).status).toBeLessThan(300)
+    const at = async () => (await look(id)).try.runtime.console
+    expect(await at()).toBeNull()
+    await tell('https://agents.plant.example.com')
+    expect(await at()).toBe('https://agents.plant.example.com')
+    // the list of the tries of a project has it too
+    const list = await w.call(c.members.A.viewer, 'GET', tries())
+    expect(STUDIO_TRIES_ROUTES['studio.tries.list'].response.parse(list.body).tries.find((one) => one.id === id)!.runtime.console).toBe('https://agents.plant.example.com')
+    await tell(null)
+    expect(await at()).toBeNull()
+    await tell('https://agents.plant.example.com')
+    expect((await w.call(c.members.A.admin, 'POST', `/api/v1/orgs/${A}/studio/runtimes/${other.id}/take-back`)).status).toBeLessThan(300)
+    expect(await at()).toBeNull()
+  })
   test('the Runtime gets it, each step is on the page with the next look, and the end; in the database nothing of it can be read', async () => {
     const [made] = (await start({ version: 1 })) as [StudioTry]
     expect(made).toEqual({
-      id: made.id, group: made.id, version: 1, start: { kind: 'workflow', id: 'refund' }, model: null, runtime: { id: program.id, name: expect.any(String) }, area: 'try-out', from: null,
+      id: made.id, group: made.id, version: 1, start: { kind: 'workflow', id: 'refund' }, model: null, runtime: { id: program.id, name: expect.any(String), console: null }, area: 'try-out', from: null,
       startedBy: { id: c.members.A.editor.userId, name: expect.any(String) }, startedAt: new Date(w.clock.now).toISOString(), takenAt: null, endedAt: null, state: 'waiting', costUsd: null, pins: 0,
     })
     expect(await look(made.id)).toEqual({ try: made, together: [made.id], steps: [], at: 0, more: false, isCut: false, said: [], result: null, failure: null, newestVersion: 1 })

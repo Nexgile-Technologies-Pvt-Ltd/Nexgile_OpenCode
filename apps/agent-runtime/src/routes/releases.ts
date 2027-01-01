@@ -6,6 +6,7 @@ import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type InstallR
 import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listPackageUses, listReleases, listReleasesBefore, namesOfIds, pageOf, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { MAIL_KINDS } from '@nexgile/agent-spec/mails'
 import { z } from 'zod'
+import { programOf } from '../channel-programs.ts'
 import { actorOf } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Right, Time } from '../http/fields.ts'
@@ -56,6 +57,8 @@ const AccountNeed = z.object({
 const Missing = {
   /** Connections that it needs and the area does not have. Until they are there, it cannot be activated. */
   missingConnections: z.array(z.string()),
+  /** What each of them is in the package: its kind, whose account it wants, and of a ready connection the system of the catalogue with what this release does there and waits for. Not there when none is missing. */
+  missingSystems: z.array(z.object({ connection: z.string(), kind: z.string(), app: z.string().optional(), access: z.enum(['person', 'itself']).optional(), actions: z.array(z.string()).optional(), starts: z.array(z.string()).optional() })).optional(),
   /** Roles of models that it needs and the settings of the area do not name. Until they do, it cannot be activated. */
   missingModels: z.array(z.string()),
   /** Roles whose models all lack a label that an agent asks for in its file: none of them would answer for it. Until one has it, the release cannot be activated. Not there when it lacks none. */
@@ -95,9 +98,10 @@ const Missing = {
    * rights, and they may not search in the base: it answers them from none of its documents. With `not_there`, `roles` are those that will need it.
    * `takes_nothing`: a workflow of the package brings documents there, and the base does not name the package among its `writers`: those steps end
    * with a problem. `no_label`: the package searches in all bases with a label, which stands in `base`, and none with it is open to the package. This
-   * one and the first two stop an activation.
+   * one and the first two stop an activation. `not_in_all`: the base is searched as one with others, and people with one of the `roles` find something
+   * in these and nothing in this one, which is right when they shall not read it.
    */
-  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved', 'not_for_them', 'takes_nothing', 'no_label']), roles: z.array(z.string()).optional() })).optional(),
+  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved', 'not_for_them', 'not_in_all', 'takes_nothing', 'no_label']), roles: z.array(z.string()).optional() })).optional(),
   /**
    * Flows and agents of other packages that it uses and does not get here (docs/agents/other-packages.md). `not_active`: the other package has no
    * active release. `no_release`: none that is active or was fits the range. The others say what of the active one does not fit. Not there when
@@ -106,7 +110,7 @@ const Missing = {
   missingPackages: z.array(z.object({ package: z.string(), range: z.string(), called: z.object({ kind: z.enum(['workflow', 'agent']), id: z.string() }).optional(), why: z.enum(WHY_NOT), message: z.string() })).optional(),
 }
 /** What of `Missing` is not there when nothing is missing. */
-const lacking = ({ labels, tools, features, accounts, bases, others, keys }: ReleaseMissing) => ({ ...(keys.length > 0 && { missingKeys: keys }), ...(labels.length > 0 && { missingLabels: labels }), ...(tools.length > 0 && { missingTools: tools }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }), ...(others.length > 0 && { missingPackages: others }) })
+const lacking = ({ systems, labels, tools, features, accounts, bases, others, keys }: ReleaseMissing) => ({ ...(systems && { missingSystems: systems }), ...(keys.length > 0 && { missingKeys: keys }), ...(labels.length > 0 && { missingLabels: labels }), ...(tools.length > 0 && { missingTools: tools }), ...(features.length > 0 && { missingFeatures: features }), ...(accounts.length > 0 && { missingAccounts: accounts }), ...(bases.length > 0 && { missingBases: bases }), ...(others.length > 0 && { missingPackages: others }) })
 
 /** Why the tests of a release are no proof in this area: `failed`, `too_old`, `another_model`, `no_report`. `docs/agents/test-report.md` has all of them. */
 const TestsReason = z.object({ code: z.string(), message: z.string() })
@@ -195,6 +199,9 @@ export async function installedAnswer(runtime: Runtime, area: string, result: In
   const { connections, models, reserves, access, asks } = result.missing
   return Response.json(Installed.parse({ release, missingConnections: connections, missingModels: models, missingReserves: reserves, missingAccess: access, missingAsks: asks, ...lacking(result.missing) }), { status: result.isNew ? 201 : 200 })
 }
+
+/** Of what would stand still. */
+const MOST_STILL = 100
 
 const change = { who: { kind: 'roles', roles: ['operator'] }, params: Path, body: z.strictObject({ reason: Why }), errors: ['conflict'] } as const
 
@@ -304,6 +311,46 @@ export const releaseRoutes = [
       if (compared === 'unreadable') throw refused({ reason: 'release_unusable', message: 'One of the two releases cannot be read any more, so nobody can say what is different.' })
       if (compared === 'too_large') throw refused({ reason: 'comparison_too_large', message: 'The comparison of these two releases was ended, because it took more than a minute or too much memory. "nexgile-agents diff" compares their files on another machine.' })
       return { before: { id: before.id, version: before.version }, ...compared }
+    },
+  }),
+  route({
+    id: 'releases.stands_still',
+    method: 'GET',
+    path: '/api/v1/areas/:area/releases/:release/stands-still',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    summary: 'What the area has set up for agents and workflows of the package, works now, and would stand still if somebody activated this release (`by=activate`) or retired it (`by=retire`), because the agent or the workflow is not there any more then: schedules, addresses for events, budgets, alerts, the judging of its work, chat programs, pages for visitors, and what agents of other platforms ask. It changes nothing.',
+    params: Path,
+    query: z.object({ by: z.enum(['activate', 'retire']) }),
+    errors: ['conflict'],
+    answer: z.object({
+      /** At most 100. */
+      things: z.array(z.object({
+        /** `offer`: for agents of other platforms. */
+        kind: z.enum(['schedule', 'event_address', 'budget', 'alert', 'quality', 'channel', 'public_agent', 'offer']),
+        /** Of the schedule, of the setting, of the chat program, or the last part of its address. */
+        id: z.string(),
+        /** Of a schedule or an address for events its own one, and otherwise that of the agent, of the workflow or of the package. */
+        title: z.string().nullable(),
+        package: z.string(),
+        agent: z.string().optional(),
+        workflow: z.string().optional(),
+        /** What the chat program is called. */
+        program: z.string().optional(),
+      })),
+      total: z.int(),
+    }),
+    handle: async ({ runtime, area, params, query: { by } }) => {
+      const found = await runtime.store.inArea(area, async (tx) => {
+        const release = await getRelease(tx, params.release)
+        return release && { release, isActive: (await getActiveRelease(tx, release.package))?.releaseId === release.id }
+      }, 'releases.stands_still')
+      if (!found) throw refused({ reason: 'not_found', message: 'There is no such release in this area.' })
+      // one that new runs do not take leaves nothing behind, and one that they take already changes nothing
+      if (found.isActive !== (by === 'retire')) return { things: [], total: 0 }
+      const pkg = by === 'activate' ? await runtime.releases.load(area, found.release.digest) : null
+      if (by === 'activate' && !pkg) throw refused({ reason: 'release_unusable', message: 'This release cannot be read any more, so nobody can say what would stand still.' })
+      const things = await runtime.namesGone.would(area, found.release.package, pkg)
+      return { things: things.slice(0, MOST_STILL).map((one) => ({ ...one, ...(one.kind === 'channel' && { program: programOf(one.id)?.title ?? one.id }) })), total: things.length }
     },
   }),
   route({

@@ -120,7 +120,7 @@ export function Description({ id, value, busy, onChange }: { id: string; value: 
         maxLength={OWN_ROLE_LIMITS.description}
         readOnly={busy}
         onChange={event => onChange(event.target.value)}
-        className="min-h-16 w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="min-h-16 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
         data-role-description=""
       />
     </div>

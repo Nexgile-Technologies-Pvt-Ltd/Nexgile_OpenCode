@@ -179,7 +179,7 @@ function resultOf(value: unknown): DataResult {
 }
 
 /** Of the columns, those that are written well enough to say what their field will be. */
-function fileRowsOf({ rows_of, columns, sheet, header, language }: Fields): DataResult {
+function fileRowsOf({ rows_of, columns, sheet, header, language, where }: Fields): DataResult {
   const known = Object.entries(fieldsOf(columns)).map(([field, column]): [string, TableColumn] => {
     const { heading, column: letter, type, optional } = fieldsOf(column)
     return [field, {
@@ -189,7 +189,7 @@ function fileRowsOf({ rows_of, columns, sheet, header, language }: Fields): Data
   })
   return {
     rows_of: textOf(rows_of), columns: Object.fromEntries(known), ...((typeof sheet === 'string' || typeof sheet === 'number') && { sheet }), ...(typeof header === 'number' && { header }),
-    ...(typeof language === 'string' && { language }),
+    ...(typeof language === 'string' && { language }), ...(isFields(where) && { where: onlyTexts(where, ...known.map(([field]) => field)) }),
   }
 }
 

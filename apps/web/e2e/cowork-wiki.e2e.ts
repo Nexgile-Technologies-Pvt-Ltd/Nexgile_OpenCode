@@ -25,7 +25,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setWikis(page.request, org, false)
 })
 
@@ -142,7 +142,7 @@ test('what a person wrote stays, and they answer when the code beside it changes
   const shop = await connectShop(page.request, org, fakeGithub)
   const { pages: [first] } = await writeWiki(page.request, org, shop.id)
   await addMember(org, 'editor@acme.test', 'editor')
-  await signInAs(page, 'editor@acme.test', '/account')
+  await signInAs(page, 'editor@acme.test', '/unsubscribe')
   await open(page, org, `${shop.id}/${first!.slug}`)
   await page.locator('[data-change]').click()
   await expect(text(page)).toBeFocused()
@@ -319,7 +319,7 @@ test('a Viewer reads and changes nothing, and what is not there says so', async 
   const shop = await connectShop(page.request, org, fakeGithub)
   const { pages: [first, second] } = await writeWiki(page.request, org, shop.id)
   await addMember(org, 'viewer@acme.test', 'viewer')
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await open(page, org, shop.id)
   await expect(title(page, first!.title)).toBeVisible()
   for (const name of ['change', 'wiki-settings', 'into-repository', 'write-again', 'write', 'stop']) await expect(page.locator(`[data-${name}]`)).toHaveCount(0)

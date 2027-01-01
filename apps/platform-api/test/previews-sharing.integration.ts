@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { PREVIEW_RULES, type OrgPreview, type Preview, type PreviewRules } from '@nexgile/platform-client'
 import { sweepPreviews } from '../src/modules/previews/index.ts'
 import { tellDueLinks } from '../src/modules/previews/links.ts'
+import { withOnly } from './helpers/own-role.ts'
 import { CHAT, PAGE, PORT, PREVIEWS_HOST, previewsWorld, type PreviewsWorld, type Shared } from './helpers/previews-world.ts'
 import { addMember, type Person } from './helpers/two-orgs.ts'
 
@@ -51,6 +52,8 @@ const newApp = async (body: Record<string, unknown> = {}, who = people().owner, 
   all.chats.add(chat)
   return { ...(await all.share(workspace, { port, sessionId: chat, ...body }, who)), port, chat }
 }
+/** The last thing that administrators read of somebody who was refused: who, and why. */
+const lastDenied = async () => (await all.w.t.admin`select actor_id as "who", details->>'action' as action, details->>'reason' as reason from audit_events where org_id = ${all.ctx.orgA.id} and action = 'authz.denied' order by occurred_at desc, id desc limit 1`)[0]
 const audits = async (id: string, action: string) => (await all.w.t.admin`select actor_type, actor_id, details from audit_events where target_id = ${id} and action = ${action} order by occurred_at, id`) as Array<{ actor_type: string; actor_id: string; details: Record<string, unknown> }>
 
 beforeAll(async () => {
@@ -123,6 +126,13 @@ describe('with whom an app is shared', () => {
     expect((await change(owner, { ...one, workspaceId: other }, { days: 3 })).status).toBe(404)
     expect((await listOf(owner)).previews.find(({ id }) => id === one.id)).toMatchObject({ audience: 'org', revision: 3 })
     expect((await audits(one.id, 'preview.changed')).map(({ actor_id }) => actor_id)).toEqual([owner.userId, editor.userId])
+    // who may only look hears that, and who works there and lost the right in the organisation hears which one, the owner of the workspace too
+    expect((await change(viewer, one, { days: 3 })).body.error.message).toBe("Only the workspace's owner and its editors can share an app.")
+    for (const who of [owner, editor]) {
+      const without = await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.threads.start', 'cowork.terminal'], () => change(who, one, { days: 3 }))
+      expect([without.status, without.body.error.message]).toEqual([403, 'Your roles in the organisation do not have the right "Use the browser", which sharing an app needs.'])
+      expect((await withOnly(all.w, all.ctx.orgA.id, who.userId, ['cowork.browser.use'], () => change(who, one, { days: 3 }))).status).toBe(200)
+    }
   })
 
   test('is changed by one of two who press at the same moment, and the other one hears of it', async () => {
@@ -217,6 +227,7 @@ describe('the rules of the organisation', () => {
     expect([more.status, more.body.error.message, more.body.error.details]).toEqual([
       403, 'Your organisation does not let you share an app with so many people (set of rules: Strict).', expect.objectContaining({ reason: 'preview_rules', audiences: ['workspace'] }),
     ])
+    expect(await lastDenied()).toEqual({ who: editor.userId, action: 'rule_set.sharing', reason: 'rule_set' })
     // The address stands for whoever made it: the owner does not open it wider either
     expect((await change(owner, here, { audience: 'org' })).status).toBe(403)
     // Without a word it goes as far as it may
@@ -262,6 +273,7 @@ describe('the rules of the organisation', () => {
     expect((await listOf(editor)).previews.find(({ id }) => id === less.id)!.audience).toBe('workspace')
     const more = await change(editor, less, { audience: 'org' })
     expect([more.status, more.body.error.details]).toEqual([403, expect.objectContaining({ reason: 'preview_rules', audiences: ['workspace', 'people'] })])
+    expect(await lastDenied()).toEqual({ who: editor.userId, action: 'preview.share', reason: 'preview_rules' })
     // The address stands for the editor who made it, so the owner cannot open it wider either
     expect((await change(owner, less, { audience: 'org' })).status).toBe(403)
     // Three days are asked, and two are given
@@ -446,6 +458,60 @@ describe('an app that does not run', () => {
   })
 })
 
+describe('the language of a visitor (EVR-5)', () => {
+  const ANY = { accept: 'text/html,application/xhtml+xml', 'accept-language': 'de-AT,de;q=0.9,en;q=0.8' }
+  const barOf = (text: string) => JSON.parse(/data-nexgile="([^"]+)"/.exec(text)![1]!.replaceAll('&#34;', '"').replaceAll('&amp;', '&')) as { language: string; words: Record<string, string> }
+  const speaks = async (on: boolean) => {
+    await all.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.languages', ${{ enabled: on, percent: 100 }}::jsonb, now(), 'test')
+      on conflict (key) do update set rules = excluded.rules, updated_at = excluded.updated_at`
+    for (let i = 0; i < 2; i++) await all.app.deps.flags.refresh()
+    later()
+  }
+
+  test('the bar, the card of a comment and the pages of the door are in it; a guest is asked in the language of their browser; English while the switch is off', async () => {
+    const { viewer, admin } = people()
+    await all.w.t.admin`update users set language = 'de' where id = ${viewer.userId}`
+    const one = await newApp()
+    const mine = (await all.enter(one, viewer)).cookie
+    const theirs = (await all.enter(one, admin)).cookie
+    const read = async (cookie: string, headers: Record<string, string> = PAGE) => barOf(await (await all.go(one, '/', { cookie, headers })).text())
+    try {
+      expect(await read(mine)).toMatchObject({ language: 'en', words: { comment: 'Leave a comment here', of: 'Preview of {{name}}' } })
+      await speaks(true)
+      expect(await read(mine)).toMatchObject({ language: 'de', words: { comment: 'Hier kommentieren', of: 'Vorschau von {{name}}', cancel: 'Abbrechen' } })
+      expect((await read(theirs)).language).toBe('en')
+
+      const frame = await all.go(one, '/.nexgile/comment', { cookie: mine, headers: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-origin' } })
+      const at = new URL(frame.headers.get('location')!)
+      const card = async (search: string) => (await all.go({ name: `comment.${PREVIEWS_HOST}` }, `/${one.name}${search}`, { headers: { 'sec-fetch-dest': 'iframe', 'sec-fetch-site': 'same-site' } })).text()
+      const german = await card(at.search)
+      expect(german).toContain('<html lang="de"')
+      for (const words of ['Was soll hier anders sein?', 'An den Thread senden', 'Abbrechen', 'Dieses Bild mitsenden']) expect(german).toContain(words)
+      // An address that somebody changed says it in English, and carries nothing into the page
+      for (const search of ['', '?lang=xx', '?lang="><b>']) expect((await card(search)).slice(0, 200)).toContain('<html lang="en"')
+
+      // The runner has no app there any more
+      all.listening.splice(all.listening.findIndex((app) => app.port === one.port && app.owner === one.chat), 1)
+      all.engine.start = { state: 'unknown', command: null }
+      const page = await (await all.go(one, '/', { cookie: mine, headers: PAGE })).text()
+      expect(page).toContain('<html lang="de">')
+      expect(page).toContain(`Auf Port ${one.port} antwortet nichts`)
+
+      // Who has no account
+      await rules({ owners: 'public' })
+      const open = await newApp({ audience: 'public', password: PASSWORD })
+      const url = new URL((await all.app.call(null, 'POST', '/api/v1/previews/unlock', { name: open.name, password: PASSWORD, seen: true })).body.url as string)
+      const guest = (await all.go(open, `${url.pathname}${url.search}`, { headers: { ...PAGE, 'sec-fetch-site': 'cross-site' } })).headers.getSetCookie()[0]!.split(';')[0]!
+      const shown = async (headers: Record<string, string>) => barOf(await (await all.go(open, '/', { cookie: guest, headers: { ...PAGE, ...headers } })).text()).language
+      expect([await shown(ANY), await shown({ 'accept-language': 'xx, ;;q=1,*' }), await shown({ 'accept-language': `${'a,'.repeat(5_000)}de` })]).toEqual(['de', 'en', 'en'])
+    } finally {
+      await speaks(false)
+      await rules({})
+      await all.w.t.admin`update users set language = null where id = ${viewer.userId}`
+    }
+  })
+})
+
 describe('a comment', () => {
   /** The frame of this visitor: its token and what it can send. */
   const frameOf = async (one: Shared, cookie: string) => {
@@ -453,7 +519,7 @@ describe('a comment', () => {
     if (frame.status !== 303) return { status: frame.status, send: null }
     const url = new URL(frame.headers.get('location')!)
     expect(url.origin).toBe(`http://comment.${PREVIEWS_HOST}`)
-    expect(url.search).toBe('')
+    expect(url.search).toBe('?lang=en')
     const token = url.hash.slice(1)
     const send = async (body: unknown, headers: Record<string, string> = {}, name = one.name) => {
       const answer = await all.go({ name: `comment.${PREVIEWS_HOST}` }, `/${name}`, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body), headers: { origin: url.origin, 'content-type': 'application/json', authorization: `Bearer ${token}`, ...headers } })
@@ -475,8 +541,21 @@ describe('a comment', () => {
     expect(all.engine.comments[0]).toMatchObject({ owner: one.chat, chat: one.chat, port: one.port, id: words.id, by: { id: admin.userId }, text: words.text, place: words.place, picture: PNG })
     // One line in the audit log, without a word of it
     const rows = await audits(one.id, 'preview.commented')
-    expect(rows).toEqual([{ actor_type: 'user', actor_id: admin.userId, details: { workspace_id: workspaceId, with_picture: true } }])
+    expect(rows).toEqual([{ actor_type: 'user', actor_id: admin.userId, details: { workspace_id: workspaceId, comment_id: words.id, with_picture: true } }])
     expect(JSON.stringify(all.log.entries())).not.toContain('too small')
+  })
+
+  test('that reached the chat before the platform could write it down is written down when it comes again, and once when it comes many times at one moment', async () => {
+    const one = await newApp()
+    const { admin } = people()
+    const { send } = await frameOf(one, (await all.enter(one, admin)).cookie)
+    const words = comment()
+    // The copy of the platform that brought it to the chat ended there
+    all.engine.comments.push({ port: one.port, owner: one.chat, chat: one.chat, by: { id: admin.userId, name: 'Adam Admin' }, text: words.text, place: words.place as never, picture: null, id: words.id })
+    const all8 = await Promise.all(Array.from({ length: 8 }, () => send!(words)))
+    expect(all8.map(({ code }) => code)).toEqual(all8.map(() => 'sent'))
+    expect(all.engine.comments).toHaveLength(1)
+    expect((await audits(one.id, 'preview.commented')).map(({ details }) => details)).toEqual([{ workspace_id: workspaceId, comment_id: words.id, with_picture: false }])
   })
 
   test('is refused without the right, for another preview, from elsewhere, and with a body that is none', async () => {

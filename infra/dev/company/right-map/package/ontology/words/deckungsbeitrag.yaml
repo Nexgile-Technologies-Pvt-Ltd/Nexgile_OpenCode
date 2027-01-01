@@ -1,0 +1,10 @@
+id: deckungsbeitrag
+title: Deckungsbeitrag
+description: Der Umsatz ohne die Standardkosten der verkauften Stücke.
+also: [Marge]
+language: de
+stands_for: { number: margin }
+state: approved
+source: { kind: person, ref: The lead of finance }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

@@ -229,8 +229,10 @@ export interface Among {
  *
  * `among`: these are only the parts in which an index found a word of the question. They get the order that they would have among all of them, and
  * one without a word of the question is not there.
+ *
+ * `weighs`: how much each document counts, from 0 to 1, such as by its age (`weightAt`).
  */
-export async function chooseParts<T extends { title: string }, P extends Part = Part>(question: string, documents: ReadonlyArray<{ of: T; parts: readonly P[] }>, most: number, { isFromEach = false, among, signal }: { isFromEach?: boolean; among?: Among; signal?: AbortSignal } = {}): Promise<Choice<T, P>> {
+export async function chooseParts<T extends { title: string }, P extends Part = Part>(question: string, documents: ReadonlyArray<{ of: T; parts: readonly P[] }>, most: number, { isFromEach = false, among, weighs, signal }: { isFromEach?: boolean; among?: Among; weighs?: (of: T) => number; signal?: AbortSignal } = {}): Promise<Choice<T, P>> {
   const turns = new Turns(signal)
   const finder = new Finder(wordsOf(question))
   const having = new Float64Array(finder.size)
@@ -265,10 +267,11 @@ export async function chooseParts<T extends { title: string }, P extends Part = 
     const first = firsts.get(one.rank)
     if (!first || isBefore(one, first)) firsts.set(one.rank, one)
   }
+  const counts = documents.map(({ of }) => weighs?.(of) ?? 1)
   for (const one of all) {
     if (turns.isOver) await turns.rest()
     // a word that comes ten times does not count ten times, and a long part has more words by itself
-    one.score = one.found.reduce((sum, [word, count]) => sum + weights[word]! * ((count * 2.2) / (count + 1.2 * (0.25 + (0.75 * one.length) / Math.max(1, usual)))), 0)
+    one.score = one.found.reduce((sum, [word, count]) => sum + weights[word]! * ((count * 2.2) / (count + 1.2 * (0.25 + (0.75 * one.length) / Math.max(1, usual)))), 0) * counts[one.rank]!
     if (one.score > 0) take(one)
   }
   if (!among) for (const [rank, { parts }] of documents.entries()) if (!firsts.has(rank) && parts.length > 0) take({ part: parts[0]!, rank, at: 0, length: 0, found: [], score: 0 })

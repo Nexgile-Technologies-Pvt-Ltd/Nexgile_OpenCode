@@ -18,24 +18,26 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
-import { useShellTitle } from '../../shell/titles'
-import { mayInProject } from '../access/access-words'
 import { LINK, Problem, SaidHere } from '../changes/parts'
+import { useReadAgain } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { Change } from '../improve/Change'
 import { ChangeDialogs, titlesOf } from '../improve/Dialogs'
-import { cameOf, isOpen, proposalOf, triedOf } from '../improve/improve'
+import { cameOf, isLost, isOpen, proposalOf, triedOf } from '../improve/improve'
 import { CameMark } from '../improve/parts'
 import { AGAIN_MS, useAgain, useChange } from '../improve/use-change'
+import { useRights } from '../improve/use-rights'
 import { titleOfTool } from '../improve/words'
 import { BADGE } from '../judges/parts'
 import { SeverityMark } from '../judges/Severity'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
+import { useOnce } from '../once'
 import { studioAllFindingsPath, studioFindingPath, studioFindingsPath, studioProjectPath } from '../paths'
-import { readFiles } from '../project/check'
+import { readFiles } from '../project/read'
 import { ProjectStore } from '../project/project-store'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSeen } from '../seen'
 import { useKeptFresh } from '../tests/use-kept'
 import { useWhileOn } from '../while-on'
 import { GiveForm } from './GiveForm'
@@ -46,6 +48,7 @@ import { type Said, SayDismissed, SayRepaired } from './SayDialogs'
 import { WatchCard } from './WatchCard'
 import { Where } from './Where'
 import { agentName, factWords, isSoon, MISSES } from './words'
+import { useEntryTitle } from '../project/title'
 
 /** Another look, or another person, can have changed it. */
 const REFRESH_MS = 60_000
@@ -62,14 +65,13 @@ interface FindingProps {
 
 function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const { t } = useTranslation()
-  const org = useCurrentOrg()
-  const { orgId, slug } = org
+  const { orgId, slug } = useCurrentOrg()
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const heading = usePageHeadingFocus()
-  useShellTitle('studio.findings.title')
   const page = useKeptFresh(useCallback((signal: AbortSignal) => client.call('studio.findings.get', { params: { ...params, findingId } }, { signal }), [client, params, findingId]))
   const { value: look, again } = page
   const finding = look?.finding ?? null
+  useEntryTitle(finding?.name, t('studio.findings.title'))
   usePeriodicRefresh(() => { if (!page.reading) again() }, REFRESH_MS)
   useAgain(!!look?.watch && isSoon(look.watch, serverNow()), again, LOOKING_MS)
 
@@ -77,10 +79,11 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const store = useMemo(() => new ProjectStore(client, orgId, projectId), [client, orgId, projectId])
   const { open: project, error: projectError } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => { void store.read() }, [store])
+  // what could not be read comes with one press, also when the page has no place yet where it says so
+  const readProject = useReadAgain(useCallback(() => void store.read(), [store]), projectError)
   const files = project?.files
   const model = useMemo(() => (files ? readFiles(files).package.model : null), [files])
-  const branch = project?.project.branch ?? null
-  const mayEdit = project !== null && mayInProject(org, project.project, 'studio.package.edit') && (branch === null || branch.mayChange)
+  const { mayWork: mayEdit, isProtected, hasBranches } = useRights(project?.project ?? null)
 
   const [said, setSaid] = useState<string | null>(null)
   const change = useChange({
@@ -98,12 +101,15 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
 
   const [dialog, setDialog] = useState<'repaired' | 'dismissed' | null>(null)
   const saying = useStep(again, findingsProblem)
+  // somebody else may say how far it is while the person writes why: looking at it changes nothing that they could write over
+  const [seen, orTold] = useSeen(finding ?? undefined, (one) => (one?.state === 'new' ? 'seen' : one?.state), dialog !== null)
+  const once = useOnce()
   const say = useCallback(async (one: StudioAgentFinding, what: Said) => {
-    await client.call('studio.findings.state', { params: { ...params, findingId: one.id }, body: { ...what, version: one.version } })
+    await once([one.id, what], (idempotencyKey, body) => client.call('studio.findings.state', { params: { ...params, findingId: one.id }, body }, { idempotencyKey }), { ...what, version: one.version })
     again()
-  }, [client, params, again])
+  }, [client, params, again, once])
   const tell = async (what: Said) => {
-    await say(finding!, what)
+    await orTold(say(seen!, what)).catch((caught: unknown) => { again(); throw caught })
     setDialog(null)
     setSaid(t(what.state === 'repaired' ? 'studio.findings.did.repaired' : what.state === 'dismissed' ? 'studio.findings.did.dismissed' : 'studio.findings.did.working'))
   }
@@ -134,7 +140,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
   const tried = triedOf(change.look)
   const way = proposalOf(tried)
   // as the list of all findings counts them: one that did not help waits for nobody
-  const waits = change.look !== null && !isOpen(change.look.change) && change.look.decision === null && way !== null && cameOf(change.look.change) === 'proposed'
+  const waits = change.look !== null && !isOpen(change.look.change) && (change.look.decision === null || isLost(change.look.decision)) && way !== null && cameOf(change.look.change) === 'proposed'
   const isOver = state === 'repaired' || state === 'dismissed'
   const titleOf = model && titlesOf(model)
   const placeOf = (at: string | null) => (at === null ? null : titleOf && /^(read|action|rule):./.test(at) ? titleOfTool(titleOf, at) : at.replace(/^\w+:/, ''))
@@ -161,7 +167,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
         </p>
       </header>
       <SaidHere>{said && <p dir="auto" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-finding-said="">{said}</p>}</SaidHere>
-      {projectError !== null && !project && <Problem error={projectError} onRetry={() => void store.read()} />}
+      {projectError !== null && !project && <Problem error={projectError} onRetry={readProject} />}
       <div className="grid min-w-0 items-start gap-4 text-label lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="proposed-change" className={CARD} data-finding-part="change">
@@ -175,7 +181,8 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
               <Change
                 isInCard isOpenStill={!isOver} group={{ id: finding.id, name: finding.name, cause: finding.cause, cases: finding.cases, now: null, change: null }} look={change.look} canPropose={mayEdit} mayEdit={mayEdit} busy={change.doing.busy} error={change.doing.error}
                 orgSlug={slug} projectId={projectId} model={model} newestVersion={change.look?.newestVersion ?? project.version} heading={undefined}
-                onPropose={change.propose} onStop={change.stop} onTake={change.take} onChangeFirst={() => change.setDialog('own')} onRefuse={() => change.setDialog('no')} onAllow={change.allow}
+                onPropose={change.propose} onStop={change.stop} onTake={change.take} onTakeInto={hasBranches ? () => change.setDialog('into') : null} isProtected={isProtected}
+                onChangeFirst={() => change.setDialog('own')} onRefuse={() => change.setDialog('no')} onAllow={change.allow}
               />
             )}
           </section>
@@ -215,7 +222,7 @@ function OpenFinding({ client, projectId, findingId }: FindingProps) {
           )}
         </div>
       </div>
-      {model && <ChangeDialogs open={change} model={model} />}
+      {model && <ChangeDialogs open={change} model={model} client={client} params={params} />}
       {dialog === 'repaired' && project && <SayRepaired finding={finding} newestVersion={project.version} onClose={() => { setDialog(null); again() }} onSay={tell} />}
       {dialog === 'dismissed' && <SayDismissed finding={finding} onClose={() => { setDialog(null); again() }} onSay={tell} />}
     </div>

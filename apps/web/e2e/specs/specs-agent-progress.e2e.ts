@@ -7,6 +7,7 @@
  *   within a second; the line that sums up; the opened steps lead to the document and back; a reload in the middle and a
  *   second tab show the same; the finished answer is one line, which opens, also after a reload; no short answer has a card.
  * - The connection breaks for 20 seconds: "Connecting again", then everything that happened meanwhile, once.
+ * - The same chat in seven tabs: a tab that nobody sees gives its connection back, so the seventh opens too.
  * - An answer that breaks off says where, and **Go on from here** asks once however often it is pressed, with a server that
  *   takes 3 seconds.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 % (640 pixels), the drawer at its narrowest and wide; light and dark;
@@ -193,13 +194,16 @@ test('LIV-2: the connection breaks for 20 seconds: "Connecting again", then ever
   guard.allow(OFFLINE_ERRORS)
   // Chromium's offline mode refuses new requests only: the stream that is open is cut here
   await ana.addInitScript(() => {
-    const cut = new AbortController()
+    const open: AbortController[] = []
     const { fetch } = window
     let isCut = false
-    Object.assign(window, { cutStreams: () => (isCut = true, cut.abort()) })
+    Object.assign(window, { cutStreams: () => (isCut = true, open.forEach((one) => one.abort())) })
     window.fetch = Object.assign((input: RequestInfo | URL, init?: RequestInit) => {
-      const isStream = /\/agent-chats\/[^/]+\/events/.test(input instanceof Request ? input.url : String(input))
-      return fetch(input, isStream && !isCut ? { ...init, signal: AbortSignal.any([cut.signal, ...(init?.signal ? [init.signal] : [])]) } : init)
+      if (isCut || !/\/agent-chats\/[^/]+\/events/.test(input instanceof Request ? input.url : String(input))) return fetch(input, init)
+      const own = new AbortController()
+      init?.signal?.addEventListener('abort', () => own.abort())
+      open.push(own)
+      return fetch(input, { ...init, signal: own.signal })
     }, fetch)
   })
   await openShown(ana, team, askPage(team, target), box(ana))
@@ -229,6 +233,49 @@ test('LIV-2: the connection breaks for 20 seconds: "Connecting again", then ever
   } finally {
     await context.setOffline(false)
     await player.close()
+  }
+})
+
+test('the same chat in seven tabs while its answer is written: the seventh opens too, over the six connections that a browser has to a server, and each one in front shows what has come', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
+  const target = await setUp(team, scriptedModel, consoleGuard, 'LVT')
+  const { page: ana, context } = team.people[ANA]!
+  // in a test every tab is in front. So each one is told that another one is now
+  await context.addInitScript(() => {
+    let isSeen = true
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (isSeen ? 'visible' : 'hidden') })
+    Object.assign(window, { look: (to: boolean) => ((isSeen = to), document.dispatchEvent(new Event('visibilitychange'))) })
+  })
+  const look = (tab: Page, to: boolean) => tab.evaluate((to) => (window as unknown as { look(to: boolean): void }).look(to), to)
+  await openShown(ana, team, askPage(team, target), box(ana))
+  const { player } = await ask(ana, team, target.project.id, 'Bring the design in line.')
+  const tabs = [ana]
+  try {
+    await player.play({ todo: at(0), text: 'I read. ' })
+    for (let tab = 2; tab <= 7; tab++) {
+      await look(tabs.at(-1)!, false)
+      const next = await context.newPage()
+      tabs.push(next)
+      await openShown(next, team, ana.url(), lines(next).first())
+    }
+    const last = tabs.at(-1)!
+    await player.play({ todo: at(2), text: 'Then I wrote.' })
+    await expect(answer(last).locator('[data-answer-body]')).toHaveText('I read. Then I wrote.')
+    // the first one, which was out of sight all the time, has it a moment after somebody looks, without a reload
+    await look(last, false)
+    await look(ana, true)
+    await expect(answer(ana).locator('[data-answer-body]')).toHaveText('I read. Then I wrote.')
+    await expect(card(ana).locator('[data-todo-count]')).toHaveText('2 of 6 done')
+    await player.play({ text: ' Done.', end: { status: 'done' } })
+    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done')
+    await look(ana, false)
+    await look(last, true)
+    await expect(answer(last)).toHaveAttribute('data-answer-status', 'done')
+    await expect(answer(last).locator('[data-answer-body]')).toHaveText('I read. Then I wrote. Done.')
+  } finally {
+    await player.close()
+    for (const tab of tabs.slice(1)) await tab.close()
   }
 })
 

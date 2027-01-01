@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_RUNTIME_LIMITS, type StudioPairingCode, type StudioRuntime } from '@nexgile/platform-client'
-import { formatDateTime } from '../../format'
+import { formatDateTime, formatList, formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -11,13 +11,16 @@ import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { statusOf } from '../../shell/errors'
 import { useSession } from '../../shell/session'
+import { Problem, Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { nameOf } from '../project/name'
 import { isPassing, studioProblem, untilGone } from '../studio-errors'
 import { UnitField } from '../units/Belongs'
+import { someWords } from '../units/Sight'
 import type { UnitId } from '../units/unit-words'
+import { useOpened } from '../opened'
 
 export type RuntimeAction = 'code' | 'rename' | 'takeBack' | 'remove'
 
@@ -175,9 +178,13 @@ export function ConnectDialog({ runtimes, ...common }: Common & { runtimes: read
 
 function RenameDialog({ client, orgId, runtime, onChanged, onClose }: Common & { runtime: StudioRuntime }) {
   const { t } = useTranslation()
+  const { opened, heard } = useOpened({ name: runtime.name })
   const { name, isMissing, busy, submit, change, problem } = useNameForm(runtime.name, async (wanted) => {
-    if (wanted !== runtime.name) {
-      await client.call('studio.runtimes.rename', { params: { orgId, runtimeId: runtime.id }, body: { name: wanted } })
+    if (wanted !== opened.name) {
+      await client.call('studio.runtimes.rename', { params: { orgId, runtimeId: runtime.id }, body: { name: wanted, was: opened } }).catch((caught: unknown) => {
+        if (heard(caught)) onChanged()
+        throw caught
+      })
       onChanged()
     }
     onClose()
@@ -222,6 +229,26 @@ function Ask({ name, title, text, button, danger, onConfirm, onClose }: { name: 
   return <ConfirmDialog name={name} title={title} description={text} confirmLabel={button} busyLabel={t('studio.runtimes.busy')} danger={danger} onConfirm={() => press().watch(onConfirm())} onClose={onClose} describe={studioProblem} />
 }
 
+const GOES = ['findings', 'tries', 'rounds', 'improvements'] as const
+
+/** What goes with a Runtime, before it is removed. The button waits for nobody: who knows it already goes on, and an answer that does not come holds nothing up. */
+function Removing({ client, orgId, runtimeId }: { client: StudioClient; orgId: string; runtimeId: string }) {
+  const { t } = useTranslation()
+  const look = useCallback((signal: AbortSignal) => client.call('studio.runtimes.lookAtDelete', { params: { orgId, runtimeId } }, { signal }), [client, orgId, runtimeId])
+  const { value, error, reading, again } = useRead(look)
+  return (
+    <>
+      <p>{t('studio.runtimes.remove.key')}</p>
+      {error !== null ? <Problem error={error} reading={reading} onRetry={again} /> : value === null ? <Reading text={t('studio.runtimes.remove.reading')} /> : (
+        <>
+          <p data-runtime-goes="">{t('studio.runtimes.remove.goes', { what: formatList([t('studio.runtimes.remove.numbers'), ...GOES.filter((what) => value[what] > 0).map((what) => t(`studio.runtimes.remove.has.${what}`, { count: value[what], number: formatNumber(value[what]) }))]) })}</p>
+          {value.ways.total > 0 && <p dir="auto" data-runtime-ways={value.ways.total}>{t('studio.runtimes.remove.ways', { count: value.ways.total, number: formatNumber(value.ways.total), names: someWords(t, { ...value.ways, names: value.ways.names.map((name) => `“${name}”`) }) })}</p>}
+        </>
+      )}
+    </>
+  )
+}
+
 export function RuntimeDialog({ action, ...common }: Common & { action: RuntimeAction; runtime: StudioRuntime }) {
   const { t } = useTranslation()
   const { client, orgId, runtime, onChanged, onClose } = common
@@ -245,7 +272,7 @@ export function RuntimeDialog({ action, ...common }: Common & { action: RuntimeA
     case 'remove':
       return (
         <Ask
-          name="studio-runtime-remove" title={t('studio.runtimes.remove.title', { name })} text={t('studio.runtimes.remove.text')} button={t('studio.runtimes.remove.button')} danger onClose={onClose}
+          name="studio-runtime-remove" title={t('studio.runtimes.remove.title', { name })} text={<Removing client={client} orgId={orgId} runtimeId={runtime.id} />} button={t('studio.runtimes.remove.button')} danger onClose={onClose}
           onConfirm={async () => {
             await untilGone(client.call('studio.runtimes.delete', { params }))
             onChanged()

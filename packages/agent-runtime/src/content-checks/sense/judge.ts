@@ -4,9 +4,16 @@
  * polite, and it lets go what only a program or a colleague understands: numbers of articles, code, tables, names, short answers.
  */
 import type { Senseless, Sensible } from '@nexgile/agent-spec/content-rules'
+import { CONTENT_MEANINGS, type ContentKind } from '../../contracts/index.ts'
 import { SIGN } from '../signs.ts'
 import { WORDS } from './features.ts'
 import { ENOUGH, readSenseWeights, SenseModel } from './model.ts'
+
+/**
+ * What the small models have hidden is put back before a text is judged. They take letters without sense for a town, a company or a name, and nothing is left
+ * of `asdf qwer` then that could say anything. What the rules of shape have hidden, such as a key, keeps its sign: letters by chance are right there.
+ */
+export const KINDS_TO_JUDGE: readonly ContentKind[] = CONTENT_MEANINGS
 
 export interface SenseVerdict {
   /** From 0 to 1: how sure it is that nobody meant anything by it. */

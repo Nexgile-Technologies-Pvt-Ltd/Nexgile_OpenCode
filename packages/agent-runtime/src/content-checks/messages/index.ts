@@ -8,8 +8,9 @@ export { processMeaningFinder, type MeaningFinder, MeaningsAway } from '../meani
 export { LABELS, signOf, signsIn } from '../signs.ts'
 export type { AskAboutSubjects } from '../topics-asked.ts'
 export {
-  type CheckedText, type CheckGap, type CheckOptions, checkText, type Found, type FoundKind, leftOut, type ReadyCheck, readyCheck, type RuleHere, ruleOfFile, type RuleWhat, type SaidByService, type ServiceAnswer, textKey, WHY_LEFT_OUT,
+  askingModel, type AsksSubjects, type CheckedText, type CheckGap, type CheckOptions, checkText, type Found, type FoundKind, leftOut, type ReadyCheck, readyCheck, type RuleHere, ruleOfFile, type RuleWhat, type SaidByService, type ServiceAnswer, textKey, WHY_LEFT_OUT,
 } from './check.ts'
+export { SignsOfChat } from './chat-signs.ts'
 export { withoutFiles } from './files.ts'
 export {
   type FoundByRule, LOOK_ACTIONS, lookAt, type LookAction, type Looked, type LookGap, type LookOptions, type LookRule, type LooksFor, type ReadyRules, readyRules, SignsHere, stricter, valueKey,

@@ -28,6 +28,8 @@ export interface AskedCase {
   name: string;
   question: string;
   notNeeded: string;
+  /** The project asks it in its own words: what an answer to them says, only they tell. */
+  isReworded?: boolean;
 }
 
 /** What has to stand there before a case counts as answered: where a reader would be too kind. */

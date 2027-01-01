@@ -24,15 +24,21 @@ export function changedFeedback(event: Event, orgId: string): boolean {
   return applied?.kind === 'feedback' && applied.orgId === orgId
 }
 
-/** Calls `onApplied` each time a change to the organisation's feedback was applied from the agent's answer in this tab. */
-export function useAppliedFeedback(orgId: string, onApplied: () => void): void {
+/** Whether a `PROPOSAL_APPLIED` event changed anything of this organisation. */
+export const changedHere = (event: Event, orgId: string): boolean => (event as CustomEvent<AppliedProposal | undefined>).detail?.orgId === orgId
+
+/** Calls `onApplied` each time something of the organisation was applied in this tab: what the person did themselves shows at once, without the project's events. */
+export function useAppliedProposal(orgId: string, onApplied: () => void, isAbout: (event: Event, orgId: string) => boolean = changedHere): void {
   const latest = useRef(onApplied)
   latest.current = onApplied
   useEffect(() => {
     const listen = (event: Event) => {
-      if (changedFeedback(event, orgId)) latest.current()
+      if (isAbout(event, orgId)) latest.current()
     }
     window.addEventListener(PROPOSAL_APPLIED, listen)
     return () => window.removeEventListener(PROPOSAL_APPLIED, listen)
-  }, [orgId])
+  }, [orgId, isAbout])
 }
+
+/** Calls `onApplied` each time a change to the organisation's feedback was applied from the agent's answer in this tab. */
+export const useAppliedFeedback = (orgId: string, onApplied: () => void): void => useAppliedProposal(orgId, onApplied, changedFeedback)

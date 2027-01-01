@@ -150,6 +150,29 @@ describe('DockerAbuseSource', () => {
     expect(await new DockerAbuseSource({ exec: d.exec }).egressEvents(new Date('2026-11-30T20:06:41.755Z'))).toHaveLength(2)
   })
 
+  test('a gateway or a runner that is just being removed does not hide the others', async () => {
+    const removed = recordedDocker({
+      runners: RUNNERS,
+      gateways: `nexgile-egress-${WS2}\t${WS2}\nnexgile-egress-${WS}\t${WS}\n`,
+      logs: {
+        [`nexgile-egress-${WS2}`]: { code: 1, stderr: 'Error response from daemon: can not get logs from container which is dead or marked for removal' },
+        [`nexgile-egress-${WS}`]: { stdout: GATEWAY_LOG },
+      },
+    })
+    expect(await new DockerAbuseSource({ exec: removed.exec }).egressEvents(new Date('2026-11-30T20:00:00.000Z'))).toHaveLength(3)
+
+    // `docker stats` ends without an answer when one of its containers goes away; the second list does not have it any more
+    const now = Date.parse('2026-11-30T12:00:00.000Z')
+    const left = recordedDocker({ runners: RUNNERS.split('\n')[0], inspect: '/nexgile-runner-r1\t2000000000', stats: 'nexgile-runner-r1\t150.00%' })
+    let first = true
+    const exec: DockerExec = async (args, timeoutMs) => {
+      if (args[0] !== 'stats' || !first) return left.exec(args, timeoutMs)
+      first = false
+      return { code: 1, stdout: '', stderr: 'EOF' }
+    }
+    expect((await new DockerAbuseSource({ exec, now: () => now }).runnerCpu(new Date(0))).map((s) => [s.workspaceId, s.cpuRatio])).toEqual([[WS, 0.75]])
+  })
+
   test('a daemon that does not answer throws AbuseSourceError, so the detector acts on nothing', async () => {
     const down = recordedDocker({ fail: 'container ls' })
     const source = new DockerAbuseSource({ exec: down.exec })

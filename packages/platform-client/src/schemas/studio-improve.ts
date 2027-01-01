@@ -19,6 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { StudioBranchName } from './studio-branches.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
@@ -137,6 +138,11 @@ export const StudioImproveDecision = z.strictObject({
   reason: z.string().nullable(),
   /** The version that it became. */
   version: Version.nullable(),
+  /**
+   * The branch in which it became that version. Null: in this one. `id` is null when the branch is gone. `arrivedIn`: the version of this one that has it, since the branch was brought in.
+   * Gone before that: nobody has it, and it can be decided again.
+   */
+  branch: z.strictObject({ id: Id.nullable(), name: z.string(), arrivedIn: Version.nullable() }).nullable(),
   by: StudioPerson.nullable(),
   at: Timestamp,
 })
@@ -220,15 +226,19 @@ export const STUDIO_IMPROVE_ROUTES = {
   'studio.improve.look': defineRoute({ ...studioWrite, id: 'studio.improve.look', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${IMPROVE}/looks`, params: ofProject, body: StudioWrongLookNew, response: StudioWrongLook, status: 201, idempotency: 'supported' }),
   'studio.improve.start': defineRoute({ ...studioWrite, id: 'studio.improve.start', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${IMPROVE}/changes`, params: ofProject, body: StudioImproveChangeNew, response: StudioImproveChange, status: 201, idempotency: 'supported' }),
   'studio.improve.get': defineRoute({ ...studioRead, id: 'studio.improve.get', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${IMPROVE}/changes/:changeId`, params: ofChange, response: StudioImproveChangeLook }),
-  'studio.improve.stop': defineRoute({ ...studioWrite, id: 'studio.improve.stop', method: 'POST', path: `${IMPROVE}/orders/:orderId/stop`, params: ofProject.extend({ orderId: Id }), response: z.undefined(), status: 204 }),
+  'studio.improve.stop': defineRoute({ ...studioWrite, id: 'studio.improve.stop', method: 'POST', repeatable: true, path: `${IMPROVE}/orders/:orderId/stop`, params: ofProject.extend({ orderId: Id }), response: z.undefined(), status: 204 }),
   'studio.improve.take': defineRoute({
-    ...studioPeople('assistant'), id: 'studio.improve.take', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${IMPROVE}/changes/:changeId/take`, params: ofChange,
+    ...studioPeople('assistant'), id: 'studio.improve.take', ...STUDIO_PACKAGE_WORK, method: 'POST', repeatable: true, path: `${IMPROVE}/changes/:changeId/take`, params: ofChange,
     /** The newest version that the person sees. When there is a newer one, the answer is 409 `changed`. */
-    body: z.strictObject({ newestVersion: Version }), response: StudioImproveDecision,
+    body: z.strictObject({
+      newestVersion: Version,
+      /** Into another branch of the project: a new one with this name that begins with the newest version, or one that is there, with its newest version that the person sees. Left out: into this one. */
+      into: z.union([z.strictObject({ name: StudioBranchName }), z.strictObject({ branchId: Id, version: Version })]).optional(),
+    }), response: StudioImproveDecision,
   }),
   'studio.improve.refuse': defineRoute({
-    ...studioPeople('assistant'), id: 'studio.improve.refuse', method: 'POST', path: `${IMPROVE}/changes/:changeId/refuse`, params: ofChange,
+    ...studioPeople('assistant'), id: 'studio.improve.refuse', method: 'POST', repeatable: true, path: `${IMPROVE}/changes/:changeId/refuse`, params: ofChange,
     body: z.strictObject({ why: z.string().trim().min(1).max(L.why).refine(noBidiControls, BIDI_CONTROLS_MESSAGE) }), response: StudioImproveDecision,
   }),
-  'studio.improve.allow': defineRoute({ ...studioPeople('assistant'), id: 'studio.improve.allow', method: 'DELETE', path: `${IMPROVE}/decisions/:decisionId`, params: ofProject.extend({ decisionId: Id }), response: z.undefined(), status: 204 }),
+  'studio.improve.allow': defineRoute({ ...studioPeople('assistant'), id: 'studio.improve.allow', method: 'DELETE', repeatable: true, path: `${IMPROVE}/decisions/:decisionId`, params: ofProject.extend({ decisionId: Id }), response: z.undefined(), status: 204 }),
 } as const

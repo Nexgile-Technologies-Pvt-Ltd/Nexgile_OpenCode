@@ -11,6 +11,7 @@ import { addressIn, type HostedConfig, regionOf } from '../real/settings.ts'
 import { floor, MINUTE } from './rule.ts'
 import { settle, type WatchEnv } from './settle.ts'
 import { keyHashOf, type MeasuringPlace, type WatchConfig } from './settings.ts'
+import { networkOf } from '../../../http/middleware/client-ip.ts'
 
 export const PLACES_PATH = '/api/studio-hosted/places'
 /** Of one address of the net: keys that open nothing. */
@@ -68,7 +69,7 @@ export class HostedPlaces {
     const say = (status: number, message: string) => Response.json({ error: { message } }, { status, headers })
     const place = placeOf(this.o.config.watch, request.headers.get('authorization'))
     if (!place) {
-      const { allowed } = await this.o.limits.hit(`hosted-place:${clientIp}`, PLACES_WRONG_KEYS.limit, PLACES_WRONG_KEYS.windowSeconds).catch(() => ({ allowed: true }))
+      const { allowed } = await this.o.limits.hit(`hosted-place:${networkOf(clientIp)}`, PLACES_WRONG_KEYS.limit, PLACES_WRONG_KEYS.windowSeconds).catch(() => ({ allowed: true }))
       return new Response(null, { status: allowed ? 401 : 429, headers })
     }
     if (path === '/list') return request.method === 'GET' ? Response.json(await this.list(place), { headers }) : new Response(null, { status: 405, headers: { ...headers, allow: 'GET' } })

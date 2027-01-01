@@ -24,6 +24,8 @@ export interface PeopleWorld extends AllWorld {
 
 export async function peopleWorld(tag: string): Promise<PeopleWorld> {
   const s = await allWorld(tag)
+  // Always six in the morning of tomorrow: the tests go on by some minutes again and again, and near midnight the last 30 days would be others in their middle
+  s.w.clock.now = (Math.floor(Date.now() / DAY) + 1) * DAY + 6 * 3_600_000
   const mail = new MemoryEmailProvider()
   const app = s.w.app({ deps: { authorizer: undefined, emailProvider: mail } })
   const { admin } = s.w.t

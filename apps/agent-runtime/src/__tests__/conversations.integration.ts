@@ -10,6 +10,7 @@ import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { asksFor, decide, helpdeskIn, HelpdeskWorld, type Says, Talker, wordsOf } from './helpdesk.ts'
 import { ALL_ON } from './all-parts.ts'
+import { addEvents, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
@@ -111,6 +112,12 @@ describe('a conversation', () => {
     for (const one of sent) await mia.answer(one)
     const [here, there] = await Promise.all([mia, elsewhere].map(async (one) => (await one.ask('GET', `/conversations/${conversation}/messages`)).body.messages))
     expect(there).toEqual(here)
+    // three turns at a time, back from the newest and on from the oldest: each message once
+    const page = async (query: string) => (await mia.ask('GET', `/conversations/${conversation}/messages?limit=3${query}`)).body
+    const turned = { back: (await page('')).messages, on: (await page('&after=0')).messages }
+    for (let more = true; more; ) { const one = await page(`&before=${turned.back[0].turn}`); turned.back.unshift(...one.messages); more = one.hasEarlier }
+    for (let more = true; more; ) { const one = await page(`&after=${turned.on.at(-1).turn}`); turned.on.push(...one.messages); more = one.hasLater }
+    expect([turned.back, turned.on]).toEqual([here, here])
     expect(here.map(wordsOf)).toEqual(here.flatMap((one: any) => (one.role === 'person' ? [wordsOf(one), `You said: ${wordsOf(one)}`] : [])))
     // each answer has heard all that was said before it
     expect(world.heard.at(-1)!.asked).toHaveLength(5)
@@ -177,6 +184,11 @@ describe('who sees it', () => {
     world.script = ({ answers }) => (answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-1' } } : `${SECRET} answer`)
     const first = await mia.begin(`${SECRET} question`)
     await mia.answer(first)
+    // a rule in words quotes the sentence that is against it
+    await addEvents(program, await scopeOf(program, first.run), [{
+      type: 'content.checked', v: 2, step: 'answer', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false,
+      checks: [{ check: 'Discounts', says: 'warn', reason: `It says ${SECRET}`, judged: { question: null, rule: 'No discount.', sets: [], severity: 'low', path: '', sentence: `${SECRET} sentence`, words: SECRET } }],
+    }])
     const path = `/conversations/${first.conversation}`
     const missing = `/conversations/${crypto.randomUUID()}`
     const asks: Array<[string, string, unknown?]> = [
@@ -193,7 +205,7 @@ describe('who sees it', () => {
       const { body: run } = await other.ask('GET', `/runs/${first.run}`)
       expect(run).toMatchObject({ values: 'conversation', state: 'done', workflow: 'chat:refunds' })
       const { body: told } = await other.ask('GET', `/runs/${first.run}/events`)
-      expect(told.events.filter(({ values }: { values: string }) => values === 'conversation').map(({ event }: { event: { type: string } }) => event.type)).toEqual(expect.arrayContaining(['run.started', 'action.asked', 'action.done', 'step.finished', 'run.finished']))
+      expect(told.events.filter(({ values }: { values: string }) => values === 'conversation').map(({ event }: { event: { type: string } }) => event.type)).toEqual(expect.arrayContaining(['run.started', 'action.asked', 'action.done', 'step.finished', 'run.finished', 'content.checked']))
       const { body: file } = await other.ask('GET', `/runs/${first.run}/export`)
       for (const all of [run, told, file, (await other.ask('GET', '/runs?search=MARKER')).body, (await other.ask('GET', '/all-conversations')).body, (await other.ask('GET', '/runs?with=facts')).body]) expect(JSON.stringify(all)).not.toContain(SECRET)
       // what was read is a part of the answer
@@ -248,6 +260,21 @@ describe('who sees it', () => {
     expect((await ina.ask('DELETE', `/conversations/${first.conversation}`)).status).toBe(204)
     // now there is nothing of theirs any more, and they are not told that there is such an area
     expect((await ina.ask('GET', '/conversations')).body.error.message).toBe('There is no such area, or you have no role in it.')
+  })
+
+  test('of whom somebody says that they have left reads nothing of it any more, before their account is closed', async () => {
+    const eli = new Talker(() => program, await addPerson(program, 'Eli', { finance: ['employee'], sales: ['operator'] }))
+    const admin = await addPerson(program, 'Ada', { finance: ['administrator'] })
+    const first = await eli.begin('Is INV-1 paid?')
+    await eli.answer(first)
+    expect((await call(program, admin, 'DELETE', `/api/v1/areas/finance/people/${eli.who.id}`)).status).toBe(204)
+    for (const path of ['/conversations', `/conversations/${first.conversation}`, `/conversations/${first.conversation}/messages`, `/conversations/${first.conversation}/export?format=markdown`]) {
+      const { status, body } = await eli.ask('GET', path)
+      expect([path, status, body.error.message]).toEqual([path, 404, 'There is no such area, or you have no role in it.'])
+    }
+    // somebody who is here again has all of it again
+    expect((await call(program, admin, 'POST', `/api/v1/areas/finance/people/${eli.who.id}/back`)).status).toBe(204)
+    expect((await eli.ask('GET', '/conversations')).body.conversations).toHaveLength(1)
   })
 })
 

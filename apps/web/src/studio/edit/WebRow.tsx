@@ -12,7 +12,7 @@ import { isError } from '@nexgile/agent-picture'
 import { formatList } from '../../format'
 import { FOCUS } from '../changes/parts'
 import { ABOUT_RIGHTS } from './AllowIt'
-import { today } from './new-things'
+import { startsOn } from './new-things'
 import { SwitchRow } from './SwitchRow'
 import { titleOfThing } from './things'
 import type { Editing } from './use-editing'
@@ -100,7 +100,7 @@ export function WebRows({ editing: { files, findings, run, isLocked, groupsOn },
     const now = web[tool]
     const turn = (): void => {
       if (now.isOn) run(takeWeb(agent, now), t('studio.edit.did.taken', { field: names[tool], title }))
-      else run(giveWeb(files, agent, tool, words, today()), t('studio.edit.did.changed', { field: names[tool], title }))
+      else run(giveWeb(files, agent, tool, words, startsOn(files)), t('studio.edit.did.changed', { field: names[tool], title }))
     }
     return <WebRow key={tool} tool={tool} now={now} files={files} disabled={isLocked} problem={problemOf(now)} onTurn={turn} onOpen={onOpen}>{children}</WebRow>
   })

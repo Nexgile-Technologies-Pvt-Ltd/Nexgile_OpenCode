@@ -51,6 +51,20 @@ test('the scopes of Cowork (DOR-3) are named for /mcp and by the server while th
   expect(authorizationServerMetadata(PUBLIC, true).scopes_supported).toEqual([...all])
   expect(protectedResourceMetadata(PUBLIC, '/api', true)).toEqual(protectedResourceMetadata(PUBLIC, '/api'))
   expect(protectedResourceMetadata(PUBLIC, '/gateway', true)).toEqual(protectedResourceMetadata(PUBLIC, '/gateway'))
+  // CLI-2: for our own programs those of the terminal, while it is on too; the word to approve is named nowhere else
+  expect(protectedResourceMetadata(PUBLIC, '/api', true, true).scopes_supported).toEqual([...all, 'cowork:approve'])
+  expect(protectedResourceMetadata(PUBLIC, '/api', false, true)).toEqual(protectedResourceMetadata(PUBLIC, '/api'))
+  expect(protectedResourceMetadata(PUBLIC, '/mcp', true, true).scopes_supported).toEqual([...all])
+  expect(protectedResourceMetadata(PUBLIC, '/gateway', true, true)).toEqual(protectedResourceMetadata(PUBLIC, '/gateway'))
+})
+
+test('the right to ask the company map (USE-2) is named for our own programs while questions to it are on for anybody, and the others of the map for no program of ours', () => {
+  const map = ['company_map:read', 'company_map:write', 'data:read'] as const
+  const usual = protectedResourceMetadata(PUBLIC, '/api').scopes_supported
+  expect(protectedResourceMetadata(PUBLIC, '/api', false, false, map).scopes_supported).toEqual([...usual, 'data:read'])
+  expect(protectedResourceMetadata(PUBLIC, '/api', true, true, map).scopes_supported).toEqual([...usual, 'cowork:read', 'cowork:write', 'cowork:approve', 'data:read'])
+  // without questions to databases there is nothing to ask
+  expect(protectedResourceMetadata(PUBLIC, '/api', false, false, ['company_map:read', 'company_map:write']).scopes_supported).toEqual(usual)
 })
 
 describe('through the app', () => {

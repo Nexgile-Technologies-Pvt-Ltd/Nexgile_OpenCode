@@ -51,28 +51,8 @@ const chunk = (delta: Record<string, unknown>, finish: string | null, extra: Rec
   ({ id: 'c1', object: 'chat.completion.chunk', created: 1, model: 'endpoint-model', choices: [{ index: 0, delta, finish_reason: finish }], ...extra });
 const usage = { usage: { prompt_tokens: 3, completion_tokens: 4, total_tokens: 7 } };
 
-it('a prompt right after an abort is asked once the aborted run ended, and the aborted run\'s end is not sent', async () => {
-  // The model: the first message calls the tool; anything else is answered in words
-  const asked: string[] = [];
-  endpoint = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    async fetch(request) {
-      const body = await request.json() as { messages?: Array<{ role: string; content: unknown }> };
-      const lastUser = [...(body.messages ?? [])].reverse().find(m => m.role === 'user');
-      const text = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
-      const toolAnswered = (body.messages ?? []).some(m => m.role === 'tool');
-      asked.push(text.includes('second message') ? 'second' : toolAnswered ? 'first, after the tool' : 'first');
-      if (text.includes('first message') && !toolAnswered) {
-        return sse([
-          chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: TOOL, arguments: '{}' } }] }, null),
-          chunk({}, 'tool_calls', usage),
-        ]);
-      }
-      return sse([chunk({ role: 'assistant', content: 'Answer to the second message.' }, null), chunk({}, 'stop', usage)]);
-    },
-  });
-
+/** The server, ready for a prompt. `asked` is what the model heard, for the words of a failure. */
+async function startServer(asked: string[]) {
   let output = '';
   child = spawn(process.execPath, [serverPath], {
     cwd: scratchDir,
@@ -106,7 +86,7 @@ it('a prompt right after an abort is asked once the aborted run ended, and the a
     plansFolderPath: join(scratchDir, 'plans'),
     providerType: 'pi_compat',
     authType: 'api_key_with_endpoint',
-    baseUrl: `http://127.0.0.1:${endpoint.port}/v1`,
+    baseUrl: `http://127.0.0.1:${endpoint!.port}/v1`,
     customEndpoint: { api: 'openai-completions' },
     customModels: ['endpoint-model'],
     model: 'endpoint-model',
@@ -114,6 +94,32 @@ it('a prompt right after an abort is asked once the aborted run ended, and the a
     piAuth: { provider: 'openai', credential: { type: 'api_key', key: 'sk-test-endpoint-key' } },
   });
   await waitFor(() => messages().some(m => m.type === 'ready'), 'ready');
+  return { send, messages, waitFor, written: () => output.length };
+}
+
+it('a prompt right after an abort is asked once the aborted run ended, and the aborted run\'s end is not sent', async () => {
+  // The model: the first message calls the tool; anything else is answered in words
+  const asked: string[] = [];
+  endpoint = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const body = await request.json() as { messages?: Array<{ role: string; content: unknown }> };
+      const lastUser = [...(body.messages ?? [])].reverse().find(m => m.role === 'user');
+      const text = typeof lastUser?.content === 'string' ? lastUser.content : JSON.stringify(lastUser?.content ?? '');
+      const toolAnswered = (body.messages ?? []).some(m => m.role === 'tool');
+      asked.push(text.includes('second message') ? 'second' : toolAnswered ? 'first, after the tool' : 'first');
+      if (text.includes('first message') && !toolAnswered) {
+        return sse([
+          chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: TOOL, arguments: '{}' } }] }, null),
+          chunk({}, 'tool_calls', usage),
+        ]);
+      }
+      return sse([chunk({ role: 'assistant', content: 'Answer to the second message.' }, null), chunk({}, 'stop', usage)]);
+    },
+  });
+
+  const { send, messages, waitFor, written } = await startServer(asked);
   send({ type: 'register_tools', tools: [{ name: TOOL, description: 'Waits until the person hands back the browser.', inputSchema: { type: 'object', properties: {} } }] });
 
   send({ type: 'prompt', id: 'turn-1', message: 'The first message', systemPrompt: 'You are a test.' });
@@ -128,7 +134,7 @@ it('a prompt right after an abort is asked once the aborted run ended, and the a
   }, 'the tool to run in the main process');
 
   // Stop, and the next message at once; the tool never answers
-  const stoppedAt = output.length;
+  const stoppedAt = written();
   send({ type: 'abort' });
   send({ type: 'prompt', id: 'turn-2', message: 'The second message', systemPrompt: 'You are a test.' });
 
@@ -143,3 +149,57 @@ it('a prompt right after an abort is asked once the aborted run ended, and the a
   expect(JSON.stringify(after)).toContain('Answer to the second message.');
   expect(asked).toEqual(['first', 'second']);
 }, WAIT_MS * 3);
+
+it('a prompt that is stopped before the model was asked does not begin, and the next one does', async () => {
+  const asked: string[] = [];
+  endpoint = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const body = await request.json() as { messages?: Array<{ role: string; content: unknown }> };
+      asked.push(JSON.stringify(body.messages?.filter(m => m.role === 'user').map(m => m.content)));
+      return sse([chunk({ role: 'assistant', content: 'An answer.' }, null), chunk({}, 'stop', usage)]);
+    },
+  });
+  const { send, messages, waitFor, written } = await startServer(asked);
+  // The first prompt of a chat makes its session first. The Stop comes meanwhile
+  send({ type: 'prompt', id: 'turn-1', message: 'The first message', systemPrompt: 'You are a test.' });
+  send({ type: 'abort' });
+  await Bun.sleep(1_500);
+  expect(asked).toEqual([]);
+  // Nobody hears of a run that did not begin
+  expect(messages().filter(m => m.type === 'event' && /agent_start|agent_end/.test(m.event.type))).toEqual([]);
+
+  const from = written();
+  send({ type: 'prompt', id: 'turn-2', message: 'The second message', systemPrompt: 'You are a test.' });
+  await waitFor(() => messages(from).some(m => m.type === 'event' && m.event.type === 'agent_end'), 'the second turn to end');
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toContain('The second message');
+  expect(asked[0]).not.toContain('The first message');
+}, WAIT_MS * 2);
+
+it('a prompt that is stopped at any moment of its first ones ends there', async () => {
+  const asked: string[] = [];
+  endpoint = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    async fetch(request) {
+      const body = await request.json() as { messages?: Array<{ role: string; content: unknown }> };
+      asked.push(JSON.stringify(body.messages?.findLast(m => m.role === 'user')?.content));
+      await Bun.sleep(150);
+      return sse([chunk({ role: 'assistant', content: `Answer ${asked.length}.` }, null), chunk({}, 'stop', usage)]);
+    },
+  });
+  const { send, messages, waitFor, written } = await startServer(asked);
+  send({ type: 'prompt', id: 'first', message: 'Begin', systemPrompt: 'You are a test.' });
+  await waitFor(() => messages().some(m => m.type === 'event' && m.event.type === 'agent_end'), 'the first turn to end');
+  const from = written();
+  for (let i = 0; i < 40; i++) {
+    send({ type: 'prompt', id: `turn-${i}`, message: `Message ${i}`, systemPrompt: 'You are a test.' });
+    await Bun.sleep(i / 4);
+    send({ type: 'abort' });
+    await Bun.sleep(5);
+  }
+  await Bun.sleep(600);
+  expect(messages(from).filter(m => JSON.stringify(m).includes('Answer'))).toEqual([]);
+}, WAIT_MS * 2);

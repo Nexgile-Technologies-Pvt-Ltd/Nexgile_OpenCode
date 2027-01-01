@@ -46,16 +46,41 @@ describe('the pool of connections', () => {
     expect(order).toEqual(order.toSorted((a, b) => a - b))
   })
 
+  test('a run that asks ten things at once does not keep another one waiting, and its own are answered in their order', async () => {
+    const { pool } = poolOf(2)
+    const order: string[] = []
+    const ask = (who: string, n: number) => pool.use(never, async () => { order.push(`${who}${n}`); await Bun.sleep(5) }, Infinity, who)
+    await Promise.all([...Array.from({ length: 10 }, (_, n) => ask('a', n)), ask('b', 0), ask('c', 0), ask('b', 1)])
+    // both places were free for the first one, and from then on nobody waits behind more than one of its own
+    expect(order.slice(0, 5)).toEqual(['a0', 'a1', 'b0', 'a2', 'c0'])
+    expect(order.filter((one) => one.startsWith('a'))).toEqual(Array.from({ length: 10 }, (_, n) => `a${n}`))
+    expect(order).toHaveLength(13)
+    // and one that stopped waiting, or ended with a mistake, counts for nobody any more
+    const gone = new AbortController()
+    const release = Promise.withResolvers<void>()
+    const both = [pool.use(never, () => release.promise, Infinity, 'x'), pool.use(never, () => release.promise.then(() => Promise.reject(new Error('broken'))), Infinity, 'x').catch(() => null)]
+    const left = pool.use(gone.signal, async () => 'never', Infinity, 'y').catch(() => 'left')
+    const last = ['x', 'y'].map((who) => pool.use(never, async () => order.push(who), Infinity, who))
+    gone.abort(new Error('gone'))
+    expect(await left).toBe('left')
+    release.resolve()
+    await Promise.all([...both, ...last])
+    expect(order.slice(-2).toSorted()).toEqual(['x', 'y'])
+  })
+
   test('a reader whose turn does not come in time is told so, and the one behind still gets the connection', async () => {
     const { pool, opened } = poolOf(1)
     const over = Promise.withResolvers<void>()
     const long = pool.use(never, () => over.promise)
     const late = pool.use(never, async () => 'read', 30).catch((error: unknown) => error)
     const patient = pool.use(never, async () => 'read', 5_000)
+    expect(pool.now()).toEqual({ open: 1, waiting: 2 })
     expect(await late).toMatchObject({ kind: 'not_sent', code: 'too_many_calls', message: 'The database was not asked: 1 read was open, and the connection takes no more at a time. Its turn did not come within 30 milliseconds.' })
     over.resolve()
     await long
     expect(await patient).toBe('read')
+    // one that nobody uses is open still
+    expect(pool.now()).toEqual({ open: 1, waiting: 0 })
     // a free connection needs no wait
     expect(await pool.use(never, async () => 'read', 0)).toBe('read')
     expect(opened).toHaveLength(1)

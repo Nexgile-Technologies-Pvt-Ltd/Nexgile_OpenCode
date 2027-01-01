@@ -24,6 +24,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { isStorage } from '../support/storage.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -146,9 +147,9 @@ async function upload(page: Page, team: SpecsTeam, sent: ReturnType<typeof csv>[
   return new URL(page.url()).pathname.split('/').at(-1)!
 }
 
-test('made up: the question goes to the agent and is not sent; a draft on every border of the rule, more rows like one, both files; kept and named by a test case, and read in its run', async ({ browser, specsTeam, scriptedModel }) => {
-  test.setTimeout(240_000)
-  // the drawer has its question box only with an AI connection; nothing is sent here
+test('made up: the press in the dialog asks the agent, once; a draft on every border of the rule, more rows like one, both files; kept and named by a test case, and read in its run', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(360_000)
+  // with an AI connection the press asks at once
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   await shareConnection(team, model)
@@ -168,10 +169,10 @@ test('made up: the question goes to the agent and is not sent; a draft on every 
   await expect(way(editor, 'real')).toContainText(en('specs.tests.data.way.off'))
   await expect(wayLink(editor, 'real')).toHaveCount(0)
 
-  // the question, by keyboard: empty it is not sent on; without an AI connection it stands in the drawer and waits for Send
+  // the question, by keyboard: empty it does not go; filled in, the press is the question, and it goes once
   let sends = 0
   editor.on('request', (r) => {
-    if (r.method() === 'POST' && /\/agent-chats(\/[^/]+\/messages)?$/.test(new URL(r.url()).pathname)) sends++
+    if (r.method() === 'POST' && /\/agent-chats\/[^/]+\/messages$/.test(new URL(r.url()).pathname)) sends++
   })
   await wayLink(editor, 'made_up').focus()
   await editor.keyboard.press('Enter')
@@ -181,13 +182,16 @@ test('made up: the question goes to the agent and is not sent; a draft on every 
   await ask.locator('[data-ask-made-up]').click()
   await expect(ask).toContainText(en('specs.tests.data.ask.missing'))
   await expect(ask.locator('[data-made-up-what]')).toBeFocused()
+  expect(sends, 'nothing goes without words').toBe(0)
   await ask.locator('[data-made-up-what]').fill('Rule BR-4117, policies unpaid for 61 days')
-  await ask.locator('[data-ask-made-up]').click()
+  await ask.locator('[data-ask-made-up]').dblclick()
   await expect(ask).toHaveCount(0)
-  await expect(question(editor)).toHaveValue(en('specs.tests.data.ask.request', { what: 'Rule BR-4117, policies unpaid for 61 days' }))
-  await expect(question(editor)).toBeFocused()
+  await expect(drawer(editor)).toContainText(en('specs.tests.data.ask.request', { what: 'Rule BR-4117, policies unpaid for 61 days' }))
+  await expect(question(editor)).toHaveValue('')
   await expect(editor).toHaveURL((at) => at.search === '')
-  expect(sends, 'nothing was sent').toBe(0)
+  // the first question of a project starts its machine
+  await expect(drawer(editor).getByText('ok', { exact: true })).toBeVisible({ timeout: 120_000 })
+  expect(sends, 'it went once').toBe(1)
   await editor.keyboard.press('Escape')
   await expect(drawer(editor)).toHaveCount(0)
 
@@ -728,8 +732,7 @@ test('when something fails: answers that take three seconds, an upload that is s
 
   // stopped on the way: the dialog closes, and neither the set nor what was sent stays
   const held = gate()
-  const storage = (at: URL) => at.searchParams.has('X-Amz-Signature')
-  await page.route(storage, async (route) => {
+  await page.route(isStorage, async (route) => {
     await held.promise
     await route.continue().catch(() => undefined)
   })
@@ -741,13 +744,13 @@ test('when something fails: answers that take three seconds, an upload that is s
   await expect(dialog(page, 'test-data-harmless')).toHaveCount(0)
   await expect.poll(names, { timeout: 15_000 }).toEqual(['customers'])
   held.open()
-  await page.unroute(storage)
+  await page.unroute(isStorage)
 
   // the storage does not take the file: said in the dialog, nothing half is there, and the same press once more goes through
   let refused = 0
   // Firefox writes a file that the storage did not take as a request to another origin that did not succeed
   consoleGuard.allow(/Failed to load resource|ERR_FAILED|Cross-Origin Request Blocked: .+\/test_data_upload\/.+CORS request did not succeed/)
-  await page.route(storage, async (route) => {
+  await page.route(isStorage, async (route) => {
     refused++
     await route.abort()
   })
@@ -757,7 +760,7 @@ test('when something fails: answers that take three seconds, an upload that is s
   await expect(dialog(page, 'test-data-harmless').getByRole('alert').first()).toBeVisible({ timeout: 60_000 })
   expect(refused).toBeGreaterThan(0)
   expect(await names()).toEqual(['customers'])
-  await page.unroute(storage)
+  await page.unroute(isStorage)
   await page.locator('[data-upload-send]').click()
   await expect(setPage(page)).toBeVisible({ timeout: 60_000 })
   expect(await names()).toEqual(['orders', 'customers'])

@@ -21,6 +21,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CODE_IMPORT_LIMITS, CODE_UPLOAD_LIMITS, CodeComparison, CodeImportChanges, CodeImportDetail, CodeImportFile, CodeImportList, CodeImportVersion, CodeImportVersionDetail, CodeUpload, CodeUploadPart, ProjectHome, WorkspaceUploadList } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { importExport, runnersGit as git, sendCode, uploadCode, workspaceWith, type UploadedCode } from '../../../../test/helpers/code-imports.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -447,6 +448,28 @@ describe('the job', () => {
     }
     await readArchiveVersion({ ...env, readArchive: removed }, A, again.versionId, jobCtx())
     expect(await stored(again.importId)).toBe(0)
+  })
+
+  test('the import is deleted while something of it is being stored: neither waits for the other', async () => {
+    const { projectId } = await aProject()
+    const env = codeImportsEnv(w.deps)
+    const { importId, versionId, number } = await sendCode(w.deps, { orgId: A, projectId, userId: P.owner.userId, bytes: zipOf(SHOP) })
+    const besideDeleting = async <T>(store: () => Promise<T>): Promise<T> => {
+      let storing: Promise<T> | undefined
+      await w.t.admin.begin(async (deletes) => {
+        // whoever deletes it has the import with its versions, and then gives its room back to the organisation
+        await deletes`select 1 from code_imports where id = ${importId} for update`
+        await deletes`select 1 from code_import_versions where import_id = ${importId} for update`
+        storing = store()
+        expect(await answeredOrWaiting(w, storing)).toBe('waiting')
+        await deletes`set local lock_timeout = '2s'`
+        await deletes`select 1 from storage_usage where org_id = ${A} for update`
+      })
+      return storing!
+    }
+    expect(await besideDeleting(() => completeUpload(env, A, importId, number))).toMatchObject({ state: 'processing' })
+    await besideDeleting(() => readArchiveVersion(env, A, versionId, jobCtx()))
+    expect((await detail(importId)).current).toMatchObject({ state: 'ready' })
   })
 
   test('the switch turned off while an archive waits: it fails', async () => {

@@ -13,7 +13,7 @@ import type { Json } from '../contracts/json.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import {
-  type AreaTx, classesOfCases, classesOfDocuments, classesOfFiles, classesOfRuns, classesOfShelves, classOfRun, type ClassSaid, type ClassSource, documentsBehindCase, documentsToClass, documentsWithNames, findClassPrint, getPersonInArea, hiding, listTalkers, putClassPrints, raiseClass, readDocumentParts, setDocumentClass, sha256, takeMemoryBack,
+  type AreaTx, classesOfCases, classesOfDocuments, classesOfFiles, classesOfRuns, classesOfShelves, classOfRun, type ClassSaid, type ClassSource, documentsBehindCase, documentsToClass, documentsWithNames, findClassPrint, holdDocumentClass, getPersonInArea, hiding, listTalkers, putClassPrints, raiseClass, readDocumentParts, setDocumentClass, sha256, takeMemoryBack,
   type Store,
 } from '../store/index.ts'
 import { printsOf, textsIn } from './prints.ts'
@@ -274,19 +274,20 @@ export class ClassDesk {
   async lookAtDocuments(areaId: string, { ids, isWhole = ids !== undefined, limit = ids?.length ?? 20 }: { ids?: readonly string[]; isWhole?: boolean; limit?: number } = {}): Promise<number> {
     const known = restrictedClasses(this.options.rulesOf(areaId))
     if (known.length === 0) return 0
-    return this.options.store.inArea(areaId, async (tx) => {
-      const found = await documentsToClass(tx, { ...(isWhole && { known }), ...(ids && { ids }), limit })
-      for (const one of found) {
-        const texts = (await readDocumentParts(tx, one.id)).map(({ text }) => text)
-        const prints = this.digestsOf(printsOf(texts))
-        const part = await findClassPrint(tx, prints)
-        const to = highestClass([one.class, classInDocument(one.fields, texts), part?.class])
-        await setDocumentClass(tx, one.id, to)
-        // also one without 12 words has something, which says that it was done
-        if (to && known.includes(to)) await putClassPrints(tx, one.id, { class: to, rank: rankOfClass(to) }, [...this.digestsOf([`document ${one.id}`]), ...prints])
-      }
-      return found.length
-    }, 'classes.documents')
+    const { store } = this.options
+    const found = await store.inArea(areaId, (tx) => documentsToClass(tx, { ...(isWhole && { known }), ...(ids && { ids }), limit }), 'classes.documents_to_class')
+    for (const { id, fields } of found) await store.inArea(areaId, async (tx) => {
+      const now = await holdDocumentClass(tx, id)
+      if (now === null) return
+      const texts = (await readDocumentParts(tx, id)).map(({ text }) => text)
+      const prints = this.digestsOf(printsOf(texts))
+      const part = await findClassPrint(tx, prints)
+      const to = highestClass([now.class, classInDocument(fields, texts), part?.class])
+      await setDocumentClass(tx, id, to)
+      // also one without 12 words has something, which says that it was done
+      if (to && known.includes(to)) await putClassPrints(tx, id, { class: to, rank: rankOfClass(to) }, [...this.digestsOf([`document ${id}`]), ...prints])
+    }, 'classes.document')
+    return found.length
   }
 
   /**
@@ -297,12 +298,14 @@ export class ClassDesk {
     const rules = this.options.rulesOf(areaId)
     const restricted = withUnmarked(rules, restrictedClasses(rules))
     if (restricted.length === 0) return { documents: 0, memory: 0 }
-    return this.options.store.inArea(areaId, async (tx) => {
-      const documents = (await documentsBehindCase(tx)).filter((one) => highestClass([one.class, one.ofCase]) !== one.class)
+    const { store } = this.options
+    const documents = (await store.inArea(areaId, (tx) => documentsBehindCase(tx), 'classes.behind_case')).filter((one) => highestClass([one.class, one.ofCase]) !== one.class)
+    for (const { id, ofCase } of documents) await store.inArea(areaId, async (tx) => {
+      const now = await holdDocumentClass(tx, id)
       // somebody looks at it once more, for what a part of it is known by
-      for (const { id, ofCase } of documents) await setDocumentClass(tx, id, ofCase, { isLooked: false })
-      return { documents: documents.length, memory: await takeMemoryBack(tx, restricted) }
-    }, 'classes.follow')
+      if (now !== null && highestClass([now.class, ofCase]) !== now.class) await setDocumentClass(tx, id, ofCase, { isLooked: false })
+    }, 'classes.document')
+    return { documents: documents.length, memory: await store.inArea(areaId, (tx) => takeMemoryBack(tx, restricted), 'classes.follow') }
   }
 
   /** Under each key of the Runtime. New ones are written with all of them, so that a text is known again after the first key is another one. */

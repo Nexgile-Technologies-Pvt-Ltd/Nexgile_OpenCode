@@ -13,7 +13,7 @@ import { clientOf, specsPaths, test as specs, type SpecsTeam } from './specs/sup
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
-import { madeUpMicrophone, refuse, say, timesAsked, unplug } from './support/microphone.ts'
+import { isMicrophoneOpen, madeUpMicrophone, refuse, say, sleeps, timesAsked, unplug } from './support/microphone.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
@@ -255,6 +255,18 @@ test('trouble: a refused, missing and removed microphone; a service that goes aw
     await expect(bar(page)).toHaveCount(0)
   }
   await refuse(page, '')
+  // The browser does not begin with the sound: it is said after ten seconds, and whoever stops before does not leave the microphone on either
+  await sleeps(page, true)
+  await mic(page).click()
+  await expect(bar(page)).toHaveAttribute('data-dictation-bar', 'starting')
+  await expect.poll(() => isMicrophoneOpen(page)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(bar(page)).toHaveCount(0)
+  await expect.poll(() => isMicrophoneOpen(page)).toBe(false)
+  await mic(page).click()
+  await expect(ended).toContainText(en('dictation.problem.asleep'), { timeout: 20_000 })
+  expect(await isMicrophoneOpen(page)).toBe(false)
+  await sleeps(page, false)
   await mic(page).click()
   await isListening(page)
   await expect(ended).toHaveCount(0)
@@ -317,7 +329,7 @@ test('trouble: a refused, missing and removed microphone; a service that goes aw
 })
 
 test('while the switch is off: the microphone of before in the message box, none anywhere else, and no setting', async ({ page, org }) => {
-  await setFlag('cloud.dictation_languages', '--enabled', 'false')
+  await setFlag('cloud.dictation_languages', '--deny-org', org.slug)
   await shareSpeech(org)
   await openQuickChat(page, org.slug)
   await page.keyboard.press('ControlOrMeta+Shift+Space')

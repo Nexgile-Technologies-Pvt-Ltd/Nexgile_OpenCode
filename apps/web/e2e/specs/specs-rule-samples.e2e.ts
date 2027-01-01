@@ -365,8 +365,10 @@ test('OLD-5: no connection, answers that take three seconds, a second press, an 
   await expect(button(expert, 'right')).toBeEnabled()
   await press(expert, '1')
 
-  // somebody ends the sample while the expert reads: the answer is not stored, and the page says why
+  // somebody ends the sample while the expert writes: the answer is not stored, the page says why, and the words stand there to copy
   await settled(expert)
+  await button(expert, 'nearly').click()
+  await expert.locator('[data-grade-right]').fill('It costs the same for every reminder, in every year.')
   const count = (await answersOf(first.id)).length
   await openShown(editor, team, s.url, act(editor, 'end'))
   await act(editor, 'end').click()
@@ -374,6 +376,8 @@ test('OLD-5: no connection, answers that take three seconds, a second press, an 
   await dialog(editor).getByRole('button', { name: w('end.save') }).click()
   await expect(sure(editor, 'ended')).toBeVisible()
   await expect(expert.locator('[data-sample-idle="ended"]')).toBeVisible({ timeout: 90_000 })
+  await expect(expert.locator('[data-kept-typing] [data-kept-words]')).toHaveText('It costs the same for every reminder, in every year.')
+  await expert.locator('[data-kept-close]').click()
   expect((await answersOf(first.id)).length).toBe(count)
 
   // another draw; the former sample can still be looked at

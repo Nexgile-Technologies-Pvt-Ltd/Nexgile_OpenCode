@@ -200,6 +200,8 @@ export const findingMark = (id: string): string => `nexgile-review:finding:${id}
 /** Our answer to the comment that asked for a repair. */
 export const fixMark = (commentId: number): string => `nexgile-review:fix:${commentId}`
 export const SUMMARY_MARK = 'nexgile-review:summary'
+/** In front of the note that goes with the comments beside the lines, where a host sends them as one review: it says nothing that our own page does not show. */
+export const COVER_MARK = 'nexgile-review:comments'
 /** PRQ-9: the comment that says by which rule a pull request was approved. */
 export const APPROVAL_MARK = 'nexgile-review:approval'
 const FINDING_MARK = /^(?:<!-- |\[\/\/\]: # \()nexgile-review:finding:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?: -->|\))\s*$/gm

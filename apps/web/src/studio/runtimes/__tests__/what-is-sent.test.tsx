@@ -9,10 +9,10 @@ import { SENT, WhatIsSent } from '../WhatIsSent'
 
 /** The messages that a Runtime sends, by the route that takes them. An answer is what somebody in Studio has asked for. */
 const MESSAGES: Record<string, keyof typeof link | null> = {
-  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', caseSets: 'StudioLinkCaseSet', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', progress: null, answer: null,
+  pair: 'StudioLinkPair', ask: 'StudioLinkAsk', numbers: 'StudioLinkNumbers', agents: 'StudioLinkAgents', now: 'StudioLinkNow', cases: 'StudioLinkCase', caseSets: 'StudioLinkCaseSet', tests: 'StudioLinkTestsWanted', proofs: 'StudioLinkProofDays', use: 'StudioLinkUse', sources: 'StudioLinkSources', sourceTables: 'StudioLinkSourceTables', progress: null, answer: null,
 }
 /** What stands in a list of a message and has fields of its own. */
-const INSIDE = ['StudioLinkArea', 'StudioLinkPrograms', 'StudioLinkOpen', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkJudge', 'StudioLinkMeasured', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkRequest', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
+const INSIDE = ['StudioLinkSource', 'StudioLinkSourceTable', 'StudioLinkArea', 'StudioLinkPrograms', 'StudioLinkOpen', 'StudioLinkDay', 'StudioLinkAgentDay', 'StudioLinkAgent', 'StudioLinkAreaNow', 'StudioLinkJudge', 'StudioLinkMeasured', 'StudioLinkProofDay', 'StudioLinkFact', 'StudioLinkRequest', 'StudioLinkUseDay', 'StudioLinkUseLine', 'StudioLinkPayer', 'StudioLinkSteps'] as const
 /** Which sentence says it. */
 const SAID: Record<keyof typeof SENT, readonly string[]> = {
   itself: ['Pair.code', 'Pair.publicKey', 'Pair.version', 'Ask.link', 'Ask.version', 'Ask.takes', 'Ask.health', 'Ask.clockBehindMs', 'Ask.busy', 'Ask.waiting', 'Ask.free', 'Ask.heard', 'Ask.wait', 'Ask.textKey'],
@@ -34,6 +34,10 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   proofs: ['AreaNow.proofs', 'AreaNow.facts', 'ProofDays.days', ...['day', 'area', 'counts', 'facts', 'requests', 'whole'].map((name) => `ProofDay.${name}`), ...['fact', 'value', 'changed'].map((name) => `Fact.${name}`), ...['number', 'what', 'laws', 'came', 'due', 'answered', 'answer', 'done'].map((name) => `Request.${name}`)],
   asked: ['progress', 'answer'],
   cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'name', 'package', 'replaced', 'moved', 'tests', 'rows', 'isLast'].map((name) => `CaseSet.${name}`), ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
+  sources: [
+    'AreaNow.sources', 'Sources.secret', 'Sources.areas', ...['name', 'system', 'state', 'marks'].map((name) => `Source.${name}`),
+    ...['area', 'connection', 'digest', 'from', 'of', 'isCut', 'tables'].map((name) => `SourceTables.${name}`), ...['schema', 'name', 'kind', 'about', 'rows', 'columns', 'primaryKey', 'references'].map((name) => `SourceTable.${name}`),
+  ],
 }
 
 describe('everything that a Runtime sends', () => {

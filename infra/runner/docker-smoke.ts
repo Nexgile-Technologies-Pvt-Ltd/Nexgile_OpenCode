@@ -40,6 +40,8 @@ const HEALTH = PORTS.health
 const OFFER = { isOn: true, memoryMb: 1024, diskGb: 4 }
 
 const kills = Number(option('--kills') ?? 3)
+/** What this host needs besides for a workspace, such as its AppArmor profile. */
+const hostArgs = process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? []
 const keep = process.argv.includes('--keep')
 
 const COMPOSE = `services:
@@ -90,7 +92,7 @@ async function main(): Promise<number> {
   try {
     workspace = await startWorkspace({
       name: 'docker-smoke', ports: PORTS, offer: null, here: { [REGISTRY]: registry.port },
-      dockerArgs: ['-v', `${registry.authority}:/run/company-ca.pem:ro`, '-e', 'NODE_EXTRA_CA_CERTS=/run/company-ca.pem', ...(process.env.DOCKER_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? [])],
+      dockerArgs: ['-v', `${registry.authority}:/run/company-ca.pem:ro`, '-e', 'NODE_EXTRA_CA_CERTS=/run/company-ca.pem', ...hostArgs],
       files(folder) {
         if (docker('save', '-o', join(folder, 'postgres.tar'), POSTGRES).code !== 0) throw new Error('the image could not be saved')
         chmodSync(join(folder, 'postgres.tar'), 0o644)
@@ -149,7 +151,8 @@ async function main(): Promise<number> {
       if (name !== 'first') await me.run(one, `docker rm -fv ${name}`)
     }
     measured.postgresMs = starts
-    check(starts.toSorted((a, b) => a - b)[1]! < 5_000, 'a PostgreSQL container answers in less than 5 seconds', `${starts.join(', ')} ms`)
+    measured.postgresOnTheHostMs = [onTheHost(), onTheHost(), onTheHost()]
+    check(starts.toSorted((a, b) => a - b)[1]! < 5_000, 'a PostgreSQL container answers in less than 5 seconds', `${starts.join(', ')} ms, and with the host's own Docker ${String(measured.postgresOnTheHostMs)} ms`)
     await me.run(one, 'docker rm -fv first')
     const stranger = await me.run(one, `docker pull -q ${registry.image} 2>&1`)
     check(/no basic auth credentials/.test(stranger.text), 'a company\'s registry wants a sign-in', stranger.text)
@@ -282,10 +285,20 @@ async function main(): Promise<number> {
   return checks.end('docker-smoke', option('--json'))
 }
 
+/** The same PostgreSQL in the host's own Docker: it tells a slow disk of this computer from a slow engine. */
+function onTheHost(): number {
+  const [name, at] = [`nexgile-docker-smoke-host-${process.pid}`, now()]
+  docker('run', '-d', '--cpus', '2', '--name', name, '-e', 'POSTGRES_PASSWORD=secret', POSTGRES)
+  const { code } = docker('exec', name, 'sh', '-c', "i=0; until psql -h 127.0.0.1 -U postgres -tc 'select 42' 2> /dev/null; do i=$((i+1)); [ $i -lt 1200 ] || exit 1; sleep 0.05; done")
+  const ms = code === 0 ? Math.round(now() - at) : Infinity
+  docker('rm', '-fv', name)
+  return ms
+}
+
 /** An image of the workspace's own programs, and a container that writes more than there is. Docker may have 4 GB here, and the disk has 1.6. */
 async function smallDisk({ check }: Checks): Promise<void> {
   console.log('8. a small disk')
-  const small = await startWorkspace({ name: 'docker-smoke-disk', ports: PORTS, offer: OFFER, disk: '1600m' })
+  const small = await startWorkspace({ name: 'docker-smoke-disk', ports: PORTS, offer: OFFER, disk: '1600m', dockerArgs: hostArgs })
   try {
     small.run()
     await small.ready()

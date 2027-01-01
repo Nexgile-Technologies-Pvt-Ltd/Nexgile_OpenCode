@@ -116,7 +116,7 @@ function useAgo() {
 function pinColours(status: CommentRow['status'], onPage: boolean): string {
   if (status === 'held') return 'border-accent bg-background text-accent'
   if (status === 'resolved') return cn('bg-foreground/45 text-background', onPage ? 'border-background' : 'border-transparent')
-  return cn('bg-accent-solid text-on-accent', onPage ? 'border-background' : 'border-accent-solid')
+  return cn('text-on-accent', onPage ? 'border-background bg-accent-solid' : 'border-accent-solid bg-accent-solid')
 }
 
 // ============================================================
@@ -793,7 +793,7 @@ export function CommentComposerCard({ top, left, text, onText, busy, on, targetK
             }}
             placeholder={t('artifacts.comments.placeholder')}
             aria-label={t('artifacts.comments.input')}
-            className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+            className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-focus focus:bg-background"
             data-testid="artifact-comment-input"
           />
           <div className="mx-0.5 mt-1.5 truncate text-[0.75rem] text-tertiary" data-testid="artifact-comment-on">

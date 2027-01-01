@@ -164,6 +164,8 @@ export type NoteBody =
   | { do: 'stop'; reason: 'person' | 'coordinator' | 'paused' | 'archived' | 'rules'; why?: string }
   | { do: 'resume'; automatic?: true }
   | { do: 'budget'; approve: boolean }
+  /** AUT-7: the goal that it works for gave it more (`ThreadRecord.goal`, one of the workspace's fields), and it waited for that. */
+  | { do: 'goal_money' }
   | { do: 'end_merge_grant' }
   | { do: 'open' }
   /** Other models for the next turns of a cloud run (`RunModels`). */
@@ -199,8 +201,11 @@ export type MachineMessage =
   | { kind: 'notes'; home: string; notes: Note[]; now?: WorkspaceNow }
   /** A call of a page of the workspace, answered by the machine as if the page were connected to it. */
   | { kind: 'call'; client: string; as: Person; channel: string; args: unknown[]; timeoutMs: number }
-  /** Everything is told before the answer: the workspace is about to let the machine sleep. */
-  | { kind: 'settle' }
+  /**
+   * Everything is told before the answer: the workspace is about to let the machine sleep. `usedWithinMs`: whoever used it longer ago does not hold it.
+   * Absent from a workspace of before, and shorter while another thread waits for a place.
+   */
+  | { kind: 'settle'; usedWithinMs?: number }
   /** These pages are gone. */
   | { kind: 'left'; clients: string[] }
   /** SHW-2: the app of the thread that answers on this port there: somebody wants to share it (`GuestHost.describeApp`). */

@@ -1,5 +1,5 @@
 /**
- * The checks of the open document (SPC-08 step 5), kept up to date while people type: 400 ms after the last change
+ * The checks of the open document (SPC-08 step 5), kept up to date while people type: when the page opens, and 400 ms after the last change
  * (anyone's), the document is serialized with SPC-15's serializer and its line map, sent with the spec's other
  * documents to the checks worker, and the findings are placed on their blocks (`placement.ts`), underlined
  * (`CheckDecorations.ts`) and listed (`store.ts`, the Checks tab).
@@ -13,6 +13,8 @@
  * - DSI-4: the terms agreed for the project (`terms/project-terms.ts`) go with each run, so the words it says not to use
  *   are marked with a hint; a list that arrives or changes after a run starts another one, and typing never waits for
  *   it. **Replace** proposes the agreed word in the place of the one found, as a suggestion (never a direct edit).
+ * - USE-5: what the company map says of its words goes with them (`terms/map-words.ts`), while the map is on: a word that it says not to use, and a
+ *   sentence that says something else of one than the map.
  * - LNG-3: a requirements document or a bug report that shows no language of its own is read in the project's, which is
  *   read once a page (`id-style.ts`) and goes with each run the same way.
  * - SCP-5: a quality target needs a proof: a test case or a named measurement. The criteria with an Active test case are
@@ -36,12 +38,14 @@ import { N } from '@nexgile/spec-editor'
 import type { SerializedLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecksOptions } from '@nexgile/spec-model/checks'
 import { SPEC_PLACEHOLDER, hasPlaceholder } from '@nexgile/spec-model/placeholders'
+import type { MapWord } from '@nexgile/spec-model/map-words'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
 import { flagsStore } from '../../shell/flags'
 import { waitAfter } from '../editor/edit-mapping'
 import { revealRange } from '../editor/reveal'
+import { LONG_BLOCKS } from '../editor/when-idle'
 import { isComment } from '../editor/nodes/RawBlockView'
 import { checkDecorationsKey, checkDecorationsPlugin, checkRange, clearCheckMarks, setCheckMarks, type CheckMark } from './CheckDecorations'
 import { knownStandard, loadStandard } from './id-style'
@@ -49,7 +53,7 @@ import { placeFindings, placeLines } from './placement'
 import { serializedDoc } from './serialized'
 import { clearCriterionAnchors, criterionTestsKey, setCriterionAnchors, type CriterionAnchor } from '../tests/criterion-tests'
 import { collabAnchor } from '../suggestions/suggest-remote'
-import { projectTerms } from '../terms/project-terms'
+import { projectMapWords, projectTerms } from '../terms/project-terms'
 import { qualityTargetsOn } from '../quality/open-state'
 import { hasQualityTarget, testedCriteria } from '../quality/tested'
 import { followTestSets, usesAi } from '../tests/ai/test-sets'
@@ -170,10 +174,11 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   let timer: ReturnType<typeof setTimeout> | null = null
   let round = 0
   const others = new Map<string, { revision: number; markdown: string; kind: SpecCheckDocumentKind }>()
-  let options: Omit<SpecChecksOptions, 'secrets'> = {}
+  let options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'> = {}
   let othersAt = Number.NEGATIVE_INFINITY
   let othersLoading: Promise<void> | null = null
   let terms: { list: readonly Term[]; key: string } = { list: [], key: '[]' }
+  let mapWords: { from: unknown; list: readonly MapWord[]; key: string } = { from: null, list: [], key: '[]' }
   /** SCP-5: the criteria with an Active test case; undefined until they are read. */
   let tested: readonly string[] | undefined
   let testedAt = Number.NEGATIVE_INFINITY
@@ -227,6 +232,14 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       const key = JSON.stringify(list)
       const changed = key !== terms.key
       terms = { list, key }
+      if (changed) schedule()
+    })
+    void projectMapWords(api, target.orgId, target.projectId, { now, refreshMs }).then((list) => {
+      if (stopped || list === mapWords.from) return
+      const words = list.items.map(({ entry, title, also, avoid, meaning }) => ({ entry, title, also, avoid, meaning }))
+      const key = JSON.stringify(words)
+      const changed = key !== mapWords.key
+      mapWords = { from: list, list: words, key }
       if (changed) schedule()
     })
   }
@@ -330,7 +343,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     const aiTestSets = testSets && files.some((f) => f.kind === 'requirements' && usesAi(f.markdown)) ? testSets.facts() : null
     let result
     try {
-      result = await client.run(files, { ...options, ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...proofOf(files) })
+      result = await client.run(files, { ...options, ...(target.kind === 'feature' && depthOn(target.orgId) ? { featureRequirements: true } : {}), ...(sourced ? { sourced } : {}), ...(notNow?.size ? { notNow: [...notNow] } : {}), ...(language ? { language } : {}), ...(variants.length > 0 ? { variants } : {}), ...(aiTestSets ? { aiTestSets } : {}), ...(terms.list.length > 0 ? { terms: terms.list } : {}), ...(mapWords.list.length > 0 ? { mapWords: mapWords.list } : {}), ...proofOf(files) })
     } catch (error) {
       if (!stopped && mine === round) unavailable(error)
       return
@@ -441,7 +454,10 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     : null
   const onUpdate = (event?: { transaction?: Transaction }) => schedule(waitAfter(event, debounceMs))
   editor.on('update', onUpdate)
-  schedule()
+  // a text that is there already is read at once, like one that comes (`waitAfter`): the number of what was found stands with the rest of the
+  // page. A very long one is drawn first.
+  const { content, childCount } = editor.state.doc
+  schedule(content.size > 2 && childCount <= LONG_BLOCKS ? 0 : debounceMs)
 
   return () => {
     stopped = true

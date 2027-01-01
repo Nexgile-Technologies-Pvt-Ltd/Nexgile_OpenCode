@@ -110,3 +110,25 @@ export function missingRights(app: Rights & Partial<Pick<AppDescription, 'sign_i
   const has = new Set([...granted].map(bare).flatMap((one) => [one, ...[...withSmaller(app, names.get(one) ?? one)].map(small)]))
   return [...new Set(needed)].filter((one) => !has.has(small(one)))
 }
+
+/** What whoever registers the program of a connection, or makes its key, has to know of the rights. */
+export interface RightsThere {
+  /** `asked`: the system is asked for them when somebody agrees. `given`: whoever registers the program gives them to it. `of_key`: the key has to have them, or the account to which it belongs. */
+  how: 'asked' | 'given' | 'of_key'
+  rights: string[]
+}
+
+/** Null: there are none, or this way of signing in says itself what it needs, such as a service account. */
+export function rightsThere(app: Pick<AppDescription, 'rights' | 'actions' | 'starts' | 'fields_of' | 'acts_for' | 'sign_in'>, way: string, chosen?: Chosen): RightsThere | null {
+  const { key, consent } = app.sign_in
+  const some = (how: RightsThere['how'], rights: string[]): RightsThere | null => (rights.length === 0 ? null : { how, rights })
+  // a key that may do all that its owner may needs nothing but an owner who may
+  if (way === 'key') return key === undefined || key.rights === 'all' ? null : some('of_key', rightsNeeded(app, chosen))
+  // a program that reaches every mailbox has a list of its own, with a warning
+  if (way === 'program' || way === 'certificate') return app.acts_for === undefined ? some('given', rightsNeeded(app, chosen, { isProgram: true })) : null
+  if ((way !== 'area' && way !== 'person') || consent === undefined) return null
+  if (consent.asks_rights === false) return some('given', rightsNeeded(app, chosen))
+  // one right for all, which can have the name of the site in it: then its short name says more
+  if (consent.scope !== undefined && !consent.scope.includes('${')) return some('asked', rightsIn(consent.scope))
+  return some('asked', [...new Set([...(consent.always ?? []), ...rightsNeeded(app, chosen)])])
+}

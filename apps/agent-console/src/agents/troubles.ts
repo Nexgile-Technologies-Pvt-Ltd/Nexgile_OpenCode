@@ -7,9 +7,11 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
+  'a2a.agent_gone',
   'agent.silent',
   'alert.agent_gone',
   'alert.not_sent',
+  'alert.subject_gone',
   'area.recovering',
   'budget.agent_gone',
   'budget.near',
@@ -61,6 +63,7 @@ export const TROUBLES = [
   'outside.not_asked',
   'outside.not_delivered',
   'pages.nobody',
+  'public.agent_gone',
   'quality.agent_gone',
   'quality.fell',
   'quality.low',
@@ -130,6 +133,9 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   // the amount of a day that an administrator gave an agent for people without an account is no budget of a file: it is changed where the agent is opened
   if (group === 'budget' && about.budget?.startsWith('public:')) return { parts: ['public-agents'], text: 'problems.to.public', feature: 'public_agents' }
+  if (group === 'public') return { parts: ['public-agents'], text: 'problems.to.public', feature: 'public_agents' }
+  // the switches for agents of other platforms stand on the page with ours to them
+  if (group === 'a2a') return { parts: ['connections'], query: 'list=agents', text: 'problems.to.offers', feature: 'a2a' }
   if (group === 'budget') return { parts: ['limits'], text: 'problems.to.cost', feature: 'budgets' }
   if (group === 'report') return { parts: ['cost'], text: 'problems.to.use', feature: 'usage' }
   if (group === 'alert') return { parts: ['alerts'], text: 'problems.to.alerts', feature: 'alerts' }

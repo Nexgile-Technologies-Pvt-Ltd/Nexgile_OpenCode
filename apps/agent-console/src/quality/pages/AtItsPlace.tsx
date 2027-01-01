@@ -25,7 +25,7 @@ export function AtItsPlace({ area, one }: { area: string; one: JudgedRun }) {
   const { t } = texts
   const judges = worstFirst(one.judges)
   if (judges.length === 0) return null
-  const hidden = hiddenText(texts, one.words)
+  const hidden = hiddenText(texts, one)
   return (
     <div role="group" aria-label={t('quality.at.scores')} data-scores-of={one.call?.event ?? one.message ?? ''} className="space-y-1 text-label">
       <ul className="flex flex-wrap gap-x-3 gap-y-1">
@@ -48,7 +48,7 @@ export function WholeTalk({ area, talk }: { area: string; talk: readonly JudgedR
   const { t } = texts
   const [newest, ...before] = talk.toSorted((a, b) => (b.message ?? 0) - (a.message ?? 0))
   if (newest === undefined) return null
-  const hidden = newest.judges.length > 0 ? hiddenText(texts, newest.words) : null
+  const hidden = newest.judges.length > 0 ? hiddenText(texts, newest) : null
   const earlier = before.filter(({ judges }) => judges.length > 0)
   return (
     <section aria-label={t('quality.talk.title')} data-whole-talk className="max-w-4xl space-y-1 rounded-lg border bg-paper px-4 py-3 text-label">

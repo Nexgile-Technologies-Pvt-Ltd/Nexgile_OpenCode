@@ -312,6 +312,12 @@ describe('a search among the cases of a set (#1663)', () => {
     expect((await search(id, set.id, '2027-02-16 paid')).found).toEqual(found(0, 0, 0, 0))
     for (const words of ['amount', 'status', 'allowed', 'decision', 'times', '%', '_', '"', '\\', '.*', 'null', '1200x07']) expect([words, (await search(id, set.id, words)).found]).toEqual([words, words === '"' ? expect.anything() : words === 'null' ? expect.anything() : found(0, 0, 0, 0)])
 
+    // A case is found by its whole id, as a test report leads to it. Nobody sees the id, so a part of it finds nothing
+    const byId = (await search(id, set.id, '7.50')).cases[0]!.id
+    expect((await search(id, set.id, byId.toUpperCase())).cases.map(({ id }) => id)).toEqual([byId])
+    expect((await search(id, set.id, `paid ${byId}`)).found).toEqual(found(0, 0, 0, 0))
+    expect((await search(id, set.id, byId.slice(0, -1))).found).toEqual(found(0, 0, 0, 0))
+
     // What a person wrote and decided
     const one = (await search(id, set.id, '7.50')).cases[0]!
     await s.decide(id, set.id, one, { who: 'other', right: { allowed: false, reason: 'Réclamation: “C:\\Übergabe”' }, note: 'Asked Anaïs O’Connor, "by phone".' })
@@ -555,6 +561,11 @@ describe('sets', () => {
     expect(await patch({ title: 'Of 2027' })).toMatchObject({ title: 'Of 2027' })
     expect((await auditOf(id)).set_changed).toEqual([{ actor: A().admin.userId, details: { setId: set.id, changed: ['title', 'ownerId'], ownerId: A().owner.userId } }])
     expect(await s.refused(s.call(A().admin, 'PATCH', id, `/sets/${set.id}`, { ownerId: A().viewer.userId }))).toMatchObject({ status: 400, details: { field: 'ownerId' } })
+    // somebody else changed the owner meanwhile: that is said, and the title of the same request is not written either
+    const late = { title: 'Of 2028', ownerId: A().admin.userId, was: { title: 'Of 2027', ownerId: null } }
+    expect(await s.refused(s.call(A().admin, 'PATCH', id, `/sets/${set.id}`, late))).toMatchObject({ status: 409, details: { reason: 'changed_meanwhile', now: { ownerId: A().owner.userId } } })
+    expect((await s.page(id)).sets.find((one) => one.id === set.id)).toMatchObject({ title: 'Of 2027', owner: { id: A().owner.userId } })
+    expect(await patch({ ...late, was: { title: 'Of 2027', ownerId: A().owner.userId } })).toMatchObject({ title: 'Of 2028', owner: { id: A().admin.userId } })
     expect(JSON.stringify([page, set])).not.toContain((await sql()<Array<{ secret: string }>>`select secret from studio_test_sets where id = ${set.id}`)[0]!.secret)
   })
 

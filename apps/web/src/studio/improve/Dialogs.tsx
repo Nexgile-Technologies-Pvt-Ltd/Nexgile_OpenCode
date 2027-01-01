@@ -7,11 +7,13 @@ import { STUDIO_IMPROVE_LIMITS as L, type StudioImprovePlace, type StudioWrongLo
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import type { StudioClient } from '../home-store'
 import { FIELD, Labelled, saidOf, Segments } from '../judges/parts'
 import { useStep } from '../release/parts'
 import { keepUnsent, unsentOf, useUnsentText } from '../unsent'
 import { amountOf, type Draft, draftsOf, firstPlace, isDraftOf, ownOf, placeKey, proposalOf, triedOf } from './improve'
 import { MostUsd, Refused } from './parts'
+import { TakeInto } from './TakeInto'
 import type { OpenChange } from './use-change'
 import { editWords, improveProblem, limitWords, placeWords, type TitleOf, titleOfTool } from './words'
 
@@ -193,14 +195,15 @@ export function SayNo({ changeId, onClose, onSay }: { changeId: string; onClose(
   )
 }
 
-/** What a person writes about the change that is open: other words in it, or why they say no. */
-export function ChangeDialogs({ open: { look, dialog, setDialog, refresh, tryOwn, refuse }, model }: { open: OpenChange; model: PackageModel }) {
+/** What a person says about the change that is open: other words in it, the branch into which it goes, or why they say no. */
+export function ChangeDialogs({ open: { look, dialog, setDialog, refresh, tryOwn, refuse, takeInto }, model, client, params }: { open: OpenChange; model: PackageModel; client: StudioClient; params: { orgId: string; projectId: string } }) {
   if (!look) return null
   const { id, usd } = look.change
   const edits = proposalOf(triedOf(look))?.edits
   return (
     <>
       {dialog === 'own' && edits && <ChangeFirst changeId={id} edits={edits} model={model} lastUsd={usd} onClose={() => setDialog(null)} onTry={tryOwn} />}
+      {dialog === 'into' && <TakeInto client={client} params={params} onClose={() => setDialog(null)} onTake={takeInto} />}
       {dialog === 'no' && <SayNo changeId={id} onClose={() => { setDialog(null); refresh() }} onSay={refuse} />}
     </>
   )

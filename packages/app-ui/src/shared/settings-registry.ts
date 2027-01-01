@@ -55,6 +55,7 @@ export const SETTINGS_PAGES = [
   { id: 'skills' as const, labelKey: 'settings.skills.title', descriptionKey: 'settings.skills.description' },
   { id: 'slash-commands' as const, labelKey: 'settings.slashCommands.title', descriptionKey: 'settings.slashCommands.description' },
   { id: 'plugins' as const, labelKey: 'settings.plugins.title', descriptionKey: 'settings.plugins.description' },
+  { id: 'bring-setup' as const, labelKey: 'settings.bringSetup.title', descriptionKey: 'settings.bringSetup.description' },
   { id: 'hooks' as const, labelKey: 'settings.hooks.title', descriptionKey: 'settings.hooks.description' },
   { id: 'directory' as const, labelKey: 'settings.directory.title', descriptionKey: 'settings.directory.description' },
   { id: 'mcp' as const, labelKey: 'settings.mcp.title', descriptionKey: 'settings.mcp.description' },

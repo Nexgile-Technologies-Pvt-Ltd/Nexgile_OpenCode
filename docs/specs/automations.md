@@ -78,7 +78,7 @@ switch first. Nothing is ever switched on without a person.
 - The same question at other places (under a repository, on the page Designs) follows the same rules and the same answer.
 
 A moment is over after 14 days. Of a push to the main branch only its commits, the repository and the number of pages are kept for that,
-for 90 days; never a path. The switch is `specs.full_depth`; without it only the question about a connected repository is asked, as before.
+for 90 days; never a path.
 
 ### What a month costs
 
@@ -700,7 +700,7 @@ knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
 ### Triage feedback (FB-3)
 
 **Triage feedback** runs the built-in skill Triage feedback ([skills.md](skills.md#feedback-skills)) on each new
-feedback item of the project (**A feedback item is created**): its first message names the item's key (`feedback:
+feedback item of the project (**Feedback arrives**): its first message names the item's key (`feedback:
 FB-12`), and the agent proposes the theme it belongs in (or a new theme with its feature), a quote of its words, the
 work item that already covers it and the theme's new brief ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
@@ -719,7 +719,7 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 - **While it is on, the agent also says what each theme is** (known, new, a bug or not clear), again when something changes
   ([feedback.md](feedback.md#what-a-theme-is)). That is an agent job of its own, as the person it runs as, at most every
   five minutes for each theme because of new items; it writes nothing but that answer, so it waits for nobody.
-- **Two messages about one problem become one theme.** With the switch `specs.full_depth` a run waits while the one before it works
+- **Two messages about one problem become one theme.** A run waits while the one before it works
   (30 minutes at the most), and every run hears which new themes are proposed and wait for a yes. When two of these proposals name the
   same new theme, the first yes makes it and the second one puts its message into it.
 - 50 runs a day and $0.50 a run by default (its restrictions). Feedback from a public form arrives as fast as people
@@ -1011,6 +1011,11 @@ of the run, which says why it failed or what waits; that of a limit opens the au
 - **Pause all automations** stops every automation of the organisation: new runs are skipped, and runs that are queued
   or running are canceled within a minute (their agent jobs and cloud tasks are stopped too). Every Automations page
   shows a banner saying since when and by whom, with a link to the setting. **Resume** lets the next trigger run.
+- **In an archived project**, and in that of [an old system that was switched off](close-old-system.md), no automation starts:
+  not at its time, not for a push, and not for what happened a moment before. A run that is queued, going or waiting for somebody is
+  canceled within a minute, with its work, and says why. Nothing is switched off for it: when the project is restored, or the system
+  opened again, each automation goes on at its next time or with the next thing that happens, and items that wait with a label go on
+  within half an hour. What it missed is not made up for. Until then the automations of a project that can only be read say **Rests: read only**.
 - An operator can turn automations off for every organisation or for one (OPS-16's kill switch `specs.automations`,
   or `AUTOMATIONS_DISABLED=true` for all): creating, adding a recommended automation, turning on, Run now and Test
   then say "Automations are turned off for your organisation right now", and runs are skipped. Reading, editing,

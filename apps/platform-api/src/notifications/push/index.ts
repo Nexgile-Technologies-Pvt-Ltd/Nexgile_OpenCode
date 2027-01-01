@@ -3,6 +3,7 @@ import { createJobQueue, type Db, type JobQueue } from '@nexgile/db'
 import type { Authorizer } from '../../authz/authorize.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { FlagService } from '../../flags/flags.ts'
+import { speaksFor } from '../../languages/index.ts'
 import type { AddressLists } from '../../modules/address-lists/address-lists.ts'
 import type { KeyProvider } from '../../modules/keys/provider.ts'
 import type { RunnerCalls } from '../../modules/runners/call-runner.ts'
@@ -44,6 +45,7 @@ export function createPushServices(o: { config: PlatformConfig; db: Db; keys: Ke
     sender: (calls) =>
       (sender ??= new PushSender({
         db: o.db, jobs, keys, tokens, transport, authorizer: o.authorizer, isOn, isHeld: (orgId) => o.addressLists.holdsPeople(orgId), publicUrl: o.config.publicUrl, log: o.logger, metrics, now: o.now,
+        speaks: speaksFor(o.flags),
         threadNow: (t) => threadNow(calls, t),
         tellThread: (t, a) => tellThread(calls, t, a),
       })),

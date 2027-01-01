@@ -11,12 +11,14 @@ import type { StudioClient } from '../home-store'
 import { useStep } from '../release/parts'
 import { libraryProblem } from './library-words'
 import { Refused } from './parts'
+import { useOpened } from '../opened'
 
 export function OwnerDialog({ client, table, onClose, onDone }: { client: StudioClient; table: StudioDecisionTableInfo; onClose(): void; onDone(next: StudioDecisionTable): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const people = useOrgPeople(client, orgId)
   const { owner } = table
+  const { opened, heard } = useOpened({ owner: owner === null ? null : 'role' in owner ? { role: owner.role } : { personId: owner.person.id } })
   const [draft, setDraft] = useState<OwnerDraft>(() => ({
     kind: owner === null ? 'nobody' : 'role' in owner ? 'role' : 'person', role: owner !== null && 'role' in owner ? owner.role : '',
     person: owner !== null && 'person' in owner ? { userId: owner.person.id, displayName: owner.person.name, email: null } : null,
@@ -27,7 +29,15 @@ export function OwnerDialog({ client, table, onClose, onDone }: { client: Studio
     const said = ownerInput(draft)
     setMissing(said === undefined)
     if (said === undefined) return
-    void run('owner', async () => onDone(await client.call('studio.decisionTables.change', { params: { orgId, tableId: table.id }, body: { owner: said === null ? null : said.kind === 'person' ? { personId: said.id } : { role: said.name } } })))
+    const wanted = said === null ? null : said.kind === 'person' ? { personId: said.id } : { role: said.name }
+    void run('owner', async () => {
+      try {
+        onDone(await client.call('studio.decisionTables.change', { params: { orgId, tableId: table.id }, body: { owner: wanted, was: opened } }))
+      } catch (caught) {
+        heard(caught)
+        throw caught
+      }
+    })
   }
   return (
     <SettingsDialog

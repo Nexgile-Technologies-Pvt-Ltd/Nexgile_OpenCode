@@ -202,7 +202,7 @@ Below its title, a result names the spec and the section it is in: most specs ha
 Of two documents of one name each has its short name beside it, "Basket (basket)" and "Basket (basket-2)", and of two things found by
 one name that have no key, such as two test runs, each has the day it was last changed.
 
-With `specs.full_depth` the box stands in the header of the window on every page of Specs, called **Search everything**
+The box stands in the header of the window on every page of Specs, called **Search everything**
 (`HeaderSearch.tsx`), and no page has a search of its own beside it. In a window without the room for it, it is a button that
 leads to the page of the search. On a page of a project it looks in this project first; when nothing is there, its last line is
 **Search all projects**.
@@ -263,8 +263,8 @@ The end-to-end checks are in `apps/web/e2e/specs/specs-search.e2e.ts` and, for t
 
 ## One search with a tab for each kind
 
-EAS-5 (#2279), while the organisation has `specs.full_depth`. Without it everything on this page is as described above. The search page, the
-quick field and the agent's `search_specs` then ask one function, `searchEverywhere` (`specs/search/everywhere/index.ts`), so all three find
+EAS-5 (#2279). The search page, the
+quick field and the agent's `search_specs` ask one function, `searchEverywhere` (`specs/search/everywhere/index.ts`), so all three find
 the same: the passages above, the text of the files of Knowledge, the messages of Feedback, and what has the words as its name.
 
 | Tab | What is in it |
@@ -305,8 +305,9 @@ opens one; Tab leads on to the panel.
 **The quick field** shows the first result of three kinds, then "See all results". It and the button in the bar of a page are called "Search
 everything". In a project, a result says its project's key only when it comes from another project.
 
-**Code** is searched on the machine of the project's agent alone, in one project at a time, as `search_code_all` does it. A search does not start the
-machine: the tab says that it sleeps, and an Owner or Admin starts it there. The tab is there while `specs.search_all_code` and
+**Code** is searched in one project at a time, as `search_code_all` does it: in the platform's own index where it has one
+([code-index-on-the-platform.md](../cloud/code-index-on-the-platform.md)), and for the rest on the machine of the project's agent. A search does not start the
+machine: the tab says that it sleeps, names what was not searched for that reason, and an Owner or Admin starts it there. The tab is there while `specs.search_all_code` and
 `specs.open_repository` are on. A repository that is being read for the first time, that the person may not open on its Git server, or that failed
 is named.
 
@@ -352,7 +353,7 @@ The query runs in the function `spec_search_languages` (first migration `0076_sp
 so the GIN index serves `@@` under row-level security, reading only the rows of the calling transaction's organisation and
 of the projects its caller names. The index holds the organisation of each chunk beside its words, so a small organisation
 is answered from its own chunks, whatever the others on the same installation wrote (#1629). The target is 300 ms at the 95th percentile with 200,000 chunks in one organisation;
-`search.integration.ts` measures it over 100 searches of one to four words taken from real text (common words
+`search.integration.ts` measures it over 500 searches of one to four words taken from real text (common words
 included, with and without filters) and prints the plan. A word in a large share of the chunks is the slow case, since
 every chunk holding it is ranked: the function keeps each row's index copy in the row for that reason
 ([../runbooks/specs-search-slow.md](../runbooks/specs-search-slow.md)).

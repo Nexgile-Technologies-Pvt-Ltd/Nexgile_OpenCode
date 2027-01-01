@@ -13,6 +13,7 @@ import { ApiError } from '../http/errors.ts'
 import { receiveRelayEvent } from '../modules/git/relay-events.ts'
 import { readJson, signedBytes } from '../signed-link/body.ts'
 import type { SignedIn } from './service.ts'
+import { networkOf } from '../http/middleware/client-ip.ts'
 
 /** Codes tried from one address, and from all together. A code has 80 bits and lives 15 minutes, so this is about noise. */
 export const RELAY_PAIRS_PER_ADDRESS_MINUTE = 10
@@ -37,7 +38,7 @@ async function requireLimit(deps: AppDeps, key: string, perMinute: number): Prom
 
 /** MCH-12: the relay that opens a line for a connection (systems/sockets.ts), which no route of the table does. */
 export async function signedInForTunnel(deps: AppDeps, clientIp: string, headers: Headers, path: string): Promise<SignedIn> {
-  await requireLimit(deps, `relay.tunnels:ip:${clientIp}`, RELAY_TUNNELS_PER_MINUTE)
+  await requireLimit(deps, `relay.tunnels:ip:${networkOf(clientIp)}`, RELAY_TUNNELS_PER_MINUTE)
   const me = await deps.relays.signedIn(headers, 'GET', path)
   await requireLimit(deps, `relay.tunnels:${me.relayId}`, RELAY_TUNNELS_PER_MINUTE)
   return me
@@ -75,7 +76,7 @@ export function relayHandlers(deps: AppDeps): Handlers<typeof RELAY_ROUTES> {
       audit: { none: NOTHING },
       async handle(ctx, { bodyStream }) {
         const me = await signedIn(ctx.headers, 'POST', '/api/v1/relay/work')
-        return relays.work(me, await bodyOf(me, bodyStream, RelayWorkBody), ctx.signal)
+        return relays.work(me, await bodyOf(me, bodyStream, RelayWorkBody), ctx)
       },
     },
 

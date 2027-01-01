@@ -3,7 +3,7 @@
  * MCH-6's end-to-end check of the databases beside a workspace against the runner image in `platform` mode:
  *
  *   bun run runner:image
- *   bun infra/runner/databases-smoke.ts [--kills <number>] [--json <file>] [--keep] [--small-disk: only part 9]
+ *   bun infra/runner/databases-smoke.ts [--kills <number>] [--json <file>] [--keep] [--small-disk: only part 9] [--copy: only part 10]
  *
  * It starts RUN-01's fake platform and the image (`RUNNER_IMAGE`, default nexgile/cloud-runner:dev) with RUN-09's security profile on
  * the host network, which has no way to the internet here. Then, over the runner's WebSocket RPC, as a terminal and the settings do it:
@@ -17,16 +17,22 @@
  * 7. Version 18 with the data of 16, a file that fails in line 300, a port that a program of the person has, "empty", off, and the platform's switch.
  * 8. Nobody uses them for a while: they sleep, take no memory, and the next connection starts them. The platform is away: nobody notices.
  * 9. In a workspace with a small disk a table grows until nothing is left: the sentence says it, and what is deleted makes room.
+ * 10. The disk is copied for the machine of a thread while all three are written to. There, each has everything that was answered, with new passwords and without the other threads' databases.
  *
  * One PASS or FAIL line per check; exit 1 on any FAIL.
  */
+import { readFileSync } from 'node:fs'
 import { connect as connectTo } from 'node:net'
+import { THREAD_COPY_KEEPS, THREAD_COPY_LEAVES } from '../../packages/platform-client/src/internal/thread-copy.ts'
 import { SIDE_SERVICE_KINDS, SIDE_SERVICE_NAMES, SIDE_SERVICE_VERSIONS, usualChoice, type SideServiceChoice, type SideServiceKind, type SideServiceState, type SideServicesState } from '../../packages/protocol/src/side-services.ts'
 import { Checks, docker, haveImages, IMAGE, now, option, sleep, startWorkspace, waitFor, type Member, type Workspace } from './workspace-container.ts'
 
 const PORTS = { rpc: 9160, health: 9161 }
 const FEATURE = 'cloud.side_services'
+const COPY_PROGRAM = new URL('../../apps/platform-api/src/modules/runners/providers/docker-copy-program.ts', import.meta.url)
 const kills = Number(option('--kills') ?? 3)
+/** What this host needs besides for a workspace, such as its AppArmor profile. */
+const hostArgs = process.env.DATABASES_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? []
 const keep = process.argv.includes('--keep')
 
 const TABLES = Array.from({ length: 40 }, (_, i) => `t${String(i + 1).padStart(2, '0')}`)
@@ -131,7 +137,7 @@ async function main(): Promise<number> {
   const { check, measured } = checks
   let workspace: Workspace | null = null
   try {
-    workspace = await startWorkspace({ name: 'databases-smoke', ports: PORTS, offer: null, dockerArgs: process.env.DATABASES_SMOKE_DOCKER_ARGS?.split(' ').filter(Boolean) ?? [] })
+    workspace = await startWorkspace({ name: 'databases-smoke', ports: PORTS, offer: null, dockerArgs: hostArgs })
     const { container, connect, log, ready, platform } = workspace
     workspace.run()
     await ready()
@@ -386,6 +392,7 @@ async function main(): Promise<number> {
     await workspace?.close(keep)
   }
   await smallDisk(checks)
+  await copied(checks)
   return checks.end('databases-smoke', option('--json'))
 }
 
@@ -406,7 +413,7 @@ async function write(me: Member, terminal: string, path: string, text: string): 
 /** The disk has 1.2 GB in all. */
 async function smallDisk({ check }: Checks): Promise<void> {
   console.log('9. a small disk')
-  const small = await startWorkspace({ name: 'databases-smoke-disk', ports: PORTS, offer: null, disk: '1200m' })
+  const small = await startWorkspace({ name: 'databases-smoke-disk', ports: PORTS, offer: null, disk: '1200m', dockerArgs: hostArgs })
   try {
     small.platform.setHeartbeatAnswer({ enabledFeatures: [FEATURE] })
     small.run()
@@ -429,10 +436,91 @@ async function smallDisk({ check }: Checks): Promise<void> {
   }
 }
 
+/** As `DockerVolumeCopies` copies a workspace's disk, and the workspace stands still as in `machine:hold`. Answers for how long. */
+async function copyDisk(from: string, to: string): Promise<number> {
+  const order = { source: '/from', target: '/to', keeps: THREAD_COPY_KEEPS, leaves: THREAD_COPY_LEAVES }
+  const copying = Bun.spawn(['docker', 'run', '--rm', '-i', '--network', 'none', '--user', '0:0', '-v', `${from}-data:/from:ro`, '-v', `${to}-data:/to`, '-e', `NEXGILE_COPY=${JSON.stringify(order)}`, '--entrypoint', 'bun', IMAGE, '-e', readFileSync(COPY_PROGRAM, 'utf8')], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' })
+  const said = copying.stdout.getReader()
+  const hear = async (event: string) => {
+    const { value } = await said.read()
+    const line = Buffer.from(value ?? []).toString()
+    if (!line.includes(`"event":"${event}"`)) throw new Error(`the copy said ${line}`)
+  }
+  await hear('ready')
+  const at = now()
+  docker('pause', from)
+  copying.stdin.write('cut\n')
+  await copying.stdin.flush()
+  await hear('cut').finally(() => docker('unpause', from))
+  return Math.round(now() - at)
+}
+
+async function copied({ check, measured }: Checks): Promise<void> {
+  console.log('10. a copy of the disk')
+  const first = await startWorkspace({ name: 'databases-smoke-home', ports: PORTS, offer: null })
+  const second = await startWorkspace({ name: 'databases-smoke-copy', ports: PORTS, offer: null })
+  const offered = async (workspace: Workspace) => {
+    workspace.platform.setHeartbeatAnswer({ enabledFeatures: [FEATURE] })
+    await workspace.ready()
+    const me = await workspace.connect('editor')
+    await waitFor('the switch', async () => (await me.call<SideServicesState>('side-services:state')).isOffered, 20_000)
+    return me
+  }
+  const states = async (me: Member) => (await me.call<SideServicesState>('side-services:state')).services
+  try {
+    first.run()
+    const me = await offered(first)
+    const early = await me.terminal('early')
+    await me.run(early, 'true')
+    for (const [path, text] of Object.entries(PROJECTS)) await write(me, early, path, text)
+    for (const [kind, fill] of [['postgres', 'shop/db/seed.sql'], ['mysql', 'bookings/db/seed.sql'], ['redis', 'visitors/seed.redis']] as const) await me.call('side-services:set', kind, { ...usualChoice(kind), isOn: true, fill })
+    await waitFor('all three', async () => (await states(me)).every(service => service.status === 'ready' && service.filled), 90_000)
+    // A terminal has the variables from its beginning
+    const one = await me.terminal('one')
+    await me.run(one, 'psql -qc "create table kept(n int primary key)"; mysql app -e "create table kept(n int primary key) engine=innodb"; psql -qc "create role clerk login password \'x\'"; mysql -e "create user clerk identified by \'x\'"')
+    // Another thread has its own of each, which is not for a copy
+    docker('exec', first.container, 'sh', '-c', 'cd /data/workspace && git init -q -b main tea && cd tea && git -c user.name=A -c user.email=a@acme.test commit -q --allow-empty -m first && git worktree add -q -b green /data/config/worktrees/green')
+    const { id } = await me.call<{ id: string }>('sessions:create', me.workspaceId, { name: 'green', permissionMode: 'allow-all', workingDirectory: '/data/config/worktrees/green' })
+    await me.call('terminal:open', id, { cols: 400, rows: 48 })
+    await me.run(id, 'psql -qc "create table of_green(n int)"; mysql app -e "create table of_green(n int)"; redis-cli set of_green 1')
+    check((await states(me)).every(service => service.threads === 1), 'a thread has a database of its own in each')
+    // Each number is noted once the database has answered
+    for (const kind of SIDE_SERVICE_KINDS) await me.run(one, `(n=0; while true; do n=$((n+1)); ${WRITES[kind]('$n')} && echo $n >> /data/workspace/noted-${kind}; done) > /dev/null 2>&1 &`)
+    await sleep(3_000)
+    measured.copyHeldMs = await copyDisk(first.container, second.container)
+    const passwords = (workspace: Workspace) => docker('exec', workspace.container, 'cat', '/data/side-services/settings/services.json').out
+    const before = passwords(first)
+    docker('rm', '-f', first.container)
+
+    second.run(IMAGE, { NEXGILE_RUNNER_COPY_OF: first.platform.workspaceId })
+    const there = await offered(second)
+    const other = await there.terminal('other')
+    await there.run(other, 'true')
+    for (const kind of SIDE_SERVICE_KINDS) {
+      const { text, ms } = await there.run(other, `wc -l < /data/workspace/noted-${kind}; ${COUNTS[kind]}`, 90_000)
+      const [noted, kept] = text.split('\n').map(Number)
+      check(noted! > 5 && (kept === noted || kept === noted! + 1), `${SIDE_SERVICE_NAMES[kind]}: what was answered before the copy is there`, `${noted} noted, ${text.split('\n').at(-1)} kept, after ${ms} ms`)
+    }
+    const filled = await there.run(other, 'psql -Atc "select count(*) from lamps"; mysql app -BNe "select count(*) from rooms"; redis-cli --raw LLEN pages; psql -Atc "select count(*) from pg_roles where rolname = \'clerk\'"; mysql -BNe "select count(*) from mysql.user where user = \'clerk\'"')
+    check(filled.text === '2\n2\n2\n1\n1', 'with what filled them, and the people that somebody made', filled.text)
+    const left = await there.run(other, 'psql -Atc "select string_agg(datname, \',\' order by datname) from pg_database where not datistemplate"; mysql -BNe "show databases" | grep -vE "^(mysql|information_schema|performance_schema|sys)$"')
+    check(left.text === 'app,postgres\napp' && (await states(there)).every(service => service.threads === 0), 'and without the databases of the other thread', left.text)
+    const [old] = /"app":\s*"([^"]+)"/.exec(before)?.slice(1) ?? []
+    check(!!old && !passwords(second).includes(old), 'the passwords are others')
+  } catch (error) {
+    check(false, 'a copy of the disk', (error as Error).message)
+    console.log(second.tail(/side_services\./))
+  } finally {
+    await first.close(keep)
+    await second.close(keep)
+  }
+}
+
 if (import.meta.main) {
-  if (process.argv.includes('--small-disk')) {
+  for (const [flag, part] of [['--small-disk', smallDisk], ['--copy', copied]] as const) {
+    if (!process.argv.includes(flag)) continue
     const checks = new Checks()
-    await smallDisk(checks)
+    await part(checks)
     process.exit(checks.end('databases-smoke', option('--json')))
   }
   process.exit(await main())

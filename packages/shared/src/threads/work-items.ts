@@ -554,6 +554,7 @@ export interface WorkItemThreadAsk {
  * - `folder_missing`: the folder (or the project's) does not exist;
  * - `folder_not_trusted`: the folder is not trusted (RUN-05 trusts a connected repository's checkout);
  * - `paused`: the project is paused or archived;
+ * - `message_rules`: a rule of the organisation for messages refuses its text (CTL-13);
  * - `daily_cap`: Settings → Workstreams' Daily cap is reached;
  * - `cost_limit`: the project's cost limit is reached;
  * - `budget_invalid`: the budget is not above 0 and at most `MAX_BUDGET_USD`;
@@ -561,7 +562,7 @@ export interface WorkItemThreadAsk {
  * - `thread_gone`: a `change` for a run whose thread is no longer here (CWK-2).
  */
 export const WORK_ITEM_THREAD_REFUSALS = [
-  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone',
+  'threads_off', 'invalid_input', 'project_not_found', 'folder_missing', 'folder_not_trusted', 'paused', 'daily_cap', 'cost_limit', 'budget_invalid', 'disk_full', 'thread_gone', 'message_rules',
 ] as const
 export type WorkItemThreadRefusal = (typeof WORK_ITEM_THREAD_REFUSALS)[number]
 

@@ -11,11 +11,10 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Choices, Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
+import { FEW, useFound } from '../../work/useFound.tsx'
 import { type AllChoices, type ChoiceDraft, draftOf, isSameFor, keyFrom, type Problem, problemsOf, valueIn, withChoice, withoutChoice } from '../setting.ts'
 
 const PROBLEMS: Readonly<Record<Problem, TextKey>> = { key: 'choices.key.wrong', taken: 'choices.key.taken', connection: 'choices.connection.missing', nobody: 'choices.for.nobody', role: 'choices.for.other.wrong' }
-/** A list for the person who knows the first letters of a key. */
-const MANY = 10
 
 export interface ChoiceDialogProps extends SettingButtonProps {
   of: { package: string; connection: string; kind: string | null }
@@ -165,7 +164,9 @@ function WhoMay({ area, draft, change, keys, error, otherError }: PartProps & { 
   const roles = [...new Set([...(known.data?.roles ?? []).map(({ role }) => role), ...draft.roles])]
   const programs = [...keys, ...draft.keys.filter((id) => !keys.some((one) => one.id === id)).map((id) => ({ id, name: null }))]
   const tick = (all: readonly string[], id: string, isOn: boolean): string[] => (isOn ? [...all, id] : all.filter((one) => one !== id))
-  const list = programs.length > MANY ? 'max-h-48 overflow-y-auto rounded-lg border p-2' : ''
+  const nameOf = ({ name }: { name: string | null }): string => (name === null ? t('choices.for.key.gone') : visible(name))
+  const { found, field } = useFound(programs, { textsOf: (one) => [nameOf(one)] })
+  const list = programs.length > FEW ? 'max-h-48 overflow-y-auto rounded-lg border p-2 empty:hidden' : ''
   return (
     <Choices field="for" label={t('choices.for')} hint={t('choices.for.hint')} error={error}>
       {([false, true] as const).map((isForSome) => (
@@ -187,8 +188,10 @@ function WhoMay({ area, draft, change, keys, error, otherError }: PartProps & { 
           {programs.length > 0 && (
             <div role="group" aria-label={t('choices.for.some.keys')}>
               <p aria-hidden className="text-label font-medium">{t('choices.for.some.keys')}</p>
+              {field && <div className="my-1">{field}</div>}
+              {found.length === 0 && <p className="text-label">{t('shell.list.found', { count: 0 })}</p>}
               <div className={list}>
-                {programs.map(({ id, name }) => <Check key={id} label={name === null ? t('choices.for.key.gone') : visible(name)} isOn={draft.keys.includes(id)} set={(isOn) => change({ keys: tick(draft.keys, id, isOn) }, 'for')} />)}
+                {found.map(({ id, name }) => <Check key={id} label={nameOf({ name })} isOn={draft.keys.includes(id)} set={(isOn) => change({ keys: tick(draft.keys, id, isOn) }, 'for')} />)}
               </div>
             </div>
           )}

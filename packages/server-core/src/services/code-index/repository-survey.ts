@@ -43,7 +43,7 @@ async function changesOf(deps: AgentJobCheckoutDeps, repo: string, since: string
 }
 
 export async function surveyOf(deps: AgentJobCheckoutDeps, request: SurveyRequest, active?: JobsAtWork): Promise<Exclude<SurveyAnswer, { state: 'working' }>> {
-  const { jobId, repositoryPath, ref, commit, since } = request
+  const { jobId, repositoryPath, ref, commit, since, search } = request
   const checkout = await prepareAgentJobCheckout(deps, jobId, { repositoryPath, ref, ...(commit === undefined ? {} : { commit }) }, active)
   if (!checkout.ok) {
     deps.log?.(`SECURITY_SURVEY: job ${jobId} checkout failed: ${checkout.error} (${checkout.detail})`)
@@ -68,7 +68,7 @@ export async function surveyOf(deps: AgentJobCheckoutDeps, request: SurveyReques
       if (text !== null) ruleFiles.push({ path, text })
     }
     const survey = await surveyRepository({
-      commit: checkout.commit, files, ruleFiles, read,
+      ...(search === undefined ? {} : { search }), commit: checkout.commit, files, ruleFiles, read,
       since: since === undefined ? null : await changesOf(deps, checkout.repositoryPath, since, checkout.commit),
     })
     return { state: 'done', survey }

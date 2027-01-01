@@ -53,7 +53,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { CliRpcClient } from '../../../apps/cli/src/client.ts'
+import { CliRpcClient } from '../../../apps/test-client/src/client.ts'
 import { getDefaultModelForConnection } from '../../../packages/shared/src/config/llm-connections.ts'
 import { BREAKOUT_MODEL } from './scripted-model.ts'
 

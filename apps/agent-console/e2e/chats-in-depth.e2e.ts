@@ -214,7 +214,7 @@ test('a database with its columns, and a column that becomes another kind loses 
   await looksRight(page)
 })
 
-test('a page with 1,000 blocks: they are there, and the page of Notion opens in a second', async ({ page, context, bench }) => {
+test('a page with 1,000 blocks: they are there, and the page of Notion opens in a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   const { page: long } = await inSystem(bench, 'notion', 'page', { title: `A long page ${crypto.randomUUID().slice(0, 6)}`, text: Array.from({ length: 1_000 }, (_, at) => `Line ${at + 1} of the list.`).join('\n\n') })
   await signIn(bench, context)

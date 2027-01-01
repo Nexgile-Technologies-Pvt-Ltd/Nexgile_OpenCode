@@ -112,6 +112,35 @@ export const sameQuote = (a: string, b: string): boolean => {
   return x.includes(y) || y.includes(x)
 }
 
+/** Promises of earlier runs that are looked at, the newest first. */
+const NAMED_BEFORE = 5_000
+
+/**
+ * What earlier runs called each of these promises of a run (`quoteKeyOf`), the newest first: the same words of the same place, or a little more or less of
+ * them. Not only the run just before: one in between that compared nothing would have everybody decide again. One that the code did since, and does no
+ * more, is a new one.
+ */
+export async function namedBefore(tx: OrgTx, run: { id: string; projectId: string; createdAt: Date }, ids: readonly string[]): Promise<Map<string, string[]>> {
+  if (ids.length === 0) return new Map()
+  const earlier = (same: ReturnType<OrgTx['fragment']>) => tx.fragment`
+    select p.id, p.quote, e.quote as before, e.quote_key as key, e.found_at is not null as "isFound", r.created_at as at, r.id as run
+    from recovery_promises p join recovery_promises e on e.org_id = p.org_id and ${same} join recovery_runs r on r.org_id = e.org_id and r.id = e.run_id
+    where p.org_id = ${tx.orgId} and p.id in (select unnest(${uuidArray(ids)}::uuid[])) and r.project_id = ${run.projectId} and (r.created_at, r.id) < (${run.createdAt}, ${run.id}::uuid)`
+  const rows = await tx.named('specs.recovery.promises_before')<{ id: string; quote: string; before: string; key: string; isFound: boolean }>`
+    select id, quote, before, key, "isFound" from (
+      ${earlier(tx.fragment`e.file_id = p.file_id`)} union all
+      ${earlier(tx.fragment`e.tracker_id = p.tracker_id and e.ticket_key = p.ticket_key and e.comment is not distinct from p.comment`)}
+    ) b order by at desc, run desc, key limit ${NAMED_BEFORE}`
+  const out = new Map<string, string[]>()
+  const built = new Set<string>()
+  for (const r of rows) {
+    if (built.has(r.id) || !sameQuote(r.quote, r.before)) continue
+    if (r.isFound) built.add(r.id)
+    else out.set(r.id, [...(out.get(r.id) ?? []), r.key])
+  }
+  return out
+}
+
 /**
  * Keeps what an answer found only on paper. A promise that another answer named already stands there once; the answer is how many are
  * new and how many were there.

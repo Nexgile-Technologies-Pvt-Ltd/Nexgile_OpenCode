@@ -41,7 +41,7 @@ beforeEach(async () => {
   clock = new ManualClock(`${DAY}T08:00:00.000Z`)
   studio = new MadeUpStudio(clock)
   tellsNames = false
-  settings = { session_hours: 12, idle_minutes: 15, plain_lines: 0, record_copies: 1, record_stream: 1, alerts_on: 2, budgets_on: 1, files_unscanned: 0, network_limited: 1 }
+  settings = { session_hours: 12, idle_minutes: 15, plain_lines: 0, record_copies: 1, record_stream: 1, alerts_on: 2, budgets_on: 1, files_unscanned: 0, network_limited: 1, class_rules: 2 }
   await leaveStudio(t.store)
   for (const table of ['run_events', 'area_events', 'person_requests', 'proof_days', 'area_roles', 'people']) await owner`delete from ${owner(table)}`
 })

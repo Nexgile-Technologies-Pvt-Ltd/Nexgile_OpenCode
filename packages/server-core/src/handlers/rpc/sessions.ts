@@ -12,6 +12,7 @@ import { getManagedSettings, permissionModeNotAllowedMessage } from '@nexgile/sh
 const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(', ')
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import type { ISessionManager } from '../session-manager-interface'
 import { authorOf, personBehind, withAuthor } from '../message-author'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
@@ -26,6 +27,29 @@ async function exportArtifactsFor(session: { workspaceId?: string; messages: Arr
   const rootPath = session.workspaceId ? getWorkspaceByNameOrId(session.workspaceId)?.rootPath : undefined
   if (!rootPath || !session.messages.some(m => m.artifact)) return undefined
   return loadExportArtifacts(rootPath, session.messages)
+}
+
+/**
+ * A chat to take along: as a Markdown document, as an offline HTML document (the desktop app also prints it to PDF), or where its folder
+ * is. The client decides where to save it. It holds what the chat shows to the person who asks (`viewerId`), and it changes nothing.
+ */
+async function copyOfChat(sessionManager: ISessionManager, sessionId: string, as: unknown, { viewerId, includeToolCalls }: { viewerId?: string; includeToolCalls?: boolean } = {}) {
+  if (as === 'path') {
+    const path = sessionManager.getSessionPath(sessionId)
+    return path ? { success: true, path } : { success: false }
+  }
+  if (as !== 'markdown' && as !== 'html') throw new Error('A chat is copied as markdown, html or path')
+  const session = await sessionManager.getSession(sessionId)
+  if (!session) return { success: false, error: `Session ${sessionId} not found` }
+  const options = { includeToolCalls: includeToolCalls !== false, artifacts: await exportArtifactsFor(session), viewerId }
+  if (as === 'markdown') {
+    const { sessionToMarkdown } = await import('@nexgile/shared/sessions')
+    const { markdown, fileName } = sessionToMarkdown(session, options)
+    return { success: true, markdown, fileName }
+  }
+  const { sessionToHtml } = await import('@nexgile/shared/export')
+  const { html, baseName } = sessionToHtml(session, options)
+  return { success: true, html, baseName }
 }
 
 /** What one client (window or tab) watches: a chat's folder, told through its own server. */
@@ -186,9 +210,10 @@ function isGone(error: unknown): boolean {
 
 /**
  * Folders of a chat that the app keeps for itself: file snapshots for Restore and Revert (KR-107/108), how files were
- * before the chat changed them (Review changes), what hooks set for later commands, and the transcript's anchors.
+ * before the chat changed them (Review changes), texts of the person's editor that are not saved (CLI-3), what hooks set
+ * for later commands, and the transcript's anchors.
  */
-const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'file-baselines', 'hook-env', 'meta'])
+const APP_FOLDERS: ReadonlySet<string> = new Set(['checkpoints', 'editor-texts', 'file-baselines', 'hook-env', 'meta'])
 
 // Recursive directory scanner for session files
 // Filters out internal files (session.jsonl and the copies a save writes before moving them over it) and hidden
@@ -278,6 +303,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.sessions.WATCH_FILES,
   RPC_CHANNELS.sessions.UNWATCH_FILES,
   RPC_CHANNELS.sessions.EXPORT,
+  RPC_CHANNELS.sessions.GET_COPY,
   RPC_CHANNELS.sessions.IMPORT,
   RPC_CHANNELS.sessions.EXPORT_REMOTE_TRANSFER,
   RPC_CHANNELS.sessions.IMPORT_REMOTE_TRANSFER,
@@ -506,8 +532,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Answer the agent's question (ask_followup_question / ask_questions). False when it is no longer waiting
-  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (_ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
-    return sessionManager.respondToUserQuestion(sessionId, requestId, answer)
+  server.handle(RPC_CHANNELS.sessions.RESPOND_TO_USER_QUESTION, async (ctx, sessionId: string, requestId: string, answer: import('@nexgile/shared/protocol').UserQuestionAnswer) => {
+    return sessionManager.respondToUserQuestion(sessionId, requestId, answer, undefined, authorOf(ctx.principal)?.id)
   })
 
   // ==========================================================================
@@ -661,11 +687,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         }
         return
       }
-      case 'copyPath': {
-        // Return the session folder path for copying to clipboard
-        const sessionPath = sessionManager.getSessionPath(sessionId)
-        return sessionPath ? { success: true, path: sessionPath } : { success: false }
-      }
+      case 'copyPath':
+        return copyOfChat(sessionManager, sessionId, 'path')
       case 'saveUiPreviewToProject': {
         // ART-04: the preview stays in the session's folder until the person clicks Save to folder
         if (typeof command.path !== 'string' || !command.path) {
@@ -682,24 +705,10 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         if (!result.success) log.warn(`saveUiPreviewToProject refused for ${sessionId}: ${result.error}${result.message ? ` (${result.message})` : ''}`)
         return result
       }
-      case 'exportMarkdown': {
-        // The chat as a Markdown document; the client decides where to save it
-        const session = await sessionManager.getSession(sessionId)
-        if (!session) return { success: false, error: `Session ${sessionId} not found` }
-        const { sessionToMarkdown } = await import('@nexgile/shared/sessions')
-        const artifacts = await exportArtifactsFor(session)
-        const { markdown, fileName } = sessionToMarkdown(session, { includeToolCalls: command.includeToolCalls !== false, artifacts, viewerId: authorOf(ctx.principal)?.id })
-        return { success: true, markdown, fileName }
-      }
-      case 'exportHtml': {
-        // The chat as an offline HTML document (issue #4); the desktop app saves it or prints it to PDF
-        const session = await sessionManager.getSession(sessionId)
-        if (!session) return { success: false, error: `Session ${sessionId} not found` }
-        const { sessionToHtml } = await import('@nexgile/shared/export')
-        const artifacts = await exportArtifactsFor(session)
-        const { html, baseName } = sessionToHtml(session, { includeToolCalls: command.includeToolCalls !== false, artifacts, viewerId: authorOf(ctx.principal)?.id })
-        return { success: true, html, baseName }
-      }
+      case 'exportMarkdown':
+        return copyOfChat(sessionManager, sessionId, 'markdown', { viewerId: authorOf(ctx.principal)?.id, includeToolCalls: command.includeToolCalls })
+      case 'exportHtml':
+        return copyOfChat(sessionManager, sessionId, 'html', { viewerId: authorOf(ctx.principal)?.id, includeToolCalls: command.includeToolCalls })
       case 'refreshTitle':
         log.info(`IPC: refreshTitle received for session ${sessionId}`)
         return sessionManager.refreshTitle(sessionId)
@@ -910,6 +919,9 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (!bundle) throw new Error(`Failed to export session ${sessionId}`)
     return bundle
   })
+
+  server.handle(RPC_CHANNELS.sessions.GET_COPY, async (ctx, sessionId: string, as: unknown) =>
+    copyOfChat(sessionManager, sessionId, as, { viewerId: authorOf(ctx.principal)?.id }))
 
   // Import a session bundle into a target workspace
   // targetWorkspaceId is passed explicitly (not from context) so the renderer

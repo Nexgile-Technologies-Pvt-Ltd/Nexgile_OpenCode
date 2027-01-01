@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import answers from '../../../../docs/test-scenarios/depth/answers.json' with { type: 'json' };
 import { runSpecChecks } from '../checks.ts';
 import { EARS_LANGUAGES, SPEC_LANGUAGES, type SpecLanguage } from '../ears-languages.ts';
-import { CASE_LIMITS, caseApplies, caseListProblem, casesGuide, casesOf, REQUIREMENT_CASE_IDS, REQUIREMENT_CASES, type CaseEntry, type RequirementCaseId, type RequirementWords } from '../requirement-cases.ts';
+import { CASE_LIMITS, caseApplies, caseListProblem, casesGuide, casesOf, mayAnswer, REQUIREMENT_CASE_IDS, REQUIREMENT_CASES, type CaseEntry, type RequirementCaseId, type RequirementWords } from '../requirement-cases.ts';
 import written from './fixtures/answer-sheet-requirements.json' with { type: 'json' };
 import { MADE_UP_REQUIREMENTS } from './fixtures/requirement-cases.ts';
 
@@ -189,5 +189,53 @@ describe('whether a case has something to ask', () => {
 
   test('a case of the project’s own always does', () => {
     expect(caseApplies(OWN, { title: 'x' })).toBe(true);
+  });
+});
+
+describe('whether a criterion can answer a case', () => {
+  test('our own example of each case can, in each language', () => {
+    for (const { id, texts } of REQUIREMENT_CASES) for (const language of SPEC_LANGUAGES) expect([id, language, mayAnswer(id, texts[language].example)]).toEqual([id, language, true]);
+  });
+
+  test('one that only names a day or a choice says nothing of the form of dates, and nothing of a button', () => {
+    const lines = [
+      'WHEN a member moves to another day THEN THE system SHALL show the free places of that day',
+      'IF 15 minutes pass after the beginning THEN THE system SHALL charge £3.50',
+      'WHEN a member chooses another membership THEN THE system SHALL begin it on the first day of the next month',
+      'WENN ein Mitglied kündigt, MUSS das System die Mitgliedschaft am Ende des Monats beenden',
+      'QUAND un membre annule, ALORS le système DOIT rendre le montant dans les 14 jours',
+    ];
+    for (const line of lines) for (const id of ['dates_languages', 'fields_buttons']) expect([line, id, mayAnswer(id, line)]).toEqual([line, id, false]);
+    // the other cases have no words of their own, and what a project asks itself is not ours to judge
+    for (const id of ['taken_back', 'no_right', OWN]) expect([id, mayAnswer(id, lines[0]!)]).toEqual([id, true]);
+    // nor what we cannot read
+    for (const id of REQUIREMENT_CASE_IDS) expect([id, mayAnswer(id, '予約が確認されたとき、システムは日付を表示する')]).toEqual([id, true]);
+  });
+
+  test('a second press and two people at once have words of their own too', () => {
+    const says = (id: string, line: string) => mayAnswer(id, line);
+    for (const line of ['WHEN a member cancels the same booking twice THEN THE system SHALL cancel it once only', 'IF the place is held already THEN THE system SHALL show it', 'WENN dieselbe Rechnung erneut kommt, MUSS das System nur eine behalten', 'QUAND la même demande arrive deux fois, ALORS le système DOIT en garder une seule']) expect([line, says('done_twice', line)]).toEqual([line, true]);
+    for (const line of ['WHEN two people press at the same moment THEN THE system SHALL give the place to one of them', 'FALLS zwei Personen gleichzeitig freigeben, MUSS das System eine Freigabe behalten', 'SI quelqu’un d’autre a modifié la facture entre-temps, ALORS le système DOIT le dire']) expect([line, says('two_at_once', line)]).toEqual([line, true]);
+    for (const line of ['WHEN a member pays the supplement THEN THE system SHALL record it with the visit', 'WHILE the network is away THE gate SHALL answer in less than one second']) for (const id of ['done_twice', 'two_at_once']) expect([line, id, says(id, line)]).toEqual([line, id, false]);
+  });
+
+  test('one person who presses twice is not two people at once', () => {
+    for (const line of ['WHEN the same party is sent twice THEN THE system SHALL keep one', 'WENN dieselbe Buchung zweimal kommt, MUSS das System eine behalten', 'QUAND la même demande arrive deux fois, ALORS le système DOIT en garder une seule']) expect([line, mayAnswer('done_twice', line), mayAnswer('two_at_once', line)]).toEqual([line, true, false]);
+  });
+
+  test('what a real model wrote for the form of days and amounts, and what stands beside it', () => {
+    const lines = [
+      'THE system SHALL show each opening time in the time of the site', 'WHEN a day of leaving is shown THEN THE system SHALL show it in the time of the baths, the United Kingdom time',
+      'WHEN a date is shown THEN THE system SHALL show the day, the month in words and the year', 'THE system SHALL write dates as day, month and year', 'THE product SHALL write each date as DD.MM.YYYY', 'WHEN the list shows days and amounts THEN THE product SHALL write them as AC-INV-001.11 says', 'Das System MUSS Tage wie in Kriterium 1.4 zeigen', 'WHEN an amount is shown THEN THE system SHALL show it in pounds and pence',
+      'Das System MUSS jede Uhrzeit in der Zeit des Standorts zeigen', 'WENN ein Datum gezeigt wird, MUSS das System den Tag, den Monat in Worten und das Jahr zeigen', 'Das System MUSS Beträge in Euro und Cent zeigen',
+      'Le système DOIT afficher chaque heure à l’heure du site', 'QUAND une date est affichée, ALORS le système DOIT montrer le jour, le mois en lettres et l’année', 'Le système DOIT afficher les montants en euros et centimes',
+    ];
+    for (const line of lines) expect([line, mayAnswer('dates_languages', line)]).toEqual([line, true]);
+    for (const line of ['WHEN a booking is confirmed THEN THE system SHALL show the site, the day, the start time and the end time', 'WHEN a booking is changed THEN THE system SHALL record the person, the day and the time it was done']) expect([line, mayAnswer('dates_languages', line)]).toEqual([line, false]);
+  });
+
+  test('what people write for them', () => {
+    for (const line of ['THE system SHALL show each time in UK local time', 'THE system SHALL show amounts in the form £3.50', 'THE page SHALL be in Welsh for who chose it', 'Das System MUSS Beträge in der Schreibweise 1.234,50 € zeigen', 'Le système DOIT afficher la date dans la langue de la personne']) expect([line, mayAnswer('dates_languages', line)]).toEqual([line, true]);
+    for (const line of ['WHEN a member presses a free time THEN THE system SHALL book it', 'IF the box **Reason** has more than 200 characters THEN THE system SHALL say so', 'SOLANGE das Pflichtfeld leer ist, MUSS der Knopf grau bleiben', 'QUAND la personne clique sur Envoyer, ALORS le système DOIT demander une confirmation']) expect([line, mayAnswer('fields_buttons', line)]).toEqual([line, true]);
   });
 });

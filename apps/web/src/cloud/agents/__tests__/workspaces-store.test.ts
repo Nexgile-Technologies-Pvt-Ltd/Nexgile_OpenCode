@@ -142,6 +142,33 @@ describe('reading', () => {
     expect(calls).toHaveLength(1)
   })
 
+  test('a workspace that was deleted or made while the list was on its way stays deleted, and stays there (#2493)', async () => {
+    const [gone, made, other] = [workspace(), workspace({ id: '00000000-0000-4000-8000-0000000000e2', name: 'Made' }), workspace({ id: '00000000-0000-4000-8000-0000000000e3' })]
+    const { s } = store([[gone, other]])
+    await s.refresh()
+    const again = s.refresh()
+    s.remove(gone.id)
+    s.upsert(made)
+    s.upsert({ ...other, name: 'Renamed' })
+    await again
+    expect(s.getSnapshot().items.map(w => w.name)).toEqual(['Made', 'Renamed'])
+    // the next list is asked for after all of it
+    await s.refresh()
+    expect(s.getSnapshot().items.map(w => w.id)).toEqual([gone.id, other.id])
+  })
+
+  test('a list that is asked for after a change is never the one that was on its way (#2493)', async () => {
+    const back = workspace({ id: '00000000-0000-4000-8000-0000000000e2' })
+    const { s, calls } = store([[workspace()], [workspace(), back]])
+    const before = s.refresh()
+    const after = [s.refresh(true), s.refresh(true)]
+    expect(calls).toHaveLength(1)
+    await before
+    await Promise.all(after)
+    expect(calls).toHaveLength(2)
+    expect(s.find(back.id)).toEqual(back)
+  })
+
   test('readers hear every change', async () => {
     const { s } = store([[workspace()]])
     let heard = 0

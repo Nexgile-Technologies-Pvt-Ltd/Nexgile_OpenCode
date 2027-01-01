@@ -6,8 +6,8 @@
  * It never costs a step more than two seconds. Then the step goes on with the copy, compared by words, and the next ones do not ask for a while.
  */
 import { checkSeal } from '../../area-settings/index.ts'
-import { pause } from '../../clock/index.ts'
 import type { Clock } from '../../contracts/index.ts'
+import { timeLimit } from '../../engine/time-limit.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { RuntimeKeys } from '../../record/case-keys.ts'
 import {
@@ -77,7 +77,7 @@ export interface Standing {
 
 export class MemoryServices {
   /** When somebody who waits may ask again, by area. */
-  private readonly alone = new Map<string, number>()
+  private readonly alone = new Map<string, { since: number; until: number }>()
 
   private readonly identities: ServiceIdentities
 
@@ -113,7 +113,7 @@ export class MemoryServices {
     if (!setting || setting.name !== settingOfService(row.kind) || checkSeal(this.parts.keys, areaId, setting) !== 'right') return null
     const read = memoryServiceSchema(kind).safeParse(setting.value)
     if (!read.success || this.parts.mayUse?.(areaId, row, read.data) === false) return null
-    const options = { settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities }
+    const options = { settings: read.data, key: () => this.parts.key(areaId, row.kind, read.data), fetch: this.parts.fetch, identities: this.identities, now: () => this.parts.clock.now().getTime() }
     return { row, kind, title: titleOf(kind, read.data), settings: read.data, promises: promisesOf(kind, read.data), service: kind.open(options), talks: kind.talks?.open(options) ?? null }
   }
 
@@ -213,26 +213,27 @@ export class MemoryServices {
     return this.within(areaId, undefined, ask)
   }
 
-  /** The service answers again: whoever waits may ask it. */
-  answers(areaId: string): void {
-    this.alone.delete(areaId)
+  /** The service answers: whoever waits may ask it. `askedAt`: when it was asked. An answer from before it fell silent says nothing of now. */
+  answers(areaId: string, askedAt: Date): void {
+    if ((this.alone.get(areaId)?.since ?? 0) <= askedAt.getTime()) this.alone.delete(areaId)
   }
 
   private async within<T>(areaId: string, signal: AbortSignal | undefined, ask: (over: AbortSignal) => Promise<T>): Promise<T | 'service_away'> {
     const { clock, onAway } = this.parts
-    if ((this.alone.get(areaId) ?? 0) > clock.now().getTime()) return 'service_away'
+    if ((this.alone.get(areaId)?.until ?? 0) > clock.now().getTime()) return 'service_away'
     const over = new AbortController()
     const either = signal ? AbortSignal.any([signal, over.signal]) : over.signal
     try {
       const withinMs = this.parts.withinMs?.(areaId) ?? SERVICE_WITHIN_MS
-      const late = pause(clock, withinMs, either).then(() => {
+      const late = timeLimit(clock, withinMs, either).then(() => {
         throw new ServiceProblem('away', `It did not answer within ${withinMs / 1000} seconds.`)
       })
       return await Promise.race([ask(either), late])
     } catch (error) {
       signal?.throwIfAborted()
       if (!(error instanceof ServiceProblem)) throw error
-      this.alone.set(areaId, clock.now().getTime() + Math.max(LEFT_ALONE_MS, error.waitMs ?? 0))
+      const since = clock.now().getTime()
+      this.alone.set(areaId, { since, until: since + Math.max(LEFT_ALONE_MS, error.waitMs ?? 0) })
       onAway?.(areaId, error.message)
       return 'service_away'
     } finally {

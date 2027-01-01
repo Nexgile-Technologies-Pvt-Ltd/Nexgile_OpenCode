@@ -12,7 +12,7 @@ import {
   filePath, MOST_PARTS, nameOfPart, PACKAGE_LIMITS, sameWord, type Agent, type BusinessObject, type ColumnType, type Json, type ObjectField,
 } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
-import { ownerOf } from '../edit/new-things'
+import { ownerOf } from '../edit/owner'
 import { toolsOf } from '../documents/shelf'
 import { allowAsking, askingRead, freeRead, has, readsOn, runAll } from './asking'
 import type { HowMeant, SeenColumn, SeenTable, Within } from './table-file'

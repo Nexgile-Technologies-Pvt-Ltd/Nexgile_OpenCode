@@ -235,6 +235,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | [Agents for people without an account](public-agents.md) | One that you closed since is open again, with the limits of the copy. Close it before you open the area. What a visitor has deleted since is there again |
 | Who may [ask your agents](asked-by-others.md) | An agent of another platform to which you closed an agent since can ask it again |
 | [Webhooks](programs.md) | One that was deleted since is there again, and is called as soon as the area is open. One that was made since is gone |
+| The [class of a case](classes-of-information.md#raising-and-lowering) | One that a person raised since is lower again, so more people and more models may see the case. Raise it once more **before** you open the area. One that two people lowered since is higher again |
 | What administrators [set in the Console](area-settings.md) | Connections, limits, budgets, content checks and switches are those of the copy. A secret that you replaced since is the old one: enter the new one again |
 | [Knowledge bases](knowledge-bases.md) | A document that was deleted since is found again, until its source is read the next time. One that was put in by hand has to be deleted again |
 | [Releases](releases.md) | An older version may be active again. Install and activate the newer one |

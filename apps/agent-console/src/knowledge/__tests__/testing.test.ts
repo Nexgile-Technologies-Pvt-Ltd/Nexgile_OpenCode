@@ -2,8 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
 import { draftingEnd, ROW_PROBLEMS, WHY_NOT } from '../known.ts'
+import { scoreText } from '../score.ts'
 import {
-  type Answered, asOfRun, bodyOf, countBy, type Found, inOrder, isInOwnOrder, isOnly, isSame, lacksOf, measuredBeside, type Measurement, msText, ONLY, ownWayText, scoreText, type Sent, shareText, triesOf, type Way, whyText,
+  type Answered, asOfRun, bodyOf, countBy, type Found, inOrder, isInOwnOrder, isOnly, isSame, lacksOf, measuredBeside, type Measurement, msText, ONLY, ownWayText, type Sent, shareText, triesOf, type Way, whyText,
 } from '../testing.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -19,8 +20,9 @@ describe('what is sent', () => {
 
   test('has of a run all that the run has asked, and nothing that it has not', () => {
     const where = [{ field: 'country', is: 'equals' as const, values: ['DE'], today: false, orEmpty: false }]
-    expect(bodyOf(sent({ run: { version: 4, by: 'words', limit: 2, where, isForDecision: true } }))).toEqual({ question: 'What may it cost?', isForDecision: true, version: 4, by: 'words', limit: 2, where })
-    expect(bodyOf(sent({ run: { version: null, by: null, limit: null, where: [], isForDecision: false } }))).toEqual({ question: 'What may it cost?', isForDecision: false })
+    const age = { counts: 'much' as const, halfAfterDays: null, neverBelow: null, day: null, field: 'valid from' }
+    expect(bodyOf(sent({ run: { version: 4, by: 'words', limit: 2, where, age, isForDecision: true } }))).toEqual({ question: 'What may it cost?', isForDecision: true, version: 4, by: 'words', limit: 2, where, ageAsRead: age })
+    expect(bodyOf(sent({ run: { version: null, by: null, limit: null, where: [], age: null, isForDecision: false } }))).toEqual({ question: 'What may it cost?', isForDecision: false })
   })
 
   test('is never the length of the parts, which stands in the index, and never the money of a day', () => {

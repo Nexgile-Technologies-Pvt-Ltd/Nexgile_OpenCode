@@ -210,8 +210,8 @@ async function write(shape: VendorShape, plan: Exclude<VendorPlan, { kind: 'endl
     response.write(frame)
   }
   if (plan.kind === 'broken') {
-    // The pieces have to arrive before the connection ends
-    setTimeout(() => response.destroy(), 20)
+    // The pieces have to arrive before the connection ends, on a busy machine too
+    setTimeout(() => response.destroy(), 150)
     return
   }
   response.end()

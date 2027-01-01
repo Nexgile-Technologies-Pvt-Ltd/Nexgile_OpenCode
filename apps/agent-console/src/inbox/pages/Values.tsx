@@ -18,8 +18,10 @@ const MORE_ROWS = 200
 /** Characters of one text at first. */
 const FIRST_SIGNS = 400
 
-export function OutsideBox({ source, note, children }: { source: string; note?: ReactNode; children: ReactNode }) {
-  const id = useId()
+/** `captionId`: for a button inside of it that has the same words in the next box. */
+export function OutsideBox({ source, note, captionId, children }: { source: string; note?: ReactNode; captionId?: string; children: ReactNode }) {
+  const own = useId()
+  const id = captionId ?? own
   return (
     // `contain-paint`: marks above a letter can be piled up over the whole page
     <figure aria-labelledby={id} className="min-w-0 overflow-hidden rounded-lg border border-dashed border-control bg-fill-hover contain-paint">
@@ -200,7 +202,9 @@ interface LongTextProps {
   first?: number
 }
 
-export function LongText({ text, label = '', nameFile, first = FIRST_SIGNS }: LongTextProps) {
+export function LongText({ text: given, label = '', nameFile, first = FIRST_SIGNS }: LongTextProps) {
+  // a question over several lines ends with a line break in its package, and that says nothing to a person
+  const text = nameFile ? given.replace(/\n$/, '') : given
   const { t } = useTexts()
   const [isWhole, setWhole] = useState(false)
   const isLong = text.length > first * 1.5
@@ -213,7 +217,7 @@ export function LongText({ text, label = '', nameFile, first = FIRST_SIGNS }: Lo
       {isFile && <GivenFiles text={text} hasPages={nameFile !== undefined} />}
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
-        <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
+        <div tabIndex={0} role="group" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
           <Signs text={text} nameFile={named} />
         </div>
       ) : (

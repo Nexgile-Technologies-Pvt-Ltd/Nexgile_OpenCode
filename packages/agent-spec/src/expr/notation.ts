@@ -3,6 +3,7 @@
  * the bare name. Here only `${input.letter}` is one. Everything else stays in the text as it is, and an agent or a business system gets it.
  */
 import { checkExpression } from './check.ts'
+import { functionOf } from './functions.ts'
 import type { ExprProblem } from './problem.ts'
 import type { ExprTypes } from './types.ts'
 
@@ -33,6 +34,27 @@ function bareName(text: string, types: ExprTypes): OtherNotation[] {
   if (name === undefined) return []
   const { type, errors } = checkExpression(`\${${name}}`, types, { isInText: true })
   return errors.length > 0 || type === null || type.kind === 'unknown' ? [] : [{ text: name, reference: `\${${name}}`, from: 0, to: text.length }]
+}
+
+/** Where the bracket ends that is the first one of the text, or -1. */
+function endOfBracket(text: string): number {
+  let depth = 0
+  for (let at = text.indexOf('('); at < text.length; at++) {
+    if (text[at] === '(') depth++
+    else if (text[at] === ')' && --depth === 0) return at
+  }
+  return -1
+}
+
+/**
+ * What to say about a text that is a whole calculation, such as `sum(${input.lines}, "amount")`: it stays a text, because only the values are
+ * filled in. Null for every other text.
+ */
+export function whyNotCalculated(text: string): string | null {
+  const name = /^\s*([a-z_]+)\(/.exec(text)?.[1]
+  if (name === undefined || functionOf(name) === null || !text.includes('${')) return null
+  if (text.slice(endOfBracket(text) + 1).trim() !== '') return null
+  return `Nothing is calculated here, and "${name}(…)" stays a text. Write it into a step of the kind "data" before this one, and use its result.`
 }
 
 /** A warning for each reference in another notation, in a text or in a part of one. */

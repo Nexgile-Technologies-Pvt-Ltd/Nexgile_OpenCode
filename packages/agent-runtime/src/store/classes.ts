@@ -72,6 +72,29 @@ export async function listClassMarks(tx: AreaTx, caseId: string): Promise<ClassM
     where area_id = ${tx.area} and case_id = ${caseId} order by set_aside_by is not null, rank desc, at, mark limit 100`)
 }
 
+/**
+ * What these runs of a case have said about its class goes with their data: the words of people about a lower one, and the digests of texts, because whoever has a digest can try texts until one
+ * fits. The class stays, and so does who has agreed to what.
+ */
+export async function forgetClassWords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
+  const sql = sqlOf(tx)
+  await sql`update class_marks x set mark = 'deleted ' || gen_random_uuid() where ${saidIn(tx, runIds)}`
+  await sql`update class_changes x set reason = '[deleted]', note = case when note is null then null else '[deleted]' end where ${saidIn(tx, runIds)}`
+}
+
+/** The records of these runs are gone, and what they have said about a class goes too. The class itself stays with the case. */
+export async function deleteClassWords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
+  const sql = sqlOf(tx)
+  await sql`delete from class_changes x where ${saidIn(tx, runIds)}`
+  await sql`delete from class_marks x where ${saidIn(tx, runIds)}`
+}
+/** Both tables are found by the case. */
+function saidIn(tx: AreaTx, runIds: readonly string[]) {
+  const those = JSON.stringify(runIds)
+  return partOf(tx)`x.area_id = ${tx.area} and x.run_id = any(array(select jsonb_array_elements_text(${those}::text::jsonb)))
+    and x.case_id in (select r.case_id from runs r where r.area_id = ${tx.area} and r.id = any(array(select jsonb_array_elements_text(${those}::text::jsonb))))`
+}
+
 /** Of what: a case, or one file of it. */
 export interface ClassOf {
   caseId: string
@@ -242,6 +265,10 @@ export async function documentsToClass(tx: AreaTx, { known = [], ids, limit = 20
   return [...found, ...all(await sql<{ id: string; class: InformationClass | null; fields: JsonObject }>`
     select id::text as id, class, fields from search_documents d where ${isTheirs} and class_looked and class = any (array(select jsonb_array_elements_text(${JSON.stringify(known)}::text::jsonb)))
       and not exists (select 1 from class_prints p where p.area_id = d.area_id and p.source_id = d.id::text) order by id limit ${limit - found.length}`)]
+}
+/** The class of a document, which nobody else changes until the transaction ends. Null: it is gone. A transaction holds one document alone, because whoever changes a base holds many of them in an order of its own. */
+export async function holdDocumentClass(tx: AreaTx, documentId: string): Promise<{ class: InformationClass | null } | null> {
+  return one(await sqlOf(tx)<{ class: InformationClass | null }>`select class from search_documents where area_id = ${tx.area} and id = ${documentId}::uuid for no key update`)
 }
 /** Null: it has none. */
 export async function setDocumentClass(tx: AreaTx, documentId: string, to: InformationClass | null, { isLooked = true }: { isLooked?: boolean } = {}): Promise<void> {

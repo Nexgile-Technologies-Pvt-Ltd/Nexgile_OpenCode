@@ -261,7 +261,14 @@ describe('from the set into the project', () => {
     await w.ask(project, set)
     expect((await w.tests(project, `/sets/${set}/change/decline`, 'POST', undefined, w.eddie)).status).toBe(403)
     expect((await w.tests(project, `/sets/${set}/change/decline`, 'POST')).body.runs).toMatchObject({ asked: null, answered: { how: 'declined', by: { id: w.adam.userId }, cases: 0 }, counts: { decided: 4, rows: 0 } })
+    // the answer got lost, and they press again. For anybody else nothing waits any more
+    expect((await w.tests(project, `/sets/${set}/change/decline`, 'POST')).body.runs).toMatchObject({ asked: null, answered: { how: 'declined' } })
+    expect(refusal(await w.tests(project, `/sets/${set}/change/decline`, 'POST', undefined, w.olivia))).toEqual([409, 'conflict', 'not_asked'])
     await w.ask(project, set, 'files', w.adam)
+    const again = (as: string) => w.tests(project, `/sets/${set}/change`, 'POST', { as }, w.adam)
+    expect((await again('files')).body.runs.asked).toMatchObject({ for: 'files', by: { id: w.adam.userId } })
+    expect(refusal(await again('rows'))).toEqual([409, 'conflict', 'asked'])
+    expect(await auditOf(project, 'set_asked')).toHaveLength(2)
     expect((await w.tests(project, `/sets/${set}/change`, 'DELETE', undefined, w.eddie)).status).toBe(403)
     expect((await w.tests(project, `/sets/${set}/change`, 'DELETE', undefined, w.adam)).body.runs.asked).toBeNull()
     expect((await w.files(project)).tests).toEqual([])
@@ -324,6 +331,7 @@ test('a search finds a run by its letter, its title and what people of the Runti
   const found = async (words: string) => (await w.cases(project, set, `?search=${encodeURIComponent(words)}`)).cases.map(({ id }) => id)
   // a test report leads to a run by its number
   expect(await found(idOf(3))).toEqual([idOf(3)])
+  expect(await found(idOf(3).slice(0, 12))).toEqual([])
   expect(await found('order 3')).toEqual([idOf(3)])
   expect(await found('106.00 euros')).toEqual([idOf(6)])
   expect(await found('paid twice')).toEqual([idOf(5)])

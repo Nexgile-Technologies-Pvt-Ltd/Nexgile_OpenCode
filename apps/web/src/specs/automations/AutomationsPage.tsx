@@ -4,7 +4,7 @@
  */
 import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { AutomationsHome } from './AutomationsHome'
 
 export default function AutomationsPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {

@@ -216,7 +216,7 @@ describe('each condition', () => {
     await r.m.save(broken, [], [HEAD])
     const page = await r.page(broken)
     expect(page.package).toBeNull()
-    expect(page.needs.find(({ code }) => code === 'number')).toMatchObject({ ok: false, problem: 'missing', message: expect.stringContaining('does not say its name and its version') })
+    expect(page.needs.find(({ code }) => code === 'number')).toMatchObject({ ok: false, problem: 'missing', message: expect.stringContaining('The name and the version of the package cannot be read yet.') })
   })
 
   test('somebody who may approve and changed nothing', async () => {

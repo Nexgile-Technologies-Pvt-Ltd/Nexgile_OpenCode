@@ -3,7 +3,7 @@
  * over the text as it is typed (`model.ts`), and read again when the server tells of a change: of this text, of a case, or of the project's list.
  *
  * Nothing is asked while `specs.full_depth` is off, or for a page whose requirements go through no cases. When the numbers cannot be read there is
- * no line and no panel, and nothing red: the page is as useful as it was, and they come with the next change.
+ * no line and no panel, and nothing red: the page is as useful as it was. They are asked for again within seconds, and come with the next change.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
@@ -14,6 +14,7 @@ import { codeOf } from '../../shell/errors'
 import { useSetFlag } from '../../shell/flags'
 import { serializedDoc } from '../checks/serialized'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
+import { LONG_BLOCKS, whenIdle } from '../editor/when-idle'
 import { onProjectEvent } from '../versions/store'
 import { pageCases, type PageCases, type RequirementCases } from './model'
 import { isNotStored, whenStored } from './when-stored'
@@ -28,8 +29,10 @@ const READ_TEXT_AT_MOST_MS = 1_200
 const SETTLE_MS = 150
 /** While people type, the server tells of the text every few seconds. */
 const GAP_MS = 1_000
-/** A page whose project tells nothing, such as one that is only shared, and one whose numbers could not be read. */
+/** A page whose project tells nothing, such as one that is only shared. */
 const AGAIN_MS = 60_000
+/** Numbers that could not be read the first time: the panel is missing without a word until then. Each wait is four times the one before, a minute at most. */
+export const FIRST_AGAIN_MS = 3_000
 
 /** What is sent about a case: `state` null takes back what was said. */
 export type SaidOfCase = Pick<PutCaseStateBody, 'state' | 'reason' | 'threadId'>
@@ -52,14 +55,19 @@ const Context = createContext<OpenPageCases | null>(null)
 /** The cases of the page around; null where it has none, while they are off, and until they are known. */
 export const usePageCases = (): OpenPageCases | null => useContext(Context)
 
+/** Whether the page can have cases, before it is known which. A guest asks for no switch of the organisation: the answer itself says that they are off. */
+export function useMayHaveCases(ctx: Pick<SpecDocumentContext, 'guest' | 'orgId' | 'kind'>): boolean {
+  const isSwitchedOn = useSetFlag('specs.full_depth', ctx.guest ? null : ctx.orgId)
+  return (ctx.guest === true || isSwitchedOn) && hasCases(ctx.kind)
+}
+
 /** Around everything that belongs to one document. Only who asks with `usePageCases` is drawn again with a new number. `editor`: once it holds the text. */
 export function PageCasesProvider({ client, ctx, editor, children }: { client: CasesClient; ctx: SpecDocumentContext; editor: Editor | null; children: ReactNode }) {
-  // a guest asks for no switch of the organisation: the answer itself says that they are off
-  const isSwitchedOn = useSetFlag('specs.full_depth', ctx.guest ? null : ctx.orgId)
-  const isOn = (ctx.guest === true || isSwitchedOn) && hasCases(ctx.kind)
+  const isOn = useMayHaveCases(ctx)
   const said = useSaidCases(client, isOn ? { orgId: ctx.orgId, documentId: ctx.documentId, projectId: eventsProjectOf(ctx) } : null)
-  const live = useRequirementsOfText(isOn ? editor : null, ctx.kind)
   const { states, set, again } = said
+  // the text is laid over what the server knows: it is not read before that is there, nor where the cases are off
+  const live = useRequirementsOfText(states?.enabled ? editor : null, ctx.kind)
   const { orgId, documentId } = ctx
   const say = useCallback(
     async (requirement: RequirementCases, caseId: string, body: SaidOfCase): Promise<string | null> => {
@@ -91,15 +99,23 @@ function useSaidCases(client: CasesClient, page: { orgId: string; documentId: st
     let timer: ReturnType<typeof setTimeout> | null = null
     let lastAt = 0
     let isGone = false
+    let isKnown = false
+    let missed = 0
+    // beside `timer`: what happens meanwhile does not wait for it
+    let later: ReturnType<typeof setTimeout> | null = null
     const load = async () => {
       timer = null
+      if (later) clearTimeout(later)
+      later = null
       lastAt = Date.now()
       const mine = ++turn.current
       try {
         const states = await client.call('specs.caseStates.get', { params: { orgId, documentId } })
+        isKnown = true
         if (!isGone && mine === turn.current) setRead({ of: documentId, states })
       } catch {
         // what is known stays; the next change, or the next look at the page, asks again
+        if (!isGone && !isKnown) later ??= setTimeout(() => void load(), Math.min(AGAIN_MS, FIRST_AGAIN_MS * 4 ** missed++))
       }
     }
     const soon = () => {
@@ -123,6 +139,7 @@ function useSaidCases(client: CasesClient, page: { orgId: string; documentId: st
       stop?.()
       clearInterval(every)
       if (timer) clearTimeout(timer)
+      if (later) clearTimeout(later)
       document.removeEventListener('visibilitychange', look)
       wanted.current = () => {}
     }
@@ -168,10 +185,14 @@ function useRequirementsOfText(editor: Editor | null, kind: string): readonly Ca
       // a page that takes long to read is read less often: never more than a twentieth of the time
       timer = setTimeout(look, Math.max(0, Math.min(READ_TEXT_MS, changedAt + Math.max(READ_TEXT_AT_MOST_MS, took * 20) - now)))
     }
-    look()
+    // until a long text was read once, the numbers are the ones of the text that the server has
+    let callOff: (() => void) | null = null
+    if (editor.state.doc.childCount <= LONG_BLOCKS) look()
+    else callOff = whenIdle([() => editor.isDestroyed || serializedDoc(editor.state.doc), look])
     editor.on('update', soon)
     return () => {
       editor.off('update', soon)
+      callOff?.()
       if (timer) clearTimeout(timer)
     }
   }, [editor, kind])

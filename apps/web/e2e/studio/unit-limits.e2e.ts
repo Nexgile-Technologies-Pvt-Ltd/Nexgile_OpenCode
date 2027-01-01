@@ -40,8 +40,11 @@ test.afterEach(async ({ page, org }) => {
 
 const say = (key: Parameters<typeof en>[0], values: Record<string, string> = {}) => Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{{${name}}}`, value), en(key))
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
-/** The card alone: a page this long is not in one picture. */
-const shotOfCard = (page: Page, name: string) => card(page).screenshot({ path: test.info().outputPath(`${name}.png`) })
+/** The card alone: a page this long is not in one picture. Safari's pictures end at 32,767 pixels: of a card with more, what the window shows. */
+const shotOfCard = async (page: Page, name: string) => {
+  const isTooLong = ((await card(page).boundingBox())?.height ?? 0) > 30_000
+  await (isTooLong ? page : card(page)).screenshot({ path: test.info().outputPath(`${name}.png`), scale: 'css' })
+}
 async function expectAccessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme })

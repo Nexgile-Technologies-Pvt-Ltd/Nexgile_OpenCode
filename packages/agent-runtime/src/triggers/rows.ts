@@ -2,6 +2,7 @@
 import { chatAgentOf, chatAgents } from '@nexgile/agent-spec/chats'
 import type { AgentPackage, AppTrigger, Trigger } from '@nexgile/agent-spec/schema'
 import { personNeedOf } from '@nexgile/agent-spec/changes'
+import { holdsFile } from '@nexgile/agent-spec/program-code'
 import type { AppStartWanted, JsonObject } from '../contracts/index.ts'
 import { type EventAddress, OLD_SECRET_MS } from '../event-addresses/setting.ts'
 import { type AreaSchedule, CALL_PACKAGE, type CallTrouble, isCallId, isOwnSchedule, keyOfSchedule, type ScheduleCall, troubleInWords, wayOfCall } from '../schedules/index.ts'
@@ -81,11 +82,14 @@ export function scheduleOf({ settings: { cron, timeZone, whenMissed }, byArea }:
 const isOfPackage = (pkg: AgentPackage, workflow: string): boolean => Object.hasOwn(pkg.workflows, workflow) && chatAgentOf(workflow) === null
 
 /** Why the clock cannot start a workflow that the area has chosen for a schedule of its own, or null. */
-export function whyNotByClock(pkg: AgentPackage, workflow: string): 'no_such_workflow' | 'only_by_events' | 'needs_person' | null {
+export function whyNotByClock(pkg: AgentPackage, workflow: string): 'no_such_workflow' | 'only_by_events' | 'needs_person' | 'needs_file' | null {
   if (!isOfPackage(pkg, workflow)) return 'no_such_workflow'
   // what an event brings along, nobody can write into a form
   if (!pkg.workflows[workflow]!.triggers.some(({ kind }) => kind !== 'event' && kind !== 'app')) return 'only_by_events'
-  return personNeedOf(pkg, workflow) === null ? null : 'needs_person'
+  if (personNeedOf(pkg, workflow) !== null) return 'needs_person'
+  const { properties = {}, required = [] } = pkg.workflows[workflow]!.input ?? {}
+  // nobody hands in a file when the time comes, and a form has none to keep
+  return required.some((name) => properties[name]!.nullable !== true && holdsFile(properties[name]!)) ? 'needs_file' : null
 }
 
 /** Why no event can start a workflow that the area has chosen for an address of its own, or null. */
@@ -140,6 +144,22 @@ export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentP
   await endTriggers(tx, packageName, stay, now)
   const talks = pkg ? chatAgents(pkg) : []
   await putChatAgents(tx, packageName, talks.map(({ id, title, description, chat }) => ({ agent: id, title, description: description ?? null, openTo: chat.open_to.map(roleName) })))
+}
+
+/** A schedule or an address for events that the area has made. */
+export interface OfArea {
+  kind: 'schedule' | 'event_address'
+  id: string
+  title: string | null
+  workflow: string
+}
+/** Which of those that work now would stand still if new runs of the package took this release, or none. It is what `followRelease` would do, before anybody does it. */
+export async function stillWithout(tx: AreaTx, packageName: string, pkg: AgentPackage | null): Promise<OfArea[]> {
+  return (await listTriggers(tx, packageName)).flatMap((row): OfArea[] => {
+    if (!isOwn(row) || row.byArea === null || (row.kind !== 'schedule' && row.kind !== 'event')) return []
+    const goesOn = pkg !== null && (row.kind === 'schedule' ? whyNotByClock(pkg, row.workflow) : whyNotByEvent(pkg, row.workflow)) === null
+    return goesOn ? [] : [{ kind: row.kind === 'schedule' ? 'schedule' : 'event_address', id: row.id, title: areaPartOf(row)?.title ?? null, workflow: row.workflow }]
+  })
 }
 
 export const WORKFLOW_GONE = 'schedule.workflow_gone'

@@ -22,6 +22,7 @@ import { usePagedList, useSaidBeside } from '../../settings/components/use-paged
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useSettled } from '../../settings/components/use-settled'
 import { shortName } from '../../shell/display'
+import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useStep } from '../use-step'
@@ -29,6 +30,8 @@ import { AppFile } from './AppFile'
 import { ConnectDialog, OUTSIDE, Rights } from './ConnectDialog'
 import { accountSaid, appPlaceOf, chatProblem, installedSaid, lastMessageOf, nameOf, numberOf, problemKeyOf, programName, programNote, programShort, programState, roomNote, rowOf, showsText, whoText, withoutInstalled, type Said, type Tone } from './model'
 import { RoomDialog } from './RoomDialog'
+import { Workstreams } from './Workstreams'
+import { WORKSTREAMS_FLAG } from './workstreams-model'
 
 const REREAD_MS = 30_000
 const SEARCH_MS = 300
@@ -59,6 +62,7 @@ export default function ChatProgramsPage() {
 function Programs() {
   const { t } = useTranslation()
   const { orgId, personal } = useCurrentOrg()
+  const hasWorkstreams = useFlag(WORKSTREAMS_FLAG, orgId)
   const { state, reload, refresh, set } = useLoaded(`chat-programs:${orgId}`, () => platform.call('chatPrograms.list', { params: { orgId } }))
   usePeriodicRefresh(refresh, REREAD_MS)
   const [connecting, setConnecting] = useState<{ again: ChatProgram | null } | null>(null)
@@ -112,6 +116,7 @@ function Programs() {
             ))}
           </ul>
           <Rooms key={`rooms:${round}`} orgId={orgId} personal={personal} programs={programs} mayChange={all.mayChange} onTold={setTold} />
+          {hasWorkstreams && all.mayChange && <Workstreams key={`homes:${round}`} orgId={orgId} programs={programs} onTold={setTold} />}
           <Mine all={all} onUnlinked={(accountId) => { set({ ...all, mine: all.mine.filter((one) => one.accountId !== accountId) }); setRound((n) => n + 1) }} />
           {all.mayChange && !personal && <People key={`people:${round}`} orgId={orgId} programs={programs} onUnlinked={refresh} />}
         </>

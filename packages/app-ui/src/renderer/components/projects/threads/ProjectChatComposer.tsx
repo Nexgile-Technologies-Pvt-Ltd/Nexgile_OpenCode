@@ -28,6 +28,7 @@ import { ComposerAttachButton, ComposerCard, ComposerTextarea } from '@/componen
 import { SendButton } from '@/components/app-shell/input/SendButton'
 import { NoConnectionNotice } from '@/components/app-shell/input/NoConnectionNotice'
 import { ChatPromptHint } from '@/components/app-shell/input/ChatPromptHint'
+import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines } from '@/components/app-shell/input/PromptHintLine'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useEscapeInterrupt } from '@/context/EscapeInterruptContext'
@@ -46,8 +47,10 @@ import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from 
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
-import { ownUseOfHost, useRightsAllow } from '@/host'
+import { ownUseOfHost, useRoleAllows } from '@/host'
 import { NoStartRight } from '@/components/NoStartRight'
+import { askedByRules, MessageRuleBeforeSend } from '@/components/app-shell/input/structured/MessageRuleRequest'
+import type { AboutRules } from '@nexgile/shared/protocol'
 
 const NO_SKILLS: LoadedSkill[] = []
 
@@ -98,7 +101,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
 }) {
   const { t } = useTranslation()
   const OwnUseSign = ownUseOfHost()?.Sign
-  const mayWrite = useRightsAllow('threads:sendMessage')
+  const mayWrite = useRoleAllows('threads:sendMessage')
   const locked = !!paused || !!runningElsewhere
   const { showEscapeOverlay, handleEscapePress } = useEscapeInterrupt()
   const app = useOptionalAppShellContext()
@@ -276,7 +279,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       })
     }
   })
-  const send = async () => {
+  // CTL-13: a rule for messages asks first. The words are back in the box, and the answer sends what stands there
+  const [askedBy, setAskedBy] = useState<ReturnType<typeof askedByRules>>(null)
+  const send = async (said?: AboutRules) => {
     const message = withoutEmptyFormLines(text).trim()
     if (!message && files.length === 0) return
     // THR-09: a side question goes to the side pane; the attached files stay with the draft.
@@ -310,11 +315,14 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     setFiles([])
     setCommandsDismissed(false)
     if (reply) cancelReply()
+    setAskedBy(null)
     try {
-      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, sentFiles, reply)
+      await window.electronAPI.threads.sendMessage(workspaceId, projectSlug, message, sentFiles, reply, said)
       onSent?.()
     } catch (err) {
       putBack.current(replyKey, message, sentFiles, reply)
+      const asked = askedByRules(err)
+      if (asked) return setAskedBy(asked)
       // Turned off in the cloud (WEB-05): said as such; the text and files stay in the box either way. A viewer's
       // send refused by the runner: the web host already said so (cloud.workspace.viewOnlyRefused)
       if (isForbiddenRole(err)) return
@@ -379,7 +387,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
     }
   }
 
-  if (!mayWrite) return <NoStartRight />
+  if (!mayWrite) return <NoStartRight unsent={text} />
   return (
     <form
       ref={formRef}
@@ -438,16 +446,19 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
           />
         }
         hint={isFirst && (
-          <ChatPromptHint
-            key={replyKey}
-            text={text}
-            isWanted={!locked && !working && !replyTo}
-            files={files.length}
-            box={formRef}
-            onInsert={(value, caret) => { setText(value); placeCaret(caret) }}
-            onFocusBox={() => inputRef.current?.focus()}
-            className="px-1.5"
-          />
+          <>
+            <ChatPromptHint
+              key={replyKey}
+              text={text}
+              isWanted={!locked && !working && !replyTo}
+              files={files.length}
+              box={formRef}
+              onInsert={(value, caret) => { setText(value); placeCaret(caret) }}
+              onFocusBox={() => inputRef.current?.focus()}
+              className="px-1.5"
+            />
+            <OwnAsks workspaceId={workspaceId} isWanted={!locked && !working && !replyTo} className="px-1.5" />
+          </>
         )}
         toolbarStart={leading}
         toolbarEnd={OwnUseSign ? <><OwnUseSign work="thread" isWorking={working} />{toolbar}</> : toolbar}
@@ -463,6 +474,11 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       >
         {/* A cloud workspace without an AI connection: the coordinator needs one (WEB-06) */}
         <NoConnectionNotice className="mx-1.5 mt-1.5" />
+        {askedBy && (
+          <div className="px-1.5 pt-1.5">
+            <MessageRuleBeforeSend asked={askedBy} onAnswer={(said) => void send(said)} onCancel={() => { setAskedBy(null); inputRef.current?.focus() }} />
+          </div>
+        )}
         {replyTo && (
           <div className="px-1.5 pt-2.5">
             <ReplyComposerBar replyTo={replyTo} onCancel={cancelReply} />

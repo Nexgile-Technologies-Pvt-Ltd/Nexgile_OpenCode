@@ -67,7 +67,7 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
       <div className="flex min-w-0 flex-col gap-1">
         <p aria-hidden="true" className={LABEL}>{t('studio.judges.severity.title')}</p>
         <SeverityInput
-          id={`${id}-severity`} title={draft.title} scale={bad} value={draft.severity} mayBeUnsaid disabled={disabled} problem={(draft.severity && severityProblem(t, draft.severity, bad)) ?? refused.get('severity')}
+          id={`${id}-severity`} title={draft.title.trim() || t('studio.judges.new.title')} scale={bad} value={draft.severity} mayBeUnsaid disabled={disabled} problem={(draft.severity && severityProblem(t, draft.severity, bad)) ?? refused.get('severity')}
           onChange={(severity) => { const { severity: _, ...rest } = draft; onChange(severity ? { ...rest, severity } : rest) }}
         />
       </div>

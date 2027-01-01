@@ -1,5 +1,5 @@
 /** What the pages say about alerts, in both languages, and in the time zone of the area. */
-import { expect, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle } from '../words.ts'
 import { whyWords } from '../shared.ts'
@@ -64,7 +64,11 @@ const told = (when: When, about: Record<string, string>, found: Record<string, u
   id: 't1', alert: 'one', about, titles: {}, asked: { when: when as unknown as Record<string, unknown>, forMinutes: 0 }, found, since: '2026-12-28T07:31:00Z', openedAt: '2026-12-28T07:41:00Z', taken: null, overAt: null, overWhy: null, againAt: null, messages: [], ...more,
 })
 
+afterEach(() => { setSystemTime() })
+
 test('what was wrong, with its number and never with a text of a case', () => {
+  // a day of this year is named without it
+  setSystemTime(new Date('2027-01-02T10:00:00Z'))
   const say = (one: Told): string[] => [en, de].map((texts) => plain(foundTitle(texts, one, VIENNA)))
   expect(say(told({ kind: 'runs_failed', percent: 5, withinMinutes: 60, atLeast: 3 }, {}, { percent: 6.1, failed: 4, ended: 66 }))).toEqual(['6.1 % of the runs failed', '6,1 % der Läufe sind fehlgeschlagen'])
   expect(say(told({ kind: 'runs_failed', percent: 5, package: 'refunds' }, { package: 'refunds' }, { percent: 6.1 }, { titles: { package: 'Refunds' } }))[0]).toBe('Package Refunds: 6.1 % of the runs failed')
@@ -78,6 +82,8 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(say(told({ kind: 'budget', percent: 80 }, { budget: 'each-day' }, { ...USED_UP, subjects: 1 }))[0]).toBe('The budget “each-day” is at 107 %')
   expect(foundMore(en, told({ kind: 'budget', percent: 80 }, { budget: 'area-day' }, USED_UP), VIENNA, Date.parse('2026-12-28T10:00:00Z')).map(({ name, text }) => [en.t(name), text])[0]).toEqual(['At the limit', 'Wait until there is room'])
   expect(say(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, { score: 3.8, judged: 40 }))).toEqual(['Agent clerk of refunds: the score is 3.8', 'Agent clerk von refunds: Die Wertung ist 3,8'])
+  // the page Quality has the average of a week, so it says of which days this one is. An alert of before has none
+  expect(say(told({ kind: 'score', under: 4 }, { package: 'refunds', agent: 'clerk' }, { score: 3, judged: 52, days: 3 }))).toEqual(['Agent clerk of refunds: the score of the last 3 days is 3.0', 'Agent clerk von refunds: Die Wertung der letzten 3 Tage ist 3,0'])
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: false }))[0]).toBe('orders-old does not answer')
   expect(say(told({ kind: 'connection_away' }, { connection: 'orders-old' }, { refused: true }))[0]).toBe('orders-old does not take our sign-in')
   const ofModel = (reason: string) => say(told({ kind: 'model_away' }, { connection: 'main', model: 'large' }, { reason }))
@@ -91,6 +97,9 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(say(told({ kind: 'action_unknown' }, {}, { actions: 2 }))[0]).toBe('Nobody can say whether 2 actions happened')
   // the last second of the day before in Vienna
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))).toEqual(['The secret of orders ends on 4 Jan', 'Das Geheimnis von orders endet am 4. Jan.'])
+  // the last evening of the year in Vienna, when it is still the old one in UTC: the day is one of the new year, and now too
+  setSystemTime(new Date('2026-12-31T23:30:00Z'))
+  expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The secret of orders ends on 4 Jan')
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'release_key', name: 'acme-2026' }, { until: null }))[0]).toBe('The release key acme-2026 ends soon')
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'agent', package: 'refunds', agent: 'clerk' }, { until: '2027-01-04T22:59:59Z' }))[0]).toBe('The time of the agent clerk ends on 4 Jan')
   // a kind that a later version of the Runtime adds

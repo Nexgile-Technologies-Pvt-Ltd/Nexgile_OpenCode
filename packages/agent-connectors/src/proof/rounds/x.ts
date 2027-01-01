@@ -38,7 +38,7 @@ export const x: Round = {
 
     await part(async () => {
       const other = given('other')
-      const [{ person: number }] = await read('find-person', { person: `@${String(other).replace(/^@/, '')}` }, { has: (all) => all.length === 1 })
+      const { person: number } = (await read('find-person', { person: `@${String(other).replace(/^@/, '')}` }, { has: (all) => all.length === 1 }))[0]
       await part(async () => {
         const wanted = given('list')
         const { list } = pick(await read('read-lists', {}), (one: any) => one.listName === wanted, 'a list of this name')

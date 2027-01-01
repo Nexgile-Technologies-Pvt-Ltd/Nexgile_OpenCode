@@ -150,6 +150,8 @@ export async function stopSending(tx: OrgTx, deps: Pick<SendingDeps, 'auditSink'
 
 /** Tries everything again that the tracker did not take, and at once what a problem of the token held up. */
 export async function sendRefusedAgain(tx: OrgTx, deps: Pick<SendingDeps, 'auditSink'>, caller: ConnectionCaller, tracker: TrackerRow): Promise<void> {
+  // before its pairs, as a message of the tracker takes them
+  await syncOf(tx, tracker.id, { lock: true })
   await countAnew(tx, tracker.id)
   await lookAgain(tx, tracker.id, 'refused')
   await letSend(tx, tracker.id)

@@ -1,5 +1,6 @@
 /** Where something of the person is: each place with how far the program is, what was found there, and what a person says about it. */
 import { useRef, useState } from 'react'
+import { pathTo as addressPath } from '../../event-addresses/asked.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import type { Texts } from '../../i18n/index.ts'
@@ -14,7 +15,8 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { Pill, type PillTone } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
-import { type Decision, DECISIONS, type Find, type LookedPlace } from '../words.ts'
+import { useSaw } from '../../ui/use-saw.ts'
+import { type Decision, decisionsOf, type Find, type LookedPlace, madeIn } from '../words.ts'
 import { CopyLink, LookAgain, NotDone, type PartProps, Refused, Step } from './RequestPage.tsx'
 
 const sum = ({ found }: LookedPlace): number => Object.values(found).reduce((all, count) => all + count, 0)
@@ -28,7 +30,7 @@ export function WhereItIs(parts: PartProps) {
   const all = looked.reduce((sums, place) => sums + sum(place), 0)
   const isDone = looked.every((place) => place.state === 'looked') && work !== 'look'
   const undecided = looked.reduce((sums, { found }) => sums + found.found, 0)
-  const mayDecide = DECISIONS[what].length > 0
+  const mayDecide = decisionsOf(what).length > 0
   return (
     <Step id="places" name={t('requests.step.places')} more={mayChange && <span className="flex flex-wrap gap-2">{isDone && all > 0 && <CopyLink {...parts} />}{state === 'open' && <LookAgain {...parts} />}</span>}>
       <p className="text-label text-secondary">{t(`requests.places.${what as 'know' | 'copy' | 'correct' | 'delete' | 'explain'}`)}</p>
@@ -57,7 +59,13 @@ function OnePlace({ area, request, at, refresh, place: one, mayDecide }: PartPro
   const isDecided = what === 'delete' || what === 'correct'
   const parts = (['found', 'delete', 'gone', 'right', 'stays', 'not_them'] as const).filter((is) => found[is] > 0 && (is !== 'found' || isDecided))
   const isMany = mayDecide && found.found > 1 && state === 'looked'
-  const all = (as: Decision) => () => client('person_requests.decide', { params: { area: area.id, request: number }, body: { version, place, ids: null, as } })
+  /** Everything that this person has seen here, and nothing that another search has found since they opened the question. */
+  const saw = useSaw(version)
+  // over once the request is known as it is now, see `send` below
+  const all = (as: Decision) => async () => {
+    await saw.send((version) => client('person_requests.decide', { params: { area: area.id, request: number }, body: { version, place, ids: null, as } }))
+    await refresh()
+  }
   return (
     <section aria-label={name} className="rounded-md border px-3 py-3" data-place={place} data-place-state={state}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -70,11 +78,11 @@ function OnePlace({ area, request, at, refresh, place: one, mayDecide }: PartPro
       {total > 0 && mayDecide && parts.length > 0 && <p className="mt-2 flex flex-wrap gap-1.5">{parts.map((is) => <Pill key={is} tone={TONES[is]}>{t(`requests.find.${is}.count`, { number: count(found[is]) })}</Pill>)}</p>}
       {isMany && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {DECISIONS[what].filter((as) => as !== 'not_them').map((as) => (
+          {decisionsOf(what).filter((as) => as !== 'not_them').map((as) => (
             <ReasonDialog
               key={as} confirmLook={as === 'delete' ? 'danger' : 'main'} label={t(`requests.all.${as as 'delete' | 'right' | 'stays'}`, { number: count(found.found) })} named={`${t(`requests.all.${as as 'delete' | 'right' | 'stays'}`, { number: count(found.found) })}: ${name}`}
               title={t(`requests.all.${as as 'delete' | 'right' | 'stays'}.title`, { count: found.found, number: count(found.found), place: name })} confirm={t(`requests.do.${as}`)} reasonLabel={null}
-              send={all(as)} failed={(failure) => <NotDone {...failure} />} refresh={refresh} at={at} hasArrived={() => found.found === 0}
+              onOpen={saw.open} send={all(as)} failed={(failure) => <NotDone {...failure} />} refresh={refresh} at={at} hasArrived={() => found.found === 0}
               said={() => t('requests.decided')} onDone={refresh} goesAway={() => document.querySelector<HTMLElement>(`[data-place="${place}"] h3`)}
             >
               {as === 'delete' && <p className="text-label">{t('requests.delete.more')}</p>}
@@ -96,11 +104,15 @@ function Finds({ area, request, refresh, place: { place }, mayDecide }: Omit<Par
   const list = useRef<HTMLUListElement>(null)
   // the counts of the request belong to it
   const both = async (): Promise<void> => {
-    refresh()
-    await known.refresh()
+    await Promise.all([refresh(), known.refresh()])
   }
   const act = useActWith({ ...known, refresh: both }, { unsure: 'requests.unsure', refused: (error) => <Refused error={error} /> })
-  const send = (id: string, as: Decision | 'found') => () => client('person_requests.decide', { params: { area: area.id, request: request.number }, body: { version: request.version, place, ids: [id], as } })
+  // it is over once the request is known as it is now: the next decision names that state, and would be refused otherwise as if somebody else had been faster
+  const send = (id: string, as: Decision | 'found', version = request.version) => async () => {
+    await client('person_requests.decide', { params: { area: area.id, request: request.number }, body: { version, place, ids: [id], as } })
+    await refresh()
+  }
+  const saw = useSaw(request.version)
   const focusOn = (id: string): void => [...(list.current?.querySelectorAll<HTMLElement>('[data-find]') ?? [])].find((row) => row.dataset.find === id)?.querySelector<HTMLElement>('[tabindex]')?.focus()
   const { data } = known
   return (
@@ -122,10 +134,10 @@ function Finds({ area, request, refresh, place: { place }, mayDecide }: Omit<Par
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {mayDecide && state !== 'found' && <Pill tone={TONES[state]}>{t(`requests.find.${state}`)}</Pill>}
-                      {mayDecide && what !== null && state === 'found' && DECISIONS[request.what].map((as) => (as === 'delete' ? (
+                      {mayDecide && what !== null && state === 'found' && decisionsOf(request.what).map((as) => (as === 'delete' ? (
                         <ReasonDialog
                           key={as} confirmLook="danger" label={t('requests.do.delete')} named={`${t('requests.do.delete')}: ${name}`} title={t('requests.delete.title', { name })} confirm={t('requests.do.delete')} reasonLabel={null}
-                          send={send(id, as)} failed={(failure) => <NotDone {...failure} />} refresh={() => void both()} at={known.at} hasArrived={() => state !== 'found'}
+                          onOpen={saw.open} send={() => saw.send((version) => send(id, as, version)())} failed={(failure) => <NotDone {...failure} />} refresh={() => void both()} at={known.at} hasArrived={() => state !== 'found'}
                           said={() => t('requests.decided')} onDone={() => void both()} goesAway={() => [...(list.current?.querySelectorAll<HTMLElement>('[data-find]') ?? [])].find((row) => row.dataset.find === id)?.querySelector<HTMLElement>('[tabindex]') ?? null}
                         >
                           <p className="text-label">{t(place === 'cases' ? 'requests.delete.case' : 'requests.delete.more')}</p>
@@ -155,12 +167,13 @@ function FindName({ area, find: { what, state }, name }: { area: PartProps['area
   const to = what === null || state === 'gone' ? null : wayTo(area.id, what)
   return to === null ? <bdi>{name}</bdi> : <Link to={to} className="underline underline-offset-2"><bdi>{name}</bdi></Link>
 }
-function wayTo(area: string, { kind, name, package: packageId, id }: NonNullable<Find['what']>): string | null {
+function wayTo(area: string, { kind, name, package: packageId, id, arrival }: NonNullable<Find['what']>): string | null {
   switch (kind) {
     case 'case': return areaPath(area, 'runs') + addressOf({ ...(packageId !== null && { package: packageId }), ...(name !== null && { case: name }) })
     case 'memory': case 'proposal': return id === null ? null : areaPath(area, 'memory', id)
     case 'entry': return id === null ? null : areaPath(area, 'memory', 'values', id)
     case 'document': case 'question': return id === null ? null : areaPath(area, 'knowledge-bases', id)
+    case 'message': return id === null ? null : addressPath(area, { open: { kind: 'address', address: id, event: arrival ?? '' } })
     default: return null
   }
 }
@@ -170,7 +183,7 @@ function Meta({ find: { what, why, tries, state } }: { find: Find }) {
   const { t, language } = useTexts()
   if (what === null) return null
   const words = [
-    what.package !== null && visible(what.of === null ? what.package : `${what.package} · ${what.of}`), what.package === null && what.of !== null && visible(what.of), what.at !== null && momentIn(language, Date.parse(what.at)),
+    ...madeIn(what).map(visible), what.at !== null && momentIn(language, Date.parse(what.at)),
     what.kind === 'memory' && t(what.isAbout ? 'requests.find.about' : 'requests.find.names'), what.isOpen && state !== 'gone' && t('requests.find.open'),
   ].filter((one) => one !== false)
   return (

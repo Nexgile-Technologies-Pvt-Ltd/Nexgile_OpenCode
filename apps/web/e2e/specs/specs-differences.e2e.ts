@@ -437,7 +437,8 @@ test('DFT-3: a Viewer reads it; it ends by itself while it is open, and in a sec
   await expect(eddie.locator('[data-difference-answer="code_wrong"]')).toContainText('Editors, Admins and Owners of the project can.')
   await expect(press(eddie, 'text_wrong')).toBeEnabled()
   await expectNoSeriousViolations(eddie)
-  await eddie.unroute(get)
+  // the page asks again by itself: such an answer may be on its way
+  await eddie.unrouteAll({ behavior: 'wait' })
 
   // two tabs show the same; a push that puts the code right ends it in both
   const { page } = team.owner

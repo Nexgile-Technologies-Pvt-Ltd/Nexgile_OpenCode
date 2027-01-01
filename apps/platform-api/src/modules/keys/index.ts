@@ -16,11 +16,12 @@ import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import { OrgKeyring, type EncryptedValue, type ValueContext } from './crypto.ts'
 import { probeKeyProvider } from './kms-providers.ts'
-import { createKeyProvider, type KeyProvider } from './provider.ts'
+import { createKeyProvider, type CustomersKeys, type KeyProvider } from './provider.ts'
 import { UnknownMasterKeyError, unknownMasterKeyIds } from './rotation.ts'
 import type { AuditSink } from '../../audit/sink.ts'
+import { databaseTime, RunnerClock } from './runner-clock.ts'
 import { SecretsService } from './secrets-service.ts'
-import { SigningKeys, type SignOptions } from './signing.ts'
+import { CloudKeys, SigningKeys, type SignOptions } from './signing.ts'
 import { WorkspaceKeys, type ProtectorKey, type WorkspaceProtectorKeys } from './workspace-keys.ts'
 
 export interface KeyServices {
@@ -29,6 +30,8 @@ export interface KeyServices {
   secrets: SecretsService
   workspaceKeys: WorkspaceKeys
   signing: SigningKeys
+  /** MCH-13: for the tokens that a customer's cloud checks. */
+  identity: CloudKeys
   encryptForOrg(tx: OrgTx, ctx: ValueContext, plaintext: string | Uint8Array): Promise<EncryptedValue>
   decryptForOrg(tx: OrgTx, ctx: ValueContext, value: EncryptedValue): Promise<Uint8Array>
   resolveForWorkspace(orgId: string, workspaceId: string): Promise<Record<string, string>>
@@ -40,12 +43,16 @@ export interface KeyServices {
   deleteOrgSecrets(orgId: string): Promise<{ dataKeys: number; secrets: number; workspaceKeys: number; gitTokens: number }>
   signWithPlatformKey(payload: JWTPayload, opts: SignOptions): Promise<string>
   signRunnerToken(subject: RunnerTokenSubject): Promise<string>
+  /** The time of the tokens for runners; whoever a runner refuses lets it look (`runner-clock.ts`). */
+  runnerClock: RunnerClock
 }
 
 export interface KeyServicesOptions {
   config: PlatformConfig
   /** A provider built elsewhere (tests: one on a stand-in); default `createKeyProvider(config.keys)`. */
   provider?: KeyProvider
+  /** The customers' own keys (CTL-9), which sign in with the key for the clouds. */
+  customers?: (identity: CloudKeys) => CustomersKeys
   db: Db
   logger: Logger
   metrics?: Pick<HttpMetrics, 'secretsDecrypt'>
@@ -59,10 +66,12 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
   const { config, db, logger } = options
   const now = options.now ?? Date.now
   const provider = options.provider ?? createKeyProvider(config.keys)
-  const keyring = new OrgKeyring({ provider, cacheSeconds: config.keys.dekCacheSeconds, now, logger, ...(options.metrics ? { decryptCounter: options.metrics.secretsDecrypt } : {}) })
+  const identity = new CloudKeys({ db, provider, now, logger, ...(options.audit ? { audit: options.audit } : {}) })
+  const keyring = new OrgKeyring({ provider, ...(options.customers && { customers: options.customers(identity) }), cacheSeconds: config.keys.dekCacheSeconds, now, logger, ...(options.metrics ? { decryptCounter: options.metrics.secretsDecrypt } : {}) })
   const audit = options.audit
   const secrets = new SecretsService({ db, keyring, now, logger, config, ...(audit ? { audit } : {}) })
   const workspaceKeys = new WorkspaceKeys(db, keyring, now)
+  const runnerClock = new RunnerClock(now, databaseTime(db))
   const signing = new SigningKeys({ db, provider, now, logger, ...(audit ? { audit } : {}) })
   return {
     provider,
@@ -70,6 +79,7 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
     secrets,
     workspaceKeys,
     signing,
+    identity,
     encryptForOrg: (tx, ctx, plaintext) => keyring.encrypt(tx, ctx, typeof plaintext === 'string' ? new TextEncoder().encode(plaintext) : plaintext),
     decryptForOrg: (tx, ctx, value) => keyring.decrypt(tx, ctx, value),
     resolveForWorkspace: (orgId, workspaceId) => secrets.resolveForWorkspace(orgId, workspaceId),
@@ -79,7 +89,8 @@ export function createKeyServices(options: KeyServicesOptions): KeyServices {
     deleteWorkspaceSecrets: (orgId, workspaceId) => secrets.deleteWorkspaceSecrets(orgId, workspaceId),
     deleteOrgSecrets: (orgId) => secrets.deleteOrgSecrets(orgId),
     signWithPlatformKey: (payload, opts) => signing.sign(payload, opts),
-    signRunnerToken: (subject) => signing.signRunnerToken(config.publicUrl, subject),
+    signRunnerToken: (subject) => signing.signRunnerToken(config.publicUrl, subject, runnerClock.now()),
+    runnerClock,
   }
 }
 

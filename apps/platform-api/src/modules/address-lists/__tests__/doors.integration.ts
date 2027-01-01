@@ -8,6 +8,7 @@ import { type AnyRouteDef, API_TOKEN_SCOPE_NAMES, ROUTES } from '@nexgile/platfo
 import { z } from 'zod'
 import { mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { unreachableGitHubConfig } from '../../../../test/helpers/github.ts'
+import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import type { WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { trialsConfig } from '../../../studio/hosted/__tests__/trials-world.ts'
 import { hostedConfig } from '../../../studio/hosted/real/__tests__/hosted-world.ts'
@@ -39,6 +40,8 @@ const bodyOf = (route: AnyRouteDef) => {
   // the kind of the job says which right is asked for
   return route.id === 'specs.agentJobs.create' ? { kind: 'draft' } : route.body ? {} : undefined
 }
+/** No scope of an API token reaches these, only a program of ours in which the person signed in (`cowork:approve`, authz/scopes.ts). */
+const SIGNED_IN_PROGRAM = new Set(['threads.answer'])
 /** Null: refused for its address. The routes of the directory (SCIM) say it in the form of their protocol. */
 const wentThrough = async (route: AnyRouteDef, cookie: Parameters<WorldApp['call']>[0], headers: Record<string, string> = {}): Promise<string | null> => {
   const { status, text } = await open.call(cookie, route.method, pathOf(route), bodyOf(route), { 'x-test-ip': HOME, ...headers })
@@ -65,8 +68,18 @@ describe('every route of an organisation, from an address that it did not list',
     const taken = ofOrgs.filter((route) => route.auth === 'session_or_token')
     expect(taken.length).toBeGreaterThan(400)
     const token = await mintToken(a.w, a.ctx.orgA.id, a.ctx.members.A.owner, API_TOKEN_SCOPE_NAMES, { service: 'admin' })
-    expect(await through(taken, null, token.headers)).toEqual([])
+    expect(await through(taken.filter(({ id }) => !SIGNED_IN_PROGRAM.has(id)), null, token.headers)).toEqual([])
     // the same token from the office is somebody: the test above does not pass for another reason
     expect((await open.call(null, 'GET', `/api/v1/orgs/${a.ctx.orgA.id}`, undefined, { ...token.headers, 'x-test-ip': OFFICE })).status).toBe(200)
   }, 170_000)
+
+  test('refuses a program in which its Owner signed in, where no token of the organisation is taken', async () => {
+    const { accessToken } = await issueTestGrant({ db: a.w.t.db, userId: a.ctx.members.A.owner.userId, scopes: ['cowork:read', 'cowork:write', 'cowork:approve'], resources: ['/api'], now: new Date(a.w.clock.now) })
+    const only = ofOrgs.filter(({ id }) => SIGNED_IN_PROGRAM.has(id))
+    expect(only).toHaveLength(SIGNED_IN_PROGRAM.size)
+    expect(await through(only, null, { authorization: `Bearer ${accessToken}` })).toEqual([])
+    // at the office it is not the address that stands in the way
+    const [route] = only
+    expect((await open.call(null, route!.method, pathOf(route!), bodyOf(route!), { authorization: `Bearer ${accessToken}`, 'x-test-ip': OFFICE })).text).not.toContain('address_refused')
+  })
 })

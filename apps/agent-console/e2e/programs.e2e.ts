@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { ALL_ON, type Bench, expect, test } from './support/bench.ts'
 import { allowClipboard, pasted } from './support/clipboard.ts'
 import { fits } from './support/fits.ts'
+import { seen } from './support/opens-in.ts'
 import { saidIn } from './support/said.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -258,7 +259,7 @@ test('while answers take long each page says that it loads, after an error it ca
   const address = `${host('slow')}/hook`
   const { id } = await bench.tell('hook', { area: 'beacon', address: `https://${address}` })
   await bench.tell('hookCalls', { area: 'beacon', webhook: id })
-  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\/areas\/beacon\//, { times: 1 }] as const
+  const [asked, everything, isAsked] = ['**/api/v1/areas/beacon/webhook*', /\/api\/v1\//, { times: 1 }] as const
   for (const [rest, shows] of [['', row(page, address)], [`/${id}`, page.getByRole('heading', { level: 1, name: address })], ['/calls', row(page, address).first()]] as const) {
     await page.route(asked, async (route) => {
       await new Promise((done) => setTimeout(done, 1500))
@@ -310,7 +311,7 @@ for (const { locale, colorScheme } of [{ locale: 'en-GB', colorScheme: 'dark' },
     })
   })
 
-test('a hundred addresses and a thousand calls: each page is there in less than a second, and one of them is found', async ({ page, context, bench }) => {
+test('a hundred addresses and a thousand calls: each page is there in less than a second, and one of them is found', { tag: '@speed' }, async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', { lantern: ['administrator'] })
   const ids: string[] = []
   for (let n = 0; n < 100; n++) ids.push((await bench.tell('hook', { area: 'lantern', address: `https://p${n}.acme.test/hook`, events: n === 42 ? ['run.waits'] : ['run.failed'] })).id)
@@ -320,8 +321,9 @@ test('a hundred addresses and a thousand calls: each page is there in less than 
     for (let n = 0; n < 10; n++) {
       const began = Date.now()
       await open(page, bench, 'lantern', rest)
-      await expect(main(page).getByRole('listitem')).toHaveCount(count)
+      await seen(main(page).getByRole('listitem').nth(count - 1))
       took.push(Date.now() - began)
+      await expect(main(page).getByRole('listitem')).toHaveCount(count)
     }
     return took.toSorted((a, b) => a - b)[9]!
   }

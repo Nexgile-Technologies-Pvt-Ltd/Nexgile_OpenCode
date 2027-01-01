@@ -5,6 +5,7 @@
  * In an area that looks after its schedules or its addresses for events, each way has a page of its own: `starts` by hand, `starts/clock` (`src/schedules`) and
  * `starts/systems` (`src/event-addresses`).
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { ReactNode } from 'react'
 import type { Answer } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
@@ -26,9 +27,9 @@ import { momentIn } from '../ui/time.ts'
 import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './index.ts'
 
 /** Whoever looks for something in the list needs no form yet, and whoever starts by hand needs none of the other two. */
-const BY_HAND = { path: 'starts/by-hand', load: async () => (await withLateTexts(import('../starts/pages/StartByHand.tsx'), 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused')).StartByHand }
+const BY_HAND = { path: 'starts/by-hand', load: async () => (await withLateTexts(import('../starts/pages/StartByHand.tsx'), 'files.password', 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused')).StartByHand }
 const CHOICES = { path: 'starts/choices', load: async () => (await withLateTexts(import('../choices/pages/BesideStart.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'inbox.problem', 'setting')).ChoicesBesideStart }
-const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'changes', 'chosen', 'runs.budget', 'schedules', 'schedules.call', 'schedules.calls', 'sending', 'setting', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
+const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'chosen', 'runs.budget', 'schedules', 'schedules.call', 'schedules.calls', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
 const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'chosen', 'schedules', 'sending', 'setting', 'starts', 'starts.form')).BySystems }
 
 type Start = Answer<'starts.list'>['starts'][number]
@@ -43,7 +44,7 @@ const SOON_MS = 60_000
 const FEW = 10
 
 const hasWords = ({ workflow, workflowTitle, package: from, name, title, app }: Start, search: string): boolean =>
-  [workflow, workflowTitle, from, name, title, app?.system, app?.what?.en, app?.what?.de].some((text) => text?.toLowerCase().includes(search.toLowerCase()))
+  [workflow, workflowTitle, from, name, title, app?.system, app?.what?.en, app?.what?.de].some((text) => lookedFor(text ?? '').includes(lookedFor(search)))
 
 /** What each page has. `all`: the area has one page for them, as before it looked after any of them. */
 const KINDS = { all: null, hand: ['manual'], clock: ['schedule'], systems: ['api', 'app', 'event'], others: ['api', 'app'] } as const satisfies Record<string, ReadonlyArray<Start['kind']> | null>

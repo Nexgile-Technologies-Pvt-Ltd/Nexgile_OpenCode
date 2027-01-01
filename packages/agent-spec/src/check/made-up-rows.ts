@@ -1,6 +1,6 @@
 /** Rows in tests (docs/agents/tests.md, "The rows that have to come back"): whether those that a table begins with fit its business object, and whether an answer can have any. */
 import { madeUpRows, type MadeUpProblem, problemsOfRows } from '../own-tables/index.ts'
-import { type BusinessObject, type ColumnType, filePath, type PackageTest, saidInTest } from '../schema/index.ts'
+import { type BusinessObject, type ColumnType, connectionsOfRead, filePath, type PackageTest, saidInTest } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 import { hint } from './names.ts'
@@ -16,8 +16,29 @@ export function checkMadeUpRows(known: Known, add: Add): void {
   for (const test of Object.values(known.pkg.tests)) {
     const file = filePath('tests', test.id)
     for (const [connection, rows] of madeUpRows(known.pkg, test)) for (const [id, own] of Object.entries(rows)) checkRows(known, { file, connection, id }, own, add)
+    checkSources(known, test, file, add)
     checkFaults(known, test, file, add)
     checkAnswers(known, test, file, add)
+  }
+}
+
+/** One question over several sources asks all of them, so a test that makes up the rows of one says what the others hold. */
+function checkSources({ pkg }: Known, test: PackageTest, file: string, add: Add): void {
+  const made = madeUpRows(pkg, test)
+  const said = new Set<string>()
+  for (const read of Object.values(pkg.reads)) {
+    if (!('question' in read.call) || read.call.across === undefined) continue
+    const sources = connectionsOfRead(read)
+    const first = sources.find((name) => made.has(name))
+    for (const name of first === undefined ? [] : sources) {
+      if (made.has(name) || said.has(name) || !Object.hasOwn(pkg.connections?.connections ?? {}, name)) continue
+      said.add(name)
+      add({
+        code: 'TEST_ROWS', file, path: ['start'],
+        message: `"start" holds rows for "${first}" and none for "${name}", and the read "${read.id}" asks both in one question.`,
+        fix: `Write rows for "${name}" ${HERE}, or "${name}: {}" when nothing is in its tables.`,
+      })
+    }
   }
 }
 

@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { unpackPackage } from '@nexgile/agent-spec/release'
-import { STUDIO_LINK_LIMITS, STUDIO_LINK_USE_LIMITS, TRY_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, STUDIO_LINK_SOURCE_LIMITS, STUDIO_LINK_USE_LIMITS, TRY_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, ROUTES, STUDIO_LINK_ROUTES, STUDIO_RUNTIME_LIMITS as L, STUDIO_RUNTIME_ROUTES, StudioRuntime, StudioRuntimeList, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import first from '../../../../../../packages/agent-spec/src/studio-link/__tests__/messages-1.json'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -92,6 +92,7 @@ describe('who may do what', () => {
     'studio.runtimes.create': { method: 'POST', rest: () => '', body: { name: 'New' }, ok: 201, manages: true },
     'studio.runtimes.get': { method: 'GET', rest: (id) => `/${id}`, ok: 200 },
     'studio.runtimes.rename': { method: 'PATCH', rest: (id) => `/${id}`, body: { name: 'Renamed' }, ok: 200, manages: true },
+    'studio.runtimes.lookAtDelete': { method: 'GET', rest: (id) => `/${id}/delete`, ok: 200, manages: true },
     'studio.runtimes.delete': { method: 'DELETE', rest: (id) => `/${id}`, ok: 204, manages: true },
     'studio.runtimes.newCode': { method: 'POST', rest: (id) => `/${id}/code`, ok: 201, manages: true },
     'studio.runtimes.takeBack': { method: 'POST', rest: (id) => `/${id}/take-back`, ok: 200, manages: true },
@@ -130,6 +131,18 @@ describe('who may do what', () => {
     for (const name of ['Werk Köln 🏭', 'مصنع الرياض', '上海工厂', 'x'.repeat(L.name)]) expect((await made(`  ${name} `)).runtime.name).toBe(name)
     for (const name of ['', '   ', 'x'.repeat(L.name + 1), 'a\u202eb', 'a\nb', 7, null]) expect([name, (await w.call(c.members.A.admin, 'POST', runtimes(), { name })).status]).toEqual([name, 400])
     expect((await w.call(c.members.A.admin, 'POST', runtimes(), {})).status).toBe(400)
+  })
+
+  test('two people give another name at the same moment: the second one is told what stands there now', async () => {
+    const { runtime } = await made('Werk Kiel')
+    const rename = (who: 'owner' | 'admin', name: string, was?: string) => w.call(c.members.A[who], 'PATCH', `${runtimes()}/${runtime.id}`, { name, ...(was !== undefined && { was: { name: was } }) })
+    const both = await Promise.all([rename('owner', 'Kiel North', 'Werk Kiel'), rename('admin', 'Kiel South', 'Werk Kiel')])
+    expect(both.map(({ status }) => status).sort()).toEqual([200, 409])
+    const kept = both.find(({ status }) => status === 200)!.body.name
+    expect(both.find(({ status }) => status === 409)!.body.error.details).toEqual({ reason: 'changed_meanwhile', now: { name: kept } })
+    expect((await w.call(c.members.A.admin, 'GET', `${runtimes()}/${runtime.id}`)).body.name).toBe(kept)
+    // the same request twice, and one that does not say what it saw
+    expect([(await rename('admin', kept, 'Werk Kiel')).status, (await rename('admin', 'Kiel')).body.name]).toEqual([200, 'Kiel'])
   })
 
   test('an organisation has at most as many as the limit says, also when two people make the last one at the same moment', async () => {
@@ -429,6 +442,32 @@ describe('orders', () => {
     const ids = (count: number) => Array.from({ length: count }, () => crypto.randomUUID())
     expect((await program.ask({ busy: ids(16), waiting: ids(100), free: 0 })).status).toBe(200)
     expect((await program.ask({ busy: ids(16), waiting: ids(101), free: 0 })).status).toBe(400)
+  })
+
+  test('a project that is deleted, or a branch of it, lets no Runtime go on with what it asked; how a judge of the library is measured goes on', async () => {
+    const program = await connected()
+    const [projectId, other] = [await project(), await project()]
+    const studio = `/api/v1/orgs/${A}/studio`
+    const made = await w.call(c.members.A.editor, 'POST', `${studio}/projects/${projectId}/branches`, { name: 'next', from: projectId })
+    expect([made.status, made.body?.error]).toEqual([201, undefined])
+    const branch = made.body.id as string
+    const [works, waits, ofBranch, stays, judged] = [await order(program, { projectId }), await order(program, { projectId }), await order(program, { projectId: branch }), await order(program, { projectId: other }), await order(program, { projectId })]
+    await w.t.admin`insert into studio_judge_measurements (org_id, id, ready, version, project_id, runtime, area, times, answers, created_at) values (${A}, ${judged}, 'tone', 1, ${projectId}, 'Made up', 'finance', 1, 20, now())`
+    expect((await program.news({ free: 1 })).orders.map(({ id }) => id)).toEqual([works])
+    const states = async () => Object.fromEntries(await Promise.all(Object.entries({ works, waits, ofBranch, stays, judged }).map(async ([name, id]) => [name, ((await w.t.admin`select state from studio_runtime_orders where id = ${id}`)[0] as { state: string }).state])))
+
+    const { version } = (await w.call(c.members.A.editor, 'GET', `${studio}/projects/${branch}`)).body
+    expect((await w.call(c.members.A.editor, 'DELETE', `${studio}/projects/${projectId}/branches/${branch}?version=${version}`)).status).toBe(204)
+    expect(await states()).toEqual({ works: 'taken', waits: 'waiting', ofBranch: 'stopped', stays: 'waiting', judged: 'waiting' })
+    // a Runtime whose question is open hears of it at once
+    const open = program.news({ busy: [works], free: 0, wait: true })
+    await Bun.sleep(50)
+    expect((await w.call(c.members.A.editor, 'DELETE', `${studio}/projects/${projectId}`)).status).toBe(204)
+    expect((await open).stopped).toEqual([works])
+    expect(await states()).toEqual({ works: 'stopped', waits: 'stopped', ofBranch: 'stopped', stays: 'waiting', judged: 'waiting' })
+    // nothing begins again with the project
+    expect((await w.call(c.members.A.editor, 'POST', `${studio}/projects/${projectId}/bring-back`)).status).toBe(200)
+    expect((await states()).waits).toBe('stopped')
   })
 
   test('both programs worked on it, because the first one was cut off: the result counts once, and the second hears that it can stop', async () => {
@@ -952,15 +991,17 @@ test('one Runtime that asks without end is told to wait; the others are not', as
 test('the routes are those of the messages, with their sizes', () => {
   const link = Object.values(STUDIO_LINK_ROUTES)
   expect(link.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
-    'GET /api/v1/studio-link/content-rules/:digest', 'GET /api/v1/studio-link/mail-designs/:digest', 'GET /api/v1/studio-link/orders/:orderId/files/:fileId', 'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/case-sets', 'POST /api/v1/studio-link/cases', 'POST /api/v1/studio-link/now', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair', 'POST /api/v1/studio-link/proofs', 'POST /api/v1/studio-link/tests', 'POST /api/v1/studio-link/use',
+    'GET /api/v1/studio-link/content-rules/:digest', 'GET /api/v1/studio-link/mail-designs/:digest', 'GET /api/v1/studio-link/orders/:orderId/files/:fileId', 'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/case-sets', 'POST /api/v1/studio-link/cases', 'POST /api/v1/studio-link/now', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair', 'POST /api/v1/studio-link/proofs', 'POST /api/v1/studio-link/source-tables', 'POST /api/v1/studio-link/sources', 'POST /api/v1/studio-link/tests', 'POST /api/v1/studio-link/use',
   ])
   expect(STUDIO_LINK_ROUTES['studioLink.ask'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.askBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.agents'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.agentsBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.now'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.nowBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.proofs'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.proofsBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.use'].maxBodyBytes).toBe(STUDIO_LINK_USE_LIMITS.bytes)
+  expect(STUDIO_LINK_ROUTES['studioLink.sources'].maxBodyBytes).toBe(STUDIO_LINK_SOURCE_LIMITS.bytes)
+  expect(STUDIO_LINK_ROUTES['studioLink.sourceTables'].maxBodyBytes).toBe(STUDIO_LINK_SOURCE_LIMITS.tablesBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.caseSets', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.mailDesign', 'studioLink.now', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.proofs', 'studioLink.release', 'studioLink.tests', 'studioLink.use'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.caseSets', 'studioLink.cases', 'studioLink.contentRules', 'studioLink.file', 'studioLink.mailDesign', 'studioLink.now', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.proofs', 'studioLink.release', 'studioLink.sourceTables', 'studioLink.sources', 'studioLink.tests', 'studioLink.use'])
 })

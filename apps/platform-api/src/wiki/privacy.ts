@@ -5,7 +5,7 @@
  * The columns are in `EXPORTED_COLUMNS` (privacy/export-tables.ts), held equal to docs/privacy/data-inventory.md by privacy/__tests__/export.test.ts.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { PersonAccessDeps } from '../modules/git/person-access.ts'
+import type { PersonAccessDeps } from '../modules/repository-rights/person-access.ts'
 import { TABLE_COUNT, type TableFile, writeTableFile } from '../privacy/export-tables.ts'
 import { type ExportPartContext, registerExportPart } from '../privacy/index.ts'
 import { openWikis } from './access.ts'

@@ -1,5 +1,6 @@
 /**
- * AUT-1 in a person's own export: `task-addresses.json`, the addresses they made for scheduled tasks and what they started again. The organisation's
+ * AUT-1 in a person's own export: `task-addresses.json`, the addresses they made for scheduled tasks, what they started again, the checks that
+ * they set (AUT-4) and what they answered when one asked. The organisation's
  * export has everybody's, with what came in (privacy/export-cowork-tables.ts). The columns are `EXPORTED_COLUMNS.personal`.
  */
 import { type ExportPartContext, registerExportPart } from '../../privacy/index.ts'
@@ -20,6 +21,20 @@ interface Again {
   receivedAt: Date
 }
 
+interface Check {
+  workspaceId: string
+  taskId: string
+  kind: string
+  madeAt: Date
+}
+interface Decided {
+  workspaceId: string
+  taskId: string
+  number: number | null
+  state: string
+  decidedAt: Date
+}
+
 export async function taskAddressesPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
     ctx.userId,
@@ -29,6 +44,8 @@ export async function taskAddressesPart(ctx: ExportPartContext): Promise<void> {
   )
   const addresses: object[] = []
   const again: object[] = []
+  const checks: object[] = []
+  const answered: object[] = []
   for (const { id: orgId } of orgs) {
     await ctx.db.withOrg(
       orgId,
@@ -38,14 +55,21 @@ export async function taskAddressesPart(ctx: ExportPartContext): Promise<void> {
         const started = await tx.named('cowork.task_export_again')<Again>`
           select workspace_id as "workspaceId", task_id as "taskId", again_of as "againOf", received_at as "receivedAt" from cowork_task_messages
           where org_id = ${tx.orgId} and in_name_of = ${ctx.userId} and again_of is not null order by received_at, id`
+        const checked = await tx.named('cowork.task_export_checks')<Check>`
+          select workspace_id as "workspaceId", task_id as "taskId", kind, made_at as "madeAt" from cowork_task_checks where org_id = ${tx.orgId} and made_by = ${ctx.userId} order by made_at, workspace_id, task_id`
+        const decided = await tx.named('cowork.task_export_answers')<Decided>`
+          select workspace_id as "workspaceId", task_id as "taskId", number, state, decided_at as "decidedAt" from cowork_task_messages
+          where org_id = ${tx.orgId} and decided_by = ${ctx.userId} and decided_at is not null order by decided_at, id`
         addresses.push(...made.map((a) => ({ orgId, workspaceId: a.workspaceId, taskId: a.taskId, kind: a.kind, madeAt: iso(a.madeAt) })))
         again.push(...started.map((m) => ({ orgId, workspaceId: m.workspaceId, taskId: m.taskId, message: m.againOf, at: iso(m.receivedAt) })))
+        checks.push(...checked.map((c) => ({ orgId, workspaceId: c.workspaceId, taskId: c.taskId, kind: c.kind, savedAt: iso(c.madeAt) })))
+        answered.push(...decided.map((m) => ({ orgId, workspaceId: m.workspaceId, taskId: m.taskId, message: m.number, state: m.state, at: iso(m.decidedAt) })))
       },
       { name: 'cowork.task_export', userId: ctx.userId },
     )
   }
-  ctx.archive.addRedactedJson('task-addresses.json', { addresses, startedAgain: again })
-  ctx.count(TASK_ADDRESSES_EXPORT_PART, addresses.length + again.length)
+  ctx.archive.addRedactedJson('task-addresses.json', { addresses, startedAgain: again, checks, answered })
+  ctx.count(TASK_ADDRESSES_EXPORT_PART, addresses.length + again.length + checks.length + answered.length)
 }
 
 let isRegistered = false

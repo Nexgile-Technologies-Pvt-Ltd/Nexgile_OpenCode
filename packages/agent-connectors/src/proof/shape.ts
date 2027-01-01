@@ -122,6 +122,8 @@ export function apart(copy: Shape, value: unknown, { ownNames = [], ownFields }:
   const look = (ours: Shape, theirs: unknown, at: readonly string[]): void => {
     const kind = kindOf(theirs)
     const place = at.join('.')
+    // the copy has never had anything there, so it does not know what belongs there
+    if (kind !== 'empty' && ours.kinds.length === 1 && ours.kinds[0] === 'empty') return
     if (!ours.kinds.includes(kind)) return say({ what: kind === 'empty' ? 'empty' : 'kind', at: place, ours: saidKinds(ours.kinds), theirs: kind })
     if (kind === 'list' && ours.entries) for (const one of (theirs as unknown[]).slice(0, MOST_ENTRIES)) look(ours.entries, one, [...at, '*'])
     if (kind !== 'object' || !ours.fields || ownNames.includes(at.at(-1) ?? '')) return

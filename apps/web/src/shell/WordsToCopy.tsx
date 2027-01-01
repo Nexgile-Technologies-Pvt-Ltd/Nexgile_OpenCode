@@ -6,6 +6,19 @@ import type { KeptField } from './kept-typing'
 export const PRESSED = 'min-h-8 rounded-md px-3 py-1 text-label-sm font-medium pointer-coarse:min-h-11'
 export const BUTTON = `${PRESSED} border border-border text-foreground hover:bg-foreground/5`
 
+/** What was typed on something that is gone: `why` it cannot be sent any more. */
+export function TypedOnIt({ typed, why }: { typed: readonly KeptField[]; why: string }) {
+  const { t } = useTranslation()
+  if (typed.length === 0) return null
+  return (
+    <section aria-labelledby="typed-on-it" className="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-border bg-background px-4 py-3 text-start" data-typed-on-it="">
+      <h2 id="typed-on-it" className="text-label font-semibold">{t('web.keptTyping.title')}</h2>
+      <p className="text-label-sm text-foreground/80">{why}</p>
+      <ul className="flex flex-col gap-3">{typed.map((field, at) => <WordsToCopy key={`${at}-${field.dialog}-${field.label}`} field={field} />)}</ul>
+    </section>
+  )
+}
+
 /** The words of one field, under its name, to read and to copy. `children`: what else can be done with them. */
 export function WordsToCopy({ field, note, children }: { field: KeptField; note?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation()

@@ -15,6 +15,7 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from './support/downloads.ts'
 import { lastUserText, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { platformScript, setFlag } from './support/admin.ts'
 import { alone } from './support/alone.ts'
@@ -173,7 +174,7 @@ test.describe('Settings, Git, Automatic review', () => {
     const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-review-file]').click()])
     const now = new Date().toISOString().slice(0, 7)
     expect(file.suggestedFilename()).toBe(`${org.slug}-reviews-${now}.csv`)
-    const lines = (await readFile(await file.path(), 'utf8')).replace(/^\ufeff/, '').trim().split('\r\n')
+    const lines = (await readFile(await savedAt(file), 'utf8')).replace(/^\ufeff/, '').trim().split('\r\n')
     expect(lines).toHaveLength(3)
     expect(lines).toContain(`${now},made-up/shop-demo,100,40,30,40,35,6,40.100000,0.401000`)
 

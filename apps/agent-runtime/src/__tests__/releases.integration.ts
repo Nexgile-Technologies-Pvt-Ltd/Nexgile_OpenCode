@@ -61,7 +61,7 @@ test('a build server installs a release and does it again; an operator sets the 
       id: expect.any(String), package: 'refund', version: '2.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), signer: 'Test', signedAt: '2026-12-20T10:00:00.000Z', releasedBy: 'person:mia@acme.test', state: 'installed', stateReason: null,
       installedAt: expect.any(String), installedBy: { id: server.id, name: 'operator of finance' }, bytes: file.length, isActive: false, activated: null, before: null,
     },
-    missingConnections: ['ledgerly'], missingModels: [], missingReserves: ['reserve'], missingAccess: [{ kind: 'agent', id: 'letter-reader' }, { kind: 'workflow', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] }].map((one) => expect.objectContaining({ package: 'refund', ...one })), missingAsks: null,
+    missingConnections: ['ledgerly'], missingSystems: [{ connection: 'ledgerly', kind: 'http', access: 'itself' }], missingModels: [], missingReserves: ['reserve'], missingAccess: [{ kind: 'agent', id: 'letter-reader' }, { kind: 'workflow', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] }].map((one) => expect.objectContaining({ package: 'refund', ...one })), missingAsks: null,
   })
   expect(await call(program, server, 'POST', at, file)).toMatchObject({ status: 200, body: first.body })
 
@@ -202,7 +202,7 @@ const activated = async (options: TestReleaseOptions): Promise<string> => {
 const rowsOf = (runs: string[]): Promise<RunRow[]> => inFinance((tx) => Promise.all(runs.map((id) => getRun(tx, id))))
 const areAll = (runs: string[], state: string) => until(`${runs.length} runs are ${state}`, async () => (await rowsOf(runs)).every((run) => run.state === state))
 /** The word from outside, for every run that waits for it with this amount. */
-const sayGo = (amount: string, eventId: string) => program.runtime.workflows.events.tell({ areaId: 'finance', event: 'go', key: amount, value: {}, eventId })
+const sayGo = (amount: string, eventId: string) => program.runtime.workflows.events.tell({ areaId: 'finance', event: 'go', key: amount, value: {}, eventId, by: { kind: 'person', id: 'person-1' } })
 /** The row of the table that has decided, out of the record of the run. */
 const rowOf = async (runId: string): Promise<string | null | undefined> =>
   (await program.runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 50 })).flatMap(({ event }) => (event.type === 'rule.decided' ? [event.row] : []))[0]
@@ -291,6 +291,16 @@ test('two large releases are compared beside the program: everybody else is answ
   expect(took).toBeGreaterThan(500)
   expect(longest).toBeLessThan(took / 3)
   expect(answers).toBeGreaterThan(10)
+
+  // whoever closes the page in the middle ends it, and the log does not call that a fault of the Runtime
+  const from = t.lines.length
+  const page = new AbortController()
+  const left = fetch(`${program.url}${at}/${first}/changes?from=${second}`, { headers: auditor.headers, signal: page.signal }).then(({ status }) => status, () => 'left')
+  await Bun.sleep(200)
+  page.abort()
+  expect(await left).toBe('left')
+  await until('the program has noticed it', async () => t.lines.slice(from).some(({ event }) => event === 'request'))
+  expect(t.lines.slice(from).map(({ event, route, status }) => [event, route, status])).toEqual([['caller_gone', 'releases.changes', undefined], ['request', 'releases.changes', 400]])
 }, 60_000)
 
 test('a run of the program takes its steps from the installed release, and its page has their names', async () => {
@@ -380,7 +390,7 @@ test('a key that is revoked in the settings takes its releases along at the next
   const [held] = await stops()
   expect(await stops()).toEqual([{ ...held, covers: 'release', id, form: 'pause', by: 'server:settings', byName: 'settings', reason: 'Nobody trusts refund 6.0.0 any more. The key "Test" was revoked.', openRuns: 2, waitingRuns: 1 }])
   const mails = async () => Promise.all((await readdir(join(t.folder, 'mail')).catch(() => [])).filter((name) => name.endsWith('.txt')).map((name) => readFile(join(t.folder, 'mail', name), 'utf8')))
-  await until('the email is there', async () => (await mails()).some((mail) => mail.startsWith(`To: ${operator.id}@acme.test\nSubject: `) && mail.includes('Runs are stopped until you decide. Let them go on, or end them.\n') && mail.includes('/areas/finance/stops')))
+  await until('the email is there', async () => (await mails()).some((mail) => mail.startsWith(`To: ${operator.id}@acme.test\nSubject: `) && mail.includes('Runs are stopped until you decide. Let them go on, or end them.\n') && mail.includes('/areas/finance/agents\n')))
   expect((await mails()).join()).not.toContain('refund')
   expect(await call(program, auditor, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'Mine' })).toMatchObject({ status: 403 })
   expect((await call(program, operator, 'DELETE', `/api/v1/areas/finance/stops/${held.stopId}`, { reason: 'I know this one.' })).status).toBe(204)

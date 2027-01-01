@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { StudioHostedSignIn } from '@nexgile/platform-client'
+import { parseAllowEntry } from '../../../../../../cloud-runner/src/egress-allow-list.ts'
 import { listOf, ownAddresses, readAddress } from '../addresses.ts'
 
 describe('an address that a customer allows', () => {
@@ -25,4 +27,30 @@ test('what a Runtime needs by itself stands in the list, each once, and the list
   expect(own).toEqual([{ address: 'app.example.com', why: 'studio' }, { address: 's3.eu-central-1.example.net', why: 'files' }, { address: 'copies.example.org:8443', why: 'copies' }, { address: 'login.acme.example', why: 'sign_in' }, { address: 'keys.acme.example:8443', why: 'sign_in' }])
   expect(listOf(own, ['z.example', 'a.example', 'login.acme.example'])).toEqual(listOf(own, ['a.example', 'z.example']))
   expect(ownAddresses({ studioAddress: 'http://localhost:4100', region: { buckets: null, copies: { folder: '/tmp/copies' } }, signIn: null })).toEqual([{ address: 'localhost:4100', why: 'studio' }])
+})
+
+describe('the address of a sign-in service', () => {
+  const taken = (issuer: string) => StudioHostedSignIn.shape.issuer.safeParse(issuer).success
+  const own = (issuer: string, hosts: string[] = []) => ownAddresses({ studioAddress: 'https://app.example.com', region: { buckets: null, copies: null }, signIn: { issuer, hosts } }).filter(({ why }) => why === 'sign_in').map(({ address }) => address)
+
+  test('has a name, and what is taken is an entry that the gateway begins with', () => {
+    const good = ['https://login.acme.example', 'https://login.acme.example:8443/realms/acme', 'https://Login.Acme.Example./', 'https://kundé.example', 'https://login', 'http://localhost:4153', 'http://acme.localhost:9000/x']
+    for (const issuer of good) {
+      expect([issuer, taken(issuer), own(issuer).length]).toEqual([issuer, true, 1])
+      expect([issuer, 'problem' in parseAllowEntry(own(issuer)[0]!)]).toEqual([issuer, false])
+    }
+  })
+
+  test('is never a number, however it is written: the gateway would not begin with it, and with it the Runtime', () => {
+    const bad = ['https://10.0.0.5', 'https://10.0.0.5:8443/realms/acme', 'https://192.0.2.7.', 'https://2130706433', 'https://0x7f.1', 'https://[2001:db8::7]', 'https://[2001:db8::7]:8443/', 'http://127.0.0.1:4153', 'https://a~b.example', 'https://-a.example',
+      'http://login.acme.example', 'https://user:word@login.acme.example', 'https://login.acme.example?x', 'https://login.acme.example#x', 'login.acme.example']
+    for (const issuer of bad) expect([issuer, taken(issuer)]).toEqual([issuer, false])
+  })
+
+  test('one of its parts at a number, as the service says itself, is left out of the list and holds nothing up', () => {
+    const list = own('https://login.acme.example', ['10.0.0.5:8443', '[2001:db8::7]', 'keys.acme.example:8443', '192.0.2.7'])
+    expect(list).toEqual(['login.acme.example', 'keys.acme.example:8443'])
+    // one that was taken before numbers were refused
+    expect(own('https://10.0.0.5:8443')).toEqual([])
+  })
 })

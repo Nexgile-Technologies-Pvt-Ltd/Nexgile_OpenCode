@@ -128,8 +128,8 @@ describe('an action', () => {
     await until('the window knows whom it waits for', async () => waitsFor(page).length === 1)
     const waiting = await now(mia, took)
     expect(partsOf(waiting, 'approval')).toMatchObject([{ id, role: 'finance-lead', to: [], amount: null, you: { may: false, why: 'not_asked', sees: 'no_right' } }])
-    // a time can end with these three digits too
-    expect(JSON.stringify(waiting).replace(/T[\d:.]+Z/g, '')).not.toContain('600')
+    // a time and an id can hold these three digits too
+    expect(JSON.stringify(waiting).replace(/T[\d:.]+Z|[0-9a-f-]{32,}/g, '')).not.toContain('600')
     // her inbox has it too, and says the same
     expect((await decide(mia, id, { answer: 'yes' })).body).toMatchObject({ outcome: 'refused', problem: { code: 'not_asked' } })
     const at = performance.now()

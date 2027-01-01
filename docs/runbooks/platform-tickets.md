@@ -1,7 +1,7 @@
 ---
 owner: OPS-04
 last_reviewed: 2026-12-10
-alerts: [PlatformNotReady, PlatformUnhandledRejections, JobsQueueDeep, GitHubWebhookSignatures, GitHubRateLimitLow, GitInvalidConnections, KeyRotationOverdue, AuditDetailsInvalid, UsageRecordingBehind, UsageRollupDrift, RunnerRegistrationFailures, RunnerEventsRejected, RunnerPlatformCallTimeouts, RunnerCredentialsRefused, DeployFailed, DriftOrCleanupFailed, CspViolationNewGroup, PermissionProbing, GitSsrfProbing, RevokedTokenInUse, StorageUsageDrift]
+alerts: [PlatformNotReady, PlatformUnhandledRejections, JobsQueueDeep, GitHubWebhookSignatures, GitHubRateLimitLow, GitInvalidConnections, KeyRotationOverdue, AuditDetailsInvalid, UsageRecordingBehind, UsageRollupDrift, CoworkWorkLiesStill, RunnerRegistrationFailures, RunnerEventsRejected, RunnerPlatformCallTimeouts, RunnerCredentialsRefused, DeployFailed, DriftOrCleanupFailed, CspViolationNewGroup, PermissionProbing, GitSsrfProbing, RevokedTokenInUse, StorageUsageDrift]
 ---
 # Platform tickets
 
@@ -33,6 +33,23 @@ PLT-02: more than 1,000 jobs of one kind have waited for 15 minutes (`jobs_queue
 up: a burst (a bulk action, a backfill), a slow handler, or too few workers (`PLATFORM_JOBS_CONCURRENCY`, default 8
 per instance). Watch whether it drains (`jobs_claimed_total{kind}` against the depth); a kind stuck behind another
 kind's slow jobs needs more workers; a runaway producer is turned off with its feature's switch.
+
+### Work from outside lies still
+
+LST-4: the oldest message to a task, thread from outside, message to such a thread, or review of a pull request has waited for more than 15 minutes, and
+nothing is known to hold it (`cowork_waiting_seconds{what}`, counted by the worker every minute). Whoever sent it sees "waiting" and no error.
+Work that waits for a place, a budget, a right or a person says so, and does not count.
+
+1. Look at `JobsQueueDeep`, `JobsDead`, `PlatformNotReady` and the runner alerts first: when no job runs, or no workspace starts, this one follows.
+2. Else it is one piece that was forgotten. Find it (read only, the database's shell):
+   `task`: `select org_id, workspace_id, reason, reason_since, tries, next_at, held_until from cowork_task_queues where reason in ('waking', 'unreachable') order by reason_since limit 5;`
+   `thread`: `select org_id, workspace_id, id, state, state_at, work_job_at from cowork_threads where state in ('queued', 'starting') and waits_for is null order by state_at limit 5;`
+   `message`: `select org_id, thread_id, id, created_at from cowork_thread_messages where state = 'waiting' order by created_at limit 5;`
+   `review`: `select org_id, id, status, step, tries, updated_at, held_until, waits_until from pull_request_reviews where finished_at is null order by updated_at limit 5;`
+3. The log lines with its id say how far it came (`task_starts.`, `cowork_threads.`, `review.`). A `next_at` or `held_until` far in the future after a clock
+   that was wrong: the time of the machines comes first.
+4. To get it going: stop and start its workspace, which reads everything of that workspace again; a review is asked for again with **Review again** or a new commit.
+   Write down what it was in an issue: a piece that is forgotten is a mistake of ours.
 
 ### GitHub webhook signatures
 

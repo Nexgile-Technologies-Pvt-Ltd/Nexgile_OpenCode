@@ -145,7 +145,7 @@ export function MarkdownPdfBlock({ code, className, onCreateRegionAnnotation: _o
         setContentCache((prev) => ({ ...prev, [activeItem.src]: new Uint8Array(data) }))
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to read PDF file')
+        setError(err instanceof Error ? err.message : t('markdownBlocks.failedToReadPdfFile'))
       })
       .finally(() => setLoading(false))
   }, [activeItem?.src, onReadFileBinary, contentCache])
@@ -164,7 +164,7 @@ export function MarkdownPdfBlock({ code, className, onCreateRegionAnnotation: _o
   // Fullscreen overlay: always provide a fresh copy (the overlay's Document will also transfer it)
   const loadPdfData = React.useCallback(async (path: string) => {
     if (contentCache[path]) return new Uint8Array(contentCache[path])
-    if (!onReadFileBinary) throw new Error('Cannot load PDF')
+    if (!onReadFileBinary) throw new Error(t('markdownBlocks.cannotLoadPdf'))
     return onReadFileBinary(path)
   }, [contentCache, onReadFileBinary])
 

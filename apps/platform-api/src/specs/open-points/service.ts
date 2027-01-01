@@ -77,7 +77,7 @@ import { notifyAssigned, notifyDecided, notifyNoLongerAsked } from './notify.ts'
 import { decideOddity, oddityThere, readPlaces, requireOddities, type OdditiesEnv } from './oddities.ts'
 import { insertPlaces, placesOfPoints, placeWords, samePlaces, type OddityPlace } from './oddity-rows.ts'
 import { alikeOf, isOutdated, pointsLike } from './alike.ts'
-import { assumptionsByQuestion, decisionDocumentOf, historyFor, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, sourceName, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
+import { assumptionsByQuestion, decisionDocumentOf, historyFor, holdPages, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, sourceName, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
 
 const L = OPEN_POINT_LIMITS
 const DAY_MS = 86_400_000
@@ -407,9 +407,9 @@ export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPoin
 
 const detailOf = async (tx: OrgTx, reader: SourceReader, projectId: string, number: number) => pointDetail(tx, reader, (await readPoint(tx, projectId, number))!)
 
-/** Locks a point the caller wants to change. 404, or 409 `version_conflict` with the point as it is when it is not the one they saw. */
-export async function lockedPoint(tx: OrgTx, reader: SourceReader, projectId: string, number: number, seen?: string): Promise<OpenPointRow> {
-  const point = await readPoint(tx, projectId, number, { lock: true })
+/** Locks a point the caller wants to change, and before it the `pages` that the change goes on to. 404, or 409 `version_conflict` with the point as it is when it is not the one they saw. */
+export async function lockedPoint(tx: OrgTx, reader: SourceReader, projectId: string, number: number, seen?: string, pages: readonly (string | undefined)[] = []): Promise<OpenPointRow> {
+  const point = await readPoint(tx, projectId, number, { lock: true, pages })
   if (!point) throw new ApiError('not_found')
   if (seen !== undefined && new Date(seen).getTime() !== new Date(point.updatedAt).getTime()) {
     throw new ApiError('version_conflict', 'Someone else changed this point since you opened it; nothing was changed.', { details: { current: (await pointsFor(tx, reader, projectId, [point]))[0] } })
@@ -481,6 +481,7 @@ export async function createPoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   if (oddity || body.reliedOnBy) requireOddities(env, tx.orgId, reader.userId)
   const places = oddity ? (input.places ?? []) : []
   const sides = assumption || oddity ? [] : await checkSides(tx, reader, project.id, body.sides)
+  await holdPages(tx, project.id, { ruleId: body.kind === 'behaviour' ? body.ruleId : null, pages: input.links.map((l) => l.documentId) })
   const { count, next, proposed } = await lockProjectPoints(tx, project.id)
   if (count >= L.perProject) throw new ApiError('limit_reached', `A project has at most ${L.perProject} open points, decided ones included.`, { details: { limit: 'open_points', max: L.perProject } })
   const rule = body.kind === 'behaviour' ? await ruleWithCode(tx, project.id, body.ruleId!, now) : null
@@ -851,7 +852,7 @@ export async function linkPoint(env: OpenPointsEnv, reader: SourceReader, actor:
     orgId,
     async (tx) => {
       await authorize(tx)
-      const point = await lockedPoint(tx, reader, projectId, number)
+      const point = await lockedPoint(tx, reader, projectId, number, undefined, [link!.documentId])
       const links = (await linksFor(tx, [point.id])).get(point.id) ?? []
       await requireRoom(tx, point.id)
       const now = new Date(env.now())
@@ -900,12 +901,13 @@ async function logName(tx: OrgTx, projectId: string, point: OpenPointRow): Promi
 export async function logDecision(tx: OrgTx, env: OpenPointsEnv, docs: SpecsContext, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, seen: string): Promise<OpenPointDetail> {
   requireOpenPoints(env, tx.orgId, reader.userId)
   if (!(await rightsOn(tx, reader, projectId)).edit) throw new ApiError('forbidden')
+  // the new document comes from the project, which is held before the point's page (`holdPages`)
+  await lockProject(tx, projectId)
   const point = await lockedPoint(tx, reader, projectId, number, seen)
   if (!isSettledPoint(point.state)) throw invalid('params.number', 'the point is not decided')
   if (await decisionDocumentOf(tx, point)) return pointDetail(tx, reader, point)
   if (((await linksFor(tx, [point.id])).get(point.id) ?? []).length >= L.links) throw new ApiError('limit_reached', `A point concerns at most ${L.links} specs, documents and places.`, { details: { limit: 'open_point_links', max: L.links } })
   await requireRoom(tx, point.id)
-  await lockProject(tx, projectId)
   const { language } = await projectWritingStandard(tx, projectId)
   const question = oneLine(point.title)
   const title = cut(question, docs.limits.maxTitleChars)

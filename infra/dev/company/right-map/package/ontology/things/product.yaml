@@ -1,0 +1,10 @@
+id: product
+title: Product
+description: A lamp that we sell or have sold.
+in:
+  # 000000000000000020 becomes 20
+  erp: { object: product, key: product_no, zeros: none }
+state: approved
+source: { kind: database, ref: erp, place: dbo.MARA }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

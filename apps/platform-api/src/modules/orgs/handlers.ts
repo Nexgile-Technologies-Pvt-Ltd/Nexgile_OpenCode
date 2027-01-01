@@ -17,6 +17,10 @@
  * PUT    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.set org.update (DRD-8)
  * GET    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.get         org.read (TRC-4)
  * PUT    /api/v1/orgs/:orgId/settings/time-zone             orgs.timeZone.set         org.update (TRC-4)
+ * GET    /api/v1/orgs/:orgId/settings/language              orgs.language.get         org.read (EVR-5)
+ * PUT    /api/v1/orgs/:orgId/settings/language              orgs.language.set         org.update (EVR-5)
+ * GET    /api/v1/orgs/:orgId/settings/file-limit            orgs.fileLimit.get        org.read (SHW-8)
+ * PUT    /api/v1/orgs/:orgId/settings/file-limit            orgs.fileLimit.set        org.update (SHW-8)
  * GET    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.get  org.read (DRD-9)
  * PUT    /api/v1/orgs/:orgId/settings/refuse-secret-files   orgs.refuseSecretFiles.set  org.update (DRD-9)
  * GET    /api/v1/orgs/:orgId/settings/accept-one-by-one     orgs.acceptOneByOne.get     org.read (BIG-3)
@@ -71,9 +75,11 @@ import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { requireMayStart } from '../company/store.ts'
 import { notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
+import { findFirstOwnerLink } from '../installation/first-owner.ts'
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
 import { membershipEnd } from './ending.ts'
 import { realTestDataAllowed } from '../../testing/test-data/store.ts'
+import { fileLimitOf } from '../file-transfers/limit.ts'
 import { decodeCursor, foldedName, notTheirsToGive, OrgStore, type InvitationRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -118,6 +124,10 @@ export function orgHandlers(
   'orgs.describePictures.set': HandlerDef<Routes['orgs.describePictures.set']>
   'orgs.timeZone.get': HandlerDef<Routes['orgs.timeZone.get']>
   'orgs.timeZone.set': HandlerDef<Routes['orgs.timeZone.set']>
+  'orgs.language.get': HandlerDef<Routes['orgs.language.get']>
+  'orgs.language.set': HandlerDef<Routes['orgs.language.set']>
+  'orgs.fileLimit.get': HandlerDef<Routes['orgs.fileLimit.get']>
+  'orgs.fileLimit.set': HandlerDef<Routes['orgs.fileLimit.set']>
   'orgs.refuseSecretFiles.get': HandlerDef<Routes['orgs.refuseSecretFiles.get']>
   'orgs.refuseSecretFiles.set': HandlerDef<Routes['orgs.refuseSecretFiles.set']>
   'orgs.acceptOneByOne.get': HandlerDef<Routes['orgs.acceptOneByOne.get']>
@@ -161,13 +171,16 @@ export function orgHandlers(
     return hash
   }
 
+  /** CTL-10: only an installation for one customer has such a link. */
+  const firstOwnerLink = async (hash: Uint8Array) => (config.singleOrg ? findFirstOwnerLink(deps.db, hash, deps.now()) : null)
+
   return {
     'orgs.create': {
       authz: signedIn,
       rateLimit: { key: 'user', limit: 10, windowSeconds: 3600 },
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        // CTL-10: an installation for one customer has one organisation, set up when it is built. No second one is made.
+        // CTL-10: an installation for one customer has one organisation, which its first owner makes with their link. No second one is made.
         if (config.singleOrg) throw new ApiError('single_org')
         const actor = actorOf(ctx)
         await requireMayStart(deps.db, actor.userId, (await store.ownEmail(actor.userId)).email)
@@ -329,6 +342,40 @@ export function orgHandlers(
       async handle(ctx, { body }) {
         return { timeZone: await store.setTimeZone(orgScope(ctx).tx, actorOf(ctx), body.timeZone) }
       },
+    },
+
+    // EVR-5: the language of whoever chose none
+    'orgs.language.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { language: await store.language(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.language.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { language: await store.setLanguage(orgScope(ctx).tx, actorOf(ctx), body.language, body.was) }
+      },
+    },
+
+    // SHW-8: the largest file that a person may put into a workspace
+    'orgs.fileLimit.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      handle: (ctx) => fileLimitOf(orgScope(ctx).tx, deps.config.fileTransfers.uploadMaxMb),
+    },
+
+    'orgs.fileLimit.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      handle: (ctx, { body }) => store.setFileLimit(orgScope(ctx).tx, actorOf(ctx), body, deps.config.fileTransfers.uploadMaxMb),
     },
 
     // DRD-9: whether a knowledge file with a secret is refused or read without that line
@@ -519,7 +566,12 @@ export function orgHandlers(
       audit: null,
       async handle(ctx, { params }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return store.listMemberCreatedAccess(orgScope(ctx).tx, params.userId)
+        const { tx } = orgScope(ctx)
+        const left = await store.listMemberCreatedAccess(tx, params.userId)
+        // Somebody who has gone is known here by what they left. Of an id of another organisation, or one that nobody has, there is nothing to say (#2422)
+        const isNothing = left.taskStarts.length + left.invitations.length + left.alarms.length === 0
+        if (isNothing && (await store.member(tx, params.userId)) === null) throw new ApiError('not_found')
+        return left
       },
     },
 
@@ -606,14 +658,16 @@ export function orgHandlers(
       audit: { none: 'read-only lookup by token' },
       async handle(ctx, { body }) {
         const { userId } = signedInUser(ctx)
-        const found = await store.findOpenInvitation(tokenHash(body.token))
+        const hash = tokenHash(body.token)
+        const invited = await store.findOpenInvitation(hash)
+        const found = invited ?? (await firstOwnerLink(hash))
         if (!found) throw new ApiError('not_found')
         const me = await store.ownEmail(userId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return {
           orgName: found.orgName,
-          inviterName: found.inviterName,
-          role: found.role,
+          inviterName: invited?.inviterName ?? null,
+          role: invited?.role ?? ('owner' as const),
           expiresAt: iso(found.expiresAt),
           emailMatches: me.verified && me.email !== null && me.email.toLowerCase() === found.email.toLowerCase(),
         }
@@ -629,6 +683,8 @@ export function orgHandlers(
         const hash = tokenHash(body.token)
         const found = (await store.findOpenInvitation(hash)) ?? (await findGuestInvitation(deps, hash))
         if (found) return { orgName: found.orgName, inviterName: found.inviterName }
+        const first = await firstOwnerLink(hash)
+        if (first) return { orgName: first.orgName, inviterName: null, isFirstOwner: true as const }
         const step = await new HandoverStore(deps.db, deps.now, deps.auditSink).byToken(hash)
         if (!step) throw new ApiError('not_found')
         return { orgName: step.orgName, inviterName: step.askedBy }
@@ -641,8 +697,16 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         const { sessionId } = signedInUser(ctx)
-        const found = await store.findOpenInvitation(tokenHash(body.token))
-        if (!found) throw new ApiError('not_found')
+        const hash = tokenHash(body.token)
+        const found = await store.findOpenInvitation(hash)
+        if (!found) {
+          const first = await firstOwnerLink(hash)
+          if (!first) throw new ApiError('not_found')
+          const made = await store.acceptFirstOwner({ ...actorOf(ctx), sessionId }, first)
+          // as after `orgs.create`: the page asks for the switches of the organisation at once
+          await deps.flags.reread()
+          return made
+        }
         // PLT-12: the organisation's owners and admins hear of the new member, in the transaction that adds them.
         return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId }, async (tx, m) => {
           await letIntoStart(tx, specsContext(deps, ctx), specsActorOf(ctx), m)
@@ -699,5 +763,7 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
       ...(m.rights ? { rights: m.rights } : {}),
     })),
     currentOrgId,
+    /** EVR-5: for `myLanguages`; no part of the answer. */
+    standards: memberships,
   }
 }

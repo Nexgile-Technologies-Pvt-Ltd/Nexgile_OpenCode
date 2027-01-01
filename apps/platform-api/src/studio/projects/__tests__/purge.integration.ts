@@ -35,6 +35,7 @@ const FEW: Record<string, string> = {
   studio_project_people: 'at most 500 for each project',
   // a branch itself is a project, and goes before the main one
   studio_branches: 'one for each project',
+  studio_project_ways: 'one for each project', studio_step_values: 'at most 100 for each project',
   studio_project_locks: 'at most 50 that hold and 200 that ended, for each project', studio_unlock_asks: 'one of each person for a lock that holds, and they go with its end',
   // what is in the app store stays there, and forgets the project
   studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
@@ -81,6 +82,8 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
     values (${org}, ${given}, 1, 'waiting', 'x', 'x', 'it', 'MIT', 1, '[]', 1, 0, ${sum}, '{}', ${at})`
   await s`insert into studio_project_origins (org_id, project_id, ready_id) values (${org}, ${id}, 'offer')`
   await s`insert into studio_branches (org_id, project_id, is_protected, made_at) values (${org}, ${id}, true, ${at})`
+  await s`insert into studio_project_ways (org_id, project_id, set_at) values (${org}, ${id}, ${at})`
+  await s`insert into studio_step_values (org_id, id, project_id, file, added_at) values (${org}, gen_random_uuid(), ${id}, 'agent-package.yaml', ${at})`
   const text = Bun.randomUUIDv7()
   await s`insert into studio_texts (id, org_id, name, version) values (${text}, ${org}, ${`text-${id.slice(-12)}`}, 1)`
   await s`insert into studio_text_versions (org_id, text_id, version, title, description, file, sha256, characters, written_at) values (${org}, ${text}, 1, 'x', 'x', 'x', ${sum}, 1, ${at})`

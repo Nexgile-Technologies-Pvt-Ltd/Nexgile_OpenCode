@@ -113,7 +113,7 @@ The answer comes when the event is written down, before the first step of the ru
 
 Each event is a line: when it came, its name, what was answered, and the run or the reason why there is none. Of what came too often, and of more than 30 messages in an hour that did not show who sent them, there is one line for each minute with their number. The lines go back 30 days. Filter by what became of them, or search by the name or the id of the event.
 
-**Look** opens the message as it came. What has no place that the address asks for is marked beside it. A message is kept for 14 days, or fewer when the address says so, and 0 keeps none. It is encrypted, and goes with the personal data of the case of its run when that is deleted. A message that began no run belongs to no case, so it goes at the end of its days.
+**Look** opens the message as it came. What has no place that the address asks for is marked beside it. A message is kept for 14 days, or fewer when the address says so, and 0 keeps none. It is encrypted, and goes with the personal data of the case of its run when that is deleted. A message that began no run belongs to no case, so it goes at the end of its days. When [a person asks for the deletion of their data](requests-of-people.md), the program finds them in every message that is still there, and deletes it.
 
 Keys never stand there: no header that signs in, no cookie, not the `clientState` of Microsoft Graph, not the session of Salesforce, and of a message with a wrong key in a header only that it came.
 
@@ -180,7 +180,7 @@ areas:
 
 - **Switched off**, the addresses are those of the packages again, with Standard Webhooks or an access key, and with the secret of the settings file. Those that the area has made, and their pages and routes, are not there. What was said is kept, with its secrets, and holds again when the part is switched on.
 - **When the workflow is gone**, because a new release does not have it any more, an event gets 404 or 409 and the area hears it under [Problems](console.md) (`event_address.workflow_gone`). It goes on by itself when a release has the workflow again.
-- **In the record of the area**: `event_address.secret_made`, `event_address.old_secret_ended`, `event_address.taken_again` and `event_address.example_sent` with who it was, and `setting.changed`.
+- **In the record of the area**: `event_address.secret_made`, `event_address.old_secret_ended`, `event_address.taken_again` and `event_address.example_sent` with who it was, `event_address.message_deleted` with the number of the [request of a person](requests-of-people.md) for which a message was deleted, and `setting.changed`.
 - **In the database**: `event_secrets`, `event_messages` and `event_arrivals`. [database.md](database.md) has them.
 - **Beside the [refusals](runtime.md#what-an-operator-has-to-repair)** `event.refused` and `start.refused`, nothing new asks for attention.
 

@@ -21,7 +21,7 @@ import {
   type ComputerUseClaim,
   type PendingComputerUsePrompt,
 } from './session-manager/computer-use'
-import type { SessionManager } from './SessionManager'
+import { SessionManager } from './SessionManager'
 import type { ManagedSession } from './session-manager/managed-session'
 
 function fakeManager() {
@@ -272,6 +272,26 @@ describe('the screen of a cloud workspace (MCH-7)', () => {
       expect(calls.at(-1)).toEqual(['release', 'screen-chat'])
     } finally {
       unregisterSessionScopedToolCallbacks('screen-chat')
+    }
+  })
+
+  it('an agent that was at work before there was a screen can use it once it is there', async () => {
+    const host = { place: 'workspace', unavailableReason: async () => null, listWindows: async () => [], claim: async () => ({ changedHands: false }) } as unknown as ComputerUseHost
+    const { self } = fakeManager()
+    const chat = (id: string, agent: unknown) => ({ id, agent, workspace: { id: 'w1', rootPath: '/w' }, isProcessing: true }) as unknown as ManagedSession
+    const [early, asleep] = [chat('early', {}), chat('asleep', null)]
+    Object.assign(self, { computerUseHost: null, computerUseControllers: new Map(), sessions: new Map([['early', early], ['asleep', asleep]]), registerComputerUseFns, getComputerUseStatus: async () => ({ supported: true, reason: null }) })
+    registerComputerUseFns.call(self, early)
+    expect(getSessionScopedToolCallbacks('early')?.computerUseFns).toBeUndefined()
+    try {
+      SessionManager.prototype.setComputerUseHost.call(self, host)
+      expect((await getSessionScopedToolCallbacks('early')!.computerUseFns!.execute({ action: 'list_apps' })).text).toContain('No app windows are open')
+      // One without an agent gets it with its agent
+      expect(getSessionScopedToolCallbacks('asleep')?.computerUseFns).toBeUndefined()
+    } finally {
+      (self as unknown as { stopRevokingComputerUseGrants(): void }).stopRevokingComputerUseGrants()
+      setComputerUsePlace('computer')
+      unregisterSessionScopedToolCallbacks('early')
     }
   })
 

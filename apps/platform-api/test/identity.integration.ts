@@ -310,8 +310,10 @@ describe('the sign-in', () => {
     const again = await a.signIn(email, { prompt: 'login', returnTo: signInUrl.searchParams.get('returnTo')!, cookies: { nexgile_session: first.token } })
     expect(oidc.authorizeRequests.at(-1)!.get('prompt')).toBe('login')
     expect((await a.get('/api/v1/test/recent', again.cookie)).status).toBe(200)
-    // The old session was replaced (revoked as reauth) and gives 401.
-    expect((await a.get('/api/v1/me', first.cookie)).status).toBe(401)
+    // The old session was replaced (revoked as reauth) and gives 401. A tab may still ask with it at that moment: its answer leaves the new cookie alone.
+    const late = await a.get('/api/v1/me', first.cookie)
+    expect(late.status).toBe(401)
+    expect(late.headers.get('set-cookie')).toBeNull()
     const rows = await sessionsOf(first.userId)
     expect(rows.find((r) => r.id === first.sessionId)).toMatchObject({ revoked_reason: 'reauth' })
   })
@@ -538,6 +540,14 @@ describe('sign-in limits and untrusted values', () => {
     expect([res.status, res.headers.get('location')]).toEqual([302, '/sign-in?returnTo=%2Fspecs&error=too_many'])
     clock.now += 121_000
     expect((await a.get('/api/v1/auth/sign-in')).headers.get('location')).toStartWith(oidc.issuer)
+  })
+
+  test('whoever has IPv6 does not get past that limit with another address of the same network for each start', async () => {
+    const a = app({ config: { trustProxyHops: 1 } })
+    const from = async (address: string) => (await a.get('/api/v1/auth/sign-in', undefined, { 'x-forwarded-for': address })).headers.get('location')!
+    for (let i = 0; i < STARTS_PER_IP_MINUTE; i++) expect(await from(`2001:db8:5:5:${i + 1}::1`)).toStartWith(oidc.issuer)
+    expect(await from('2001:db8:5:5:ffff::1')).toEndWith('error=too_many')
+    expect(await from('2001:db8:5:6::1')).toStartWith(oidc.issuer)
   })
 
   test('a loginHint of 321 characters answers 400 validation_failed; a returnTo of 2,049 characters lands on /', async () => {

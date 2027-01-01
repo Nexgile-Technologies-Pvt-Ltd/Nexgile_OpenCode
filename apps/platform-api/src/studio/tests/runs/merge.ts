@@ -5,7 +5,9 @@
  */
 import { type CaseOfFile, cellsOf, type EndOfRun, EndOfRunSchema, endOfRun, isAsItCame, problemOfEnd, type SavedCase, testedOf, testOfPastCase, testOfSaved } from '@nexgile/agent-spec/make-tests'
 import { type AgentPackage, checkData, type PackageTest, TestSchema } from '@nexgile/agent-spec/schema'
-import { STUDIO_TEST_SETS_LIMITS as L, STUDIO_TESTS_LIMITS, type StudioSavedLooked, type StudioSetTests } from '@nexgile/platform-client'
+import type { StudioSavedLooked, StudioSetTests } from '@nexgile/platform-client'
+import { STUDIO_TEST_SETS_LIMITS as L } from '@nexgile/platform-client/schemas/studio-test-sets'
+import { STUDIO_TESTS_LIMITS } from '@nexgile/platform-client/schemas/studio-tests'
 
 type Fields = Record<string, unknown>
 const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value) ?? '')

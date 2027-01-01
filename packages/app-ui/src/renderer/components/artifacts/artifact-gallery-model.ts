@@ -16,6 +16,8 @@
  */
 
 import { ARTIFACT_TYPES, type ArtifactConfig, type ArtifactType } from '@nexgile/core/types'
+import { shownCollator, shownLocale } from '@nexgile/shared/i18n/shown-locale'
+import { hostNow } from '@nexgile/ui/host-clock'
 
 export type GalleryTab = 'all' | 'yours' | 'shared'
 export type GalleryMadeIn = 'chat' | 'project' | 'thread' | 'scheduled'
@@ -136,7 +138,7 @@ export function inDateRange(artifact: ArtifactConfig, range: GalleryDateRange, n
 }
 
 /** What the tab, the search and the filters keep, in the list's order. */
-export function filterGallery(list: readonly ArtifactConfig[], state: GalleryState, now: number = Date.now(), typeLabelOf?: (type: string) => string): ArtifactConfig[] {
+export function filterGallery(list: readonly ArtifactConfig[], state: GalleryState, now: number = hostNow(), typeLabelOf?: (type: string) => string): ArtifactConfig[] {
   const types = new Set(state.types)
   const projects = new Set(state.projectIds)
   const madeIn = new Set(state.madeIn)
@@ -153,22 +155,21 @@ export function filterGallery(list: readonly ArtifactConfig[], state: GallerySta
   })
 }
 
-const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
-
 /** Pinned first; then by `sort` (newest change, newest made, or name A to Z); ties by name, then id. */
 export function sortGallery(list: readonly ArtifactConfig[], sort: GallerySort): ArtifactConfig[] {
+  const collator = shownCollator({ sensitivity: 'base', numeric: true })
   return [...list].sort((a, b) => {
     const pinned = Number(!!b.pinned) - Number(!!a.pinned)
     if (pinned) return pinned
     let order = 0
     if (sort === 'updated') order = time(b.updatedAt) - time(a.updatedAt)
     else if (sort === 'created') order = time(b.createdAt) - time(a.createdAt)
-    return order || collator.compare(a.name ?? '', b.name ?? '') || a.id.localeCompare(b.id)
+    return order || collator.compare(a.name ?? '', b.name ?? '') || a.id.localeCompare(b.id, shownLocale())
   })
 }
 
 /** The gallery's items: filtered, then sorted. */
-export function galleryItems(list: readonly ArtifactConfig[], state: GalleryState, now: number = Date.now(), typeLabelOf?: (type: string) => string): ArtifactConfig[] {
+export function galleryItems(list: readonly ArtifactConfig[], state: GalleryState, now: number = hostNow(), typeLabelOf?: (type: string) => string): ArtifactConfig[] {
   return sortGallery(filterGallery(list, state, now, typeLabelOf), state.sort)
 }
 

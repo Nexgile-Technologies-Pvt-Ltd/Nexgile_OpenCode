@@ -134,7 +134,11 @@ export class Names {
 
   constructor(tables: readonly { schema: string; name: string }[]) {
     const bySchema = new Map<string, string[][]>()
-    for (const table of tables) bySchema.set(table.schema, [...(bySchema.get(table.schema) ?? []), wordsOf(table.name)])
+    for (const table of tables) {
+      const before = bySchema.get(table.schema)
+      if (before) before.push(wordsOf(table.name))
+      else bySchema.set(table.schema, [wordsOf(table.name)])
+    }
     for (const [schema, names] of bySchema) {
       const first = names.filter((words) => words.length > 1).map((words) => words[0]!)
       const counts = new Map<string, number>()

@@ -50,6 +50,8 @@ export const RPC_CHANNELS = {
     FILES_CHANGED: 'sessions:filesChanged',
     SEARCH_CONTENT: 'sessions:searchContent',
     EXPORT: 'sessions:export',
+    /** A chat to take along: as Markdown, as an HTML document, or the path of its folder. It only reads, so whoever looks on may ask for it too */
+    GET_COPY: 'sessions:getCopy',
     IMPORT: 'sessions:import',
     EXPORT_REMOTE_TRANSFER: 'sessions:exportRemoteTransfer',
     IMPORT_REMOTE_TRANSFER: 'sessions:importRemoteTransfer',
@@ -128,6 +130,8 @@ export const RPC_CHANNELS = {
     IMPORT_TRANSFER: 'file:importTransfer',
     /** WEB-14 (cloud runner only): sends a workspace file to object storage for the browser to download; answers the transfer */
     EXPORT_TRANSFER: 'file:exportTransfer',
+    /** SHW-8 (cloud runner only): how much the workspace's disk still takes, and the largest file it takes */
+    TRANSFER_ROOM: 'file:transferRoom',
   },
   fs: {
     SEARCH: 'fs:search',
@@ -306,6 +310,9 @@ export const RPC_CHANNELS = {
     SET_SUBAGENT_MODEL: 'settings:setSubagentModel',
     GET_HOOK_MODEL: 'settings:getHookModel',
     SET_HOOK_MODEL: 'settings:setHookModel',
+    /** Suggestions while somebody types (SHW-7): the settings with the model that holds, and changes of them */
+    GET_CODE_COMPLETION: 'settings:getCodeCompletion',
+    SET_CODE_COMPLETION: 'settings:setCodeCompletion',
     GET_INTENT_DETECTION: 'settings:getIntentDetection',
     SET_INTENT_DETECTION: 'settings:setIntentDetection',
     GET_DELEGATION_AUTO_APPROVALS: 'settings:getDelegationAutoApprovals',
@@ -508,6 +515,10 @@ export const RPC_CHANNELS = {
     UPDATE: 'plugins:update',
     /** (workspaceId, name, contentHash) → LoadedPlugin: accept the scan of an agent-registered plugin and turn it on (#66) */
     APPROVE_REVIEW: 'plugins:approveReview',
+    /** (workspaceId) → OrganizationPlugins | null: what the organisation allows, and its list (CTL-14) */
+    LIST_OF_ORGANIZATION: 'plugins:listOfOrganization',
+    /** (workspaceId, name, { overwrite? }?) → PluginInstallResult: one from that list (CTL-14) */
+    INSTALL_FROM_ORGANIZATION: 'plugins:installFromOrganization',
     /** push: (workspaceId, plugins: LoadedPlugin[]) */
     CHANGED: 'plugins:changed',
   },
@@ -846,6 +857,24 @@ export const RPC_CHANNELS = {
     UPDATE_ENTRY: 'memory:updateEntry',
     /** Empty one project's memory (PRJ-03). */
     CLEAR_PROJECT: 'memory:clearProject',
+    /** WIS-7: the look through the notes: what it found, looking now, an answer to a proposal, taking a change back, the settings, and the push when any of it changed. */
+    GET_TIDY: 'memory:getTidy',
+    LOOK_TIDY: 'memory:lookTidy',
+    ANSWER_TIDY: 'memory:answerTidy',
+    UNDO_TIDY: 'memory:undoTidy',
+    SET_TIDY: 'memory:setTidy',
+    TIDY_CHANGED: 'memory:tidyChanged',
+  },
+  /** WIS-6: the look back at a chat that ended: its numbers with words and proposals, making it, an answer to a proposal, taking one back, the proposals of a workstream together, what holds for the workspace, and the push when any of it changed. */
+  lookBack: {
+    GET: 'lookBack:get',
+    MAKE: 'lookBack:make',
+    ANSWER: 'lookBack:answer',
+    UNDO: 'lookBack:undo',
+    GET_WORKSTREAM: 'lookBack:getWorkstream',
+    GET_STATE: 'lookBack:getState',
+    SET: 'lookBack:set',
+    CHANGED: 'lookBack:changed',
   },
   caching: {
     GET_EXTENDED_PROMPT_CACHE: 'caching:getExtendedPromptCache',
@@ -1046,6 +1075,16 @@ export const RPC_CHANNELS = {
     CLOSE: 'webEditor:close',
   },
   /**
+   * The page of a creation that a person publishes (SHW-3); answered only by a cloud runner and called only by platform-api's publications
+   * service. The arguments and answers are in platform-client/internal publications.ts.
+   */
+  publications: {
+    // (PublicationsMakeArgs) → PublicationsMakeResult: draws the page of the newest version and looks for keys and personal data in it
+    MAKE: 'publications:make',
+    // (PublicationsPieceArgs) → PublicationsPieceResult: a piece of what was made
+    PIECE: 'publications:piece',
+  },
+  /**
    * Chats that move here from a person's computer (CLI-5) and to it (CLI-6); answered only by a cloud runner and called only by platform-api's
    * chat-moves service. The arguments and answers are in platform-client/internal chat-moves.ts.
    */
@@ -1085,6 +1124,8 @@ export const RPC_CHANNELS = {
     SEARCH_TEXT: 'workbench:searchText',
     /** Search view: replace matches in files, or preview what would change */
     REPLACE_TEXT: 'workbench:replaceText',
+    /** SHW-7: what could come next at the cursor (see protocol/code-completion.ts) */
+    COMPLETE_CODE: 'workbench:completeCode',
   },
   /** Source Control view: see protocol/source-control.ts. Each call takes the session's folder. */
   sourceControl: {
@@ -1193,7 +1234,23 @@ export const RPC_CHANNELS = {
     FRAME_ACK: 'screen:frame-ack',
     INPUT: 'screen:input',
     STATE_CHANGED: 'screen:state-changed',
+    /** MCH-2: of the screen of a thread's own machine. A name of its own, or a page would take it for the workspace's */
+    THREAD_STATE_CHANGED: 'screen:thread-state-changed',
     FRAME: 'screen:frame',
+  },
+  /** The phones of a cloud workspace for the apps that it builds (MCH-8): the runner serves these; the desktop has none */
+  phone: {
+    STATE: 'phone:state',
+    START: 'phone:start',
+    STOP: 'phone:stop',
+    TAKEOVER: 'phone:takeover',
+    DO: 'phone:do',
+    WATCH: 'phone:watch',
+    UNWATCH: 'phone:unwatch',
+    FRAME_ACK: 'phone:frame-ack',
+    INPUT: 'phone:input',
+    STATE_CHANGED: 'phone:state-changed',
+    FRAME: 'phone:frame',
   },
   /** Docker and the system packages of a cloud workspace (MCH-5): the runner serves these; the desktop has none */
   containers: {
@@ -1342,6 +1399,8 @@ export const RPC_CHANNELS = {
     RUN_SCHEDULE_NOW: 'automations:runScheduleNow',
     /** AUT-1: what came in from outside starts runs of tasks (workspaceId, TaskStart[]) → { results: TaskStartResult[] }; the platform alone calls it. */
     START_TASKS: 'automations:startTasks',
+    /** AUT-4: scripts of the workspace look at what came in for tasks (workspaceId, TaskCheckRun[]) → { results: TaskCheckSaid[] }; the platform alone calls it. */
+    CHECK_STARTS: 'automations:checkStarts',
     CHANGED: 'automations:changed',
     /** AUT-5: what a task may use at most, and what it used (workspaceId, taskId) → TaskLimitsView | null */
     GET_LIMITS: 'automations:getLimits',
@@ -1473,6 +1532,11 @@ export const RPC_CHANNELS = {
     /** MCH-2: where a thread that did not start will work, and what became of a note that one on a machine of its own wrote for the memory. */
     SET_THREAD_MACHINE: 'threads:setThreadMachine',
     ANSWER_MEMORY_NOTE: 'threads:answerMemoryNote',
+    /** AUT-7: the goal of a workstream that is a number: what the page Goal shows, setting and changing it, what people do with it, and one measurement to try it. */
+    GET_GOAL: 'threads:getGoal',
+    SET_GOAL: 'threads:setGoal',
+    ACT_ON_GOAL: 'threads:actOnGoal',
+    TRY_GOAL: 'threads:tryGoal',
     RUN_INSIGHTS: 'threads:runInsights',
     USE_INSIGHTS_CHANGE: 'threads:useInsightsChange',
     REMEMBER_INSIGHTS: 'threads:rememberInsights',
@@ -1480,6 +1544,8 @@ export const RPC_CHANNELS = {
     PR_ACTION: 'threads:prAction',
     /** THR-16: a PR card's switch: Tell the thread about failing checks and review comments, or Merge when ready. */
     SET_PR_SWITCH: 'threads:setPrSwitch',
+    /** PRQ-10: merge a stack of pull requests from below, stop that, or say how a part goes on whose part below was closed. */
+    STACK_ACTION: 'threads:stackAction',
     /** PRQ-8: the lines around the failure of a job that a PR card names. */
     GET_PR_JOB_LOG: 'threads:getPrJobLog',
     /** PRQ-11: what a pull request says, and whether it follows the team's template. */
@@ -1537,6 +1603,8 @@ export const RPC_CHANNELS = {
     READ_OUTSIDE_THREAD: 'threads:readOutsideThread',
     /** DOR-4: the answer to what it asks to approve, from a chat program (platform-api's cowork-chat service). */
     ANSWER_OUTSIDE_ASK: 'threads:answerOutsideAsk',
+    /** AUT-8: a workstream that lives in a channel of a chat program: words, answers and presses from there (platform-api's cowork-doors service). */
+    OUTSIDE_WORKSTREAM: 'threads:outsideWorkstream',
   },
   pages: {
     GET: 'pages:get',
@@ -1713,10 +1781,32 @@ export const RPC_CHANNELS = {
     LIST_WORKSPACES: 'cloudAccount:listWorkspaces',
     /** The account's own sign-in at the address in force (the Open a cloud workspace step) */
     SIGN_IN: 'cloudAccount:signIn',
+    /** The account's sign-in with a code that the person types in a browser, on this computer or on another one (CLI-1) */
+    SIGN_IN_WITH_CODE: 'cloudAccount:signInWithCode',
+    /** How that sign-in stands; answers when it ends, or after a while */
+    WAIT_FOR_CODE: 'cloudAccount:waitForCode',
+    /** A ticket for SSH into a cloud workspace, or for one of its ports, as the person who is signed in (CLI-4) */
+    OPEN_TUNNEL: 'cloudAccount:openTunnel',
     /** Adds a cloud workspace to this computer's workspace list (a local entry with `cloud`) */
     ADD_WORKSPACE: 'cloudAccount:addWorkspace',
     /** A gateway token for the routed client, asked on every connect to a cloud workspace (never kept) */
     GET_GATEWAY_TOKEN: 'cloudAccount:getGatewayToken',
+  },
+  /**
+   * Bring your setup (CLI-9: shared `setup-import/types.ts`): files of other tools, looked at and taken over. `home` is a home folder that was sent (a cloud
+   * workspace has none of yours); `keys` are the desktop app's shortcuts.
+   */
+  setupImport: {
+    /** (workspaceId, workingDirectory?, home?: SetupHome, keys?: SetupKeys) → SetupLook. Writes, runs and opens nothing. */
+    LOOK: 'setupImport:look',
+    /** (workspaceId, workingDirectory, SetupChoice[], home?, keys?) → SetupTakeResult. What it needs follows from the kinds of the choices. */
+    TAKE: 'setupImport:take',
+    /** (workspaceId, workingDirectory, id, values) → SetupWaitingSource[]: the keys of a source that was taken over */
+    SET_KEYS: 'setupImport:setKeys',
+    /** (workspaceId, workingDirectory, id, print) → SetupSwitchedOff[]: the commands of a command or a skill may run, as they were read */
+    LET_RUN: 'setupImport:letRun',
+    /** (repository?: name) → SetupHome: the home folder of this computer, without keys. Local only. */
+    COLLECT_HOME: 'setupImport:collectHome',
   },
   /**
    * A chat of this computer goes on in a cloud workspace (CLI-5: shared `chat-moves/to-cloud.ts`). Local only: the folder,
@@ -1739,13 +1829,37 @@ export const RPC_CHANNELS = {
     CHANGED: 'chatToCloud:changed',
   },
   /**
-   * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER is on the runner of a workspace, for platform-api's
-   * all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
+   * Folders of this computer that the person's own chats in the cloud may use (CLI-7: shared `local-folders`). All local only: the folders, the
+   * questions and Stop belong to this computer, in whichever window it asks.
+   */
+  localFolders: {
+    /** () → LocalFoldersState */
+    GET_STATE: 'localFolders:getState',
+    /** () → FolderCall[]: all that is kept of what chats did, the newest first. The state holds only the newest */
+    GET_CALLS: 'localFolders:getCalls',
+    /** () → FolderPlaces: the organisations it can be allowed for, and how far each one goes */
+    GET_PLACES: 'localFolders:getPlaces',
+    /** (path) → { real } | { why }: whether a folder can be picked */
+    LOOK: 'localFolders:look',
+    /** (ShareFoldersRequest) → ShareFoldersResult */
+    SHARE: 'localFolders:share',
+    /** () → void: at once */
+    STOP: 'localFolders:stop',
+    /** (question's id, 'yes' | 'no') → void */
+    ANSWER: 'localFolders:answer',
+    /** Push: the state */
+    CHANGED: 'localFolders:changed',
+  },
+  /**
+   * One list of all chats and threads of a person (CLI-8: shared `all-work/types.ts`). ANSWER and TELL are on the runner of a workspace, for
+   * platform-api's all-work service. The others are local only, also in a window of a cloud workspace: they join what this computer has with what the
    * workspaces of its cloud account have.
    */
   allWork: {
     /** (AllWorkRunnerAnswer) → AllWorkAnswerResult */
     ANSWER: 'allWork:answer',
+    /** (AllWorkRunnerTell) → AllWorkTellResult (EVR-4) */
+    TELL: 'allWork:tell',
     /** (isOpen) → WorkList: `isOpen` keeps it as fresh as a page needs it, for a minute */
     LIST: 'allWork:list',
     /** (words) → FoundWork: in the cloud, also what is too old for the list */
@@ -1757,12 +1871,29 @@ export const RPC_CHANNELS = {
     /** Push: a WorkChange */
     CHANGED: 'allWork:changed',
   },
+  /** One chat of a cloud workspace, shared alone (SHW-4: `internal/shared-chats.ts` of the platform client). On the runner, for platform-api only. */
+  sharedChats: {
+    /** () → void: what is shared has changed */
+    FOLLOW: 'sharedChats:follow',
+    /** (SharedChatAskedLook) → SharedChatLooked */
+    LOOK: 'sharedChats:look',
+    /** (SharedChatWords) → SharedChatTaken; only for the chat that the token names (`one-chat.ts`) */
+    SAY: 'sharedChats:say',
+    /** (SharedChatRunnerAnswer) → SharedChatAnswerResult; the same */
+    ANSWER: 'sharedChats:answer',
+  },
   /** The program for the terminal (CLI-1) at the engine of this computer, which may be the desktop app's. Local only. */
   terminalProgram: {
-    /** (sessionId, env) → boolean: the environment of the shell that the chat is used from, for the commands of its agent */
+    /** (sessionId, env, { endsWithClient? }) → boolean: the environment of the shell that the chat is used from, for the commands of its agent; whether it stops when this client is gone */
     SHELL: 'terminalProgram:shell',
     /** (isStopping) → HandOverAnswer: the desktop app opens, and the terminal's engine makes room for it */
     HAND_OVER: 'terminalProgram:handOver',
+    /** (workspaceId, folder) → FolderParts: the hooks and the MCP servers that files of this folder bring, and which of them a person allowed */
+    FOLDER_PARTS: 'terminalProgram:folderParts',
+    /** (CloudThreadsCall) → CloudThreadsAnswer: threads in the cloud (CLI-2) with this computer's sign-in there, whose tokens stay in the engine */
+    CLOUD_THREADS: 'terminalProgram:cloudThreads',
+    /** (CloudMapCall) → CloudMapAnswer: a question to the company map (USE-2) with this computer's sign-in at Nexgile Cloud; the token stays in the engine, and nothing of the answer is kept */
+    CLOUD_MAP: 'terminalProgram:cloudMap',
   },
   /**
    * A chat of a cloud workspace comes to this computer (CLI-6: shared `chat-moves/to-computer.ts`). Local only, also in a window of a cloud
@@ -1917,6 +2048,10 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
   // A print waits its turn among the runner's render checks and exports, then has 20 s (RUN-15)
   [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
+  // CLI-2: a call that waits for a change of a thread, or gets all that it changed
+  [RPC_CHANNELS.terminalProgram.CLOUD_THREADS]: 170_000,
+  // USE-2: the platform gives a question two and a half minutes
+  [RPC_CHANNELS.terminalProgram.CLOUD_MAP]: 170_000,
   // A page's button may run a script, which gets a minute
   [RPC_CHANNELS.pages.EXECUTE_ACTION]: 75_000,
   // The first `#codebase` of a large folder waits until its index is built: half a minute for 20,000 files
@@ -1936,6 +2071,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.threads.REWIND_THREAD]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.UNDO_REWIND]: WORKTREE_TIMEOUT_MS,
   [RPC_CHANNELS.threads.KEEP_ATTEMPT]: WORKTREE_TIMEOUT_MS,
+  // It lays the repository out, runs the setup command and measures once, which may take 10 min
+  [RPC_CHANNELS.threads.TRY_GOAL]: 11 * 60_000,
   // It clones a repository that is not on the machine yet (10 min)
   [RPC_CHANNELS.git.CREATE_WORKTREE]: 12 * 60_000,
 }

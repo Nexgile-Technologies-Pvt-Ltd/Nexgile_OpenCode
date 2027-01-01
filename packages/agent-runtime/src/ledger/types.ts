@@ -14,8 +14,8 @@ export type Evidence =
    * where the last one ended.
    */
   | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true; notArrived?: true; goesOn?: true }
-  /** `forGood`: no later look will show more, so nobody waits for one. `clearInMs`: so long after this, the same call can say it, and before that nobody asks. */
-  | { saw: 'unclear'; code: string; message: string; forGood?: true; clearInMs?: number }
+  /** `forGood`: no later look will show more, so nobody waits for one. `clearInMs`: so long after this, the same call can say it, and before that nobody asks. `mayBeAPart`: what stands there can be a part of it, so no other look is taken for a proof. */
+  | { saw: 'unclear'; code: string; message: string; forGood?: true; clearInMs?: number; mayBeAPart?: true }
   /** An agent of another platform has taken the work, and is done later. `waitsFor`: the turn of its task. At `until`, nobody waits any longer. */
   | { saw: 'at_work'; waitsFor: string; until: Date }
 

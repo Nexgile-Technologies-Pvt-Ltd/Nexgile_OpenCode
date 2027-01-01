@@ -9,6 +9,7 @@ import { applyMove, type PlacedFeature } from '../features/tree-model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { searchWords } from '@nexgile/spec-model/document-parts'
 import { treeItems, type TreeHits, type TreeItem } from './spec-tree'
+import { ReadOnce } from './read-once'
 import { useChangingTree, type ChangingTree, type ContentsActions } from './useChangingTree'
 
 /** Somebody else's change shows within this time and what the server needs to answer. */
@@ -34,8 +35,14 @@ export interface SpecTreeActions extends ContentsActions {
   moveFeature(featureId: string, body: MoveFeatureBody): Promise<void>
 }
 
+/** The page of a document opens twice: with the frame while the document is read, and with the document. In a large project the tree takes longer than that. */
+const opening = new ReadOnce<SpecTree>()
+
 export function useSpecTree(client: SpecsClient, orgId: string, projectId: string): { state: SpecTreeState; reload(): Promise<void>; actions: SpecTreeActions } {
-  const source = useMemo(() => ({ read: () => client.call('specs.contents.tree', { params: { orgId, projectId } }), itemsOf: treeItems, gapMs: TREE_GAP_MS }), [client, orgId, projectId])
+  const source = useMemo(() => {
+    const read = () => client.call('specs.contents.tree', { params: { orgId, projectId } })
+    return { read, readAtOpening: () => opening.read(client, projectId, read), forget: () => opening.forget(client, projectId), itemsOf: treeItems, gapMs: TREE_GAP_MS }
+  }, [client, orgId, projectId])
   const { state: read, reload, actions: folders, change } = useChangingTree<SpecTree>(client, orgId, projectId, source)
   const state = useMemo(() => stateOf(read), [read])
   const moveFeature = useCallback<SpecTreeActions['moveFeature']>(

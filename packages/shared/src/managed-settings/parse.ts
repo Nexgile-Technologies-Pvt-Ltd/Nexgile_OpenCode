@@ -185,6 +185,12 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
         else problem(rawKey, `"${String(value)}" is neither true nor false.`);
         break;
       }
+      case 'allowCloudFolders': {
+        const allowed = onOff(value);
+        if (allowed !== null) settings.allowCloudFolders = allowed;
+        else problem(rawKey, `"${String(value)}" is neither true nor false.`);
+        break;
+      }
       case 'allowedModels':
       case 'allowedMcpServers':
       case 'teamSteeringPaths': {

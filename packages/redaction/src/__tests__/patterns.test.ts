@@ -34,7 +34,7 @@ describe('utils/redaction', () => {
       ['xapp-', `1-A0123ABCD-1234567890-${mixed}`], ['xoxe-', `1-${mixed}`], ['xoxe.xoxb-', `1-${mixed}`], ['xoxe.xapp-', `1-${mixed}`],
       ['gloas-', mixed], ['gldt-', mixed.slice(0, 20)], ['glrt-', `t1_${mixed}`], ['glptt-', mixed], ['glsoat-', mixed],
       ['ATATT', `3xFfGF0${mixed}_${mixed}=ABCDEF01`], ['ATCTT', `3xFfGN0${mixed}`], ['lin_api_', mixed], ['lin_oauth_', mixed + mixed], ['lin_wh_', mixed], ['figd_', `${mixed}-_x`],
-      ['ngp_', `${mixed}-_abc`], ['ngs_', mixed], ['ngat_', mixed], ['ngrt_', mixed], ['ngac_', mixed], ['nrb_', mixed], ['nrs_', mixed], ['nxs_', mixed + mixed], ['nfs_', mixed], ['nfa_', mixed], ['nxkp_', mixed], ['nxr_', mixed], ['ngt_', `0192_${mixed}`], ['NXM-', 'AB12-CD34-EF56-GH78'],
+      ['ngp_', `${mixed}-_abc`], ['ngs_', mixed], ['ngat_', mixed], ['ngrt_', mixed], ['ngac_', mixed], ['ngdc_', mixed], ['nrb_', mixed], ['nrs_', mixed], ['nxs_', mixed + mixed], ['nfs_', mixed], ['nfa_', mixed], ['nxkp_', mixed], ['nxr_', mixed], ['ngt_', `0192_${mixed}`], ['NXM-', 'AB12-CD34-EF56-GH78'],
     ];
     for (const [begin, rest] of keys) expect(redactSecretsInText(`Use ${begin}${rest}, then wait.`)).toBe(`Use ${begin}${REDACTED_VALUE}, then wait.`);
     expect(redactSecretsInText(`curl https://app.example.test/api/v1/starts/nxs_${mixed}`)).toBe(`curl https://app.example.test/api/v1/starts/nxs_${REDACTED_VALUE}`);

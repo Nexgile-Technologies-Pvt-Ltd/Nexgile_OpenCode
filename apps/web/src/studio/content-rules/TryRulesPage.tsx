@@ -146,7 +146,7 @@ export function TryRulesView({ client, org, page, older, projects, examples, cho
   const lacks = project === null ? 'project' : memberAllows(org, 'studio.package.edit') && studioRightAllows(project, 'studio.package.edit') ? null : 'right'
   const asksWhere = answered && !isOld ? asksForRuntime(answered.answer.tried) : null
   const askRuntime = asksWhere && (
-    <AskRuntime client={client} orgId={orgId} orgSlug={slug} lacks={lacks} isBusy={busy !== null} isAsking={busy === 'there'} onStop={trying.stop}
+    <AskRuntime client={client} orgId={orgId} orgSlug={slug} lacks={lacks} unit={project?.unit} isBusy={busy !== null} isAsking={busy === 'there'} onStop={trying.stop}
       onAsk={async (where) => {
         setSaid(null)
         const next = await trying.ask(latest.current, where)

@@ -1,6 +1,6 @@
 /** The library of decision tables in the database (FLW-4; migration 0548_studio_decision_tables.sql says what the rows mean). Every function runs in the caller's organisation transaction. */
 import { forNobody, type OrgTx } from '@nexgile/db'
-import type { StudioDecisionTableInfo, StudioDecisionTableOwner, StudioDecisionTableUse, StudioDecisionTableVersion } from '@nexgile/platform-client'
+import { STUDIO_DECISION_TABLE_LIMITS as L, type StudioDecisionTableInfo, type StudioDecisionTableOwner, type StudioDecisionTableUse, type StudioDecisionTableVersion } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
 import { person } from '../projects/store.ts'
 import type { TableWords } from './reading.ts'
@@ -160,6 +160,18 @@ export const inProjects = (tx: OrgTx, names: readonly string[]): Promise<InProje
         join studio_files f on f.org_id = ${tx.orgId} and f.project_id = p.id and f.to_version is null and f.path = any(${textList(tx, names.map((name) => `ontology/rules/${name}.yaml`))})
       where p.org_id = ${tx.orgId} and p.branch_of is null and p.deleted_at is null) h
     where version is not null order by lower(title), "projectId"`
+
+/**
+ * The number of the first version of a new table. Projects keep their copy when a table is deleted, and only its name and its number say what it is a copy
+ * of. So a new one with that name goes on after the numbers that any project has, also one that is not seen, a branch, and a deleted one. Numbers far above
+ * are somebody's own.
+ */
+export async function firstVersion(tx: OrgTx, name: string): Promise<number> {
+  const [row] = await forNobody(tx, () => tx.named('studio.decision_tables.first_version')<{ version: number }>`
+    select coalesce(max(version) filter (where version <= ${L.versionNumber / 2}), 0) + 1 as version from (
+      select ${VERSION(tx)} as version from studio_files f where f.org_id = ${tx.orgId} and f.to_version is null and f.path = ${`ontology/rules/${name}.yaml`}) h`)
+  return row!.version
+}
 
 /** The same as numbers, for all tables of the library. */
 export const countsInProjects = (tx: OrgTx): Promise<Array<{ name: string; version: number; projects: number }>> =>

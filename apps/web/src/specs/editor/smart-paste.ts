@@ -253,7 +253,8 @@ function insertBeside(tr: Transaction, depth: number, blocks: Fragment): boolean
  * - **items of a list of the same kind** come after the item, as items of its list, not as a list inside it.
  *
  * The first block of a slice that is open there (text copied from the middle of a page) joins the text the caret is in,
- * as anywhere. Null when the paste is neither.
+ * as anywhere. So does the text behind the caret with the last block, where that one is open and more than the section was
+ * pasted; else it comes below it. Null when the paste is neither.
  */
 export function pasteBesideItem(state: EditorState, slice: Slice): Transaction | null {
   const tr = state.tr
@@ -269,6 +270,10 @@ export function pasteBesideItem(state: EditorState, slice: Slice): Transaction |
   const above = section < 0 ? blocks : blocks.slice(0, section)
   const items = slice.openStart === 0 && above.length === 1 && above[0]!.type === $from.node(list).type ? above[0]!.content : null
   if (section < 0 && !items) return null
+  // what stands behind the caret comes behind all of it: beside the lists above the section it would stand before the section
+  const rest = section > 0 ? $from.parent.content.cut($from.parentOffset) : Fragment.empty
+  const below = rest.size > 0 ? $from.node(-1).content.cut($from.after() - $from.start(-1)) : Fragment.empty
+  if (rest.size > 0) tr.delete($from.after(), $from.end(-1)).delete($from.pos, $from.end())
   if (items) {
     if (!insertBeside(tr, list + 1, items)) return null
   } else if (above.length > 0) {
@@ -276,7 +281,28 @@ export function pasteBesideItem(state: EditorState, slice: Slice): Transaction |
   }
   if (section < 0) return tr
   const outer = listsAround(tr.selection.$from)[0]
-  return outer !== undefined && insertBeside(tr, outer, Fragment.fromArray(blocks.slice(section))) ? tr : null
+  if (outer === undefined || !insertBeside(tr, outer, Fragment.fromArray(blocks.slice(section)))) return null
+  return rest.size > 0 ? putBehind(tr, rest, below, slice.openEnd > 0) : tr
+}
+
+/**
+ * Puts `rest`, the second half of a text, behind what was just pasted: in its last text (`joins`), else in a paragraph under it; and under that the
+ * blocks that stood below it in its item. The caret stays before it.
+ */
+function putBehind(tr: Transaction, rest: Fragment, below: Fragment, joins: boolean): Transaction {
+  const { $from, from } = tr.selection
+  const { parent } = $from
+  const { schema } = tr.doc.type
+  if (joins && parent.isTextblock) {
+    const words = parent.type.spec.code ? schema.text(rest.textBetween(0, rest.size, undefined, ' ')) : null
+    tr.insert(from, words ?? Fragment.fromArray(rest.content.map(node => node.mark(parent.type.allowedMarks(node.marks)))))
+  } else tr.insert($from.after(1), schema.nodes[N.paragraph]!.create(null, rest))
+  if (below.size > 0) {
+    const $text = tr.doc.resolve(joins ? from : $from.after(1) + 1)
+    const index = $text.index(-1) + 1
+    tr.insert($text.node(-1).canReplace(index, index, below) ? $text.after() : $text.after(1), below)
+  }
+  return tr.setSelection(TextSelection.create(tr.doc, from))
 }
 
 /** The lines of a plan below its line `index` that belong to the same task: its requirements and details, up to the next task. */
@@ -292,7 +318,9 @@ const lineOfPlan = (line: ProseMirrorNode): string => `${line.type.name} ${line.
  * Tasks pasted in a plan. What stands below a task (its requirements, its details) stays with it: behind the pasted tasks it became the last
  * one's, so a task had the requirements of another. Whole tasks (Markdown) stand beside the task the caret is in, before it from the start of
  * its text; a task that holds nothing gives its place. Tasks copied from their text on join the text at the caret, as anywhere; a line that the
- * first of them brings along is not there twice, so a plan that was cut and pasted back is what it was. Null when the paste is another one.
+ * first of them brings along is not there twice, so a plan that was cut and pasted back is what it was. Where the caret is in the middle of a text,
+ * its second half comes behind what was pasted, and what stands below goes with it; so it does when no other task comes with the first. Null when
+ * the paste is another one.
  */
 export function pasteInPlan(state: EditorState, slice: Slice): Transaction | null {
   const { $from, $to, from, to, empty } = state.selection
@@ -318,6 +346,11 @@ export function pasteInPlan(state: EditorState, slice: Slice): Transaction | nul
     return tr.setSelection(Selection.near(tr.doc.resolve(place + pasted.content.size), -1))
   }
   if (own.length === 0 && !isWhole) return null
+  const brought = linesBelow(pasted, 0)
+  if (!isWhole && ($at.parentOffset < $at.parent.content.size || brought.length === pasted.childCount - 1)) {
+    const said = brought.map(lineOfPlan)
+    return tr.replaceWith($at.after(), behind, own.filter(one => !said.includes(lineOfPlan(one)))).replaceSelection(slice)
+  }
   tr.delete($at.after(), behind)
   if (isWhole) tr.replaceWith(line, $at.after(), pasted.content).setSelection(Selection.near(tr.doc.resolve(line + pasted.content.size), -1))
   else tr.replaceSelection(slice)
@@ -327,13 +360,41 @@ export function pasteInPlan(state: EditorState, slice: Slice): Transaction | nul
 }
 
 /**
+ * Tasks pasted in a quote come behind it, or between its halves: no quote holds tasks in Markdown, where their boxes and numbers were words. The
+ * text of the first one, copied from its middle on, joins the quote; what stood behind the caret joins the last one, as anywhere. Null when the
+ * paste is another one.
+ */
+export function pasteTasksInQuote(state: EditorState, slice: Slice): Transaction | null {
+  const tr = state.tr
+  if (!state.selection.empty) tr.deleteSelection()
+  const { $from } = tr.selection
+  const blocks: ProseMirrorNode[] = []
+  slice.content.forEach(block => blocks.push(block))
+  const first = blocks.findIndex(block => block.type.name === N.specTaskList)
+  if (first < 0 || $from.depth < 2 || $from.node(1).type.name !== N.blockquote) return null
+  const rest = slice.openEnd > 0 ? $from.parent.content.cut($from.parentOffset) : Fragment.empty
+  if (rest.size > 0) tr.delete($from.pos, $from.end())
+  const joins = first === 0 && slice.openStart > 0
+  const behind = blocks.slice(first)
+  if (first > 0) tr.replaceSelection(new Slice(Fragment.fromArray(blocks.slice(0, first)), slice.openStart, blocks[first - 1]!.type.name === N.paragraph ? 1 : 0))
+  else if (joins) {
+    const [plan, text] = [behind[0]!, behind[0]!.firstChild!]
+    if (text.isTextblock) tr.insert(tr.selection.from, text.content)
+    if (plan.childCount > 1) behind[0] = plan.copy(plan.content.cut(text.nodeSize))
+    else behind.shift()
+  }
+  if (behind.length > 0 && !insertBeside(tr, 1, Fragment.fromArray(behind))) return null
+  return rest.size > 0 ? putBehind(tr, rest, Fragment.empty, true) : tr
+}
+
+/**
  * The slice in place of the selection. Blocks pasted over a section, from the start of its heading into another block, take the heading's
  * place too: ProseMirror would keep it, empty, above them. A section or items pasted in an item of a list come beside it (`pasteBesideItem`),
- * tasks beside the one the caret is in (`pasteInPlan`).
+ * tasks beside the one the caret is in (`pasteInPlan`), and behind a quote (`pasteTasksInQuote`).
  */
 export function pasteTransaction(state: EditorState, slice: Slice): Transaction {
   const { $from, $to } = state.selection
-  const beside = pasteInPlan(state, slice) ?? pasteBesideItem(state, slice)
+  const beside = pasteInPlan(state, slice) ?? pasteBesideItem(state, slice) ?? pasteTasksInQuote(state, slice)
   if (beside) return beside
   const tr = state.tr.replaceSelection(slice)
   if (slice.openStart === 0 && $from.parent.type.name === N.heading && $from.parentOffset === 0 && !$from.sameParent($to)) {
@@ -341,6 +402,31 @@ export function pasteTransaction(state: EditorState, slice: Slice): Transaction 
     if (heading?.type.name === N.heading && heading.content.size === 0) tr.delete($from.before(), $from.before() + heading.nodeSize)
   }
   return tr
+}
+
+/**
+ * After a paste: the list the caret is at the end of goes on with the one of its kind directly below it, and so do the lists around it. Read from
+ * Markdown they are one. A heading and half a list that were cut and pasted back left two, and the numbers of the criteria began again at 1. An item
+ * there that lost its text to the cut, and only holds what stood below it, gives that to the item before it.
+ */
+export function joinListsBelow(state: EditorState): Transaction | null {
+  const { $from } = state.selection
+  const tr = state.tr
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const list = $from.node(depth)
+    if (!(LISTS.has(list.type.name) || list.type.name === N.specTaskList) || $from.index(depth) < list.childCount - 1) continue
+    const end = $from.after(depth)
+    const below = state.doc.resolve(end).nodeAfter
+    if (below?.type !== list.type || below.attrs.marker !== list.attrs.marker || below.attrs.delimiter !== list.attrs.delimiter) continue
+    const between = tr.mapping.map(end) - 1
+    tr.join(between + 1)
+    const item = below.firstChild!
+    if (item.type.name !== N.listItem || item.childCount < 2 || !item.firstChild!.isTextblock || item.firstChild!.content.size > 0) continue
+    tr.join(between).delete(between - 1, between - 1 + item.firstChild!.nodeSize)
+    const { nodeBefore, nodeAfter } = tr.doc.resolve(between - 1)
+    if (nodeBefore && LISTS.has(nodeBefore.type.name) && nodeBefore.type === nodeAfter?.type) tr.join(between - 1)
+  }
+  return tr.docChanged ? tr : null
 }
 
 export const smartPasteKey = new PluginKey('specSmartPaste')
@@ -383,6 +469,7 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
   return new Plugin({
     key: smartPasteKey,
     view: () => ({ destroy: () => clearTimeout(timer) }),
+    appendTransaction: (transactions, _before, state) => (!isSuggesting(state) && transactions.some(tr => tr.docChanged && tr.getMeta('paste') === true) ? joinListsBelow(state) : null),
     props: {
       handleDOMEvents: {
         keydown: (view, event) => {

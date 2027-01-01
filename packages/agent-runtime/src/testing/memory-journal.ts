@@ -31,7 +31,7 @@ export class MemoryJournal implements Journal {
     if (!this.runs.has(start.scope.runId)) this.runs.set(start.scope.runId, { start: structuredClone(start), state: 'running', result: null, observationIds: [] })
     const { scope, workflow, startedBy, input, passOn, connections, parentRunId } = start
     const { uses } = this.runs.get(scope.runId)!.start
-    await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn }, ...(connections && { connections: { ...connections } }), ...(parentRunId === null && uses && uses.length > 0 && { uses: uses.map(toldUse) }) } })
+    await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', ...(connections ? { v: 3, connections: { ...connections } } : { v: 2 }), workflow, startedBy, input, headers: { ...passOn }, ...(parentRunId === null && uses && uses.length > 0 && { uses: uses.map(toldUse) }) } })
     return uses
   }
 

@@ -649,7 +649,7 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
   }
 
   const server = createServer({ noDelay: true }, comes)
-  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
+  await new Promise<void>((resolve, reject) => void server.once('error', reject).listen(port, '127.0.0.1', () => { server.off('error', reject); resolve() }))
 
   // --- the services of AWS ---
 

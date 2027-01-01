@@ -32,6 +32,7 @@ import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { findConnection } from '../connections/store.ts'
 import type { KnowledgeContext } from '../files.ts'
+import { lockKnowledge } from '../lock.ts'
 import { enqueueMeetingsLook, MEETINGS_DUE_JOB, MEETINGS_LOOK_JOB } from '../queue.ts'
 import { SignInNeeded } from '../systems/people.ts'
 import { digestOf, type MeetingsOfPerson, type MeetingThere, type Participant, type TranscriptPart } from './place.ts'
@@ -368,6 +369,7 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
     return deps.db.withOrg(
       orgId,
       async (tx) => {
+        await lockKnowledge(tx)
         const row = await lockArrival(tx, userId, meeting.id)
         if (row?.state !== meeting.state || row.isPrivate) return 'not_taken'
         const refused = await tx.readFilesAs('platform', () => takeIntoProject(tx, deps.knowledge, actor, place, row, url, now()))
@@ -416,7 +418,7 @@ export async function lookForDue(deps: Pick<LookDeps, 'db' | 'connections'>): Pr
     'knowledge.sync',
     (tx) => tx.named('knowledge.meetings.due_looks')<Who>`
       select p.org_id as "orgId", p.connection_id as "connectionId", p.user_id as "userId" from connected_system_people p join organizations o on o.id = p.org_id
-      where p.next_look_at <= ${now} and o.deleted_at is null and o.suspended_at is null order by p.next_look_at limit ${BATCH}`,
+      where p.next_look_at <= ${now} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null order by p.next_look_at limit ${BATCH}`,
     { name: 'knowledge.meetings.due' },
   )
   let queued = 0

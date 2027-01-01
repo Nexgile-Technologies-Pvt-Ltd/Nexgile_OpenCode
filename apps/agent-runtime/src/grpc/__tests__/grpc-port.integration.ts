@@ -1,9 +1,10 @@
 /** The port of the gRPC interface (BLD-11): when it is there, what it says without a sign-in, what stands between it and a program, and how it goes when the Runtime stops. */
+import { getEventListeners } from 'node:events'
 import { existsSync, readFileSync, readlinkSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import { connect } from 'node:net'
 import * as grpc from '@grpc/grpc-js'
-import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import type { Program } from '../../program.ts'
 import { addKey, addPerson, call, type TestCaller } from '../../__tests__/callers.ts'
 import { activate } from '../../__tests__/orders.ts'
@@ -11,7 +12,6 @@ import { WORKFLOWS } from '../../__tests__/programs-world.ts'
 import { recordedRun } from '../../__tests__/recorded-run.ts'
 import { createInstallation, type TestInstallation, withFeatures } from '../../__tests__/test-program.ts'
 import { until } from '../../__tests__/test-runs.ts'
-import { decode, encode } from '../codec.ts'
 import { type Came, type Company, company, freePorts, grpcPart, type Json, type Port, TestClient } from './grpc-world.ts'
 
 setDefaultTimeout(60_000)
@@ -104,24 +104,26 @@ describe('without a sign-in', () => {
     expect(status[(await probe.call('Runs.List', { area: 'finance' })).code]).toBe('UNIMPLEMENTED')
   })
 
-  test('nobody hears what there is; with an access key and only where the settings allow it, a tool does', async () => {
-    const look = async (port: number, isPlain: boolean, who: TestCaller | null, version = 'v1'): Promise<unknown> => {
-      const client = clientOf(port, { isPlain })
-      const metadata = new grpc.Metadata()
-      if (who) metadata.set('authorization', who.headers.authorization!)
-      const same = (value: Buffer): Buffer => value
-      const open = client.line.makeBidiStreamRequest(`/grpc.reflection.${version}.ServerReflection/ServerReflectionInfo`, same, same, metadata, { deadline: Date.now() + 5_000 })
-      const { promise, resolve } = Promise.withResolvers<unknown>()
-      let services: unknown = null
-      open.on('data', (bytes: Buffer) => {
-        services = ((decode('grpc.reflection.v1.ServerReflectionResponse', bytes, { isRequest: false }) as Json).listServicesResponse.service as Json[]).map(({ name }) => name).sort()
-        open.end()
-      })
-      open.on('error', () => {})
-      open.on('status', ({ code }) => resolve(code === status.OK ? services : status[code]))
-      open.write(encode('grpc.reflection.v1.ServerReflectionRequest', { listServices: '*' }))
-      return await promise
+  test('probes that follow the health and go leave nothing behind in the program', async () => {
+    const MANY = 40
+    const gone = new AbortController()
+    const spy = spyOn(AbortSignal.prototype, 'addEventListener')
+    /** At the signal at which most of them listen: that is the one that says that the program ends. */
+    const most = () => Math.max(0, ...new Set(spy.mock.contexts as AbortSignal[]).values().filter((signal) => signal !== gone.signal).map((signal) => getEventListeners(signal, 'abort').length))
+    try {
+      const probe = clientOf(ports!.health, { isPlain: true, who: undefined })
+      const said = Array.from({ length: MANY }, () => probe.healthFollowed(gone.signal))
+      await until('all of them listen', () => most() >= MANY)
+      gone.abort()
+      await Promise.all(said)
+      await until('nobody of them listens any more', () => most() < MANY / 2)
+    } finally {
+      spy.mockRestore()
     }
+  })
+
+  test('nobody hears what there is; with an access key and only where the settings allow it, a tool does', async () => {
+    const look = async (port: number, isPlain: boolean, who: TestCaller | null, version = 'v1') => await clientOf(port, { isPlain }).services({ who, version })
     expect(await look(ports!.port, false, shop)).toBe('UNIMPLEMENTED')
     expect(await look(others!.port, true, null)).toBe('UNAUTHENTICATED')
     expect(await look(others!.port, true, { id: '', headers: { authorization: 'Bearer nxr_wrong' } })).toBe('UNAUTHENTICATED')

@@ -6,11 +6,12 @@ import type { RunEvent, RunScope } from '@nexgile/agent-runtime/contracts'
 import { type NewerVersion, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { listTroubles } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { unzipSync } from 'fflate'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { recordedRun, scopeOf } from './recorded-run.ts'
-import { createInstallation, type TestInstallation } from './test-program.ts'
+import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
 let t: TestInstallation
 let program: Program
@@ -18,7 +19,7 @@ let newer: NewerVersion
 let release: { id: string; package: string }
 const who = {} as Record<'auditor' | 'operator' | 'builder', TestCaller>
 beforeAll(async () => {
-  t = await createInstallation()
+  t = await createInstallation(withFeatures('files', 'organization_rules'))
   program = await t.start({ parts: ({ recordKeeper }) => [recordKeeper] })
   for (const role of ['auditor', 'operator', 'builder'] as const) who[role] = await addPerson(program, role, { finance: [role] })
   release = { id: await installedRelease(program), package: 'refund' }
@@ -91,3 +92,53 @@ test('the hourly check says it once in the log as a warning, and nobody is calle
   expect((await get(who.auditor, one.runId, '/check')).body).toMatchObject({ notListed: 3, problem: { code: 'newer' } })
   await next.stop()
 }, 30_000)
+
+test('a word that only the newer version knows takes no list away: it stands there as it was written, and the log names it', async () => {
+  const ada = await addPerson(program, 'administrator', { finance: ['administrator'] })
+  const made = await call(program, ada, 'POST', '/api/v1/areas/finance/access-keys', { name: 'Night watch', role: 'operator', endsAt: new Date(program.runtime.clock.now().getTime() + 86_400_000).toISOString() })
+  expect(made.status).toBe(201)
+  const keys = () => call(program, ada, 'GET', '/api/v1/areas/finance/access-keys')
+  await t.owner`alter table access_keys drop constraint access_keys_role_check`
+  await t.owner`update access_keys set role = 'night_watch' where name = 'Night watch'`
+  // with tables that this version knows it is a mistake of ours, as ever
+  expect((await keys()).status).toBe(500)
+
+  await t.owner`insert into schema_migrations (id, name, sha256, duration_ms) values (9999, 'night_watch', ${'a'.repeat(64)}, 1)`
+  t.lines.length = 0
+  const { status, body } = await keys()
+  expect([status, body.keys]).toEqual([200, [expect.objectContaining({ name: 'Night watch', role: 'night_watch' })]])
+  expect(t.lines.filter(({ event }) => event === 'answer_has_newer_words')).toEqual([expect.objectContaining({ level: 'warn', route: 'access_keys.list', words: 'keys.role: night_watch' })])
+  // such a key may nothing here, and it can be taken away
+  const withKey = await fetch(`${program.url}/api/v1/areas/finance/runs`, { headers: { authorization: `Bearer ${made.body.key}` } })
+  expect(withKey.status).toBe(401)
+  expect((await call(program, ada, 'DELETE', `/api/v1/areas/finance/access-keys/${body.keys[0].id}`)).status).toBeLessThan(300)
+  expect((await keys()).body.keys[0].revokedAt).not.toBeNull()
+})
+
+test('the files of an area, what its rules found and the archive for an auditor are there with a word of the newer version in them', async () => {
+  const { runId, caseId } = await aRun()
+  await t.owner.unsafe('alter table files drop constraint files_given_as_check; alter table rule_finds drop constraint rule_finds_severity_check, drop constraint rule_finds_follows_check; alter table person_requests drop constraint person_requests_what_check, drop constraint person_requests_came_by_check')
+  await t.owner`
+    insert into files (area_id, id, run_id, case_id, state, name, type, size, given_as, given_by, added_at)
+    values ('finance', ${`file-${crypto.randomUUID()}`}, ${runId}, ${caseId}, 'ready', 'letter.txt', 'text/plain', 5, 'pigeon', 'post', now())`
+  await t.owner`
+    insert into rule_finds (area_id, came_to, what, rule, run_id, severity, follows, times, first_at, last_at)
+    values ('finance', ${runId}, 'rule', 'pigeons', ${runId}, 'unheard_of', 'fly', 1, now(), now()), ('finance', ${runId}, 'rule', 'cats', ${runId}, 'critical', 'refuse', 1, now(), now())`
+  await t.owner`
+    insert into person_requests (area_id, number, key, what, laws, came_on, came_by, due_on, places, noted_by, noted_at, changed_at)
+    values ('finance', 1, ${crypto.randomUUID()}, 'forget_me', '["gdpr"]', current_date, 'pigeon', current_date + 30, '[]', 'somebody', now(), now())`
+  const ask = (path: string) => call(program, who.auditor, 'GET', `/api/v1/areas/finance/${path}`)
+
+  const files = await ask('files')
+  expect([files.status, files.body.files?.map(({ name, who: by }: any) => [name, by])]).toEqual([200, [['letter.txt', { kind: 'pigeon', name: null }]]])
+  const finds = await ask('rule-finds')
+  // nobody here can say how bad it is: it stands first
+  expect([finds.status, JSON.stringify(finds.body).match(/"(unheard_of|critical)"/g)]).toEqual([200, ['"unheard_of"', '"critical"']])
+
+  const day = program.runtime.clock.now().toISOString().slice(0, 10)
+  const answer = await fetch(`${program.url}/api/v1/areas/finance/evidence/files?from=${day}&to=${day}`, { headers: who.auditor.headers })
+  expect(answer.status).toBe(200)
+  const archive = Object.values(unzipSync(new Uint8Array(await answer.arrayBuffer()))).map((bytes) => new TextDecoder().decode(bytes)).join('\n')
+  expect(archive).toContain('forget_me')
+  expect(archive).toContain('pigeon')
+})

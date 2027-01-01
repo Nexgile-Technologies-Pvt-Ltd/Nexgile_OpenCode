@@ -250,6 +250,26 @@ async function listLinks(page: Page): Promise<string[]> {
 }
 
 test.describe('Download page', () => {
+  test('the program for the terminal is shown only while the newest release has one, and never first', async () => {
+    const list = manifest(STABLE, 'latest')
+    answerJson('/releases/latest/manifest.json', list)
+    const { page, context, problems } = await openDownloadPage(VISITORS.linuxX64Firefox)
+    await expect(page.locator('#download')).toHaveAttribute('data-loaded', 'true')
+    await expect(page.locator('#terminal-program')).toBeHidden()
+
+    list.binaries['terminal-linux-x64'] = { filename: 'nexgile-linux-x64.tar.gz', size: 359_440_522, sha256: 'c'.repeat(64) }
+    answerJson('/releases/latest/manifest.json', list)
+    await page.reload()
+    await expect(page.locator('#terminal-program')).toBeVisible()
+    await expect(page.locator('#terminal-program code').first()).toHaveText('nexgile')
+    await expect(page.locator('#terminal-program pre')).toHaveText([/install-terminal\.sh \| sh/, /install-terminal\.ps1 \| iex/])
+    await expect(page.locator('#download-list h3').last()).toHaveText('The program for the terminal')
+    expect(await listLinks(page)).toContain('/releases/latest/nexgile-linux-x64.tar.gz')
+    expect((await recommendedLinks(page)).map(link => link.href).filter(href => href.includes('/nexgile-'))).toEqual([])
+    expect(await problems()).toEqual([])
+    await context.close()
+  })
+
   test('a Mac gets both Mac installers from the newest stable list, with how to tell the chip', async () => {
     answerJson('/releases/latest/manifest.json', manifest(STABLE, 'latest'))
     const { page, context, problems } = await openDownloadPage(VISITORS.macAppleSilicon)

@@ -59,7 +59,7 @@ or status proposals that a person accepts or rejects. The editor side is
   document, or that holds something like a password or a key, is left out. Reply, resolve or correct the passage as
   with any comment ([comments.md](comments.md)). A guess on text of a suggestion you reject stays as a comment whose
   text is gone.
-- **Requirements in full depth** (DPH-4, while the switch `specs.full_depth` is on for the organisation; off by default):
+- **Requirements in full depth** (DPH-4):
   Draft and Refine of a whole requirements document go through the project's
   [list of cases](templates.md#the-cases) for every requirement.
   - **A long document comes in parts.** The agent lists its requirements first and writes a few at a time, in one job with one
@@ -93,7 +93,7 @@ or status proposals that a person accepts or rejects. The editor side is
 | How long one job may run | 10 minutes (`SPECS_AGENT_JOB_TIMEOUT_MS`) | "The agent took too long and was stopped." |
 | What an organisation's jobs may cost in a UTC day (finished jobs' cost plus the cap of each job still running, with the agent's answers, runs of test cases and walks through old programs) | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | "Your organisation's agents reached today's cost limit. An Owner or Admin can raise it under Settings, AI. A new day begins at midnight UTC." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)). While only what the agent works on now holds the rest of the day, it says to try again in a few minutes |
 | Jobs running at once in an organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`), or what an owner or admin set | Others stay **Queued** and start in order as one ends. |
-| Workspaces running at once in the organisation's plan | the plan's | With `specs.full_depth` the job [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself. Without it, it ends with "a limit of the plan is reached". |
+| Workspaces running at once in the organisation's plan | the plan's | The job [waits in line](ask-the-agent.md#when-all-workspaces-are-busy) and begins by itself. |
 | Memory of the project's agent, which its jobs share with the answers of the chats | what the workspace's size has | The job waits, shown as running, and is tried again later when there was none in time. |
 | Jobs one person starts in an hour | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | "You started many agent jobs in the last hour. Try again in N min." |
 | Agent jobs a day in the organisation's plan, when it has one (`specs.agent_jobs.daily`) | the plan's | "Your organisation used all of today's agent jobs in its plan." |
@@ -279,7 +279,7 @@ the run, so **nothing changes until a person accepts**. A feature the spec did n
 - If another agent job still runs on the feature, the update waits and tries again every two minutes, six tries in all.
 - An Editor can also start one from the API: `POST …/agent-jobs` with `{ "kind": "feature_update", "specId", "documentId" }`
   for a feature the spec is linked to.
-- With `specs.full_depth` the platform suggests the requirements of the spec itself, word for word, before the job starts
+- The platform suggests the requirements of the spec itself, word for word, before the job starts
   ([features.md](features.md#its-requirements-come-word-for-word)). The job is told which ones, and writes the rest. A requirement or a rule that its
   answer adds all the same is taken out of it; what it changes or takes out stays.
 
@@ -313,7 +313,7 @@ names the spec, the reason and what stood there before.
 ## The new form of a page
 
 `POST …/agent-jobs` with `{ "kind": "requirement_form", "documentId" }` has the agent write the rules of one line of a feature as requirements in full
-depth ([features.md](features.md#bring-a-page-to-the-new-form)). It needs the right to edit the feature and the switch `specs.full_depth`. Only a person
+depth ([features.md](features.md#bring-a-page-to-the-new-form)). It needs the right to edit the feature. Only a person
 starts it; no automation does.
 
 - Each rule becomes one suggestion. The job's report counts `rules` (got a new form), `left` (stay as they are) and `more` (left for another job, which takes
@@ -480,7 +480,7 @@ name the items and themes it was given; anything else in its answer is dropped a
   ([knowledge.md](knowledge.md#what-a-meeting-decided)). It reads one part of the meeting, about half an hour of talk, the pages that share its
   words and the names of the others, and finds what was decided and where it belongs. It changes nothing: a person presses. The next part of a
   long meeting starts by itself as the person who asked for the first. These routes answer its counts only.
-- Nor is `meeting_cases` (SOU-4): with `specs.full_depth` on it follows by itself when a meeting was read, as the person who had it read, and
+- Nor is `meeting_cases` (SOU-4): it follows by itself when a meeting was read, as the person who had it read, and
   **Find what they need** starts it for one that was read before. It gets up to five decisions, those of one page together, with their pages and the words around them in
   the meeting, goes through the 13 cases of a requirement and answers criteria and questions ([knowledge.md](knowledge.md#what-a-decision-needs)).
   It has no tools and no repository, and changes nothing: a person presses. The jobs of a meeting run side by side, as many as the organisation may run at once.

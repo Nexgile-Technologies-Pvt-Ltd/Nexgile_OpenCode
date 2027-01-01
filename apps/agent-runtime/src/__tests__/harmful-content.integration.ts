@@ -193,7 +193,10 @@ test('the small model is away: nothing gets in, the page says why, and with "go 
   const looser = await change(ada, (harm) => ({ ...harm, away: 'go_on' }))
   expect([looser.status, looser.body.error.reason, looser.body.error.fields.map(({ field }: { field: string }) => field)]).toEqual([400, 'looser', ['value.harm.away']])
   meanings.away = null
-  expect((await start('H-11', 'Hello again')).status).toBe(201)
+  const again = await start('H-11', 'Hello again')
+  expect(again.status).toBe(201)
+  // the next test reads what the small model was asked, so nothing of this run may come later
+  await until('the letter waits for a yes', async () => ((await look(again.body.runId)).waitsFor?.length ?? 0) > 0)
 })
 
 test('an area whose file says nothing is as before and asks the small model nothing, until its administrator switches it on by the page alone', async () => {

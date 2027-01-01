@@ -153,7 +153,7 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
   await test.step('a site that is not in the list, by its address', async () => {
     await tabTo(page, '[data-place-address]')
     await page.keyboard.press('Enter')
-    await expect(dialog(page).getByText(p('form.addressMissing'))).toBeVisible()
+    await expect(dialog(page).getByText(p('form.addressMissing')).first()).toBeVisible()
     await page.keyboard.type(sp.address(`/sites/nowhere-${sp.tag}`))
     await page.keyboard.press('Enter')
     await expect(dialog(page).locator('[data-place-address-closed]')).toContainText('the role “read” on this site')

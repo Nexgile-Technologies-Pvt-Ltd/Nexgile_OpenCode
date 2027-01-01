@@ -20,7 +20,7 @@ for await (const event of run.events()) console.log(event.name)
 console.log((await run.result()).output)
 ```
 
-[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The four programs of [the folder `examples`](examples) run there:
+[The guide](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md) says what the key is for, what the library does by itself when a line breaks, what can go wrong, and how to try it on your machine. The four programs of [the folder `examples`](examples) run there. [What each one needs](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/program-libraries.md#try-it-on-your-machine):
 
 ```sh
 node examples/refund.mjs          # a letter goes in, and what was done about it comes out

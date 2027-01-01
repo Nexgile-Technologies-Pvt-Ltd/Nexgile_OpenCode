@@ -1,15 +1,16 @@
 /** What the pages say about alerts, in the words of the reader (docs/agents/alerts.md). The messages of the Runtime say the same in English. */
 import { SEVERITIES, type Severity } from '@nexgile/agent-spec/severity'
 import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
-import type { TextKey, Texts } from '../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 import { keyOfRule, nameOfAny, nameOfRule } from '../rules/names.ts'
 import { FOLLOWED } from '../rules/words.ts'
 import { seconds } from '../schedules/clock.ts'
 import { visible } from '../ui/outside.ts'
 import { failedWords, type Failed } from '../tries/why.ts'
-import { shortDayIn } from '../ui/time.ts'
+import { clearly, dayOf, nearDayIn } from '../ui/time.ts'
 import { roleTitle } from './shared.ts'
 
 export type AlertsOfArea = Answer<'alerts.list'>
@@ -91,7 +92,7 @@ export function between({ language }: Pick<Texts, 'language'>, from: string, to:
 export function whenIn({ language }: Pick<Texts, 'language'>, at: string, now: number, timeZone: string): string {
   const yearOf = (moment: number): string => new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone }).format(moment)
   const isOther = yearOf(Date.parse(at)) !== yearOf(now)
-  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', ...(isOther && { year: 'numeric' }), hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+  return clearly(new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', ...(isOther && { year: 'numeric' }), hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 }
 
 /** `4.0`, `3.95`: a score with at least one place behind the point. */
@@ -132,6 +133,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'action_unknown': return t('alerts.when.action_unknown')
     case 'tries_over': return t('alerts.when.tries_over')
     case 'calls_wrong': return t('alerts.when.calls_wrong')
+    default: return plainWord(when.kind)
   }
 }
 
@@ -161,7 +163,8 @@ const FEW_PEOPLE = 2
 export function wayWords(texts: Texts, way: Way): string {
   const { t, language } = texts
   if (way.by === 'webhook') return t('alerts.tells.webhook', { host: hostOf(way.address) })
-  if (way.by !== 'email') return t(`alerts.tells.${way.by}`, { name: quoted(texts, way.name) })
+  // a way that is newer than this page may have no name
+  if (way.by !== 'email') return t(`alerts.tells.${way.by}`, { name: quoted(texts, (way.name as string | undefined) ?? way.by) })
   const people = way.people ?? []
   const who = [
     ...(way.owner ? [t('alerts.tells.owner')] : []), ...(way.group ? [t('alerts.tells.group')] : []), ...(way.roles ?? []).map((role) => roleTitle(texts, role)), ...people.slice(0, FEW_PEOPLE).map(visible),
@@ -211,7 +214,8 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       return of === null ? said : t('alerts.found.cost.of', { said, whose: of })
     }
     case 'budget': return t(number('percent') >= 100 && found.subjects === undefined ? 'alerts.found.budget.used_up' : 'alerts.when.budget.one', { budget: quoted(texts, about.budget ?? ''), percent: number('percent') })
-    case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
+    // the page Quality has that of a week, so this one says of which days it is
+    case 'score': return t(found.days === undefined ? 'alerts.found.score' : 'alerts.found.score.days', { whose: of ?? '', score: scoreIn(language, number('score')), days: number('days') })
     case 'finding': {
       if (!isOfDay(told)) return t('alerts.found.finding.critical', { whose: of ?? '', judge: quoted(texts, String(found.title ?? about.judge)) })
       const some = SEVERITIES.flatMap((word) => (found[word] === undefined ? [] : [t('alerts.found.finding.some', { number: number(word).toLocaleString(language), severity: t(`severity.${word}`) })]))
@@ -232,7 +236,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     case 'ends_soon': {
       const what = isEnding(about.what) ? about.what : null
       const name = what === null ? Object.values(about).filter((one) => one !== about.what).map(visible).join(', ') : visible(about[ENDS[what]] ?? about.workflow ?? about.package ?? '')
-      const day = found.until === null ? null : shortDayIn(language, new Intl.DateTimeFormat('en-CA', { timeZone }).format(Date.parse(String(found.until))))
+      const day = found.until === null ? null : nearDayIn(language, dayOf(Date.parse(String(found.until)), timeZone), dayOf(serverNow(), timeZone))
       const thing = t(`alerts.thing.${what ?? 'other'}`, { name })
       return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
     }
@@ -248,6 +252,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       const title = quoted(texts, String(found.title))
       return about.what === 'slow' ? t('alerts.found.calls_slow', { title, time: seconds(texts, number('tookMs')) }) : t('alerts.found.calls_wrong', { title, count: number('times') })
     }
+    default: return plainWord(when.kind)
   }
 }
 
@@ -256,7 +261,7 @@ const triesIn = (found: Told['found']): Array<Failed & { at: string }> =>
   (Array.isArray(found.tries) ? (found.tries as Array<{ at: string; as: Failed['as']; step?: string; system?: string }>) : []).map(({ at, as, step = null, system = null }) => ({ at, as, step, system }))
 /** `12 Jan, 02:00`: also on another day it is about that night. */
 const clockIn = ({ language }: Pick<Texts, 'language'>, at: string, timeZone: string): string =>
-  new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }).format(Date.parse(at))
+  clearly(new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone }), Date.parse(at))
 
 /** What stands beside the sentence on the page of one alert. */
 export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<Told, 'about' | 'asked' | 'found' | 'titles'>, timeZone: string, now: number): Array<{ name: TextKey; text: string }> {
@@ -370,5 +375,6 @@ export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }
+    default: return null
   }
 }

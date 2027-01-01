@@ -30,7 +30,7 @@ const OWN_ROWS = { none: 'writes its own studio.git.* audit row in the transacti
 /** What the job needs (main.ts). */
 export function studioGitEnv(deps: AppDeps): StudioGitEnv {
   return {
-    ...studioEnv(deps),
+    ...studioEnv(deps), notifier: deps.notifier,
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain),
     decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
     db: deps.db,
@@ -45,7 +45,7 @@ export function studioGitEnv(deps: AppDeps): StudioGitEnv {
 
 export function studioGitHandlers(deps: AppDeps): Handlers<typeof STUDIO_GIT_ROUTES> {
   const env: GitServiceEnv = {
-    ...studioEnv(deps),
+    ...studioEnv(deps), notifier: deps.notifier,
     encryptForOrg: (tx, ctx, plain) => deps.keys.encryptForOrg(tx, ctx, plain),
     decryptForOrg: (tx, ctx, value) => deps.keys.decryptForOrg(tx, ctx, value),
     hasBranches: (orgId) => deps.flags.isEnabled('studio.gaps.lib', { orgId }),

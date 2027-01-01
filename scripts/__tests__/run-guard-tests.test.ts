@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
-import { GUARD_TESTS, missingGuards } from '../run-guard-tests.ts'
+import { GUARD_TESTS, guardGroups, missingGuards } from '../run-guard-tests.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 
@@ -15,6 +15,14 @@ describe('test:guards', () => {
       expect(path).not.toContain('\\')
       expect(keeps.length).toBeGreaterThan(5)
     }
+  })
+
+  it('runs each of them once, in groups that end before the memory does', () => {
+    const groups = guardGroups()
+    expect(groups.flat()).toEqual(GUARD_TESTS.map(({ path }) => path))
+    expect(groups.length).toBeGreaterThan(3)
+    expect(guardGroups(['a', 'b', 'c', 'd', 'e'], 2)).toEqual([['a', 'b'], ['c', 'd'], ['e']])
+    expect(guardGroups([], 2)).toEqual([])
   })
 
   it('names a guard whose file is gone', () => {

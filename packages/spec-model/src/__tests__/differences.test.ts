@@ -129,6 +129,27 @@ describe('values', () => {
     expect(followValue('const KEEP_SECONDS = 5184000', 'const KEEP_SECONDS = 7776000', '60 days', 'code')).toBeNull();
     expect(followValue('Olivia decides.', 'Adam decides.', 'Olivia', 'requirement')).toBeNull();
   });
+
+  test('follow a name that is another one now', () => {
+    const row = (name: string) => `It inserts one row into \`${name}\` with the card as given and \`floor($sum_paid / 1000)\` points.`;
+    expect(followValue(row('points'), row('card_points'), 'points', 'design')).toBe('card_points');
+    expect(followValue(row('card_points'), row('points'), 'card_points', 'design')).toBe('points');
+    expect(followValue(row('points'), row('points').replace('as given', 'as it was given'), 'points', 'design')).toBe('points');
+    expect(followValue('when the session role is `head`', 'when the session role is `shift_lead`', 'session role `head`', 'requirement')).toBeNull();
+    expect(followValue('for the session role `head` only', 'only for the session role `shift_lead`', 'session role `head`', 'requirement')).toBe('session role `shift_lead`');
+    // the names on both sides of it stayed, whatever else changed
+    expect(followValue('Each row of `closings` holds one day.', 'Every row of `drawer_counts` holds one evening of a till.', 'closings', 'design')).toBe('drawer_counts');
+    // two came, or it was taken out
+    expect(followValue('Kept in `closings`.', 'Kept in `drawer_counts` or in `day_ends`.', 'closings', 'design')).toBeNull();
+    expect(followValue(row('points'), 'It writes nothing down.', 'points', 'design')).toBeNull();
+    // a word of a sentence is no name
+    expect(followValue('A basket is kept for ever.', 'A basket is kept for guests.', 'for ever', 'design')).toBeNull();
+    const sql = (name: string) => `db_run('insert into ${name} (card, points, given_at) values (?, ?, now())', array($card));`;
+    expect(followValue(sql('entries'), sql('card_points'), 'entries', 'code')).toBe('card_points');
+    expect(followValue(sql('card_points'), sql('card_points').replace('$card', '$card_no'), 'card_points', 'code')).toBe('card_points');
+    expect(followValue('mail: true, letter: false', 'mail: false, letter: true', 'true', 'code')).toBeNull();
+    expect(followValue('create table points (card varchar(12))', 'create table card_points (card varchar(20)) -- was points', 'points', 'code')).toBe('card_points');
+  });
   test('the sides agree only when each one that says something comes to one value', () => {
     const side = (value: string | null, says: string | null = 'words') => ({ says, value });
     expect(sidesAgree([side('90 days'), side('90 days'), side('60 days')])).toBe(false);
@@ -228,6 +249,12 @@ describe('the name of a piece of code', () => {
     expect(names('05 KEEP-DAYS PIC 9(3) VALUE 60.')).toEqual(['keep-days']);
     expect(names('public int KeepDays { get; private set; } = 60;', '60')).toEqual(['keepdays']);
     expect(names('this.keepDays = 60;')).toEqual(['keepdays']);
+    expect(names("define('KEEP_DAYS', 60);   // days")).toEqual(['keep_days']);
+    expect(names('define("KEEP_MINUTES", 60 * 24);', '1440 minutes')).toEqual(['keep_minutes']);
+    expect(names('const keep = Number(env("KEEP_DAYS", 60))', '60 days')).toEqual(['keep_days']);
+    expect(names('settings.getInt("jobs.keep-days", 60)')).toEqual(['keep-days']);
+    // a text is no name
+    expect(names("add('kept for days', 60)")).toEqual([]);
   });
   test('only of what differs, when the piece has more lines or values', () => {
     const settings = '// for the job\nconst KEEP_DAYS = 60\nconst MAX_ITEMS = 20 // 60 is too many';
@@ -277,6 +304,12 @@ describe('the same difference', () => {
     ['a second criterion beside the first', [requirement(), requirement('AC-007.1'), code(KEEP)]],
     ['no value', [requirement('AC-002.2', null), code(KEEP, { value: null })]],
   ])('is found again: %s', (_name, found) => expect(is(found)).toBe('same'));
+
+  test('two constants beside each other are two, also where a passage says both and the language has no "="', () => {
+    const [from, percent] = [code("define('POT_DISCOUNT_FROM', 12);", { value: '12 pieces' }), code("define('POT_DISCOUNT', 10);", { value: '10 percent' })];
+    expect(is([requirement('AC-002.2', '8 percent'), percent], [requirement('AC-002.2', '10 pieces'), from])).toBe('other');
+    expect(is([requirement('AC-002.2', '10 pieces'), code("define('POT_DISCOUNT_FROM', 15);", { value: '15 pieces' })], [requirement('AC-002.2', '10 pieces'), from])).toBe('same');
+  });
 
   test('the requirement of one check and the design of another make one with three sides', () => {
     expect(is([design(), code(KEEP)], [requirement(), code(KEEP)])).toBe('same');
@@ -362,6 +395,19 @@ describe('the words of a passage', () => {
     expect(passageNow(at('#saved-basket', MD.replace('kept for 90 days', 'kept for 60 days')), says)).toBe('A saved basket is kept for 60 days.');
     expect(passageNow(at('#saved-basket', MD.replace('A saved basket is kept for 90 days. ', '')), says)).toBeNull();
     expect(passageNow('- WHEN a day passes THE system SHALL keep 60 baskets.', 'WHEN a day passes THE system SHALL keep 90 baskets.')).toBe('WHEN a day passes THE system SHALL keep 60 baskets.');
+  });
+
+  test('a longer name is another one, and a short passage of a long sentence is found by its other words', () => {
+    const cell = (name: string) => `- \`${name}\`, one row per \`give_points\` call #[[file:shop/till//src/points.php#L6]]; rows older than 24 months are ignored, never deleted #[[file:shop/till//src/points.php#L10]].`;
+    expect(passageNow(cell('points'), '`points`, one row per `give_points` call')).toBe('`points`, one row per `give_points` call');
+    expect(passageNow(cell('card_points'), '`points`, one row per `give_points` call')).toBe('`card_points`, one row per `give_points` call');
+    expect(passageNow(cell('card_points'), '`card_points`, one row per `give_points`')).toBe('`card_points`, one row per `give_points`');
+    expect(passageNow('- `drawer_counts`, one row per till and day #[[file:a//b.php#L9]]; primary key (till, day), so a second closing of the same day fails at the database.', '`closings`, one row per till')).toBe('`drawer_counts`, one row per till');
+    // too short to tell, and nothing like it
+    expect(passageNow(cell('card_points'), 'one line per card')).toBeNull();
+    expect(passageNow(cell('card_points'), 'the receipts of a day and of each till')).toBeNull();
+    // a sign that is only a word once it is written plainly
+    expect(passageNow('A room of 20 ㎡ is large.', 'a room of 20 ㎡')).toBe('a room of 20 ㎡');
   });
 
   test('a quote gets the capitals, the marks and the line breaks of the document', () => {

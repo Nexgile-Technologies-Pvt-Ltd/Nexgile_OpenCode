@@ -220,6 +220,9 @@ const TEST_CASE = [
   /^\s*(?:test|testWidgets)\s*\(\s*["']/, // Dart
 ]
 
+/** Whether a file holds tests, by its path. */
+export const isTestPath = (path: string): boolean => TEST_FILE.test(path.replaceAll('\\', '/'))
+
 /** How many tests a unified diff adds, less those it takes away; 0 when it takes away more. */
 export function countNewTests(diff: string): number {
   let inTests = false

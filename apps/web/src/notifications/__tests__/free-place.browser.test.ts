@@ -102,6 +102,18 @@ describe.skipIf(fixture.isMissing)('where a notice is least in the way', () => {
     expect(await placeOn(page, panel(20)), 'a panel that is full and does not').toBe('upper 112')
   }), 60_000)
 
+  test('the button that was just pressed stays free, also in the text of a page: the notice may ask to press it again', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    // 21 pixels to scroll, which do not bring the button out of the corner
+    const form = `<button style="height: 32px">Back</button><div style="height: 708px"></div><div style="text-align: right; padding: 0 30px 49px">${SAVE}</div>`
+    const press = (name: string) => () => page.getByRole('button', { name }).evaluate((one: HTMLButtonElement) => one.click())
+    expect(await placeOn(page, form), 'nobody pressed it').toBe('lower')
+    expect(await placeOn(page, form, { then: press('Back') }), 'another one').toBe('lower')
+    expect(await placeOn(page, form, { then: press('Save') }), 'without the focus, as in Safari').toBe(68)
+    expect(await placeOn(page, `${ROWS(100)}${form}`, { then: press('Save') }), 'far below the window').toBe('lower')
+    expect(await placeOn(page, form), 'one that came in its place').toBe('lower')
+  }), 60_000)
+
   test('it is never over the words that somebody writes', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     // the page can be scrolled, so the field alone is no reason; that somebody writes in it is one

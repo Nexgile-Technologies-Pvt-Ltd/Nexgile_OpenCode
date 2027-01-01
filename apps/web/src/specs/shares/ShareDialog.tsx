@@ -36,7 +36,7 @@ import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-
 import { orgMembersInvitePath, projectOfPath, projectSettingsPath } from '../paths'
 import { canInviteToOrg } from '../permissions'
 import { codeOf } from '../../shell/errors'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { useShareDialogRequest } from './model'
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; error: unknown }
@@ -140,7 +140,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
 
   const remove = (item: SpecDocumentShare) =>
     run(nameOf(item.userId, item.displayName), async () => {
-      await client.call('specs.shares.remove', { params: { orgId, documentId, userId: item.userId } })
+      await unlessGone(client.call('specs.shares.remove', { params: { orgId, documentId, userId: item.userId } }))
       return t('specs.shares.dialog.removed', { name: nameOf(item.userId, item.displayName) })
     })
 

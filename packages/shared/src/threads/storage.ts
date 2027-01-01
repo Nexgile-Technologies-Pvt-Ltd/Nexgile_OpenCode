@@ -11,9 +11,10 @@
  * Nothing here holds a secret. Node only.
  */
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, statSync } from 'fs'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
+import { appendLinesSync } from '../utils/append-lines.ts'
 import { atomicWriteFileSync } from '../utils/files.ts'
 import { getProjectPath } from '../projects/storage.ts'
 import {
@@ -60,8 +61,8 @@ function emptyIndex(): ThreadsIndex {
   return { version: THREADS_STATE_VERSION, threads: [] }
 }
 
-/** A new id for a thread (`thr_…`) or a chat entry (`msg_…`). */
-export function newThreadsId(prefix: 'thr' | 'msg'): string {
+/** A new id for a thread (`thr_…`), a chat entry (`msg_…`), a goal (`goal_…`) or a value that was measured for it (`val_…`). */
+export function newThreadsId(prefix: 'thr' | 'msg' | 'goal' | 'val'): string {
   return `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 12)}`
 }
 
@@ -82,6 +83,26 @@ export function readThreadsIndex(workspaceRootPath: string, projectSlug: string)
   const parsed = threadsIndexSchema.safeParse(raw)
   if (!parsed.success) throw new ThreadsRecordError(file, 'invalid', parsed.error.issues[0]?.message)
   return parsed.data
+}
+
+const KEPT_FILES = 20
+const kept = new Map<string, { as: string; threads: ThreadRecord[] }>()
+
+/**
+ * The threads for whoever asks again and again and only reads: a record with a thousand of them takes a tenth of a second to read and check, and a pass over its
+ * stacks asks for every part. Read anew once the file is another one: each write makes a new file. Nobody changes what this returns.
+ */
+export function threadsToRead(workspaceRootPath: string, projectSlug: string): readonly ThreadRecord[] {
+  const { threads: file } = projectThreadsPaths(workspaceRootPath, projectSlug)
+  const is = statSync(file, { bigint: true, throwIfNoEntry: false })
+  const as = is ? `${is.ino} ${is.size} ${is.mtimeNs} ${is.ctimeNs}` : ''
+  const known = kept.get(file)
+  if (known?.as === as) return known.threads
+  const { threads } = readThreadsIndex(workspaceRootPath, projectSlug)
+  kept.delete(file)
+  kept.set(file, { as, threads })
+  if (kept.size > KEPT_FILES) kept.delete(kept.keys().next().value!)
+  return threads
 }
 
 /** Writes `threads.json` atomically, after validating it. */
@@ -156,7 +177,7 @@ export function appendProjectChatEntry(
   const valid = projectChatEntrySchema.parse(entry)
   const paths = projectThreadsPaths(workspaceRootPath, projectSlug)
   mkdirSync(paths.dir, { recursive: true })
-  appendFileSync(paths.chat, `${JSON.stringify(valid)}\n`)
+  appendLinesSync(paths.chat, `${JSON.stringify(valid)}\n`)
   return valid
 }
 

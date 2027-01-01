@@ -392,6 +392,7 @@ actions:
     docs: https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/update/
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: key
     right: *right
     record: "envelope/{envelope}"

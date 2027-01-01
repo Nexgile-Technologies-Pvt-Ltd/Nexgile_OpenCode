@@ -97,12 +97,12 @@ export async function readCheck(tx: OrgTx, by: By, opts: { lock?: boolean } = {}
   if (opts.lock) {
     const now = await readCheck(tx, by)
     if (!now) return null
-    if (now.messageId !== null) await tx.named('specs.depth_check.hold_answer')`select 1 from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${now.messageId} for update`
+    if (now.messageId !== null) await tx.named('specs.depth_check.hold_answer')`select 1 from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${now.messageId} for no key update`
     by = { id: now.id }
   }
   const which = 'id' in by ? tx.fragment`c.id = ${by.id}` : 'jobId' in by ? tx.fragment`c.agent_job_id = ${by.jobId}` : 'messageId' in by ? tx.fragment`c.message_id = ${by.messageId}` : tx.fragment`c.document_id = ${by.documentId}`
   const [row] = await tx.named('specs.depth_check.read')<DepthCheckRow>`
-    select ${CHECK(tx)} from depth_checks c where c.org_id = ${tx.orgId} and ${which} order by c.created_at desc, c.id desc limit 1 ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${CHECK(tx)} from depth_checks c where c.org_id = ${tx.orgId} and ${which} order by c.created_at desc, c.id desc limit 1 ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return row ? rowOf(row) : null
 }
 
@@ -162,8 +162,10 @@ const BEGINS_WITHIN_MS = 120_000
 export interface ChecksOfRun {
   /** At work now. */
   running: number
-  /** Asked for by an answer that just ended, and not begun yet. */
+  /** Asked for by an answer that just ended, and not begun yet; and those that were put off. */
   coming: number
+  /** That found no room, because what works in the run held the money (check-start.ts). They begin when some of it ended, however long that takes. */
+  putOff: number
   /** What both may cost. */
   reservedUsd: number
 }
@@ -174,11 +176,12 @@ export interface ChecksOfRun {
  */
 export async function checksOfRun(tx: OrgTx, runId: string, at: Date, but: string | null = null): Promise<ChecksOfRun> {
   const [row] = await tx.named('specs.depth_check.of_run')<ChecksOfRun>`
-    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd",
-      (select count(*)::int from recovery_jobs r join jobs q on q.dedupe_key = ${DEPTH_ANSWER_KEY} || r.message_id::text
-        where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.message_id is distinct from ${but}::uuid and r.finished_at > ${new Date(at.getTime() - BEGINS_WITHIN_MS)}
-          and q.org_id = r.org_id and q.kind = ${DEPTH_START_JOB} and q.status in ('queued', 'running')
-          and not exists (select 1 from depth_checks d where d.org_id = r.org_id and d.message_id = r.message_id)) as coming
+    with later as (
+      select q.last_error is not null as is_put_off from recovery_jobs r join jobs q on q.dedupe_key = ${DEPTH_ANSWER_KEY} || r.message_id::text
+      where r.org_id = ${tx.orgId} and r.run_id = ${runId} and r.message_id is distinct from ${but}::uuid and r.finished_at is not null
+        and q.org_id = r.org_id and q.kind = ${DEPTH_START_JOB} and q.status in ('queued', 'running', 'failed') and (q.last_error is not null or r.finished_at > ${new Date(at.getTime() - BEGINS_WITHIN_MS)})
+        and not exists (select 1 from depth_checks d where d.org_id = r.org_id and d.message_id = r.message_id))
+    select count(*)::int as running, coalesce(sum(max_cost_usd), 0)::float8 as "reservedUsd", (select count(*)::int from later) as coming, (select count(*)::int from later where is_put_off) as "putOff"
     from depth_checks where org_id = ${tx.orgId} and run_id = ${runId} and ended_at is null`
   return { ...row!, reservedUsd: row!.reservedUsd + row!.coming * CHECK_LEAST_USD }
 }
@@ -268,7 +271,7 @@ const writeShared = (tx: OrgTx, id: string, runId: string, said: NonNullable<Not
 /** Null: nobody said it, and the next check may. */
 export async function keepShared(tx: OrgTx, check: Pick<DepthCheckRow, 'projectId' | 'runId'>, sourcesSha: string, of: ReadonlyArray<string | null> | null): Promise<void> {
   const [row] = await tx.named('specs.depth_check.sharing')<{ id: string }>`
-    select id from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and notes -> 'shared' -> ${check.runId!}::text is not null limit 1 for update`
+    select id from depth_checks where org_id = ${tx.orgId} and project_id = ${check.projectId} and sources_sha = ${sourcesSha} and notes -> 'shared' -> ${check.runId!}::text is not null limit 1 for no key update`
   if (row) await writeShared(tx, row.id, check.runId!, of && { of: [...of] })
 }
 

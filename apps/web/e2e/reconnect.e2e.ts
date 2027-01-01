@@ -45,12 +45,12 @@ import { internalMetric, setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
-import { onDevelopmentServer } from './support/perf.ts'
+import { isDevelopmentVersion } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, CUT_OFF_CHAT_READ, en } from './support/session-checks.ts'
 import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { holds } from './support/waits.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall, sentByHand, THREADS_ON_OWN_MACHINES } from './support/workspace.ts'
 
 const RPC = /\/api\/v1\/orgs\/[^/]+\/workspaces\/[^/]+\/rpc(\?|$)/
 
@@ -175,7 +175,7 @@ test.describe('the connection', () => {
     await expectNoSeriousViolations(page)
     await holds(() => sockets.attempts, before, 30_000, 'the connection attempts after 4104')
     // the built app keeps no list of its reports (`WORKSPACE_REPORTS_GLOBAL`): there the error screen above stands for it
-    if (await onDevelopmentServer(page)) expect(await reports(page)).toEqual([{ message: expect.stringContaining('protocol_violation'), tags: { area: 'workspace' } }])
+    if (await isDevelopmentVersion(page)) expect(await reports(page)).toEqual([{ message: expect.stringContaining('protocol_violation'), tags: { area: 'workspace' } }])
 
     // Retry is a full page load, which connects again
     await screen.getByRole('button', { name: en('web.shell.retry') }).click()
@@ -905,11 +905,12 @@ test.describe('coming back', () => {
     await expect(projectHeading(again)).toBeVisible({ timeout: 240_000 })
     await expect(cardState(again, title)).toHaveAttribute('data-thread-state', /^(working|finished)$/, { timeout: 60_000 })
     await expect(cardState(again, title)).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
-    // Under its card: the stop (the runner going away cut it off), then its report from after the wake
+    // Under its card: the stop (the runner going away cut it off), then its report from after the wake. A thread on a
+    // machine of its own goes on while the workspace sleeps (MCH-2), so there is no stop to tell
     const reports = again.locator('[data-chat-kind="thread-report"]')
-    await expect(reports.filter({ hasText: en('threads.state.stoppedAppClosed') })).toHaveAttribute('data-outcome', 'stopped')
+    if (!THREADS_ON_OWN_MACHINES) await expect(reports.filter({ hasText: en('threads.state.stoppedAppClosed') })).toHaveAttribute('data-outcome', 'stopped')
     await expect(reports.and(again.locator('[data-outcome="finished"]'))).toContainText(summary)
-    await expect(reports).toHaveCount(2)
+    await expect(reports).toHaveCount(THREADS_ON_OWN_MACHINES ? 1 : 2)
     expect(reported).toBe(true)
   })
 })
@@ -1007,14 +1008,14 @@ test.describe('several tabs and several people', () => {
     await holds(() => toasts.count(), 0, 3_000, 'the toasts on opening')
     await expect(page.locator('[data-chat-kind="user"]')).toHaveCount(0)
 
-    // A change the shared app still sends: the runner refuses it (FORBIDDEN_ROLE), the page says so once
+    // In the place of the message box stands why there is none. A change that is sent all the same is refused (FORBIDDEN_ROLE), and the page says so once
     const input = page.getByTestId('project-chat-input')
     const text = 'A viewer tries to send this.'
-    await input.fill(text)
-    await input.press('Enter')
+    await expect(page.getByTestId('looks-only')).toHaveText(en('cloud.workspace.viewOnlyDescription'))
+    await expect(input).toHaveCount(0)
+    expect(await sentByHand(page, text)).toBe('refused')
     await expect(toasts.filter({ hasText: en('cloud.workspace.viewOnlyRefused') })).toHaveCount(1, { timeout: 15_000 })
     await holds(() => toasts.count(), 1, 2_000, 'the toasts after a refused send')
-    await expect(input).toHaveValue(text)
     await expect(chatTurns(page, 'user', text)).toHaveCount(0)
     await expect(overlay(page, 'protocol-error')).toHaveCount(0)
     await expect(transportBanner(page)).toHaveCount(0)

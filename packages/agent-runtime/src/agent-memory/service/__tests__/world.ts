@@ -26,6 +26,8 @@ export interface ServiceWorldOptions {
   /** The Runtime signs in as its machine, and nobody has given a key. */
   isMachine?: boolean
   policy?: () => Json
+  /** The runs whose case has a class that keeps its texts to itself (GRD-3). */
+  closed?: () => readonly string[]
   isStopped?: () => boolean
   isOn?: () => boolean
   requestMs?: number
@@ -43,7 +45,7 @@ export function fastClock({ from, times }: { from: number; times: number }): Clo
   return { now, waitUntil: (time, signal) => pause(systemClock, Math.max(0, (time.getTime() - now().getTime()) / times), signal) }
 }
 
-export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, ownOptions = {}, supermemoryOptions = {}, toolsOptions = {}, stands, isMachine = false, policy = () => ({}), isStopped = () => false, isOn = () => true, requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
+export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, ownOptions = {}, supermemoryOptions = {}, toolsOptions = {}, stands, isMachine = false, policy = () => ({}), isStopped = () => false, isOn = () => true, closed = () => [], requestMs, fetch: own, clock: given }: ServiceWorldOptions = {}) {
   const { store } = w.t
   /** The time of the test, which goes on as that of the machine does. */
   const began = performance.now()
@@ -83,7 +85,7 @@ export async function serviceWorld(w: RecordWorld, { kind = 'mem0', second, ownO
   })
   /** Another program with the same database. */
   const newCarrier = () => new MemoryCarrier({
-    store, clock, services, areas: () => ['finance'], isStopped: async () => isStopped(), forOutside, onOver: async () => {}, onReplaced: (tx, kinds) => takeServiceSettingAway(tx, { keys: w.keys, clock }, kinds), onError: (_area, error) => void errors.push(error),
+    store, clock, services, classes: { closedRuns: async () => new Set(closed()) }, areas: () => ['finance'], isStopped: async () => isStopped(), forOutside, onOver: async () => {}, onReplaced: (tx, kinds) => takeServiceSettingAway(tx, { keys: w.keys, clock }, kinds), onError: (_area, error) => void errors.push(error),
     onState: (_area, what, details) => states.push(`${what} ${details}`), ...(requestMs !== undefined && { requestMs }),
   })
   const carrier = newCarrier()

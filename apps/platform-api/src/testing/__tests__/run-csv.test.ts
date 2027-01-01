@@ -39,6 +39,12 @@ describe('testRunCsv', () => {
     expect(RUN_EXPORT_COLUMNS).toHaveLength(10)
   })
 
+  test('for a person the times are by their clock, as a spreadsheet takes them for times, and the heads say whose clock it is', () => {
+    const [header, first] = rows(testRunCsv([base], undefined, { timeZone: 'Asia/Kolkata' }))
+    expect(header).toContain(',Started (Asia/Kolkata),Finished (Asia/Kolkata),Duration (seconds),')
+    expect(first).toContain(',2026-12-19 15:30:00,2026-12-19 15:33:25,205,')
+  })
+
   test('an Untested execution of nobody: empty tester, comment, times and duration', () => {
     const csv = testRunCsv([{ ...base, result: 'untested', testerId: null, testerName: null, comment: '', startedAt: null, finishedAt: null, recordedBy: null, recordedByName: null, recordedSource: null }])
     expect(rows(csv)[1]).toBe('TC-7,Checkout keeps the cart,"1. Add two items → The cart shows 2\n2. Pay → The order is placed",Untested,,,,,,')

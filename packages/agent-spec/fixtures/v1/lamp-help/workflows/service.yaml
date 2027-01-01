@@ -11,7 +11,7 @@ input:
     contact: { type: string, title: How we reach them, minLength: 1, maxLength: 200 }
     message: { type: string, title: What they write, minLength: 1, maxLength: 5000 }
     talk: { type: string, title: What was said before, maxLength: 100000 }
-  required: [contact, message]
+  required: [contact, message, talk]
 deadline: 7d
 steps:
   - id: answer
@@ -22,6 +22,10 @@ steps:
       Somebody on the website wants a person. You reach them here: ${input.contact}
 
       ${input.message}
+
+      What was said before:
+
+      ${input.talk}
     form:
       - { id: what, label: What did you do?, kind: choice, required: true, options: [{ value: answered, label: I have answered }, { value: spam, label: It was no real question }] }
     deadline: 2d

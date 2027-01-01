@@ -35,7 +35,7 @@
  * `file_transfer_claimed` and `file_transfer_failed` carry ids and reason codes only: never a file name, a path or a
  * signed URL.
  */
-import { FILE_TRANSFERS_IN_FLIGHT_PER_PERSON, FILE_TRANSFERS_PER_WORKSPACE_HOUR, type FileTransferState, mayThere, type ROUTES, WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
+import { FILE_TRANSFERS_IN_FLIGHT_PER_PERSON, FILE_TRANSFERS_PER_WORKSPACE_HOUR, type FileTransferState, type ROUTES, WORKSPACE_DOWNLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import {
   CONTENT_SHA256_HEADER,
   TRANSFER_CONTENT_TYPE,
@@ -47,7 +47,7 @@ import {
 } from '@nexgile/platform-client/internal'
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
-import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
+import { orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext, RunnerPrincipal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -57,10 +57,12 @@ import { placeFor } from '../runners/access.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { getWorkspace } from '../runners/store.ts'
 import { bodyBytesMoved } from '../storage/body-gc.ts'
-import { callerUserId } from '../storage/classes.ts'
+import { callerUserId, registerWorkspaceUploadRights } from '../storage/classes.ts'
 import { MultipartIncompleteError, PartLengthError, sanitizeFileName } from '../storage/object-store.ts'
 import type { ServerUploadRef } from '../storage/objects-service.ts'
+import { uploadLimitBytes } from './limit.ts'
 import { createTransferMetrics } from './metrics.ts'
+import { requireMayAddFiles } from './rights.ts'
 import {
   findTransfer,
   insertTransfer,
@@ -115,6 +117,7 @@ export function fileTransferHandlers(deps: AppDeps): {
   'runner.fileTransfers.upload': HandlerDef<Routes['runner.fileTransfers.upload']>
   'runner.fileTransfers.complete': HandlerDef<Routes['runner.fileTransfers.complete']>
 } {
+  registerWorkspaceUploadRights(requireMayAddFiles)
   const metrics = createTransferMetrics(deps.metrics.registry)
   const objects = () => deps.objects
   const now = () => new Date(deps.now())
@@ -150,16 +153,13 @@ export function fileTransferHandlers(deps: AppDeps): {
         const userId = callerUserId(ctx)
         if (!userId) throw new ApiError('unauthenticated')
         const tx = orgScope(ctx).tx
-        const target = { workspace_id: params.workspaceId }
         const ws = await getWorkspace(tx, params.workspaceId)
         if (!ws || ws.state === 'deleted' || ws.state === 'deleting' || ws.desiredState === 'deleted') throw new ApiError('not_found')
-        const place = await placeFor(tx, params.workspaceId, userId)
-        // Not on the access list (an organisation admin who was not added too): the workspace is not theirs to see.
-        if (!place) throw new AuthzRefusal('workspace.connect', 'not_workspace_member', 'not_found', { target })
-        if (!mayThere(place, 'cowork.files.change') && !mayThere(place, 'cowork.threads.start')) throw new AuthzRefusal('workspace.connect', 'workspace_viewer', 'forbidden', { target, message: 'Viewers cannot add files to this workspace.' })
-        if (body.sizeBytes > WORKSPACE_UPLOAD_MAX_BYTES) {
+        await requireMayAddFiles(tx, params.workspaceId, userId)
+        const maxBytes = await uploadLimitBytes(tx, deps.config.fileTransfers.uploadMaxMb)
+        if (body.sizeBytes > maxBytes) {
           metrics.transfers.inc({ direction: 'upload', outcome: 'refused_too_large' })
-          throw new ApiError('payload_too_large', `A file can be at most ${WORKSPACE_UPLOAD_MAX_BYTES} bytes.`, { details: { maxBytes: WORKSPACE_UPLOAD_MAX_BYTES } })
+          throw new ApiError('payload_too_large', `A file can be at most ${maxBytes} bytes.`, { details: { maxBytes } })
         }
         if (ws.state !== 'running') {
           metrics.transfers.inc({ direction: 'upload', outcome: 'refused_workspace_not_running' })

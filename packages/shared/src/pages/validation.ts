@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod';
-import { Cron } from 'croner';
+import { nextCronTimes } from '../automations/cron-next.ts';
 import type { ValidationIssue, ValidationResult } from '../config/validators.ts';
 
 // ============================================================================
@@ -81,20 +81,19 @@ export const PAGE_REFRESH_MIN_INTERVAL_MS = 5 * 60 * 1000;
 const CRON_SAMPLE_RUNS = 10;
 
 /**
- * Validate a refresh cron with the SAME engine the scheduler matches with
- * (croner, via automations/cron-matcher.ts) so "valid on write" and "fires at
- * runtime" cannot disagree. Rejects unparseable expressions and timezones,
+ * Validate a refresh cron with the SAME times the scheduler matches with
+ * (automations/cron-next.ts, also on the nights the clock changes) so "valid on
+ * write" and "fires at runtime" cannot disagree. Rejects unparseable expressions and timezones,
  * expressions that never fire (e.g. "0 0 30 2 *"), and anything that can run
  * more often than the minimum interval.
  */
 function validateRefreshCron(spec: { cron: string; timezone?: string }, ctx: z.RefinementCtx): void {
   let runs: Date[];
   // The whole evaluation stays inside the try: croner validates the EXPRESSION
-  // in the constructor but the TIMEZONE lazily, on the first date computation
-  // (nextRuns) — both must land as a validation issue, never an exception.
+  // and the clock refuses the TIMEZONE — both must land as a validation issue,
+  // never an exception.
   try {
-    const job = new Cron(spec.cron, spec.timezone ? { timezone: spec.timezone } : {});
-    runs = job.nextRuns(CRON_SAMPLE_RUNS);
+    runs = nextCronTimes(spec.cron, spec.timezone || undefined, new Date(), CRON_SAMPLE_RUNS);
   } catch (error) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

@@ -15,6 +15,7 @@ import { createSigningConnection } from './signing.ts'
 import { createPersonGit, LOOK_MS, type PersonGitOptions, type PersonGitSessions } from './index.ts'
 
 export const PERSON_COMMITS_FEATURE = 'cloud.person_commits'
+export const REPOSITORY_RIGHTS_FEATURE = 'cloud.repository_rights'
 export const SIGNED_COMMITS_FEATURE = 'cloud.signed_commits'
 
 export interface PersonGitParts {
@@ -24,9 +25,10 @@ export interface PersonGitParts {
   token: () => string
   emit: (events: RunnerEventEntry[]) => void
   mergeRefusal: NonNullable<PersonGitOptions['mergeRefusal']>
+  writersFor: PersonGitOptions['writersFor']
 }
 
-export async function startPersonGit({ cfg, github, api, token, emit, mergeRefusal }: PersonGitParts): Promise<PersonGitSessions & { root: string }> {
+export async function startPersonGit({ cfg, github, api, token, emit, mergeRefusal, writersFor }: PersonGitParts): Promise<PersonGitSessions & { root: string }> {
   const root = sessionGitDirOf(github.socket.path)
   setPersonInHooks(true)
   let hooks: string | undefined
@@ -35,7 +37,8 @@ export async function startPersonGit({ cfg, github, api, token, emit, mergeRefus
   const answerMs = ANSWER_MS * cfg.timeScale
   const sessions = createPersonGit({
     connection: createPersonGitConnection({ api: api(4_000, 1), pullApi: api(60_000, 0), token, answerMs, configDir: cfg.configDir }),
-    isOn: () => isOn(PERSON_COMMITS_FEATURE),
+    // with either of them the platform says what holds
+    isOn: () => isOn(PERSON_COMMITS_FEATURE) || isOn(REPOSITORY_RIGHTS_FEATURE),
     signing: {
       connection: createSigningConnection({ api: api(4_000, 1), signApi: api(10_000, 0), token, answerMs, configDir: cfg.configDir }),
       isOn: () => isOn(SIGNED_COMMITS_FEATURE),
@@ -53,11 +56,12 @@ export async function startPersonGit({ cfg, github, api, token, emit, mergeRefus
     configDir: cfg.configDir,
     emit,
     mergeRefusal,
+    writersFor,
     neverApproves,
     lookMs: Math.max(1_000, LOOK_MS * cfg.timeScale),
   })
   setOwnGitEnv((env) => sessions.ownEnv(env))
-  github.setOpenAsPerson((by, remote, pull) => sessions.openPull(by, remote, pull))
+  github.setOpenAsPerson((by, remote, pull) => sessions.openPull(by, remote, pull), (people, remote) => sessions.mayWrite(people, remote))
   onEnabledFeaturesChanged(() => void sessions.follow())
   await sessions.follow()
   return { ...sessions, root }

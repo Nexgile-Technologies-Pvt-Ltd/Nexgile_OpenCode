@@ -26,6 +26,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import type { SessionMeta } from '@/atoms/sessions'
 import { navigate, routes } from '@/lib/navigate'
 import { projectsAtom } from '@/atoms/projects'
+import { useMayChangeChat } from '@/host'
 import { useOpenTaskEditor } from '@/hooks/useOpenTaskEditor'
 import { useSessionActions } from '@/hooks/useSessionActions'
 import { cn } from '@/lib/utils'
@@ -40,9 +41,13 @@ import { deriveSelectionFlags } from '../input/use-working-directory-state'
 import { ChatHeaderStatusButton } from './ChatHeaderStatusButton'
 import { ChatHeaderLabels } from './ChatHeaderLabels'
 import { ChatExportMenu } from './ChatExportMenu'
+import { ShareChatButton } from '@/components/chat-share/ShareChatButton'
+import { TalkButton } from './TalkButton'
 import { ChatToCloudButton } from '@/components/chat-to-cloud/ChatToCloudButton'
 import { ChatToComputerButton } from '@/components/chat-to-computer/ChatToComputerButton'
 import { useOpenChatToCloud } from '@/hooks/useChatsToCloud'
+import { chatSharePaneAtom } from '@/atoms/chat-share'
+import { lookBackPaneAtom } from '@/atoms/look-back'
 import { chatToCloudPaneAtom } from '@/atoms/chats-to-cloud'
 import { CHAT_HEADER_CODING_MAX_LABELS } from './label-strip-layout'
 import { ChatHeaderPrChip } from './pr-watch/ChatHeaderPrChip'
@@ -176,8 +181,12 @@ export const ChatHeader = React.memo(function ChatHeader({
   const [toCloudPane, setToCloudPane] = useAtom(chatToCloudPaneAtom)
   const openToCloud = useOpenChatToCloud()
   const toggleToCloud = React.useCallback(() => (toCloudPane === sessionId ? setToCloudPane(null) : openToCloud(sessionId)), [toCloudPane, sessionId, setToCloudPane, openToCloud])
+  // Sharing the chat (SHW-4): a cloud workspace only
+  const [sharePane, setSharePane] = useAtom(chatSharePaneAtom)
+  const isLookedBackAt = useAtomValue(lookBackPaneAtom) === sessionId
+  const toggleShare = React.useCallback(() => setSharePane(open => (open === sessionId ? null : sessionId)), [sessionId, setSharePane])
   // A pane docked beside the transcript (browser, side question, source control) starts under the title row
-  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || toCloudPane === sessionId
+  const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || toCloudPane === sessionId || sharePane === sessionId || isLookedBackAt
 
   const item = React.useMemo(() => {
     if (!metaItem || !sharedUrl || metaItem.sharedUrl === sharedUrl) return metaItem
@@ -185,6 +194,7 @@ export const ChatHeader = React.memo(function ChatHeader({
   }, [metaItem, sharedUrl])
 
   // ── Session actions (shared by the desktop ⋯ menu and the compact drawer) ──
+  const mayRename = useMayChangeChat()
   const [renameOpen, setRenameOpen] = React.useState(false)
   const [renameValue, setRenameValue] = React.useState('')
   const openRename = React.useCallback(() => {
@@ -310,18 +320,22 @@ export const ChatHeader = React.memo(function ChatHeader({
       {/* After the status glyph the title starts 10px from it, as row text does after a row glyph
           (-ml-2 absorbs the flex gap and the glyph button's inner padding) */}
       <h1 className={cn('min-w-0 shrink font-sans text-label-lg font-normal text-secondary hover:text-foreground', item && sessionStatuses.length > 0 && '-ml-2')}>
-        <button
-          type="button"
-          onClick={openRename}
-          title={t('chat.renameSession')}
-          className={cn(
-            // Renaming is a tap target in the compact header too: 44px tall there, like its buttons.
-            'titlebar-no-drag block h-control in-data-compact:h-11 max-w-full truncate rounded-md px-1.5 text-left',
-            'hover:bg-fill-hover active:bg-fill-pressed transition-[background-color] duration-micro ease-out-subtle hover:duration-instant',
-          )}
-        >
-          <span className={cn(isRegeneratingTitle && 'animate-shimmer-text')}>{title}</span>
-        </button>
+        {mayRename ? (
+          <button
+            type="button"
+            onClick={openRename}
+            title={t('chat.renameSession')}
+            className={cn(
+              // Renaming is a tap target in the compact header too: 44px tall there, like its buttons.
+              'titlebar-no-drag block h-control in-data-compact:h-11 max-w-full truncate rounded-md px-1.5 text-left',
+              'hover:bg-fill-hover active:bg-fill-pressed transition-[background-color] duration-micro ease-out-subtle hover:duration-instant',
+            )}
+          >
+            <span className={cn(isRegeneratingTitle && 'animate-shimmer-text')}>{title}</span>
+          </button>
+        ) : (
+          <span className={cn('block truncate px-1.5', isRegeneratingTitle && 'animate-shimmer-text')} title={title}>{title}</span>
+        )}
       </h1>
       {/* Mode (MSH-01): the role the session works in */}
       {item && (
@@ -331,7 +345,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           data-chat-header-mode={normalizeSessionModeSlug(item.modeSlug)}
           title={t('modes.picker.label')}
         >
-          {modeNameForSlug(item.modeSlug)}
+          <span translate="no">{modeNameForSlug(item.modeSlug)}</span>
         </span>
       )}
       {/* Truncates first: the title keeps its room until the meta has none left */}
@@ -374,6 +388,8 @@ export const ChatHeader = React.memo(function ChatHeader({
     <div className="flex items-center gap-1">
       {item && !compact && <ChatToCloudButton item={item} onToggle={toggleToCloud} />}
       {item && !compact && <ChatToComputerButton item={item} />}
+      {item && <TalkButton chatId={item.id} />}
+      {item && <ShareChatButton item={item} onToggle={toggleShare} />}
       {isTaskOrchestrator && (
         <PanelHeaderCenterButton
           icon={<Pencil className="h-4 w-4" />}

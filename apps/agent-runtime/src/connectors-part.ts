@@ -23,7 +23,7 @@ import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/serv
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { type Mirror, type WebBrowser, WebSettingsSchema } from '@nexgile/agent-runtime/connectors/web'
 import { SftpSettingsSchema } from '@nexgile/agent-runtime/connectors/sftp'
-import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
+import { isApp, SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
@@ -49,7 +49,7 @@ const secret = secretPlace.optional()
 const forTests = z.literal(true, { error: 'has to be true, and only for a system that is there for tests' })
 /** Where the systems for one test are made, and which of them this connection leads to (docs/agents/tests.md). Of a worker: which one its functions work with. */
 const worlds = z.strictObject({
-  worlds: z.url({ protocol: /^https?$/, error: 'is not the address at which such systems are made: http://127.0.0.1:4151/_dev/worlds' }).refine((value) => !/[?#]/.test(value) && new URL(value).username === '', 'has no "?", no "#" and no login in it'),
+  worlds: z.url({ protocol: /^https?$/, error: 'is not the address at which such systems are made: http://127.0.0.1:4151/_dev/worlds' }).refine((value) => !/[?#]/.test(value) && (URL.parse(value)?.username ?? '') === '', 'has no "?", no "#" and no login in it'),
   system: z.string().regex(/^[\w.-]{1,100}$/, 'is not the name of a system there'),
   /** What a read changes there too, such as a counter: `tokens`, `invoices.lastSeen`. */
   leaveOut: z.array(z.string().min(1).max(200)).max(50).default([]),
@@ -102,7 +102,7 @@ export const connectionsSchema = z
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: connection.kind === 'web' ? 'is never sent: it is the key of a search, and "search" is not in "settings"' : `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
         if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test === undefined) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })
-        if (connection.kind === 'app' && connection.events?.places[0] === 'stored' && !needsEventSecret(connection.settings)) ctx.addIssue({ code: 'custom', path: ['events', 'secret'], message: 'is given by nobody: the system signs its events with the secret of the program that signs in' })
+        if (connection.kind === 'app' && connection.events?.places?.[0] === 'stored' && !needsEventSecret(connection.settings)) ctx.addIssue({ code: 'custom', path: ['events', 'secret'], message: 'is given by nobody: the system signs its events with the secret of the program that signs in' })
         if (isAsBot(connection) && typeof connection.test === 'object') ctx.addIssue({ code: 'custom', path: ['settings', 'sign_in'], message: 'is the bot with which people talk, and it never goes to a system that is made for a test. Sign in with a key that is there for tests' })
         // nobody can agree on a page during a test or a try
         const byConsent = connection.kind === 'app' && typeof connection.settings.sign_in === 'object' && 'area' in connection.settings.sign_in
@@ -174,6 +174,10 @@ export function checkSwitches({ connections, features }: { connections: readonly
     if (files) ctx.addIssue({ code: 'custom', path: ['connections', name, ...(files === 'kind' ? ['kind'] : ['settings', 'files'])], message: `is about files${files === 'kind' ? ' on a server' : ' in SharePoint'}, and those are off in this area. Write "features: [files]" beside "connections" to switch them on`, input: undefined })
     const chosen = features.includes('organization_rules') || !Array.isArray(settings.hide) ? -1 : settings.hide.findIndex((one: unknown) => (SHAPES_BY_CHOICE as readonly unknown[]).includes(one))
     if (chosen !== -1) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'hide', String(chosen)], message: 'is found by a part that is off in this area. Write "features: [organization_rules]" beside "connections" to switch it on', input: undefined })
+    if (kind === 'sql' && isApp(String(settings.system)) && !(features.includes('connections') && features.includes('app_sources'))) {
+      ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'system'], message: 'is a business system that is asked like a database, and those are off in this area. Write "features: [connections, app_sources]" beside "connections" to switch them on', input: undefined })
+      continue
+    }
     if (features.includes('connections')) continue
     if (kind === 'git') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a server of Git repositories, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
@@ -568,8 +572,8 @@ export async function createConnectors({ now, botOf, settings, store, network, s
 export const connectorsToTry = ({ settings, store, network, clock, office, documentsFetch, web, testIndex, testGraph, testDocuments }: Omit<ConnectorsBase, 'now' | 'worker' | 'secrets' | 'log'>, secrets: Pick<AreaSecrets, 'toTry'>): Connectors =>
   connectorsOf({ store, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), testIndex, testGraph, testDocuments })
 
-/** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), which files are read (FIL-3, #2024), and the web (CNX-10, #2018). */
-const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'mayReadWeb' | 'sign' | 'readsEveryKind'> => ({ mayReadWeb: (area) => hasFeature(settings, area, 'web'), readsEveryKind: (area) => hasFeature(settings, area, 'files'), hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
+/** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), which files are read (FIL-3, #2024), the web (CNX-10, #2018), and systems that are no database (ACR-8, #2463). */
+const byFeatures = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'mayAskApps' | 'mayReadWeb' | 'sign' | 'readsEveryKind'> => ({ mayReadWeb: (area) => hasFeature(settings, area, 'web'), mayAskApps: (area) => hasFeature(settings, area, 'app_sources'), readsEveryKind: (area) => hasFeature(settings, area, 'files'), hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
 
 /** How this program reaches the pages of the web. */
 const webOf = (network: Pick<OpenNetwork, 'proxyOf'>): NonNullable<ConnectorsParts['web']> => ({ reach: { isOpen: false, isOverProxy: (host) => network.proxyOf(host) !== null } })

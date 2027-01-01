@@ -4,7 +4,8 @@
  */
 import { type Found, type ReadyCheck, ruleOfFile } from './check.ts'
 
-const LONGEST_PATH = 500
+/** No system opens a file by a longer one: what stands there is no path. */
+const LONGEST_PATH = 4_096
 /** The line that begins the part of a file: `diff --git a/x b/x`, `==> x <==`. */
 const DIFF = /^diff --(?:git a\/.+ b\/(.+)|(?:cc|combined) (.+))$/
 const HEAD = /^==> (.+) <==$/

@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test'
 import { ATTACHMENT_LIMITS, PlatformApiError, type AttachmentSummary, type PlatformErrorCode } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { SignedPutError, type UploadFile } from '../../../../host/files/large-files'
+import { SignedPutError, type UploadFile } from '../../../../host/files/signed-request'
 import {
   attachmentFailure,
   attachmentFailureKey,

@@ -99,7 +99,7 @@ export async function readersIn(tx: OrgTx, projectId: string, mayChange: boolean
     const always = words(value.always_read)
     return {
       id, title: typeof value.title === 'string' && value.title.trim() !== '' ? value.title.slice(0, 200) : id, always, whenNeeded: words(value.skills).filter((name) => !always.includes(name)),
-      writes: STUDIO_READY_WRITES.filter((kind) => kinds.includes(kind)), tables: own.includes('question'), sources: own.some((call) => LOOKS_UP.includes(call)),
+      writes: STUDIO_READY_WRITES.filter((kind) => kinds.includes(kind)), tables: own.includes('question'), sources: own.some((call) => LOOKS_UP.includes(call)), callsTools: value.max_tool_calls !== 0,
     }
   })
   const names = of(/^skills\/[^/]+\/SKILL\.md$/).map((path) => path.slice('skills/'.length, -SKILL_TEXT.length - 1))

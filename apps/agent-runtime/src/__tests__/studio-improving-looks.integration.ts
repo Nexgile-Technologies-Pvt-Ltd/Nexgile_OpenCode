@@ -78,7 +78,7 @@ test('work that a judge, a person and an error speak of: each mistake is one gro
   const known = knownOf(report)
   const again = await look({ known })
   expect([w.model.calls, again.costUsd, sizes(again)]).toEqual([before, '0', sizes(report)])
-  const work = { today: new Date().toISOString().slice(0, 10), newId: () => crypto.randomUUID(), hasVersion: () => null, runsSince: () => 8 }
+  const work = { today: new Date().toISOString().slice(0, 10), newId: () => crypto.randomUUID(), hasVersion: () => null, takenBack: () => null, runsSince: () => 8 }
   const findings = takeReport([], report, work).map(({ finding }) => finding)
   expect(findings.filter(({ name }) => name === MISTAKES.day.name)).toHaveLength(1)
   expect(takeReport(findings, again, work).filter(({ steps }) => steps.length > 0)).toEqual([])

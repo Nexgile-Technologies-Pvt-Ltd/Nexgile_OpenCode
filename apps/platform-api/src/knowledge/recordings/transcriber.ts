@@ -6,9 +6,8 @@
  * is removed in every case. The process that reads it has the limits of every converter (converter-process.ts): it is
  * stopped above its memory cap and when a stretch takes too long, and holds nothing of platform-api's.
  */
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { folderForNow } from '@nexgile/file-readers/folders'
 import { fileURLToPath } from 'node:url'
 import type { KnowledgeConfig } from '../config.ts'
 import { converterOutput, type ConverterEnd } from '../converter-process.ts'
@@ -65,9 +64,9 @@ export function processTranscriber(options: ProcessTranscriberOptions): Knowledg
         await recording.cancel().catch(() => undefined)
         throw new ExtractUnavailable('there are no speech models here')
       }
-      const dir = await mkdtemp(join(tmpdir(), 'nexgile-recording-'))
+      const dir = folderForNow('recording')
       try {
-        const file = join(dir, 'recording')
+        const file = join(dir.path, 'recording')
         await save(recording, file, options.maxBytes, opts.signal)
         const cmd = [...(options.command ?? [process.execPath, RECORDING_WORKER_PATH]), modelDir, file, String(options.threads), String(options.maxSeconds)]
         const limits = {
@@ -81,7 +80,7 @@ export function processTranscriber(options: ProcessTranscriberOptions): Knowledg
         }
         return yield* answers(kept(converterOutput(cmd, new TextEncoder().encode(JSON.stringify(request)), limits, opts.signal), opts.signal))
       } finally {
-        await rm(dir, { recursive: true, force: true })
+        await dir.away()
       }
     },
   }

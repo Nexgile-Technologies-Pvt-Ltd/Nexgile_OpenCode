@@ -21,6 +21,9 @@ example because the AI connection's key was revoked during the night. A task tha
 at the next scheduled time, until it failed as often in a row as [its limits](task-limits.md) allow: 20 times when nobody chose another number.
 Then it switches itself off and tells its owner.
 
+A task does not begin while its owner may not start threads in the workspace, because their [roles](roles.md) leave it out or they are no member any more. The
+history says so for each time that was left out, and that does not count as a failure of the task. It begins again by itself at the next time once they may.
+
 ## What a run may do
 
 A workstream's task runs as a thread, with the workstream's permission. A task made with `/schedule` in a chat outside a
@@ -108,4 +111,6 @@ Runs started by a GitHub event (a task's GitHub trigger) come from the event wat
 held by `cloud.tasks.start`.
 
 A GitHub event can start a task only in a workstream whose repository is on GitHub. For a repository of GitLab, Bitbucket
-or Azure DevOps, a task with such a trigger is not saved, and the form says why.
+or Azure DevOps, a task with such a trigger is not saved, and the form says why. The page of a saved task has triggers
+for every connected Git host, which also start it while the workspace sleeps, where the switch `cloud.task_starts` is on:
+[Events of a Git host](start-a-task.md#events-of-a-git-host). When a task has both kinds, an event that both see starts it once.

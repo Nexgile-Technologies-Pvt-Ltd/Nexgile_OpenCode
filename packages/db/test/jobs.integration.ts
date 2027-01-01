@@ -2,7 +2,7 @@
  * The job queue against PostgreSQL 16: concurrent claimers, retries with backoff, dead jobs, dedupe, schedules on
  * several instances, expired locks, retention, and jobs enqueued inside a transaction.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Db } from '../src/db.ts'
 import { createJobQueue, JOBS_SOON_CHANNEL, MAX_ERROR_LENGTH, scheduleKey, type JobsRan } from '../src/jobs.ts'
@@ -87,6 +87,27 @@ describe('claiming', () => {
     expect(job).toMatchObject({ id: later, kind: 'test.later', attempt: 1, orgId: null })
     expect(await queue.claim('w', [], 10, 60)).toEqual([])
     expect(await queue.claim('w', ['test.other'], 0, 60)).toEqual([])
+  })
+
+  test('a worker with many lines asks once which kinds wait: what is due, failed and due again, or left by a worker that died', async () => {
+    const queue = createJobQueue(t.db)
+    const isDue = async (kind: string) => (await queue.dueKinds()).has(kind)
+    const id = await queue.enqueue({ kind: 'test.waits', payload: {}, runAt: new Date(Date.now() + 60_000) })
+    expect(await isDue('test.waits')).toBe(false)
+    await makeDue(id)
+    expect(await isDue('test.waits')).toBe(true)
+    await queue.claim('w', ['test.waits'], 1, 60)
+    expect(await isDue('test.waits')).toBe(false)
+    await t.admin`update jobs set locked_until = now() - interval '1 second' where id = ${id}`
+    expect(await isDue('test.waits')).toBe(true)
+    await queue.claim('w2', ['test.waits'], 1, 60)
+    await queue.fail(id, 'w2', new Error('no'))
+    expect(await isDue('test.waits')).toBe(false)
+    await makeDue(id)
+    expect(await isDue('test.waits')).toBe(true)
+    await queue.claim('w3', ['test.waits'], 1, 60)
+    await queue.complete(id, 'w3')
+    expect(await isDue('test.waits')).toBe(false)
   })
 
   test('one claim gives its jobs in the order they are due, and those due at one moment in the order they were queued', async () => {
@@ -183,6 +204,32 @@ describe('claiming', () => {
     expect(held!.orgId).toBe(ORG_A.id)
     const late = await queue.enqueue({ kind: 'test.quick', payload: {}, orgId: ORG_B.id })
     expect((await queue.claim('w', kinds, 1, 60, [{ orgId: ORG_B.id, kind: 'test.quick', jobs: 999 }])).map((job) => job.id)).toEqual([late])
+    await t.admin`delete from jobs where kind in ${t.admin(kinds)}`
+  })
+
+  test("of the platform's own jobs each kind takes its turn like an organisation: one that always waits holds up no other", async () => {
+    const queue = createJobQueue(await anotherDb())
+    const kinds = ['test.often', 'test.each_minute', 'test.mail']
+    await t.admin`delete from jobs`
+    for (let i = 0; i < 3; i++) await queue.enqueue({ kind: 'test.often', payload: {} })
+    // three places are taken by the platform's busy kind, one each by two organisations
+    expect(await queue.claim('w', ['test.often'], 3, 60)).toHaveLength(3)
+    for (const org of [ORG_A, ORG_B]) await queue.enqueue({ kind: 'test.mail', payload: {}, orgId: org.id })
+    expect(await queue.claim('w', ['test.mail'], 2, 60)).toHaveLength(2)
+    const more = await queue.enqueue({ kind: 'test.often', payload: {} })
+    const mail = await queue.enqueue({ kind: 'test.mail', payload: {}, orgId: ORG_A.id })
+    // it came last, and nothing of its kind has a place
+    const minute = await queue.enqueue({ kind: 'test.each_minute', payload: {} })
+    const next: string[] = []
+    for (let i = 0; i < 3; i++) next.push(...(await queue.claim('w', kinds, 1, 60)).map((job) => job.id))
+    expect(next).toEqual([minute, mail, more])
+    // and with jobs that are over before the next claim
+    await t.admin`delete from jobs`
+    const again = [await queue.enqueue({ kind: 'test.often', payload: {} }), await queue.enqueue({ kind: 'test.mail', payload: {}, orgId: ORG_A.id }), await queue.enqueue({ kind: 'test.each_minute', payload: {} })]
+    const ran = [{ orgId: null, kind: 'test.often', jobs: 40 }, { orgId: ORG_A.id, kind: 'test.mail', jobs: 9 }]
+    const order: string[] = []
+    for (let i = 0; i < 3; i++) order.push(...(await queue.claim('w', kinds, 1, 60, ran)).map((job) => job.id))
+    expect(order).toEqual([again[2]!, again[1]!, again[0]!])
     await t.admin`delete from jobs where kind in ${t.admin(kinds)}`
   })
 
@@ -455,6 +502,89 @@ describe('a job that somebody waits for', () => {
     expect(heard).toEqual(['test.soon', 'test.last'])
     await unlisten()
     await expect(queue.enqueue({ kind: 'test.soon', payload: {}, isSoon: true, runAt: new Date() })).rejects.toThrow('now and for a later time')
+  })
+})
+
+describe('a program whose clock is wrong', () => {
+  test('its jobs are due when the database says so: what is for now is due now, and what is for later is as much later', async () => {
+    const queue = createJobQueue(t.db)
+    const inSeconds = async (id: string) => Math.round(Number((await t.admin`select extract(epoch from run_at - now()) as s from jobs where id = ${id}`)[0]!.s))
+    for (const wrongByMs of [600_000, -600_000, 30 * 86_400_000]) {
+      const kind = 'test.clock'
+      setSystemTime(new Date(Date.now() + wrongByMs))
+      try {
+        const [first, second, third] = [
+          await queue.enqueue({ kind, payload: {} }),
+          await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, runAt: new Date() }),
+          await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, runAt: new Date(Date.now() + 120_000), dedupeKey: `clock:${wrongByMs}` }),
+        ]
+        expect([await inSeconds(first), await inSeconds(second), await inSeconds(third)]).toEqual([expect.closeTo(0, -1), expect.closeTo(0, -1), expect.closeTo(120, -1)])
+        expect(await t.db.withOrg(ORG_A.id, (tx) => queue.putOff(`clock:${wrongByMs}`, new Date(Date.now() + 300_000), tx))).toBe(true)
+        expect(await inSeconds(third)).toBeWithin(290, 301)
+        const taken = (await queue.claim('clock-worker', [kind], 10, 60)).map((job) => job.id)
+        expect(taken.toSorted()).toEqual([first, second].toSorted())
+        const failed = await queue.fail(first, 'clock-worker', new Error('later'), { retryAt: new Date(Date.now() + 60_000) })
+        expect(failed!.status).toBe('failed')
+        expect(await inSeconds(first)).toBeWithin(50, 61)
+        expect(Math.abs((await queue.now()).getTime() - (Date.now() - wrongByMs))).toBeLessThan(2_000)
+      } finally {
+        setSystemTime()
+        await t.admin`delete from jobs where kind = ${kind}`
+      }
+    }
+  })
+})
+
+describe('several events that one job works through', () => {
+  const kind = 'test.events'
+  const clear = () => t.admin`delete from jobs where kind = ${kind}`
+
+  test('a job that is due and has not begun takes the next event along, and begins only once that one is written', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, dedupeKey: 'event:1' })
+    const isDue = (keys: string[], orgId: string = ORG_A.id) => t.db.withOrg(orgId, (tx) => queue.isDue(keys, tx))
+    expect([await isDue(['event:1']), await isDue(['event:0', 'event:1']), await isDue(['event:0']), await isDue([]), await isDue(['event:1'], ORG_B.id)]).toEqual([true, true, false, false, false])
+    await t.db.withOrg(ORG_A.id, async (tx) => {
+      expect(await queue.isDue(['event:1'], tx)).toBe(true)
+      // the event is not written yet: nobody may look before it is
+      expect(await queue.claim('early', [kind], 5, 60)).toEqual([])
+    })
+    expect((await queue.claim('worker', [kind], 5, 60)).map((job) => job.id)).toEqual([id])
+    // it runs, and may have looked already
+    expect(await isDue(['event:1'])).toBe(false)
+    await queue.fail(id, 'worker', new Error('later'))
+    expect(await isDue(['event:1'])).toBe(false)
+    await makeDue(id)
+    await queue.claim('worker', [kind], 5, 60)
+    await queue.complete(id, 'worker')
+    expect(await isDue(['event:1'])).toBe(false)
+    await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, dedupeKey: 'event:2', runAt: new Date(Date.now() + 60_000) })
+    expect(await isDue(['event:2'])).toBe(false)
+    await clear()
+  })
+
+  test('a worker that takes it at the same moment is not waited for, and its job does not count', async () => {
+    const queue = createJobQueue(t.db)
+    const id = await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, dedupeKey: 'event:3' })
+    await t.admin.begin(async (worker) => {
+      await worker`select id from jobs where id = ${id} for update`
+      expect(await t.db.withOrg(ORG_A.id, (tx) => queue.isDue(['event:3'], tx))).toBe(false)
+      expect(await t.db.withOrg(ORG_A.id, (tx) => queue.settle(['event:3'], tx))).toBe(0)
+    })
+    await clear()
+  })
+
+  test('what another job has done already is over, unless it has begun; only of the own organisation', async () => {
+    const queue = createJobQueue(t.db)
+    const [first, second, others] = [
+      await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, dedupeKey: 'event:4' }), await queue.enqueue({ kind, payload: {}, orgId: ORG_A.id, dedupeKey: 'event:5' }),
+      await queue.enqueue({ kind, payload: {}, orgId: ORG_B.id, dedupeKey: 'event:6' }),
+    ]
+    await t.admin`update jobs set status = 'running', locked_by = 'worker', locked_until = now() + interval '1 minute' where id = ${first}`
+    expect(await t.db.withOrg(ORG_A.id, (tx) => queue.settle(['event:4', 'event:5', 'event:6'], tx))).toBe(1)
+    expect([(await jobRow(first)).status, (await jobRow(second)).status, (await jobRow(others)).status]).toEqual(['running', 'done', 'queued'])
+    expect((await jobRow(second)).finished_at).not.toBeNull()
+    await clear()
   })
 })
 

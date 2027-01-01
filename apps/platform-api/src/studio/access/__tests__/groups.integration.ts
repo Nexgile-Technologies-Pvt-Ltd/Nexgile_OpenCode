@@ -50,8 +50,20 @@ describe('groups of the organisation', () => {
     // the same name twice, in any case
     expect(reasonOf(await s.call(adam, 'POST', '/groups', { name: 'ACCOUNTS PAYABLE' }))).toEqual([409, 'name_taken'])
     await s.ok(adam, 'POST', '/groups', { name: 'Purchasing' })
+    // the same letters are the same name, and who looks for it needs no "ü" on the keyboard
+    await s.ok(adam, 'POST', '/groups', { name: 'Prüfung Straße' })
+    expect(reasonOf(await s.call(adam, 'POST', '/groups', { name: 'Pru\u0308fung Straße' }))).toEqual([409, 'name_taken'])
+    for (const q of ['prüfung', 'PRU\u0308FUNG', 'prufung strasse']) expect([q, StudioGroupList.parse(await s.ok(adam, 'GET', `/groups?q=${encodeURIComponent(q)}`)).groups.map(({ name }) => name)]).toEqual([q, ['Prüfung Straße']])
     expect(reasonOf(await s.call(adam, 'PATCH', `/groups/${id}`, { name: 'purchasing' }))).toEqual([409, 'name_taken'])
     expect(StudioGroup.parse(await s.ok(adam, 'PATCH', `/groups/${id}`, { name: 'Payables' }))).toMatchObject({ name: 'Payables', description: 'Pays the bills.' })
+    // two of them write at the same moment: the second one is told what stands there now
+    const was = { name: 'Payables' }
+    const both = await Promise.all([s.call(adam, 'PATCH', `/groups/${id}`, { name: 'Payables North', was }), s.call(olivia, 'PATCH', `/groups/${id}`, { name: 'Payables South', was })])
+    expect(both.map(({ status }) => status).sort()).toEqual([200, 409])
+    const kept = both.find(({ status }) => status === 200)!.body.name
+    expect(both.find(({ status }) => status === 409)!.body.error.details).toEqual({ reason: 'changed_meanwhile', now: { name: kept } })
+    expect((await detail(id)).group).toMatchObject({ name: kept, description: 'Pays the bills.' })
+    expect(StudioGroup.parse(await s.ok(adam, 'PATCH', `/groups/${id}`, { name: 'Payables', was: { name: kept } }))).toMatchObject({ name: 'Payables' })
     // twice the same press
     await s.ok(adam, 'PUT', `/groups/${id}/people/${mia.userId}`)
     expect(StudioGroup.parse(await s.ok(adam, 'PUT', `/groups/${id}/people/${mia.userId}`)).people).toBe(1)
@@ -68,7 +80,7 @@ describe('groups of the organisation', () => {
     expect((await s.call(adam, 'DELETE', `/groups/${id}`)).status).toBe(204)
     expect((await s.call(adam, 'DELETE', `/groups/${id}`)).status).toBe(404)
     const rows = (await s.w.t.admin`select action, details from audit_events where org_id = ${s.A} and target_id = ${id} order by occurred_at, id`) as Array<{ action: string; details: unknown }>
-    expect(rows.map(({ action }) => action)).toEqual(['studio.group.created', 'studio.group.changed', 'studio.group.person_added', 'studio.group.person_removed', 'studio.group.deleted'])
+    expect(rows.map(({ action }) => action)).toEqual(['studio.group.created', ...Array(3).fill('studio.group.changed'), 'studio.group.person_added', 'studio.group.person_removed', 'studio.group.deleted'])
     expect(JSON.stringify(rows)).not.toContain('Payables')
   })
 

@@ -11,6 +11,8 @@
  * `fixtures.ts` makes both automatic fixtures (`consoleGuard`, `requestGuard`).
  */
 import { originOf, type StackUrls } from './stack.ts'
+import { savesSigns } from '@nexgile/ui/from-right-looks'
+import { partsOn } from './parts.ts'
 
 /**
  * GitHub's pages a nightly run opens (`NEXGILE_E2E_NIGHTLY=1`, real GitHub): sign-in, the App's
@@ -61,9 +63,11 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     // (WebKit writes the address as `http: /localhost:5180/…`), and the app's own compiled programs (.wasm), which a
     // worker fetches: one that is missing is reported as "Failed to load resource" with the status, and stays caught.
     // Also the site's first page, `/`, which the app reads when a part of it did not load (src/shell/new-build.ts): the
-    // navigation that cancels the part cancels that question too.
-    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/(?:api\/v1\/\S*|\S+\.wasm)? due to access control checks\.$/,
-    reason: 'WebKit reports a same-origin platform call, a compiled program of the app or the question for a newer version, that a navigation cancelled, as an access control error',
+    // navigation that cancels the part cancels that question too. And the parts of the built app that a page names ahead
+    // of their use (`<link rel="modulepreload">`): a WebKit without that kind of link gets them from a `fetch` of the
+    // bundler's. One that is missing is reported with its status, and stays caught.
+    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/(?:api\/v1\/\S*|\S+\.wasm|assets\/[\w.-]+\.js)? due to access control checks\.$/,
+    reason: 'WebKit reports a same-origin platform call, a compiled program or a part of the app or the question for a newer version, that a navigation cancelled, as an access control error',
   },
   {
     // A lazily loaded module of the app that a navigation cut off (the tab sent to sign in by a 401, a test opening
@@ -141,6 +145,14 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Playwright\'s Firefox instrumentation (Juggler) logs a cancelled load of its own script',
   },
   {
+    // The audio thread of a page (the capture of dictation and of a talk) that a navigation ends while it runs the
+    // app's worklet: Firefox stops the script and writes this, without a place, also for a page of four lines that
+    // does nothing else (tried in 155). An error of the page itself without a value (`throw undefined`, a promise
+    // rejected with nothing) comes as an uncaught error without this wrapper and stays caught.
+    pattern: /^\[JavaScript Error: "uncaught exception: undefined"\]$/,
+    reason: 'Firefox reports the audio thread of a page that a navigation ended as an error without a value',
+  },
+  {
     // A font of the app still loading when the page navigates: Firefox reports the cut load as "download failed" with
     // status 2152398850 (0x804B0002, NS_BINDING_ABORTED), and the next page loads the font again. A font that is
     // missing or refused has another status and stays caught. Only the app's own origin.
@@ -206,6 +218,17 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
   },
 ]
 
+/**
+ * Only in a run with every part on (parts.ts). The number of what waits for a person is asked for in each of their organisations (CLI-8), and the tests
+ * share the test people: the organisation of another worker's test, which has the list off because it is about it, refuses the question, and the page counts on
+ * without it. A page does not ask its own organisation while that has no list (`useWaiting`): an ordinary run, where this stays an error, sees that.
+ */
+const WITH_EVERY_PART: typeof DEFAULT_CONSOLE_ALLOW = [{
+  pattern: /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/,
+  where: /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/[\w-]+\/work\/waiting$/,
+  reason: 'the organisation of another worker\'s test has no list of all work',
+}]
+
 export type Pattern = string | RegExp
 
 /**
@@ -218,8 +241,8 @@ export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|ne
 
 /**
  * A project's event stream that the server refuses, because the project is archived, the person lost it or has too many
- * open, or that has no connection: Firefox says so in its own words, with the address in the sentence and without the
- * status (the others log the 403, the 404, the 429 or the network error). A test that allows one of these, or the
+ * open, or that has no connection or no server: Firefox says so in its own words, with the address in the sentence and without the
+ * status (the others log the 403, the 404, the 429, the 502 or the network error). A test that allows one of these, or the
  * address, allows this too.
  */
 const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at (https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(?:\?[^"\s]*)?)\." /
@@ -246,19 +269,23 @@ export interface ConsoleSource {
 interface RequestLike {
   url(): string
   method(): string
+  postData?(): string | null
 }
 
 export interface RequestSource {
   on(event: 'request', listener: (request: RequestLike) => void): unknown
 }
 
-const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)', '429 (Too Many Requests)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_FAILED']
+const REFUSALS = [...['403 (Forbidden)', '404 (Not Found)', '429 (Too Many Requests)', '502 (Bad Gateway)'].map(status => `Failed to load resource: the server responded with a status of ${status}`), 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'Failed to load resource: net::ERR_FAILED']
 
 /** What the other browsers would have logged for Firefox's sentence about a refused event stream, and its address. */
 function inOtherWords(text: string): string[] {
   const address = EVENTS_REFUSED.exec(text)?.[1]
   return address === undefined ? [] : [address, ...REFUSALS]
 }
+
+const NOT_FOUND = /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/
+const ORG_OF_ADDRESS = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/orgs\/([\w-]+)(?:[/?]|$)/
 
 const matches = (pattern: Pattern, text: string): boolean => (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))
 
@@ -269,16 +296,30 @@ export interface ConsoleProblem {
   where?: string
 }
 
+const looked = new WeakSet<object>()
+/**
+ * From here on no guard notes an answer that this page is refused: its test has ended, and a program looks at it (`looksAtEnd`). Meanwhile the
+ * page goes on asking, for half a minute and more, also for what the test has just deleted. An error of its own is noted as before.
+ */
+export const isOnlyLookedAt = (page: object): void => void looked.add(page)
+
 export class ConsoleGuard {
   private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => a.where === undefined).map(a => a.pattern)
   /** Default notes that are allowed only about one address, or about none: text and address must both match. */
-  private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined)
+  private readonly allowedAt = [...DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined), ...(partsOn().length > 0 ? WITH_EVERY_PART : [])]
   /** Every problem seen, allowed or not, for the test's own checks. */
   readonly seen: ConsoleProblem[] = []
 
+  /**
+   * `orgsGone`: the organisations that other tests of the run have deleted. The tests sign in as the same few people, and a page
+   * such as the account or the home asks about every organisation of its person, or opens the one that the person used last. When another test
+   * deletes that one in this moment, the answer is 404, and nothing is wrong with the page.
+   */
+  constructor(private readonly orgsGone: () => ReadonlySet<string> = () => new Set()) {}
+
   attach(source: ConsoleSource): this {
     source.on('console', (message) => {
-      if (message.type() !== 'error') return
+      if (message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })
@@ -298,9 +339,15 @@ export class ConsoleGuard {
 
   /** The problems no allowed pattern covers. */
   problems(): ConsoleProblem[] {
+    let gone: ReadonlySet<string> | undefined
+    const isOfGoneOrg = (p: ConsoleProblem) => {
+      const orgId = NOT_FOUND.test(p.text) ? ORG_OF_ADDRESS.exec(p.where ?? '')?.[1] : undefined
+      return orgId !== undefined && (gone ??= this.orgsGone()).has(orgId)
+    }
     const isAllowed = (p: ConsoleProblem) =>
       [p.text, ...(p.where === undefined ? [] : [p.where]), ...inOtherWords(p.text)].some(text => this.allowed.some(a => matches(a, text)))
       || this.allowedAt.some(a => a.pattern.test(p.text) && (a.where ? p.where !== undefined && a.where.test(p.where) : p.where === undefined))
+      || isOfGoneOrg(p)
     const isNote = (p: ConsoleProblem) => p.kind === 'console.error' && REACT_BOUNDARY_NOTE.test(p.text)
     // React's note goes with the error next to it: WebKit reports that error first, Firefox after the note
     const errorAllowed = (i: number | undefined) => i !== undefined && i >= 0 && i < this.seen.length && isAllowed(this.seen[i]!)
@@ -329,6 +376,7 @@ export class RequestGuard {
   /** Every request, in order: `METHOD url`. */
   readonly requests: string[] = []
   private readonly outside: string[] = []
+  private readonly unseen: string[] = []
 
   /** `allowed`: origins (or addresses, whose origin is taken) every test may reach. */
   constructor(allowed: readonly string[]) {
@@ -340,6 +388,7 @@ export class RequestGuard {
       const url = request.url()
       this.requests.push(`${request.method()} ${url}`)
       if (!this.isAllowed(url)) this.outside.push(url)
+      if (savesSigns(request)) this.unseen.push(`${request.method()} ${url}`)
     })
     return this
   }
@@ -364,8 +413,11 @@ export class RequestGuard {
     return this.outside.filter(url => !this.isAllowed(url))
   }
 
-  /** Throws naming every request outside the allowed origins. */
+  /** Throws naming every request outside the allowed origins, and every one that saves the signs around a name. */
   check(): void {
+    if (this.unseen.length > 0) {
+      throw new Error(`requestGuard: the page sent a name with the signs that hold it in its place on the screen (U+2068, U+2069). Nobody sees them, and they are saved with it. A text that is saved stands in SAVED of apps/web/src/names-in-place.ts:\n${[...new Set(this.unseen)].map(one => `  - ${one}`).join('\n')}`)
+    }
     const refused = [...new Set(this.refused())]
     if (refused.length === 0) return
     const origins = [...new Set(refused.map(url => { try { return originOf(url) } catch { return url } }))]

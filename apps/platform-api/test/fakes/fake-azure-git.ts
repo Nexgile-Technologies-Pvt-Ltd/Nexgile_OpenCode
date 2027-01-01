@@ -105,6 +105,14 @@ export interface FakePullRequest {
   slowMerge?: number
 }
 
+/** AUT-7: the statuses that programs posted at commits (`commits/{id}/statuses`), of each repository. */
+const commitStatuses = new WeakMap<FakeGitRepository, Array<Omit<FakeStatus, 'iteration'> & { commit: string }>>()
+export function postCommitStatus(git: FakeGitRepository, commit: string, status: Pick<FakeStatus, 'state' | 'name'> & Partial<Pick<FakeStatus, 'description' | 'genre' | 'at'>>): void {
+  const all = commitStatuses.get(git) ?? []
+  all.push({ id: all.length + 1, description: null, genre: null, targetUrl: null, ...status, commit })
+  commitStatuses.set(git, all)
+}
+
 /** What an identity may do in the repository, by the names of `GitRepositoryPermissions`. */
 export type GitPermission = 'GenericRead' | 'GenericContribute' | 'CreateBranch' | 'PullRequestContribute'
 
@@ -242,6 +250,11 @@ export function answerGit(c: GitContext, who: GitCaller, request: SourceRequest,
   if (area === 'commits' && get) {
     if (id) {
       const sha = /^[0-9a-f]{40}$/.test(id) ? git.commitOf(id) : null
+      if (sha && parts[2] === 'statuses') {
+        const all = (commitStatuses.get(git) ?? []).filter((s) => s.commit === sha)
+        const shown = query.get('latestOnly') === 'true' ? all.filter((s) => !all.some((o) => o.name === s.name && o.genre === s.genre && o.id > s.id)) : all
+        return listOf(shown.map((s) => ({ id: s.id, state: s.state, description: s.description, context: { name: s.name, genre: s.genre }, targetUrl: s.targetUrl, creationDate: at(new Date(s.at ?? c.now())) })))
+      }
       return sha ? { status: 200, body: commitJson(git.commit(sha)!) } : noObject(id)
     }
     const from = versionOf('searchCriteria.itemVersion.')
@@ -484,6 +497,15 @@ function pullRequests(c: GitContext, who: GitCaller, request: SourceRequest, par
     const b = input()
     if (typeof b.description === 'string' && b.description.length > 4_000) return failed(400, 'Invalid argument value. Parameter name: A maximum length of 4000 characters is allowed.', 'InvalidArgumentValueException')
     for (const key of ['title', 'description'] as const) if (typeof b[key] === 'string') pr[key] = b[key]
+    // PRQ-10: an active one goes into another branch, which is one more iteration (`IterationReason.retarget`); an abandoned one is active again
+    if (b.status === 'active' && pr.status === 'abandoned') Object.assign(pr, { status: 'active', closedAt: null })
+    if (typeof b.targetRefName === 'string' && b.targetRefName !== `${HEADS}${pr.target}`) {
+      const target = b.targetRefName.slice(HEADS.length)
+      if (pr.status !== 'active' || !c.git.head(target)) return failed(400, `TF401398: The pull request cannot go into ${b.targetRefName}.`, 'GitPullRequestCannotBeRetargetedException')
+      pr.target = target
+      const head = c.git.head(pr.source)
+      if (head) pr.iterations.push({ head, base: c.git.mergeBase(b.targetRefName, head) ?? head, at: c.now() })
+    }
     if (b.status === 'abandoned') Object.assign(pr, { status: 'abandoned', closedAt: c.now() })
     if (b.status === 'completed') return complete(c, pr, b)
     return { status: 200, body: json(pr) }

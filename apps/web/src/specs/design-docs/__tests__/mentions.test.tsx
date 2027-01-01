@@ -10,8 +10,9 @@ import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { N, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { parseItemMention } from '@nexgile/spec-editor/mentions'
-import type { Backlink, DocumentMention, MentionTarget } from '@nexgile/platform-client'
+import { PlatformApiError, type Backlink, type DocumentMention, type MentionTarget } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
+import { NotRead, notRead } from '../../components/choices'
 import { MentionedInList, mentionerPath } from '../MentionedIn'
 import { mentionChipsKey, mentionChipsPlugin, mentionDecorations } from '../MentionChips'
 import { insertMention, MentionPickerDialog, mentionTriggerPlugin, typedMention } from '../MentionPicker'
@@ -186,10 +187,13 @@ describe('the chips', () => {
     expect(chipText(mention({ target: 'feedback', title: 'Slow', status: 'new' }), t)).toBe('Slow · specs.feedback.status.new')
     expect(chipText(mention({ target: 'knowledge', title: 'a.md', status: 'ready' }), t)).toBe('a.md · specs.knowledge.status.ready')
     expect(chipText(mention({ target: 'document', title: 'House rules' }), t)).toBe('House rules')
+    // "Requirements" alone does not say of what: the feature's name of today stands before it
+    expect(chipText(mention({ target: 'document', title: 'Requirements', specTitle: 'Everything back' }), t)).toBe('Everything back: Requirements')
     // a status this version does not know is shown as written
     expect(chipText(mention({ title: 'X', status: 'someday' }), t)).toBe('X · someday')
     expect(chipText(mention({ found: false }), t)).toBe('specs.mentions.chip.notFound')
-    expect(chipText(mention({ target: 'document', found: false, title: 'House rules' }), t)).toBe('specs.mentions.chip.headingMissing')
+    expect(chipText(mention({ target: 'document', found: false, title: 'House rules', heading: 'timeout' }), t)).toBe('specs.mentions.chip.headingMissing')
+    expect(chipText(mention({ target: 'document', found: false, title: null }), t)).toBe('specs.mentions.chip.notFound')
     expect(statusKey('document', null)).toBeNull()
   })
 
@@ -221,6 +225,21 @@ describe('the chips', () => {
     expect(found.length).toBe(6)
     // nothing to show: no decorations at all
     expect(mentionDecorations(doc, 'requirements', new Map(), () => null, t, () => {}).find()).toEqual([])
+  })
+
+  test('beside a link that says the title already stands an arrow; a feature that was renamed since shows its new name', () => {
+    const chips = (text: string, specTitle: string) => {
+      const doc = docOf(`# T\n\nSee [${text}](design.md).\n`, 'requirements')
+      const m = mention({ href: 'design.md', target: 'document', documentId: DOC_ID, documentKind: 'design', specSlug: 'checkout', title: 'Design', specTitle })
+      const widgets = mentionDecorations(doc, 'requirements', new Map([[m.href, m]]), () => '/x', t, () => {}).find().map(d => (d as unknown as { spec: { key?: string } }).spec.key)
+      return widgets.filter(Boolean)
+    }
+    expect(chips('Checkout: Design', 'Checkout')).toEqual(['mention-document-true-Checkout: Design-/x-true'])
+    expect(chips('Design', 'Checkout')).toEqual(['mention-document-true-Checkout: Design-/x-true'])
+    expect(chips('Checkout: Design', 'Pay at the end')).toEqual(['mention-document-true-Pay at the end: Design-/x-false'])
+    // the link's text is cut at 200 characters, and says the same
+    const long = 'x'.repeat(220)
+    expect(chips(mentionLink(target({ kind: 'document', documentId: DOC_ID, documentKind: 'design', specSlug: 'checkout', specTitle: long, title: 'Design', path: '.nexgile/specs/checkout/design.md' }), AT)!.text, long)).toEqual([`mention-document-true-${long}: Design-/x-true`])
   })
 
   test('the plugin takes a new list through a meta and keeps it out of the document', () => {
@@ -273,6 +292,12 @@ describe('the picker dialog', () => {
     expect(html).toContain('role="listbox"')
     expect(textOf(html)).toContain('Search documents, work items, knowledge, feedback and themes')
     expect(textOf(html)).toContain('Type a title or a key, such as NEX-41.')
+  })
+  test('says that the people could not be read, where it offers them', () => {
+    const problem = <NotRead choices={{ problem: notRead('people', new PlatformApiError({ status: 500, code: 'internal', message: 'x', requestId: 'r' })), again: () => {} }} />
+    const html = render(<MentionPickerDialog orgId="o" projectId="p" documentId={null} people={null} peopleNotRead={problem} onChoose={() => {}} onClose={() => {}} />)
+    expect(html).toContain('data-specs-problem="specs.project.notRead.people"')
+    expect(textOf(html)).toContain('The people could not be read. Retry')
   })
 })
 

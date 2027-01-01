@@ -261,7 +261,7 @@ test('what a refusal means', () => {
   expect(partAfter({ status: 500, code: 'internal' })).toBe('failed')
   expect(partAfter(null)).toBe('failed')
   const conflict = (reason: string) => answerRefusal({ status: 409, code: 'conflict', reason })
-  expect([conflict('workspace_outdated'), conflict('workspace_unavailable'), conflict('other')]).toEqual(['outdated', 'unavailable', 'failed'])
+  expect([conflict('workspace_outdated'), conflict('workspace_unavailable'), conflict('budget_ended'), conflict('other')]).toEqual(['outdated', 'unavailable', 'budget', 'failed'])
   expect(answerRefusal({ status: 503, code: 'unavailable', reason: 'workspace_starting' })).toBe('starting')
   expect([answerRefusal(null), answerRefusal({ status: 401, code: 'unauthenticated' }), answerRefusal({ status: 404, code: 'not_found' }), answerRefusal({ status: 403, code: 'forbidden' })]).toEqual(['offline', 'signIn', 'gone', 'right'])
 })

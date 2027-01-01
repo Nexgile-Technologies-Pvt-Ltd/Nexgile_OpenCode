@@ -42,12 +42,11 @@ export const DEV_HOST = 'host.docker.internal'
  * The ports of `host.docker.internal` that pass the address check in development when the allow-list names
  * that `host:port` (RUN-09 step 3, exception (a)): OPS-01's local `/mcp` (4100), platform-api's internal
  * listener (4101), fake GitHub (4110, and 4112 for `gh` over HTTPS), RUN-19's fake GitLab (4111), the fake
- * LLM (4120) and WEB-16's fake OAuth MCP server (4130). A constant, not configuration.
+ * LLM (4120), WEB-16's fake OAuth MCP server (4130) and MCH-13's made-up clouds (4146). A constant, not configuration.
  */
-export const DEV_HOST_PORTS: readonly number[] = [4100, 4101, 4110, 4111, 4112, 4120, 4130]
-/** WEB-16's fake OAuth MCP server among them. */
-export const DEV_OAUTH_MCP_PORT = 4130
-export const DEV_OAUTH_MCP_HOST = `${DEV_HOST}:${DEV_OAUTH_MCP_PORT}`
+export const DEV_HOST_PORTS: readonly number[] = [4100, 4101, 4110, 4111, 4112, 4120, 4130, 4146]
+/** Those of them that an organisation opens with the bare name of the host: WEB-16's fake OAuth MCP server and MCH-13's made-up clouds. */
+export const DEV_SERVICE_PORTS: readonly number[] = [4130, 4146]
 
 export const ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const
 export type EgressEnvironment = (typeof ENVIRONMENTS)[number]
@@ -293,8 +292,8 @@ export type HostRefusal = 'host' | 'port' | 'address'
 export function hostRefusal(allow: readonly AllowEntry[], host: string, port: number): HostRefusal | null {
   if (allowListAnswer(allow, host, port) === 'allowed') return null
   if (WEB_PORTS.includes(port)) return 'host'
-  // The local stack opens its own server's port with the bare name (`developmentSourceHosts` in platform-api)
-  return normalizeHostName(host) === DEV_HOST && port === DEV_OAUTH_MCP_PORT ? 'host' : 'port'
+  // The local stack opens its own servers' ports with the bare name (`developmentSourceHosts` in platform-api)
+  return normalizeHostName(host) === DEV_HOST && DEV_SERVICE_PORTS.includes(port) ? 'host' : 'port'
 }
 
 /** Cloud metadata services: AWS (IPv4 and IPv6), ECS and EKS credentials, GCP, Azure and Oracle (169.254.169.254), Alibaba. */

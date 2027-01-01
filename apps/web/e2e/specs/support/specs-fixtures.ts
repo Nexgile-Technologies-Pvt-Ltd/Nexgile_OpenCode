@@ -40,7 +40,7 @@ import { setFlag } from '../../support/admin.ts'
 import { expect, pageEnds, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
-import { signedInRequestContext, signInAs } from '../../support/people.ts'
+import { orgsGoneElsewhere, signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 import { en } from '../../support/session-checks.ts'
 import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
@@ -135,7 +135,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         const userId = await addMember(org, member.email, member.orgRole)
         const context = await browser.newContext()
         const memberPage = await context.newPage()
-        const consoleGuard = new ConsoleGuard().attach(memberPage)
+        const consoleGuard = new ConsoleGuard(orgsGoneElsewhere).attach(memberPage)
         rescueCutLoads(memberPage, { guard: consoleGuard })
         const person: SpecsPerson = { email: member.email, userId, orgRole: member.orgRole, context, page: memberPage, consoleGuard }
         opened.push(person)

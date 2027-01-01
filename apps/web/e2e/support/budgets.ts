@@ -25,3 +25,8 @@ export async function seedSpend(org: { id: string }, uses: readonly MadeUpUse[])
 export async function seedPeople(org: { id: string }, people: number, dayBudget?: number, role: 'viewer' | 'editor' = 'viewer', groupBudget?: number): Promise<void> {
   await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), '--role', role, ...(dayBudget === undefined ? [] : ['--day-budget', String(dayBudget)]), ...(groupBudget === undefined ? [] : ['--group-budget', String(groupBudget)])])
 }
+
+/** Made-up members who are all in the group `name`, as the directory of a company sends one (CTL-15). */
+export async function seedDirectoryGroup(org: { id: string }, name: string, people: number): Promise<void> {
+  await platformScript(['scripts/seed-people.ts', '--org', org.id, '--people', String(people), '--directory-group', name])
+}

@@ -6,7 +6,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { nameOfStep, pictureOf, type Picture } from '@nexgile/agent-picture'
 import { titlesOf } from '../../canvas/facts'
 import { newStep } from '../new-things'
-import { laneOf, neighbourOf, oneUpOrDown, placesAround, placesFor, placesIn, placeWords, stepAt } from '../places'
+import { laneOf, lastPlace, neighbourOf, oneUpOrDown, placesAround, placesFor, placesIn, placeWords, stepAt } from '../places'
 import { example } from './examples'
 
 setupI18n()
@@ -84,4 +84,16 @@ describe.each(EXAMPLES)('the places of "$name"', ({ workflow, files, picture }) 
       if (next) expect(left.steps.map((one) => nameOfStep(left, one))).toContain(nameOfStep(picture, next))
     }
   })
+})
+
+test('a new step for which nobody has said a place stands before the end of the run, and not behind it, where it is never reached', () => {
+  const workflow = (...steps: object[]) => pictureOf('workflows/a.yaml', { id: 'a', title: 'A', steps })
+  const wait = { id: 'look', title: 'Look', kind: 'wait', for: '1h' }
+  const end = { id: 'done', title: 'Done', kind: 'end', result: 'answered' }
+  expect(lastPlace(workflow(wait, end))?.key).toBe('after:look')
+  expect(lastPlace(workflow(wait, end, { ...wait, id: 'dead' }))?.key).toBe('after:look')
+  expect(lastPlace(workflow({ ...end, when: 'input.paid' }, wait))?.key).toBe('after:look')
+  expect(lastPlace(workflow(wait))?.key).toBe('after:look')
+  expect(lastPlace(workflow(end))).toMatchObject({ after: null, depth: 0 })
+  expect(lastPlace(workflow())).toMatchObject({ after: null, depth: 0 })
 })

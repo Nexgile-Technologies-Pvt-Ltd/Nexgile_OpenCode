@@ -91,10 +91,14 @@ const ANSWER_TOKENS = 16_000
 
 const LANGUAGES = { de: 'German', en: 'English' } as const
 
+/** What is asked about each piece of a document: the rules in it, or something else that a part of its own looks for (`papers`). */
+export type PieceQuestion = Pick<DraftModelRequest, 'instructions' | 'answer' | 'maxOutputTokens'>
+const RULES: PieceQuestion = { instructions: READ, answer: ANSWER, maxOutputTokens: ANSWER_TOKENS }
+
 /** What nobody sees in a document is not for the model either: a whole order can stand in it. */
 const shown = (block: Block): string => `[${block.id}] ${withoutStrange(block.text).trim()}`
 
-function part(document: ReadDocument, blocks: readonly Block[]): DocumentPart {
+function part(document: ReadDocument, blocks: readonly Block[], question: PieceQuestion): DocumentPart {
   const inside = new Set(blocks.map(({ id }) => id))
   const [first, last] = [blocks[0]!, blocks.at(-1)!]
   const [begins, ends] = [placeOf(document, first.from, first.to), placeOf(document, last.from, last.to)]
@@ -109,11 +113,11 @@ function part(document: ReadDocument, blocks: readonly Block[]): DocumentPart {
   const marks = new Set(blocks.flatMap((block) => [...block.text.matchAll(/\[\^([^\]\s]{1,20})\](?!:)|\[(\d{1,4})\]/g)].map((match) => match[1] ?? match[2]!)))
   const notes = document.blocks.filter((block) => block.kind === 'note' && marks.has(block.mark!) && !inside.has(block.id))
   if (notes.length > 0) lines.push('', 'Footnotes of this piece:', ...notes.map(shown))
-  return { document, blocks: [...blocks, ...notes], request: { instructions: READ, text: lines.join('\n'), answer: ANSWER, maxOutputTokens: ANSWER_TOKENS } }
+  return { document, blocks: [...blocks, ...notes], request: { ...question, text: lines.join('\n') } }
 }
 
 /** Cuts a document into questions, at a heading when one is near. The same text gives the same questions, so that a run that broke off finds its answers again. */
-export function documentParts(document: ReadDocument): DocumentPart[] {
+export function documentParts(document: ReadDocument, question: PieceQuestion = RULES): DocumentPart[] {
   const parts: DocumentPart[] = []
   // Only headings, or nothing: there is nothing to ask
   const { blocks } = document
@@ -127,7 +131,7 @@ export function documentParts(document: ReadDocument): DocumentPart[] {
       if (heading > 0 && blocks.slice(from, from + heading).reduce((sum, block) => sum + block.text.length, 0) > PART_CHARACTERS * 0.6) to = from + heading
     }
     const piece = blocks.slice(from, to)
-    if (piece.some(({ kind }) => kind !== 'heading')) parts.push(part(document, piece))
+    if (piece.some(({ kind }) => kind !== 'heading')) parts.push(part(document, piece, question))
     if (to >= blocks.length) break
     let next = to
     if (blocks[to]!.kind !== 'heading') for (let again = 0; next - 1 > from && again + blocks[next - 1]!.text.length <= OVERLAP_CHARACTERS && blocks[next - 1]!.kind !== 'heading'; next--) again += blocks[next - 1]!.text.length
@@ -137,11 +141,11 @@ export function documentParts(document: ReadDocument): DocumentPart[] {
 }
 
 /** The two halves of a question whose answer was too long or could not be read. Null when there is nothing to cut. */
-export function halves({ document, blocks }: DocumentPart): [DocumentPart, DocumentPart] | null {
+export function halves({ document, blocks, request: { text: _text, ...question } }: DocumentPart): [DocumentPart, DocumentPart] | null {
   const own = blocks.filter(({ kind }) => kind !== 'note')
   if (own.length < 2) return null
   const middle = Math.ceil(own.length / 2)
-  return [part(document, own.slice(0, middle)), part(document, own.slice(middle))]
+  return [part(document, own.slice(0, middle), question), part(document, own.slice(middle), question)]
 }
 
 // ---------------------------------------------------------------- comparing the rules

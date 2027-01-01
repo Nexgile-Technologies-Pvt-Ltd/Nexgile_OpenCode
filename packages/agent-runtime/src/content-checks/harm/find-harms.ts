@@ -3,6 +3,7 @@
  * it is not sure that a sentence is harmless, a second one reads it as a whole and decides. Here it is said from which chance on an answer counts.
  */
 import { CONTENT_HARMS, type ContentHarm, HARM_LEVELS, type HarmLevel } from '../../contracts/index.ts'
+import { isAboutAccess } from './access.ts'
 import { withoutAround } from './around.ts'
 import { featuresOf, WORDS_MOST } from './features.ts'
 import { HarmModel, readHarmWeights } from './model.ts'
@@ -73,6 +74,7 @@ function levelsIn(text: string, { first, second, seen }: HarmModels, looks: { co
   const chances = first.chances(featuresOf(words))
   if (!isDoubted(words, chances, first, second.weights.doubt)) return NONE
   const written = writtenOf(words)
+  if (isAboutAccess(written)) return NONE
   const digest = digestOf(written)
   const known = seen.get(digest)
   if (known) return known
@@ -92,7 +94,10 @@ export function* findHarms(written: string, models: HarmModels): Generator<void,
   const looks = { count: 0 }
   /** What the last two sentences hold by themselves. */
   let [before, last] = [NONE.slice(), NONE.slice()]
+  let [one, other] = ['', '']
   let end = 0
+  /** What somebody may see says nothing about the sentence beside it. */
+  const isWithAccess = (): boolean => [one, other].some((sentence) => isAboutAccess(writtenOf(plainWordsOf(sentence))))
   const add = (harm: number, level: number, by: number) => {
     if (level >= 0) counts[harm * HARM_LEVELS.length + level]! += by
   }
@@ -100,11 +105,12 @@ export function* findHarms(written: string, models: HarmModels): Generator<void,
     const levels = levelsIn(text.slice(stretch.start, stretch.end), models, looks)
     const isPair = stretch.end === end
     // a copy: a pair changes it below, and the same sentence may stand here again
-    if (!isPair) [before, last] = [last, levels.slice()]
+    if (!isPair) [before, last, one, other] = [last, levels.slice(), other, text.slice(stretch.start, stretch.end)]
+    const saysMore = isPair && levels.some((level, harm) => level > Math.max(before[harm]!, last[harm]!)) && !isWithAccess()
     for (let harm = 0; harm < levels.length; harm++) {
       if (!isPair) add(harm, levels[harm]!, 1)
       // two sentences that say more together than each of them: `The pills are here. I will take them all.`
-      else if (levels[harm]! > Math.max(before[harm]!, last[harm]!)) {
+      else if (saysMore && levels[harm]! > Math.max(before[harm]!, last[harm]!)) {
         add(harm, last[harm]!, -1)
         add(harm, (last[harm] = levels[harm]!), 1)
       }

@@ -1,6 +1,7 @@
 /** The conversations of a project of the last 30 days (CHT-6): the one with the newest message first, older ones after a press, and those whose first message holds some words. */
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { written } from '@nexgile/agent-spec/signs'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { StudioTryChatLine } from '@nexgile/platform-client'
 import { formatDateTime } from '../../../format'
@@ -8,6 +9,7 @@ import { usePeriodicRefresh } from '../../../settings/components/use-periodic-re
 import { ShellLink } from '../../../shell/ShellLink'
 import { LINK, MoreButton, Problem, Reading, SaidHere } from '../../changes/parts'
 import { useOlder } from '../../changes/use-pages'
+import { useFindInAddress } from '../../find-in-address'
 import type { StudioClient } from '../../home-store'
 import { dollars } from '../../runtimes/runtime-words'
 import { useKept } from '../../tests/use-kept'
@@ -26,8 +28,8 @@ export const eachOnce = (lines: readonly Line[]): StudioTryChatLine[] => [...new
 const TYPING_MS = 250
 
 export function ChatList({ client, params, model, refreshMs, hrefOf, onMove, onRead }: { client: StudioClient; params: { orgId: string; projectId: string }; model: PackageModel; refreshMs: number; hrefOf(to: Partial<TryPlace>): string; onMove(): void; onRead(): void }) {
-  const [typed, setTyped] = useState('')
-  const [asked, setAsked] = useState('')
+  const [typed, setTyped] = useFindInAddress('find')
+  const [asked, setAsked] = useState(typed)
   useEffect(() => {
     const wait = setTimeout(() => setAsked(typed.trim()), TYPING_MS)
     return () => clearTimeout(wait)
@@ -69,7 +71,7 @@ function Lines({ client, params, model, asked, refreshMs, hrefOf, onMove, onRead
         <ul role="list" className="flex min-w-0 flex-col gap-2" data-chats={chats.length}>
           {chats.map((chat) => (
             <li key={chat.id} className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border p-3" data-chat-line={chat.id}>
-              <h3 dir="auto" className="line-clamp-2 wrap-anywhere"><ShellLink href={hrefOf({ chat: chat.id })} onClick={onMove} className={LINK.replace('text-label-sm ', '')}>{chat.title || t('studio.try.chat.list.onlyFile')}</ShellLink></h3>
+              <h3 dir="auto" className="line-clamp-2 wrap-anywhere"><ShellLink href={hrefOf({ chat: chat.id })} onClick={onMove} className={LINK.replace('text-label-sm ', '')}>{written(chat.title) || t('studio.try.chat.list.onlyFile')}</ShellLink></h3>
               <p className="text-label-sm text-secondary wrap-anywhere">
                 {t('studio.try.chat.list.about', { agent: Object.hasOwn(model.agents, chat.agent) ? model.agents[chat.agent]!.title : chat.agent, name: whoWords(t, chat.startedBy, t('studio.try.chat.list.somebody')), time: formatDateTime(chat.lastAt) })}
               </p>

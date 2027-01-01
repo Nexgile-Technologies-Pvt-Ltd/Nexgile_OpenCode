@@ -95,6 +95,13 @@ The Agent Runtime holds a second small model of that kind that finds towns, coun
 - WikiNER, "Nemotron-PII" and "nym-pii-multilingual-data", all three named above.
 - Names of towns, regions and countries from GeoNames (https://www.geonames.org), CC-BY 4.0.
 - Names of organisations, regions and occupations from Wikidata (https://www.wikidata.org), CC0.
+- Names of legal entities from the Global LEI Index of the GLEIF (https://www.gleif.org), CC0.
+- Names of occupations from ESCO, the classification of the European Commission (https://esco.ec.europa.eu), reused under Commission Decision 2011/833/EU,
+  CC-BY 4.0. This service uses the ESCO classification of the European Commission. What Nexgile made of it is a modified version.
+- "Alternate Titles" of the O*NET 31.1 Database by the U.S. Department of Labor, Employment and Training Administration (USDOL/ETA)
+  (https://www.onetcenter.org/database.html), used under the CC BY 4.0 license. O*NET(R) is a trademark of USDOL/ETA. Nexgile has modified all or some of this
+  information. USDOL/ETA has not approved, endorsed, or tested these modifications.
+- Sentences of Tatoeba (https://tatoeba.org), CC-BY 2.0 FR.
 
 ---
 

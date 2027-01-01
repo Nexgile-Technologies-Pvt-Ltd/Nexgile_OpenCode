@@ -34,7 +34,7 @@ test.beforeEach(async () => {
 test.afterEach(async ({ page, org }) => {
   if (!shop) return
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setDatabases(page.request, org, false)
   await deleteWorkspaces(org)
   await closeShop(shop)
@@ -196,9 +196,14 @@ test('@slow the mode Data answers with a number that is counted twice, kept as a
   await page.keyboard.press('Escape')
   await expect(slashMenu(page)).toHaveCount(0)
   await composerForm(page).locator('[contenteditable="true"]').first().fill('')
-  await say(page, 'Question four: and now?')
-  await expect(page.getByText('Question four is answered.').first()).toBeVisible({ timeout: 60_000 })
-  expect(seen.at(-1)!.tools).toEqual([])
+  // the runner hears of a switch with its next heartbeat: a turn before that still has the tools, and the platform says no to what they ask
+  await expect(async () => {
+    const before = seen.length
+    await say(page, 'Question four: and now?')
+    await expect.poll(() => seen.length, { timeout: 30_000 }).toBeGreaterThan(before)
+    await expect(page.getByText('Question four is answered.').first()).toBeVisible({ timeout: 30_000 })
+    expect(seen.at(-1)!.tools).toEqual([])
+  }).toPass({ timeout: 90_000, intervals: [5_000] })
 })
 
 test('@slow a model that fails in every way, and a runner that is killed before the card: the chat goes on, and nothing is asked twice', async ({ page, org, fakeGithub, scriptedModel, consoleGuard, requestGuard }) => {

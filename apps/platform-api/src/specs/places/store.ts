@@ -113,7 +113,10 @@ export async function writeCells(tx: OrgTx, projectId: string, { docs, places }:
   const cells = tx.fragment`
     select document_id, place_id from unnest(${uuidArray(d.map((n) => docs[n]!))}::uuid[], ${uuidArray(p.map((n) => places[n]!))}::uuid[]) as c(document_id, place_id)`
   if (to.state === 'not_yet') {
-    await tx.named('specs.places.cells_delete')`delete from feature_place_states s using (${cells}) c where s.org_id = ${tx.orgId} and s.document_id = c.document_id and s.place_id = c.place_id`
+    // feature by feature: a table that nobody counted yet offers the index of a place for each cell, which reads all features of that place 35,000 times
+    await tx.named('specs.places.cells_delete')`
+      delete from feature_place_states s using (select document_id, array_agg(place_id) as places from (${cells}) cell group by document_id) c
+      where s.org_id = ${tx.orgId} and s.document_id = c.document_id and s.place_id = any(c.places)`
     return
   }
   await tx.named('specs.places.cells_set')`

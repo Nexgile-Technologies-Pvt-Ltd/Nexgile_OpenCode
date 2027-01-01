@@ -218,6 +218,7 @@ actions:
     docs: https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload
     changes: true
     undo: null
+    no_way_back: history
     repeat: key
     right: *change
     record: "file/{file}"
@@ -323,6 +324,7 @@ actions:
     docs: https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/remove-file-member-2
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: key
     right: *give
     input: { type: object, properties: { file: *number, permission: { type: string, title: "Number of the right, as sharing it gave it", maxLength: 2000 }, mail: { type: string, format: email, title: "In place of the number: the address of the person" } }, required: [file] }

@@ -3,7 +3,7 @@
  * person, what the Runtime has noticed, such as a connection that fails, and entries that are not as they were approved (docs/agents/console.md).
  * `problems/failed`: the runs that failed, to let many of them go on at once. `problems/rules`: what the rules for texts have found.
  */
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { pageOf, titleOf, type Trouble } from '../agents/troubles.ts'
 import { StopButton } from '../agents/pages/StopButton.tsx'
 import { maySetStops, useStops } from '../agents/pages/StopsThatHold.tsx'
@@ -29,7 +29,7 @@ import { Link } from '../ui/Link.tsx'
 import { NoAnswer } from '../ui/NoAnswer.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
-import { Page } from '../ui/Page.tsx'
+import { Failed, Page } from '../ui/Page.tsx'
 import { SeverityMark } from '../ui/SeverityMark.tsx'
 import { type ConsolePageProps, isHere, mayOpen, maySee, PAGES } from './index.ts'
 
@@ -37,7 +37,8 @@ const EVERY = { every: 10_000 }
 /** Longer than this a run that failed does not stand here: nobody can say that they have seen it. */
 const FAILED_HOURS = 24
 const MOST_FAILED = 20
-const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, limit: 200 }
+/** One that was tried again went well then, or its last try stands here. */
+const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, without: 'tried_again', limit: 200 } as const
 type Run = Answer<'runs.in_trouble'>['runs'][number]
 type FailedRun = Answer<'runs.list'>['runs'][number]
 
@@ -78,16 +79,20 @@ function AllProblems({ area, me }: ConsolePageProps) {
 
   const all = [runs, over, inbox, agents, troubles, tools, sources] as const
   const isAllHere = all.every(({ data, error }) => data !== undefined && error === null)
-  // as old as the oldest of them. One that is refused says so in its own place
+  // as old as the oldest of them. One that is refused says so in its own place, and when all of them are, one sentence is enough
   const known = {
     data: all.every(({ data, error }) => data !== undefined || error !== null) ? true : undefined,
     at: all.some(({ at }) => at === null) ? null : Math.min(...all.map(({ at }) => at!)),
-    error: null,
+    error: all.every(({ error }) => error !== null) ? runs.error : null,
+    refresh: runs.refresh,
+    isLost: all.some(({ data, isLost }) => data === undefined && isLost),
   }
   // the last end first: one that began a month ago can have failed just now
   const failed = (over.data?.runs ?? []).toSorted((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
   const unknown = inbox.data?.unknown ?? 0
-  const unseen = sources.data?.unseen.length ?? 0
+  const unseen = sources.data?.unseen.filter(({ isNotSetUp }) => !isNotSetUp).length ?? 0
+  // nothing is wrong with them, so they are no problem that counts
+  const notSetUp = (sources.data?.unseen.length ?? 0) - unseen
   const changes = (sources.data?.changes.length ?? 0) + unseen
   const count = (runs.data?.runs.length ?? 0) + failed.length + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
   return (
@@ -150,9 +155,9 @@ function AllProblems({ area, me }: ConsolePageProps) {
             {t('problems.tools', { count: tools.data?.changes.length ?? 0 })} <Go to={areaPath(area.id, 'tools')}>{t('problems.to.tools')}</Go>
           </p>
         </Part>
-        <Part title={t('sources.title')} known={sources} count={changes}>
+        <Part title={t('sources.title')} known={sources} count={changes + notSetUp}>
           <p>
-            {changes > unseen && t('problems.sources', { count: changes - unseen })} {unseen > 0 && t('problems.sources.unseen', { count: unseen })} <Go to={areaPath(area.id, 'sources')}>{t('problems.to.sources')}</Go>
+            {changes > unseen && t('problems.sources', { count: changes - unseen })} {unseen > 0 && t('problems.sources.unseen', { count: unseen })} {notSetUp > 0 && t('problems.sources.notSetUp', { count: notSetUp })} <Go to={areaPath(area.id, 'sources')}>{t('problems.to.sources')}</Go>
           </p>
         </Part>
         <p className="border-t border-subtle pt-4 text-label">
@@ -171,12 +176,12 @@ function AllProblems({ area, me }: ConsolePageProps) {
 }
 
 /** Only when there is something in it, or when the Runtime refused to say. */
-function Part({ title, known: { error }, count = 0, more, children }: { title: string; known: Pick<Shown<unknown>, 'error'>; count?: number; more?: boolean; children: ReactNode }) {
+function Part({ title, known: { error, refresh }, count = 0, more, children }: { title: string; known: Pick<Shown<unknown>, 'error' | 'refresh'>; count?: number; more?: boolean; children: ReactNode }) {
   const { t } = useTexts()
   if (!error && count === 0) return null
   return (
     <Section title={title}>
-      {error ? <ErrorNotice error={error} /> : children}
+      {error ? <Failed error={error} refresh={refresh} /> : children}
       {!error && more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
     </Section>
   )
@@ -184,8 +189,9 @@ function Part({ title, known: { error }, count = 0, more, children }: { title: s
 
 const List = ({ children }: { children: ReactNode }) => <ul className="divide-y divide-subtle rounded-lg border bg-paper">{children}</ul>
 
-const Go = ({ to, children }: { to: string; children: ReactNode }) => (
-  <Link to={to} className="font-medium underline underline-offset-2">
+/** `of`: the lines that tell it apart from others with the same words, for whoever hears the page. */
+const Go = ({ to, of, children }: { to: string; of?: string; children: ReactNode }) => (
+  <Link to={to} aria-describedby={of} className="font-medium underline underline-offset-2">
     {children}
   </Link>
 )
@@ -260,6 +266,8 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   const [state, setState] = useState<'idle' | 'sends' | Lost | ApiError>('idle')
   const { id, code, message, firstAt, lastAt, times: count, notedAt, about, severity } = trouble
   const times = useTimes(firstAt, lastAt)
+  const own = useId()
+  const of = `${own}-what ${own}-more`
   const page = pageOf(trouble)
   const isTheirs = PAGES.some((one) => one.path === page?.parts[0] && mayOpen(one, area)) && (page?.feature === undefined || isHere({ feature: page.feature }, area))
   const note = async (): Promise<void> => {
@@ -277,20 +285,20 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   }
   return (
     <li className="px-4 py-3">
-      <h3 className="font-medium break-words">
+      <h3 id={`${own}-what`} className="font-medium break-words">
         {code === 'content.rule' && about.what && about.rule ? nameOfRule(texts, { what: about.what, rule: about.rule }) : t(titleOf(code), { code })} {severity && <SeverityMark severity={severity} />}
       </h3>
       {/* the Runtime writes them in English */}
-      <p lang="en" className="my-1 text-label break-words">
+      <p id={`${own}-more`} lang="en" className="my-1 text-label break-words">
         {visible(message)}
       </p>
       <p className="text-label text-secondary">
         {t('problems.times', { count, at: times.moment(lastAt) })} {count > 1 && t('problems.first', { at: times.moment(firstAt) })} {notedAt !== null && t('problems.seenAt', { at: times.moment(notedAt) })}
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-label">
-        {page && isTheirs && <Go to={areaPath(area.id, ...page.parts) + (page.query !== undefined ? `?${page.query}` : page.open === undefined ? '' : `?${new URLSearchParams({ open: page.open })}`)}>{t(page.text)}</Go>}
+        {page && isTheirs && <Go of={of} to={areaPath(area.id, ...page.parts) + (page.query !== undefined ? `?${page.query}` : page.open === undefined ? '' : `?${new URLSearchParams({ open: page.open })}`)}>{t(page.text)}</Go>}
         {notedAt === null && mayNote(area.roles) && (
-          <Button disabled={state === 'sends'} onClick={() => void note()}>
+          <Button disabled={state === 'sends'} aria-describedby={of} onClick={() => void note()}>
             {t('problems.note')}
           </Button>
         )}

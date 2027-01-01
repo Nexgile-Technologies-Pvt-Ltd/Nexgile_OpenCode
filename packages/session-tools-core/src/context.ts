@@ -8,6 +8,7 @@
  */
 
 import type { ReportIncidentToolInput } from './incident-report.ts';
+import type { MeasureToolInput } from './measure.ts';
 import type {
   AuthRequest,
   ToolResult,
@@ -434,16 +435,31 @@ export interface SessionToolContext {
 
   /**
    * What the databases of the organisation answer (`database_list`, `database_describe`, `database_estimate`, `database_ask`, `database_notes`, `database_propose_note`,
-   * `database_answer`). Gives the
+   * `database_answer`), also with the company map (`company_map_search`, `company_map_read`, `data_ask`). Gives the
    * text for the model, also when it refuses. Injected by backend (SessionManager).
    */
   databases?(tool: string, args: Record<string, unknown>): Promise<string>;
+
+  /**
+   * What the person's own computer answers (`computer_folders`, `computer_list`, `computer_read`, `computer_search`, `computer_write`, `computer_run`). Gives the
+   * text for the model, also when it refuses. Injected by backend (SessionManager).
+   */
+  computers?(tool: string, args: Record<string, unknown>): Promise<string>;
 
   /**
    * Put the content of a file kept in Git LFS in the place of its pointer (`fetch_large_file`). Gives the text for the
    * model, also when the file is not fetched. Injected by backend (SessionManager).
    */
   fetchLargeFile?(path: string): Promise<string>;
+
+  /** The person's editor saves a file as they typed it (`save_in_editor`). Gives the text for the model. Injected by backend (SessionManager). */
+  saveInEditor?(path: string): Promise<string>;
+
+  /** Pictures of a 3D model from the sides asked for (`look_at_3d_model`), or why there are none. Injected by backend (SessionManager). */
+  lookAt3dModel?(args: import('./handlers/look-at-3d-model.ts').LookAt3dModelToolArgs): Promise<ToolPictures>;
+
+  /** Uses the phones of a cloud workspace (`phone_tool`, MCH-8). Injected by backend (SessionManager). */
+  usePhone?(args: import('./handlers/phone.ts').PhoneToolArgs): Promise<ToolPictures>;
 
   /**
    * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the
@@ -1304,6 +1320,43 @@ export interface PlanThreadsToolInput {
   card_id?: string;
 }
 
+/** PRQ-10: one part of a stack, as `stack_threads` is given it. */
+export interface StackPartToolInput {
+  key: string;
+  title: string;
+  task: string;
+  done_when?: string[] | null;
+  budget?: number | string | null;
+  /** Of a branch that is taken apart: what is this part's. */
+  files?: string[] | null;
+}
+
+/** PRQ-10: what `stack_threads` is asked: look at a large branch, post the card of a stack, start it on the person's words, or add one thread to a stack. */
+export interface StackThreadsToolInput {
+  operation: 'look' | 'post' | 'start' | 'add';
+  /** look, post: the large branch that is taken apart. */
+  branch?: string | null;
+  /** look, post: the branch that it goes into, when that is not the workstream's. */
+  base?: string | null;
+  /** The repository, in a workstream with several. */
+  repositories?: string[] | null;
+  /** look: files of which the single changes are shown. */
+  files?: string[] | null;
+  /** post */
+  summary?: string | null;
+  parts?: StackPartToolInput[] | null;
+  /** add, and post for a stack that goes on from there: the thread that the (first) new part stands on. */
+  on?: string | null;
+  /** add */
+  title?: string | null;
+  task?: string | null;
+  done_when?: string[] | null;
+  budget?: number | string | null;
+  /** post, add: the person's message it answers. start: the person's message that said go. */
+  message_id?: string | null;
+  card_id?: string | null;
+}
+
 /**
  * THR-17: what `start_attempts` is asked: without `card_id`, an attempts card (2 to 4 attempts at
  * one task, each on a profile and effort of its own; nothing starts); with `card_id`, start that
@@ -1419,6 +1472,8 @@ export interface ThreadsToolCallbacks {
   /** THR-08 */
   proposeThreads?(input: ProposeThreadsToolInput): Promise<CardToolResult>;
   planThreads?(input: PlanThreadsToolInput): Promise<CardToolResult>;
+  /** PRQ-10 */
+  stackThreads?(input: StackThreadsToolInput): Promise<CardToolResult>;
   askPerson?(input: AskPersonToolInput): Promise<CardToolResult>;
   /** THR-24 */
   recommendSetup?(input: RecommendSetupToolInput): Promise<CardToolResult>;
@@ -1475,6 +1530,8 @@ export interface ThreadReportToolCallbacks {
   step?(input: ReportStepToolInput): Promise<{ message: string }>;
   /** AUT-6: `report_incident`: what the thread found out about its alarm. Absent: it looks into none. */
   incident?(input: ReportIncidentToolInput): Promise<{ message: string }>;
+  /** SCN-5: `measure`: a number of the thread's repair, before it or after it. Absent: it repairs nothing that is measured. */
+  measure?(input: MeasureToolInput): Promise<{ message: string }>;
   /** CWK-4: `try_it_out`: another agent tries the thread's change out in the running application. Absent: nothing can be tried here. */
   tryOut?(input: TryItOutToolInput): Promise<{ message: string }>;
   /** PRQ-8: `failed_checks`: why the checks of one of the thread's pull requests failed. Absent: its Git host cannot say. */
@@ -2111,15 +2168,21 @@ export type SecurityScanToolResult =
   | { ok: true; text: string }
   | { ok: false; error: string };
 
-/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
-export type RunJourneysToolResult =
+/** What a tool that shows pictures gave, or why it could not. */
+export type ToolPictures =
   | { ok: true; text: string; images?: Array<{ data: string; mimeType: string }> }
   | { ok: false; error: string };
+
+/** What `runJourneys` gave: the grid (and pictures of passing journeys, for the Tester), or why nothing could run. */
+export type RunJourneysToolResult = ToolPictures;
 
 /** A suggested answer to a follow-up question; picking one that names a mode switches the chat to it. */
 export interface UserQuestionSuggestion {
   answer: string;
   mode?: string;
+  /** What a word can mean (`word` of the question): its name, and what sets it apart. */
+  title?: string;
+  about?: string;
 }
 
 /** One question of an `ask_questions` set. */
@@ -2134,7 +2197,7 @@ export interface UserQuestionPrompt {
 
 /** What the agent asks the user (`ask_followup_question` or `ask_questions`). */
 export type UserQuestion =
-  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData }
+  | { kind: 'followup'; question: string; suggestions: UserQuestionSuggestion[]; approval?: boolean; spec?: SpecCheckpointCardData; /** The program asks what this word of theirs means (company map), and the app writes the question in the person's language. */ word?: string }
   | { kind: 'questions'; questions: UserQuestionPrompt[] };
 
 /** What a `spec_checkpoint` card shows above its answers (the spec, its counts and warnings). */
@@ -2164,8 +2227,10 @@ export interface UserQuestionAnswer {
   text?: string;
   mode?: string;
   answers?: string[][];
-  /** What the app adds after the answer for the agent (a spec created for the workflow picked) */
+  /** What the app adds after the answer for the agent (a spec created for the workflow picked, who else answered) */
   note?: string;
+  /** Who answered, by the connection it came over. Not there on the desktop, and for an answer from outside. */
+  by?: string;
 }
 
 /** What `switchMode` did: the mode's display name, or why it refused. */

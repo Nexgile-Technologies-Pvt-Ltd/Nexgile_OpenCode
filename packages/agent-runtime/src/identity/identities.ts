@@ -82,7 +82,7 @@ export class Identities {
       await addAreaEvent(tx, clock, { type: 'identity.changed', v: 1, actor, details: { kind, package: pkg, id, sponsor, until, connections } })
       const shared = sharedIn(await listIdentities(tx), known).filter(({ usedBy }) => usedBy.some((one) => isSame(one, input)))
       for (const { account, usedBy } of shared) {
-        await addTrouble(tx, { code: 'identity.shared_account', about: { connection: account }, message: `${usedBy.map(wordsFor).join(' and ')} use the same account of "${account}". The system cannot tell who of them did what, and each has the rights of both. Give each an account of its own.`, at })
+        await addTrouble(tx, { code: 'identity.shared_account', about: { connection: account }, message: `The same account of "${account}" is used by ${usedBy.map(wordsFor).join(' and ')}. The system cannot tell who of them did what, and each has the rights of both. Give each an account of its own.`, at })
       }
       return { kind: 'kept', shared }
     }, 'identities.put')

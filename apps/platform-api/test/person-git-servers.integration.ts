@@ -48,8 +48,8 @@ const connected = {} as Record<ServerName, { repositoryId: string; installationI
 const answers: string[] = []
 
 const admin = () => w.t.admin
-const flag = async (enabled: boolean) => {
-  await admin()`insert into feature_flags (key, rules, updated_at, updated_by) values (${PERSON_COMMITS_FLAG}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
+const flag = async (enabled: boolean, key: string = PERSON_COMMITS_FLAG) => {
+  await admin()`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${{ enabled, percent: 100 }}::jsonb, now(), 'ops@nexgile.test')
     on conflict (key) do update set rules = excluded.rules, updated_at = now()`
   await app.deps.flags.refresh()
 }
@@ -214,6 +214,7 @@ afterAll(async () => {
 }, 60_000)
 beforeEach(async () => {
   await flag(true)
+  await flag(true, 'cloud.repository_rights')
   await people.settled()
   for (const table of ['person_git_accounts', 'person_git_sign_ins', 'git_person_apps', 'org_git_settings', 'notifications', 'email_outbox']) await admin().unsafe(`delete from ${table}`)
   earlier = ((await admin()`select id::text from audit_events`) as Array<{ id: string }>).map((r) => r.id)
@@ -253,6 +254,9 @@ describe('the application with which people sign in', () => {
     expect((await call(grace, 'PUT', signInsAt(elsewhere.id), { baseUrl: at.baseUrl, ...at.application })).status).toBe(404)
     expect((await shownAt(at))!.app!.id).toBe(kept!.id)
     await flag(false)
+    // people sign in there also for what they may read (CTL-5)
+    expect((await call(adam, 'GET', signInsAt())).status).toBe(200)
+    await flag(false, 'cloud.repository_rights')
     for (const res of [await call(adam, 'GET', signInsAt()), await save(at), await call(adam, 'DELETE', `${signInsAt()}/${kept!.id}`)]) expect([res.status, res.body.error.code]).toEqual([403, 'feature_disabled'])
   })
 
@@ -456,6 +460,38 @@ describe.each(SERVER_NAMES.map((name) => [name] as const))('%s', (name) => {
     expect(await asked(olivia)).toEqual({ needs: 'ended' })
     expect(await mayConnectionPush(app.deps, org.id, { ...repository, isRelayed: true })).toBeNull()
     expect(git(['for-each-ref'], { cwd: at.gitDir() }).stdout).toBe(before)
+  })
+
+  test('our bot pushes for who may push there themselves, and not for who may only read, where people do only what they may at their Git server (CTL-5)', async () => {
+    const at = it()
+    await register(at)
+    for (const [who, login] of [[olivia, at.olivia.login], [rita, at.rita.login]] as const) await link(who, at, login)
+    for (const who of [olivia, rita]) await workspaceOf(who)
+    // the other three are public, so nobody needs an account there to keep their place
+    const open = (await admin()`select id from repositories where org_id = ${org.id} and not private`) as Array<{ id: string }>
+    await admin()`update repositories set private = id = ${connected[name].repositoryId} where org_id = ${org.id}`
+    try {
+      expect((await call(adam, 'PUT', `/api/v1/orgs/${org.id}/git/settings`, { commits: { identity: 'bot', required: false }, repositories: { by: 'person' } })).status).toBe(200)
+      await app.deps.rights.settled()
+      await app.deps.rights.settle(org.id)
+      const bot = (who: Person) => ask(who, '/bot', { for: [who.userId], repositoryId: connected[name].repositoryId })
+      expect(await statusAt(olivia, at)).toMatchObject({ checksPushes: true, needs: null })
+      const may = await bot(olivia)
+      expect([may.status, refusalOf(await bot(rita))]).toEqual([200, [409, 'host_refused']])
+      const dir = await clone(olivia, at)
+      expect((await push(dir, at, RunnerPersonPush.parse(may.body).token, 'refs/heads/work/our-bot')).code).toBe(0)
+      expect(branchAt(at, 'work/our-bot')).toBe(headOf(dir))
+      // not their name is on it at the server, but the access of the organisation
+      expect(await audits('git.person_push')).toEqual([])
+      expect((await audits('git.bot_push')).at(-1)).toMatchObject({ actor_id: olivia.userId, target_id: connected[name].repositoryId, details: { provider: at.provider, refs: 1, people: 1 } })
+      // without a way to sign in there nobody can be asked, and our bot pushes as before
+      await admin()`delete from git_person_apps where org_id = ${org.id}`
+      expect(refusalOf(await bot(olivia))).toEqual([404, 'not_here'])
+    } finally {
+      await admin()`update repositories set private = id::text <> all(${open.map((r) => r.id)}::text[]) where org_id = ${org.id}`
+      await call(adam, 'PUT', `/api/v1/orgs/${org.id}/git/settings`, { repositories: { by: 'list' } })
+      await app.deps.rights.settled()
+    }
   })
 
   test('a pull request is theirs there; a second one is refused in the words of the server', async () => {
@@ -763,7 +799,8 @@ test('no answer, log line, audit row, job or table shows an access of a person, 
   await link(olivia, s.all.GitLab)
   const tables = (await admin()`select table_name as t from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ t: string }>
   const rows: string[] = []
-  for (const { t } of tables) rows.push(...((await admin().unsafe(`select row_to_json(x)::text as r from "${t}" x`)) as Array<{ r: string }>).map((r) => r.r))
+  // `x.*` is the whole row; `x` alone would be the column `x` in a table that has one
+  for (const { t } of tables) rows.push(...((await admin().unsafe(`select row_to_json(x.*)::text as r from "${t}" x`)) as Array<{ r: string }>).map((r) => r.r))
   const places = { answers, logs: [...s.lines, ...app.logs().map((e) => JSON.stringify(e)), ...w.logs().map((e) => JSON.stringify(e))], rows }
   const secrets = all().flatMap((at) => [at.ownToken, at.application.clientSecret, ...at.oauth.issued])
   expect(secrets.length).toBeGreaterThan(50)

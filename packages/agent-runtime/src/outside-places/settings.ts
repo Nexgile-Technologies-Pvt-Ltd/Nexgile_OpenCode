@@ -31,11 +31,14 @@ export interface PlaceSettings {
 }
 export type AnyPlaceSettings = PlaceSettings[PlaceName]
 
+/** Three browsers are what the smallest account there has, and for each of them a program of about 100 MB runs beside the Runtime. */
+const AT_ONCE = { e2b: 8, browserbase: 3 } as const satisfies Record<PlaceName, number>
+
 const common = (name: PlaceName, uses: PlaceUse) => ({
   address: secretAddress(OUTSIDE_PLACES[name].address).optional(),
   key: serviceKeyPlace,
   uses: z.enum(PLACE_USES, { error: `is one of ${PLACE_USES.join(', ')}` }).default(uses),
-  atOnce: z.int({ error: 'is a whole number' }).min(1, 'is at least 1').max(100, 'is at most 100').default(8),
+  atOnce: z.int({ error: 'is a whole number' }).min(1, 'is at least 1').max(100, 'is at most 100').default(AT_ONCE[name]),
   leavesTheNetwork: z.literal(true, { error: `has to be true: ${name === 'e2b' ? 'code and files go' : 'pages and pictures of them lie'} to another company, and an administrator says yes to that`.replace('lie to', 'lie at') }),
 })
 

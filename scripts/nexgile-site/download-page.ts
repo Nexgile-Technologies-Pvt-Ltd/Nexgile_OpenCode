@@ -18,10 +18,10 @@ import {
   SEMVER,
   formatSize,
   isReleaseFolder,
-  osName,
+  groupName,
   pickInstallers,
   releaseFileHref,
-  type DownloadOs,
+  type DownloadGroup,
   type InstallerEntry,
   type ManifestLike,
   type VisitorSystem,
@@ -103,13 +103,13 @@ export function fileItem(entry: InstallerEntry, folder: string): HTMLLIElement {
   return item
 }
 
-/** The full list, grouped by OS. */
+/** The full list, in its groups. */
 export function fileList(entries: InstallerEntry[], folder: string): DocumentFragment {
   const fragment = document.createDocumentFragment()
-  const groups = new Map<DownloadOs | undefined, InstallerEntry[]>()
-  for (const entry of entries) groups.set(entry.os, [...(groups.get(entry.os) ?? []), entry])
-  for (const [os, group] of groups) {
-    fragment.append(element('h3', osName(os)))
+  const groups = new Map<DownloadGroup | undefined, InstallerEntry[]>()
+  for (const entry of entries) groups.set(entry.group, [...(groups.get(entry.group) ?? []), entry])
+  for (const [name, group] of groups) {
+    fragment.append(element('h3', groupName(name)))
     const list = element('ul', undefined, 'files')
     for (const entry of group) list.append(fileItem(entry, folder))
     fragment.append(list)
@@ -172,6 +172,9 @@ export async function run(): Promise<void> {
       const version = typeof newest.manifest.version === 'string' && SEMVER.test(newest.manifest.version) ? newest.manifest.version : null
       list.replaceChildren(fileList(pick.all, newest.folder))
       pointChecksumLinks(newest.folder)
+      // A release from before there was one has no program for the terminal, so its script would find nothing
+      const terminal = document.getElementById('terminal-program')
+      if (terminal) terminal.hidden = !pick.all.some(entry => entry.group === 'terminal')
       status.replaceChildren()
       if (newest.folder === 'beta') status.append(element('strong', RELEASE_CANDIDATE_NOTE), ' ')
       if (version) status.append(`Version ${version}.`)

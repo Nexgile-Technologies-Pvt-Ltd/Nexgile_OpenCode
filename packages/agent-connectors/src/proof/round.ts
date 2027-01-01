@@ -45,8 +45,8 @@ export interface StepHow {
   unnamed?: string
   /** The system shows what this makes to no program, so after a lost answer nobody but a person can tell. The action has to say so itself. */
   isUnseen?: true
-  /** It can end by itself before somebody stops it. Then there is nothing to try this with. */
-  mayBeOver?: true
+  /** What it needs and an account can lack, although the round has made all that it can: a run that has not ended by itself. When the system says no to it, there is nothing to try this with. */
+  elseMissing?: Thing
 }
 export type JsonLike = Json | ((value: any) => boolean) | readonly JsonLike[] | { readonly [name: string]: JsonLike }
 

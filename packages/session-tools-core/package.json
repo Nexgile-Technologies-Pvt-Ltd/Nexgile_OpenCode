@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./api-auth": "./src/api-auth.ts",
-    "./incident-report": "./src/incident-report.ts"
+    "./incident-report": "./src/incident-report.ts",
+    "./measure": "./src/measure.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

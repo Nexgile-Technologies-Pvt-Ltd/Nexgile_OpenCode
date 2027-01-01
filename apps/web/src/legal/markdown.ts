@@ -7,7 +7,8 @@
  * paragraphs, `-` and `1.` lists (a line indented by two spaces continues the item), tables (`| a | b |` with a
  * `|---|---|` line under the header), `**bold**`, `` `code` ``, links `[text](href)` to a page of the app (`/…`, `#…`),
  * `https:` or `mailto:`, code blocks between lines of three backticks, and HTML comments on lines of their own (left out).
- * `markdownProblems` names anything else (an image, raw HTML, another kind of link, a `#` heading, and a code block unless
+ * A guide may show a picture of `docs/specs/assets` too, on a line of its own with words for who cannot see it: `![words](assets/name.webp)`.
+ * `markdownProblems` names anything else (a picture elsewhere, raw HTML, another kind of link, a `#` heading, and a code block unless
  * the text may have one), and the build fails on it (build/legal-documents.ts, build/guides.ts).
  */
 
@@ -23,6 +24,8 @@ export type Block =
   | { type: 'list'; ordered: boolean; items: Inline[][] }
   | { type: 'table'; head: Inline[][]; rows: Inline[][][] }
   | { type: 'pre'; text: string }
+  /** `src`: the picture's place beside the text; the build of the guides puts its address, its width and its height there. */
+  | { type: 'image'; alt: string; src: string; width?: number; height?: number }
 
 /** A link target the pages may have. */
 export function isSafeHref(href: string): boolean {
@@ -68,6 +71,8 @@ const cells = (line: string): string[] =>
 const isTableRule = (line: string | undefined): boolean => line !== undefined && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(line)
 const LIST_ITEM = /^(?:([-*])|(\d+)\.)\s+(.*)$/
 const FENCE = /^```/
+/** A picture of the documentation, alone on its line. The words say what is to be seen. */
+const IMAGE = /^!\[([^\]]{10,})\]\((assets\/[a-z0-9-]+\.webp)\)\s*$/
 
 /** The blocks of a text (the body, without its front matter). */
 export function parseMarkdown(text: string): Block[] {
@@ -85,6 +90,12 @@ export function parseMarkdown(text: string): Block[] {
       for (i++; i < lines.length && !FENCE.test(lines[i]!); i++) code.push(lines[i]!)
       i++
       blocks.push({ type: 'pre', text: code.join('\n') })
+      continue
+    }
+    const image = IMAGE.exec(line)
+    if (image) {
+      blocks.push({ type: 'image', alt: image[1]!, src: image[2]! })
+      i++
       continue
     }
     const heading = /^(#{2,4})\s+(.*)$/.exec(line)
@@ -120,7 +131,7 @@ export function parseMarkdown(text: string): Block[] {
       continue
     }
     const paragraph: string[] = []
-    while (i < lines.length && lines[i]!.trim() !== '' && !FENCE.test(lines[i]!) && !/^#{1,6}\s/.test(lines[i]!) && !LIST_ITEM.test(lines[i]!) && !(lines[i]!.trimStart().startsWith('|') && isTableRule(lines[i + 1]))) {
+    while (i < lines.length && lines[i]!.trim() !== '' && !FENCE.test(lines[i]!) && !IMAGE.test(lines[i]!) && !/^#{1,6}\s/.test(lines[i]!) && !LIST_ITEM.test(lines[i]!) && !(lines[i]!.trimStart().startsWith('|') && isTableRule(lines[i + 1]))) {
       paragraph.push(lines[i]!.trim())
       i++
     }
@@ -129,8 +140,8 @@ export function parseMarkdown(text: string): Block[] {
   return blocks
 }
 
-/** What the pages cannot show as written (see the file comment), as `line n: …`. `code`: code blocks are fine, whatever is in them. */
-export function markdownProblems(text: string, { code = false }: { code?: boolean } = {}): string[] {
+/** What the pages cannot show as written (see the file comment), as `line n: …`. `code`: code blocks are fine, whatever is in them. `images`: pictures of the documentation are. */
+export function markdownProblems(text: string, { code = false, images = false }: { code?: boolean; images?: boolean } = {}): string[] {
   const problems: string[] = []
   let inCode = false
   text
@@ -143,7 +154,8 @@ export function markdownProblems(text: string, { code = false }: { code?: boolea
       if (/^\s*<!--.*-->\s*$/.test(line)) return
       if (/^#\s/.test(line)) problems.push(`${at}: a "#" heading (the page's title comes from the front matter; start at "##")`)
       if (/^#{5,}\s/.test(line)) problems.push(`${at}: a heading below "####"`)
-      if (/!\[/.test(line)) problems.push(`${at}: an image`)
+      if (images && IMAGE.test(line)) return
+      if (/!\[/.test(line)) problems.push(`${at}: an image${images ? ' (one of assets/ as .webp, alone on its line, with words that say what is to be seen)' : ''}`)
       if (/<\/?[a-z][^>]*>|<!--|-->/i.test(line)) problems.push(`${at}: HTML`)
       if (/^\s*>/.test(line)) problems.push(`${at}: a quote`)
       if (/^\s*```/.test(line) && !(code && FENCE.test(line))) problems.push(`${at}: a code block`)

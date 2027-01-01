@@ -31,12 +31,13 @@ type Role = 'owner' | 'editor' | 'viewer'
 type Seen = RunnerThreadMachines['items'][number]
 
 const works = (command: string, args: string[]) => spawnSync(command, args).status === 0
-/** Why these suites cannot run here, or null. */
-export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)'
-  : isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
+/** Why a runner with these made-up services cannot run here, on any system; null: it can. */
+export const oneRunnerSkip = isRoot() && !canDropRoot() ? 'root cannot drop to uid 65534 here (no setpriv)'
   : !works('gh', ['--version']) ? 'gh is not installed'
   : !works('openssl', ['version']) ? 'openssl is not installed'
   : null
+/** Why the suites with machines for threads cannot run here, or null. */
+export const threadMachinesSkip = process.platform !== 'linux' ? 'Linux only (the runner image)' : oneRunnerSkip
 
 interface Side {
   platform: FakePlatform
@@ -56,6 +57,8 @@ export interface WorldOptions {
   respond(body: unknown): FakeTurn | undefined
   timeScale?: number
   env?: Record<string, string>
+  /** What the model costs, in US dollars for a million tokens (an answer has 10 of the prompt and 5 of its own); without it, it has no price. */
+  price?: { input: number; output: number }
 }
 
 export class ThreadMachinesWorld {
@@ -120,7 +123,7 @@ export class ThreadMachinesWorld {
         PATH: `${dirname(unprivilegedBun())}${delimiter}${unprivilegedPath()}`,
         NEXGILE_WORKSPACE_ID: platform.workspaceId, NEXGILE_RUNNER_ID: platform.runnerId, NEXGILE_PLATFORM_URL: platform.url, NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer, NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl,
         NEXGILE_RUNNER_CREDENTIAL_FILE: join(credentials, 'runner-credential'),
-        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock'),
+        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, ...(process.platform !== 'win32' && { NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock') }),
         NEXGILE_RUNNER_TEST_TIME_SCALE: String(this.options.timeScale ?? 0.05),
         NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1', TMPDIR: tmp, ...devEndpointEnv(this.llm.baseUrl),
         ...(workspaceId ? { NEXGILE_RUNNER_COPY_OF: workspaceId } : {}),
@@ -175,7 +178,7 @@ export class ThreadMachinesWorld {
     this.workspace = String(runnerEvents(this.home.runner!.output(), 'runner.engine_workspace').at(-1)?.id)
     this.olivia = await this.connect(OLIVIA)
     await this.olivia.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
-    await this.olivia.invoke('settings:setupLlmConnection', { slug: 'fake-llm', credential: 'sk-line-fake', baseUrl: this.llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: MODEL, models: [MODEL] })
+    await this.olivia.invoke('settings:setupLlmConnection', { slug: 'fake-llm', credential: 'sk-line-fake', baseUrl: this.llm.baseUrl, customEndpoint: { api: 'openai-completions' }, defaultModel: MODEL, models: [this.options.price ? { id: MODEL, name: MODEL, pricing: this.options.price } : MODEL] })
     const [project] = await this.olivia.invoke<Array<{ config: { id: string; slug: string } }>>('projects:get', this.workspace)
     this.project = { id: project!.config.id, slug: project!.config.slug }
     await this.olivia.invoke('trust:add', join(this.home.dirs.workspace, REPO))
@@ -278,7 +281,9 @@ export class ThreadMachinesWorld {
     machine.problem = null
     machine.starting = (async () => {
       if (isRunning(machine.runner)) await machine.runner!.exited
-      const runner = await this.run(machine)
+      let runner = await this.run(machine)
+      // With many of them at once another program may have taken the free port that was found for it
+      for (let tries = 0; tries < 3 && !(await runner.waitReady(90_000).then(() => true, () => !/cannot listen/.test(runner.output()))); tries++) runner = await this.run(machine)
       // The platform calls a machine as soon as its connection stands
       await runner.waitReady(90_000).catch((error: unknown) => {
         if (machine.runner === runner && machine.state === 'starting') Object.assign(machine, { state: 'failed', problem: 'start_timeout' })
@@ -354,6 +359,13 @@ export class ThreadMachinesWorld {
     if (startsAgain) this.wake(machine)
   }
 
+  /** Its thread is over for so long that the platform deleted the machine, with its disk. Nobody tells the workspace. */
+  async delete(threadId: string): Promise<void> {
+    const machine = this.machines.get(threadId)!
+    await machine.starting
+    await this.remove(machine)
+  }
+
   /** It starts for somebody else than the workspace, as for a visitor of its app. */
   async wakeMachine(threadId: string): Promise<void> {
     const machine = this.machines.get(threadId)!
@@ -400,6 +412,12 @@ export class ThreadMachinesWorld {
     return (await this.state()).threads.find(thread => thread.title === title)
   }
 
+  /** The thread, and what the workspace and its machine wrote last. */
+  howItIs(thread: ThreadRecord | undefined): string {
+    const machine = thread && this.machines.get(thread.id)
+    return `${JSON.stringify(thread, null, 1)?.slice(0, 3_000)}\n--- tools\n${this.toolResults().slice(-6).join('\n')}\n--- workspace\n${linesOf(this.home.runner)}\n--- machine (${machine?.state})\n${linesOf(machine?.runner)}`
+  }
+
   /** Waits until the thread is so, and says how it was when that takes too long. */
   async until(title: string, isSo: (thread: ThreadRecord) => boolean | Promise<boolean>, what: string, ms = 30_000): Promise<ThreadRecord> {
     const end = performance.now() + ms
@@ -408,8 +426,7 @@ export class ThreadMachinesWorld {
       last = await this.thread(title).catch(() => last)
       if (last && await isSo(last)) return last
       if (performance.now() > end) {
-        const machine = last && this.machines.get(last.id)
-        throw new Error(`"${title}": ${what} did not happen in ${ms} ms.\n${JSON.stringify(last, null, 1)?.slice(0, 3_000)}\n--- tools\n${this.toolResults().slice(-6).join('\n')}\n--- workspace\n${linesOf(this.home.runner)}\n--- machine (${machine?.state})\n${linesOf(machine?.runner)}`)
+        throw new Error(`"${title}": ${what} did not happen in ${ms} ms.\n${this.howItIs(last)}`)
       }
       await Bun.sleep(50)
     }
@@ -423,7 +440,7 @@ export class ThreadMachinesWorld {
     return this.olivia.invoke('threads:sendToThread', this.workspace, this.project.id, threadId, text)
   }
 
-  async messages(sessionId: string, page = this.olivia): Promise<Array<{ id: string; role: string; content: string; toolName?: string; toolResult?: string; isQueued?: boolean; author?: { id: string; name: string } }>> {
+  async messages(sessionId: string, page = this.olivia): Promise<Array<{ id: string; role: string; content: string; toolName?: string; toolInput?: unknown; toolResult?: string; isQueued?: boolean; author?: { id: string; name: string } }>> {
     return (await page.invoke<{ messages?: [] } | null>('sessions:getMessages', sessionId))?.messages ?? []
   }
 
@@ -432,9 +449,14 @@ export class ThreadMachinesWorld {
     return [...new Set(this.llm.requests.flatMap(r => toolResultTexts(r.body)))]
   }
 
-  /** A command of Git in the repository at GitHub. */
+  /** The repository at GitHub. */
+  get bare(): string {
+    return bareRepoPath(this.gh.gitRoot, REPO)
+  }
+
+  /** A command of Git in it. */
   atGitHub(...args: string[]): string {
-    return spawnSync('git', ['--git-dir', bareRepoPath(this.gh.gitRoot, REPO), ...args], { encoding: 'utf8' }).stdout.trim()
+    return spawnSync('git', ['--git-dir', this.bare, ...args], { encoding: 'utf8' }).stdout.trim()
   }
 
   /** Somebody else's commit on the main branch at GitHub. */

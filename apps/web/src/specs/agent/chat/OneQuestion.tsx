@@ -45,6 +45,8 @@ export interface OneQuestionProps {
   /** Null where nobody else can be asked. */
   ask: AskPeople | null
   onAnswer(answers: CardAnswers): void
+  /** What is chosen and typed by now: the card may be closed by another tab of the same person. */
+  onDraft?(draft: CourseDraft): void
 }
 
 /** Two presses within this time are one. */
@@ -63,11 +65,15 @@ export function OneQuestion(props: OneQuestionProps) {
   const title = useRef<HTMLHeadingElement>(null)
   /** Since when the question stands in the place of the one before: a second press on that one is not for it. */
   const shownAt = useRef(Number.NEGATIVE_INFINITY)
+  /** Whether the last thing done here was a key. Not `:focus-visible`: in Safari an arrow key on an answer does not count as that. */
+  const isByKeys = useRef(false)
   useEffect(() => {
     // who answered the card before goes on with the keyboard; who is somewhere else stays there. For the empty box a phone shows its keyboard, over half
     // of the question (WLK-1)
     if (document.activeElement?.closest('[data-chat-questions]:not([data-questions-state="open"])') || (hasFingers() && document.activeElement?.matches('[data-chat-question]:placeholder-shown'))) title.current?.focus({ preventScroll: true })
   }, [])
+  const { onDraft } = props
+  useEffect(() => onDraft?.(draft), [onDraft, draft])
   const at = Math.min(draft.at, questions.length - 1)
   const q = questions[at]!
   const pick = draft.picks[q.id] ?? NO_PICK
@@ -93,7 +99,7 @@ export function OneQuestion(props: OneQuestionProps) {
     if (next.choice === pick.choice || next.choice === OWN) return
     requestAnimationFrame(() => {
       root.current?.querySelector('[data-course-take]')?.scrollIntoView({ block: 'nearest' })
-      root.current?.querySelector('[data-course-choices] input:focus-visible')?.scrollIntoView({ block: 'nearest' })
+      if (isByKeys.current) root.current?.querySelector('[data-course-choices] input:focus')?.scrollIntoView({ block: 'nearest' })
     })
   }
   const isTooSoon = () => performance.now() - shownAt.current < TWICE_MS
@@ -116,11 +122,23 @@ export function OneQuestion(props: OneQuestionProps) {
     goOn('take', { ...own, done: true })
   }
   const say = (as: 'unknown' | 'decide') => goOn(as, { ...pick, instead: { as }, done: true })
-  const skip = () => (withWays ? say('unknown') : send('unknown', { messageId, skipped: true }))
+  const skip = () => {
+    if (withWays) return say('unknown')
+    if (busy || isTooSoon()) return
+    change({ ...draft, picks: { ...draft.picks, [q.id]: { ...pick, instead: { as: 'unknown' } } } })
+    send('unknown', { messageId, skipped: true })
+  }
 
   const { n, more } = props.stand(at)
   return (
-    <div ref={root} className="flex min-w-0 flex-col gap-3" data-one-question={q.id} data-one-question-at={at + 1}>
+    <div
+      ref={root}
+      className="chat-one-question flex min-w-0 flex-col gap-3"
+      onKeyDownCapture={() => void (isByKeys.current = true)}
+      onPointerDownCapture={() => void (isByKeys.current = false)}
+      data-one-question={q.id}
+      data-one-question-at={at + 1}
+    >
       {!isPlan && <CourseLine n={n} more={more} locale={locale} />}
       <QuestionBody id={id} q={q} pick={pick} isLocked={busy} isAsking={isAsking} locale={locale} titleRef={title} onPick={choose} onTake={take} />
       {isAsking && props.ask ? (
@@ -297,7 +315,7 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
             aria-invalid={tooLong || undefined}
             aria-describedby={tooLong ? `${id}-too-long` : undefined}
             onChange={(event) => type(event.target.value)}
-            className={`field-sizing-content max-h-60 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${tooLong ? 'border-destructive' : chosen === OWN ? 'border-accent-solid' : 'border-[color:var(--border-control)]'}`}
+            className={`field-sizing-content max-h-60 min-h-9 w-full rounded-lg border bg-background px-3 py-2 text-label-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11 ${tooLong ? 'border-destructive' : chosen === OWN ? 'border-accent' : 'border-[color:var(--border-control)]'}`}
             data-course-own=""
             data-keeps-itself=""
           />
@@ -314,10 +332,11 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
 
 /** Who may know it: the form of the walk through a document, with the people of the project, who are read when it opens. */
 function AskHere({ ask, isBusy, sendLabel, onAsk, onCancel }: { ask: AskPeople; isBusy: boolean; sendLabel: string | undefined; onAsk(personId: string, note: string): void; onCancel(): void }): ReactNode {
-  const { mention } = useCommentPeople(ask.client, ask.orgId, { projectId: ask.projectId }, 'ask')
+  const { mention, unread } = useCommentPeople(ask.client, ask.orgId, { projectId: ask.projectId }, 'ask')
   return (
     <AskSomebody
       people={mention}
+      unread={unread}
       userId={ask.userId}
       isBusy={isBusy}
       onAsk={(person, note) => {

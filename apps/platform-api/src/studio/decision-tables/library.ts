@@ -10,7 +10,7 @@
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a word of a table.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import {
   STUDIO_DECISION_TABLE_LIMITS as L, type StudioDecisionTable, type StudioDecisionTableAt, type StudioDecisionTableChange, type StudioDecisionTableDecide, type StudioDecisionTableList, type StudioDecisionTableNew,
   type StudioDecisionTableWrite,
@@ -18,6 +18,7 @@ import {
 import type { z } from 'zod'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../meanwhile.ts'
 import { holdProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
@@ -60,7 +61,8 @@ export async function getTable(tx: OrgTx, by: Caller, id: string): Promise<Studi
   const row = await db.findTable(tx, id)
   if (!row) throw noTable()
   const versions = await db.versionsOf(tx, id)
-  const uses = (await db.inProjects(tx, [row.name])).filter(({ version }) => version <= row.newest)
+  const usesIn = async () => (await db.inProjects(tx, [row.name])).filter(({ version }) => version <= row.newest)
+  const uses = await usesIn()
   const table = db.tableJson(row, uses.map(({ version }) => ({ version, projects: 1 })))
   const isOlder = ({ version }: { version: number }) => table.version !== null && version < table.version
   return {
@@ -68,6 +70,7 @@ export async function getTable(tx: OrgTx, by: Caller, id: string): Promise<Studi
     shown: await shownAt(tx, by, row, versions.find(({ version }) => version === (table.waiting ?? row.version))!),
     versions: versions.map(db.versionJson),
     uses: [...uses.filter(isOlder), ...uses.filter((one) => !isOlder(one))].map(db.useJson),
+    unseen: by.writes ? (await forNobody(tx, usesIn)).length - uses.length : 0,
     mayChange: by.writes,
   }
 }
@@ -151,12 +154,13 @@ export async function createTable(env: StudioEnv, tx: OrgTx, by: Caller, { note,
   const there = taken.get(from.rule)
   if (there !== undefined) throw conflict('name_taken', `The library has a table "${from.rule}" already.`, { name: from.rule, id: there })
   if (taken.size >= L.tables) throw new ApiError('limit_reached', `A library can have at most ${L.tables} tables. Delete one that nobody needs.`, { details: { limit: 'studio_decision_tables', max: L.tables } })
-  const { rule, copy, words, ownerRole } = await shelved({ content, name: from.rule, version: 1, newest: null })
+  const first = await db.firstVersion(tx, from.rule)
+  const { rule, copy, words, ownerRole } = await shelved({ content, name: from.rule, version: first, newest: null })
   const id = Bun.randomUUIDv7()
   const answers = owner !== undefined ? await ownerFrom(tx, owner) : ownerRole !== null ? { id: null, role: ownerRole } : { id: by.userId, role: null }
-  await db.insertTable(tx, id, from.rule, answers, { version: 1, words, rule, note, userId: by.userId, at: new Date(env.now()) })
+  await db.insertTable(tx, id, from.rule, answers, { version: first, words, rule, note, userId: by.userId, at: new Date(env.now()) })
   await markCopy(env, tx, by, from, copy, note)
-  await record(env, tx, by, 'studio.decision_table.written', id, { version: 1, projectId: from.projectId, rows: words.rows, fits: words.fits })
+  await record(env, tx, by, 'studio.decision_table.written', id, { version: first, projectId: from.projectId, rows: words.rows, fits: words.fits })
   return getTable(tx, by, id)
 }
 
@@ -181,9 +185,11 @@ export async function writeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: stri
 
 // ── who answers for it, and its end ──────────────────────────────────────────
 
-export async function changeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: string, { owner }: z.output<typeof StudioDecisionTableChange>): Promise<StudioDecisionTable> {
+export async function changeTable(env: StudioEnv, tx: OrgTx, by: Caller, id: string, { owner, was }: z.output<typeof StudioDecisionTableChange>): Promise<StudioDecisionTable> {
   const row = await db.lockTable(tx, id, 'change')
   if (!row) throw noTable()
+  const now = row.ownerId !== null ? { personId: row.ownerId } : row.ownerRole !== null ? { role: row.ownerRole } : null
+  refuseOverwriting<{ owner: typeof owner }>({ owner: now }, { owner }, was)
   const next = await ownerFrom(tx, owner)
   if (next.id === row.ownerId && next.role === row.ownerRole) return getTable(tx, by, id)
   await db.setOwner(tx, id, next)

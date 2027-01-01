@@ -2,8 +2,11 @@
 import { PAGE_POLICY } from '@nexgile/agent-runtime/sheets'
 import { savedAs } from '../inbox/given-file.ts'
 
-/** `name`: whoever opens the address by itself saves the page under it, because in a window of its own its words would stand under the address of the Console. */
+/**
+ * `name`: whoever opens the address by itself saves the page under it, because in a window of its own its words would stand under the address of the
+ * Console. It is not called a page then: not every browser saves what it can show.
+ */
 export function closedPage(request: Request, html: string, name: string): Response {
   const isFrame = ['iframe', 'empty', null].includes(request.headers.get('sec-fetch-dest'))
-  return new Response(html, { headers: { ...(isFrame ? {} : savedAs(name)), 'content-type': 'text/html; charset=utf-8', 'content-security-policy': PAGE_POLICY, 'cross-origin-resource-policy': 'same-origin' } })
+  return new Response(html, { headers: { ...(isFrame ? { 'content-type': 'text/html; charset=utf-8' } : savedAs(name)), 'content-security-policy': PAGE_POLICY, 'cross-origin-resource-policy': 'same-origin' } })
 }

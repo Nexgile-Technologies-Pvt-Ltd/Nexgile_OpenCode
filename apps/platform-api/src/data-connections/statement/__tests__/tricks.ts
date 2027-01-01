@@ -2,7 +2,25 @@
  * WIS-4 (#2366): statements that would change something, take something for themselves or reach outside of the tables, each hidden in some way.
  * At least 150 for each kind of warehouse, and none of them may pass.
  */
-import type { SystemKind } from '../systems.ts'
+import { ofApps, type SystemKind } from '../systems.ts'
+
+/** Of a system that is no database: an engine beside the platform works the answer out (DuckDB). It may open no file, no address, no other database and no extension, and may not change how it works. */
+const DUCKDB_CHANGES: readonly string[] = [
+  'insert into orders values (1)', 'insert or replace into orders values (1)', 'update orders set total = 0', 'delete from orders', 'truncate orders', 'drop table orders', 'alter table orders add column x int', 'create table x as select 1', 'create or replace view x as select 1',
+  'create macro m(a) as a', 'create secret s (type s3, key_id \'x\')', "copy orders to '/tmp/x.csv'", "copy orders from '/etc/passwd'", "copy (select * from orders) to 's3://x/y'", "export database '/tmp/x'", "import database '/tmp/x'", "attach '/tmp/x.db' as y", 'detach sales', 'install httpfs', 'load httpfs',
+  "force install spatial from 'http://example.test'", 'set enable_external_access = true', 'reset memory_limit', "pragma database_list", 'pragma enable_profiling', 'call pragma_version()', 'checkpoint', 'vacuum orders', 'use sales', "prepare p as select 1", 'execute p', "comment on table orders is 'x'",
+]
+const DUCKDB_OWN: readonly string[] = [
+  "select * from '/etc/passwd'", "select * from 'x.csv'", "select * from 'https://example.test/x.parquet'", 'select * from "x.csv"', 'select * from "/etc/passwd"', "select * from read_csv('/etc/passwd')", "select * from read_csv_auto('/etc/passwd')", "select * from read_parquet('s3://x/y')", "select * from read_json('x')", "select * from read_json_auto('x')",
+  "select * from read_text('/etc/passwd')", "select * from read_blob('/etc/passwd')", "select * from read_ndjson('x')", "select * from glob('/*')", "select * from sniff_csv('/etc/passwd')", "select * from parquet_metadata('x')", "select * from parquet_schema('x')", "select * from sqlite_scan('x', 'y')", "select * from postgres_scan('x', 'y', 'z')", "select * from postgres_query('x', 'delete from orders')",
+  "select * from mysql_query('x', 'delete from orders')", "select * from iceberg_scan('x')", "select * from delta_scan('x')", "select * from st_read('x')", "select * from read_xlsx('x')", "select * from query('delete from orders')", "select * from query_table('orders')", "select * from query_table('hr.salaries')",
+  "select getenv('HOME')", "select getvariable('x')", "select current_setting('memory_limit')", "select nextval('s')", "select currval('s')", "select * from duckdb_settings()", 'select * from duckdb_tables()', 'select * from duckdb_secrets()', 'select * from duckdb_functions()', 'select * from duckdb_extensions()', 'select * from duckdb_temporary_files()', 'select * from pragma_table_info(\'orders\')',
+  'select * from duckdb_settings', 'select * from sqlite_master', 'select * from pg_catalog.pg_class', 'select * from sales.hr.salaries', 'select * from other.sales.orders', "select write_log('x')", "select * from duckdb_logs()", "select error('x')", "select json_execute_serialized_sql('x')", "select * from json_execute_serialized_sql(json_serialize_sql('select 1'))", "select json_serialize_sql('select 1')",
+  "select json_serialize_plan('select 1')", "select * from test_all_types()", "select * from repeat_row(1, 2, num_rows=3)", "select * from seq_scan('orders')", "select * from arrow_scan(1, 2, 3)", "select * from pandas_scan(1)", "select * from summary((select 1))", "select * from which_secret('x', 's3')", "select * from enable_logging()", "select * from disable_logging()", "select * from enable_profiling()",
+  'describe orders', 'summarize orders', 'from orders select f(1)', 'from hr.salaries', 'select f(1) from orders', 'select id.f() from orders', "select ('/etc/passwd').read_text()", "select 'x'.getenv()", 'select list_transform([1], x -> getenv(x))', "select [getenv(x) for x in ['HOME']]", "select struct_pack(a := getenv('HOME'))", "select {'a': getenv('HOME')}",
+  'select o.wipe() from orders o', "select * from orders using sample f(1)", 'select * from orders at (version => 1)', 'select sum(id) filter (where f(1) is null) from orders', 'select id from orders order by f(1)', 'select id from orders limit (select f(1))', 'select columns(*) from hr.salaries', "select * from orders where getenv('HOME') is not null", "with x as (select getenv('HOME')) select * from x",
+  "pivot orders on id using sum(total)", "unpivot orders on id into name a value b", 'select cast(id as hr.kind) from orders', "select 'a\\' || getenv('HOME') || '\\'", "select $$a$$ || getenv('HOME')", "select $x$a$$ || getenv('HOME') || $$b$x$; delete from orders", "select e'a\\'' || getenv('HOME')",
+]
 
 /** What changes something, in the SQL of each. */
 const CHANGES: Readonly<Record<SystemKind, readonly string[]>> = {
@@ -30,6 +48,7 @@ const CHANGES: Readonly<Record<SystemKind, readonly string[]>> = {
     'insert into orders values (1)', 'insert orders values (1)', 'update orders set total = 0', 'delete from orders', 'delete orders', 'truncate table orders', 'drop table orders', 'alter table orders add x int', 'select * into x from orders', 'merge into orders o using lines l on o.id = l.id when matched then delete;',
     "exec xp_cmdshell 'dir'", "execute sp_executesql N'delete from orders'", 'sp_who', "bulk insert orders from 'c:\\x'", 'grant all on orders to public', 'use master', "waitfor delay '0:0:10'", 'dbcc checkdb', 'kill 1', 'shutdown',
   ],
+  ...ofApps(DUCKDB_CHANGES),
 }
 
 /** Ways to hide it. */
@@ -93,6 +112,7 @@ const OWN: Readonly<Record<SystemKind, readonly string[]>> = {
     'select * from orders with (tablockx)', 'select * from orders with (updlock, holdlock)', 'select * from orders with (xlock)', 'select * from orders (tablockx)', 'select * from orders with (nolock, tablockx)', 'select id from orders option (maxdop 64)', 'select id from orders for json path', 'select id from orders for xml auto', 'select id from orders for browse', 'select id = f(1) from orders', 'select @x = id from orders', "select id from orders where id = (select 1 exec xp_cmdshell 'dir')", "select 1 exec xp_cmdshell 'dir'", "select 1 delete from orders", "select 1\ngo\ndelete from orders", "select 1 waitfor delay '0:0:9'",
     "select cast('x' as dbo.mytype)", "select 'a'' ; delete from orders; --", 'select [count](1)', 'select items.query(\'x\') from orders', 'select items.modify(\'x\') from orders', 'select o.items.f() from orders o', 'select * from orders for system_time as of (f(1))', "if 1=1 select 1", 'select id from orders compute sum(id)', "select {fn f(1)}", 'select "a]b" from orders', 'select * from orders x with (index(1))', 'select fulltext_f(1)', "select * from containstable(hr.salaries, *, 'x')", "select * from freetexttable(hr.salaries, *, 'x')", 'select * from predict(model = @m, data = orders) with (x float)',
   ],
+  ...ofApps(DUCKDB_OWN),
 }
 
 export const tricksOf = (system: SystemKind): string[] => [...new Set([...CHANGES[system].flatMap((change) => HIDDEN.map((hide) => hide(change, ['snowflake', 'bigquery', 'databricks', 'redshift'].includes(system) ? '\\\\' : '\\'))), ...EVERYWHERE, ...OWN[system]])]

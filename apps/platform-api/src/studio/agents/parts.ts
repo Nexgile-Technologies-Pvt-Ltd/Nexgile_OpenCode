@@ -35,10 +35,13 @@ const AGENT_STEPS = new Set(['agent', 'improve', 'plan', 'computer', 'workbench'
 /** The agent of a step, or null for every other step. */
 export const agentOfStep = (step: Record<string, unknown>): string | null => (typeof step.kind === 'string' && AGENT_STEPS.has(step.kind) ? id(step.agent) : null)
 
+/** What a workbench gives, also one of an agent's own file. */
+export const ofWorkbench = (workbench: unknown): StudioAgentCan[] => ['code', 'shell', ...(Array.isArray(record(workbench).repositories) ? ['repositories' as const] : [])]
+
 function ofStep(step: Record<string, unknown>): StudioAgentCan[] {
-  if (step.kind === 'workbench') return ['code']
+  if (step.kind === 'workbench') return ofWorkbench(step.workbench)
   if (step.kind !== 'computer') return []
-  return ['browser', ...(step.files ? ['files' as const, 'write_files' as const] : []), ...(step.commands ? ['code' as const] : [])]
+  return ['browser', ...(step.files ? ['files' as const, 'write_files' as const] : []), ...(step.commands ? ['code' as const, 'shell' as const] : [])]
 }
 
 function workflowSays(workflow: Record<string, unknown>): PartSays {

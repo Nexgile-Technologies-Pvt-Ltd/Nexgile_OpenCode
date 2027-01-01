@@ -7,10 +7,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { clearWorkspaceDataFromBrowser, STUDIO_UNSENT_PREFIX } from '../../security/clear-browser-data'
 import { sessionStore } from '../../shell/session'
+import { forgetRefused } from '../../shell/steady-storage'
 import { keepUnsentDocuments, keepUnsentText, unsentDocuments, unsentText } from '../assistant/unsent'
 import { mayStay } from '../release/KeyPage'
 import { isKeptInput, isToKeep } from '../try/input'
-import { isGroup, isText, isTyped, keepUnsent, unsentOf, useUnsentFields, useUnsentForm } from '../unsent'
+import { isGroup, isKeptUnsent, isText, isTyped, keepUnsent, unsentOf, unsentTextOf, useUnsentFields, useUnsentForm, useUnsentText } from '../unsent'
 
 const kept = new Map<string, string>()
 let room = Number.POSITIVE_INFINITY
@@ -30,6 +31,7 @@ let session: ReturnType<typeof spyOn<typeof sessionStore, 'snapshot'>>
 const signIn = (id: string) => session.mockReturnValue({ state: 'signed-in', session: { user: { id } } } as never)
 beforeEach(() => {
   kept.clear()
+  forgetRefused()
   room = Number.POSITIVE_INFINITY
   session = spyOn(sessionStore, 'snapshot')
   signIn('olivia')
@@ -66,13 +68,24 @@ describe('unsent words', () => {
     expect([null, [], 'text', 1].some(isGroup)).toBe(false)
   })
 
-  test('that find no room are not kept, and older ones do not come back in their place', () => {
-    keepUnsent('a', 'first')
+  test('that find no room stay as long as the page is open, and after a reload older ones do not come back in their place', () => {
+    expect(isKeptUnsent('a', 'first')).toBe(true)
     room = 10
-    keepUnsent('a', 'much longer than what there is room for')
-    expect(unsentOf('a', isText)).toBeNull()
+    expect(isKeptUnsent('a', 'much longer than what there is room for')).toBe(false)
+    expect(unsentOf('a', isText)).toBe('much longer than what there is room for')
+    expect([...kept.keys()]).toEqual([])
+    expect(isKeptUnsent('a', 'short')).toBe(true)
+    expect(unsentOf('a', isText)).toBe('short')
+  })
+
+  test('stay as long as the page is open where the company allows no storage, and go with the person', async () => {
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { get sessionStorage() { throw new DOMException('denied', 'SecurityError') } } })
-    expect(() => keepUnsent('a', 'x')).not.toThrow()
+    expect(isKeptUnsent('a', 'x')).toBe(false)
+    expect(unsentOf('a', isText)).toBe('x')
+    expect(isKeptUnsent('a', null)).toBe(true)
+    expect(unsentOf('a', isText)).toBeNull()
+    keepUnsent('a', 'y')
+    await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: null })
     expect(unsentOf('a', isText)).toBeNull()
   })
 
@@ -138,6 +151,39 @@ describe('the fields of one form (#2040)', () => {
       keepUnsent('rules.topic.acme.Legal', other)
       expect(open(WAS).fields).toEqual(WAS)
     }
+  })
+})
+
+describe('one text (#2215)', () => {
+  const open = (was?: string) => {
+    let text: ReturnType<typeof useUnsentText> | null = null
+    const Opened = () => {
+      text = useUnsentText('unit.name.u-1', was)
+      return null
+    }
+    renderToStaticMarkup(createElement(Opened))
+    return text!
+  }
+
+  test('of an empty field is there again until it is sent or taken back', () => {
+    open()[1]('Because of the audit')
+    expect([open()[0], unsentTextOf('unit.name.u-1')]).toEqual(['Because of the audit', 'Because of the audit'])
+    open()[1]('')
+    expect([open()[0], kept.size]).toEqual(['', 0])
+  })
+
+  test('that changes another one comes back only as long as that one is the same', () => {
+    open('Europe')[1]('Europe and Africa')
+    expect(open('Europe')[0]).toBe('Europe and Africa')
+    expect(open('EMEA')[0], 'somebody else has given it another name').toBe('EMEA')
+    expect(unsentTextOf('unit.name.u-1', 'EMEA')).toBeNull()
+    open('Europe')[1]('Europe')
+    expect(kept.size).toBe(0)
+  })
+
+  test('that an older version of the page kept is still there', () => {
+    keepUnsent('unit.name.u-1', 'Europe and Africa')
+    expect(open('Europe')[0]).toBe('Europe and Africa')
   })
 })
 

@@ -130,6 +130,39 @@ describe('channel guard: each refusal', () => {
   })
 })
 
+describe('channel guard: somebody with whom one chat was shared (SHW-4)', () => {
+  const CHAT = '261231-quiet-lake'
+  const guest = (name = 'shared-chats'): Principal => ({ ...service(name), actingFor: { sub: 'user-1', chat: CHAT } })
+  const raw = fakeServer()
+  // every service may do everything here, so that only the one chat holds
+  const all = Object.keys(TABLE)
+  const guard = createChannelGuard(TABLE, { services: { 'shared-chats': { channels: all, pushes: all } } })
+  const server = guard.wrap(raw)
+  for (const channel of all) server.handle(channel, () => 'done')
+
+  it('opens two calls of the whole table, for that chat', async () => {
+    const open: string[] = []
+    for (const channel of all) {
+      for (const args of [[], [CHAT], [{ chatId: CHAT }], ['w', CHAT]]) {
+        const code = await codeOf(raw.call(channel, ctx(guest()), ...args))
+        if (code === null) open.push(channel)
+        else expect(code).toBe(['sharedChats:say', 'sharedChats:answer'].includes(channel) ? 'FORBIDDEN_ROLE' : 'NOT_OFFERED_IN_CLOUD')
+      }
+    }
+    expect(open.sort()).toEqual(['sharedChats:answer', 'sharedChats:say'])
+  })
+
+  it('refuses another chat, and gives such a caller no push', async () => {
+    expect(await codeOf(raw.call('sharedChats:say', ctx(guest()), { chatId: '261231-other-lake' }))).toBe('FORBIDDEN_ROLE')
+    expect(all.filter(channel => guard.canReceivePush(guest(), channel))).toEqual([])
+  })
+
+  it('refuses what is on their list to a caller whose token names no chat', async () => {
+    expect(await codeOf(raw.call('sharedChats:say', ctx(service('shared-chats')), { chatId: CHAT }))).toBe('FORBIDDEN_ROLE')
+    expect(await codeOf(raw.call('sharedChats:look', ctx(service('shared-chats')), { chatId: CHAT }))).toBeNull()
+  })
+})
+
 describe('channel guard: refusal log', () => {
   it('logs a refusal once per client and channel, with channel, code and principal.sub', async () => {
     const raw = fakeServer()

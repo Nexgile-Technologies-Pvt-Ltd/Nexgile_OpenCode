@@ -18,6 +18,12 @@ describe('a request that changes a setting', () => {
     expect(isAboutSetting({ id: 'o', name: null }, { params: { orgId: 'o', groupId: 'g2' } })).toBe(false)
   })
 
+  test('of several settings of one thing it is about the one that both parts of the address name', () => {
+    const [slow, barriers] = ['slow_places', 'barriers'].map((search) => ({ id: `r1-${search}`, name: `acme/web ${search}` }))
+    const sent = { params: { orgId: 'o', repositoryId: 'r1', search: 'slow_places' }, body: { atNight: true } }
+    expect([isAboutSetting(slow!, sent), isAboutSetting(barriers!, sent)]).toEqual([true, false])
+  })
+
   test('is about the one that its body or its query names where the address holds the organisation only', () => {
     expect(isAboutSetting(group, { params: { orgId: 'o' }, body: { groups: [{ id: 'g1' }] } })).toBe(true)
     expect(isAboutSetting(group, { params: { orgId: 'o' }, query: { group: 'g1' } })).toBe(true)

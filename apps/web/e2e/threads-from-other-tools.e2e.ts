@@ -11,21 +11,22 @@
  * That a thread of a thread starts no third one is tested without a browser (mcp/cowork/__tests__/rights.integration.ts and
  * packages/server-core/src/sessions/outside-caller.test.ts): the public address of this stack is one that no container reaches.
  */
-import { randomBytes } from 'node:crypto'
 import { Client as McpClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { COWORK_MCP_TOOL_NAMES, type CodeThread, type CoworkMcpToolInput, type CoworkMcpToolName, type CoworkMcpToolOutput } from '@nexgile/platform-client/cowork-mcp-tools'
 import type { Page } from '@playwright/test'
 import { offeredToolName, toolResultTexts } from '../../electron/e2e/support/fake-llm-server.ts'
+import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { bash, note, ownersDoor, plays, report, turnDoors } from './support/door.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { freshOwner } from './support/notifications.ts'
-import { authorize, consentPath, decide, pkce, REDIRECT, registerClient, token, type Client } from './support/oauth-client.ts'
+import { authorize, decide, exchange, opens, pkce, registerClient, type Client } from './support/oauth-client.ts'
+import { partsOn } from './support/parts.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { cardState, landingPush, threadBranchIn, threadCard } from './support/scripted.ts'
+import { cardState, gate, landingPush, threadBranchIn, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
@@ -38,25 +39,6 @@ const words = (key: string, values?: Record<string, string | number>) => en(`web
 const right = (name: string) => en(`web.oauth.scope.${name}`)
 const card = (page: Page) => page.locator('[data-oauth-tool-consent]')
 const buttons = (page: Page) => page.locator('[data-oauth-actions] button')
-
-type SignInAs = (page: Page, email: string, returnTo?: string) => Promise<unknown>
-
-/** The page that a tool opens, for `email`. */
-async function opens(page: Page, signInAs: SignInAs, email: string, scope: string, client?: Client) {
-  const tool = client ?? (await registerClient('Desk assistant'))
-  const { verifier, challenge } = pkce()
-  const state = randomBytes(12).toString('base64url')
-  await signInAs(page, email, await consentPath(tool, challenge, state, scope))
-  await expect(page.locator('[data-oauth-consent]')).toBeVisible()
-  return { tool, verifier }
-}
-
-/** What the tool has after the person pressed Allow. */
-async function exchange(back: URL, tool: Client, verifier: string) {
-  const { status, body } = await token({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, client_id: tool.clientId, redirect_uri: REDIRECT, code_verifier: verifier })
-  expect(status).toBe(200)
-  return { access: String(body.access_token), scope: String(body.scope) }
-}
 
 /** The other tool with its token: its connection to the endpoint. */
 async function connected(access: string) {
@@ -151,11 +133,19 @@ test.describe('the page on which another AI tool asks', () => {
     await expect(card(page)).toHaveCount(0)
   })
 
+  // with every part on for everybody, the organisation of this person has it too
+  const elsewhere = (how: '--deny-org' | '--remove-deny-org') => partsOn().length > 0 ? setFlag('cloud.start_outside', how, 'globex-dev') : Promise.resolve()
+  test.afterEach(() => elsewhere('--remove-deny-org'))
+
   test('somebody who has it nowhere is told so, and can only send the tool away; a name that wants to be more than a name is one', async ({ page, signInAs, org, requestGuard }) => {
     await turnDoors(org, true)
+    await elsewhere('--deny-org')
     const name = `Desk <b>assistant</b> ${'very'.repeat(9)}long`
-    await opens(page, signInAs, 'viewer@globex.test', COWORK, await registerClient(name))
-    await expect(card(page)).toHaveAttribute('data-oauth-tool-consent', 'nowhere')
+    const client = await registerClient(name)
+    await expect(async () => {
+      await opens(page, signInAs, 'viewer@globex.test', COWORK, client)
+      await expect(card(page)).toHaveAttribute('data-oauth-tool-consent', 'nowhere', { timeout: 2_000 })
+    }).toPass({ timeout: 60_000 })
     await expect(card(page).locator('[data-oauth-client-name]')).toHaveText(words('nowhere', { client: name }))
     await expect(card(page).locator('[data-oauth-client-name] b')).toHaveCount(0)
     await expect(card(page).locator('[data-oauth-scope]')).toHaveCount(0)
@@ -202,11 +192,13 @@ test.describe('in a workspace container', () => {
   test('another tool starts a thread where the workspace sleeps, hears its question, answers, and reads what it did @slow', async ({ page, org, fakeGithub, scriptedModel }, testInfo) => {
     const asksFor = (body: unknown, question: { text: string; suggestions: string[] }, waitsOn: string) =>
       ({ toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'blocked', summary: 'Found the rounding.', did: 'Found the rounding.', waits_on: waitsOn, question } }] })
+    // Between the last answer and the end lie a few seconds: the thread goes on when the tool that waits has heard of it
+    const heardOfIt = gate()
     const model = await scriptedModel(plays((body, done, text) => {
       if (done === 0) return bash(body, note('rounding'))
       if (done === 1) return asksFor(body, { text: 'Keep the old rounding?', suggestions: ['Yes', 'No'] }, 'Which rounding to use.')
       if (done === 2) return asksFor(body, { text: 'The invoice too?', suggestions: ['Invoice too', 'Only the cart'] }, 'Where to use it.')
-      if (done === 3) return bash(body, landingPush(body))
+      if (done === 3) return { ...bash(body, landingPush(body)), holdUntil: heardOfIt.promise }
       if (done === 4) return bash(body, `gh pr create --base main --head ${threadBranchIn(toolResultTexts(body))} --title 'Repair the build' --body 'The rounding.'`)
       if (done === 5) return report(body, text.includes('No, round up') && text.lastIndexOf('Invoice too') > text.lastIndexOf('Where to use it.') ? 'The build is green, and it rounds up, also in the invoice.' : 'Nobody answered.')
       return undefined
@@ -253,6 +245,7 @@ test.describe('in a workspace container', () => {
     await question.getByTestId('thread-question-send').click()
     const goesOn = (await heard).thread!
     expect([goesOn.state, goesOn.needs, goesOn.said.question]).toEqual(['working', undefined, undefined])
+    heardOfIt.open()
     const ended = await until(tool, started.thread.id, 'finished')
     expect(ended.thread.said.report).toBe('The build is green, and it rounds up, also in the invoice.')
     await expect.poll(async () => (await tool.call('get_code_thread', { thread: started.thread.id })).thread!.pullRequest?.state, { timeout: LONG }).toBe('open')

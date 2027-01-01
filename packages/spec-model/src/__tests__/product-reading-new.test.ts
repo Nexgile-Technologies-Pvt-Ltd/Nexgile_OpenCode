@@ -1,6 +1,6 @@
 /** WHL-7: the tree of a product without code: what the agents are asked, and what is taken from their answers. */
 import { describe, expect, test } from 'bun:test'
-import { buildTreeRepairPrompt, parsePartReply, type TreeFeature, type TreeFinding } from '../product-reading.ts'
+import { buildTreeRepairPrompt, parsePartReply, PRODUCT_TREE_LIMITS, type TreeFeature, type TreeFinding } from '../product-reading.ts'
 import { buildNewTreePrompt, buildReadPlanPrompt, NEW_PRODUCT_LIMITS, parseNewTreeReply, withIdeas } from '../product-reading-new.ts'
 
 const block = (language: string, value: unknown) => `Here it is.\n\`\`\`${language}\n${JSON.stringify(value)}\n\`\`\`\n`
@@ -48,6 +48,15 @@ describe('the readers', () => {
     expect(said.features.map((f) => [f.name, f.isPlan])).toEqual([['Approving an invoice', false], ['Telling the supplier', true], ['Export', true]])
     expect(said.leftOut).toEqual([{ why: 'not_wanted', text: 'It pays nothing.', from: ['D1'] }])
   })
+  test('WLK-1: a long brief that comes last keeps what it asks for, also when the pages before it name many things', () => {
+    const of = (piece: string, n: number): object[] => Array.from({ length: n }, (_, i) => ({ name: `${piece} thing ${i}`, does: 'x', from: [piece] }))
+    const wishes = (piece: string, n: number): object[] => Array.from({ length: n }, (_, i) => ({ why: 'not_wanted', text: `${piece} without ${i}.`, from: [piece] }))
+    const said = parsePartReply(block('product-part', { features: [...of('D1', 90), ...of('D2', 60)], leftOut: [...wishes('D1', 90), ...wishes('D2', 9)] }), 'documents', ['D1', 'D2'])!
+    expect(said.features.filter((f) => f.from.includes('D2'))).toHaveLength(60)
+    expect(said.leftOut.filter((o) => o.from.includes('D2'))).toHaveLength(9)
+    // an answer without an end is cut all the same
+    expect(parsePartReply(block('product-part', { features: of('D1', 2_000) }), 'documents', ['D1'])!.features).toHaveLength(PRODUCT_TREE_LIMITS.documentFindings)
+  })
 })
 
 describe('the tree', () => {
@@ -66,6 +75,9 @@ describe('the tree', () => {
     expect(prompt).not.toContain('At most 10 a day.')
     expect(prompt.match(/^ {2}says: .*/gm)).toEqual(['  says: Open: what happens when a tool is lost?'])
     expect(prompt).toContain('`needs` holds first every question that a finding names with `Open:`')
+    // WLK-1: it sees no document, and an example of another product came back as a question about this one
+    expect(prompt).toContain('a price, a day, an amount or a role of something that a document describes is no gap')
+    expect(prompt).not.toMatch(/"Who [^"]*\?"/)
   })
   test('nothing was found: it says so in place of an empty list', () => {
     expect(buildNewTreePrompt({ findings: [], pages: [], language: 'English' })).toContain('(nothing: make no tree')
@@ -82,6 +94,20 @@ describe('the tree', () => {
     expect(tree.leftOut).toEqual([{ why: 'not_wanted', text: 'The product pays no invoice.', from: ['a4'] }])
     expect(tree.questions).toEqual([{ ask: 'Shall invoices on paper be scanned?', why: 'It adds a feature.', answers: [{ say: 'No, email only', pro: 'Less to build', con: 'Paper is typed by hand' }, { say: 'Yes', pro: '', con: '' }], recommended: 0 }])
     expect(tree.needs).toEqual(['Who approves when a manager is away?'])
+  })
+  test('#2421: an answer names the features that it asks for, by the codes that they have in the tree', () => {
+    const wants = (...answers: unknown[]) => parse({ ...TREE, questions: [{ ask: 'What comes first?', answers: answers.map((w, i) => ({ say: `Answer ${i}`, wants: w })) }] })!.questions![0]!.answers.map((a) => a.wants ?? null)
+    expect(wants(['LOG', 'log', 'EXP'], ['NO', 7, null], 'INV-APP', {}, undefined)).toEqual([['LOG', 'EXP'], null, ['INV-APP'], null])
+    // a code that the tree does not keep is found by the one that the answer gave
+    const child = parse({ ...TREE, features: [...TREE.features, { code: 'UNDO', name: 'Taking it back', does: 'x', under: 'LOG', from: [] }], questions: [{ ask: 'Undo?', answers: [{ say: 'Yes', wants: ['UNDO'] }, { say: 'No' }] }] })!
+    expect(child.questions![0]!.answers[0]!.wants).toEqual([child.features.find((f) => f.name === 'Taking it back')!.code])
+    expect(child.features.map((f) => f.code)).not.toContain('UNDO')
+    // an idea beyond those that a tree may have is not there, so nothing asks for it
+    const many = parse({ features: [{ code: 'A', name: 'Approving', does: 'x', from: ['a2'] }, ...Array.from({ length: 7 }, (_, i) => ({ code: `X${'ABCDEFG'[i]}`, name: `Idea ${i}`, does: 'x', idea: 'why' }))], questions: [{ ask: 'Which?', answers: [{ say: 'The first', wants: ['XA'] }, { say: 'The last', wants: ['XG'] }] }] })!
+    expect(many.questions![0]!.answers.map((a) => a.wants)).toEqual([['XA'], undefined])
+    const prompt = buildNewTreePrompt({ findings: [], pages: [], language: 'English' })
+    expect(prompt).toContain('names it by its code in `wants`')
+    expect(prompt).toContain('"wants":["LOG"]')
   })
   test('an answer that names every feature is read to its end, and a longer one ends with a whole word', () => {
     const say = 'Only member, fee, team and calendar work first; halls, events, messages, shop, training, children, club money and office later.'

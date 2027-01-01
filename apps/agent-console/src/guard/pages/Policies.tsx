@@ -1,4 +1,6 @@
 /** The named policies of an area, which a program names in its request. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
+import { LookFor } from '@nexgile/ui/look-for'
 import { useId, useState } from 'react'
 import { type AreaOfMe, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
@@ -15,11 +17,11 @@ const LONG = 10
 
 export function Policies({ area, policies, waiting, mayMake }: { area: AreaOfMe; policies: readonly Policy[]; waiting: number; mayMake: boolean }) {
   const texts = useTexts()
-  const { t, language } = texts
+  const { t } = texts
   const id = useId()
   const [search, setSearch] = useState('')
-  const words = search.trim().toLocaleLowerCase(language)
-  const found = policies.filter((one) => words === '' || `${one.name} ${titleOf(one)}`.toLocaleLowerCase(language).includes(words))
+  const words = lookedFor(search.trim())
+  const found = policies.filter((one) => words === '' || lookedFor(`${one.name} ${titleOf(one)}`).includes(words))
   useHeard(() => (words === '' ? '' : t('guard.policies.found', { count: found.length })), { when: words })
   /** Without the settings of the area nobody can make one, whatever their role. */
   const isOff = !isHere({ feature: 'settings' }, area)
@@ -48,7 +50,7 @@ export function Policies({ area, policies, waiting, mayMake }: { area: AreaOfMe;
       {policies.length > LONG && (
         <label className="block max-w-xs text-label">
           <span className="mb-1 block text-secondary">{t('guard.policies.search')}</span>
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={FIELD} />
+          <LookFor value={search} onLook={setSearch} className={FIELD} />
         </label>
       )}
       {policies.length > 0 &&

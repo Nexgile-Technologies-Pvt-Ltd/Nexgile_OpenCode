@@ -18,10 +18,12 @@ import { hasOwnText, withoutFrontMatter } from '@nexgile/spec-model/starter-text
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
 import type { DocumentToRead } from './read-parts.ts'
+import { treeAnswers } from './tree-decisions.ts'
 
 /** Names for the agent: the page has its own words for them. */
 const DESCRIPTION = 'Description of the project'
 const ANSWERS = 'Answers in Get started'
+const TREE_ANSWERS = 'Answers about the tree of features'
 /** What a page calls the description, in the language of the project's documents; an answer is said by a person and has no name. */
 export const DESCRIPTION_NAME: Readonly<Record<SpecLanguage, string>> = { en: DESCRIPTION, de: 'Beschreibung des Projekts', fr: 'Description du projet' }
 const GET_STARTED = 'builtin/get-started'
@@ -44,6 +46,8 @@ export interface Said {
   text: string
   at: Date
   question?: string
+  /** Who said it; absent: the person who asks. */
+  by?: string
 }
 
 const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
@@ -80,8 +84,11 @@ export function saidIn(rows: ReadonlyArray<Omit<SaidRow, 'id'>>): Said[] {
   return out.reverse().map((s) => ({ ...s, text: redactSecretsInText(s.text) }))
 }
 
-/** What there is, in the order in which it is read. `only`: of these sources; one that is gone meanwhile is not there. */
-export async function writtenForProduct(tx: OrgTx, who: { userId: string; projectId: string }, only?: ReadonlyArray<Pick<DocumentToRead, 'kind'>>, { cards = false }: { cards?: boolean } = {}): Promise<Written[]> {
+/**
+ * What there is, in the order in which it is read. `only`: of these sources; one that is gone meanwhile is not there. `tree`: also what anybody
+ * answered to the questions of the tree, which a page may rest on, under the same key as those in Get started. The agent that makes a tree does not read them.
+ */
+export async function writtenForProduct(tx: OrgTx, who: { userId: string; projectId: string }, only?: ReadonlyArray<Pick<DocumentToRead, 'kind'>>, { cards = false, tree = false }: { cards?: boolean; tree?: boolean } = {}): Promise<Written[]> {
   const wants = (kind: DocumentToRead['kind']): boolean => only === undefined || only.some((s) => s.kind === kind)
   const out: Written[] = []
   if (wants('description')) {
@@ -107,6 +114,8 @@ export async function writtenForProduct(tx: OrgTx, who: { userId: string; projec
       order by m.created_at desc, m.id desc limit ${MESSAGES}`
     const said = saidIn(rows)
     if (said.length > 0) out.push({ source: { kind: 'answers', id: who.projectId, title: ANSWERS }, key: 'answers', text: said.map((s) => (s.question ? `${s.question}\n${s.text}` : s.text)).join('\n\n'), date: dayOf(said.at(-1)!.at), said })
+    const decided = tree ? await treeAnswers(tx, who.projectId) : []
+    if (decided.length > 0) out.push({ source: { kind: 'answers', id: who.projectId, title: TREE_ANSWERS }, key: 'answers', text: decided.map((s) => s.text).join('\n\n'), date: dayOf(decided.at(-1)!.at), said: decided })
   }
   // (what a page is for in a chat is no word of its text)
   return out.map((w) => (w.said ? w : { ...w, text: redactSecretsInText(w.source.kind === 'page' ? withoutFrontMatter(w.text).trim() : w.text) }))

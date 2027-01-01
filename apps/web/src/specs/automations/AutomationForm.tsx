@@ -39,6 +39,7 @@ import {
 import { workOfQuestion } from '@nexgile/spec-model/question-work'
 import { formatNumber } from '../../format'
 import { WithoutPrice } from '../agent/without-price'
+import { useOnlyReadWords } from '../components/only-read'
 import { ROLE_KEYS } from '../components/parts'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -522,6 +523,7 @@ const workOfDraft = (d: AutomationDraft): ModelWork =>
 export function AutomationForm(p: AutomationFormProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
+  const onlyRead = useOnlyReadWords()
   const d = p.draft
   const off = !p.canManage || p.busy
   const followed = followedSkill(p.draft.agentSkill, p.skills ?? [])
@@ -583,7 +585,7 @@ export function AutomationForm(p: AutomationFormProps) {
       noValidate
       data-automation-form=""
     >
-      {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{t(p.isNew ? 'specs.automations.editor.readOnlyNew' : 'specs.automations.editor.readOnly')}</p>}
+      {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{onlyRead ?? t(p.isNew ? 'specs.automations.editor.readOnlyNew' : 'specs.automations.editor.readOnly')}</p>}
       <div className={SPECS_SECTION}>
       <TextField
         id={`${uid}-name`}

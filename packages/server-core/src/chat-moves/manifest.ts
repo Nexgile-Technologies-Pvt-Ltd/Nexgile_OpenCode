@@ -48,7 +48,7 @@ const schema = z.object({
   from: z.object({ side: z.enum(['computer', 'cloud']), system: z.enum(['win32', 'darwin', 'linux']), home: text.optional() }),
   chat: z.object({
     id: text, name: text, folder: text, messages: count, lastMessageId: text.nullable(),
-    files: z.array(z.object({ path, entry, isText: z.literal(true).optional() })).max(CHAT_MOVE_MAX_FILES),
+    files: z.array(z.object({ path, entry, isText: z.literal(true).optional(), isOwnAnswer: z.literal(true).optional() })).max(CHAT_MOVE_MAX_FILES),
     left: names, hasEngineRecord: z.boolean(),
     moves: z.array(z.object({ id: z.string().min(1).max(100), lastMessageId: text.nullable() })).max(10_000).optional(),
     settings: z.object({

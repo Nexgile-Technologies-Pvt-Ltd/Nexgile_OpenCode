@@ -186,6 +186,7 @@ export const MessageFound = z.strictObject({
   rule: z.strictObject({ id: Id, name: z.string().max(L.name) }),
   kind: z.enum(MESSAGE_FOUND_KINDS),
   did: z.enum(MESSAGE_RULE_ACTIONS),
+  /** How many different values: one that stands there twice counts once. */
   count: z.number().int().min(1).max(1_000_000),
 })
 export type MessageFound = z.infer<typeof MessageFound>
@@ -222,7 +223,7 @@ export type TriedMessage = z.infer<typeof TriedMessage>
 // ── the record ──────────────────────────────────────────────────────────────
 
 /** Where a text stood that a rule found something in. `quick_chat`: the chat that needs no workspace. `other`: what the agent brings along itself, such as its notes. */
-export const MESSAGE_PLACES = ['message', 'attachment', 'file', 'command', 'source', 'quick_chat', 'other'] as const
+export const MESSAGE_PLACES = ['message', 'attachment', 'file', 'command', 'source', 'quick_chat', 'platform', 'other'] as const
 export type MessagePlace = (typeof MESSAGE_PLACES)[number]
 /** What came of it. `let_through`: the person was asked and said that it goes on as it is; `hidden_asked`: they said no, or nobody was there. */
 export const MESSAGE_OUTCOMES = ['noted', 'hidden', 'let_through', 'hidden_asked', 'refused'] as const
@@ -234,6 +235,7 @@ export const MessageRuleHit = z.strictObject({
   /** The name as it is now; of a rule that was deleted, as it was. */
   rule: z.strictObject({ id: Id.nullable(), name: z.string().max(L.name) }),
   kind: z.enum(MESSAGE_FOUND_KINDS),
+  /** How many different values: one that stands there twice counts once. */
   count: z.number().int().min(1),
   outcome: z.enum(MESSAGE_OUTCOMES),
   place: z.enum(MESSAGE_PLACES),
@@ -255,7 +257,7 @@ const RULE_BODY = 512 * 1024
 export const MESSAGE_RULE_ROUTES = {
   'messageRules.get': defineRoute({ id: 'messageRules.get', method: 'GET', path: '/api/v1/orgs/:orgId/message-rules', params: Org, response: MessageRuleList, ...token }),
   'messageRules.create': defineRoute({
-    id: 'messageRules.create', method: 'POST', path: '/api/v1/orgs/:orgId/message-rules', params: Org, body: CreateMessageRuleBody, response: MessageRuleMade, status: 201, idempotency: 'supported', maxBodyBytes: RULE_BODY, ...token,
+    id: 'messageRules.create', method: 'POST', path: '/api/v1/orgs/:orgId/message-rules', params: Org, body: CreateMessageRuleBody, response: MessageRuleMade, status: 201, idempotency: { refuse: 'the answer holds the secret of a service, which is shown once; a name can be used once' }, maxBodyBytes: RULE_BODY, ...token,
   }),
   'messageRules.update': defineRoute({ id: 'messageRules.update', method: 'PATCH', path: '/api/v1/orgs/:orgId/message-rules/:ruleId', params: One, body: UpdateMessageRuleBody, response: MessageRuleMade, maxBodyBytes: RULE_BODY, ...token }),
   'messageRules.delete': defineRoute({ id: 'messageRules.delete', method: 'DELETE', path: '/api/v1/orgs/:orgId/message-rules/:ruleId', params: One, query: DeleteMessageRuleQuery, response: z.undefined(), status: 204, ...token }),

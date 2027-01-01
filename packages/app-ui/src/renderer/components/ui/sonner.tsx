@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom"
+import { useTranslation } from "react-i18next"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
@@ -123,6 +124,7 @@ function useToastBottom(): { dialog: number | null; card: number } {
  * (it follows the visible viewport), so a toast inside it is under every dialog, whatever its z-index.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { t } = useTranslation()
   const { resolvedMode } = useTheme()
   const compact = useSyncExternalStore(subscribeCompact, getCompact, () => false)
   const { dialog: dialogBottom, card: cardBottom } = useToastBottom()
@@ -140,8 +142,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
       visibleToasts={3}
       duration={5000}
       closeButton
+      containerAriaLabel={t('common.toasts')}
       richColors={false}
       className="toaster group"
+      toastOptions={{ closeButtonAriaLabel: t('common.closeToast') }}
       icons={{
         success: <CircleCheck />,
         info: <Info />,

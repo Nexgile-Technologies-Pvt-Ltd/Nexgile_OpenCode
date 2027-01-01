@@ -13,12 +13,11 @@ import { formatNumber } from '../../format'
 import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { statusOf } from '../../shell/errors'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
-import { agree, agreements, groupsOf, isAgreed, KEPT_REFRESH_MS, KINDS_SHOWN, titleIn, type KeptGroup } from './model'
+import { agree, agreements, forgetEach, groupsOf, isAgreed, KEPT_REFRESH_MS, KINDS_SHOWN, onlyOf, titleIn, type KeptGroup } from './model'
 import { KeptKinds, ManagedByCode } from './parts'
 
 const LINK = 'rounded-sm text-label-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:min-h-11'
@@ -69,10 +68,9 @@ const NOTHING_CHOSEN = new Error('nothing chosen')
 const forgetProblem = (error: unknown): SettingsProblem => (error === NOTHING_CHOSEN ? { key: 'web.settings.keptInCode.chooseOne' } : settingsProblem(error))
 
 /** Which of them are not kept in code any more. With one kind there is nothing to choose. */
-export function ForgetDialog({ group, personal, forget, onClose, onDone }: { group: KeptGroup; personal: boolean; forget(item: ManagedSetting): Promise<void>; onClose(): void; onDone(): void }) {
+export function ForgetDialog({ group, personal, forget, onClose, onDone }: { group: KeptGroup; personal: boolean; forget(item: ManagedSetting): Promise<unknown>; onClose(): void; onDone(): void }) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState<readonly string[]>(group.kinds.length === 1 ? [group.kinds[0]!.kind] : [])
-  // of hundreds the platform may take only the first at once: the next press goes on with the others
   const gone = useRef(new Set<ManagedSetting>())
   return (
     <ConfirmDialog
@@ -84,11 +82,7 @@ export function ForgetDialog({ group, personal, forget, onClose, onDone }: { gro
       describe={forgetProblem}
       onConfirm={async () => {
         if (chosen.length === 0) throw NOTHING_CHOSEN
-        for (const item of group.kinds.flatMap(({ kind, items }) => (chosen.includes(kind) ? items : []))) {
-          if (gone.current.has(item)) continue
-          await forget(item)
-          gone.current.add(item)
-        }
+        await forgetEach(group.kinds.flatMap(({ kind, items }) => (chosen.includes(kind) ? items : [])), gone.current, forget)
         onDone()
       }}
       onClose={onClose}
@@ -117,7 +111,7 @@ export default function KeptCard({ page, kinds }: { page: string; kinds?: readon
   const { state, refresh } = useLoaded(`kept-in-code:${orgId}:${page}`, async () => (await platform.call('settingsApi.managed', { params: { orgId }, query: { page } })).items)
   usePeriodicRefresh(refresh, KEPT_REFRESH_MS)
   useSyncExternalStore(agreements.subscribe, agreements.version, agreements.version)
-  const items = state.status === 'ready' ? state.data.filter((item) => kinds === undefined || kinds.includes(item.kind)) : []
+  const items = state.status === 'ready' ? onlyOf(state.data, kinds) : []
   if (items.length === 0) return null
   const itemsOf = (group: KeptGroup) => group.kinds.flatMap((kind) => kind.items)
   return (
@@ -135,14 +129,7 @@ export default function KeptCard({ page, kinds }: { page: string; kinds?: readon
         <ForgetDialog
           group={forgetting}
           personal={personal}
-          forget={async ({ kind, id: item }) => {
-            try {
-              await platform.call('settingsApi.unmark', { params: { orgId, kind, id: item } })
-            } catch (error) {
-              // somebody else, or the code itself, was first
-              if (statusOf(error) !== 404) throw error
-            }
-          }}
+          forget={({ kind, id: item }) => platform.call('settingsApi.unmark', { params: { orgId, kind, id: item } })}
           onClose={() => setForgetting(null)}
           onDone={() => {
             setForgetting(null)

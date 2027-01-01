@@ -17,7 +17,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useAtomValue } from 'jotai'
-import { Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
+import { Eye, Folder, Globe, Pencil, Plus, Trash2, Wrench } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { EDITOR_COMMAND_IDS } from '@nexgile/shared/slash-commands/editor-commands'
 import { PROMPT_COMMAND_IDS } from '@nexgile/shared/slash-commands/prompt-commands'
@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { useRoleAllows } from '@/host'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
@@ -46,6 +47,8 @@ import { routes } from '@/lib/navigate'
 import { useComputerUse } from '@/hooks/useComputerUse'
 import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -106,6 +109,8 @@ function nameErrorText(error: CommandNameError | { code: 'noFolder' }, t: Transl
 
 function CommandRow({ file, files, onDelete }: { file: CommandFileInfo; files: readonly CommandFileInfo[]; onDelete: (file: CommandFileInfo) => void }) {
   const { t } = useTranslation()
+  const mayWrite = useRoleAllows('plugins:commandsDelete')
+  const openLabel = mayWrite ? t('settings.slashCommands.editCommand') : t('agents.new.openFile')
   const note = commandUnusedNote(file, files, t)
   // Another tool's file is read in place from its folder, which is never written
   const canDelete = file.origin === 'nexgile'
@@ -140,11 +145,11 @@ function CommandRow({ file, files, onDelete }: { file: CommandFileInfo; files: r
         {note && <div className="mt-1 text-caption text-info" data-testid="unused-command-note">{note}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Button variant="ghost" size="icon-sm" aria-label={t('settings.slashCommands.editCommand')} title={t('settings.slashCommands.editCommand')}
+        <Button variant="ghost" size="icon-sm" aria-label={openLabel} title={openLabel}
           onClick={() => openFileFromSettings(file.path)} data-testid="edit-command-button">
-          <Pencil aria-hidden />
+          {mayWrite ? <Pencil aria-hidden /> : <Eye aria-hidden />}
         </Button>
-        {canDelete && (
+        {canDelete && mayWrite && (
           <Button variant="ghost" size="icon-sm" aria-label={t('settings.slashCommands.deleteCommand')} title={t('settings.slashCommands.deleteCommand')}
             onClick={() => onDelete(file)} data-testid="delete-command-button">
             <Trash2 aria-hidden className="text-destructive" />
@@ -235,8 +240,10 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
     setArgumentHint('')
     setMode(NO_MODE)
     setError(null)
+    setBusy(false)
   }, [open, hasFolder])
 
+  const sameOpening = useSameOpening(open)
   const create = async () => {
     const problem = validateNewCommandName(name, location, files)
     if (problem) {
@@ -245,6 +252,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
       return
     }
     setBusy(true)
+    const isThisOne = sameOpening()
     try {
       const refused = await onCreate({
         name: commandFileName(name),
@@ -253,6 +261,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
         ...(argumentHint.trim() ? { argumentHint: argumentHint.trim() } : {}),
         ...(mode !== NO_MODE ? { mode } : {}),
       })
+      if (!isThisOne()) return
       if (refused) {
         setError(refused)
         nameInput.current?.focus()
@@ -260,7 +269,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
       }
       onOpenChange(false)
     } finally {
-      setBusy(false)
+      if (isThisOne()) setBusy(false)
     }
   }
 
@@ -271,7 +280,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
           <DialogTitle>{t('settings.slashCommands.createDialog.title')}</DialogTitle>
           <DialogDescription className="sr-only">{t('settings.slashCommands.intro')}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <SavingFields saving={busy} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <label htmlFor="command-name" className="text-label-sm font-medium">{t('settings.slashCommands.createDialog.nameLabel')}</label>
             <Input
@@ -333,7 +342,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
             </Select>
             <span className="text-caption text-muted-foreground">{t('settings.slashCommands.createDialog.modeHint')}</span>
           </div>
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('settings.slashCommands.createDialog.cancel')}</Button>
           <Button onClick={() => void create()} disabled={!name || busy} data-testid="create-command-button">{t('settings.slashCommands.createDialog.create')}</Button>
@@ -347,6 +356,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
 
 export default function SlashCommandsSettingsPage() {
   const { t } = useTranslation()
+  const mayCreate = useRoleAllows('plugins:commandsCreate')
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
   const sessionId = useAtomValue(activeSessionIdAtom)
   const sessionMeta = useAtomValue(sessionMetaMapAtom)
@@ -439,12 +449,14 @@ export default function SlashCommandsSettingsPage() {
             onCheckedChange={value => void setRunSlashCommand(value)}
           />
         </SettingsCard>
-        <div className="mt-3">
-          <Button variant="secondary" onClick={() => setCreateOpen(true)} disabled={!activeWorkspaceId} data-testid="add-slash-command-button">
-            <Plus aria-hidden />
-            {t('settings.slashCommands.addCommand')}
-          </Button>
-        </div>
+        {mayCreate && (
+          <div className="mt-3">
+            <Button variant="secondary" onClick={() => setCreateOpen(true)} disabled={!activeWorkspaceId} data-testid="add-slash-command-button">
+              <Plus aria-hidden />
+              {t('settings.slashCommands.addCommand')}
+            </Button>
+          </div>
+        )}
       </SettingsSection>
 
       {hasFolder && view && !view.folderTrusted && (

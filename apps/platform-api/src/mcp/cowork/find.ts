@@ -11,6 +11,7 @@ import { COWORK_MCP_LIMITS } from '@nexgile/platform-client/cowork-mcp-tools'
 import { listThreads, readThread, readThreadWithRow, type DoorCaller, type ListInput, type StartThreadInput } from '../../cowork/threads/service.ts'
 import { isUuid } from '../../cowork/threads/store.ts'
 import { ApiError } from '../../http/errors.ts'
+import { closedForPerson, workspaceClosed } from '../../modules/repository-rights/places.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import type { McpToolContext, McpToolDeps } from '../tools/define.ts'
@@ -130,10 +131,17 @@ export interface Place {
 const isCalled = (fullName: string, wanted: string): boolean => fullName.toLowerCase() === wanted.toLowerCase() || (!wanted.includes('/') && fullName.split('/').pop()!.toLowerCase() === wanted.toLowerCase())
 
 /** The workspaces that `wanted` can mean: by id, by name, or by a part of a name when it is one of one only. */
-function workspacesCalled(all: readonly SeenWorkspace[], wanted: string): SeenWorkspace[] {
+function workspacesCalled<T extends Pick<SeenWorkspace, 'id' | 'name'>>(all: readonly T[], wanted: string): T[] {
   if (isUuid(wanted)) return all.filter((w) => w.id === wanted.toLowerCase())
   const same = all.filter((w) => plain(w.name) === plain(wanted))
   return same.length > 0 ? same : all.filter((w) => plain(w.name).includes(plain(wanted)))
+}
+
+/** CTL-5: a workspace of the person that is closed for them is theirs, and they are told why it is closed, as at every other door. */
+async function closedCalled(deps: McpToolDeps, ctx: McpToolContext, organisation: string | undefined, wanted: string): Promise<ApiError | null> {
+  const closed = await inEach(deps, ctx, organisation, 'write', (org, caller) =>
+    deps.app.db.withOrg(org.id, async (tx) => workspacesCalled(await closedForPerson(tx, caller.userId), wanted), { userId: caller.userId, name: 'mcp.cowork.closed' }))
+  return closed[0] ? workspaceClosed(closed[0], closed[0].id) : null
 }
 
 /**
@@ -146,7 +154,7 @@ export async function placeForThread(deps: McpToolDeps, ctx: McpToolContext, wan
   const places = await inEach(deps, ctx, organisation, 'write', async (org, caller): Promise<Array<Place & { named: string }>> =>
     deps.app.db.withOrg(
       org.id,
-      async (tx) => {
+      (tx) => deps.app.rights.shown(tx, caller.userId, async () => {
         const all = await workspacesOf(tx, caller.userId)
         if (workspace !== undefined) {
           return workspacesCalled(all, workspace).map((w) => {
@@ -163,12 +171,14 @@ export async function placeForThread(deps: McpToolDeps, ctx: McpToolContext, wan
         if (!who || !memberAllows(who, 'workspace.create')) return []
         const name = repository!.split('/').pop()!
         return (await repositoriesCalled(tx, name)).filter((fullName) => isCalled(fullName, repository!)).map(at)
-      },
+      }),
       { userId: caller.userId, name: 'mcp.cowork.place' },
     ),
   )
   const [one, second] = places
   if (!one) {
+    const closed = workspace === undefined ? null : await closedCalled(deps, ctx, organisation, workspace)
+    if (closed) throw closed
     throw new McpToolFailure('not_found', workspace !== undefined ? 'The person has no workspace of this name or id. list_code_workspaces shows theirs.' : 'This repository was not found among those that the person can work on in Cowork. list_code_workspaces shows them; an owner or admin of the organisation connects others.')
   }
   if (second) {

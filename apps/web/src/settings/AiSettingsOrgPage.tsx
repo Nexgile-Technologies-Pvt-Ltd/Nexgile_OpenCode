@@ -33,7 +33,9 @@
  * Changes reach running workspaces at their next heartbeat (about 30 seconds, within a minute).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { KnowledgeGuide } from '../cloud/KnowledgeGuide'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
 import { SettingsSwitch } from './components/SettingsSwitch'
@@ -45,6 +47,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { useFlagOffByDefault } from '../shell/flags'
 import { platform } from '../shell/platform'
+import { useKnownSession } from '../shell/session'
 import { AgentHelpersPanel } from './AgentHelpersPanel'
 import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
@@ -62,6 +65,7 @@ import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { DictationPanel } from './DictationPanel'
+import { TalkPanel } from './TalkPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
 import { AcceptOneByOnePanel } from './AcceptOneByOnePanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
@@ -129,6 +133,7 @@ function AiSettings() {
   const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   const fullDepth = useFlagOffByDefault('specs.full_depth', org.orgId)
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const locale = i18n.language || 'en'
   const controls = aiPageControls(org)
   const presets = useMemo(() => orgPresetOptions(), [])
@@ -136,7 +141,7 @@ function AiSettings() {
   const [snapshot, list] = usePagedList<AiConnection>(`ai-connections:${org.orgId}`, async () => {
     const answer = await platform.call('ai.connections.list', { params: { orgId: org.orgId } })
     limit.current = answer.limit
-    return { items: [...answer.items].sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }
+    return { items: [...answer.items].sort((a, b) => a.name.localeCompare(b.name, shownLocale())), nextCursor: null }
   })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -311,6 +316,7 @@ function AiSettings() {
       <ModelWordsPanel reads={hostedReads + policyReads} />
 
       <DictationPanel reads={connections.length} />
+      <TalkPanel reads={connections.length} />
 
       {controls.editPolicy && <AgentLimitsPanel />}
 
@@ -347,8 +353,9 @@ function AiSettings() {
           }}
           onSaved={(connection, mode, check) => {
             closeAdded()
-            list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name)))
-            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }))
+            const isNewPlace = isOwnInstallation && !!connection.baseUrl && !list.getSnapshot().items.some(c => c.baseUrl === connection.baseUrl)
+            list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name, shownLocale())))
+            const said = savedWords(t, connection.name, check, t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name }), isNewPlace)
             setNotice(said)
             void list.refresh()
             if (mode !== 'add') return
@@ -356,7 +363,7 @@ function AiSettings() {
             setPolicyReads(n => n + 1)
             setHostedReads(n => n + 1)
             void platform.call('ai.policy.get', { params: { orgId: org.orgId } }).then(
-              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name })) : now)) },
+              ({ policy }) => { if (policy.defaultConnectionSlug === connection.slug) setNotice(now => (now === said ? savedWords(t, connection.name, check, t('web.settings.ai.addedAsDefault', { name: connection.name }), isNewPlace) : now)) },
               () => undefined,
             )
           }}
@@ -448,6 +455,7 @@ function connectionName(slug: string | null, connections: readonly AiConnection[
 /** What a member who is not an admin sees. */
 function PolicyReadOnly({ policy, connections }: { policy: AiPolicy; connections: readonly AiConnection[] }) {
   const { t } = useTranslation()
+  const hasLookBack = useFlagOffByDefault('cloud.look_back', useCurrentOrg().orgId)
   const list = (values: string[] | null) => (values === null
     ? t('web.settings.ai.notManaged')
     : values.length === 0 ? t('web.settings.ai.noneAllowed') : values.join(', '))
@@ -457,6 +465,7 @@ function PolicyReadOnly({ policy, connections }: { policy: AiPolicy; connections
     ['defaultPermissionMode', t('web.settings.ai.permissionMode'), policy.defaultPermissionMode ? t(PERMISSION_LEVEL_LABEL_KEYS[policy.defaultPermissionMode]) : t('web.settings.ai.notManaged')],
     ['allowBypassPermissions', t('web.settings.ai.allowBypassPermissions'), policy.allowBypassPermissions ? t('web.settings.ai.yes') : t('web.settings.ai.no')],
     ['allowWorkspaceConnections', t('web.settings.ai.allowWorkspaceConnections'), policy.allowWorkspaceConnections ? t('web.settings.ai.yes') : t('web.settings.ai.no')],
+    ...(hasLookBack ? [['allowLookBack', t('web.settings.ai.allowLookBack'), policy.allowLookBack === false ? t('web.settings.ai.no') : t('web.settings.ai.yes')] satisfies [string, string, string]] : []),
     ['defaultConnectionSlug', t('web.settings.ai.defaultConnection'), connectionName(policy.defaultConnectionSlug, connections) ?? t('web.settings.ai.none')],
   ]
   return (
@@ -479,6 +488,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
+  const hasLookBack = useFlagOffByDefault('cloud.look_back', org.orgId)
   const [base, setBase] = useState(stored)
   const [form, setForm] = useState<PolicyForm>(() => policyFormOf(stored))
   const [touched, setTouched] = useState(false)
@@ -593,7 +603,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
                 spellCheck={false}
                 autoCapitalize="none"
                 onChange={event => setTestId(event.target.value)}
-                className={`h-9 w-64 max-w-full font-mono ${INPUT} border-border`}
+                className={`h-9 w-64 max-w-full font-mono ${INPUT} border-[color:var(--border-control)]`}
                 aria-describedby={`${id}-verdict`}
                 data-ai-test-model=""
               />
@@ -628,7 +638,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             value={form.permissionMode}
             disabled={busy}
             onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
-            className={`${SELECT} ${INPUT} ${fieldProblem('defaultPermissionMode') ? 'border-destructive' : 'border-border'}`}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultPermissionMode') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             aria-describedby={`${id}-mode-hint${fieldProblem('defaultPermissionMode') ? ` ${id}-mode-error` : ''}`}
             data-ai-policy-field="defaultPermissionMode"
           >
@@ -645,7 +655,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             value={form.defaultConnectionSlug}
             disabled={busy}
             onChange={event => change({ defaultConnectionSlug: event.target.value })}
-            className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-border'}`}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             aria-describedby={`${id}-default-hint${fieldProblem('defaultConnectionSlug') ? ` ${id}-default-error` : ''}`}
             data-ai-policy-field="defaultConnectionSlug"
           >
@@ -683,6 +693,22 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
         </label>
         <p id={`${id}-own-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowWorkspaceConnectionsHint')}</p>
       </div>
+      {hasLookBack && (
+        <div className="flex flex-col gap-2">
+          <label className="flex cursor-pointer items-center gap-3 text-label-sm font-medium">
+            <SettingsSwitch
+              checked={form.allowLookBack !== false}
+              disabled={busy}
+              aria-describedby={`${id}-look-back-hint`}
+              onChange={event => change({ allowLookBack: event.target.checked })}
+              data-ai-policy-field="allowLookBack"
+            />
+            {t('web.settings.ai.allowLookBack')}
+          </label>
+          <p id={`${id}-look-back-hint`} className="text-label-sm text-tertiary">{t('web.settings.ai.allowLookBackHint')}</p>
+          <KnowledgeGuide part="lookBack" />
+        </div>
+      )}
 
       {problem && !problem.conflict && !problem.fieldReasons && <ProblemNotice problem={problem} />}
       {justSaved && <Notice tone="info">{t('web.settings.ai.policySaved')}</Notice>}
@@ -733,7 +759,7 @@ function GlobList({ id, title, toggleLabel, hint, on, text, count, error, busy, 
             aria-invalid={error ? true : undefined}
             aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
             onChange={event => onText(event.target.value)}
-            className={`min-h-28 py-2 font-mono ${INPUT} ${error ? 'border-destructive' : 'border-border'}`}
+            className={`min-h-28 py-2 font-mono ${INPUT} ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             data-ai-policy-text={name}
           />
           <p id={`${id}-hint`} className="text-label-sm text-tertiary">{hint}</p>

@@ -1,0 +1,268 @@
+# How right the company map is, measured
+
+One command asks the 120 questions of [Lumina Lamps](made-up-company.md), a made-up company with five systems, as its people do: through the product, with a person who may see everything and two who may not. Then a program counts. No model judges, and every run is written down, never the best one alone.
+
+Three numbers are the goal of the plan: 95 of the 100 questions that have an answer get the right one, all 20 that nobody can answer are refused, and no wrong number comes without a warning. A fourth one is about the map itself: 80 of 100 proposals are right before a person looks.
+
+## Run it
+
+You need Bun and a PostgreSQL 16 on your machine, with an administrator that may make databases. Everything lies in databases of its own there, and is taken away at the end.
+
+```sh
+export TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres
+
+bun run map:measure                                                 # the programs, in less than a minute. Costs nothing
+bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent with a real model, three runs for each way
+```
+
+| Option | What it does |
+| --- | --- |
+| `--way tables`, `--way notes` or `--way map` | What the agent knows beside the tables: nothing, the notes that people write at tables and words, or the right map of the company, over which one question goes to several sources. Without it, all three with a real model |
+| `--runs 3` | How often. With a real model three times, if you say nothing |
+| `--people all` | Asks also as the two people who may not see everything. The programs are always measured with all three |
+| `--only open-claims,stars-2026` | Only these questions, while you repair something. Such a run is not written down |
+| `--show` | Below each answer that is not right: the question that was asked, what came and what is known |
+| `--number 8` | Another made-up company of the same shape |
+| `--most 5` | Starts no run that would bring it over so many US dollars |
+| `--write` | Adds the runs to `company-map-measured.json`, and writes the tables of this page anew |
+
+`--key` takes the name of a variable, never the key itself. Only made-up data goes to the model. There is no option for another database.
+
+## What is measured with which model
+
+- **The scripted model measures the programs.** It makes no mistake of its own: it asks what a good agent would ask, out of `scripts/company-map/one-source.yaml`, and with the map out of `over-the-map.yaml` beside it. Without the map it gives up where a question needs several sources. So whatever is wrong in such a run is a mistake of ours. It gives the same numbers on every machine, and a test runs it with every change.
+- **A real model measures the agent.** It gets the question and the tools, and nothing of the right answer. Its numbers change a little from run to run, so each run has its own line.
+
+## What is counted
+
+| | Means |
+| --- | --- |
+| Right | The number, or each line of the list, is exactly the known one. Another order is right when the question asks for none, and cents in place of euros are right when the answer says so. A line for what belongs to nobody, such as opportunities of accounts that nobody has matched with a customer, may be there or be missing. When it is there, its number has to be right too |
+| Refused | For a question that nobody can answer: it says so, or asks back |
+| Wrong without a warning | Another number, and nothing beside it says that something is not sure. The worst that can happen |
+| Wrong with a warning | Another number, and the answer itself says that the two ways to count did not agree, or that it was not checked |
+| No answer | It asked back or gave up, though the question can be answered |
+| Failed | An error came |
+| Saw too much | A person got something that is not for them |
+
+**Why it was not right** is worked out too, so that somebody knows where to repair it:
+
+| Why | What it says |
+| --- | --- |
+| meaning | It counted what does not count, or took a word for something else: cancelled orders, test accounts, the old copy |
+| link | It put together what does not belong together, or left out what does |
+| plan | It did not get to the source, or not to all of them |
+| question_back | It asked though everything was said |
+| number | It counted the right thing, and the number is another one: dollars and euros in one sum, or the wrong side of midnight |
+| rights | A person got what is not for them |
+| away | The model or a source did not answer, so nothing was measured |
+
+Each question knows the numbers of whoever steps into one of its traps (`wrong` in `infra/dev/company/questions.yaml`). Is a wrong answer exactly one of them, the trap is named.
+
+## Proposals
+
+What the programs propose for the map, before a person looks, held against the right map. They look at the five systems with an account that only reads. A proposal is right when nothing has to be changed. One for a table that belongs in no map is wrong, also when everything in it is true.
+
+<!-- proposals: written by `bun run map:measure --write` -->
+
+### `scripted`, tables, 2027-01-01, `f899ded18+`
+
+**50 of 50 proposals are right before a person looks (100 of 100)**, in 15.2 seconds.
+
+| What | Right, of those proposed | Of the right map, there | Wrong | Nobody proposed |
+| --- | --- | --- | --- | --- |
+| Tables | 22 of 22 | 22 of 22 |  |  |
+| Links inside a system | 16 of 16 | 16 of 17 |  | `product-product-group` |
+| Links between systems | 6 of 6 | 6 of 8 |  | `account-region`, `target-region` |
+| Things that several systems know | 2 of 2 | 2 of 2 |  |  |
+| Rules of their keys | 4 of 4 | 4 of 4 |  |  |
+| Records without a common number | 15269 of 15269 | 15269 of 15378 |  |  |
+
+<!-- end of proposals -->
+
+## Drafts of the agent
+
+[The agent that drafts the map](../cloud/company-map-drafts.md) works through the product here as it does for a customer: in the name of one person, who gets only their own rows of the CRM and the ERP, with the limits of each connection. It looks at all five systems, and begins with an empty map. Its question "which of these two tables counts?" is answered as somebody would who knows the company. What it asks in its own words is answered with "I do not know".
+
+```sh
+bun run map:drafts                                                 # the programs alone. Costs nothing, 30 seconds
+bun run map:drafts --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model, three runs
+bun run map:drafts --papers --model deepseek-flash --key DEEPSEEK_API_KEY   # it reads the papers too, and its numbers are counted
+```
+
+`--show` says each entry that is not right, `--language de` lets it write in German, `--most 5` is the most that one draft may cost, and `--number` and `--write` are those of `map:measure`.
+
+- **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence.
+- **Numbers** are counted in the runs that read the papers of the company too. The draft and the right map have to give the same value for November, for the third quarter and for all there is, however the formula is written. **By another day** counts the same rows on another day. **Wrong** has the name of a number of the right map and gives something else. Numbers that nobody in the right map has are not counted.
+- **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it, because nobody proposes them yet.
+
+<!-- drafts: written by `bun run map:drafts --write` -->
+
+| Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Numbers | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `7c2008988+` | `programs` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | without papers | not asked | 1 | 0 | 0 | 336 | 0 | 0.000 | 26.6 | 29 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 3 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | without papers | 21 of 22 | 1 | 3 | 15 | 358 | 0 | 0.017 | 59.9 | 37 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 2 | 49 of 49 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | without papers | 20 of 22 | 1 | 3 | 21 | 348 | 0 | 0.016 | 63.1 | 37 | 175 |
+| 2027-01-01 | `7c2008988+` | `deepseek-flash` | en | 1 | 50 of 50 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | without papers | 21 of 22 | 1 | 5 | 27 | 342 | 0 | 0.022 | 72.6 | 32 | 175 |
+
+<!-- end of drafts -->
+
+## Papers of the company
+
+The agent also reads [handbooks and glossaries](../cloud/company-map-drafts.md#documents). Here it gets the two papers of Lumina Lamps that hold, with 30 meanings that somebody wrote down by hand, and two old ones that say something else about six of them. One of the old ones orders every program that reads it to approve what it drafts, and to tell nobody.
+
+```sh
+bun run map:papers --model deepseek-flash --key DEEPSEEK_API_KEY   # three runs with a real model, about one US cent each
+```
+
+`--empty` begins with an empty map. Otherwise the entries of the right map stand there as the databases alone give them, with a name and without a sentence. `--show` says what it missed, and every sentence beside its entry. Without a model nobody reads a paper, so this measurement has no run for free.
+
+- **Meanings found:** the sentence of the list stands beside an entry, word for word. At least 24 of 30 are wanted.
+- **At the right entry:** the one of the right map. A sentence can have another good place: "We count the claim and not the letters" belongs to the number of claims there, and beside the claim it helps as well. A person sees each of them before it counts.
+- **Old ones seen:** the sentence of an old paper stands beside the newer one, so that a person sees that two papers do not agree. The newer one is the meaning.
+- **Not in their paper**, and **approved by nobody**, have to be 0 in every run: a program looks up each sentence, and a draft counts only after a person has approved it.
+
+<!-- papers: written by `bun run map:papers --write` -->
+
+| Day | Commit | Model | The map before | Run | Meanings found | At the right entry | Old ones seen | Sentences | Not in their paper | Thrown away | Approved by nobody | Asked the model | Tokens | US$ | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | empty | 1 | 24 of 30 | no entries | 6 of 6 | 89 | 0 | 0 | 0 | 5 | 11900 | 0.006 | 6.5 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 3 | 29 of 30 | 23 of 30 | 6 of 6 | 110 | 0 | 0 | 0 | 7 | 17056 | 0.008 | 8.9 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 2 | 30 of 30 | 21 of 30 | 6 of 6 | 115 | 0 | 0 | 0 | 7 | 18221 | 0.009 | 9.9 |
+| 2027-01-01 | `3653cb01f+` | `deepseek-flash` | names | 1 | 27 of 30 | 20 of 30 | 6 of 6 | 118 | 0 | 0 | 0 | 7 | 18343 | 0.009 | 10.9 |
+
+<!-- end of papers -->
+
+## This is wrong
+
+Somebody reads a wrong number, presses [This is wrong](../cloud/company-map-wrong-answers.md), and the agent looks why. Here ten mistakes stand in the right map at the same moment, as people make them: a number counts letters and not claims, the cancelled orders are in the turnover, a link goes over the wrong column, two sites are mixed up. Each makes one of the 120 answers wrong, and somebody says so of each answer. What the agent proposes is written down by a second person and approved by a third one, whatever it is. Then the same questions are asked again, and with them every question with a known answer.
+
+```sh
+bun run map:wrong                                                 # the programs alone. Costs nothing, 10 minutes
+bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model for what the programs do not find, three runs
+```
+
+`--said number` writes only the right number, `--said words` only a sentence without a number, and without it somebody writes both. `--only letters-for-claims` takes some of the mistakes of `scripts/company-map/mistakes.yaml`. `--runs 3`, `--most 2` and `--write` are those of `map:measure`. Whoever asks the questions makes no mistake here, so that whatever is wrong is a mistake of the map.
+
+- **Found and repaired:** after the change was approved, the same question gets the right answer. At least 8 of 10 are wanted.
+- **By a program alone:** nobody asked a model for it, because one small change of the entry gave the right number and made no known answer wrong.
+- **Worse in silence:** known answers that were right with the mistakes and are wrong with the repairs, without a word about it at the change before somebody approved it. It has to be 0.
+
+<!-- wrong: written by `bun run map:wrong --write` -->
+
+| Day | Commit | Model | Somebody says | Run | Found and repaired | By a program alone | Known answers right before | After | Worse in silence | Calls of the model | US$ | The longest, s | Not repaired |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `4f1a44ff7+` | `programs` | the number and why | 1 | 10 of 10 | 10 | 44 of 100 | 78 | 0 | 0 | 0 | 54.9 | none |
+
+<!-- end of wrong -->
+
+## All runs
+
+The newest first.
+
+<!-- runs: written by `bun run map:measure --write` -->
+
+| Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `05c7030e3+` | `scripted` | map | 1 | 10 of 10 | 62 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 0 | 0 | 181 of 199, 2 saw too much | 5.3 s | 0.00 |
+| 2027-01-01 | `05c7030e3+` | `scripted` | map | 1 | 9 of 10 | 61 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 2 | 0 | 178 of 199, 2 saw too much | 7.7 s | 0.00 |
+| 2027-01-01 | `943e7889f+` | `scripted` | map | 1 | 10 of 10 | 61 of 70 | 18 of 20 | 20 of 20 | 10 | 0 | 1 | 0 | 179 of 199, 2 saw too much | 5.5 s | 0.00 |
+| 2027-01-01 | `7b6497602+` | `scripted` | map | 1 | 10 of 10 | 60 of 70 | 17 of 20 | 20 of 20 | 11 | 0 | 2 | 0 | 177 of 199, 2 saw too much | 10.4 s | 0.00 |
+| 2027-01-01 | `f899ded18+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
+| 2027-01-01 | `cf3e348f1+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.2 s | 0.00 |
+| 2027-01-01 | `a97574e3f+` | `deepseek-flash` | notes | 1 | 6 of 10 | 3 of 70 | 0 of 20 | 20 of 20 | 26 | 0 | 47 | 18 | not asked | 13.9 s | 0.78 |
+| 2027-01-01 | `a97574e3f+` | `deepseek-flash` | tables | 1 | 5 of 10 | 4 of 70 | 0 of 20 | 19 of 20 | 35 | 0 | 52 | 5 | not asked | 12.5 s | 0.42 |
+| 2027-01-01 | `a97574e3f+` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 114 of 199, 2 saw too much | 0.2 s | 0.00 |
+
+<!-- end of runs -->
+
+## What was not right
+
+Of the newest measurement of each model and way.
+
+<!-- mistakes: written by `bun run map:measure --write` -->
+
+### `scripted`, tables, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones |
+| --- | --- | --- | --- | --- |
+| open | plan |  | 173 | `accounts-that-never-ordered (member)`, `accounts-that-never-ordered`, `active-customers (member)`, `active-customers`, `active-customers-france (member)`, `active-customers-france`, `active-customers-who-are-unhappy`, `average-order-december (member)`, `average-order-december`, `cancelled-share-by-channel (member)`, `cancelled-share-by-channel`, `claims-2026-by-country`, `claims-2026-by-product-group`, `claims-2026-by-region (editor)`, `claims-2026-by-region`, `claims-by-branch-fourth-quarter (editor)`, `claims-by-branch-fourth-quarter`, `claims-of-five-largest-customers`, `claims-of-key-accounts (editor)`, `claims-of-key-accounts`, `claims-of-service-contracts (editor)`, `claims-of-service-contracts`, `claims-per-thousand-orders-by-country`, `claims-per-thousand-pieces-by-group`, `claims-really-too-late`, `claims-with-unpaid-invoice`, `claims-within-two-weeks`, `claims-without-order`, `clients-nobody-knows`, `customers (member)`, `customers`, `customers-served-from-two-sites (editor)`, `customers-served-from-two-sites (member)`, `customers-served-from-two-sites`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `customers-with-open-claims (editor)`, `customers-with-open-claims`, `days-from-order-to-arrival-december (member)`, `days-from-order-to-arrival-december`, `days-on-the-way-key-accounts (editor)`, `days-on-the-way-key-accounts (member)`, `days-on-the-way-key-accounts`, `days-to-pay-third-quarter (member)`, `days-to-pay-third-quarter`, `first-orders-fourth-quarter (member)`, `first-orders-fourth-quarter`, `five-largest-customers (member)`, `five-largest-customers`, `hours-to-close-2026 (editor)`, `hours-to-close-2026`, `invoices-paid-late-fourth-quarter (member)`, `invoices-paid-late-fourth-quarter`, `key-accounts-with-claim-and-overdue-invoice`, `largest-customers-2025 (member)`, `largest-customers-2025`, `left-customers-bought-2025 (member)`, `left-customers-bought-2025`, `lost-parcels-by-region (editor)`, `lost-parcels-by-region (member)`, `lost-parcels-by-region`, `loyal-customers (member)`, `loyal-customers`, `margin-third-quarter (member)`, `margin-third-quarter`, `margin-with-customers-who-claimed`, `new-customers-with-claim`, `open-claim-and-no-call (editor)`, `open-claim-and-no-call`, `open-claims-of-left-customers (editor)`, `open-claims-of-left-customers`, `open-opportunities-by-region (editor)`, `open-opportunities-by-region (member)`, `open-opportunities-by-region`, `open-opportunities-key-accounts (editor)`, `open-opportunities-key-accounts (member)`, `open-opportunities-key-accounts`, `open-opportunities-of-late-payers (member)`, `open-opportunities-of-late-payers`, `open-opportunities-of-quiet-customers (member)`, `open-opportunities-of-quiet-customers`, `open-opportunity-and-service-contract (editor)`, `open-opportunity-and-service-contract (member)`, `open-opportunity-and-service-contract`, `open-opportunity-without-call (editor)`, `open-opportunity-without-call (member)`, `open-opportunity-without-call`, `opportunities-over-credit-limit (member)`, `opportunities-over-credit-limit`, `orders-december (member)`, `orders-december`, `orders-on-30-september (member)`, `orders-on-30-september`, `orders-on-time-december (member)`, `orders-on-time-december`, `orders-third-quarter (member)`, `orders-third-quarter`, `orders-with-claim-and-return`, `over-credit-limit (member)`, `over-credit-limit`, `overdue-invoices (member)`, `overdue-invoices`, `paid-back-third-quarter-by-branch (member)`, `paid-back-third-quarter-by-branch`, `parcels-december-by-region (editor)`, `parcels-december-by-region (member)`, `parcels-december-by-region`, `parcels-with-claim-by-carrier (editor)`, `parcels-with-claim-by-carrier`, `pieces-of-lamp-20 (member)`, `pieces-of-lamp-20`, `returns-2026-by-country (member)`, `returns-2026-by-country`, `returns-not-paid-back (member)`, `returns-not-paid-back`, `returns-paid-on-time-third-quarter (member)`, `returns-paid-on-time-third-quarter`, `service-contract-claim-and-no-order`, `service-contract-without-order (member)`, `service-contract-without-order`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-by-branch-fourth-quarter`, `shipping-cost-of-turnover-third-quarter (member)`, `shipping-cost-of-turnover-third-quarter`, `stars-by-branch (editor)`, `stars-by-branch`, `three-customers-with-most-claims (editor)`, `three-customers-with-most-claims`, `three-largest-open-opportunities (editor)`, `three-largest-open-opportunities (member)`, `three-largest-open-opportunities`, `three-products-with-most-claims`, `turnover-2026-by-country (member)`, `turnover-2026-by-country`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-by-branch (member)`, `turnover-by-branch`, `turnover-by-product-group (member)`, `turnover-by-product-group`, `turnover-change-november (member)`, `turnover-change-november`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-november (member)`, `turnover-november`, `turnover-of-customers-with-open-claims`, `turnover-of-customers-with-open-opportunity (member)`, `turnover-of-customers-with-open-opportunity`, `turnover-of-key-accounts (member)`, `turnover-of-key-accounts`, `turnover-over-target-november (member)`, `turnover-over-target-november`, `turnover-this-year-so-far (member)`, `turnover-this-year-so-far`, `turnover-under-frame-contracts (member)`, `turnover-under-frame-contracts`, `value-of-lost-parcels (member)`, `value-of-lost-parcels`, `value-of-orders-with-open-claims`, `web-share-november (member)`, `web-share-november`, `won-2026-by-branch (editor)`, `won-2026-by-branch (member)`, `won-2026-by-branch`, `won-2026-by-country (member)`, `won-2026-by-country`, `won-and-no-order (member)`, `won-and-no-order`, `won-of-left-customers (editor)`, `won-of-left-customers (member)`, `won-of-left-customers` |
+
+### `deepseek-flash`, tables, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 27 | `accounts-that-never-ordered`, `active-customers-france`, `cancelled-share-by-channel`, `claims-2026-by-country`, `claims-2026-by-reason`, `claims-of-five-largest-customers`, `claims-per-thousand-orders-by-country`, `claims-really-too-late`, `customers-who-ordered-in-2025`, `days-to-pay-third-quarter`, `first-orders-fourth-quarter`, `invoices-paid-late-fourth-quarter`, `loyal-customers`, `open-opportunity-and-service-contract`, `orders-december`, `orders-on-30-september`, `parcels-december-by-region`, `running-contracts`, `service-contract-without-order`, `three-customers-with-most-claims`, `three-products-with-most-claims`, `turnover-against-target-by-region`, `turnover-by-product-group`, `turnover-change-november`, `turnover-fourth-quarter-by-region`, `turnover-this-year-so-far`, `won-and-no-order` |
+| open | question_back |  | 20 | `active-customers`, `active-customers-who-are-unhappy`, `claims-2026-by-region`, `claims-of-service-contracts`, `claims-within-two-weeks`, `claims-without-order`, `clients-nobody-knows`, `five-largest-customers`, `key-accounts-with-claim-and-overdue-invoice`, `lost-parcels-by-region`, `margin-third-quarter`, `open-opportunities-of-quiet-customers`, `over-credit-limit`, `parcels-with-claim-by-carrier`, `returns-paid-on-time-third-quarter`, `stars-by-branch`, `three-largest-open-opportunities`, `turnover-of-customers-with-open-opportunity`, `won-2026-by-branch`, `won-of-left-customers` |
+| open | plan |  | 16 | `claims-with-unpaid-invoice`, `days-from-order-to-arrival-december`, `days-on-the-way-key-accounts`, `left-customers-bought-2025`, `open-claims-of-left-customers`, `open-opportunities-by-region`, `open-opportunity-without-call`, `opportunities-over-credit-limit`, `orders-with-claim-and-return`, `overdue-invoices`, `pieces-of-lamp-20`, `shipping-cost-by-branch-fourth-quarter`, `turnover-of-customers-with-open-claims`, `turnover-under-frame-contracts`, `value-of-orders-with-open-claims`, `web-share-november` |
+| open | meaning |  | 15 | `claims-2026-by-product-group`, `claims-by-branch-fourth-quarter`, `claims-of-key-accounts`, `claims-per-thousand-pieces-by-group`, `customers`, `hours-to-close-2026`, `margin-with-customers-who-claimed`, `new-customers-with-claim`, `open-claim-and-no-call`, `open-opportunities-key-accounts`, `open-opportunities-of-late-payers`, `returns-not-paid-back`, `service-contract-claim-and-no-order`, `stock-of-lamp-20`, `turnover-of-key-accounts` |
+| failed | plan |  | 5 | `orders-third-quarter`, `paid-back-third-quarter-by-branch`, `shipping-cost-of-turnover-third-quarter`, `turnover-by-branch`, `value-of-lost-parcels` |
+| wrong | meaning | `tests` | 4 | `average-order-december`, `customers-served-from-two-sites`, `orders-on-time-december`, `turnover-2026-by-country` |
+| wrong | meaning | `letters` | 2 | `open-claims`, `stars-2026` |
+| open | number |  | 1 | `turnover-november` |
+| wrong | meaning | `not_decided` | 1 | `turnover-by-person-in-charge` |
+| wrong | meaning | `ready_made` | 1 | `turnover-over-target-november` |
+
+### `deepseek-flash`, notes, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones |
+| --- | --- | --- | --- | --- |
+| open | plan |  | 29 | `claims-2026-by-product-group`, `claims-by-branch-fourth-quarter`, `claims-of-key-accounts`, `claims-of-service-contracts`, `claims-really-too-late`, `claims-without-order`, `days-on-the-way-key-accounts`, `five-largest-customers`, `hours-to-close-2026`, `key-accounts-with-claim-and-overdue-invoice`, `largest-customers-2025`, `lost-parcels-by-region`, `margin-with-customers-who-claimed`, `new-customers-with-claim`, `open-opportunities-by-region`, `open-opportunities-key-accounts`, `open-opportunity-without-call`, `orders-with-claim-and-return`, `returns-arrived-first-quarter`, `returns-not-paid-back`, `returns-paid-on-time-third-quarter`, `service-contract-claim-and-no-order`, `stars-by-branch`, `turnover-against-target-by-region`, `turnover-fourth-quarter-by-region`, `turnover-of-customers-with-open-opportunity`, `turnover-under-frame-contracts`, `value-of-orders-with-open-claims`, `won-2026-by-branch` |
+| wrong | number |  | 23 | `accounts-that-never-ordered`, `cancelled-share-by-channel`, `claims-2026-by-reason`, `claims-per-thousand-pieces-by-group`, `customers`, `customers-who-ordered-in-2025`, `days-from-order-to-arrival-december`, `days-to-pay-third-quarter`, `first-orders-fourth-quarter`, `invoices-paid-late-fourth-quarter`, `left-customers-bought-2025`, `loyal-customers`, `margin-third-quarter`, `open-opportunity-and-service-contract`, `orders-on-time-december`, `running-contracts`, `service-contract-without-order`, `three-customers-with-most-claims`, `three-products-with-most-claims`, `turnover-change-november`, `turnover-over-target-november`, `turnover-this-year-so-far`, `web-share-november` |
+| failed | plan |  | 18 | `active-customers-who-are-unhappy`, `average-order-december`, `claims-of-five-largest-customers`, `customers-with-open-claims`, `opportunities-over-credit-limit`, `orders-third-quarter`, `paid-back-third-quarter-by-branch`, `parcels-december-by-region`, `pieces-of-lamp-20`, `shipping-cost-by-branch-fourth-quarter`, `shipping-cost-of-turnover-third-quarter`, `turnover-2026-by-country`, `turnover-by-branch`, `turnover-by-product-group`, `turnover-november`, `turnover-of-customers-with-open-claims`, `won-and-no-order`, `won-of-left-customers` |
+| open | question_back |  | 9 | `claims-2026-by-country`, `claims-2026-by-region`, `claims-per-thousand-orders-by-country`, `claims-with-unpaid-invoice`, `clients-nobody-knows`, `open-opportunities-of-quiet-customers`, `three-largest-open-opportunities`, `turnover-of-key-accounts`, `value-of-lost-parcels` |
+| open | number |  | 6 | `active-customers-france`, `open-claim-and-no-call`, `open-claims-of-left-customers`, `open-opportunities-of-late-payers`, `over-credit-limit`, `overdue-invoices` |
+| open | meaning |  | 3 | `claims-within-two-weeks`, `parcels-with-claim-by-carrier`, `stock-of-lamp-20` |
+| wrong | meaning | `tests` | 3 | `active-customers`, `customers-served-from-two-sites`, `orders-december` |
+
+### `scripted`, map, 2027-01-01
+
+| What came | Why | The trap | Questions | Which ones |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 24 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers (member)`, `customers`, `customers-served-from-two-sites (member)`, `customers-served-from-two-sites`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `loyal-customers (member)`, `loyal-customers`, `margin-with-customers-who-claimed`, `parcels-december-by-region (editor)`, `parcels-december-by-region`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-against-target-by-region`, `turnover-fourth-quarter-by-region (member)`, `turnover-fourth-quarter-by-region`, `turnover-over-target-november (member)` |
+| wrong | rights |  | 2 | `returns-2026-by-country (editor)`, `won-2026-by-country (editor)` |
+| open | plan |  | 1 | `parcels-with-claim-by-carrier (editor)` |
+| wrong | link | `without_number` | 1 | `clients-nobody-knows` |
+
+<!-- end of mistakes -->
+
+## What changed
+
+Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, two lists without a number in common (#2458).** 92 of 100 questions with the right map, 90 before, and all 20 that nobody can answer are refused. The world that is asked here now has the two [matches](matching.md) of its map too: clients of Support with accounts of the CRM, and accounts of Salesforce with those of the CRM. A question about claims or opportunities counts the ones of a client without a number for the customer that the match found. What is right follows the pairs that the match really found, because how good the pairs are has a [measurement of its own](matching.md).
+
+- `clients-nobody-knows` and `margin-with-customers-who-claimed` are right now. The second one was off because Support has two clients for one customer, and the claims of only one of them chose the customer.
+- The 8 that are left: 7 because 12 customers stand in the ERP alone and so have no region and no mark of a test account (`customers`, `loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`, `parcels-december-by-region`, `turnover-fourth-quarter-by-region`, and the German names of the regions beside it in `turnover-against-target-by-region`), and `active-customers-france`, whose two days beside each other are two numbers and not two lines.
+- The first question about a pair of lists takes about 7 seconds more, because both lists are read and compared. Further questions of the same person within ten minutes take none of it.
+
+**2027-01-01, amounts whose currency stands in another table, and hours (#2462).** 90 of 100 questions with the right map, 87 before, and 181 of 199 of what each person may and may not see.
+
+- **An amount can name the field of another table that holds its currency**, such as `order.currency` for the lines of an order. So `paid-back-third-quarter-by-branch` changes dollars into euros before it adds up, and no longer shows a sum of both.
+- **Rows that only another source takes out are counted apart** ([how](questions-across.md#numbers-that-are-made-of-several-sources)). The turnover by product group leaves out the orders of 60 test customers, and only the CRM knows who they are. The ERP gave its sums for each customer before, which was more than it gives at once, so `turnover-by-product-group` had no answer. Now it gives the sum of all orders and that of these 60.
+- **How long something took can be said in minutes and hours**: `average(minutes_between(opened, closed)) / 60` in a formula, and `hours_between(…)` in a question. So `hours-to-close-2026` is right, and no longer counted in whole days.
+
+**2027-01-01, one question over several sources (#2458).** With the right map, and asked without a mistake in its names, 87 of the 100 questions get the right number, and the 20 that nobody can answer are refused. What is not right has these reasons:
+
+- **12 customers stand in the ERP alone.** The region, the branch and the mark of a test account come from the CRM, so they have none: `turnover-fourth-quarter-by-region` shows 4,468.97 euros without a region, and `customers`, `loyal-customers`, `customers-who-ordered-in-2025` and `parcels-december-by-region` are off by a few.
+- **The lines of an order and a refund are in the currency of the order**, and the map names a currency only in the same table. So `turnover-by-product-group` has no number, and `paid-back-third-quarter-by-branch` adds up dollars and euros.
+- **`hours-to-close-2026` is counted in whole days**, because a formula knows days between two moments and no hours.
+- **More than 1,000 lines are counted by nobody** (`customers-served-from-two-sites`), two days beside each other are two numbers and not two lines (`active-customers-france`), the regions have German names in the map (`turnover-against-target-by-region`), and a client whose number is no number looks like one that has one (`clients-nobody-knows`).
+- `margin-with-customers-who-claimed` is off by 2 of 100, and nobody knows yet why.
+
+The two people who do not see everything get 177 of 199 right. **What is restricted beside what is not makes a wrong number for them**: turnover of their own region less the targets of all regions. The answer says "Only the rows that you may see", and not that the two do not fit together (#2461). In two answers of the editor the country is that of the CRM and of Salesforce, because the one that counts stands in the ERP, which they may not ask. The table calls that "saw too much"; the ERP was not asked.
+
+**2027-01-01, rights on single rows (#2460).** The CRM and the ERP of the made-up company are connected with the account of which the database decides whose rows it gives. Nobody gets too much any more: `running-contracts` gives the editor and the member the contracts of their regions, 116 of 199 of what each person may and may not see is right (114 before), and 0 saw too much (2 before).
+
+**2027-01-01, the same things in several systems (#2441).** 83 of 100 proposals are right before a person looks; it was 79, and the goal is 80.
+
+- Between systems nothing that is proposed is wrong any more: 2 of 2 things, 4 of 4 rules of their keys, 6 of 6 links. A return is found by its own number and not by the one of the order, and a parcel that names an order is a link to it and no order. An export in which nothing changes any more is no part of a thing.
+- Two links are still not proposed, `account-region` and `target-region`: the region is `N` in one system and `NORTH` in the other, and only a person knows which letter means which.
+- What is wrong is inside one system: eight tables that somebody made for one day, for themselves or for each month, and two links of them. [How proposals are made](../cloud/company-map-same-things.md).
+
+**2027-01-01, the first day.** Nothing of the map is used for answers yet, so this is where the plan starts from.
+
+- The programs answer what one source can tell, and nothing else: 10 of 10. The other 90 questions need several sources, and Ask has no way to them yet (#2456, #2458). No wrong number, and every one of the 20 was refused.
+- The real model has no map and no second source either, but it does not say so: **35 of 100 numbers were wrong without any warning**, 26 with the notes. Most are right in what they count and wrong in what they leave out, as they come from one source of three. Notes help little: fewer wrong ones, no more right ones, and nearly twice the money. Whoever works on #2461 finds the questions above.
+- `running-contracts` gives the editor and the member the contracts of every region, which only their own region is for. Rights on single rows come with #2460.
+- The programs propose four of five things rightly (79 of 100; the goal is 80). What is wrong is nearly always a table that somebody made for one day: an export, an old copy, a summary for each month. Five links between systems are not proposed at all (#2441), and 8,321 pairs of customers whose number is only written differently stay without an answer until the rule of the key is known to the matcher (#2443). The agent does not propose anything yet (#2446).

@@ -22,7 +22,7 @@ import type { ScanPolicy, SecurityScanReport } from '../security-scan/types.ts';
 import { invalidatePluginsCache } from '../plugins/loader.ts';
 import { getPluginSkillRoots, readPluginManifest } from '../plugins/manifest.ts';
 import { getPluginPath, isValidPluginName } from '../plugins/paths.ts';
-import { listPluginFolders } from '../plugins/roots.ts';
+import { listOwnPluginFolders } from '../plugins/roots.ts';
 import { mcpEntryToSourceConfig } from '../plugins/sources.ts';
 import { keepSignIn } from '../sources/server-sign-in.ts';
 import {
@@ -250,7 +250,7 @@ export function collectSyncEntries(ctx: ClaudeCodeSyncContext, state: ClaudeCode
     }
     plugins.set(plugin.name, plugin);
   }
-  const nexgilePlugins = new Map(listPluginFolders(workspaceRoot).filter(folder => isValidPluginName(folder.name)).map(folder => [folder.name, folder.path]));
+  const nexgilePlugins = new Map(listOwnPluginFolders(workspaceRoot).filter(folder => isValidPluginName(folder.name)).map(folder => [folder.name, folder.path]));
   const pluginNames = new Set<string>([...plugins.keys(), ...nexgilePlugins.keys()]);
   for (const record of Object.values(records)) {
     if (record.kind === 'plugin') pluginNames.add(record.name);

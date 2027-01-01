@@ -151,7 +151,7 @@ export async function startDueLevels(deps: Pick<LevelsDeps, 'enabled'>, ctx: Pic
       select r.org_id as "orgId", r.tracker_id as "trackerId", r.spec_id as "specId", r.state = 'making' as making
       from plan_ticket_runs r join tracker_projects p on p.org_id = r.org_id and p.id = r.tracker_id join tracker_sync y on y.org_id = r.org_id and y.tracker_id = r.tracker_id
         join organizations o on o.id = r.org_id join spec_projects j on j.org_id = p.org_id and j.id = p.project_id join specs s on s.org_id = r.org_id and s.id = r.spec_id
-      where p.state = 'active' and o.deleted_at is null and o.suspended_at is null and j.archived_at is null and s.deleted_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
+      where p.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and j.archived_at is null and s.deleted_at is null and not ${readOnlyRow(tx, tx.fragment`j`)}
         and case when r.state = 'making' then r.next_at <= ${ctx.now()}
           else (r.next_at is null or r.next_at <= ${ctx.now()}) and y.state = 'on' and y.sending = 'on'
             and exists (select 1 from plan_tickets t join tracker_items i on i.org_id = t.org_id and i.tracker_id = t.tracker_id and i.external_id = t.external_id and i.state = 'here'

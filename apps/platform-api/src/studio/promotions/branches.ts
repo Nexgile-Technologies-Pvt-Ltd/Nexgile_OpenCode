@@ -6,7 +6,7 @@ import { beginBranches } from '../branches/store.ts'
 import { writersIn } from '../releases/service.ts'
 import { BranchHistory, type Has, type Point } from './history.ts'
 import { allBranches, countVersionsIn, readEdges, setCounts, type BranchPlace, type KnownEdge, type Range } from './store.ts'
-import { Trees } from './trees.ts'
+import { Trees, versionsIn } from './trees.ts'
 
 /** Everything about the branches of a project that joining two of them needs. */
 export class Branches {
@@ -18,7 +18,7 @@ export class Branches {
   }
   there = (branch: string): boolean => this.places.has(branch)
   trees(): Trees {
-    return new Trees(this.tx, this.history, this.there)
+    return new Trees(versionsIn(this.tx), this.history, this.there)
   }
 
   /** Whose words come with what `source` has and `target` does not. Null: somebody nobody knows any more. */

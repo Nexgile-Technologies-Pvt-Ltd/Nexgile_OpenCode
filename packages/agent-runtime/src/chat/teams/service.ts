@@ -6,7 +6,7 @@
  * https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/rate-limit and .../how-to/bots-filesv4
  */
 import { type Fetch, retryAfterOf } from '../http.ts'
-import { addressOf, answerIn, askFor, bytesOf, hostOf } from '../calls.ts'
+import { addressOf, answerIn, askFor, bytesOf, hostOf, listAnswered } from '../calls.ts'
 import { ChannelProblem } from '../channel.ts'
 import { assertionOf, readCertificate } from './certificate.ts'
 import { KeysNotRead } from '../signing-keys.ts'
@@ -178,6 +178,15 @@ export class TeamsService {
     const said = await answerIn(answer)
     if (answer.ok) return said
     throw problemOf(answer.status, codeIn(said), retryAfterOf(answer.headers, this.deps.now()))
+  }
+
+  /** The same for an answer that is a list. One that is none is no answer: a list that lacks somebody would be read as one in which they are not. */
+  async list(address: string): Promise<Array<Record<string, unknown>>> {
+    const answer = await this.askWith(BOT_SCOPE, address, { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error' })
+    if (!answer.ok) throw problemOf(answer.status, codeIn(await answerIn(answer)), retryAfterOf(answer.headers, this.deps.now()))
+    const said = await listAnswered(answer)
+    if (said === null) throw new ChannelProblem('away', 'no_list')
+    return said
   }
 
   /** The bytes of a file that somebody has sent, at most so many and one more. */

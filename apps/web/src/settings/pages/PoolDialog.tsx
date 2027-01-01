@@ -10,6 +10,7 @@ import { PersonToList } from '../../specs/components/PersonPicker'
 import { useOrgPeople } from '../../specs/hooks/useOrgPeople'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { wholeList } from '../../shell/whole-list'
 import { repositoryChoices } from '../../shell/repository-choices'
 import { ChoiceCards } from '../components/ChoiceCards'
 import { Choice } from '../components/form-fields'
@@ -30,7 +31,7 @@ function Repositories({ form, disabled, onChange }: { form: PoolForm; disabled: 
   const org = useCurrentOrg()
   const [text, setText] = useState('')
   const search = useSettled(text.trim().slice(0, 100), 250)
-  const list = useLoaded<Repository[]>(`pool-repositories:${org.orgId}:${search}`, async () => (await platform.call('repositories.list', { params: { orgId: org.orgId }, query: { limit: 100, ...(search ? { query: search } : {}) } })).items)
+  const list = useLoaded<Repository[]>(`pool-repositories:${org.orgId}:${search}`, async () => (await platform.call('repositories.list', { params: { orgId: org.orgId }, query: { ...wholeList(org.orgId), limit: 100, ...(search ? { query: search } : {}) } })).items)
   const items = useMemo(() => (list.state.status === 'ready' ? repositoryChoices(list.state.data, new Set()) : []), [list.state])
   const toggle = (one: { id: string; name: string }) => onChange({ repositories: toggled(form.repositories, { id: one.id, name: one.name }) })
   return (

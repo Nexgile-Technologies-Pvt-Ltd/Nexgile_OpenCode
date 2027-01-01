@@ -125,7 +125,7 @@ export interface DueWatch {
 /** Across organisations, those that wait the longest first: the clock says so, there are enough low marks, or an order of theirs is over. */
 export function dueWatches(tx: Tx, now: Date, limit: number): Promise<DueWatch[]> {
   return tx.named('studio.watches.due')<DueWatch>`
-    select w.org_id as "orgId", w.id from studio_agent_watches w join organizations o on o.id = w.org_id and o.deleted_at is null and o.suspended_at is null
+    select w.org_id as "orgId", w.id from studio_agent_watches w join organizations o on o.id = w.org_id and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
       join studio_projects p on p.org_id = w.org_id and p.id = w.project_id and p.deleted_at is null
     where (w.is_on and coalesce(w.try_at, '-infinity') <= ${now}::timestamptz and (w.next_at <= ${now}::timestamptz or ${lowIsDue(tx, now)}))
       or exists (select 1 from studio_wrong_looks l join studio_runtime_orders r on r.org_id = l.org_id and r.id = l.id where l.org_id = w.org_id and l.watch_id = w.id and not l.is_counted and r.state not in ('waiting', 'taken'))

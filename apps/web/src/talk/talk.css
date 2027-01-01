@@ -1,0 +1,34 @@
+/* EVR-4: the page of a talk. It loads with that page, not with the first one. Its classes count only inside the page. */
+@reference "tailwindcss";
+@reference "../../../../packages/ui/src/styles/tokens.css";
+@source "./*.tsx";
+@source "../../../../packages/app-ui/src/renderer/components/app-shell/input/structured/MessageRuleRequest.tsx";
+@source "../../../../packages/app-ui/src/renderer/components/ui/button.tsx";
+
+@layer utilities {
+  [data-talk-page] {
+    @tailwind utilities source(none);
+  }
+}
+
+.talk-ball {
+  background: radial-gradient(color-mix(in oklab, var(--accent) 40%, white), var(--accent));
+  transform: scale(calc(1 + var(--loudness, 0) * 0.18));
+}
+.talk-ball[data-look='off'] {
+  background: radial-gradient(color-mix(in oklab, var(--foreground) 12%, transparent), color-mix(in oklab, var(--foreground) 30%, transparent));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .talk-ball { transition: transform 80ms linear; }
+  .talk-ball[data-look='listens'] { animation: talk-breath 3s ease-in-out infinite; }
+  .talk-ball[data-look='thinks'] { animation: talk-breath 0.9s ease-in-out infinite; }
+}
+@media (forced-colors: active) {
+  .talk-ball { border: 2px solid CanvasText; }
+}
+@keyframes talk-breath {
+  50% { transform: scale(1.05); }
+}
+/* An answer is as large as what the person said */
+[data-talk-page] [data-answer-body] { font-size: inherit; line-height: inherit; }
+[data-talk-page] [data-answer-body] table { font-size: var(--fs-label); }

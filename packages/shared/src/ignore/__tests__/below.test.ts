@@ -60,7 +60,8 @@ describe('ignore files below the project root', () => {
     const ctx = { workspaceRootPath: join(root, '..', 'app', 'workspaces', 'cloud'), workingDirectory: root };
     const refused = (command: string) => checkToolAgainstAgentIgnore('Bash', { command }, ctx)?.match.relativePath ?? null;
     mkdirSync(join(root, 'shop/web/api'));
-    const web = join(root, 'shop/web');
+    // as an agent writes a path in Git Bash, where "\" takes the meaning of the next sign away
+    const web = join(root, 'shop/web').replaceAll('\\', '/');
     for (const [command, file] of [
       [`cd ${web} && cat -n src/pay.ts && echo === && cat -n src/rates.ts`, 'shop/web/src/rates.ts'],
       ['cd shop/web/src; head -5 rates.ts | grep RATE', 'shop/web/src/rates.ts'],

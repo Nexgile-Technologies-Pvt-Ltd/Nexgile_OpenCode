@@ -2,7 +2,7 @@
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
-import { fits } from './support/fits.ts'
+import { fits, THUMB } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 
 const PRODUCT = `<!doctype html>
@@ -56,7 +56,7 @@ test('a page of HTML is shown in a closed window: nothing in it runs, and the pa
   await expect(view).toContainText('Shown in a closed window: no program, no network, no forms.')
   await expect(inList(on, 'turnover.html')).toContainText('Web page, from the template “product” · version 2')
   // it is a page of nobody: not of the Console, whose title and address it wanted
-  await expect(on).toHaveTitle(/Nexgile Console|Runs/)
+  await expect(on).toHaveTitle(/^Files · /)
   await expect(on).toHaveURL(new RegExp(`${files[2]}$`))
   expect(await on.evaluate(() => 'x' in window)).toBe(false)
   expect(await on.frames().at(-1)!.evaluate(() => [origin, document.scripts.length])).toEqual(['null', 0])
@@ -141,7 +141,7 @@ test('what does not fit its shape is no file: it is marked where it stands, and 
   await expect(on).toHaveURL(new RegExp(`${files[1]}$`))
 })
 
-test('1,000 entries are there in less than a second, and somebody finds one of them', async ({ context, bench }) => {
+test('1,000 entries are there in less than a second, and somebody finds one of them', { tag: '@speed' }, async ({ context, bench }) => {
   await listen(context)
   const { page: on, files, run } = await open(bench, context, 'stockroom', [{ content: '', as: 'jsonl', name: 'stock', source: LINES, data: many(1_000) }, { content: '', as: 'jsonl', name: 'none', source: LINES, data: [] }], { at: 1 })
   const view = shown(on, 'stock.jsonl')
@@ -151,8 +151,10 @@ test('1,000 entries are there in less than a second, and somebody finds one of t
     if (at > 0) await on.goto('about:blank')
     const began = Date.now()
     await on.goto(`${bench.address}/areas/stockroom/runs/${run}/files/${files[1]}`)
-    await expect(tree.getByRole('button', { name: '{ "sku": "S-200", "name": "Pump 200", "price": "199.90" }' })).toBeVisible()
+    // looked for in the page with each frame: from outside, one look is half a second after the other by then, and that would be counted too
+    await on.waitForFunction(() => document.querySelector('main')?.textContent.includes('"S-200"'))
     opened.push(Date.now() - began)
+    await expect(tree.getByRole('button', { name: '{ "sku": "S-200", "name": "Pump 200", "price": "199.90" }' })).toBeVisible()
   }
   const slowest = opened.toSorted((a, b) => a - b)[18]!
   console.log(`The page with a file of 1,000 entries is there after ${slowest} ms (p95 of ${opened.length})`)
@@ -186,7 +188,7 @@ for (const width of [390, 320])
     await expect(view).toContainText('So geschrieben, dass auch Menschen sie lesen können.')
     const entry = view.getByRole('button', { name: /"Lamps"/ })
     const box = await entry.boundingBox()
-    expect(box!.height).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThan(THUMB)
     await entry.tap()
     await expect(entry).toHaveCount(0)
     await fits(on)

@@ -14,6 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -58,7 +59,7 @@ async function downloaded(page: Page, press: () => Promise<void>): Promise<{ nam
   const download = page.waitForEvent('download', { timeout: 60_000 })
   await press()
   const file = await download
-  return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) }
+  return { name: file.suggestedFilename(), bytes: await readFile(await savedAt(file)) }
 }
 
 test('PGE-7, the normal way: made for the product, corrected, its PDF on one page, said to be right, and brought up to date', async ({ page: owner, browser, specsTeam }) => {

@@ -313,6 +313,40 @@ describe('the time zone (TRC-4)', () => {
   })
 })
 
+describe('the largest file for a workspace (SHW-8)', () => {
+  test('an Admin chooses less than the installation allows, once in the audit log; every member reads it; a second person who saw another number is told', async () => {
+    const [owner, admin, editor, viewer, outsider] = await Promise.all(['owner', 'admin', 'editor', 'viewer', 'other'].map((name) => w.signIn(uniqueEmail(`fl-${name}`)))) as [Person, Person, Person, Person, Person]
+    const org = await createOrg(w, owner, 'File limit', slug('fl'))
+    await addMember(w, org.id, admin, 'admin')
+    await addMember(w, org.id, editor, 'editor')
+    await addMember(w, org.id, viewer, 'viewer')
+    const path = `/api/v1/orgs/${org.id}/settings/file-limit`
+    const get = async (who: Person) => (await w.call(who, 'GET', path)).body
+    const set = (who: Person, body: unknown) => w.call(who, 'PUT', path, body)
+    expect(await get(viewer)).toEqual({ mb: null, mostMb: 1024 })
+    expect((await set(admin, { mb: 200, was: null })).body).toEqual({ mb: 200, mostMb: 1024 })
+    expect(await get(viewer)).toEqual({ mb: 200, mostMb: 1024 })
+    // The owner still saw none
+    const late = await set(owner, { mb: 500, was: null })
+    expect([late.status, late.body.error]).toMatchObject([409, { code: 'conflict', details: { reason: 'changed_elsewhere', mb: 200 } }])
+    expect(await get(viewer)).toEqual({ mb: 200, mostMb: 1024 })
+    // What it is already changes nothing, whatever they saw
+    expect((await set(owner, { mb: 200, was: null })).status).toBe(200)
+    // Two at the same moment: one wins and the other is told
+    const both = await Promise.all([set(admin, { mb: 300, was: 200 }), set(owner, { mb: 400, was: 200 })])
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+    const now = (await get(viewer)).mb as number
+    expect([300, 400]).toContain(now)
+
+    for (const who of [editor, viewer]) expect((await set(who, { mb: 1, was: now })).status).toBe(403)
+    for (const res of [await w.call(outsider, 'GET', path), await set(outsider, { mb: 1, was: now })]) expect(res.status).toBe(404)
+    for (const bad of [{ mb: 0, was: now }, { mb: 1025, was: now }, { mb: 1.5, was: now }, { mb: '200', was: now }, { mb: 200 }, { was: now }, {}, { mb: 200, was: now, more: 1 }]) expect([bad, (await set(admin, bad)).status]).toEqual([bad, 400])
+    expect(await get(viewer)).toEqual({ mb: now, mostMb: 1024 })
+    expect((await set(admin, { mb: null, was: now })).body).toEqual({ mb: null, mostMb: 1024 })
+    expect((await auditRows('org.file_limit_changed', org.id)).map((r) => r.details)).toEqual([{ mb: 200, was_mb: null }, { mb: now, was_mb: 200 }, { mb: null, was_mb: now }])
+  })
+})
+
 describe('delete', () => {
   test('a wrong confirmSlug gives 400 confirm_mismatch; more than 5 minutes after sign-in 401 reauth_required (fake clock); both leave it untouched; then 202 and 404 everywhere', async () => {
     const owner = await w.signIn(uniqueEmail('del'))

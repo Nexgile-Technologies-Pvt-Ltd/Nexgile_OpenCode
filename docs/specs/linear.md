@@ -27,7 +27,7 @@ press **Connect**. The guide beside the button is for an admin of your Linear wo
 No address is asked for, because both belong to one workspace. **Teams** holds the keys of the only teams that may be read. Without one
 you choose from every team that the app or the person sees.
 
-This connection is for tickets. The connection by which an agent uses Linear in a chat is another one, under **Settings, Connectors**, and
+This connection is for tickets. The connection by which an agent uses Linear in a chat is another one, under **Sources** in Cowork, and
 it stays as it is.
 
 ## What is copied

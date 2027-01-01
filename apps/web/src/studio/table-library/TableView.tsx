@@ -1,5 +1,5 @@
 /** One table of the library beside the list (FLW-4): what it says, what is new in it, who approves it, the projects that have it, and its versions. */
-import { useCallback, useId, useRef, useState, type RefObject } from 'react'
+import { useCallback, useId, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioDecisionTable, StudioDecisionTableAt, StudioDecisionTableInfo, StudioDecisionTableUse, StudioDecisionTableVersion } from '@nexgile/platform-client'
@@ -14,6 +14,7 @@ import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE } from '../layout'
 import { usePress } from '../meanwhile'
+import { MoreNotSeen, notSeen } from '../not-seen'
 import { studioProjectPath } from '../paths'
 import { Badge, VersionBadge } from '../skills/parts'
 import { untilGone } from '../studio-errors'
@@ -33,7 +34,7 @@ export interface TableViewProps {
   /** Null: the one that waits, or else the newest one that is approved. */
   version: number | null
   pathOf(version: number | null): string
-  heading: RefObject<HTMLHeadingElement>
+  heading: Ref<HTMLHeadingElement>
   onChanged(): void
   onGone(): void
 }
@@ -60,7 +61,7 @@ function News({ client, tableId, before, shown }: { client: StudioClient; tableI
   )
 }
 
-function Uses({ client, table, uses, mayTake, onTaken }: { client: StudioClient; table: StudioDecisionTableInfo; uses: readonly StudioDecisionTableUse[]; mayTake: boolean; onTaken(use: StudioDecisionTableUse, version: number): void }) {
+function Uses({ client, table, uses, unseen, mayTake, onTaken }: { client: StudioClient; table: StudioDecisionTableInfo; uses: readonly StudioDecisionTableUse[]; unseen: number; mayTake: boolean; onTaken(use: StudioDecisionTableUse, version: number): void }) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const [open, setOpen] = useState<StudioDecisionTableUse | null>(null)
@@ -69,7 +70,7 @@ function Uses({ client, table, uses, mayTake, onTaken }: { client: StudioClient;
   const hidden = uses.length - most
   return (
     <Part name="uses" title={t('studio.tableLibrary.uses.title')}>
-      <p className="text-label-sm text-secondary">{t(uses.length === 0 ? (table.version === null ? 'studio.tableLibrary.uses.notYet' : 'studio.tableLibrary.uses.none') : 'studio.tableLibrary.uses.about')}</p>
+      {(uses.length > 0 || unseen === 0) && <p className="text-label-sm text-secondary">{t(uses.length === 0 ? (table.version === null ? 'studio.tableLibrary.uses.notYet' : 'studio.tableLibrary.uses.none') : 'studio.tableLibrary.uses.about')}</p>}
       {uses.length > 0 && (
         <ul ref={list} role="list" className="flex max-h-96 min-w-0 flex-col divide-y divide-border overflow-y-auto" data-library-uses={uses.length}>
           {uses.slice(0, most).map((use) => {
@@ -85,7 +86,8 @@ function Uses({ client, table, uses, mayTake, onTaken }: { client: StudioClient;
         </ul>
       )}
       {hidden > 0 && <button type="button" onClick={goOn(() => setMost(most + LINES))} className={`${LINK} min-h-8 self-start px-1`} data-library-more-uses="">{t('studio.asFile.more', counted(hidden))}</button>}
-      {open && <TakeDialog client={client} project={open.project} table={table} mayTake={mayTake} onClose={() => setOpen(null)} onTaken={(_saved, version) => { setOpen(null); onTaken(open, version) }} />}
+      <MoreNotSeen unseen={unseen} seen={uses.length} />
+      {open && <TakeDialog client={client} project={open.project} table={table} mayTake={mayTake} onClose={() => setOpen(null)} onTaken={(version) => { setOpen(null); onTaken(open, version) }} />}
     </Part>
   )
 }
@@ -140,7 +142,9 @@ export function TableView({ client, tableId, stamp, version, pathOf, heading, on
     again()
     onChanged()
   }
-  const { table, shown, versions, uses, mayChange } = now
+  const { table, shown, versions, uses, unseen, mayChange } = now
+  /** Projects that go on with their copy when it is deleted. */
+  const having = table.projects + unseen
   const rule = ruleOf(shown.rule)
   const before = versionBefore(versions, shown.version)
   return (
@@ -164,13 +168,13 @@ export function TableView({ client, tableId, stamp, version, pathOf, heading, on
         key={`decide ${shown.version}`} client={client} tableId={tableId} shown={shown}
         onDecided={(next) => renew(next === null ? null : t(next.versions.find((one) => one.version === shown.version)?.state === 'refused' ? 'studio.tableLibrary.decide.wasRefused' : 'studio.tableLibrary.decide.wasApproved', { version: formatNumber(shown.version) }))}
       />
-      <Uses client={client} table={table} uses={uses} mayTake={mayChange} onTaken={({ project }, number) => renew(t('studio.tableLibrary.uses.taken', { version: formatNumber(number), project: written(project.title) }))} />
+      <Uses client={client} table={table} uses={uses} unseen={unseen} mayTake={mayChange} onTaken={({ project }, number) => renew(t('studio.tableLibrary.uses.taken', { version: formatNumber(number), project: written(project.title) }))} />
       <Versions versions={versions} newest={table.version} shown={shown.version} pathOf={pathOf} />
       {mayChange && <DangerButton onClick={() => setDialog('delete')} className="self-start" data-library-delete="">{t('studio.tableLibrary.remove.open')}</DangerButton>}
       {dialog === 'owner' && <OwnerDialog client={client} table={table} onClose={() => setDialog(null)} onDone={() => { setDialog(null); renew(t('studio.tableLibrary.owner.done')) }} />}
       {dialog === 'delete' && (
         <ConfirmDialog
-          name="delete-table" title={t('studio.tableLibrary.remove.title', { name: written(table.title) })} description={table.projects === 0 ? t('studio.tableLibrary.remove.text') : t('studio.tableLibrary.remove.used', counted(table.projects))}
+          name="delete-table" title={t('studio.tableLibrary.remove.title', { name: written(table.title) })} description={<p>{having === 0 ? t('studio.tableLibrary.remove.text') : `${t('studio.tableLibrary.remove.used', counted(having))} ${notSeen(t, unseen, having)}`}</p>}
           confirmLabel={t('studio.tableLibrary.remove.button')} busyLabel={t('studio.texts.removing')} danger describe={(caught) => libraryProblem(t, caught)} onClose={() => setDialog(null)}
           onConfirm={() => press().watch((async () => {
             await untilGone(client.call('studio.decisionTables.delete', { params: { orgId, tableId } }))

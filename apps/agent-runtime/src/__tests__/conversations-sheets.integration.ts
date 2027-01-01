@@ -139,7 +139,7 @@ describe('a page', () => {
     expect(html).toContain('<p>May</p>')
     expect(html).not.toMatch(/script|onclick|evil|<form|<input/i)
     const alone = await raw(mia!, at(took, '/1/versions/1/shown'), { 'sec-fetch-dest': 'document' })
-    expect(alone.headers.get('content-disposition')).toContain('attachment; filename="Plan.html"')
+    expect([alone.headers.get('content-type'), alone.headers.get('content-disposition')]).toEqual(['application/octet-stream', expect.stringContaining('attachment; filename="Plan.html"')])
     expect((await get(mia!, at(took, '/1'))).content.refused.map(({ what }: { what: string }) => what)).toEqual(expect.arrayContaining(['script', 'form', 'address', 'style']))
     expect((await raw(mia!, at(took, '/1/versions/2/shown'))).status).toBe(404)
     expect((await raw(mia!, at(took, '/1/versions/1/file?as=docx'))).status).toBe(400)

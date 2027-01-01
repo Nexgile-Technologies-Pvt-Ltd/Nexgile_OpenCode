@@ -1504,7 +1504,7 @@
     {
       "id": 27,
       "type": "row",
-      "title": "Your own systems",
+      "title": "Questions over several sources in the last hour",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -1517,7 +1517,8 @@
     {
       "id": 28,
       "type": "timeseries",
-      "title": "Events that wait for a receiver",
+      "title": "Questions by result",
+      "description": "Those of agents that ask several systems for one answer (docs/agents/questions-across.md). \"no_answer\" means that the agent got a reason in place of a number.",
       "datasource": {
         "type": "prometheus",
         "uid": "${prometheus}"
@@ -1568,6 +1569,201 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
+          "expr": "sum by (nexgile_result) (max without (service_version) (nexgile_across_questions_total{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"})) - (sum by (nexgile_result) (max without (service_version) (last_over_time(nexgile_across_questions_total{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"}[1h] offset 1h))) or 0 * sum by (nexgile_result) (nexgile_across_questions_total{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"}))",
+          "legendFormat": "{{nexgile_result}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "No answer, by reason",
+      "description": "\"bad_query\" means that the question did not fit the map. With the other ones a system was away, full, or protected itself.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 102,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "sum by (nexgile_code) (max without (service_version) (nexgile_across_refusals_total{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"})) - (sum by (nexgile_code) (max without (service_version) (last_over_time(nexgile_across_refusals_total{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"}[1h] offset 1h))) or 0 * sum by (nexgile_code) (nexgile_across_refusals_total{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"}))",
+          "legendFormat": "{{nexgile_code}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "Time to an answer, p95",
+      "description": "From the question to the answer, with every system and the putting together.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 110,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, nexgile_package) (increase(nexgile_across_duration_seconds_bucket{job=\"nexgile-agent-runtime\",nexgile_area=~\"$area\"}[1h])))",
+          "legendFormat": "{{nexgile_package}}",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "type": "row",
+      "title": "Your own systems",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 118,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Events that wait for a receiver",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${prometheus}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 119,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${prometheus}"
+          },
           "expr": "max by (nexgile_receiver) (nexgile_telemetry_waiting{job=\"nexgile-agent-runtime\"})",
           "legendFormat": "{{nexgile_receiver}}",
           "range": true
@@ -1575,7 +1771,7 @@
       ]
     },
     {
-      "id": 29,
+      "id": 33,
       "type": "timeseries",
       "title": "The oldest of them waits since",
       "description": "AgentTelemetryWaiting.",
@@ -1585,7 +1781,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 102,
+        "y": 119,
         "w": 12,
         "h": 8
       },

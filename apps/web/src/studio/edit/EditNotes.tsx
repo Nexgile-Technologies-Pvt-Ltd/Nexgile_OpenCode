@@ -18,6 +18,9 @@ import type { Editing } from './use-editing'
 
 const TOOL = `inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-foreground hover:bg-fill-hover aria-disabled:opacity-50 ${FOCUS}`
 
+/** They come and go by themselves with each change. The place is as wide as the longest of them, or the bar gets a second line for a moment and what is below it jumps. */
+const PASSING = ['saved', 'saving', 'waiting'] as const
+
 /** Undo and redo, and in a few words whether everything is saved. */
 export function EditTools({ editing: { now, isLocked, undo, redo, store } }: { editing: Editing }) {
   const { t } = useTranslation()
@@ -27,9 +30,12 @@ export function EditTools({ editing: { now, isLocked, undo, redo, store } }: { e
     <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label={t('studio.edit.tools')}>
       <button type="button" className={TOOL} aria-label={undoWords} title={undoWords} {...notNow(now.undo === null || isLocked, undo)} data-undo=""><Undo2 aria-hidden="true" className="size-4 rtl:-scale-x-100" /></button>
       <button type="button" className={TOOL} aria-label={redoWords} title={redoWords} {...notNow(now.redo === null || isLocked, redo)} data-redo=""><Redo2 aria-hidden="true" className="size-4 rtl:-scale-x-100" /></button>
-      <span role="status" className="flex items-center gap-1.5 px-1 text-label-sm text-secondary" data-save-state={state}>
-        {state === 'saving' && <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />}
-        {t(`studio.edit.state.${state}`)}
+      <span className="grid px-1 text-label-sm text-secondary">
+        <span role="status" className="flex items-center gap-1.5" data-save-state={state}>
+          {state === 'saving' && <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />}
+          {t(`studio.edit.state.${state}`)}
+        </span>
+        {PASSING.map((one) => <span key={one} aria-hidden="true" data-word={t(`studio.edit.state.${one}`)} className={`invisible block h-0 overflow-hidden whitespace-nowrap before:content-[attr(data-word)] ${one === 'saving' ? 'ps-5' : ''}`} />)}
       </span>
       {state === 'notSaved' && <button type="button" onClick={() => store.save()} className={`${LINK} rounded-sm ${FOCUS}`} data-save-now="">{t('studio.edit.saveNow')}</button>}
     </div>

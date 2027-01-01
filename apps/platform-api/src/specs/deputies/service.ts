@@ -194,11 +194,13 @@ function checkDays(d: Pick<Row, 'from' | 'until' | 'timeZone'>, now: number): vo
   if (d.until >= dayAfter(d.from, DEPUTY_LIMITS.days)) throw invalid('until', `must be at most ${DEPUTY_LIMITS.days} days after the first day`)
 }
 
-/** Both people's memberships, held so neither can leave meanwhile and two requests about one person wait for each other. */
+/**
+ * Both people's memberships, held so neither can leave meanwhile and two requests about one person wait for each other. Before the entry itself,
+ * as somebody who leaves has their membership and then asks for the entries that name them.
+ */
 async function holdPeople(tx: OrgTx, userIds: readonly string[]): Promise<void> {
   await tx.named('specs.deputies.hold')`
-    select 1 from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray(userIds)}::uuid[]) order by user_id for no key update`
-  await requireOrgMembers(tx, userIds)
+    select 1 from memberships where org_id = ${tx.orgId} and user_id = any(${uuidArray([...new Set(userIds)])}::uuid[]) order by user_id for no key update`
 }
 
 type Wanted = Pick<Row, 'userId' | 'deputyUserId' | 'from' | 'until' | 'timeZone' | 'projectIds'>
@@ -208,6 +210,7 @@ async function check(tx: OrgTx, caller: Caller, w: Wanted, own: string | null, n
   if (w.deputyUserId === w.userId) throw invalid('deputyUserId', 'must be somebody else')
   checkDays(w, now)
   await holdPeople(tx, [w.userId, w.deputyUserId])
+  await requireOrgMembers(tx, [w.userId, w.deputyUserId])
   const places = await placesOf(tx, [caller.userId, w.userId, w.deputyUserId], w.projectIds)
   if (!mayChange(caller, places, w)) throw new ApiError('forbidden', "Set a deputy for somebody else as an owner or admin of the organisation, or for a project's own people as its Owner or Admin.")
   const unknown = (w.projectIds ?? []).filter((id) => places.role(id, w.userId) === null || places.role(id, caller.userId) === null)
@@ -283,7 +286,9 @@ export async function setDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChang
     projectIds: lower(body.projectIds),
   }
   const places = await check(tx, caller, w, null, now)
-  await tx.named('specs.deputies.forget')`delete from person_deputies where org_id = ${tx.orgId} and ends_at <= ${new Date(now)}`
+  // what is over goes; whoever has one of them right now takes it away themselves, or the next one does
+  await tx.named('specs.deputies.forget')`
+    delete from person_deputies where org_id = ${tx.orgId} and id = any(array(select id from person_deputies where org_id = ${tx.orgId} and ends_at <= ${new Date(now)} for update skip locked))`
   const id = Bun.randomUUIDv7()
   const { startsAt, endsAt } = periodOf(w.from, w.until, w.timeZone)
   await tx.named('specs.deputies.insert')`
@@ -298,6 +303,8 @@ export async function setDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChang
 export async function changeDeputy(tx: OrgTx, c: DeputiesContext, actor: SpecsChangeActor, who: Who, id: string, body: ChangeSpecDeputyBody): Promise<SpecDeputy> {
   const caller = { userId: actor.userId, who }
   const now = c.now()
+  const seen = await readRow(tx, id, now)
+  await holdPeople(tx, [seen.userId, seen.deputyUserId, ...(body.deputyUserId ? [body.deputyUserId] : [])])
   const before = await ownRow(tx, caller, id, now, 'mayChange')
   const w: Wanted = {
     userId: before.userId,

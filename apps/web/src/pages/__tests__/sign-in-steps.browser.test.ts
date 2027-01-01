@@ -44,9 +44,10 @@ describe.skipIf(typeof browser === 'string')('the steps of the sign-in page', ()
   afterAll(() => rmSync(outDir, { recursive: true, force: true }))
 
   /** The page with the answers of a platform; `company` is the domain that signs its people in itself. */
-  async function inPage(check: (page: Page, asked: string[]) => Promise<void>, { account = true, company = 'northwind.example' } = {}): Promise<void> {
+  async function inPage(check: (page: Page, asked: string[]) => Promise<void>, { account = true, company = 'northwind.example', query = '', before = '' } = {}): Promise<void> {
     const page = await (browser as Browser).newPage({ viewport: { width: 1280, height: 900 } })
     const asked: string[] = []
+    if (before) await page.addInitScript(before)
     await page.route(`${WEB}/**`, async (route) => {
       const url = new URL(route.request().url())
       const file = Bun.file(join(outDir, url.pathname))
@@ -62,7 +63,7 @@ describe.skipIf(typeof browser === 'string')('the steps of the sign-in page', ()
       return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated', message: 'Sign in.', requestId: 'req_test' } } })
     })
     try {
-      await page.goto(`${WEB}/sign-in`)
+      await page.goto(`${WEB}/sign-in${query}`)
       await page.locator('[data-sign-in-email]').waitFor()
       await check(page, asked)
     } finally {
@@ -91,6 +92,25 @@ describe.skipIf(typeof browser === 'string')('the steps of the sign-in page', ()
       expect(await heading(page)).toBe(en['web.signIn.title'])
       expect(await email(page).inputValue()).toBe('ada@lovelace.example')
     })
+  }, 60_000)
+
+  test('a browser that keeps no cookies: the page says so before the first try, and not that the sign-in began in another browser', async () => {
+    const query = '?error=binding_mismatch'
+    const words = en['web.signIn.noCookies'].replace('{{host}}', 'web.test')
+    const said = async (page: Page) => (await page.getByRole('alert').allTextContents()).filter(Boolean)
+    // some browsers say that they keep none, and some only do not keep them
+    for (const before of ["Object.defineProperty(Navigator.prototype, 'cookieEnabled', { get: () => false })", "Object.defineProperty(Document.prototype, 'cookie', { get: () => '', set() {} })"]) {
+      await inPage(async (page) => {
+        await page.getByText(words).waitFor()
+        expect(await said(page)).toEqual([words])
+      }, { query, before })
+    }
+    await inPage(async (page) => {
+      await page.getByText(en['web.signIn.error.binding_mismatch']).waitFor()
+      expect(await said(page)).toEqual([en['web.signIn.error.binding_mismatch']])
+      // nothing of the question stays in the browser
+      expect(await page.evaluate(() => document.cookie)).toBe('')
+    }, { query })
   }, 60_000)
 
   test('a company with its own sign-in: the page names the typed domain and goes there; back again, a code is offered', async () => {

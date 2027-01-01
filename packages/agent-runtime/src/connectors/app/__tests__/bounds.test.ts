@@ -12,6 +12,7 @@ describe('only some folders and files', () => {
     'Invoices/List.xlsx', 'Invoices/2026b/List.xlsx', 'Invoices', 'My Budget.xlsx', '01abcdefghijklmnop2', '01ZZZ', '', null, undefined, ['Budget.xlsx', 'Salaries.xlsx'],
     // out of the folder again
     'Invoices/2026/../../Salaries.xlsx', 'Invoices/2026/.. /../Salaries.xlsx', '../Invoices/2026/x', 'Invoices/2026/./x', 'Invoices/2026/.../x',
+    'Invoices/2026/..\\..\\Salaries.xlsx', 'Invoices\\2026\\..\\x', 'Invoices/2026/.\u{200B}./../Salaries.xlsx',
   ].map((value) => [value]))('%p does not', (value) => expect(says('paths', ONLY, value)).toContain('only for some folders and files, and this is none of them'))
   test('"/" is everything, an umlaut can be written in two ways, and a list with a way out allows nothing', () => {
     for (const value of ['Salaries.xlsx', '01ZZZ', '']) expect(says('paths', ['/'], value)).toBeNull()

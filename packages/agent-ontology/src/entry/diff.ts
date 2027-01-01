@@ -33,13 +33,13 @@ export function diffMaps(before: BusinessMap, after: BusinessMap): EntryChange[]
   return changes.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
-/** The fields that differ. Never throws, also not for a content that nobody could approve: the page shows the person what is in the file. */
+/** The fields that differ, without what the program writes about a text: when its source was read, and since when it counts in the company map. Never throws, also not for a content that nobody could approve: the page shows the person what is in the file. */
 export function diffContents(before: EntryContent, after: EntryContent): FieldChange[] {
   const text = contentTextOrNull(before)
   if (text !== null && text === contentTextOrNull(after)) return []
   const changes: FieldChange[] = []
   walk(before, after, [], changes)
-  return changes.filter((change) => !(change.path[0] === 'source' && change.path.at(-1) === 'read_at'))
+  return changes.filter(({ path }) => path[0] !== 'company_map' && !(path[0] === 'source' && path.at(-1) === 'read_at'))
 }
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)

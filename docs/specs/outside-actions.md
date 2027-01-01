@@ -111,5 +111,6 @@ A list from a file is there only for people who may open that file, and an entry
 
 ## The switch
 
-`specs.outside_actions`, off for everybody until the owner decides ([what speaks for it and against it](outside-actions-decision.md)). Off, there is no page, no tool and no route; what waits is not
+`specs.outside_actions`, off unless an operator opens it for an organisation. The owner decided on 1 January 2027 to open it for Nexgile's own organisation
+first, for two weeks ([what speaks for it and against it, and how it is opened](outside-actions-decision.md)). Off, there is no page, no tool and no route; what waits is not
 done, also when somebody said yes a second before; and nothing is taken back. What was done stays. Everybody can still take their own account away.

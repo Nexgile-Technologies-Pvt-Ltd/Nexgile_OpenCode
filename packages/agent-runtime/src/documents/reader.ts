@@ -4,7 +4,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
-import { allOf, type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
+import { allOf, behind, type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Cutting, noteOfScans, type ReadFile, unreadable, WHY_UNREADABLE } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
@@ -13,13 +13,15 @@ import type { WholeType } from './whole/kinds.ts'
 import type { Paper } from './whole/papers.ts'
 import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
-import { notRead, type RowsOrder } from './whole/table.ts'
+import { notRead, type RowsAsked, type RowsOrder } from './whole/table.ts'
 import type { LinesOfFile, LinesOrder } from './whole/lines.ts'
 import type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
 import type { TablesOfFile, TablesOrder } from './whole/tables.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
+/** Of files that are larger than what an area takes for a field that says nothing, so many: each takes up to 280 MB, and one place is always there for the others. */
+const LARGE = { from: 25 * 1024 * 1024, atOnce: 2 }
 /** A PDF stops by itself before that and gives what it has. */
 const MOST_MS = 15_000
 const MOST_MEMORY = 768 * 1024 * 1024
@@ -69,8 +71,8 @@ export const officeProcess = (atOnce: number, { mostMs, mostMemory, child = CHIL
   ownProcess({ child, atOnce, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
 
 export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office = null }: DocumentReaderOptions = {}): DocumentReader {
-  const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
-  const here = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
+  const readers = ownProcess({ child, atOnce: AT_ONCE, largeOnes: LARGE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
+  const here = ownProcess({ child, atOnce: AT_ONCE, largeOnes: LARGE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
   /** Everything but the simple kinds. Another program is started only for what an old Office program has written. */
   const ofAll: OwnProcess = { run: async (bytes, options) => (options?.startsOthers && office ? office.run(await allOf(bytes), options) : here.run(bytes, options)) }
   return {
@@ -94,8 +96,10 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
       const inside = await filesInside(ofAll, type, bytes, signal)
       return inside === null || 'refused' in inside ? [] : papersIn(type, inside.files)
     },
-    async rows(type, bytes, order, signal) {
-      const answer = await ofAll.run(bytes, { args: ['rows', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+    async rows(type, bytes, { only, ...order }, signal) {
+      const head = only && new TextEncoder().encode(JSON.stringify(only))
+      const asked: RowsAsked = { ...order, ...(head && { before: head.length }) }
+      const answer = await ofAll.run(head ? behind(head, bytes) : bytes, { args: ['rows', type, JSON.stringify(asked)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       return answer.ok ? (JSON.parse(answer.said) as RowsRead) : notRead(answer.why === 'broken' ? 'damaged' : 'too_much')
     },
     async tables(type, bytes, order, signal) {

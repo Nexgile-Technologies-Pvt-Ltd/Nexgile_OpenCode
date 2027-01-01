@@ -8,6 +8,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { requestReveal } from '@/lib/editor-status'
 import * as storage from '@/lib/local-storage'
 import { resolveFileVariables, runCurrentFileConfig } from '@nexgile/shared/protocol'
@@ -217,7 +218,7 @@ class DebugStore {
 
   allBreakpoints(): Array<{ path: string; line: number }> {
     const all: Array<{ path: string; line: number }> = []
-    for (const [path, list] of [...this.breakpoints.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    for (const [path, list] of [...this.breakpoints.entries()].sort(([a], [b]) => a.localeCompare(b, shownLocale()))) {
       for (const breakpoint of list) all.push({ path, line: breakpoint.line })
     }
     return all

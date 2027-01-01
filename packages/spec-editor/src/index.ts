@@ -134,6 +134,7 @@ export {
   type CollabDoc,
   type CollabDocAdapter,
   type PlacedComment,
+  type SpecAlike,
   type SpecAnchor,
   type SpecQuote,
   type ValidateUpdateResult,

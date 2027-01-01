@@ -6,6 +6,7 @@
 import { useTranslation } from 'react-i18next'
 import type { SpecImpact, SpecPhase } from '@nexgile/platform-client'
 import { useFlag } from '../../shell/flags'
+import { WarningNotRead } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ImpactOldWords, ImpactSentence } from './ImpactWords'
@@ -35,11 +36,12 @@ export function ImpactApproveView({ impact: { report }, phase, required, href }:
   )
 }
 
-/** Null while the report is read, when it could not be read, and while `specs.impact` is off. */
+/** Null while the report is read, and while `specs.impact` is off. */
 export function ImpactApproveNotice({ client, orgId, specId, ...view }: Omit<ImpactApproveViewProps, 'impact'> & { client: Pick<SpecsClient, 'call'>; orgId: string; specId: string }) {
   return useFlag('specs.impact', orgId) ? <Notice client={client} orgId={orgId} specId={specId} {...view} /> : null
 }
 function Notice({ client, orgId, specId, ...view }: Omit<ImpactApproveViewProps, 'impact'> & { client: Pick<SpecsClient, 'call'>; orgId: string; specId: string }) {
-  const { state } = useImpact(client, orgId, specId)
+  const { state, reload } = useImpact(client, orgId, specId)
+  if (state.status === 'error') return <WarningNotRead of="impact" error={state.error} again={() => void reload(false)} />
   return state.status === 'ready' ? <ImpactApproveView impact={state.value} {...view} /> : null
 }

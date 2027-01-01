@@ -10,7 +10,8 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
-import type { AnswerCard } from '@nexgile/shared/databases/answer'
+import type { AnswerCard, CountedOnCard } from '@nexgile/shared/databases/answer'
+import type { MapOffer } from '@nexgile/shared/databases'
 import type { ComponentType, ReactNode } from 'react'
 import type { SourceSignInCard } from '@nexgile/core/types'
 import type { ElectronAPI } from '../../shared/types'
@@ -155,10 +156,11 @@ export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
 
 /**
  * The switches that the shared screens follow. OPS-16's kill switches (WEB-08): the workspace's terminal and its browser,
- * on until somebody turns them off. `cloud.prompt_hints` (EVR-6) and `cloud.page_edits`
- * (SHW-5) are off until somebody turns them on.
+ * on until somebody turns them off. `cloud.prompt_hints` (EVR-6), `cloud.page_edits`
+ * (SHW-5), `cloud.code_completion` (SHW-7), `cloud.workstream_goal` (AUT-7), `cloud.memory_tidy` (WIS-7), `cloud.look_back` (WIS-6) and `cloud.personal_secrets` (CTL-8) are off
+ * until somebody turns them on.
  */
-export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits'
+export type HostFeatureKey = 'cloud.terminal' | 'cloud.browser_tool' | 'cloud.prompt_hints' | 'cloud.page_edits' | 'cloud.code_completion' | 'cloud.workstream_goal' | 'cloud.memory_tidy' | 'cloud.look_back' | 'cloud.personal_secrets'
 
 /**
  * Which of OPS-16's switches are on for the person (WEB-08). The platform's refusal (`FEATURE_DISABLED`) and the
@@ -245,8 +247,16 @@ export interface HostTaskStarts {
   When: ComponentType<{ taskId: string; own: readonly HostOwnStart[]; onOwn: ((type: HostOwnStart['type']) => void) | null; hasGitHub: boolean }>
   /** Below **When**: the address that starts the task. */
   Address: ComponentType<{ taskId: string }>
+  /** Below that: what looks at everything that comes in before it starts a run (AUT-4). */
+  Check: ComponentType<{ taskId: string }>
   /** Beside it: what came in, and what became of it. */
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
+}
+
+/** The screen of a thread's own machine beside its chat (MCH-7): whether it is shown, and the press that shows or hides it. */
+export interface HostThreadScreen {
+  isShown: boolean
+  toggle(): void
 }
 
 /**
@@ -254,8 +264,8 @@ export interface HostTaskStarts {
  * thread that works where its workspace does.
  */
 export interface HostThreadMachines {
-  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. */
-  Card: ComponentType<{ threadId: string }>
+  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. `screen`: it has a screen, which stands beside the chat. */
+  Card: ComponentType<{ threadId: string; screen?: HostThreadScreen }>
   /** At the end of the thread's pane: what becomes of the machine and its disk when the thread is over. */
   End: ComponentType<{ threadId: string }>
 }
@@ -280,6 +290,24 @@ export interface HostPreviews {
   Share: ComponentType<HostPreviewsProps>
 }
 
+/** SHW-3: **Publish** in the menus of a creation of this workspace: it gets an address that others open while the workspace sleeps. */
+export interface HostPublishing {
+  /** A React hook: whether the person may publish the creations of this workspace now. */
+  useIsOffered(): boolean
+  /** The page on which they say for whom, and look at what is in it. */
+  open(creationId: string): void
+}
+
+/** SHW-4: **Share** for one chat of this workspace, with people of the organisation who have no place in it. Only the platform knows them, so the host draws it. */
+export interface HostChatShares {
+  /** A React hook: whether the person may share this chat now, or end what is shared of it. Without a chat: no. */
+  useIsOffered(chatId: string | undefined): boolean
+  /** With whom, and what leaves the workspace. `isWorking`: the chat's agent works, so there are new steps at any moment. */
+  Panel: ComponentType<{ chatId: string; isWorking: boolean }>
+  /** Who reads it now; nothing while nobody does. */
+  Reading: ComponentType<{ chatId: string }>
+}
+
 /**
  * CLI-6: **Go on on my computer** for a chat of this workspace. A browser cannot bring a chat by itself: the host's question opens the desktop app with a link,
  * and says what to do without one.
@@ -288,6 +316,16 @@ export interface HostComputer {
   /** Whether it is turned on for the workspace's organisation. */
   useIsOffered(): boolean
   Question: ComponentType<{ sessionId: string; onClose(): void }>
+}
+
+/**
+ * SHW-9: a sign-in of the browser for the whole organisation. The browser of the workspace makes an offer of it (`browser-pane:sign-in` with `share`); here the
+ * person says for how long, and shares it as themselves.
+ */
+export interface HostBrowserSignIns {
+  /** Whether this person may: Owners and Admins, where it is turned on. */
+  useMayShare(): boolean
+  Question: ComponentType<{ offerId: string; onClose(isShared: boolean): void }>
 }
 
 /**
@@ -308,6 +346,12 @@ export interface HostWebEditor {
   open(place?: HostEditorPlace): void
 }
 
+/** CLI-4: the same in the editor on the person's own computer, which reaches the workspace with SSH. The host says what is needed for it. */
+export interface HostComputerEditor {
+  useIsOffered(): boolean
+  open(place?: HostEditorPlace): void
+}
+
 /**
  * CTL-7: sources that people sign in to with their own account (docs/cloud/personal-sign-ins.md). Who does, and how, only the platform knows, so the
  * host draws it.
@@ -321,6 +365,15 @@ export interface HostSourceSignIns {
 }
 
 /**
+ * CLI-7: the person's own computers whose folders their chats in the cloud may use (docs/desktop/share-a-folder.md), in the list of a chat's sources. Which there
+ * are only the platform knows, so the host draws them. On desktop a chat has the folders of the computer anyway.
+ */
+export interface HostOwnComputers {
+  /** Rows below the sources; draws nothing where there is no computer. `isTouch`: the rows of a phone. `onLeave`: the list closes, since a row leads away. */
+  Rows: ComponentType<{ isTouch: boolean; onLeave(): void }>
+}
+
+/**
  * WIS-4: the databases of the organisation that this person can ask in a chat (docs/cloud/data-connections.md), beside the chat. Only the platform knows which there
  * are, what is hidden and what was asked, so the host draws it.
  */
@@ -330,12 +383,21 @@ export interface HostDatabases {
   /** The same, as it is known. */
   useIsOffered(): boolean
   /** `isWorking`: the chat's agent works, so there can be a new question at any moment. */
-  Panel: ComponentType<{ sessionId: string | undefined; isWorking: boolean }>
+  Panel: ComponentType<{
+    sessionId: string | undefined
+    isWorking: boolean
+    /** ACR-3: the answer over several sources whose way somebody asked for, and how often. Null: nobody did, so the panel shows the last one. */
+    worked: { id: string; turn: number } | null
+  }>
   /**
    * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
    * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
    */
   AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
+  /** USE-1: draws what an entry of the company map said when a number was worked out with it (`at`), and who approved it. Null: there is no map to read here. */
+  useMapEntry(): ComponentType<{ entry: CountedOnCard; at: string | null }> | null
+  /** USE-1: finds the numbers and things of the company map for what somebody types after `@`, only those that they may ask about. Null: there is no map to ask here. */
+  useMapSearch(): ((words: string) => Promise<readonly MapOffer[]>) | null
   /** WIS-5: a page that somebody kept, which asks the database with the rights of whoever reads it. */
   KeptPage: ComponentType<{ pageId: string; title: string }>
 }
@@ -358,6 +420,98 @@ export interface HostAllWork {
   useWaiting(): number | null
   /** `goesToNext`: to the next one that waits. */
   open(goesToNext: boolean): void
+}
+
+/**
+ * LST-6: the host's pages that go over all workspaces of the organisation, such as its pull requests and the wikis of its repositories. The side bar and the menu of a
+ * phone lead to them under one name. Not set on desktop, which has none.
+ */
+export interface HostOverviews {
+  /** A React hook: what is on in the organisation now, for this person. None: the side bar says nothing of them. */
+  useItems(): ReadonlyArray<{ id: string; title: string; Icon: ComponentType; open(): void }>
+}
+
+/** EVR-4: a talk with the agent by voice (docs/cloud/talk-with-the-agent.md), where the host has a page for it. */
+export interface HostTalk {
+  /** Whether this person may talk here now. */
+  useIsOffered(): boolean
+  /** Goes to the page, where the talk begins at once. It is about this chat or thread. */
+  open(about: { kind: 'chat' | 'thread'; id: string }): void
+}
+
+/** How far a file is on its way into the workspace (SHW-8). */
+export interface FileUpload {
+  id: string
+  name: string
+  /** The folder that it is added to. */
+  folder: string
+  size: number
+  /** `waits`: for a place in the line, or for the person; `checking`: the storage looks at it; `importing`: the workspace takes it. */
+  step: 'waits' | 'hashing' | 'sending' | 'checking' | 'importing' | 'done'
+  /** While hashing and sending. */
+  percent: number
+  /** Bytes that have arrived. */
+  sent: number
+  /** The part that is on its way, of all; 0: it does not go in parts. */
+  part: number
+  parts: number
+  isPaused: boolean
+  isLineGone: boolean
+  /** After a cut: how long nothing got through, and which parts went a second time. */
+  note: { seconds: number; again: readonly number[] } | null
+  /** This browser has no copy of it: the person chooses it again. */
+  needsFile: boolean
+  problem: FileUploadProblem | null
+  /** Its path, once it is there: another name than its own when that one was taken. */
+  addedAs: string | null
+  /** Another tab of this browser sends it. */
+  isInOtherTab: boolean
+}
+
+export interface FileUploadProblem {
+  reason: string
+  canRetry: boolean
+  limitBytes?: number
+  /** The limit is the organisation's own. */
+  isOrgLimit?: boolean
+  freeBytes?: number
+  reference?: string
+  /** What the person reads. */
+  words?: string
+}
+
+/** What is said before a file is sent. */
+export interface FileUploadRoom {
+  /** The largest file here. */
+  maxBytes: number
+  /** The largest file wherever the organisation chose none. */
+  mostBytes: number
+  isOrgLimit: boolean
+  /** What the workspace's disk still takes; null when that is not known. */
+  freeBytes: number | null
+}
+
+export interface FileUploadsState {
+  /** False until it is known, and in a workspace of a version that puts no files into folders. */
+  canAdd: boolean
+  room: FileUploadRoom | null
+  uploads: readonly FileUpload[]
+}
+
+export interface HostFileUploads {
+  subscribe(listener: () => void): () => void
+  /** The same object until something changes. */
+  state(): FileUploadsState
+  /** Asks the workspace how much room there is. */
+  refreshRoom(): Promise<void>
+  add(folder: string, files: readonly File[]): void
+  pause(id: string): void
+  goOn(id: string): void
+  /** Takes it off the list; what was sent of it goes. */
+  remove(id: string): void
+  retry(id: string): void
+  /** The same file again, for one that `needsFile`. */
+  choose(id: string, file: File): void
 }
 
 export interface AppHost {
@@ -421,6 +575,8 @@ export interface AppHost {
   useAnswerHandoffs?: () => readonly HostAnswerHandoff[]
   /** What starts a scheduled task from outside (AUT-1). Not set on desktop: nobody can send a message to a computer from outside. */
   taskStarts?: HostTaskStarts
+  /** Where the guide says how the goal of a workstream works (AUT-7). Not set on desktop, which has no such goals. */
+  goalGuide?: string
   /** CTL-12: the person's own use beside the box and the costs. Not set on desktop, where nobody but the person pays. */
   ownUse?: HostOwnUse
   /** EVR-3: dictation in the person's language, everywhere one writes. Not set: the microphone of the message box as it was. */
@@ -429,18 +585,34 @@ export interface AppHost {
   threadMachines?: HostThreadMachines
   /** SHW-2: sharing the apps that run here. Not set on desktop, whose apps run on the person's own computer. */
   previews?: HostPreviews
+  /** SHW-3: publishing its creations at an address. Not set on desktop, whose creations are files of the person's own computer. */
+  publishing?: HostPublishing
   /** CLI-6: a chat goes on at the person's computer. Not set on desktop, which brings it itself. */
   computer?: HostComputer
+  /** SHW-9: the browser's sign-ins for the whole organisation. Not set on desktop, whose sign-ins stay in the keychain of the computer. */
+  browserSignIns?: HostBrowserSignIns
   /** SHW-6: the editor in the browser. Not set on desktop, whose person has their own editor beside the app. */
   webEditor?: HostWebEditor
+  /** CLI-4: the editor on the person's own computer, which reaches the workspace with SSH. Not set on desktop, whose files are on that computer. */
+  computerEditor?: HostComputerEditor
+  /** SHW-8: adding files from the person's computer to the folders of the workspace. Not set on desktop, whose folders are the computer's own. */
+  fileUploads?: HostFileUploads
   /** CTL-7: signing in to a source with an account of one's own. Not set on desktop, where the card of a chat opens the account in the browser. */
   sourceSignIns?: HostSourceSignIns
   /** WIS-4: the databases that a chat asks, beside it. Not set on desktop, whose chats ask databases with their sources. */
   databases?: HostDatabases
+  /** SHW-4: sharing one of its chats. Not set on desktop, and not for a personal space, where there is nobody to share with. */
+  chatShares?: HostChatShares
   /** CTL-6: the rules that hold here, on the page Permissions. Not set on desktop, whose workspaces have no organisation. */
   rules?: HostRules
+  /** CLI-7: the person's own computers in the list of a chat's sources. Not set on desktop. */
+  ownComputers?: HostOwnComputers
   /** CLI-8: the list of all work. Not set on desktop, which has its own. */
   allWork?: HostAllWork
+  /** LST-6: the pages that go over all workspaces. Not set on desktop. */
+  overviews?: HostOverviews
+  /** EVR-4: a talk with the agent, by voice. Not set on desktop. */
+  talk?: HostTalk
   /**
    * The local stack's model addresses the provider form accepts although they are local or private (WEB-06): exact
    * `host:port` entries for `checkCloudEndpointUrl`'s `allowHosts`. Set by the web host in development builds only;

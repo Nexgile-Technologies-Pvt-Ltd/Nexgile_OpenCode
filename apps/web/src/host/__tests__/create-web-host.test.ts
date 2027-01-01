@@ -352,6 +352,12 @@ describe('dispose while the shared app waits for an answer', () => {
     await expect(api.getWorkspaces()).rejects.toThrow('The connection to the workspace was interrupted. Try again in a moment.')
   })
 
+  test('what fails because the disk of the workspace is full says what to do, and names no folder of the machine', async () => {
+    const { api, client } = setupHost()
+    client.invoke = (() => Promise.reject(new Error("ENOSPC: no space left on device, mkdir '/data/config/workspaces/cloud/made'"))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toThrow('This cloud workspace is out of disk space. Delete files until less than 90% of it is used.')
+  })
+
   test('a call lost with its connection fails in words for people, and is still known as a lost connection', async () => {
     const { api, client } = setupHost()
     for (const raw of ['Connection lost', 'WebSocket error during connection setup', 'Not connected (channel: threads:startSuggested)', 'Connection timeout after 10000ms']) {
@@ -393,7 +399,9 @@ describe('large files through storage (WEB-14)', () => {
         calls.push([id, input])
         if (id === 'fileTransfers.create') return { transfer: { id: 'transfer-1', state: 'awaiting_upload' }, objectId: 'object-1', upload: { url: 'https://storage.test/put', method: 'PUT', headers: {}, expiresAt: 'x' } }
         if (id === 'objects.complete') return { object: { id: 'object-1', state: 'verifying' } }
-        if (id === 'objects.get') return { state: 'ready' }
+        if (id === 'objects.get') return { state: calls.some(([asked]) => asked === 'objects.complete') ? 'ready' : 'pending' }
+        if (id === 'objects.parts') return { partBytes: 50 * 1_000_000, parts: 2, here: [] }
+        if (id === 'objects.part') return { part: 1 }
         if (id === 'objects.downloadUrl') return { url: 'https://storage.test/get', expiresAt: 'x' }
         throw new Error(id)
       },
@@ -405,7 +413,7 @@ describe('large files through storage (WEB-14)', () => {
       deps: {
         platform: platform as never,
         pickFiles: async (options) => { asked.push(options); return [big] },
-        largeFileDeps: { hash: async () => 'f'.repeat(64), put: async () => {}, sleep: async () => {} },
+        largeFileDeps: { hash: async () => 'f'.repeat(64), sleep: async () => {} },
       },
     })
     setup.client.state = { ...setup.client.state, maxMessageBytes: 16 * 1024 * 1024 }
@@ -420,7 +428,7 @@ describe('large files through storage (WEB-14)', () => {
     await api.switchWorkspace('runner-ws')
     const answer = await client.capabilities.get('client:openFileDialog')!({ properties: ['openFile'] })
     expect(answer).toEqual({ canceled: false, filePaths: ['/work/.nexgile/uploads/u1/data.csv'] })
-    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
+    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.get', 'objects.parts', 'objects.part', 'objects.part', 'objects.complete', 'objects.get'])
     expect((calls[0]![1] as { params: unknown }).params).toEqual({ orgId: ORG, workspaceId: PLATFORM_WS })
     expect(client.invoked.find(([channel]) => channel === 'file:importTransfer')).toEqual(['file:importTransfer', ['runner-ws', { transferId: 'transfer-1', dir: 'uploads' }]])
   })
@@ -429,7 +437,7 @@ describe('large files through storage (WEB-14)', () => {
     const { api, client, calls } = cloudHost(true)
     await api.switchWorkspace('runner-ws')
     expect(await api.openFileDialog({ purpose: 'library' })).toEqual(['/work/.nexgile/uploads/u1/data.csv'])
-    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
+    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.get', 'objects.parts', 'objects.part', 'objects.part', 'objects.complete', 'objects.get'])
     expect(client.invoked.map(([channel]) => channel)).not.toContain('file:openDialog')
   })
 

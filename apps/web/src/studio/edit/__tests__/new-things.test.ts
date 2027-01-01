@@ -1,13 +1,13 @@
 /** What a new step and a new thing say (STU-5): nothing that is a decision, and nothing that the check calls wrong instead of missing. */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setSystemTime, test } from 'bun:test'
 import { edit } from '@nexgile/agent-spec/edit'
 import { lookAt, readPackage } from '@nexgile/agent-spec/files'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
-import { GROUP_OF_PART } from '@nexgile/agent-spec/new-parts'
+import { GROUP_OF_PART, type NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { readScript } from '@nexgile/agent-spec/scripts'
 import { filePath, PART_NAMES, STEP_KINDS } from '@nexgile/agent-spec/schema'
 import type { StudioGapsGroup } from '@nexgile/platform-client'
-import { idOf, idsOf, isNamed, LISTED_PARTS, newScript, newStep, newThing, partsListed, takesSkillFiles } from '../new-things'
+import { idOf, idsOf, isNamed, LISTED_PARTS, newScript, newStep, newThing, partsListed, startsOn, takesSkillFiles, today } from '../new-things'
 import { nameOfThing, placeOfThing, thingOfName, titleOfThing, valueOfThing } from '../things'
 import { example } from './examples'
 
@@ -50,8 +50,8 @@ describe('a new step with code', () => {
 })
 
 describe('the kinds that a project lists', () => {
-  const ALL = new Set<StudioGapsGroup>(Object.values(GROUP_OF_PART))
-  const WITHOUT = new Set<StudioGapsGroup>()
+  const ALL = new Set<NewPartsGroup>(Object.values(GROUP_OF_PART))
+  const WITHOUT = new Set<NewPartsGroup>()
 
   test('with every switch off they are those of before, and a new kind of the format names its group', () => {
     expect(partsListed(example('refund'), WITHOUT)).toEqual(['manifest', 'agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'policies', 'connections', 'models', 'skills', 'documents', 'facts', 'tests'])
@@ -59,8 +59,8 @@ describe('the kinds that a project lists', () => {
   })
   test('each switch brings the kinds of its group', () => {
     expect(partsListed(example('refund'), ALL)).toEqual([...LISTED_PARTS])
-    const more = (group: StudioGapsGroup) => partsListed(example('refund'), new Set([group])).filter((part) => !partsListed(example('refund'), WITHOUT).includes(part))
-    expect({ dat: more('dat'), fil: more('fil'), qua: more('qua'), sbx: more('sbx') }).toEqual({ dat: ['numbers', 'examples', 'tables'], fil: ['templates'], qua: ['judges', 'personas', 'wishes'], sbx: ['python', 'javascript'] })
+    const more = (group: NewPartsGroup) => partsListed(example('refund'), new Set([group])).filter((part) => !partsListed(example('refund'), WITHOUT).includes(part))
+    expect({ dat: more('dat'), fil: more('fil'), qua: more('qua'), sbx: more('sbx'), map: more('map') }).toEqual({ dat: ['numbers', 'examples', 'tables'], fil: ['templates'], qua: ['judges', 'personas', 'wishes'], sbx: ['python', 'javascript'], map: ['things', 'words'] })
     expect(takesSkillFiles(example('refund'), new Set(['lib']))).toBe(true)
   })
   test('a project that has a thing of a kind goes on with it while its switch is off', () => {
@@ -98,5 +98,37 @@ describe('a new thing', () => {
     if (!done.ok) throw new Error(done.problem.message)
     expect(readPackage(done.files).problems.filter(({ file }) => file === filePath('manifest')).map(({ code, path }) => [code, path.join('.')])).toEqual([['missing', 'description'], ['missing', 'owner']])
     expect([thingOfName('manifest'), thingOfName('manifest/x'), thingOfName('actions'), thingOfName('actions/a/b'), thingOfName('toString/a'), thingOfName(null)]).toEqual([{ part: 'manifest', id: '' }, null, null, null, null, null])
+  })
+})
+
+describe('the first day of a new entry', () => {
+  const clocks = (agent: string | null, workflow: string | null) => new Map(Object.entries({
+    ...(agent !== null && { 'agents/asker.yaml': `title: Asker\nchat: { time_zone: ${agent} }\n` }), 'agents/quiet.yaml': 'title: Quiet\n',
+    ...(workflow !== null && { 'workflows/refund.yaml': `title: Refund\ntime_zone: ${workflow}\n` }), 'workflows/broken.yaml': 'title: [',
+  }).map(([path, text]) => [path, new TextEncoder().encode(text)]))
+
+  test.each([
+    // the morning in Sydney, when the agent in Berlin still has the day before
+    ['Australia/Sydney', '2027-01-01T20:00:00Z', clocks('Europe/Berlin', null), '2027-01-01', '2027-01-02'],
+    // the morning in Berlin, when the workflow in Los Angeles still has the evening
+    ['Europe/Berlin', '2027-01-02T07:00:00Z', clocks('Europe/Berlin', 'America/Los_Angeles'), '2027-01-01', '2027-01-02'],
+    // all have the same day, and the project has no clock of its own
+    ['Europe/Berlin', '2027-01-02T12:00:00Z', clocks('Europe/Berlin', 'America/Los_Angeles'), '2027-01-02', '2027-01-02'],
+    ['Pacific/Kiritimati', '2027-01-01T12:00:00Z', clocks(null, null), '2027-01-01', '2027-01-02'],
+    // the evening in America, when it is the next day in UTC
+    ['America/Los_Angeles', '2027-01-02T03:00:00Z', clocks(null, null), '2027-01-01', '2027-01-01'],
+    // what somebody wrote by hand may be no zone, and no text
+    ['Europe/Berlin', '2027-01-02T07:00:00Z', clocks('Mars/Olympus', '7'), '2027-01-02', '2027-01-02'],
+  ])('is over nowhere in the project: a person in %s at %s', (zone, now, project, first, here) => {
+    const was = process.env.TZ
+    try {
+      process.env.TZ = zone
+      setSystemTime(new Date(now))
+      expect({ first: startsOn(project), here: today() }).toEqual({ first, here })
+    } finally {
+      setSystemTime()
+      if (was === undefined) delete process.env.TZ
+      else process.env.TZ = was
+    }
   })
 })

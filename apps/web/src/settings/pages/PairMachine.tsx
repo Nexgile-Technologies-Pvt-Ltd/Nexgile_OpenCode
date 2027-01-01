@@ -10,7 +10,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { copyText } from '../../specs/components/copy-text'
 import { SettingsCard } from '../components/SettingsCard'
-import { hardwareText, minutesLeft, PAIR_WAY_KEYS, PAIR_WAYS, pairCommands, type PairWay } from './machines-model'
+import { hardwareText, isWithoutContainer, minutesLeft, PAIR_HINT_KEYS, PAIR_WAY_KEYS, PAIR_WAYS, pairCommands, type PairWay } from './machines-model'
 
 /** A key as the platform told it, once. */
 export interface MadeKey {
@@ -46,10 +46,13 @@ export function PairMachine({ made, origin, machine, newestVersion, busy, onAgai
   const id = useId()
   const [way, setWay] = useState<PairWay>('linux')
   const [copied, setCopied] = useState<boolean | null>(null)
+  /** MCH-11: on Windows and macOS there is no container, so the commands come after a yes to that. */
+  const [isAccepted, setIsAccepted] = useState(false)
   const tabs = useRef<Array<HTMLButtonElement | null>>([])
   const commands = pairCommands({ way, origin, key: made.key, newestVersion })
   const minutes = minutesLeft(made.info.expiresAt, serverNow())
   const isOver = !machine && minutes === 0
+  const asksFirst = isWithoutContainer(way) && !isAccepted && !machine
 
   const pick = (next: PairWay) => {
     setWay(next)
@@ -103,19 +106,29 @@ export function PairMachine({ made, origin, machine, newestVersion, busy, onAgai
                 </button>
               ))}
             </div>
-            {!machine && (
+            {!machine && !asksFirst && (
               <div className="flex flex-wrap items-center gap-2">
                 <span role="status" className="text-label-sm text-secondary">{copied === null ? '' : t(copied ? 'web.settings.machines.pair.copied' : 'web.settings.machines.pair.copyFailed')}</span>
                 <SecondaryButton onClick={() => void copyText(commands.join('\n')).then(() => setCopied(true), () => setCopied(false))} data-pair-copy="">{t('web.settings.machines.pair.copy')}</SecondaryButton>
               </div>
             )}
           </div>
-          <div role="tabpanel" id={`${id}-commands`} aria-labelledby={`${id}-tab-${way}`} dir="ltr" tabIndex={0} className="min-w-0 overflow-x-auto rounded-lg bg-[#14191b] px-4 py-3 font-mono text-label-sm text-[#e6eceb] outline-none [font-variant-ligatures:none] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-            <pre className="whitespace-pre" data-pair-commands="">{commands.map((line, index) => <span key={index}>{index > 0 && '\n'}<Command line={line} secret={made.key} /></span>)}</pre>
-            {machine && <CameOf machine={machine} />}
-          </div>
-          {!machine && <p className="text-label-sm text-secondary">{t(way === 'container' ? 'web.settings.machines.pair.asRoot' : 'web.settings.machines.pair.proxy')}</p>}
-          {!machine && newestVersion === null && way === 'linux' && <Notice tone="info">{t('web.settings.machines.pair.noProgram')}</Notice>}
+          {asksFirst ? (
+            <div role="tabpanel" id={`${id}-commands`} aria-labelledby={`${id}-tab-${way}`} className="flex min-w-0 flex-col gap-3" data-pair-asks={way}>
+              <Notice tone="info">{t('web.settings.machines.pair.noContainer')}</Notice>
+              <label className="flex w-fit items-start gap-2 text-label-sm">
+                <input type="checkbox" className="mt-0.5 size-4 accent-accent-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus" checked={false} onChange={() => setIsAccepted(true)} data-pair-accept="" />
+                {t('web.settings.machines.pair.accept')}
+              </label>
+            </div>
+          ) : (
+            <div role="tabpanel" id={`${id}-commands`} aria-labelledby={`${id}-tab-${way}`} dir="ltr" tabIndex={0} className="min-w-0 overflow-x-auto rounded-lg bg-[#14191b] px-4 py-3 font-mono text-label-sm text-[#e6eceb] outline-none [font-variant-ligatures:none] focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+              <pre className="whitespace-pre" data-pair-commands="">{commands.map((line, index) => <span key={index}>{index > 0 && '\n'}<Command line={line} secret={made.key} /></span>)}</pre>
+              {machine && <CameOf machine={machine} />}
+            </div>
+          )}
+          {!machine && !asksFirst && <p className="text-label-sm text-secondary">{t(PAIR_HINT_KEYS[way])}</p>}
+          {!machine && newestVersion === null && way !== 'container' && <Notice tone="info">{t('web.settings.machines.pair.noProgram')}</Notice>}
         </div>
       )}
     </SettingsCard>

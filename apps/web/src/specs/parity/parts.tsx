@@ -1,11 +1,12 @@
 /** Small pieces of the parity page (RPL-1.2): states, the names and words of both sides, what the agent said, the numbers. */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ParityCompared, ParityCounts, ParityEntity, ParityItem, ParityProposal, ParityShow } from '@nexgile/platform-client'
 import { Bot, Check, CircleDashed, FlaskConical, PencilLine, Plus, X } from 'lucide-react'
 import { formatList, formatNumber } from '../../format'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { useLastWords } from '../hooks/last-words'
 import { featurePath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
 import { GONE_KEYS, markNumbers, NOTE_KEYS, NUMBER_KEYS, parityProblem, RESULT_KEYS, STATE_KEYS, type ParityProblem } from './model'
@@ -129,24 +130,20 @@ export function useAction() {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ParityProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const { open, failed } = useLastWords()
   async function run(action: () => Promise<void>): Promise<ParityProblem | null> {
     if (running.current) return null
     running.current = true
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       await action()
       return null
     } catch (error) {
       const found = parityProblem(error)
       if (open.current) setProblem(found)
+      failed(found, error)
       return found
     } finally {
       running.current = false

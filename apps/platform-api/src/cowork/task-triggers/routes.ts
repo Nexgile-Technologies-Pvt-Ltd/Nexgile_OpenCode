@@ -1,11 +1,13 @@
 /** The routes of the triggers of a task (AUT-2; their rights stand in `packages/platform-client/src/schemas/task-triggers.ts`). */
 import type { OrgTx } from '@nexgile/db'
-import type { ShownTaskTrigger, TASK_TRIGGER_ROUTES } from '@nexgile/platform-client'
+import { isRepositoryTrigger, type ShownTaskTrigger, type TASK_TRIGGER_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { newsEnvOf } from '../repository-news/env.ts'
+import { tryRepository } from '../repository-news/try.ts'
 import type { Actor } from '../task-starts/env.ts'
 import { TASK_READS, TASK_WRITES } from '../task-starts/limits.ts'
 import { actorOf, keyOf, onWorkspace, taskOr404 } from '../task-starts/routes.ts'
@@ -44,7 +46,7 @@ export function taskTriggerHandlers(deps: AppDeps): Handlers<typeof TASK_TRIGGER
   }
   const shown = async (tx: OrgTx, actor: Actor, key: TaskKey, id: string): Promise<{ trigger: ShownTaskTrigger }> => {
     const rows = (await triggersOfTask(tx, key)).filter((one) => one.id === id)
-    const [trigger] = await shownTriggers(tx, env, actor.userId, rows)
+    const [trigger] = await shownTriggers(tx, env, actor.userId, rows, new Date(env.now()))
     if (!trigger) throw new ApiError('not_found')
     return { trigger }
   }
@@ -70,7 +72,7 @@ export function taskTriggerHandlers(deps: AppDeps): Handlers<typeof TASK_TRIGGER
       },
     },
     'tasks.triggers.try': {
-      // a chat program is asked with no transaction open
+      // a chat program or a Git host is asked with no transaction open
       authz: { ...onWorkspace('workspace.tasks.manage'), transaction: 'authz-only' },
       rateLimit: TASK_WRITES,
       audit: { none: 'it reads the last event of that kind, starts nothing and changes nothing' },
@@ -78,6 +80,10 @@ export function taskTriggerHandlers(deps: AppDeps): Handlers<typeof TASK_TRIGGER
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const answer = await ofOwn(ctx, params, 'cowork.task_trigger_try', async (tx, access) => {
           await checkTaskTrigger(tx, access, trigger)
+          if (isRepositoryTrigger(trigger)) {
+            const repository = (await access.repository(trigger.repositoryId))!
+            return () => tryRepository(newsEnvOf(deps), params.orgId, repository, trigger)
+          }
           if (!('roomId' in trigger)) return tryTrigger(tx, env, access, trigger)
           const at = await roomToTry(tx, env, access, trigger)
           return () => tryRoom(env, params.orgId, trigger, at)

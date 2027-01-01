@@ -237,7 +237,6 @@ actions:
     - input: { chat: "193005216", message: "19" }
       request: { method: POST, path: /deleteMessage, body: { chat_id: "193005216", message_id: 19 } }
       answer: { ok: true, result: true }
-      repeats: true
       takes: [ 400 ]
       written: { begun: true }
       output: {}
@@ -245,7 +244,6 @@ actions:
       input: { chat: "193005216", message: "21" }
       request: { method: POST, path: /deleteMessage, body: { chat_id: "193005216", message_id: 21 } }
       answer: { ok: true, result: true }
-      repeats: true
       takes: [ 400 ]
       known: { begun: true }
       output: {}

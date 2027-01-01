@@ -5,19 +5,21 @@
 import { createJobQueue } from '@nexgile/db'
 import type { RunnerTask } from '@nexgile/platform-client/internal'
 import type { FullTask } from '@nexgile/shared/automations/task-limits'
-import type { HeldTask, TaskStart, TaskStartResult } from '@nexgile/shared/threads/task-starts'
+import type { HeldTask, TaskCheckRun, TaskCheckSaid, TaskStart, TaskStartResult } from '@nexgile/shared/threads/task-starts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { dbAuthorizer, ResourceGrantRegistry } from '../../../authz/authorize.ts'
 import type { FlagKey } from '@nexgile/platform-client'
 import { changeFlag } from '../../../flags/store.ts'
 import type { RunnerPrincipal } from '../../../http/context.ts'
+import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { JobRegistry, RetryJobAt } from '../../../jobs/registry.ts'
 import { workspaceGrantResolver } from '../../../modules/runners/access.ts'
 import type { RunnerControl } from '../../../modules/runners/control.ts'
 import { forgetRunnerWorkspace } from '../../../specs/agent-jobs/runner-workspace.ts'
 import { TASK_STARTS_FLAG, taskStartsEnvOf, type TaskStartsEnv } from '../env.ts'
+import { registerSeenEventSink } from '../../task-checks/own-events.ts'
 import { registerTaskStartSink } from '../heard.ts'
 import { registerTaskStartJobs } from '../jobs.ts'
 import { registerTaskLimitSinks } from '../limit-notices.ts'
@@ -45,6 +47,10 @@ export class FakeWorkspaces {
   /** The tasks that a limit holds back after the call (AUT-5). */
   full: (workspaceId: string) => FullTask[] = () => []
 
+  /** What a script of the workspace says of a message (AUT-4); all that were looked at, in their order. */
+  look: (run: TaskCheckRun, workspaceId: string) => Omit<TaskCheckSaid, 'id'> | null = () => ({ answer: 'yes' })
+  readonly looked: TaskCheckRun[] = []
+
   /** Before the first call reaches a workspace: a test with real machines starts it here. */
   reach: (target: { orgId: string; workspaceId: string }) => Promise<unknown> = async () => {}
 
@@ -52,6 +58,18 @@ export class FakeWorkspaces {
     this.runner.onCall('workspaces:get', async (_args, call) => {
       await this.reach(call.target)
       return [{ id: 'engine-1', rootPath: '/config/w' }]
+    })
+    this.runner.onCall('automations:checkStarts', async ([engine, runs], call) => {
+      if (engine !== 'engine-1') throw new Error('Workspace not found')
+      await this.reach(call.target)
+      await this.before(call.target.workspaceId, [])
+      this.looked.push(...(runs as TaskCheckRun[]))
+      const results = (runs as TaskCheckRun[]).flatMap((run) => {
+        const said = this.look(run, call.target.workspaceId)
+        return said ? [{ id: run.id, ...said }] : []
+      })
+      await this.after(call.target.workspaceId, [])
+      return { results }
     })
     this.runner.onCall('automations:startTasks', async ([engine, starts], call) => {
       if (engine !== 'engine-1') throw new Error('Workspace not found')
@@ -111,9 +129,10 @@ export interface StartsWorld {
   close(): Promise<void>
 }
 
-export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line'] } = {}): Promise<StartsWorld> {
-  const w = await orgsWorld()
-  const c = await twoOrgs(w, tag)
+/** `on`: a world that a test has already, with what its app has besides; it stays when this one closes. */
+export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']; config?: NonNullable<Parameters<OrgsWorld['app']>[0]>['config']; on?: { w: OrgsWorld; c: TwoOrgContext; deps: Partial<AppDeps> } } = {}): Promise<StartsWorld> {
+  const w = o.on?.w ?? (await orgsWorld())
+  const c = o.on?.c ?? (await twoOrgs(w, tag))
   const A = c.orgA.id
   const B = c.orgB.id
   const none = await w.signIn(uniqueEmail(`${tag}-none`, 'a.test'))
@@ -136,12 +155,13 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
       }
     },
   }) as RunnerControl
-  const app = w.app({ deps: { runnerControl, runnerCalls: { ...w.deps.runnerCalls, ...spaces.runner.deps }, authorizer: dbAuthorizer(w.t.db, { grants }) } })
+  const app = w.app({ ...(o.config ? { config: o.config } : {}), deps: { ...o.on?.deps, runnerControl, runnerCalls: { ...w.deps.runnerCalls, ...spaces.runner.deps }, authorizer: dbAuthorizer(w.t.db, { grants }) } })
   const env: TaskStartsEnv = { ...taskStartsEnvOf(app.deps), line: o.line, runnerCalls: spaces.runner.deps }
   const registry = new JobRegistry()
   registerTaskStartJobs(registry, () => env)
   const removeSink = registerTaskStartSink(() => env)
   const removeLimitSinks = registerTaskLimitSinks(() => env)
+  const removeSeenSink = registerSeenEventSink(() => env)
   forgetRunnerWorkspace()
 
   const runnerPost = async (orgId: string, workspaceId: string, route: string, body: unknown): Promise<Answer> => {
@@ -216,7 +236,8 @@ export async function startsWorld(tag: string, o: { line?: TaskStartsEnv['line']
     async close() {
       removeSink()
       removeLimitSinks()
-      await w.close()
+      removeSeenSink()
+      if (!o.on) await w.close()
     },
   }
   await world.flag(true)

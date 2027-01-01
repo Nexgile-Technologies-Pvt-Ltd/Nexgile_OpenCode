@@ -243,10 +243,10 @@ export async function checkVersionRate(env: Pick<VersionsEnv, 'rateLimits' | 'no
   throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(seconds) }, details: { retryAfterSeconds: seconds } })
 }
 
-/** The document's row, locked (`for update`): names of one document are given one at a time. Null when it is gone. */
+/** The document's row, locked (`for no key update`): names of one document are given one at a time. Null when it is gone. */
 async function lockDocument(tx: OrgTx, documentId: string): Promise<{ projectId: string; specId: string | null } | null> {
   const rows = await tx.named('specs.versions.document_lock')<{ projectId: string; specId: string | null; deleted: boolean }>`
-    select project_id as "projectId", spec_id as "specId", deleted_at is not null as deleted from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for update`
+    select project_id as "projectId", spec_id as "specId", deleted_at is not null as deleted from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
   const row = rows[0]
   return row && !row.deleted ? { projectId: row.projectId, specId: row.specId } : null
 }

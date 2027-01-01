@@ -1,9 +1,11 @@
 /** What people see of how often their hosted Runtime was there, and whom they let hear of a break (RDY-8; `studio-hosted-watch.ts` of packages/platform-client). The numbers come from `settle.ts`, the doors from `help.ts`. */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { OrgTx, Tx } from '@nexgile/db'
 import {
   STUDIO_HOSTED_CAUSES, STUDIO_HOSTED_MOST, STUDIO_HOSTED_SIZES, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedBreaks, type StudioHostedNow, type StudioHostedSetTold, type StudioHostedState,
   type StudioHostedUsed, type StudioHostedWatch,
 } from '@nexgile/platform-client'
+import { wasLastTellingNew } from '../../../audit/recorded.ts'
 import type { AuditSink } from '../../../audit/sink.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { StudioActor } from '../../projects/service.ts'
@@ -13,7 +15,7 @@ import { doorsNow } from './help.ts'
 import { monthFile } from './month.ts'
 import { ceil, type Counted, DAY, dayOf, floor, HOUR, isBad, isGood, kindAt, type LooksOfHour, MINUTE, minutesIn, monthAfter, monthOf, NOTHING, type Span, startOfMonth, uptimeOf, type WindowKind } from './rule.ts'
 import { type DayRow, holdWatched, keptFrom, readDays, readLooks, readWindows, spanOf, type WindowRow } from './store.ts'
-import { newTellSecret, putMessage, runtimeOf, sealTellSecret, type TellEnv } from './tell.ts'
+import { newTellSecret, openTellSecret, putMessage, runtimeOf, sealTellSecret, type TellEnv } from './tell.ts'
 import type { HostedUsed } from './used.ts'
 import { causesWith } from './words.ts'
 
@@ -86,8 +88,8 @@ export function readCursor(after: string | undefined): { at: string | null; id: 
 /** The newest first. */
 export async function listBreaks(tx: Tx, config: Pick<HostedConfig, 'watch'>, orgId: string, hostedId: string, { find, after }: { find: string; after?: string | undefined }): Promise<StudioHostedBreaks> {
   const { at, id } = readCursor(after)
-  const like = `%${find.replace(/[\\%_]/g, '\\$&')}%`
-  const found = tx.fragment`org_id = ${orgId} and hosted_id = ${hostedId} and (${find === ''} or cause_text ilike ${like} or done_text ilike ${like} or to_char(began_at at time zone 'UTC', 'YYYY-MM-DD') like ${like}
+  const looked = lookedForIn(find)
+  const found = tx.fragment`org_id = ${orgId} and hosted_id = ${hostedId} and (${find === ''} or cause_text ~ ${looked} or done_text ~ ${looked} or to_char(began_at at time zone 'UTC', 'YYYY-MM-DD') ~ ${looked}
     or (cause_text is null and cause = any(array(select jsonb_array_elements_text(${JSON.stringify(find === '' ? [] : causesWith(find))}::text::jsonb)))))`
   const rows = await tx.named('studio.hosted.breaks')<FullBreak>`
     select ${breakWith(tx)} from studio_hosted_breaks where ${found} and (${id}::uuid is null or (began_at, id) < (${at}::timestamptz, ${id}::uuid)) order by began_at desc, id desc limit ${W.list + 1}`
@@ -223,11 +225,19 @@ const holdForPeople = async (tx: OrgTx) => {
   return (await holdWatched(tx, id))!
 }
 
+/** For so long the same change again is a second press, because the answer to the first one never came. */
+const SAME_PRESS_MS = 10 * MINUTE
+
 /** The secret of a new https address, or null. */
 export async function setTold(env: WatchServiceEnv, tx: OrgTx, actor: StudioActor, { was, email, url }: StudioHostedSetTold): Promise<string | null> {
   const one = await holdForPeople(tx)
-  const [before] = await tx.named('studio.hosted.told_before')<{ at: Date | null }>`select tell_at as at from studio_hosted_watch where org_id = ${tx.orgId} and hosted_id = ${one.id}`
-  if ((before?.at?.getTime() ?? null) !== (was === null ? null : Date.parse(was))) throw new ApiError('conflict', 'Somebody else changed it meanwhile. Look at it again.', { details: { reason: 'changed' } })
+  const [before] = await tx.named('studio.hosted.told_before')<{ at: Date | null; by: string | null; secret: Uint8Array | null }>`select tell_at as at, tell_by as by, tell_secret_encrypted as secret from studio_hosted_watch where org_id = ${tx.orgId} and hosted_id = ${one.id}`
+  const isSeen = (before?.at?.getTime() ?? null) === (was === null ? null : Date.parse(was))
+  if (!isSeen && before?.at && before.by === actor.userId && before.at.getTime() > env.now() - SAME_PRESS_MS && one.tellEmail === email && one.tellUrl === url) {
+    // The secret of a new address was shown to nobody yet. One that the address had before stays what it is: shown once
+    return before.secret && (await wasLastTellingNew(tx, one.id)) ? openTellSecret(env, tx, one.id, new Uint8Array(before.secret)) : null
+  }
+  if (!isSeen) throw new ApiError('conflict', 'Somebody else changed it meanwhile. Look at it again.', { details: { reason: 'changed' } })
   if (one.tellEmail === email && one.tellUrl === url) return null
   const isNew = url !== null && url !== one.tellUrl
   const secret = isNew ? newTellSecret() : null

@@ -1,4 +1,5 @@
 /** What the page about a workbench (TOL-4) says of it: how much it uses, what may be installed, and what was done on it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
@@ -36,7 +37,7 @@ export const saysMore = ({ says }: Pick<WorkbenchAct, 'says'>): string | null =>
 
 /** Whether an act has these words, in small letters: in what was done, who did it, what the page says of its end, and what it printed, reached, loaded or was refused. */
 export const hasWords = ({ on, by, says, output, reached, refused, packages }: WorkbenchAct, words: string, shown: string): boolean =>
-  [shown, on, by?.name, says, output, ...reached, ...refused.flatMap(({ what, why }) => [what, why]), ...packages.map(({ name, version }) => `${name} ${version}`)].some((text) => text != null && text.toLocaleLowerCase().includes(words))
+  [shown, on, by?.name, says, output, ...reached, ...refused.flatMap(({ what, why }) => [what, why]), ...packages.map(({ name, version }) => `${name} ${version}`)].some((text) => text != null && lookedFor(text).includes(words))
 
 /** So much of an output stands in the shell: what a person looks for is at its end. */
 const LINES = 12

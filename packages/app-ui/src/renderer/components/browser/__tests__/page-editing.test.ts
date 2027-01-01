@@ -98,6 +98,19 @@ describe('PageEditing', () => {
     expect(b.edits).toEqual([])
   })
 
+  test('a value that loads or runs something, or that the element does not have, does not leave the panel', async () => {
+    const b = browser()
+    b.editing.open(look)
+    await settled()
+    b.calls.length = 0
+    b.editing.setValue('background-color', 'url(https://elsewhere.test/a.png)')
+    b.editing.setValue('padding', '1px; display: none')
+    b.editing.setValue('border-radius', '4px')
+    await settled()
+    expect(b.calls).toEqual([])
+    expect(b.editing.now()).toMatchObject({ isBusy: false, problem: null })
+  })
+
   test('taking back: the last one, one of the list, and the newest of the element', async () => {
     const b = browser()
     b.editing.open(look)

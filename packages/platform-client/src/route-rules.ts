@@ -9,15 +9,15 @@
  *    `org` and has a body or query field named `orgId` breaks the rule unless it is listed as an exemption.
  * 3. `runner` routes live under `/internal/v1/runner/` with no `:orgId` or `:workspaceId` (the credential names the
  *    workspace); `operator` routes under `/internal/v1/ops/`. Other internal-listener paths need an exemption.
- * 4. Every `POST` answering 201 or 202 declares `idempotency`; `'supported'` only on `POST` or `PATCH` with a JSON
- *    response; `{ refuse }` needs a reason.
+ * 4. Every `POST` answering 201 or 202 declares `idempotency`; `'supported'` only on `POST`, `PATCH` or `PUT` with a JSON
+ *    response; `{ refuse }` needs a reason. `repeatable` is for a route that changes something and takes no key.
  * 5. A route of Studio (`studio.…`) takes a token with exactly one right of `STUDIO_SCOPES` or `STUDIO_AUDIT_SCOPE`, or says why only people reach it
  *    (`peopleOnly`), and never both (OPN-1).
  * 6. Ids are unique and look like `<area>.<verb>`; no two routes share a method and path; every path parameter has
  *    a schema.
  */
 import type { z } from 'zod'
-import { isNonJsonResponse, pathParamNames, ROUTE_SCOPES, type AnyRouteDef, type RouteTable } from './define.ts'
+import { isNonJsonResponse, pathParamNames, ROUTE_SCOPES, UNSAFE_METHODS, type AnyRouteDef, type RouteTable } from './define.ts'
 import { STUDIO_AUDIT_SCOPE, STUDIO_PEOPLE_ONLY, STUDIO_SCOPES } from './schemas/studio-rights.ts'
 
 /** Public paths outside `/api/v1/` (each fixed by a standard or by load balancers). */
@@ -26,6 +26,8 @@ export const NON_API_PUBLIC_PATHS: Readonly<Record<string, string>> = {
   '/readyz': 'readiness probe (PLT-01)',
   '/mcp': 'MCP endpoint (HND-01)',
   '/.well-known/oauth-authorization-server': 'RFC 8414 fixes this path (HND-06)',
+  '/.well-known/openid-configuration': 'OpenID Connect Discovery 1.0 fixes this path (MCH-13)',
+  '/.well-known/jwks.json': 'the keys beside it (MCH-13)',
   '/.well-known/oauth-protected-resource/mcp': 'RFC 9728 fixes this path (HND-06)',
   '/.well-known/oauth-protected-resource/api': 'RFC 9728 fixes this path (HND-06)',
   '/.well-known/oauth-protected-resource/gateway': 'RFC 9728 fixes this path (HND-05)',
@@ -124,7 +126,7 @@ export function structuralRouteProblems(route: AnyRouteDef): RouteRuleProblem[] 
   const idem = route.idempotency
   if (idem !== undefined) {
     if (idem === 'supported') {
-      if (route.method !== 'POST' && route.method !== 'PATCH') add('idempotency', `idempotency 'supported' is for POST and PATCH routes, not ${route.method}`)
+      if (route.method !== 'POST' && route.method !== 'PATCH' && route.method !== 'PUT') add('idempotency', `idempotency 'supported' is for POST, PATCH and PUT routes, not ${route.method}`)
       if (isNonJsonResponse(route.response)) add('idempotency', `idempotency 'supported' needs a JSON response (got ${route.response.kind})`)
     } else if (typeof idem === 'object' && idem !== null && 'byHandler' in idem) {
       if (!isReason(idem.byHandler)) add('idempotency', 'idempotency { byHandler } needs a reason')
@@ -135,6 +137,7 @@ export function structuralRouteProblems(route: AnyRouteDef): RouteRuleProblem[] 
   } else if (route.method === 'POST' && (route.status === 201 || route.status === 202)) {
     add('idempotency', `is a POST answering ${route.status}; declare idempotency: 'supported' or { refuse: '<reason>' }`)
   }
+  if (route.repeatable && (idem === 'supported' || !UNSAFE_METHODS.includes(route.method))) add('idempotency', `has repeatable, which is for a route that changes something without an Idempotency-Key`)
   return out
 }
 

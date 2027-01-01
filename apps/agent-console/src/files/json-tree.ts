@@ -3,6 +3,7 @@
  * it stands, and which parts have the letters in them that somebody looks for.
  */
 import { type JsonNode, sayPlace } from '@nexgile/agent-spec/json-text'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 
 export interface Misfit {
   /** `articles[2].total`. Empty: the whole of it. */
@@ -102,7 +103,7 @@ function shortly(node: JsonNode): string {
 
 /** The parts that have these letters in them, with all around them and all below what is named so. Null: nobody looks for anything. */
 export function foundIn(root: JsonNode, looked: string): ReadonlySet<JsonNode> | null {
-  const letters = looked.trim().toLowerCase()
+  const letters = lookedFor(looked.trim())
   if (letters === '') return null
   const found = new Set<JsonNode>()
   const addAll = (node: JsonNode): void => {
@@ -110,10 +111,10 @@ export function foundIn(root: JsonNode, looked: string): ReadonlySet<JsonNode> |
     for (const { node: child } of childrenOf(node)) addAll(child)
   }
   const look = (node: JsonNode): boolean => {
-    if (!isBranch(node)) return node.raw.toLowerCase().includes(letters) && Boolean(found.add(node))
+    if (!isBranch(node)) return lookedFor(node.raw).includes(letters) && Boolean(found.add(node))
     let isIn = false
     for (const { name, node: child } of childrenOf(node)) {
-      if (name?.toLowerCase().includes(letters)) addAll(child)
+      if (lookedFor(name ?? '').includes(letters)) addAll(child)
       else if (!look(child)) continue
       isIn = true
     }

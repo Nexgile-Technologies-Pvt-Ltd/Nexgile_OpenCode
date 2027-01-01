@@ -60,13 +60,13 @@ export function findingSourceHandlers(deps: AppDeps): Handlers<typeof FINDING_SO
     return one
   }
   const mayStart = (ctx: RequestContext): boolean => ctx.principal.kind === 'user' && may(ctx, 'security.write') && startsOutside(deps, ctx.org!.orgId, personOf(ctx)!)
-  async function shown(ctx: RequestContext, id?: string): Promise<RepairBatch[]> {
+  async function shown(ctx: RequestContext, which: Parameters<typeof shownBatches>[3]): Promise<RepairBatch[]> {
     const [orgId, userId] = [ctx.org!.orgId, personOf(ctx)]
     const open = await openRepositories(deps, { orgId, userId })
-    return inOrg(ctx, 'security.batches', (tx) => shownBatches(tx, open, { userId, publicUrl: deps.config.publicOrigin, mayStop: may(ctx, 'security.write') }, id))
+    return inOrg(ctx, 'security.batches', (tx) => shownBatches(tx, open, { userId, publicUrl: deps.config.publicOrigin, mayStop: may(ctx, 'security.write') }, which))
   }
   async function batch(ctx: RequestContext, id: string): Promise<RepairBatch> {
-    const [one] = await shown(ctx, id)
+    const [one] = await shown(ctx, { id })
     if (!one) throw new ApiError('not_found')
     return one
   }
@@ -121,7 +121,7 @@ export function findingSourceHandlers(deps: AppDeps): Handlers<typeof FINDING_SO
         return inOrg(ctx, 'security.batches.offer', (tx) => offer(tx, open, query, mayStart(ctx)))
       },
     },
-    'security.batches.list': { authz: READ, rateLimit: READS, audit: null, handle: async (ctx) => ({ items: await shown(ctx) }) },
+    'security.batches.list': { authz: READ, rateLimit: READS, audit: null, handle: async (ctx, { query }) => ({ items: await shown(ctx, { area: query.area }) }) },
     'security.batches.start': {
       authz: WRITE, rateLimit: STARTS, audit: OWN_ROWS,
       async handle(ctx, { params: { orgId }, body }) {

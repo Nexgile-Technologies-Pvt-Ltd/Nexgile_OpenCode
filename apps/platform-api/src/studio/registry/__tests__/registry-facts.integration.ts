@@ -58,19 +58,21 @@ describe('what stands in a package', () => {
     await r.project('Refunds', [
       agent('a', 'Own file', { input: letter, memory: { about: 'customer' }, calculate: { seconds: 5 }, write_files: { kinds: ['docx'] } }),
       agent('b', 'By tools', { tools: ['read:folder', 'read:find', 'read:look', 'read:plain', 'read:nothing', 'action:keep'] }),
-      agent('c', 'By a step'), agent('d', 'With a workbench of a step'), agent('e', 'Plain', { tools: ['read:plain', 'rule:limit'] }), agent('f', 'Own workbench', { workbench: { packages: [] } }),
+      agent('c', 'By a step'), agent('d', 'With a workbench of a step'), agent('e', 'Plain', { tools: ['read:plain', 'rule:limit'] }), agent('f', 'Own workbench', { workbench: { packages: [] } }), agent('g', 'Repairs', { workbench: { repositories: [{ connection: 'code', repository: 'acme/shop' }] } }), agent('h', 'Repairs in a step'),
       readFile('folder', { files_in: '/letters' }), readFile('find', { search: 'letters', limit: 3 }), readFile('look', { browse: '${input.address}' }), readFile('plain', { method: 'GET', path: '/invoices' }), file('ontology/actions/keep.yaml', { id: 'keep', call: { put: '${input.letter}' } }),
-      workflow('one', ['manual'], [asks('c', 'computer', { browser: { sites: ['a.example.test'] }, files: true, commands: { seconds: 5 } }), asks('d', 'workbench')]),
+      workflow('one', ['manual'], [asks('c', 'computer', { browser: { sites: ['a.example.test'] }, files: true, commands: { seconds: 5 } }), asks('d', 'workbench'), asks('h', 'workbench', { workbench: { repositories: [{ connection: 'code', repository: '${input.repository}' }] } })]),
     ])
     expect((await facts('Own file')).can).toEqual(['files', 'write_files', 'code', 'memory'])
     expect((await facts('By tools')).can).toEqual(['files', 'search', 'write_files', 'browser'])
-    expect((await facts('By a step')).can).toEqual(['files', 'write_files', 'browser', 'code'])
-    expect((await facts('With a workbench')).can).toEqual(['code'])
+    expect((await facts('By a step')).can).toEqual(['files', 'write_files', 'browser', 'code', 'shell'])
+    expect((await facts('With a workbench')).can).toEqual(['code', 'shell'])
     expect((await facts('Plain')).can).toEqual([])
-    expect((await facts('Own workbench')).can).toEqual(['code'])
+    expect((await facts('Own workbench')).can).toEqual(['code', 'shell'])
+    expect((await facts('Repairs')).can).toEqual(['code', 'shell', 'repositories'])
+    expect((await facts('Repairs in a step')).can).toEqual(['code', 'shell', 'repositories'])
     // the page of the agent names a workflow with a workbench too
     const { project: { id } } = ((await r.one('With a workbench of a step')) as StudioRegistryOwn).agent
-    expect((await r.call(r.viewer, 'GET', `/agents/${id}/d`)).body).toMatchObject({ usedBy: [{ kind: 'workflow', id: 'one' }], item: { facts: { can: ['code'], starts: ['hand'] } } })
+    expect((await r.call(r.viewer, 'GET', `/agents/${id}/d`)).body).toMatchObject({ usedBy: [{ kind: 'workflow', id: 'one' }], item: { facts: { can: ['code', 'shell'], starts: ['hand'] } } })
   })
 
   test('the shape of the answer and the language; a file with mistakes, or none that can be read, breaks nothing', async () => {

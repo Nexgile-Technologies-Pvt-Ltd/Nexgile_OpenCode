@@ -21,6 +21,7 @@
  *   (WEB-08: no read on mount, focus or a timer). Escape twice within 1 s leaves the view instead.
  */
 
+import { latinOf } from '@nexgile/ui/letter-key'
 import {
   BROWSER_LIVE_VIEW_LIMITS,
   type BrowserPanelInput,
@@ -324,7 +325,7 @@ export function createLiveKeys(options: {
         lastEscape = at
       }
       if (!options.interactive() || composing(event)) return 'default'
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'v') {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && latinOf(event) === 'v') {
         void paste()
         return 'handled'
       }

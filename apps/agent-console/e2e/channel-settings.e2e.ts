@@ -87,7 +87,7 @@ test('an administrator adds Microsoft Teams, and the bot works at once', async (
   const comes = page.waitForEvent('download')
   await box(page).getByRole('link', { name: 'Download the app file' }).click()
   const file = await comes
-  expect(file.suggestedFilename()).toMatch(/\.zip$/)
+  expect(file.suggestedFilename()).toBe('teams-app-quay.zip')
   expect(readFileSync(await file.path()).subarray(0, 2).toString()).toBe('PK')
 
   // the bot does not know who asks for a test message, and the page says what to do first
@@ -288,7 +288,9 @@ test('what the settings file sets up is shown and not changed, and where no page
   await expectAccessible(page)
 
   const { page: none } = await open(bench, context, 'isthmus')
-  await expect(main(none)).toContainText('Whoever looks after the Runtime adds one in its settings.')
+  await expect(main(none)).toContainText('This area has no channel yet.')
+  await expect(main(none)).toContainText('Pages may not change settings in this area. An administrator turns the part “Changing settings” on, on the page “New parts”. Or whoever looks after the Runtime adds a channel in its settings.')
+  await expect(main(none).getByRole('link', { name: 'New parts', exact: true })).toBeVisible()
   await expect(main(none).getByRole('link', { name: 'Add a channel' })).toHaveCount(0)
   await none.goto(`${bench.address}/areas/isthmus/channels?open=teams`)
   await expect(box(none, 'Add Microsoft Teams')).toContainText('Pages may not change settings in this area.')
@@ -300,7 +302,7 @@ test('what the settings file sets up is shown and not changed, and where no page
   }
 })
 
-test('dark, in German, on a phone and at the largest zoom; with 1,000 agents the box is there within a second', async ({ context, bench }) => {
+test('dark, in German, on a phone and at the largest zoom; with 1,000 agents the box is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'gangway', { path: 'channels?open=teams' })
   await added(page)
   await page.getByLabel('Language').selectOption('de')
@@ -318,18 +320,24 @@ test('dark, in German, on a phone and at the largest zoom; with 1,000 agents the
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ colorScheme: 'light' })
   await page.getByLabel(/Sprache|Language/).selectOption('en')
-  await page.route(/\/channels\/teams$/, async (route) => {
-    const answer = await route.fetch()
-    await route.fulfill({ json: { ...(await answer.json()), agents: Array.from({ length: 1000 }, (_, n) => ({ id: `crowd.agent-${n}`, title: `Agent ${n} of many` })) } })
+  // put in by the page itself: with `route`, Safari's engine now and then ends with an error of its own when a page is left while its files still come
+  await page.addInitScript(() => {
+    const plain = globalThis.fetch
+    const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
+      const answer = await plain(url, init)
+      if (!url.endsWith('/channels/teams') || !answer.ok) return answer
+      return Response.json({ ...(await answer.json()), agents: Array.from({ length: 1000 }, (_, n) => ({ id: `crowd.agent-${n}`, title: `Agent ${n} of many` })) })
+    }
+    Object.assign(globalThis, { fetch })
   })
   const took: number[] = []
   for (let time = 0; time < 20; time++) {
     await page.goto(`${bench.address}/areas/gangway/overview`)
     await expect(page.getByRole('heading', { level: 1, name: 'Gangway' })).toBeVisible()
-    const begun = Date.now()
-    await page.goto(`${bench.address}/areas/gangway/channels?open=teams`)
+    await page.goto(`${bench.address}/areas/gangway/channels?open=teams`, { waitUntil: 'commit' })
+    // asked in the page with each frame: `expect` looks again only after half a second
+    took.push(await (await page.waitForFunction(() => [...document.querySelectorAll('main label')].some((one) => one.textContent.includes('of many') && one.checkVisibility()) && performance.now(), null, { polling: 'raf' })).jsonValue() as number)
     await expect(box(page).getByRole('checkbox').first()).toBeVisible()
-    took.push(Date.now() - begun)
   }
   const p95 = took.sort((a, b) => a - b)[18]!
   console.log(`the box with 1,000 agents: ${p95} ms (p95 of ${took.length})`)

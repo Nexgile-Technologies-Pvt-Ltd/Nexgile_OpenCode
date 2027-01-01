@@ -62,7 +62,7 @@ export interface MadeUpIncident {
   messages?: Array<{ kind: string; at: number; text: string; links?: Array<{ label: string; url: string }>; state?: string; problem?: string }>
 }
 /** The addresses of the pages, in the order of the incidents. Times in minutes are counted from the beginning of each. */
-export async function madeUpIncidents(world: IncidentWorld, agentId: string | null, incidents: readonly MadeUpIncident[], first = 1): Promise<string[]> {
+export async function madeUpIncidents(world: Pick<IncidentWorld, 'org'> & { project: Pick<IncidentWorld['project'], 'id'>; repositories: ReadonlyArray<{ id: string }> }, agentId: string | null, incidents: readonly MadeUpIncident[], first = 1): Promise<string[]> {
   const org_id = world.org.id
   const rows: Record<'incidents' | 'incident_events' | 'incident_messages', object[]> = { incidents: [], incident_events: [], incident_messages: [] }
   const ids = incidents.map((one, n) => {

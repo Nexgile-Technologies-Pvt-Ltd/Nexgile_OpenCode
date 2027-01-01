@@ -342,11 +342,12 @@ describe('drafts from this database', () => {
     expect(progress.tables.length).toBeGreaterThan(10)
     expect(before.length).toBeGreaterThan(1)
     const asked: string[] = []
-    // The same connection opens again by itself
+    // Its other connections were cut in the same moment, and the network says so a moment later. Then the same connection opens again by itself
+    await Bun.sleep(500)
     const again = await drafts({ ...victim.reader, matches: async (question) => { asked.push(linkName(question)); return await victim.reader.matches(question) } }, { progress })
     expect(asked.filter((one) => before.includes(one))).toEqual([])
     expect(again.map).toEqual(whole.map)
-  })
+  }, 60_000)
 })
 
 describe('SQL that somebody else wrote', () => {

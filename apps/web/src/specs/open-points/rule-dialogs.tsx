@@ -7,7 +7,7 @@
  * IMP-7: the same three answers about an oddity, which is no rule: they show what the product does. While `specs.oddities`
  * is on, the first two also ask who relies on it, and until when it stays or by when it is fixed.
  */
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_LIMITS, type OpenPoint } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
@@ -151,7 +151,7 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, alike, start 
   )
 }
 
-export function UnknownRuleDialog({ point, members, me, onClose, onSend, onDone }: DialogProps<Outcome> & { members: Members; me: string }) {
+export function UnknownRuleDialog({ point, members, peopleNotRead, me, onClose, onSend, onDone }: DialogProps<Outcome> & { members: Members; peopleNotRead?: ReactNode; me: string }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend({ onSend, onDone })
@@ -196,6 +196,7 @@ export function UnknownRuleDialog({ point, members, me, onClose, onSend, onDone 
           {fault('due')}
         </div>
       </div>
+      {peopleNotRead}
       <TextArea name="reason" label={t('specs.openPoints.unknown.reason')} hint={t('specs.sources.add.optional')} value={reason} fault={tried ? faults.reason : null} busy={busy} onChange={setReason} />
     </Shell>
   )

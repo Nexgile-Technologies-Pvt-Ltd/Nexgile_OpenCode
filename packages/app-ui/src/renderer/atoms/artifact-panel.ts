@@ -69,6 +69,8 @@ export interface ChatScrollTarget {
   turnId?: string
   artifactId?: string
   version?: number
+  /** A step of the chat (WIS-6): its message, and the call of its tool, which this page knows also while its messages have names of their own. */
+  step?: { id: string; call?: string }
 }
 
 export const chatScrollTargetAtom = atom<ChatScrollTarget | null>(null)

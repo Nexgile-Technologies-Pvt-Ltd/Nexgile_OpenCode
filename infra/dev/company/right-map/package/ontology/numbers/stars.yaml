@@ -1,0 +1,13 @@
+id: stars
+title: Stars for claims
+description: "What clients give on average when their claim is closed. Each claim counts once, and claims without stars do not count."
+thing: claim
+formula: average(stars)
+where: not is_missing(stars)
+unit: stars
+day: written_at
+known: { from: 2026-01-01, to: 2026-12-31, is: "3.69" }
+state: approved
+source: { kind: document, ref: sales-handbook.md, quote: Claims without stars do not count in the average. }
+owner: role:support-head
+valid: { from: 2027-01-01, until: null }

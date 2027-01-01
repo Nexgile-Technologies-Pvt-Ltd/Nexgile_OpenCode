@@ -115,7 +115,7 @@ export function useWillWords() {
 }
 
 export interface WhatItWillBeProps {
-  tree: Pick<RecoveryTree, 'rates' | 'spentUsd' | 'isNew'>
+  tree: Pick<RecoveryTree, 'rates' | 'spentUsd' | 'isNew' | 'designPages'>
   plan: TreePlan
   /** Something several features share gets a page of design, and the map comes, only with the whole. */
   isWhole: boolean
@@ -126,6 +126,8 @@ export interface WhatItWillBeProps {
   kept: number
   /** Nothing else is to write than so many pages of the system's design; null: features are. */
   designsOnly: number | null
+  /** #2420: files and tickets that are new since the pages were written, where every feature has one: they are laid beside these. */
+  compares: number
   /** The field for the most it may cost; null for who may not say it. */
   amount: { id: string; typed: string; fault: string | null; onType(typed: string): void } | null
   /** The budget is not enough: what can be done about it. */
@@ -134,7 +136,7 @@ export interface WhatItWillBeProps {
   children?: ReactNode
 }
 
-export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, designsOnly, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
+export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, designsOnly, compares, amount, onChooseWithin, onRaise, children }: WhatItWillBeProps) {
   const { t } = useTranslation()
   const { estimate: e, within } = plan
   const time = timeRoughly(e.minutes)
@@ -147,11 +149,15 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
     ['requirements', t('specs.recovery.tree.will.requirements'), about(e.requirements)],
     ['criteria', t('specs.recovery.tree.will.criteria'), about(e.criteria)],
     // the map is drawn from code
-    ['designs', t('specs.recovery.tree.will.designs'), isWhole && !tree.isNew && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
+    ['designs', t('specs.recovery.tree.will.designs'), isWhole && !tree.isNew && tree.designPages !== 0 && e.designs > 0 ? t('specs.recovery.tree.will.withMap', { number: formatNumber(e.designs) }) : formatNumber(e.designs)],
     ['time', t('specs.recovery.tree.will.time'), t(time.key, time.values)],
     ...(isUnpriced ? [] : [['cost', t('specs.recovery.tree.will.cost'), cost] as [string, string, string]]),
   ]
-  const rows = designsOnly === null ? all : designsOnly === 0 ? [] : [['designs', t('specs.recovery.tree.will.designs'), formatNumber(designsOnly)] as const]
+  const only: Array<[string, string, string]> = [
+    ...((designsOnly ?? 0) > 0 ? [['designs', t('specs.recovery.tree.will.designs'), formatNumber(designsOnly!)] as [string, string, string]] : []),
+    ...(compares > 0 ? [['compares', t('specs.recovery.tree.will.compares'), formatNumber(compares)] as [string, string, string]] : []),
+  ]
+  const rows = designsOnly === null ? all : only
   return (
     <Card title={t(isWhole ? 'specs.recovery.tree.will.title' : 'specs.recovery.tree.will.titlePart')} data-tree-card="will">
       {rows.length > 0 && <dl className="flex min-w-0 flex-col divide-y divide-border text-label-sm" aria-live="polite">
@@ -163,7 +169,7 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
         ))}
       </dl>}
       {kept > 0 && <p className="text-label-sm" data-tree-kept={kept}>{t('specs.recovery.tree.built.kept', { count: kept, number: formatNumber(kept) })}</p>}
-      {isUnpriced && designsOnly !== 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
+      {isUnpriced && rows.length > 0 && <p className="text-label-sm" data-tree-no-price=""><WithoutPrice of={amount ? 'amount' : 'run'} /></p>}
       {!isUnpriced && designsOnly === null && <p className="text-label-sm text-secondary" data-tree-basis={tree.rates.basis}>{t(tree.rates.basis === 'measured' ? 'specs.recovery.tree.will.measured' : 'specs.recovery.tree.will.assumed')}</p>}
       {designsOnly === null && e.pages > 0 && <p className="text-label-sm text-secondary" data-tree-proposed="">{t('specs.recovery.tree.will.proposed')}</p>}
       {tree.spentUsd > 0 && <p className="text-label-sm text-secondary" data-tree-spent={tree.spentUsd}>{t('specs.recovery.tree.will.spent', { spent: money(tree.spentUsd) })}</p>}
@@ -186,14 +192,15 @@ export function WhatItWillBe({ tree, plan, isWhole, budget, isUnpriced, kept, de
   )
 }
 
-export function HowItWorks({ helpers, words, prices, model, onModel, weaker = false, onWeaker = null }: { helpers: number; words: ModelWordsHere | null; /** What the run costs by each word. */ prices?: PriceByWord | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
+export function HowItWorks({ helpers, words, prices, model, onModel, weaker = false, onWeaker = null }: { /** Null: nothing is written, so no helpers share the work. */ helpers: number | null; words: ModelWordsHere | null; /** What the run costs by each word. */ prices?: PriceByWord | null; model: ModelChoice; /** Null for who cannot approve. */ onModel: ((word: ModelChoice) => void) | null; /** TIM-3: a weaker model may go on while the one for a step is away. */ weaker?: boolean; onWeaker?: ((weaker: boolean) => void) | null }) {
   const { t } = useTranslation()
   const isChoice = mayChooseModel(words)
-  const many = t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })
+  const many = helpers === null ? null : t('specs.recovery.tree.how.helpers', { count: helpers, number: formatNumber(helpers) })
+  if (!isChoice && many === null) return null
   return (
     <Card title={t('specs.recovery.tree.how.title')} data-tree-card="how">
       {isChoice
-        ? <WorkWord words={words} value={model} prices={prices} hint={`${t(wordHint(model))} ${many}`} onChange={onModel} />
+        ? <WorkWord words={words} value={model} prices={prices} hint={[t(wordHint(model)), many].filter(Boolean).join(' ')} onChange={onModel} />
         : <p className="text-label-sm text-secondary">{many}</p>}
       {isChoice && onWeaker && <WeakerTick value={weaker} onChange={onWeaker} />}
     </Card>
@@ -212,13 +219,15 @@ export function WhatNobodyWrote({ needs }: { needs: readonly string[] }) {
   )
 }
 
-export function WhereTheyDiffer({ found, isKept = false, onShow }: { found: readonly FoundDifference[]; /** Nothing is written, so nothing gets a flag. */ isKept?: boolean; onShow(id: string): void }) {
+export function WhereTheyDiffer({ found, known = 0, isKept = false, onShow }: { found: readonly FoundDifference[]; /** So many that earlier runs found: their reports have them. */ known?: number; /** Nothing is written, so nothing gets a flag. */ isKept?: boolean; onShow(id: string): void }) {
   const { t } = useTranslation()
-  if (found.length === 0) return null
+  const earlier = known > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-tree-known={known}>{t('specs.recovery.tree.differences.known', { count: known, number: formatNumber(known) })}</p>
+  if (found.length === 0) return earlier || null
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-xl border border-info/50 bg-info-tint p-4" aria-label={t('specs.recovery.tree.differences.label')} data-tree-card="differences" data-tree-differences={found.length}>
       <h3 className="flex min-w-0 items-start gap-2 text-label font-semibold"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-info" /><span className="min-w-0 wrap-anywhere">{t('specs.recovery.tree.differences.title', { count: found.length, number: formatNumber(found.length) })}</span></h3>
       <p className="text-label-sm">{t(isKept ? 'specs.recovery.tree.built.differ' : 'specs.recovery.tree.differences.text')}</p>
+      {earlier}
       <details className="min-w-0 text-label-sm">
         <summary className="cursor-pointer py-1.5 font-medium">{t('specs.recovery.tree.differences.show')}</summary>
         <ul className="flex min-w-0 flex-col divide-y divide-border">

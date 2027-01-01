@@ -7,6 +7,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Ban, Clock, Hourglass, MessageSquareShare, Pause, Play, RefreshCw, Wallet } from 'lucide-react'
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { budgetEndWords } from '@nexgile/shared/budgets'
 import { idleDuration, THREAD_RETRY_ATTEMPTS } from '@nexgile/shared/threads/limits'
+import { hostNow } from '@nexgile/ui/host-clock'
 import { useMemberId } from '@/host'
 
 type EventEntry = Extract<ProjectChatEntry, { kind: 'event' }>
@@ -62,7 +64,7 @@ export function PausedBanner({ workspaceId, projectSlug, pausedAt }: { workspace
 function useBudgetEndWords(): (end: NonNullable<EventEntry['budgetEnd']>) => { title: string; text: string } {
   const { t, i18n } = useTranslation()
   const memberId = useMemberId()
-  return (end) => budgetEndWords(end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && end.person === memberId })
+  return (end) => budgetEndWords(end, { say: (key, values) => t(key, values), language: i18n.language, isOwn: memberId !== undefined && end.person === memberId, now: new Date(hostNow()) })
 }
 
 /** A thread's card while it tries a failed request again, waits for a provider limit, or Pause stopped it. */
@@ -136,7 +138,7 @@ export function LimitEventLine({ entry, thread }: { entry: EventEntry; thread?: 
     case 'idle_wake':
       icon = <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       text = entry.tokens
-        ? t('threads.limits.idleWake', { title: thread?.title ?? '', idle: idleWords(entry.minutes ?? 0), tokens: entry.tokens.toLocaleString() })
+        ? t('threads.limits.idleWake', { title: thread?.title ?? '', idle: idleWords(entry.minutes ?? 0), tokens: entry.tokens.toLocaleString(shownLocale()) })
         : t('threads.limits.idleWakeNoTokens', { title: thread?.title ?? '', idle: idleWords(entry.minutes ?? 0) })
       break
     case 'paused':

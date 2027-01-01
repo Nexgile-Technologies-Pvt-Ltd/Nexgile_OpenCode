@@ -106,6 +106,30 @@ test('conditions: a document without the field goes, unless somebody says that i
   expect((await settings()).settings.where).toEqual([])
 })
 
+test('whoever goes on right after saving keeps what they write, also when the page hears only then what holds', async ({ page, context, bench }) => {
+  const { settings, others, keep } = await settingsOf(bench, context, page)
+  const [limit, length] = [main(page).getByLabel('Parts for the agent'), main(page).getByLabel('Characters of a part', { exact: true })]
+  await limit.fill('15')
+  let letThrough = (): void => {}
+  const held = new Promise<void>((done) => (letThrough = done))
+  await page.route(/\/settings$/, async (route) => {
+    if (route.request().method() === 'GET') await held
+    await route.continue()
+  })
+  await keep()
+  await length.fill('900')
+  // somebody else was there in the same moment: what this person has not touched since is as it holds now
+  await others({ alike: 'once' })
+  letThrough()
+  await expect(main(page).getByLabel('When parts are alike')).toHaveValue('once')
+  await expect(length).toHaveValue('900')
+  await expect(limit).toHaveValue('15')
+  await keep()
+  // another length reads the document again, and until then the one before holds
+  const holds = await settings()
+  expect(holds.rebuild?.settings ?? holds.settings).toMatchObject({ limit: 15, alike: 'once', length: 900 })
+})
+
 test('somebody else changes the settings meanwhile: the page says what, and only what this person has changed is sent', async ({ page, context, bench }) => {
   const { settings, others, keep } = await settingsOf(bench, context, page)
   await main(page).getByLabel('Parts for the agent').fill('15')
@@ -121,6 +145,22 @@ test('somebody else changes the settings meanwhile: the page says what, and only
   expect((await settings()).settings).toMatchObject({ limit: 15, alike: 'once' })
   await expect(main(page).getByLabel('When parts are alike')).toHaveValue('once')
   await expect(main(page)).not.toContainText('Somebody else has changed')
+})
+
+test('a version that changed how the base is searched says which settings, with what held before', async ({ page, context, bench }) => {
+  const { others } = await settingsOf(bench, context, page)
+  await others({ meaning: 0.3, limit: 8 })
+  await main(page).getByRole('link', { name: 'Versions', exact: true }).click()
+  await main(page).getByRole('link', { name: 'What is different in version 2' }).click()
+  await expect(main(page)).toContainText('No document is different.')
+  await expect(main(page).locator('[data-settings] li')).toHaveText(['Weight of the meaning: 0.3 instead of 0.6', 'Parts for the agent: 8 instead of 5'])
+  // the other way round, and beside nothing
+  await main(page).getByRole('combobox', { name: /^From/ }).selectOption({ label: 'Version 2' })
+  await main(page).getByRole('combobox', { name: /^To/ }).selectOption({ label: 'Version 1' })
+  await expect(main(page).locator('[data-settings] li').first()).toHaveText('Weight of the meaning: 0.6 instead of 0.3')
+  await main(page).getByRole('combobox', { name: /^From/ }).selectOption({ value: '0' })
+  await expect(main(page).locator('[data-what=added]')).toHaveCount(1)
+  await expect(main(page).locator('[data-settings]')).toHaveCount(0)
 })
 
 test('a new length reads all documents again: everybody finds what they found until it is done, and then the new parts answer', async ({ page, context, bench }) => {
@@ -256,4 +296,7 @@ test('what an area lacks is said beside the setting: no model for the meaning, n
   await main(page).getByLabel('At most for drafts in a day, in US dollars').fill('0')
   await main(page).getByRole('button', { name: 'Keep these settings' }).click()
   await expect(main(page)).toContainText('Write an amount from 0.01 to 1,000.')
+  await main(page).getByLabel('At most for drafts in a day, in US dollars').fill('1.000')
+  await main(page).getByRole('button', { name: 'Keep these settings' }).click()
+  await expect(main(page)).toContainText('This can be read in two ways.')
 })

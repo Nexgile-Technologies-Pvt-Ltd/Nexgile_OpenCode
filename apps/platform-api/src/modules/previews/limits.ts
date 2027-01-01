@@ -123,10 +123,10 @@ export class Places {
 
   /** Waits for its turn; null when it took too long, or the one who asked went away. */
   async wait(id: string, gone: AbortSignal): Promise<(() => void) | null> {
-    const until = Date.now() + (this.most.waitMs ?? PLACE_WAIT_MS)
+    const until = performance.now() + (this.most.waitMs ?? PLACE_WAIT_MS)
     for (;;) {
       const place = this.take(id)
-      if (place || this.waiting.length >= MOST_WAITING || gone.aborted || Date.now() >= until) return place
+      if (place || this.waiting.length >= MOST_WAITING || gone.aborted || performance.now() >= until) return place
       await new Promise<void>((resolve) => {
         const one = { id, go: () => end() }
         const end = () => {
@@ -139,7 +139,7 @@ export class Places {
           if (at !== -1) this.waiting.splice(at, 1)
           end()
         }
-        const timer = setTimeout(leave, Math.max(1, until - Date.now()))
+        const timer = setTimeout(leave, Math.max(1, until - performance.now()))
         gone.addEventListener('abort', leave, { once: true })
         this.waiting.push(one)
       })

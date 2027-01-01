@@ -60,7 +60,7 @@ test.each([
   await stands(runId)
   expect(await troubleOf(runId)).toMatchObject({ trouble, workerId: null, steps: [{ step, error: why().message }] })
   expect((await w.row(runId)).state).toBe('waiting')
-  expect(await w.waits.tell({ areaId: 'finance', event: 'paid', key: trouble, value: { amount: '1.00' }, eventId: `e-${trouble}` })).toBe(1)
+  expect(await w.waits.tell({ areaId: 'finance', event: 'paid', key: trouble, value: { amount: '1.00' }, eventId: `e-${trouble}`, by: { kind: 'person', id: 'person-2' } })).toBe(1)
   await Bun.sleep(1500)
   expect(await w.engine.result(runId)).toBeNull()
   expect(w.notices.filter(({ kind }) => kind === 'run_stands_still')).toEqual([{ kind: 'run_stands_still', runId, needs: step === '@version' ? 'version' : 'release', says: why().message }])

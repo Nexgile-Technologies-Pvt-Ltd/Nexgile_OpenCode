@@ -1,6 +1,7 @@
 /** The model that makes pictures (FIL-6): how both providers are asked, what becomes of each of their answers, and who may ask at all. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
+import { whoseTexts } from '../../classes/index.ts'
 import type { Stop, StopQuestion } from '../../contracts/index.ts'
 import { quickClock } from '../../models/__tests__/setup.ts'
 import { type ModelNotice, readModelSettings, statesInMemory } from '../../models/index.ts'
@@ -197,6 +198,10 @@ describe('who may ask', () => {
     expect(await none(PICTURE, { labels: ['eu', 'no-training'] })).toEqual(Array.from({ length: 2 }, () => ['not_for_agent', expect.stringContaining('no-training')]))
     expect(await none(PICTURE, {}, { whyNot: () => 'The organisation does not allow it.' })).toEqual(Array.from({ length: 2 }, () => ['not_for_agent', expect.stringContaining('The organisation does not allow it.')]))
     expect(await none(PICTURE, {}, { refuses: async (_of, names) => (names.includes('made-up-image-1') ? 'The unit does not allow it.' : null) })).toEqual(Array.from({ length: 2 }, () => ['not_for_agent', expect.stringContaining('The unit does not allow it.')]))
+    // the words for a picture are of a case, and its class can say which models may have them (GRD-3)
+    const classes = (own: string) => ({ classes: { isOn: () => true, whyNoModel: async (areaId: string, _of: object, { name }: { name: string }) => (areaId === 'finance' && name !== own ? 'It has the class PROTECTED.' : null) } })
+    expect(await none(PICTURE, {}, classes('own-au'))).toEqual(Array.from({ length: 2 }, () => ['not_for_agent', expect.stringContaining('It has the class PROTECTED.')]))
+    expect(await modelsWith(PICTURE, classes('openai')).models.of(ASKS)).not.toBeNull()
     expect(await modelsWith().models.of({ ...ASKS, labels: ['eu'] })).not.toBeNull()
     expect(vendors.asked).toEqual([])
   })
@@ -209,6 +214,15 @@ describe('a test of the model', () => {
     expect(vendors.asked).toMatchObject([{ number: 1, words: expect.stringContaining('parcel') }])
     vendors.next = ['webp']
     expect((await tryPictures(models, ASKS, never)).line.message).toBe('It made a picture of 60 × 90 dots, as WEBP. It was asked for 1024 × 1024.')
+  })
+
+  test('is about no case: rules for classes do not count it as one of the highest class', async () => {
+    const said: unknown[] = []
+    const classes = { isOn: () => true, whyNoModel: async () => { said.push(whoseTexts()); return whoseTexts().textsOf === undefined ? 'It has the class PROTECTED.' : null } }
+    const { models } = modelsWith(PICTURE, { classes })
+    expect(await tryPictures(models, ASKS, never)).toMatchObject({ problem: null, line: { state: 'yes' } })
+    expect(said).toEqual([{ textsOf: [] }])
+    expect(await models.make(ASKS, { words: 'One parcel', size: 'square', number: 1 }, never)).toMatchObject({ kind: 'failed', code: 'not_set_up' })
   })
 
   test('says in plain words why there is none', async () => {

@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GuestDocumentDetail, GuestPlace } from '@nexgile/platform-client'
+import type { GuestDocumentDetail, GuestPlace, SpecMapWordsOfDocument } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { nameProps, shortName } from '../shell/display'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -27,6 +27,7 @@ import { SpecDocumentEditor } from '../specs/editor/SpecDocumentEditor'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { sharedFileName } from '../specs/shares/model'
 import { specsProblem } from '../specs/specs-errors'
+import { NO_MAP_WORDS, type ProjectMapWords } from '../specs/terms/map-words'
 import { InvitationMessage } from './GuestInvitePage'
 import { DocumentSignatures } from '../specs/signatures/DocumentSignatures'
 import { GuestSigning } from './GuestSigning'
@@ -93,6 +94,9 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
 
   const ready = doc.status === 'ready' ? doc.value : null
   const links = useMemo(() => new Map((ready?.links ?? []).map(link => [link.href, link.documentId])), [ready?.links])
+  // USE-5: the same words keep their object while the document is read again, so that an open card stays
+  const said = ready?.mapWords ? JSON.stringify(ready.mapWords) : null
+  const mapWords = useMemo((): ProjectMapWords => (said === null ? NO_MAP_WORDS : { ...(JSON.parse(said) as SpecMapWordsOfDocument), opens: false }), [said])
   const guestPathOf = useCallback(
     (href: string) => {
       const target = links.get(href)
@@ -164,6 +168,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             shared
             guest
             onePage={ready.onePage === true}
+            mapWords={mapWords}
             guestPathOf={guestPathOf}
           />
           <Below ready={ready} org={org} />

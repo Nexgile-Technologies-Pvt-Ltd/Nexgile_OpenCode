@@ -195,8 +195,9 @@ function walk(value: unknown, place: Place, each: (text: string, origin: BodyTex
   }
   if (value === null || typeof value !== 'object') return value
   const fields = value as Record<string, unknown>
-  // a thought that is signed stays as it is, and a picture is no text
-  if (!place.isWork && /thinking/.test(String(fields.type))) return value
+  // a thought that is signed stays as it is; what the engine tells a model at the start (Pi writes it down with every tool) it compares with today's and sends it
+  // again when a letter is another one, and the request with it is looked at
+  if (!place.isWork && (/thinking/.test(String(fields.type)) || fields.role === 'system')) return value
   const isResult = place.origin === 'result' || fields.type === 'tool_result' || fields.role === 'toolResult'
   let next: Record<string, unknown> | null = null
   for (const [key, item] of Object.entries(fields)) {

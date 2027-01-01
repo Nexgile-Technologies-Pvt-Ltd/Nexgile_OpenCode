@@ -1,0 +1,360 @@
+# The older form: the semantic model stands beside the table, and measures stand in it.
+version: 2
+
+models:
+  - name: fct_orders
+    config:
+      alias: orders
+    description: One row for each order.
+    columns:
+      - name: id
+        description: The number of the order.
+        data_type: integer
+        data_tests: [unique, not_null]
+      - name: state
+        description: Where the order stands.
+        data_type: text
+
+semantic_models:
+  - name: orders
+    label: Orders
+    description: Every order of the shop, also those that were cancelled.
+    model: ref('fct_orders')
+    config:
+      meta:
+        synonyms: [purchases, Bestellungen]
+    defaults:
+      agg_time_dimension: ordered_at
+    entities:
+      - name: order
+        type: primary
+        expr: id
+      - name: customer
+        type: foreign
+        expr: customer_id
+    dimensions:
+      - name: ordered_at
+        type: time
+        type_params:
+          time_granularity: day
+      - name: ordered_on
+        type: time
+        expr: ordered_on
+        type_params: { time_granularity: day }
+      - name: shipped_on
+        type: time
+        type_params: { time_granularity: day }
+      - name: paid_on
+        type: time
+        type_params: { time_granularity: day }
+      - name: state
+        type: categorical
+      - name: channel
+        type: categorical
+      - name: country
+        type: categorical
+      - name: is_gift
+        type: categorical
+      - name: size_of_order
+        type: categorical
+        description: Small, middle and large orders.
+        expr: case when total >= 300 then 'large' when total >= 100 then 'middle' else 'small' end
+      - name: is_late
+        type: categorical
+        expr: shipped_on > paid_on
+      - name: week_of_order
+        type: categorical
+        expr: extract(week from ordered_on)
+    measures:
+      - name: total
+        description: All amounts of all orders.
+        agg: sum
+      - name: net_total
+        agg: sum
+        expr: net
+      - name: after_discount
+        agg: sum
+        expr: total - coalesce(discount, 0)
+      - name: order_count
+        agg: count
+        expr: id
+      - name: orders_with_total
+        agg: count
+        expr: total
+      - name: customers_with_orders
+        agg: count_distinct
+        expr: customer_id
+      - name: gifts
+        agg: sum_boolean
+        expr: is_gift
+      - name: average_total
+        agg: average
+        expr: total
+      - name: largest_total
+        agg: max
+        expr: total
+      - name: smallest_total
+        agg: min
+        expr: total
+      - name: paid_amount
+        agg: sum
+        expr: case when state = 'paid' then total end
+      - name: paid_amount_zero
+        agg: sum
+        expr: case when state = 'paid' then total else 0 end
+      - name: late_orders
+        agg: sum
+        expr: case when shipped_on > paid_on then 1 else 0 end
+      - name: middle_total
+        agg: median
+        expr: total
+      - name: open_balance
+        agg: sum
+        expr: net
+        non_additive_dimension: { name: ordered_at, window_choice: max }
+      - name: rounded_total
+        agg: sum
+        expr: round(total, 0)
+      - name: never_used
+        description: A measure that no metric uses.
+        agg: sum
+        expr: tax
+
+metrics:
+  - name: turnover
+    label: Turnover
+    description: What was ordered and not cancelled.
+    type: simple
+    type_params:
+      measure: total
+    filter: |
+      {{ Dimension('order__state') }} <> 'cancelled'
+    config:
+      meta: { synonyms: [revenue, Umsatz] }
+  - name: turnover_all
+    label: Turnover with everything
+    type: simple
+    type_params: { measure: total }
+  - name: turnover_or_unknown
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__state') }} is null or {{ Dimension('order__state') }} != 'cancelled'"
+  - name: turnover_not_in
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__state') }} not in ('cancelled', 'returned')"
+  - name: turnover_paid_or_sent
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__state') }} in ('paid', 'sent')"
+  - name: turnover_web_germany
+    type: simple
+    type_params: { measure: total }
+    filter:
+      - "{{ Dimension('order__channel') }} = 'web'"
+      - "{{ Dimension('order__country') }} = 'DE'"
+  - name: turnover_2026_q4
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ TimeDimension('order__ordered_at', 'day') }} >= '2026-10-01' and {{ TimeDimension('order__ordered_at', 'day') }} < '2027-01-01'"
+  - name: turnover_october
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ TimeDimension('order__ordered_at', 'month') }} = '2026-10-01'"
+  - name: turnover_before_november
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ TimeDimension('order__ordered_at', 'month') }} < '2026-11-01'"
+  - name: turnover_up_to_october
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ TimeDimension('order__ordered_on', 'month') }} <= '2026-10-01'"
+  - name: turnover_large_orders
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__size_of_order') }} = 'large'"
+  - name: turnover_not_large
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__size_of_order') }} <> 'large'"
+  - name: turnover_late
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__is_late') }} = true"
+  - name: turnover_not_late
+    type: simple
+    type_params: { measure: total }
+    filter: "not {{ Dimension('order__is_late') }}"
+  - name: net_turnover
+    type: simple
+    type_params: { measure: { name: net_total, filter: "{{ Dimension('order__state') }} = 'paid'" } }
+  - name: turnover_after_discount
+    type: simple
+    type_params: { measure: after_discount }
+  - name: orders
+    label: Orders
+    type: simple
+    type_params: { measure: order_count }
+  - name: orders_with_an_amount
+    type: simple
+    type_params: { measure: orders_with_total }
+  - name: orders_shipped
+    type: simple
+    type_params: { measure: order_count }
+    filter: "{{ Dimension('order__shipped_on') }} is not null"
+  - name: orders_between
+    type: simple
+    type_params: { measure: order_count }
+    filter: "{{ Dimension('order__ordered_on') }} between '2026-11-01' and '2026-11-30'"
+  - name: orders_not_between
+    type: simple
+    type_params: { measure: order_count }
+    filter: "{{ Dimension('order__ordered_on') }} not between '2026-11-01' and '2026-11-30'"
+  - name: orders_no_gift
+    type: simple
+    type_params: { measure: order_count }
+    filter: "{{ Dimension('order__is_gift') }} = false"
+  - name: orders_maybe_gift
+    type: simple
+    type_params: { measure: order_count }
+    filter: "coalesce({{ Dimension('order__is_gift') }}, true)"
+  - name: orders_from_web_or_phone
+    type: simple
+    type_params: { measure: order_count }
+    filter: "({{ Dimension('order__channel') }} = 'web' or {{ Dimension('order__channel') }} = 'phone') and {{ Dimension('order__country') }} <> 'FR'"
+  - name: orders_like_web
+    type: simple
+    type_params: { measure: order_count }
+    filter: "{{ Dimension('order__channel') }} like 'w%'"
+  - name: orders_not_like_hop
+    type: simple
+    type_params: { measure: order_count }
+    filter: "{{ Dimension('order__channel') }} not like '%ho%'"
+  - name: buyers
+    label: Customers who bought
+    type: simple
+    type_params: { measure: customers_with_orders }
+    filter: "{{ Dimension('order__state') }} <> 'cancelled'"
+  - name: gift_orders
+    type: simple
+    type_params: { measure: gifts }
+  - name: average_order
+    label: Average order
+    type: simple
+    type_params: { measure: average_total }
+  - name: largest_order
+    type: simple
+    type_params: { measure: largest_total }
+  - name: smallest_order
+    type: simple
+    type_params: { measure: smallest_total }
+    filter: "{{ Dimension('order__state') }} = 'paid'"
+  - name: paid
+    type: simple
+    type_params: { measure: paid_amount }
+  - name: paid_with_zero
+    type: simple
+    type_params: { measure: paid_amount_zero }
+  - name: late
+    type: simple
+    type_params: { measure: late_orders }
+  - name: late_share
+    label: Share of late orders
+    type: ratio
+    type_params: { numerator: late, denominator: orders }
+  - name: web_share
+    label: Share of the web
+    type: ratio
+    type_params:
+      numerator: { name: turnover, filter: "{{ Dimension('order__channel') }} = 'web'", alias: web_turnover }
+      denominator: turnover
+  - name: average_basket
+    type: ratio
+    type_params: { numerator: turnover, denominator: orders }
+  - name: net_share
+    type: derived
+    type_params:
+      expr: 100 * net / nullif(gross, 0)
+      metrics:
+        - { name: net_turnover, alias: net }
+        - { name: turnover_all, alias: gross }
+  - name: lost
+    type: derived
+    type_params:
+      expr: turnover_all - turnover
+      metrics: [{ name: turnover_all }, { name: turnover }]
+  - name: web_minus_shop
+    type: derived
+    type_params:
+      expr: web - shop
+      metrics:
+        - { name: turnover_all, alias: web, filter: "{{ Dimension('order__channel') }} = 'web'" }
+        - { name: turnover_all, alias: shop, filter: "{{ Dimension('order__channel') }} = 'shop'" }
+  - name: net_of_net_share
+    type: derived
+    type_params:
+      expr: net_share / 100
+      metrics: [net_share]
+  # what the map cannot say
+  - name: turnover_to_date
+    label: Turnover since January
+    type: cumulative
+    type_params: { measure: total, grain_to_date: year }
+  - name: turnover_growth
+    label: Growth to last month
+    type: derived
+    type_params:
+      expr: (now - before) / before
+      metrics: [{ name: turnover, alias: now }, { name: turnover, alias: before, offset_window: 1 month }]
+  - name: visit_to_order
+    type: conversion
+    type_params:
+      conversion_type_params: { entity: customer, calculation: conversion_rate, base_measure: order_count, conversion_measure: orders_with_total, window: 7 days }
+  - name: median_order
+    type: simple
+    type_params: { measure: middle_total }
+  - name: balance
+    type: simple
+    type_params: { measure: open_balance }
+  - name: turnover_rounded
+    type: simple
+    type_params: { measure: rounded_total }
+  - name: turnover_of_companies
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('customer__segment') }} = 'company'"
+  - name: turnover_of_target
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__country') }} = '{{ var(\"home_country\") }}'"
+  - name: turnover_by_macro
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ only_active('orders') }}"
+  - name: turnover_week
+    type: simple
+    type_params: { measure: total }
+    filter: "{{ Dimension('order__week_of_order') }} = 40"
+  - name: no_such_measure
+    type: simple
+    type_params: { measure: gone }
+  - name: circle
+    type: derived
+    type_params: { expr: circle + 1, metrics: [circle] }
+  - name: switched_off
+    type: simple
+    type_params: { measure: total }
+    config: { enabled: false }
+  - name: same_name
+    type: simple
+    type_params: { measure: total }
+
+saved_queries:
+  - name: turnover_by_month
+    label: Turnover by month
+    query_params:
+      metrics: [turnover]
+      group_by: ["TimeDimension('metric_time', 'month')"]
+    exports:
+      - name: turnover_by_month
+        config: { export_as: table }

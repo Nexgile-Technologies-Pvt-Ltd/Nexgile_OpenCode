@@ -4,11 +4,10 @@ import type { StudioModelChoice } from '@nexgile/platform-client'
 import type { TaskLevel } from '@nexgile/agent-spec/pick-model'
 import { formatNumber, startSentence } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { SaidHere } from '../changes/parts'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK, SaidHere } from '../changes/parts'
 import { Card } from '../judges/parts'
-import { LEVEL_NAMES, mustWords } from './words'
-
-const BY: Readonly<Record<NonNullable<StudioModelChoice['by']>, string>> = { tests: 'studio.pick.why.tests', level: 'studio.pick.why.level', order: 'studio.pick.why.order' }
+import { LEVEL_NAMES, mustWords, whyOf } from './words'
 
 /** Who said how hard the work is. Without a model the rules say it, and the page says so. */
 function WhoSaidIt({ choice: { asked, level }, onAsk, busy }: { choice: StudioModelChoice; onAsk: (() => void) | null; busy: string | null }) {
@@ -34,14 +33,20 @@ function WhoSaidIt({ choice: { asked, level }, onAsk, busy }: { choice: StudioMo
   )
 }
 
-export function Why({ choice, onAsk, busy }: { choice: StudioModelChoice; onAsk: (() => void) | null; busy: string | null }) {
+export function Why({ choice, testsHref, onAsk, busy }: { choice: StudioModelChoice; testsHref: string; onAsk: (() => void) | null; busy: string | null }) {
   const { t } = useTranslation()
   const { by, picked, steps, needs, models, lastTry } = choice
   const [first] = picked
+  const why = whyOf(choice)
   return (
     <Card name="why" title={t('studio.pick.why.title')}>
       <WhoSaidIt choice={choice} onAsk={onAsk} busy={busy} />
-      {by && <p data-by={by}>{t(BY[by], { right: formatNumber(first?.result?.right ?? 0), all: formatNumber(first?.result?.tests ?? 0) })}</p>}
+      {why && (
+        <p data-by={by}>
+          {t(why, { right: formatNumber(first?.result?.right ?? 0), all: formatNumber(first?.result?.tests ?? 0) })}
+          {why === 'studio.pick.why.noneRight' && <> <ShellLink href={testsHref} className={LINK}>{t('studio.pick.tests.toTests')}</ShellLink></>}
+        </p>
+      )}
       {lastTry?.isOld && <p data-try-old="">{t('studio.pick.why.old', { version: lastTry.version })}</p>}
       {steps.length > 0 && (
         <table className="w-full border-collapse text-start" data-left-over={steps.at(-1)!.left}>

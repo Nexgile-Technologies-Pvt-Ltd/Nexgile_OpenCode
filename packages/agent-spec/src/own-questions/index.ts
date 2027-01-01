@@ -3,17 +3,15 @@
  * each question once, in English, for everybody who reads it. Whoever shows it, a page of the Console or a card of a chat program, says it here in the
  * language of the reader. What a package, a system, a model or a person has written stays as it is, and is kept apart: a page shows it in a frame of its own.
  */
-import type { FormField } from '../answers/index.ts'
-import { type Counted, countedIn, readCounted } from './counted.ts'
-import { fill, type PlacesOf, reader, type Values } from './template.ts'
-import { ASKED_BACK, type FieldWords, type Kind, OWN, PACKAGE, PRESS, SENTENCES } from './words.ts'
+import { nameOfRuleIn } from '../content-rules/judged/names.ts'
+import { checkIn } from '../content-rules/judged/without.ts'
+import { type Language, OWN_KINDS, type OwnKind, READ_TITLE, whatInGerman } from './titles/index.ts'
+import { fill, type PlacesOf, reader, type Values } from './titles/template.ts'
+import { type Kind, OWN, SENTENCES } from './words.ts'
 
-export { type Counted, countedIn, HARM_WORDS, SEVERITY_WORDS } from './counted.ts'
-export type { FieldWords } from './words.ts'
+export { type Counted, countedIn, HARM_WORDS, SEVERITY_WORDS } from './titles/counted.ts'
+export { answerIn, type FieldWords, fieldsIn, type KindOfFields, kindOfTitle, type Language, OWN_KINDS, type OwnKind, titleIn, titleOfApprovalIn, titleOfPackage, titleOfPress } from './titles/index.ts'
 
-export type Language = 'en' | 'de'
-export type OwnKind = keyof typeof OWN
-export const OWN_KINDS = Object.keys(OWN) as OwnKind[]
 const KINDS: Readonly<Record<OwnKind, Kind>> = OWN
 
 type English<K extends OwnKind> = (typeof OWN)[K]['en']
@@ -42,14 +40,13 @@ export const wordsOfField = <K extends OwnKind, F extends keyof English<K>['fiel
 
 interface Reads {
   kind: OwnKind
-  title: ((text: string) => Values | null) | null
   text: (text: string) => Values | null
 }
 const READS: readonly Reads[] = OWN_KINDS.map((kind) => {
   const { en, shapes = {}, before = [] } = KINDS[kind]
   const texts = [...(en.theirs ? [`${en.said}\n\n${en.theirs.text}`] : []), ...before, en.said].map((text) => reader(text, shapes, SENTENCES.en))
   return {
-    kind, title: en.title === null ? null : reader(en.title, shapes),
+    kind,
     text: (text) => {
       for (const read of texts) {
         const values = read(text)
@@ -59,8 +56,6 @@ const READS: readonly Reads[] = OWN_KINDS.map((kind) => {
     },
   }
 })
-const readPress = reader(PRESS.en)
-const readPackage = reader(PACKAGE.en)
 
 /** `role:finance-lead`: as people call it. */
 export const ownerWords = (owner: string): string => owner.replace(/^role:/, '').replaceAll('-', ' ')
@@ -98,11 +93,11 @@ function jobLine(line: string): string {
 }
 /** Values that have words of the Runtime in them. All others stay as they are. */
 const GERMAN: Readonly<Record<string, Say>> = {
-  what: (value) => {
-    const all = readCounted(value)
-    return all === null ? value : countedIn('de', all)
-  },
-  reasons: (value) => value.replace(/^"(.+?)" says: /gmu, '„$1“ sagt: '),
+  what: whatInGerman,
+  reasons: (value) => value.replace(/^"(.+?)" says: (.*)$/gmu, (_, by: string, said: string) => {
+    const { name, reason } = checkIn('de', by, said)
+    return `„${nameOfRuleIn(name, 'de')}“ sagt: ${reason}`
+  }),
   why: (value) => (Object.hasOwn(WHY_GERMAN, value) ? WHY_GERMAN[value]! : value.replace(/^The read "([^"]+)" does not show it\.$/u, 'Das Lesen „$1“ zeigt sie nicht.')),
   lines: (value) => value.replace(/^ {3}No source says (.+)\.$/gmu, '   Keine Quelle sagt $1.').replace(/^ {3}What there is about it: /gmu, '   Was es dazu gibt: '),
   sources: (value) => value.split('\n').map((line, i, all) => sourceLine(line, all[i + 1])).join('\n'),
@@ -137,58 +132,11 @@ function saidAs(kind: OwnKind, language: Language, title: string, read: Values):
 
 /** The question as this reader reads it. Null: a package or a person asks it. */
 export function ownQuestion(language: Language, { title, text }: { title: string; text: string }): OwnQuestion | null {
-  for (const { kind, title: ofTitle, text: ofText } of READS) {
+  for (const { kind, text: ofText } of READS) {
+    const ofTitle = READ_TITLE[kind]
     const inTitle = ofTitle === null ? {} : ofTitle(title)
     const inText = inTitle && ofText(text)
     if (inText) return saidAs(kind, language, title, { ...inText, ...inTitle })
   }
   return null
-}
-
-/** Only the title of a question, as it stands in a list. The same one, when a package or a person has written it. */
-export function titleIn(language: Language, title: string): string {
-  for (const { kind, title: ofTitle } of READS) {
-    const values = ofTitle?.(title)
-    if (values) return language === 'en' ? title : fill(KINDS[kind].de.title!, inLanguage(language, values))
-  }
-  return title
-}
-
-/** The title of an approval: only a press on a computer and a package for a workbench have one of the Runtime. */
-export function titleOfApprovalIn(language: Language, title: string): string {
-  if (language === 'en') return title
-  const [press, load] = [readPress(title), readPackage(title)]
-  return press ? fill(PRESS[language], press) : load ? fill(PACKAGE[language], load) : title
-}
-
-/** Which question of the Runtime has this title. Null: none, or one whose title is the one of its step. */
-export const kindOfTitle = (title: string): OwnKind | null => READS.find(({ title: ofTitle }) => ofTitle?.(title))?.kind ?? null
-
-/** `Buy: press "Order now"` */
-export const titleOfPress = (step: string, on: string): string => fill(PRESS.en, { step, on })
-/** `Check the delivery: allow the package "left-pad" from npm` */
-export const titleOfPackage = (step: string, from: string, name: string): string => fill(PACKAGE.en, { step, from, name })
-
-/** A question that has fields of the Runtime. `asked_back`: an approver has written it, and only the name of the field is of the Runtime. */
-export type KindOfFields = OwnKind | 'asked_back'
-const fieldsOfKind = (language: Language, kind: KindOfFields): Readonly<Record<string, FieldWords>> => (kind === 'asked_back' ? ASKED_BACK[language] : KINDS[kind][language].fields)
-
-/** The fields of the form with their words in this language. Those of a system or of a source stay as they are. */
-export function fieldsIn(language: Language, kind: KindOfFields | null, fields: readonly FormField[]): FormField[] {
-  const words = kind === null ? {} : fieldsOfKind(language, kind)
-  return fields.map((field) => {
-    const own = Object.hasOwn(words, field.name) ? words[field.name]! : null
-    if (!own) return field
-    const options = field.options.flatMap((option) => (own.options && Object.hasOwn(own.options, option) ? [[option, own.options[option]!] as const] : []))
-    return { ...field, title: own.title, words: new Map([...field.words, ...options]) }
-  })
-}
-
-/** An answer with the names of its fields and of its choices in this language, for whoever reads the record. */
-export function answerIn<T>(language: Language, kind: KindOfFields, answer: Readonly<Record<string, T>>): Record<string, T | string> {
-  const words = fieldsOfKind(language, kind)
-  return Object.fromEntries(Object.entries(answer).map(([name, value]) => {
-    const own = Object.hasOwn(words, name) ? words[name]! : null
-    return [own ? own.title.replace(/\?$/, '') : name, typeof value === 'string' && own?.options && Object.hasOwn(own.options, value) ? own.options[value]! : value]
-  }))
 }

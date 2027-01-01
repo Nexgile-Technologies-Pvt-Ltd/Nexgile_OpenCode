@@ -8,7 +8,8 @@
  */
 import type { CoworkThreadPlanStep, CoworkThreadPullRequest } from '@nexgile/platform-client'
 import type { ThreadRow } from '../../cowork/threads/store.ts'
-import { whyFailed } from '../../cowork/threads/words.ts'
+import { whyFailed, whyStopped as whyItStopped } from '../../cowork/threads/words.ts'
+import { BUDGET_IS_USED } from '../../modules/usage/budget-gate.ts'
 import type { OwnComment, OwnStep, TalkAccount } from '../../trackers/talk.ts'
 import type { AgentComment, AgentRun, TicketWriting } from './store.ts'
 
@@ -95,8 +96,11 @@ const STOPPED: Readonly<Record<NonNullable<AgentRun['endedAs']>, string>> = {
   gone: 'I stopped, because the ticket is not in this project any more.',
   told_to: 'I stopped, because somebody stopped me here.',
 }
-const whyStopped = (s: Shown): string =>
-  s.run.endedAs === null ? 'Somebody stopped me in the app.' : STOPPED[s.run.endedAs]
+const whyStopped = (s: Shown): string => {
+  if (s.run.endedAs !== null) return STOPPED[s.run.endedAs]
+  const why = whyItStopped(s.thread.errorCode)
+  return why ? `I stopped: ${why}.` : 'Somebody stopped me in the app.'
+}
 const leftBehind = (t: ShownThread): string => (t.pullRequest ? pullRequest(t.pullRequest) : t.branch ? `What I did until then is in the branch \`${t.branch.replaceAll('`', '')}\`.` : '')
 
 function badgeOf(s: Shown): NonNullable<OwnComment['badge']> {
@@ -253,9 +257,10 @@ export const REFUSALS = {
   no_repository: 'I cannot start: this project has no repository yet. Somebody who looks after the project in Nexgile can connect one.',
   which_repository: 'I cannot start: this project has several repositories, and nothing says which one this ticket is for. It is chosen in Nexgile, under Automations: Starts from a ticket.',
   repository_archived: 'I cannot start: the repository of this project is archived.',
-  no_workspace: 'I cannot start: you have no workspace with the repository of this project, and cannot make one. Ask an owner of your organisation.',
+  no_workspace: 'I cannot start: you may start work in no workspace with the repository of this project, and cannot make one. Ask an owner of your organisation.',
   paused: 'I do not start now: the automations of the organisation are paused. Ask me again when they go on.',
   limits: 'I cannot start now: a limit of the organisation is reached. Ask me again later.',
+  budget: `I cannot start now: ${BUDGET_IS_USED}`,
   text: 'I cannot take this comment: it is too long, or it has no words.',
   too_many_waiting: 'I cannot take this comment now: too many wait for me already. Write it again when I have answered.',
   failed: 'I could not start. Ask me again, or start the work in the app.',

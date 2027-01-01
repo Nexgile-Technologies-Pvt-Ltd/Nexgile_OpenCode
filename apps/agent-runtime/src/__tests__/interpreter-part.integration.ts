@@ -51,5 +51,5 @@ test('a run that cannot go on says why, in its row and in its record, and the re
 })
 
 test('an event that nobody waits for is heard by nobody', async () => {
-  expect(await program.runtime.workflows.events.tell({ areaId: 'finance', event: 'paid', key: 'R-1', value: {}, eventId: 'e-1' })).toBe(0)
+  expect(await program.runtime.workflows.events.tell({ areaId: 'finance', event: 'paid', key: 'R-1', value: {}, eventId: 'e-1', by: { kind: 'person', id: 'person-2' } })).toBe(0)
 })

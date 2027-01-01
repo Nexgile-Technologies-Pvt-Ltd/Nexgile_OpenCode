@@ -16,6 +16,7 @@
  * | `specs.agent_jobs.daily` | today's jobs (SAG-01 records them) |
  * | `storage.bytes.max` | PLT-17's counted bytes |
  * | `api_tokens.service.max` | a counter PLT-14 registers (`registerQuotaCounter`) |
+ * | `code_index.repositories.max` | repositories that have an index on the platform (WIS-1, `code-index/hosted/routes.ts`) |
  *
  * A refusal is 402 `quota_exceeded` with `details: { limitKey, limit, used, resetsAt }`, counted in
  * `quota_refusals_total{limit}` and audited `quota.exceeded` at most once an hour per organisation and limit.

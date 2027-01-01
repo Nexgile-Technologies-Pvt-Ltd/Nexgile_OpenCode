@@ -7,6 +7,8 @@ import { fits } from './support/fits.ts'
 const ADMIN = ['administrator']
 const REASON = 'Reason, for the record'
 const VALUE = 'The new value'
+/** What the list says while nobody has changed anything: with the overview above it, it is always about a time. */
+const NOTHING = ALL_ON ? 'Nobody changed a setting in this time.' : 'Nobody has changed a setting here yet'
 const DAYS = 'Days to confirm an entry of the business map'
 const MEASURED = 'Days that measurements of runs are kept'
 const CONTENT = 'Rules for personal data, keys and hidden orders in texts'
@@ -35,8 +37,8 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Changes' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Changes' })).toBeFocused()
   // nothing yet: the page says what to do first
-  await expect(all(page)).toContainText('Nobody has changed a setting here yet')
-  await expect(all(page).getByRole('search')).toHaveCount(0)
+  await expect(all(page)).toContainText(NOTHING)
+  await expect(all(page).getByRole('search')).toHaveCount(ALL_ON ? 1 : 0)
   await expect(setting(page, DAYS)).toContainText('Nobody has set it, so the Runtime takes this.')
   await expectAccessible(page)
   // each setting that this Runtime has stands there with a name for people, and not with the word of the settings file
@@ -167,6 +169,14 @@ test('a second administrator agrees, refuses, or nobody does: until then nothing
   await hears(page, 'It waits for another administrator. Nothing has changed yet.')
   await expect(waiting(page)).toContainText(/You asked for it.*Reason: For the audit.*Now\s*30\s*Then\s*60/s)
   await expect(waiting(page).getByRole('button', { name: 'Agree' })).toHaveCount(0)
+  // nobody else could agree yet, and the page does not let somebody wait for a person who is not there
+  await expect(waiting(page)).toContainText('So far, nobody else here has the role “Administrator”, so nobody can agree.')
+  await waiting(page).getByRole('link', { name: 'Give it to somebody else' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
+  await page.goBack()
+  await expect(waiting(page)).toContainText('nobody else here has the role')
+  await expectAccessible(page)
+  await setting(page, MEASURED).getByRole('button', { name: 'Change', exact: true }).focus()
   // the button says why it does nothing, and the keyboard is still there
   const change = setting(page, MEASURED).getByRole('button', { name: 'Change', exact: true })
   await expect(change).toBeFocused()
@@ -179,6 +189,10 @@ test('a second administrator agrees, refuses, or nobody does: until then nothing
   const others = await browser.newContext()
   const { page: theirs } = await open(bench, others, 'bureau', { name: 'Max Müller' })
   await expect(waiting(theirs)).toContainText('Adam Admin asked for it')
+  await expect(waiting(theirs)).not.toContainText('nobody else here has the role')
+  await page.reload()
+  await expect(waiting(page)).toContainText('Another administrator has to agree. Until then, what holds now stays.')
+  await expect(waiting(page)).not.toContainText('nobody else here has the role')
   await waiting(theirs).getByRole('button', { name: 'Agree' }).click()
   await expect(dialog(theirs)).toContainText('Your name stands beside that of Adam Admin in the record.')
   await expectAccessible(theirs)
@@ -308,7 +322,7 @@ test('an auditor reads and changes nothing, everybody else has no such page, and
 
 const STRANGE = `<b>Kündigungsfrist</b> 🗓️ مرحبا ${'Donaudampfschifffahrt'.repeat(9)}`
 
-test('1,000 changes: the page is there in a second, and people find one of them', async ({ context, bench }) => {
+test('1,000 changes: the page is there in a second, and people find one of them', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(90_000)
   const { page, id } = await open(bench, context, 'registry', { name: `Ödön <i>Admin</i> ${'x'.repeat(170)}` })
   const usual = Array.from({ length: 990 }, (_, i) => ({ name: 'confirmWithinDays', value: (i % 60) + 1, reason: `No. ${i + 1}` }))
@@ -372,7 +386,7 @@ test('1,000 changes: the page is there in a second, and people find one of them'
 
 test('slow, broken and signed out: the page says it, and what somebody has written stays', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'salon')
-  await expect(all(page)).toContainText('Nobody has changed a setting here yet')
+  await expect(all(page)).toContainText(NOTHING)
   await setting(page, DAYS).getByRole('button', { name: 'Change', exact: true }).click()
   await dialog(page).getByLabel(VALUE).fill('33')
   await dialog(page).getByLabel(REASON).fill('Longer holidays')

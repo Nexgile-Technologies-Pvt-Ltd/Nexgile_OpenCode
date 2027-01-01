@@ -14,11 +14,16 @@ import { registerSpecsMcpTools, SPECS_MCP_TOOL_MODULES } from './tools/index.ts'
 
 let validator: AjvJsonSchemaValidator | undefined
 
+/** Whether these tools are there for the caller, and why not when their sign-in is for them. */
+const standsOf = (caller: { organisations: readonly unknown[]; without: string } | undefined) => (!caller ? 'none' : caller.organisations.length > 0 ? 'on' : { off: caller.without })
+
 export function createSpecsMcpServer(deps: McpToolDeps, ctx: McpToolContext): McpServer {
   // DOR-3: a sign-in may be for the threads of Cowork alone
   const hasSpecs = ctx.principal.scopes.some((scope) => scope === 'specs:read' || scope === 'specs:write')
+  // USE-8: or for the company map
+  const { codeThreads, companyMap } = ctx
   const server = new McpServer({ name: SPECS_MCP_SERVER_NAME, version: deps.app.config.version }, {
-    instructions: instructionsFor({ hasSpecs, codeThreads: !ctx.codeThreads ? 'none' : ctx.codeThreads.organisations.length > 0 ? 'on' : 'off' }),
+    instructions: instructionsFor({ hasSpecs, codeThreads: standsOf(codeThreads), companyMap: standsOf(companyMap) }),
     capabilities: { tools: {} },
     jsonSchemaValidator: (validator ??= new AjvJsonSchemaValidator()),
   })

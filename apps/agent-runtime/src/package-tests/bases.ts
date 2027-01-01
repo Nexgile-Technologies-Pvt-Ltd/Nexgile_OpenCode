@@ -8,7 +8,7 @@ import { type FactLink, type FilledFact, fillFacts } from '@nexgile/agent-runtim
 import type { AreaTx } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { graphOf } from '@nexgile/agent-spec/graph'
-import { type AgentPackage, type BasesAsOne, basesAsOne, type PackageDocument, type PackageTest, pathText, readPart, type TestBaseDocument, TestBaseDocumentsSchema, type TestFact } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, basesAsOne, firstBaseOf, type PackageDocument, type PackageTest, pathText, readPart, type TestBaseDocument, TestBaseDocumentsSchema, testDocumentsIn, type TestFact } from '@nexgile/agent-spec/schema'
 
 const DAY_MS = 86_400_000
 
@@ -32,13 +32,13 @@ interface FactOfTest extends FilledFact {
 export function basesOf(pkg: AgentPackage, { start = {} }: Pick<PackageTest, 'start'>): TestBase[] {
   const bases = new Map<string, TestBase & { begins: string | null }>()
   for (const [name, connection] of Object.entries(pkg.connections?.connections ?? {})) {
-    const { kind, base: single, test_documents: own = [] } = connection
+    const { kind, base: single } = connection
     if (kind !== 'knowledge') continue
     const group = basesAsOne(connection)
     const begins = Object.hasOwn(start, name) ? readStart(name, start[name]) : null
-    const byBase = group && begins ? Map.groupBy(begins, ({ base }) => base ?? firstOf(group)) : null
+    const byBase = group && begins ? Map.groupBy(begins, ({ base }) => base ?? firstBaseOf(group)) : null
     // with a label, the test says which bases there are
-    const ids = group === null ? [single!] : 'bases' in group ? group.bases : [...new Set([...(byBase?.keys() ?? []), ...(byBase ? [] : [firstOf(group)])])]
+    const ids = group === null ? [single!] : 'bases' in group ? group.bases : [...new Set([...(byBase?.keys() ?? []), ...(byBase ? [] : [firstBaseOf(group)])])]
     for (const id of ids) {
       const base = bases.get(id) ?? { id, connections: [], labels: [], documents: [], facts: [], begins: null }
       bases.set(id, base)
@@ -51,10 +51,9 @@ export function basesOf(pkg: AgentPackage, { start = {} }: Pick<PackageTest, 'st
         base.documents = read.map((one, at) => documentOf(pkg, one, at))
         base.facts = read.flatMap((one, at) => (one.facts ?? []).map((fact) => factOf(nameOf(one, at), fact)))
       }
-      // the documents of the package stand in the first one of several
-      if (begins || base.begins !== null || (group && id !== firstOf(group))) continue
+      if (begins || base.begins !== null) continue
       const known = new Set(base.documents.map((one) => one.name))
-      for (const document of own.flatMap((one) => pkg.documents[one] ?? [])) {
+      for (const document of testDocumentsIn(connection, id).flatMap((one) => pkg.documents[one] ?? [])) {
         if (!known.has(document.id)) base.documents.push({ name: document.id, title: document.title, text: document.body, changedOn: document.date === undefined ? null : new Date(`${document.date}T00:00:00Z`), readers: null, fields: fieldsOf(document.fields), kept: { package: pkg.manifest.name } })
         if (!known.has(document.id)) base.facts.push(...factsOf(pkg, document.id))
       }
@@ -63,9 +62,6 @@ export function basesOf(pkg: AgentPackage, { start = {} }: Pick<PackageTest, 'st
   return [...bases.values()].map(({ begins: _begins, ...base }) => base)
 }
 
-/** Where a document of several bases stands that says no base: in the first one, or in one that is called like the label. */
-const firstOf = (group: BasesAsOne): string => ('label' in group ? group.label : group.bases[0]!)
-
 function readStart(connection: string, start: unknown): TestBaseDocument[] {
   const read = readPart(TestBaseDocumentsSchema, start)
   if (!read.ok) throw new CannotTest('bad_test', `The documents of "${connection}" are not right: ${read.problems.map(({ path, message }) => `${pathText(['start', connection, ...path])}: ${message}`).join(' ')}`)
@@ -73,7 +69,7 @@ function readStart(connection: string, start: unknown): TestBaseDocument[] {
 }
 const nameOf = ({ key }: Pick<TestBaseDocument, 'key'>, at: number): string => key ?? `document-${at + 1}`
 /** With a `key`, a step of this package has brought it before. */
-const documentOf = ({ manifest }: AgentPackage, { key, title, text, changed_at: changedAt, seen_by: seenBy, fields }: TestBaseDocument, at: number): FilledDocument => ({ name: nameOf({ key }, at), title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), readers: seenBy?.map((one) => `person:${one}`) ?? null, fields: fieldsOf(fields), ...(key !== undefined && { kept: { package: manifest.name } }) })
+const documentOf = ({ manifest }: AgentPackage, { key, title, text, changed_at: changedAt, made_at: madeAt, seen_by: seenBy, fields }: TestBaseDocument, at: number): FilledDocument => ({ name: nameOf({ key }, at), title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), ...(madeAt !== undefined && { madeOn: new Date(madeAt) }), readers: seenBy?.map((one) => `person:${one}`) ?? null, fields: fieldsOf(fields), ...(key !== undefined && { kept: { package: manifest.name } }) })
 const fieldsOf = (fields: PackageDocument['fields'] = {}): FilledDocument['fields'] => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []]))
 
 /** `roles`: whoever works in this test may search. */

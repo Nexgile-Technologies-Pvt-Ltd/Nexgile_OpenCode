@@ -9,6 +9,7 @@
  * Pure and browser-safe.
  */
 import type { SpecLanguage } from './ears-languages.ts';
+import { withoutValues } from './value-places.ts';
 
 export interface Unsettled {
   /** The question as the flag asks it. */
@@ -157,7 +158,7 @@ export function unsettledIn(markdown: string): UnsettledParagraph[] {
   const out: UnsettledParagraph[] = [];
   let isHere = false;
   for (const line of markdown.split('\n')) {
-    const heading = /^ {0,3}#{1,6}\s+(.*?)\s*#*$/.exec(line)?.[1];
+    const heading = /^ {0,3}#{1,6}\s+(?!\s)(|.*?(?!##|\s).)\s*#*$/.exec(line)?.[1];
     if (heading !== undefined) isHere = isUnsettledHeading(heading);
     const question = isHere ? /^\s*\*\*((?:\\.|[^\\*])+)\*\*(.*)$/.exec(line) : null;
     const w = question && ALL.find((x) => question[2]!.includes(x.today) || question[2]!.includes(x.goesOn));
@@ -166,6 +167,24 @@ export function unsettledIn(markdown: string): UnsettledParagraph[] {
     out.push({ key: questionKey(question[1]!), today: between(question[2]!, isNew ? w.goesOn : w.today, w.otherwise), otherwise: between(question[2]!, w.otherwise, null), ...(isNew ? { isNew: true as const } : {}) });
   }
   return out;
+}
+
+/**
+ * Which of these questions each paragraph asks: those with its words. For a paragraph without one it is the only question left that differs from it in
+ * nothing but its values: a value that was changed everywhere is another one in the design, and stays as it was in the comment that asks.
+ */
+export function askedIn<F extends Pick<Unsettled, 'question'>>(paragraphs: readonly UnsettledParagraph[], flags: readonly F[]): Map<UnsettledParagraph, F[]> {
+  const asked = new Map(paragraphs.map((p) => [p, flags.filter((f) => questionKey(f.question) === p.key)]));
+  const said = new Set(paragraphs.map((p) => p.key));
+  const left = flags.filter((f) => !said.has(questionKey(f.question)));
+  const without = paragraphs.filter((p) => asked.get(p)!.length === 0);
+  for (const p of without) {
+    const words = withoutValues(p.key);
+    const alike = left.filter((f) => withoutValues(questionKey(f.question)) === words);
+    // of two that are alike nobody knows which one it is
+    if (new Set(alike.map((f) => questionKey(f.question))).size === 1 && without.every((o) => o.key === p.key || withoutValues(o.key) !== words)) asked.set(p, alike);
+  }
+  return asked;
 }
 
 /** A text without the paragraphs that say of a question that it is open: they tell what would change, which the rest of a design does not. */
@@ -180,8 +199,8 @@ export const withoutUnsettled = (markdown: string): string =>
  * already of a question stays as it is. The text before the first section, the title and what introduces it, stays before it.
  */
 export function withUnsettled(markdown: string, flags: readonly Unsettled[], language: SpecLanguage): string {
-  const said = new Set(unsettledIn(markdown).map((p) => p.key));
-  const more = flags.filter((f, i) => !said.has(questionKey(f.question)) && flags.findIndex((x) => questionKey(x.question) === questionKey(f.question)) === i);
+  const said = new Set([...askedIn(unsettledIn(markdown), flags).values()].flat());
+  const more = flags.filter((f, i) => !said.has(f) && flags.findIndex((x) => questionKey(x.question) === questionKey(f.question)) === i);
   if (more.length === 0) return markdown;
   const lines = markdown.split('\n');
   const heads: Array<{ line: number; level: number; isIt: boolean }> = [];
@@ -189,7 +208,7 @@ export function withUnsettled(markdown: string, flags: readonly Unsettled[], lan
   for (const [i, line] of lines.entries()) {
     const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
     if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence === null ? mark : null;
-    const heading = fence === null ? /^ {0,3}(#{1,6})\s+(.*?)\s*#*$/.exec(line) : null;
+    const heading = fence === null ? /^ {0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*#*$/.exec(line) : null;
     if (heading) heads.push({ line: i, level: heading[1]!.length, isIt: isUnsettledHeading(heading[2]!) });
   }
   const own = heads.findIndex((h) => h.isIt);

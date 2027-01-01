@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { OAUTH_ERROR_PAGE_CODES, OAUTH_SCOPES, type OAuthScope } from '@nexgile/platform-client'
 import en from '../../../../../packages/shared/src/i18n/locales/en.json'
-import { CONSENT_PROBLEM_KEYS, consentProblem, consentRequestId, errorPageCode, OAUTH_ERROR_PAGE_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, scopeGroups } from '../consent'
+import { chosenWithout, CONSENT_PROBLEM_KEYS, consentProblem, consentRequestId, errorPageCode, OAUTH_ERROR_PAGE_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, readOnlyScopes, scopeGroups } from '../consent'
 
 const ID = '0193a0a0-0000-7000-8000-000000000001'
 const strings = en as Record<string, string>
@@ -33,6 +33,21 @@ describe('scopes', () => {
     expect(readOnlyScopes(['specs:read', 'specs:write', 'cowork:read', 'cowork:write'])).toEqual(['specs:read', 'cowork:read'])
     expect(readOnlyScopes(['specs:read', 'cowork:read'])).toBeNull()
     expect(readOnlyScopes(['cowork:write'])).toBeNull()
+    // USE-8: the company map. Asking its sources changes nothing
+    expect(readOnlyScopes(['company_map:read', 'company_map:write', 'data:read'])).toEqual(['company_map:read', 'data:read'])
+    expect(readOnlyScopes(['company_map:read', 'data:read'])).toBeNull()
+    expect(readOnlyScopes(['company_map:write'])).toBeNull()
+  })
+
+  test('each right in the company map can be left out; without the map the other two go too, and nothing else does', () => {
+    const all: OAuthScope[] = ['specs:read', 'specs:write', 'cowork:read', 'company_map:read', 'company_map:write', 'data:read']
+    const without = (...left: OAuthScope[]) => chosenWithout(new Set(left), all)
+    expect(without()).toEqual(all)
+    expect(without('data:read')).toEqual(['specs:read', 'specs:write', 'cowork:read', 'company_map:read', 'company_map:write'])
+    expect(without('company_map:write', 'data:read')).toEqual(['specs:read', 'specs:write', 'cowork:read', 'company_map:read'])
+    expect(without('company_map:read')).toEqual(['specs:read', 'specs:write', 'cowork:read'])
+    // a tool that asks for the sources alone: the map was never asked, so it was not left out
+    expect(chosenWithout(new Set(), ['data:read'])).toEqual(['data:read'])
   })
 
   test('the list follows the registry order, whatever order the request gave', () => {
@@ -43,11 +58,13 @@ describe('scopes', () => {
   })
 })
 
-test('what a tool asks for in Cowork stands first, apart from what it asks for in Specs', () => {
+test('what a tool asks for in the company map and in Cowork stands first, apart from what it asks for in Specs', () => {
   const ask = (...scopes: OAuthScope[]) => scopeGroups(scopes.map((scope) => ({ scope }))).map(({ area, scopes: s }) => [area, ...s.map((x) => x.scope)])
   expect(ask('specs:read', 'specs:write', 'cowork:read', 'cowork:write')).toEqual([['cowork', 'cowork:read', 'cowork:write'], ['specs', 'specs:read', 'specs:write']])
   expect(ask('cowork:read')).toEqual([['cowork', 'cowork:read']])
+  expect(ask('specs:read', 'cowork:read', 'cowork:approve')).toEqual([['cowork', 'cowork:read', 'cowork:approve'], ['specs', 'specs:read']])
   expect(ask('specs:read')).toEqual([['specs', 'specs:read']])
+  expect(ask('specs:read', 'cowork:read', 'company_map:read', 'data:read')).toEqual([['map', 'company_map:read', 'data:read'], ['cowork', 'cowork:read'], ['specs', 'specs:read']])
 })
 
 describe('messages', () => {

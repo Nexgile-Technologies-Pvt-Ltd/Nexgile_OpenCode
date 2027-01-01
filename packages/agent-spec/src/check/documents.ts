@@ -102,6 +102,13 @@ function checkWay(known: Known, { id, connection, call }: Read, add: Add): void 
       fix: `Take out "where" ${HERE}. Or put the documents into a knowledge base of the area, and write "kind: knowledge" to the connection.`,
     })
   }
+  if (call.age !== undefined) {
+    add({
+      code: 'WRONG_CONNECTION', file, path: ['call', 'age'],
+      message: `The read "${id}" says how much newer documents count ("age"), and the connection "${connection}" ${leads}. Only a search in a knowledge base of the area knows how old its documents are.`,
+      fix: `Take out "age" ${HERE}. Or put the documents into a knowledge base of the area, and write "kind: knowledge" to the connection.`,
+    })
+  }
   if (call.limit === undefined) {
     add({
       code: 'WRONG_CONNECTION', file, path: ['call'],

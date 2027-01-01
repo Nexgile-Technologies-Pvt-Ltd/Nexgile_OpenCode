@@ -4,6 +4,7 @@
  * then another one ends what it left behind.
  */
 import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import type { Json } from '../contracts/index.ts'
 import {
   addOutsideSession, holdOutsideSessions, removeOutsideSession, type OutsideSessionRow, setOutsideSession, type Store, takeLeftOutsideSessions,
@@ -118,10 +119,7 @@ export class OutsideSessions {
     const { log } = this.options
     const { signal } = this.over
     while (!signal.aborted) {
-      await new Promise<void>((resolve) => {
-        const time = setTimeout(resolve, this.times.everyMs)
-        signal.addEventListener('abort', () => (clearTimeout(time), resolve()), { once: true })
-      })
+      await sleep(this.times.everyMs, undefined, { signal }).catch(() => {})
       if (signal.aborted) return
       await this.round().catch((error: unknown) => log.warn('outside_sessions_not_looked_at', { why: (error as Error).message }))
     }

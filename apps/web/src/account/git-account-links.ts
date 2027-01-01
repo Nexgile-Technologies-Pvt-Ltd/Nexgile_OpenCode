@@ -5,7 +5,7 @@
  * module's source in development (account-tabs.test.ts checks every tab).
  */
 import { GIT_LINK_ERRORS, PULL_REQUEST_HOSTS, type GitIdentitiesAnswer, type GitLinkError, type PersonGitOrganisation, type PersonGitPlace, type PlatformClient } from '@nexgile/platform-client'
-import { codeOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, lastWords, retryAfterOf, serviceWords, statusOf } from '../shell/errors'
 
 export type GitAccountsProblem = { key: string; values?: Record<string, string | number>; gone?: boolean }
 
@@ -14,11 +14,12 @@ export function gitAccountsProblem(error: unknown): GitAccountsProblem {
   const code = codeOf(error)
   // Unlinked meanwhile (another tab): the row goes
   if (code === 'not_found') return { key: 'web.account.gitAccounts.alreadyGone', gone: true }
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable') return { key: 'web.account.gitAccounts.unavailable' }
   if (code === 'rate_limited' || statusOf(error) === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
-  const requestId = requestIdOf(error)
-  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+  return lastWords(error)
 }
 
 export async function loadGitIdentities(client: Pick<PlatformClient, 'call'>): Promise<GitIdentitiesAnswer> {
@@ -79,9 +80,9 @@ export async function unlinkAccount(client: Pick<PlatformClient, 'call'>, orgId:
 /** What a person can do about their account at a Git server: nothing is missing, link it, or link it once more. */
 export type PlaceState = 'works' | 'link' | 'again' | 'sso' | 'closed'
 
-export function placeStateOf(org: Pick<PersonGitOrganisation, 'identity'>, place: Pick<PersonGitPlace, 'state' | 'person' | 'canSignIn'>): PlaceState {
-  // for a line beside our bot's name the name is enough, also of an account that was linked for what agents read
-  if (place.state === 'valid' || (org.identity !== 'person' && place.person)) return 'works'
+export function placeStateOf(org: Pick<PersonGitOrganisation, 'identity' | 'repositoriesByPerson'>, place: Pick<PersonGitPlace, 'state' | 'person' | 'canSignIn'>): PlaceState {
+  // for a line beside our bot's name the name is enough, also of an account that was linked for what agents read; to ask what the person may read (CTL-5) it is not
+  if (place.state === 'valid' || (org.identity !== 'person' && !org.repositoriesByPerson && place.person)) return 'works'
   if (!place.canSignIn) return 'closed'
   return place.state === 'ended' ? 'again' : place.state === 'sso' ? 'sso' : 'link'
 }

@@ -8,13 +8,13 @@ import type { StudioMapEntry, StudioMapItem, StudioMapKind, StudioMapList } from
 const FIXTURES = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1')
 /** The kinds that have a file of their own. A variant stands in the one of its rule. */
 type StudioMapFileKind = Exclude<StudioMapKind, 'variant'>
-const FOLDERS: Readonly<Record<StudioMapFileKind, string>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+const FOLDERS: Readonly<Record<StudioMapFileKind, string>> = { object: 'objects', link: 'links', thing: 'things', word: 'words', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 const KINDS = Object.keys(FOLDERS) as StudioMapFileKind[]
 
 /** `rule`: of a variant, its rule as the page gets it. */
 export interface Example { from: string; kind: StudioMapKind; content: Record<string, unknown>; rule: Record<string, unknown> | null }
 /** Every entry of the larger examples: each kind, and each way in which the format lets one be written. */
-export const EXAMPLES: readonly Example[] = ['everything', 'refund', 'complaints', 'sales', 'countries'].flatMap((name) => KINDS.flatMap((kind) => {
+export const EXAMPLES: readonly Example[] = ['everything', 'refund', 'complaints', 'sales', 'countries', 'one-customer'].flatMap((name) => KINDS.flatMap((kind) => {
   const folder = join(FIXTURES, name, 'ontology', FOLDERS[kind])
   const files = readdirSync(join(FIXTURES, name, 'ontology')).includes(FOLDERS[kind]) ? readdirSync(folder) : []
   return files.flatMap((file) => {

@@ -108,7 +108,8 @@ What the image carries for a project's own build, and what it leaves to the work
   (`apps/cloud-runner/src/tool-folders.ts`) without an administrator, in the version the project wants. ICU, a
   library that every .NET program looks for when it starts, is in the image, since it only comes as a Debian package.
 - **`/opt/nexgile/etc/commands.sh`**, which every bash of the agent's commands and of a terminal reads: the workspace's
-  helpers first on `PATH`, the tool folders' `bin` last.
+  helpers first on `PATH`, the tool folders' `bin` last, and the secrets of the person whose command it is, from the
+  folder that `NEXGILE_OWN_SECRETS` names ([personal secrets](../../docs/cloud/personal-secrets.md)).
 
 ### Docker
 
@@ -229,7 +230,7 @@ the history, environment or labels; `HEALTHCHECK` healthy; bubblewrap in a user 
 `docx-tool` and `xlsx-tool` with `--network none`; RPC through the engine's own client
 ([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, the runner's own workspace, a session made and deleted,
 an XLSX export of a sheet artifact); with `ANTHROPIC_API_KEY` (or `DEEPSEEK_API_KEY`) set,
-`apps/cli --validate-server` against the container; `docker stop` within 30 s with exit code 0; and the starts the
+`apps/test-client --validate-server` against the container; `docker stop` within 30 s with exit code 0; and the starts the
 runner must refuse (no volume, root, dev mode in production), each with exit code 78. It exits 1 on any `FAIL`.
 
 | Variable | Default | What |

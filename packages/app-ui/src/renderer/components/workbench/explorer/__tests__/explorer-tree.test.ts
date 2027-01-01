@@ -74,9 +74,10 @@ describe('paths', () => {
     expect(relativeToRoot('/', '/etc/hosts')).toBe('etc/hosts')
   })
 
-  it('opens images, documents and archives in their preview, everything else in the editor', () => {
+  it('opens images, documents, 3D models and archives in their preview, everything else in the editor', () => {
     expect(opensInPreview('photo.PNG')).toBe(true)
     expect(opensInPreview('report.pdf')).toBe(true)
+    expect(opensInPreview('housing.glb')).toBe(true)
     expect(opensInPreview('notes.md')).toBe(false)
     expect(opensInPreview('Makefile')).toBe(false)
     expect(opensInPreview('.env')).toBe(false)

@@ -81,3 +81,40 @@ describe('folders beside the workspace', () => {
     expect(verifierRead({ projectRoot, isIgnored }, note)).toBe(`${note} is outside the workspace`)
   })
 })
+
+describe('a folder that is reached through a link, as /tmp and /var are on a Mac', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', ...args], { cwd })
+
+  it('is the workspace by the path that the person wrote too', async () => {
+    write(dir, 'volumes/home/shop/docs/notes.md', 'written by the thread\n')
+    write(dir, 'volumes/home/other/notes.md', 'somebody else\n')
+    symlinkSync(join(dir, 'volumes/home'), join(dir, 'home'))
+    const written = join(dir, 'home/shop')
+    for (const projectRoot of [written, join(dir, 'volumes/home/shop')]) {
+      const ctx = { projectRoot, isIgnored }
+      expect(verifierRead(ctx, join(written, 'docs/notes.md'))).toContain('written by the thread')
+      expect(verifierRead(ctx, join(written, 'docs/gone.md'))).toBe(`${join(written, 'docs/gone.md')} does not exist`)
+      expect(verifierGlob(ctx, `${written}/**/*.md`)).toContain('\ndocs/notes.md')
+      expect(await verifierGrep(ctx, 'by the thread', written)).toContain('docs/notes.md:1:')
+      for (const path of [join(dir, 'home/other/notes.md'), join(dir, 'home/other/gone.md'), join(written, '../other/notes.md')]) {
+        expect(verifierRead(ctx, path)).toBe(`${path} is outside the workspace`)
+      }
+    }
+  })
+
+  it('is one that was given, and the main checkout of a worktree', () => {
+    write(dir, 'disk/desk/NOTE.md', 'eu-north is frozen\n')
+    write(dir, 'disk/repo/app.ts', 'export const a = 1\n')
+    symlinkSync(join(dir, 'disk'), join(dir, 'work'))
+    const repo = join(dir, 'work/repo')
+    git(repo, 'init', '-q', '-b', 'main')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-qm', 'init')
+    git(repo, 'worktree', 'add', '-q', join(dir, 'work/thread'))
+    write(dir, 'disk/thread/notes.md', 'written by the thread\n')
+    const ctx = { projectRoot: join(dir, 'work/thread'), isIgnored, alsoIn: [join(dir, 'work/desk')] }
+    expect(verifierRead(ctx, join(dir, 'work/desk/NOTE.md'))).toContain('eu-north is frozen')
+    expect(verifierRead(ctx, join(repo, 'notes.md'))).toContain('written by the thread')
+    expect(verifierGlob(ctx, `${repo}/*.md`)).toContain('\nnotes.md')
+  })
+})

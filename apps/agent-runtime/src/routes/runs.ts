@@ -15,9 +15,11 @@ import type { ConnectionChoices } from '@nexgile/agent-runtime/connection-choice
 import { choicesNow } from '../area-settings/connection-choices.ts'
 import { hasFeature } from '../features.ts'
 import { type Caller, isProgramKey } from '../http/caller.ts'
+import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
 import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
+import { inForm } from '../http/newer-words.ts'
 import { route } from '../http/routes.ts'
 import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import type { Runtime } from '../runtime.ts'
@@ -211,6 +213,8 @@ export const runRoutes = [
       ...FINDER,
       /** Only the cases in the name of the caller, also for whoever sees every run: no answers in conversations, and no runs that others have started. */
       own: z.literal('cases').optional(),
+      /** `tried_again`: leaves out what nobody has to look at any more, because another run has repeated it, or because it is tried again by itself later. */
+      without: z.literal('tried_again').optional(),
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -223,13 +227,16 @@ export const runRoutes = [
       /** Of the area, when `with` asks for the facts: the days of the filter begin and end in it. */
       timeZone: z.string().optional(),
     }),
-    async handle({ runtime, area, caller, query: { before, limit, with: more, own, ...query } }) {
+    async handle({ runtime, area, caller, query: { before, limit, with: more, own, without, ...query } }) {
       if ((asksMore(query) || more) && !hasFeature(runtime.settings, area, 'runs')) throw new HttpError('bad_request', 'In this area runs are found by "search", "state", "package", "workflow" and "endedWithinHours" alone. The part "runs" in its settings finds them by everything.', { reason: 'feature_off' })
       const packages = await packagesForTitles(runtime, area)
       const titleOf = titlesIn(packages)
       return runtime.store.inArea(area, async (tx) => {
         const { timeZone } = (await getArea(tx))!
-        const { text, ...filter } = { ...finderOf(query, { caller, area, timeZone, now: runtime.clock.now() }), ...(own && { onlyCases: true, forPerson: caller.kind === 'person' ? caller.id : '' }), before, limit: limit + 1 }
+        const now = runtime.clock.now()
+        const { text, ...filter } = {
+          ...finderOf(query, { caller, area, timeZone, now }), ...(own && { onlyCases: true, forPerson: caller.kind === 'person' ? caller.id : '' }), ...(without && { withoutTriedAgainAt: now }), before, limit: limit + 1,
+        }
         // what could always be asked is found in the runs themselves, also when some of them are not counted yet
         const ids = asksMore(query) ? await findRuns(tx, { ...filter, text }) : text === undefined ? null : await searchRuns(tx, { ...filter, text })
         const { page: runs, last } = pageOf(await listRuns(tx, ids === null ? filter : { ids, limit: limit + 1 }), limit)
@@ -366,7 +373,7 @@ export const runRoutes = [
       or: { 204: 'The run is over, and nothing comes after this number' },
     },
     errors: ['too_many'],
-    async handle({ runtime, request, area, caller, params: { run: id }, query: { after, limit } }) {
+    async handle({ runtime, request, requestId, area, caller, params: { run: id }, query: { after, limit } }) {
       if (wantsStream(request) && caller.kind !== 'nobody' && hasFeature(runtime.settings, area, 'programs')) {
         const from = lastNumber(request) ?? after
         const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
@@ -380,7 +387,7 @@ export const runRoutes = [
       const [run] = await runtime.store.inArea(area, (tx) => listRuns(tx, { ids: [id], limit: 1, ...runsOf(caller, area) }), 'runs.events')
       if (!run) throw noSuchRun()
       const { events, isCut } = await runtime.record.page({ areaId: area, runId: run.id, after, limit, size: limit === 1 ? WHOLE_EVENT : EVENTS_PAGE })
-      return Response.json(RunEvents.parse({ ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }))
+      return Response.json(await inForm(RunEvents, { ...(await toldOf(runtime, { area, runId: run.id }, events, caller)), state: run.state, more: isCut }, runtime, { route: 'runs.events', request: requestId }))
     },
   }),
   route({
@@ -421,11 +428,12 @@ export const runRoutes = [
     summary: 'The whole record of a run as one JSON file: the result of its check, and every event with its digest.',
     params: RunPath,
     answer: { own: 'A file: `{ "format": "nexgile.run-record/v1", "run", "check", "record": [...] }`. `record` has the lines of the export of the whole area. For who may not see the values of the case, or some of them, these are left out, and the line says so' },
-    handle: async ({ runtime, area, caller, params }) => {
+    handle: async ({ runtime, requestId, area, caller, params }) => {
       const runId = params.run
+      const about = { route: 'runs.export', request: requestId }
       const [run] = await runtime.store.inArea(area, async (tx) => described(tx, await listRuns(tx, { ids: [runId], limit: 1, ...runsOf(caller, area) }), maySeeValues(caller, area), choicesNow(runtime.settings, runtime.areaSettings)(area)), 'runs.export')
       if (!run) throw noSuchRun()
-      const check = Check.parse(await checked(runtime, area, runId))
+      const check = await inForm(Check, await checked(runtime, area, runId), runtime, about)
       const { store, settings } = runtime
       const reader = readerOf(caller, area)
       const leftOut = async (): Promise<IsLeftOut> => {
@@ -433,7 +441,7 @@ export const runRoutes = [
         const own = await ownDataOf(runtime, area, runId, reader.person)
         return (event, number) => !own?.isIn(event, number)
       }
-      const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: Run.parse(run), check })
+      const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: await inForm(Run, run, runtime, about), check })
       return new Response(
         jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, keys: settings.encryptionKeys, leftOut }, { areaId: area, runId }, write)),
         { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="run-${runId.replace(/[^\w.-]/g, '_')}.json"` } },
@@ -445,6 +453,7 @@ export const runRoutes = [
 /** `start`, the lines that `make` writes with commas between them, and `end`. It waits for the reader, so a long record needs no memory. */
 function jsonStream(start: string, end: string, make: (write: (line: string) => Promise<void>) => Promise<unknown>): ReadableStream<Uint8Array> {
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+  const told = whoHears()
   const writer = writable.getWriter()
   const encoder = new TextEncoder()
   const write = (text: string): Promise<void> => writer.write(encoder.encode(text))
@@ -457,6 +466,6 @@ function jsonStream(start: string, end: string, make: (write: (line: string) => 
     })
     await write(end)
     await writer.close()
-  })().catch((err: unknown) => writer.abort(err).catch(() => {}))
+  })().catch((err: unknown) => (told(err), writer.abort(err).catch(() => {})))
   return readable
 }

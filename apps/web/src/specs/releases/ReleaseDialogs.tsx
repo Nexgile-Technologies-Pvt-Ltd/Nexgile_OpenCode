@@ -5,6 +5,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, RELEASE_LIMITS, RELEASE_WARNINGS, type Release, type ReleaseAnswer, type ReleaseCheck, type ReleasePolicy } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { saveSettings } from '../../settings/merge-settings'
@@ -99,7 +100,7 @@ export function DeleteReleaseDialog({ orgId, client, release, onStale, onClose, 
           return
         }
         void run(async () => {
-          await client.call('specs.releases.delete', { params: { orgId, releaseId: release.id }, body: { reason: text, state: release.state } }).catch((error: unknown) => {
+          await unlessGone(client.call('specs.releases.delete', { params: { orgId, releaseId: release.id }, body: { reason: text, state: release.state } })).catch((error: unknown) => {
             if (releaseProblem(error).stale) onStale?.()
             throw error
           })

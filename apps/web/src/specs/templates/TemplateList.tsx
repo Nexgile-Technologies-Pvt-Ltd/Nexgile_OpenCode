@@ -124,7 +124,7 @@ export function TemplateList({ template, selected, onSelect, shows }: { template
         {detail.status === 'error' && <div className="p-4"><SpecsProblemNotice problem={detail.problem} onRetry={() => void loadDetail()} /></div>}
         {current && (
           <>
-            <header className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-3 @3xl:px-5">
+            <header className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 @3xl:px-5">
               <label htmlFor={`${id}-text`} className="text-label-lg font-semibold tracking-tight">{t('specs.project.templates.editorLabel', { name: label })}</label>
               <p id={`${id}-state`} className="text-label-sm text-muted-foreground" data-template-state={current.customised ? 'customised' : 'built-in'}>
                 {current.customised ? (updated ? t('specs.project.templates.editedWhen', { when: updated }) : t('specs.project.templates.editedState')) : t('specs.project.templates.builtInState')}
@@ -141,16 +141,16 @@ export function TemplateList({ template, selected, onSelect, shows }: { template
               onChange={event => edit(event.target.value)}
               aria-describedby={`${id}-state ${id}-size`}
               aria-invalid={tooLong ? true : undefined}
-              className={`min-w-0 resize-y border-0 bg-background px-4 py-3 font-mono text-label-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [scrollbar-width:thin] @3xl:min-h-0 @3xl:flex-1 @3xl:resize-none @3xl:px-5 ${tooLong ? 'ring-1 ring-inset ring-destructive' : ''}`}
+              className={`min-w-0 resize-y border-y bg-background px-4 py-3 font-mono text-label-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [scrollbar-width:thin] @3xl:min-h-0 @3xl:flex-1 @3xl:resize-none @3xl:px-5 ${tooLong ? 'ring-1 ring-inset ring-destructive' : ''}`}
               onPaste={pasteMarkdown}
               data-template-text=""
             />
-            <div aria-live="polite" className="shrink-0 space-y-2 border-t border-border px-4 py-2 empty:border-0 empty:py-0 @3xl:px-5">
+            <div aria-live="polite" className="shrink-0 space-y-2 px-4 py-2 empty:py-0 @3xl:px-5">
               {saved === 'saved' && <Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.savedOrg' : 'specs.project.templates.saved')}</Notice>}
               {saved === 'reset' && <Notice tone="info">{t('specs.project.templates.resetDone')}</Notice>}
               <SpecsProblemNotice problem={problem} />
             </div>
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-b-xl border-t border-border bg-raised px-4 py-3 @3xl:rounded-s-none @3xl:rounded-ee-xl @3xl:px-5">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-b-xl bg-raised px-4 py-3 @3xl:rounded-s-none @3xl:rounded-ee-xl @3xl:px-5">
               {editable && (
                 <div className="flex flex-wrap gap-2">
                   <PrimaryButton onClick={() => void save()} disabled={busy !== null || !dirty || tooLong} data-template-save="">

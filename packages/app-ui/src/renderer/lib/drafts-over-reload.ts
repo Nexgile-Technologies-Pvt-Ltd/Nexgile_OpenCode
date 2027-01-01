@@ -4,6 +4,7 @@
  * back. Only what the server did not confirm is here, only for the same person, and only until the next page has read it.
  */
 import type { SessionDraft } from '@nexgile/shared/config'
+import { keptOverReload } from './kept-over-reload'
 
 export const DRAFTS_OVER_RELOAD_KEY = 'nexgile:drafts-over-reload'
 
@@ -24,25 +25,8 @@ const withoutFiles = (drafts: Drafts): Drafts =>
     return [id, { ...draft, ...(light?.length ? { attachments: light } : {}) }]
   }))
 
-export function draftsOverReload(member: () => string | undefined, storage: () => Store = () => window.sessionStorage): DraftsOverReload {
-  const owner = () => member() ?? ''
-  const read = (): Drafts => {
-    try {
-      const kept = JSON.parse(storage().getItem(DRAFTS_OVER_RELOAD_KEY) ?? 'null') as { member?: unknown; drafts?: unknown } | null
-      return kept && kept.member === owner() && typeof kept.drafts === 'object' && kept.drafts !== null ? (kept.drafts as Drafts) : {}
-    } catch {
-      return {}
-    }
-  }
-  const write = (drafts: Drafts): boolean => {
-    try {
-      if (Object.keys(drafts).length === 0) storage().removeItem(DRAFTS_OVER_RELOAD_KEY)
-      else storage().setItem(DRAFTS_OVER_RELOAD_KEY, JSON.stringify({ member: owner(), drafts }))
-      return true
-    } catch {
-      return false
-    }
-  }
+export function draftsOverReload(member: () => string | undefined, storage?: () => Store): DraftsOverReload {
+  const { read, write, take } = keptOverReload<SessionDraft>(DRAFTS_OVER_RELOAD_KEY, member, storage)
   return {
     keep(drafts) {
       const all = { ...read(), ...Object.fromEntries(drafts) }
@@ -53,10 +37,6 @@ export function draftsOverReload(member: () => string | undefined, storage: () =
       const { [sessionId]: known, ...rest } = read()
       if (known) write(rest)
     },
-    take() {
-      const drafts = read()
-      write({})
-      return drafts
-    },
+    take,
   }
 }

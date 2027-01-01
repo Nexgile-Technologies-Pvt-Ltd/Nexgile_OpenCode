@@ -357,7 +357,7 @@ describe('a model that does not do its work', () => {
     }
     expect(wordsOf(await ask('How many?'))).toEqual(['<count:0> runs.'])
     const said = told(model.requests[2]!)
-    for (const words of ['There is no tool "erp" in these runs. There are: list-invoices, book-refund.', '"by" is one of release, workflow', '"run" is the mark of a run', '"Friday" is not a time', 'More than 4 calls at once are not made']) expect(said).toContain(words)
+    for (const words of ['There is no tool "erp" in these runs. There are: book-refund, list-invoices.', '"by" is one of release, workflow', '"run" is the mark of a run', '"Friday" is not a time', 'More than 4 calls at once are not made']) expect(said).toContain(words)
   })
 })
 

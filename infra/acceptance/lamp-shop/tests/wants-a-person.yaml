@@ -1,0 +1,8 @@
+id: wants-a-person
+title: Somebody of the desk answers whoever wants a person
+workflow: service
+input: { contact: nora@visitor.test, message: My lamp came broken., talk: "Visitor: Do you repair lamps?" }
+answers:
+  - { step: answer, by: role:service, value: { what: answered } }
+expect:
+  state: done

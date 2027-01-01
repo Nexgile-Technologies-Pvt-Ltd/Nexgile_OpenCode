@@ -1,0 +1,55 @@
+/** Ten mistakes in the map of Lumina Lamps, and what "This is wrong" made of them (DRF-5, #2450), without a database and without a model. */
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'bun:test'
+import { readQuestions } from '../../../infra/dev/company/questions.ts'
+import { mapEntries } from '../world.ts'
+import { guideWithWrong, knownOf, readMistakes, readWrongRuns, tableOf, withMistakes, WRONG_RUNS, type WrongRun } from '../wrong.ts'
+
+const MISTAKES = readMistakes()
+
+test('there are ten mistakes, each in another entry and each in a question of its own, and none of them tells the right number', () => {
+  expect(MISTAKES).toHaveLength(10)
+  for (const of of ['id', 'entry', 'question', 'said'] as const) expect(new Set(MISTAKES.map((one) => one[of])).size).toBe(10)
+  const questions = new Map(readQuestions().map((one) => [one.id, one]))
+  for (const { question } of MISTAKES) expect([question, questions.has(question)]).toEqual([question, true])
+})
+
+test('a mistake changes its entry and no other one, and the right map stays as it is', () => {
+  const right = mapEntries()
+  const before = JSON.stringify(right)
+  const changed = withMistakes(right, MISTAKES)
+  expect(JSON.stringify(right)).toBe(before)
+  const differs = changed.filter((one, at) => !Bun.deepEquals(one, right[at])).map(({ kind, content }) => `${kind}/${content.id as string}`)
+  expect(differs.sort()).toEqual(MISTAKES.map(({ entry }) => entry).sort())
+  expect(() => withMistakes(right, [{ ...MISTAKES[0]!, entry: 'number/none' }])).toThrow('The right map has no number/none')
+  // a mistake that is none any more is said, and not measured as one that was repaired
+  expect(() => withMistakes(changed, [MISTAKES[0]!])).toThrow('says so already')
+})
+
+test('known is the number as a person writes it, both counts where two systems write a customer in two ways, and nothing of an answer without one', () => {
+  expect(knownOf({}, [[null, 1203.456]], null)).toEqual({ kind: 'number', is: '1203.46', also: [] })
+  expect(knownOf({}, [[null, 40]], [[null, 38]])).toEqual({ kind: 'number', is: '40', also: ['38'] })
+  expect(knownOf({}, [[null, 40]], [[null, 40]])).toEqual({ kind: 'number', is: '40', also: [] })
+  expect(knownOf({ ranked: true }, [['West', 7], ['North', 1.5]], null)).toEqual({ kind: 'rows', rows: [{ label: 'West', is: '7' }, { label: 'North', is: '1.50' }], ranked: true })
+  expect([knownOf({}, [], null), knownOf({}, [['West', 1], [null, 2]], null)]).toEqual([null, null])
+})
+
+const became = (id: string, over: object = {}) => ({ id, found: 'program' as const, at: true, right: true, why: null, told: 0, calls: 0, usd: 0, seconds: 4, ...over })
+const RUN: WrongRun = {
+  at: '2027-01-01 10:00', commit: 'abc', model: 'some-model', said: 'both', run: 1, known: { of: 100, before: 75, after: 97 }, worse: [], usd: 0.01,
+  mistakes: [became('a'), became('b', { found: 'model', calls: 3, usd: 0.01, seconds: 12 }), became('c', { found: null, at: false, right: false, why: 'nothing' }), became('d', { right: false })],
+}
+
+test('the table says how many were repaired, what was not and why, and what became worse without a word', () => {
+  const last = (run: WrongRun) => tableOf([run]).split('\n').at(-1)!.split(' | ')
+  expect(last(RUN).slice(5)).toEqual(['2 of 4', '1', '75 of 100', '97', '0', '3', '0.01', '12', 'c (nothing), d (another change) |'])
+  // one that was told at the change before somebody approved it is not in silence
+  expect(last({ ...RUN, worse: ['x', 'y'], mistakes: [became('a', { told: 1 })] })[9]).toBe('1')
+})
+
+test('every number of the guide comes from a run that is in the file, and every run is good enough', () => {
+  const guide = readFileSync(new URL('../../../docs/agents/company-map-measured.md', import.meta.url), 'utf8')
+  const runs = readWrongRuns()
+  expect(WRONG_RUNS).toEndWith('docs/agents/company-map-wrong-measured.json')
+  expect(guideWithWrong(guide, runs)).toBe(guide)
+})

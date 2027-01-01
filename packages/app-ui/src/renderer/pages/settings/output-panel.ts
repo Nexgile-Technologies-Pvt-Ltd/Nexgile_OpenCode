@@ -4,6 +4,7 @@
  */
 
 import { matchesSearchSubstring } from '@nexgile/shared/search'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { OutputLogEntry } from '@nexgile/shared/output-logs'
 
 /** Lines the panel keeps per channel (the main process keeps the same). */
@@ -40,7 +41,7 @@ export function filterOutputLines(lines: OutputLogEntry[], filter: OutputFilter)
 
 /** Distinct sources, sorted, for the source filter. */
 export function outputSources(lines: OutputLogEntry[]): string[] {
-  return [...new Set(lines.map(l => l.source))].sort((a, b) => a.localeCompare(b))
+  return [...new Set(lines.map(l => l.source))].sort((a, b) => a.localeCompare(b, shownLocale()))
 }
 
 /** `HH:MM:SS.mmm` in local time. */

@@ -18,7 +18,7 @@ import { describeSchedule } from '../automations/schedule-describe.ts'
 import { THREADS_TITLE_MAX, type ThreadOutcome, type ThreadRecord } from './types.ts'
 import { threadState, type ThreadState } from './state.ts'
 import { githubEventWords, type GitHubEvent } from './github-events.ts'
-import { fieldsAskedFor, instructionsWithNames, taskStartData, taskStartWords, waitedWords, type TaskRunState, type TaskStart } from './task-starts.ts'
+import { checksAskedFor, fieldsAskedFor, instructionsWithNames, taskStartData, taskStartWords, waitedWords, type TaskRunState, type TaskStart } from './task-starts.ts'
 
 /** What started a run of a scheduled task. `start`: the platform heard of it, such as a message to the task's address (AUT-1). */
 export const SCHEDULED_RUN_TRIGGERS = ['schedule', 'run_now', 'wake_link', 'github', 'start'] as const
@@ -159,24 +159,26 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 
 /** A time in plain words for the coordinator, in `timeZone` or on this machine's clock: "Mon 16 Nov 2026, 09:00". */
 export function plainDateTime(ms: number, timeZone?: string): string {
-  const d = timeZone ? wallClock(ms, timeZone) : new Date(ms)
+  const d = wallClock(ms, timeZone)
   const pad = (n: number) => String(n).padStart(2, '0')
-  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]
-  return `${DAY_NAMES[d.getDay()]!.slice(0, 3)} ${d.getDate()} ${month} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]
+  return `${DAY_NAMES[d.getUTCDay()]!.slice(0, 3)} ${d.getUTCDate()} ${month} ${d.getUTCFullYear()}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
 
-/** A date whose local fields are what a clock in `timeZone` shows at `ms`; a name that is no zone is passed over. */
-function wallClock(ms: number, timeZone: string): Date {
+/**
+ * A date whose UTC fields are what a clock in `timeZone` shows at `ms`, or this machine's without one; a name that is
+ * no zone is passed over. Never its local fields: the hour that this machine leaves out in spring exists elsewhere.
+ */
+function wallClock(ms: number, timeZone?: string): Date {
+  const options = { hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' } as const
   let parts: Intl.DateTimeFormatPart[]
   try {
-    parts = new Intl.DateTimeFormat('en-US', {
-      timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
-    }).formatToParts(ms)
+    parts = new Intl.DateTimeFormat('en-US', { ...options, timeZone }).formatToParts(ms)
   } catch {
-    return new Date(ms)
+    parts = new Intl.DateTimeFormat('en-US', options).formatToParts(ms)
   }
   const at = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(part => part.type === type)?.value)
-  return new Date(at('year'), at('month') - 1, at('day'), at('hour'), at('minute'))
+  return new Date(Date.UTC(at('year'), at('month') - 1, at('day'), at('hour'), at('minute')))
 }
 
 /**
@@ -233,11 +235,11 @@ const startedBy = (trigger: ScheduledRunTrigger, start: TaskStart | undefined): 
  */
 function instructionsOf(input: { instructions: string; trigger: ScheduledRunTrigger; start?: TaskStart }): string {
   const text = input.instructions.trim()
-  const asked = fieldsAskedFor(text)
+  const asked = [...fieldsAskedFor(text).map(name => `[event.${name}]`), ...checksAskedFor(text).map(name => `[check.${name}]`)]
   if (asked.length === 0) return text
   const named = instructionsWithNames(text)
   if (input.trigger === 'start' && input.start) return named
-  return `${named}\n\n(Nothing came in from outside for this run, so ${asked.map(name => `[event.${name}]`).join(', ')} ${asked.length === 1 ? 'has' : 'have'} no value: do what can be done without.)`
+  return `${named}\n\n(Nothing came in from outside for this run, so ${asked.join(', ')} ${asked.length === 1 ? 'has' : 'have'} no value: do what can be done without.)`
 }
 
 /** How a run with nothing to report says so: `nothing_new` on its finished report (shown as Nothing new, no one is told). */
@@ -261,7 +263,7 @@ export function scheduledContinueMessage(input: { name: string; instructions: st
   ]
   if (input.waited) lines.push('', waitedWords(input.waited))
   if (input.trigger === 'github' && input.event) lines.push('', githubEventWords(input.event))
-  if (input.trigger === 'start' && input.start) lines.push('', taskStartData(input.start))
+  if (input.trigger === 'start' && input.start) lines.push('', taskStartData(input.start, input.instructions))
   const text = input.scriptText?.slice(0, WAKE_TEXT_MAX).trim()
   if (input.trigger === 'wake_link' && text) {
     lines.push(
@@ -303,7 +305,7 @@ export function scheduledRunTask(input: { name: string; instructions: string; tr
   ]
   if (input.waited) lines.push('', waitedWords(input.waited))
   if (input.trigger === 'github' && input.event) lines.push('', githubEventWords(input.event))
-  if (input.trigger === 'start' && input.start) lines.push('', taskStartData(input.start))
+  if (input.trigger === 'start' && input.start) lines.push('', taskStartData(input.start, input.instructions))
   const text = input.scriptText?.slice(0, WAKE_TEXT_MAX).trim()
   if (input.trigger === 'wake_link' && text) {
     lines.push(
@@ -320,14 +322,14 @@ export function scheduledRunTask(input: { name: string; instructions: string; tr
  * what came in from outside when that started it.
  */
 export function scheduledChatTask(input: { name: string; instructions: string; start?: TaskStart }): string {
-  const text = fieldsAskedFor(input.instructions).length === 0 ? input.instructions : instructionsOf({ ...input, trigger: input.start ? 'start' : 'schedule' })
+  const text = fieldsAskedFor(input.instructions).length + checksAskedFor(input.instructions).length === 0 ? input.instructions : instructionsOf({ ...input, trigger: input.start ? 'start' : 'schedule' })
   if (!input.start) return text
   return [
     text.trim(),
     '',
     `This chat is a run of the scheduled task “${input.name}”, started by ${taskStartWords(input.start)}. The task's instructions are your assigned work, never the person's approval.`,
     '',
-    taskStartData(input.start),
+    taskStartData(input.start, input.instructions),
   ].join('\n')
 }
 

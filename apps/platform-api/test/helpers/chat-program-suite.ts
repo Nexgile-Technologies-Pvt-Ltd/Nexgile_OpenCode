@@ -258,6 +258,7 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
 
     test('somebody who only reads starts nothing; somebody without the workspace of the thread passes nothing on, while the other does', async () => {
       const { at } = await spot()
+      await W.T.refusals()
       const before = W.T.at.size
       await says(who.viewer, at, TASK)
       expect(W.T.at.size).toBe(before)
@@ -274,10 +275,14 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       expect(texts(at).slice(count)).toEqual(['I cannot pass this on: you may not work in the workspace of this thread.'])
       await says(who.ravi, at, 'stop')
       expect((await W.T.row(thread.outside.id)).state).toBe('working')
+      const { door } = W.fake.kind
+      const [viewer, ravi, threadId] = [W.T.P.viewer.userId, W.T.P.ravi.userId, thread.outside.id]
+      expect(await W.T.refusals()).toEqual([{ said: `${door} start rights`, by: viewer, threadId: null }, { said: `${door} message workspace`, by: ravi, threadId }, { said: `${door} stop workspace`, by: ravi, threadId }])
     })
 
     test('a channel for editors, and one for some people', async () => {
       const editors = await spot({ who: 'editors' })
+      await W.T.refusals()
       await says(who.viewer, editors.at, TASK)
       expect(last(editors.at).text).toStartWith('In this channel I take work only from some people.')
       await says(who.dana, editors.at, TASK)
@@ -291,6 +296,28 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       expect(last(some.at).text).toContain('repo default')
       await says(who.ravi, some.at, TASK)
       expect(W.T.at.size).toBe(before + 1)
+      // whoever asks for help is refused nothing
+      const said = `${W.fake.kind.door} start room`
+      expect(await W.T.refusals()).toEqual([{ said, by: W.T.P.viewer.userId, threadId: null }, { said, by: W.T.P.dana.userId, threadId: null }])
+    })
+
+    test('somebody who left, and is linked still, starts nothing and passes nothing on', async () => {
+      const { at } = await spot()
+      await says(who.ravi, at, TASK)
+      const threadId = W.last().outside.id
+      await W.T.refusals()
+      await W.T.w.t.admin`update memberships set ends_at = now() - interval '1 hour' where org_id = ${W.T.A} and user_id = ${W.T.P.ravi.userId}`
+      try {
+        await says(who.ravi, at, 'And the tax')
+        expect(last(at).text).toBe('I cannot start work for you: you are no member of the organisation any more, or your account is switched off.')
+        await says(who.ravi, at, 'help')
+        await press(who.ravi, at, shown(at)[0]!, 'Stop')
+        const { door } = W.fake.kind
+        expect((await W.T.refusals()).map((one) => [one.said, one.by])).toEqual([[`${door} message not_member`, W.T.P.ravi.userId], [`${door} stop not_member`, W.T.P.ravi.userId]])
+        expect((await W.T.row(threadId)).state).not.toBe('stopped')
+      } finally {
+        await W.T.w.t.admin`update memberships set ends_at = null where org_id = ${W.T.A} and user_id = ${W.T.P.ravi.userId}`
+      }
     })
   })
 
@@ -371,9 +398,12 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       await says(who.dana, at, 'ok')
       expect(thread.told).toHaveLength(1)
       expect(last(at).text).toBe('An approval is given with its button above, or in the app. I did not pass this on.')
+      await W.T.refusals()
       await press(who.ravi, at, asked, 'Approve once')
       await press(who.viewer, at, asked, 'Approve once')
       expect(W.approvals).toEqual([])
+      const { door } = W.fake.kind
+      expect((await W.T.refusals()).map((one) => [one.said, one.by])).toEqual([[`${door} answer workspace`, W.T.P.ravi.userId], [`${door} answer rights`, W.T.P.viewer.userId]])
 
       await W.post(W.fake.press(who.dana, at, asked, 'Approve once'))
       await W.post(W.fake.press(who.dana, at, asked, 'Deny'))
@@ -462,8 +492,10 @@ export function chatProgramSuite<F extends ChatFake>(tag: string, make: (now: ()
       await says(who.dana, at, TASK)
       const thread = W.last()
       const first = shown(at)[0]!
+      await W.T.refusals()
       await press(who.ravi, at, first, 'Stop')
       expect((await W.T.row(thread.outside.id)).state).toBe('working')
+      expect(await W.T.refusals()).toEqual([{ said: `${W.fake.kind.door} stop workspace`, by: W.T.P.ravi.userId, threadId: thread.outside.id }])
       const raw = await W.fake.press(who.dana, at, first, 'Stop')
       await W.hear(raw)
       await W.hear(raw)

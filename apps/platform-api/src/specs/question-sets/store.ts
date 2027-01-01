@@ -8,6 +8,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { AskedPerson, AskedState, QuestionKind, QuestionSet, QuestionSetGap, QuestionSetState, QuestionSetSummary } from '@nexgile/platform-client'
 import { hasAccount } from '../../modules/identity/has-account.ts'
+import { lockGuests } from '../guests/service.ts'
 import { dayOf } from '../guests/store.ts'
 
 export interface SetRow {
@@ -34,8 +35,12 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   s.closed_by as "closedBy", s.closed_at as "closedAt", s.told_done_at as "toldDoneAt", s.updated_at as "updatedAt",
   (select left(u.display_name, 200) from users u where u.id = s.created_by) as "createdByName", (select left(u.display_name, 200) from users u where u.id = s.sent_by) as "sentByName"`
 
-/** A set of the project, locked for a change: whoever sends, closes or answers it waits for the others. */
-export async function lockSet(tx: OrgTx, setId: string, projectId?: string): Promise<SetRow | null> {
+/**
+ * A set of the project, locked for a change: whoever sends, closes or answers it waits for the others. `guests`: the change can go on to the
+ * access of who is outside, so the organisation's guests come first. Whoever changes a guest has them before they come to the person of a set.
+ */
+export async function lockSet(tx: OrgTx, setId: string, projectId?: string, opts: { guests?: boolean } = {}): Promise<SetRow | null> {
+  if (opts.guests) await lockGuests(tx)
   const [row] = await tx.named('specs.question_sets.lock')<SetRow>`
     select ${COLUMNS(tx)} from question_sets s where s.org_id = ${tx.orgId} and s.id = ${setId} and (${projectId ?? null}::uuid is null or s.project_id = ${projectId ?? null}::uuid) for no key update of s`
   return row ?? null

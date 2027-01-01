@@ -5,6 +5,7 @@
  * plan it wants, in the words of Asana. Goals and allocations have no right of their own yet, so they need "Full permissions":
  * https://developers.asana.com/docs/oauth-scopes
  */
+import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { isText, textOrNull } from '../common.ts'
@@ -135,7 +136,7 @@ const showGoal: AppShows[string][string] = async (parts) => {
     ...(reached === null ? [] : [`${said(now, unit) || '0'} → ${said(reached, unit)}${target === null ? '' : ` / ${said(target, unit)}`}`]),
     ...(['status', 'name', 'due_on'] as const).filter((field) => data[field] !== undefined).map((field) => `${String(found[field] ?? '–')} → ${String(data[field] ?? '–')}`),
   ]
-  return { parts: [{ title: nameIn(found) ?? '', text: lines.join('\n') }], records: 1, facts: [{ kind: 'seen_by', value: found.is_workspace_level === true ? 'Everybody in Asana' : (nameIn(found.team) ?? 'Everybody who sees the goal') }] }
+  return { parts: [{ title: nameIn(found) ?? '', text: lines.join('\n') }], records: 1, facts: [{ kind: 'seen_by', value: found.is_workspace_level === true ? SEEN_BY.in_asana : (nameIn(found.team) ?? SEEN_BY.with_the_goal) }] }
 }
 
 // ── Periods ───────────────────────────────────────────────────────────────────

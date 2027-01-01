@@ -122,6 +122,18 @@ test('an example proposes the sheet, the columns and their kinds, and its rows s
   await recipe(page).locator('[data-choose-sheet]').selectOption({ label: 'Prices' })
   await expect.poll(() => words(page)).toEqual(['columnA is column A, a text', 'priceNet is the column “Price, net”, a number', 'priceGross is the column “Price, gross”, a number'])
   await expect.poll(() => cells(page)).toEqual([['00471', '0.05', '0.06'], ['00472', '12.5', '14.88']])
+  // Only the prices of the parts of this order. A condition goes along with its column, and away with it
+  await recipe(page).locator('[data-add-where]').click()
+  await expect(recipe(page).locator('[data-where-field]')).toBeFocused()
+  await recipe(page).locator('[data-where-field]').selectOption('columnA')
+  await recipe(page).locator('[data-where-value]').selectOption('pick(${steps.order.output.lines}, "part")')
+  await expect.poll(() => cells(page)).toEqual([['00471', '0.05', '0.06'], ['00472', '12.5', '14.88']])
+  await column(page, 0).locator('[data-column-words]').click()
+  await column(page, 0).locator('[data-column-field]').fill('number')
+  await expect(recipe(page).locator('[data-where-field]')).toHaveValue('number')
+  await column(page, 0).locator('[data-column-field]').fill('columnA')
+  await expectAccessible(page)
+  await recipe(page).locator('[data-parts="where"]').screenshot({ path: test.info().outputPath('only-some.png') })
   await recipe(page).locator('[data-put-in]').click()
   await expect(card(page, 'prices').locator('[data-outcome-count]')).toHaveAttribute('data-outcome-count', '2')
 

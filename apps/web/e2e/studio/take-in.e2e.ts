@@ -19,7 +19,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'flw', true)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setGaps(page.request, org, 'flw', false)
   await leaveStudio(page, org)
 })
@@ -44,7 +44,7 @@ async function asPerson(browser: Browser, email: string, use: (page: Page) => Pr
   const context = await browser.newContext()
   try {
     const page = await context.newPage()
-    await signInAs(page, email, '/account')
+    await signInAs(page, email, '/unsubscribe')
     await use(page)
   } finally {
     await context.close()
@@ -88,6 +88,41 @@ test('a colleague gets a project as a file, begins with it, and every file is th
       expect(new Map((await filesOf(theirs, org, { id })).files)).toEqual(textsOf(REFUND))
     }
   })
+})
+
+test('a press while the file is still read is kept: the project is made when that is over, once and with the name of the file, and a file that is none makes nothing', async ({ page, org }) => {
+  let go = () => {}
+  await page.route(/reading-worker/, async (route) => {
+    await new Promise<void>((resolve) => { go = resolve })
+    await route.continue()
+  })
+  let made = 0
+  page.on('request', (request) => { if (request.method() === 'POST' && /\/studio\/projects$/.test(request.url())) made += 1 })
+  const box = dialog(page, 'studio-new-project')
+  const make = box.getByRole('button', { name: en('studio.projects.make') })
+  await newProject(page, org)
+  // Refused: the words for it stand there, and the button can be pressed again
+  await give(page, 'letter.docx', rawZip([{ name: '[Content_Types].xml', content: '<Types/>' }, { name: 'word/document.xml', content: '<w/>' }]))
+  await make.click()
+  await expect(box.locator('[data-file-kept]')).toHaveText(en('studio.asFile.kept'))
+  await expect(make).toBeDisabled()
+  await expect(box.locator('[data-file-problem]')).toHaveCount(0)
+  go()
+  await expect(box.locator('[data-take-in-refused]')).toContainText(en('studio.asFile.other.office'))
+  await expect(box.locator('[data-file-kept]')).toHaveText('')
+  await expect(make).toBeEnabled()
+  expect(made).toBe(0)
+  // The dialog anew has a worker of its own. No name is typed: it comes with the file
+  await newProject(page, org)
+  await give(page, 'refund.zip', archive(REFUND))
+  await make.click()
+  await expect(box.locator('[data-file-kept]')).toHaveText(en('studio.asFile.kept'))
+  await shot(page, 'new-from-a-file-that-is-read')
+  go()
+  await expect(page).toHaveURL(/\/studio\/projects\/[0-9a-f-]{36}/)
+  const id = /projects\/([0-9a-f-]{36})/.exec(page.url())![1]!
+  expect(new Map((await filesOf(page, org, { id })).files)).toEqual(textsOf(REFUND))
+  expect(made).toBe(1)
 })
 
 test('a file goes into a project that is there: first what becomes different, then a new version', async ({ page, org }) => {
@@ -207,6 +242,9 @@ test('somebody else saves the same place meanwhile: nothing is written over, and
   await give(page, 'mine.zip', archive(changed(REFUND, path, 'title: ', 'title: Mine ')))
   await ready(page)
   await colleagueSaves(page, org, project, 1, changed(REFUND, path, 'title: ', 'title: Theirs ').filter((file) => file.path === path))
+  // the page behind the dialog has it already, and the person still reads the comparison with what was there before
+  await expect(page.getByText(/Version 2 by /)).toHaveCount(1)
+  await expect(page.locator('[data-taken-comparison]')).not.toContainText('Theirs')
   const save = dialog(page, 'studio-take-in').getByRole('button', { name: en('studio.asFile.take.save') })
   await save.click()
   await expect(page.locator('[data-take-in-newer]')).toBeVisible()

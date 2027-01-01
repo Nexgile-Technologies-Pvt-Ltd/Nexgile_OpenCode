@@ -97,7 +97,7 @@ export type ReadingLevel = (typeof READING_LEVELS)[number]
 
 /** The same fields say in the form of a question which files a person may give, and how they are read. */
 export const FILE_FIELDS = {
-  max_bytes: z.int().min(1).max(PACKAGE_LIMITS.fieldFileBytes).describe('The largest file, in bytes.').optional(),
+  max_bytes: z.int().min(1).max(PACKAGE_LIMITS.fieldFileBytes).describe('The largest file, in bytes, up to 104857600 (100 MB). An area takes 50 MB until its administrator changes that.').optional(),
   types: z
     .array(z.string().regex(/^[a-z0-9.+-]{1,60}\/[a-z0-9.+*-]{1,80}$/, { error: 'Write a kind of file as its media type, such as "application/pdf" or "image/*".' }))
     .min(1)

@@ -63,6 +63,7 @@ function follow(runtime: Runtime, { area, run }: { area: string; run: string | n
   const follower = news.follow(area, run, () => void goOn())
   const end = (): void => out.end()
   closing.addEventListener('abort', end)
+  if (closing.aborted) end()
   void goOn()
   return {
     close() {

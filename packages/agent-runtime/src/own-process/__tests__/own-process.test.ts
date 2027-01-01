@@ -1,10 +1,11 @@
 /** Processes that share the memory of one container. What else ends one is tested with the readers of documents and of packages. */
 import { afterAll, describe, expect, spyOn, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import * as fs from 'node:fs/promises'
+import * as fs from 'node:fs'
 import { getPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable } from '@nexgile/agent-spec/file-kinds'
+import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { NotNow } from '../../contracts/index.ts'
 import { NO_ROOM_ON_DISK } from '../disk.ts'
 import { behind, NoRoomOnDisk, ownProcess } from '../index.ts'
@@ -174,6 +175,21 @@ export {}
     expect(existsSync(one.folder())).toBe(false)
   }, 20_000)
 
+  test('one whose work is stopped while its folder is made ends at once', async () => {
+    const one = starter('await Bun.sleep(300_000)')
+    const { run } = ownProcess({ child: one.child, atOnce: 1, mostMs: 15_000, mostMemory: 1_000 * MB })
+    const stop = new AbortController()
+    let asked = 0
+    // the second question is the last one before the folder is made
+    const signal = Object.assign(stop.signal, { throwIfAborted: () => {
+      AbortSignal.prototype.throwIfAborted.call(stop.signal)
+      if (++asked === 2) queueMicrotask(() => stop.abort(new Error('The run was canceled')))
+    } })
+    const began = Date.now()
+    await expect(run(work(0), { startsOthers: true, signal })).rejects.toThrow('The run was canceled')
+    expect(Date.now() - began).toBeLessThan(5_000)
+  }, 20_000)
+
   test('all of them end with it when it takes too long, or when nobody waits any more', async () => {
     const [slow, given] = [starter('await Bun.sleep(300_000)'), starter('await Bun.sleep(300_000)')]
     const late = ownProcess({ child: slow.child, atOnce: 1, mostMs: 1_500, mostMemory: 1_000 * MB })
@@ -188,6 +204,39 @@ export {}
       expect([alive(one.begun()), existsSync(one.folder())]).toEqual([0, false])
     }
   }, 20_000)
+
+  test('what it has written stays when the Runtime itself is killed, and the next one that looks takes it away', async () => {
+    const one = starter(`await Bun.write(process.env.TMPDIR + '/letter.pdf', 'the letter of a customer')\nawait Bun.sleep(300_000)`)
+    const program = `
+      import { ownProcess } from ${JSON.stringify(join(import.meta.dir, '../index.ts'))}
+      await ownProcess({ child: ${JSON.stringify(one.child)}, atOnce: 1, mostMs: 20_000, mostMemory: 1e9 }).run(new Uint8Array(1), { startsOthers: true })
+    `
+    // a temporary folder of its own: others work in that of the machine meanwhile
+    const temporary = mkdtempSync(join(folder, 'temporary-'))
+    const runtime = Bun.spawn([process.execPath, '-e', program], { env: { ...process.env, TMPDIR: temporary }, stdout: 'ignore', stderr: 'inherit' })
+    try {
+      const letter = (): string => join(one.folder(), 'letter.pdf')
+      for (const last = performance.now() + 15_000; (one.begun().length < 3 || !existsSync(letter())) && performance.now() < last; ) await Bun.sleep(20)
+      runtime.kill('SIGKILL')
+      await runtime.exited
+      await Bun.sleep(200)
+      expect(existsSync(letter())).toBe(true)
+      expect(one.folder()).toStartWith(temporary)
+      const stop = takeAwayLeft({ root: temporary, leftAfterMs: 100, everyMs: 100 })
+      for (const last = performance.now() + 5_000; existsSync(one.folder()) && performance.now() < last; ) await Bun.sleep(20)
+      stop()
+      expect(existsSync(one.folder())).toBe(false)
+    } finally {
+      runtime.kill('SIGKILL')
+      for (const pid of one.begun()) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // it ended with the others
+        }
+      }
+    }
+  }, 30_000)
 
   test('the memory of all of them counts together', async () => {
     const [begun, child] = [join(folder, `begun-${++count}`), join(folder, `child-${count}.ts`)]
@@ -250,6 +299,36 @@ console.log(length, hash.digest('hex'), 'why? because')
     const asked: Array<[number, number]> = []
     await run(readable(asked), [[file.length - 100], [10, 20], [30, 40], [file.length - 50]])
     expect(asked).toEqual([[5 * MB, file.length], [0, MB]])
+  }, 20_000)
+
+  test('of large ones fewer are at work than of all, and a small one waits for none of them, also when some that waited are not wanted any more', async () => {
+    const log = join(folder, 'large.log')
+    writeFileSync(log, '')
+    const child = join(folder, 'large.ts')
+    writeFileSync(child, `import { appendFileSync } from 'node:fs'
+const [name, ms] = process.argv.slice(2)
+appendFileSync(${JSON.stringify(log)}, '+' + name + '\\n')
+await Bun.sleep(Number(ms))
+appendFileSync(${JSON.stringify(log)}, '-' + name + '\\n')
+console.log(name)
+export {}
+`)
+    const { run: begin } = ownProcess({ child, atOnce: 3, largeOnes: { from: 5 * MB, atOnce: 2 }, mostMs: 20_000, mostMemory: 1_000 * MB })
+    const goes = (name: string, given: Uint8Array | Readable, ms: number, signal?: AbortSignal) => begin(given, { args: [name, String(ms)], ...(signal && { signal }) })
+    const stop = new AbortController()
+    const large = ['L1', 'L2', 'L3', 'L4'].map((name, at) => goes(name, at % 2 === 0 ? readable() : file, 700))
+    const notWanted = goes('L5', readable(), 700, stop.signal).catch((error: Error) => error.message)
+    const last = goes('L6', readable(), 100)
+    const small = [goes('s1', new Uint8Array(10), 50), goes('s2', { size: 5 * MB - 1, read: async (from, to) => new Uint8Array(to - from) }, 50)]
+    stop.abort(new Error('not any more'))
+    expect(await notWanted).toBe('not any more')
+    expect(await Promise.all([...large, last, ...small])).toEqual(['L1', 'L2', 'L3', 'L4', 'L6', 's1', 's2'].map((said) => ({ ok: true, said: `${said}\n` })))
+    const lines = readFileSync(log, 'utf8').split('\n').filter(Boolean)
+    const most = (of: RegExp): number => Math.max(...lines.map((_, at) => lines.slice(0, at + 1).filter((line) => of.test(line)).reduce((open, line) => open + (line[0] === '+' ? 1 : -1), 0)))
+    expect([most(/L/), most(/./)]).toEqual([2, 3])
+    // both small ones are done before the third large one begins
+    expect(lines.indexOf('-s2')).toBeLessThan(lines.indexOf('+L3'))
+    expect(lines.some((line) => line.includes('L5'))).toBe(false)
   }, 20_000)
 
   test('when they cannot be read, the work ends with that, and the place is free again', async () => {
@@ -349,9 +428,12 @@ describe('one that starts programs of the system itself, on a disk without room'
   })
 
   test('does not even begin when there is no room for its folder', async () => {
-    const make = spyOn(fs, 'mkdtemp').mockRejectedValueOnce(Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }))
+    const make = spyOn(fs, 'mkdtempSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+    })
     try {
       await expect(one.run(work(0), { startsOthers: true })).rejects.toBeInstanceOf(NoRoomOnDisk)
+      expect(make).toHaveBeenCalledTimes(1)
     } finally {
       make.mockRestore()
     }

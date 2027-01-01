@@ -1,9 +1,9 @@
 /**
  * A cloud workspace is shared, and what is set for the whole workspace is its owner's to change
  * (RUN-10's lowest role `owner`). Everybody else reads the same pages, so the page says at its top
- * whose those settings are, before a change is refused. Nothing on the desktop, where the person is
- * the owner. The Directory and MCP pages leave out the controls themselves and need no line; the AI
- * page does so for its connections only, not for how chats run.
+ * whose those settings are, and their controls are off (`useSettingOff`), so that nobody presses what
+ * the server then refuses. Nothing of it on the desktop, where the person is the owner. The Directory
+ * and MCP pages leave out the controls themselves and need no line.
  */
 
 import * as React from 'react'
@@ -28,6 +28,7 @@ export const WORKSPACE_SETTING_CHANNELS: Partial<Record<SettingsSubpage, string>
   'slash-commands': RPC_CHANNELS.plugins.COMMANDS_SET_RUN_SLASH_COMMAND,
   plugins: RPC_CHANNELS.plugins.SET_ENABLED,
   hooks: RPC_CHANNELS.hooks.SAVE,
+  'bring-setup': RPC_CHANNELS.setupImport.TAKE,
   artifacts: RPC_CHANNELS.artifacts.SET_SETTINGS,
   enterprise: RPC_CHANNELS.telemetry.SET_OTEL_SETTINGS,
   output: RPC_CHANNELS.output.CLEAR,
@@ -36,11 +37,35 @@ export const WORKSPACE_SETTING_CHANNELS: Partial<Record<SettingsSubpage, string>
   threads: RPC_CHANNELS.threads.SET_SETTINGS,
 }
 
+/**
+ * Pages on which every row is the whole workspace's. The others (App, AI, Appearance, Input, …) also hold what a person sets for the own
+ * browser, and a list to search is no setting: there a row says itself what it changes (`changes`).
+ */
+const WHOLLY_THE_WORKSPACES: ReadonlySet<SettingsSubpage> = new Set<SettingsSubpage>([
+  'workspace', 'permissions', 'modes', 'agents', 'skills', 'slash-commands', 'plugins', 'hooks', 'bring-setup', 'artifacts', 'enterprise', 'preferences', 'memory', 'threads',
+])
+
 const SettingsPageContext = React.createContext<SettingsSubpage | null>(null)
 
 /** Around a settings page, wherever it shows (the Settings window, or a page of its own on a phone). */
 export function SettingsPageScope({ page, children }: React.PropsWithChildren<{ page: SettingsSubpage }>) {
   return <SettingsPageContext.Provider value={page}>{children}</SettingsPageContext.Provider>
+}
+
+const SettingsPartContext = React.createContext<string | undefined>(undefined)
+
+/** Around the rows of a mixed page that all change something of the whole workspace, by the channel `changes`. */
+export function WorkspaceSettingsPart({ changes, children }: React.PropsWithChildren<{ changes: string }>) {
+  return <SettingsPartContext.Provider value={changes}>{children}</SettingsPartContext.Provider>
+}
+
+/** Whether the person may only read a row of Settings: what `changes` calls is refused, or without it what the part or the page it stands on changes. */
+export function useSettingOff(changes?: string): boolean {
+  const page = React.useContext(SettingsPageContext)
+  const part = React.useContext(SettingsPartContext)
+  const channel = changes ?? part ?? (page && WHOLLY_THE_WORKSPACES.has(page) ? WORKSPACE_SETTING_CHANNELS[page] : undefined)
+  const allowed = useRoleAllows(channel ?? '')
+  return channel !== undefined && !allowed
 }
 
 /** Under a settings page's title: whose the settings of the whole workspace are. */

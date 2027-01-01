@@ -23,6 +23,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { ALLOWED_REPOSITORIES_MAX, ClosedPlace, RepositoryInTheWay } from './repository-rights.ts'
 import { COWORK_RIGHTS } from './rights.ts'
 
 export const WORKSPACE_STATES = ['pending', 'provisioning', 'starting', 'running', 'stopping', 'stopped', 'failed', 'deleting', 'deleted'] as const
@@ -39,10 +40,10 @@ export type WorkspaceDesiredState = (typeof WORKSPACE_DESIRED_STATES)[number]
 export const WORKSPACE_KINDS = ['interactive', 'specs_agent', 'studio_agent', 'review_agent', 'search_agent'] as const
 export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
 /**
- * Machines that are no workspace for anybody, so no page shows them as one: `environment_build` builds an environment (MCH-3), and `thread` is the machine of a
- * thread (`thread-machines.ts`, MCH-1), which belongs to its workspace.
+ * Machines that are no workspace for anybody, so no page shows them as one: `environment_build` builds an environment (MCH-3), `code_index` reads the connected
+ * repositories for the code index of the platform (WIS-1), and `thread` is the machine of a thread (`thread-machines.ts`, MCH-1), which belongs to its workspace.
  */
-export const HIDDEN_WORKSPACE_KINDS = ['environment_build', 'thread'] as const
+export const HIDDEN_WORKSPACE_KINDS = ['environment_build', 'thread', 'code_index'] as const
 /** Every kind that a row of `workspaces` has. */
 export type MachineKind = WorkspaceKind | (typeof HIDDEN_WORKSPACE_KINDS)[number]
 export const isHiddenWorkspace = (kind: MachineKind): kind is (typeof HIDDEN_WORKSPACE_KINDS)[number] => (HIDDEN_WORKSPACE_KINDS as readonly string[]).includes(kind)
@@ -161,6 +162,10 @@ export type WorkspacePlace = z.infer<typeof WorkspacePlace>
  */
 export const WORKSPACE_MACHINE_STATES = ['works', 'away', 'removed', 'waits', 'no_pool'] as const
 /** MCH-9 (docs/cloud/own-machines.md). */
+/** MCH-11 (#2336): what a workspace, or a machine that an organisation connected itself, runs on. Our cloud has Linux alone. */
+export const MACHINE_SYSTEMS = ['linux', 'windows', 'macos'] as const
+export type MachineSystem = (typeof MACHINE_SYSTEMS)[number]
+
 export const WorkspaceMachine = z.strictObject({
   kind: z.literal('own_machines'),
   state: z.enum(WORKSPACE_MACHINE_STATES),
@@ -207,6 +212,8 @@ export const Workspace = z.strictObject({
   line: WorkspacePlace.optional(),
   /** MCH-9: only one on a machine that the organisation connected itself; absent: our cloud. */
   runsOn: WorkspaceMachine.optional(),
+  /** MCH-11: absent: Linux. */
+  system: z.enum(MACHINE_SYSTEMS).optional(),
 })
 
 export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })
@@ -231,6 +238,12 @@ export const CreateWorkspaceBody = z.strictObject({
   runsOn: z.enum(['cloud', 'own_machines']).optional(),
   /** MCH-10: a pool of the organisation's machines, in place of `runsOn`. Without either, the rules of the pools decide. */
   poolId: Id.optional(),
+  /** MCH-11: the system that it is for, for good. Another one than Linux runs only on a machine that the organisation connected itself. */
+  system: z.enum(MACHINE_SYSTEMS).optional(),
+}).refine(body => !(body.personal && body.system && body.system !== 'linux'), {
+  path: ['system'], message: 'A personal workspace runs on Linux',
+}).refine(body => !(body.runsOn === 'cloud' && body.system && body.system !== 'linux'), {
+  path: ['system'], message: 'Our cloud runs Linux only',
 }).refine(body => !(body.personal && (body.runsOn || body.poolId)), {
   path: ['runsOn'], message: 'A personal workspace has no choice of its place',
 }).refine(body => !(body.runsOn && body.poolId), {
@@ -295,6 +308,11 @@ export const WorkspaceAccessEntry = z.strictObject({
   /** Who added them (the owner, or the creator for the owner's own row); null when unknown. */
   addedBy: Id.nullable(),
   createdAt: Timestamp,
+  /** CTL-5: the workspace is closed for this person, because of repositories that they may not read at the Git host. */
+  closed: ClosedPlace.optional(),
+  repositories: z.array(RepositoryInTheWay).max(ALLOWED_REPOSITORIES_MAX).optional(),
+  /** The repositories that an owner of the organisation allowed them here by name. */
+  allowed: z.array(RepositoryInTheWay).max(ALLOWED_REPOSITORIES_MAX).optional(),
 })
 
 export const WorkspaceAccessList = z.strictObject({ items: z.array(WorkspaceAccessEntry).max(WORKSPACE_ACCESS_MAX) })

@@ -243,3 +243,28 @@ export async function withoutChecks(admin: SQL, kept: readonly string[]): Promis
     end loop;
   end $$`)
 }
+
+/**
+ * Makes the rows of `Filler` ones that the product can work with: a row whose other row the database refused goes, and what is written next gets a
+ * number that no row has. The deletions of the database run only on rows that hang together.
+ */
+export async function madeWhole(admin: SQL): Promise<void> {
+  const references = (await admin`
+    select c.conrelid::regclass::text as "from", c.confrelid::regclass::text as "to",
+      array(select quote_ident(a.attname) from unnest(c.conkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.n order by k.i) as columns,
+      array(select quote_ident(a.attname) from unnest(c.confkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.n order by k.i) as targets
+    from pg_constraint c join pg_class r on r.oid = c.conrelid where c.contype = 'f' and c.connamespace = 'public'::regnamespace and c.conparentid = 0`) as Array<{ from: string; to: string; columns: string[]; targets: string[] }>
+  const sequences = (await admin`select c.oid::regclass::text as name from pg_class c where c.relkind = 'S' and c.relnamespace = 'public'::regnamespace`) as Array<{ name: string }>
+  await admin.begin(async (tx) => {
+    await tx`set local session_replication_role = 'replica'`
+    for (let gone = 1; gone > 0; ) {
+      gone = 0
+      for (const { from, to, columns, targets } of references) {
+        const isSet = columns.map((c) => `r.${c} is not null`).join(' and ')
+        const isThere = columns.map((c, i) => `o.${targets[i]} = r.${c}`).join(' and ')
+        gone += ((await tx.unsafe(`delete from ${from} r where ${isSet} and not exists (select from ${to} o where ${isThere}) returning 1`)) as unknown[]).length
+      }
+    }
+    for (const { name } of sequences) await tx.unsafe(`select setval('${name}', 1000000)`)
+  })
+}

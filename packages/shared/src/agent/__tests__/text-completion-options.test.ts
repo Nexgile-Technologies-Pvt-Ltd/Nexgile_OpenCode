@@ -33,6 +33,10 @@ describe('getTextCompletionOptions', () => {
     expect(getTextCompletionOptions().permissionMode).toBe('default');
   });
 
+  it('reads the settings of the person and nothing of the folder that the app was started in', () => {
+    expect(getTextCompletionOptions().settingSources).toEqual(['user']);
+  });
+
   it('keeps the subprocess env built from the overrides', () => {
     const options = getTextCompletionOptions({ ANTHROPIC_API_KEY: 'test-key' });
     expect(options.env?.ANTHROPIC_API_KEY).toBe('test-key');

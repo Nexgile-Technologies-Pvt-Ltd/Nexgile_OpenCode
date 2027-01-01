@@ -21,6 +21,7 @@ import { feedbackKey, THEME_LIVE_LIMITS, themeKey, type ThemeTell, type ThemeTol
 import { isBefore, reportVersion } from '@nexgile/spec-model/feedback-verdict'
 import { hasWebAddress, liveDraft, plainLiveDraft, type LiveDraft, type LiveKind } from '@nexgile/spec-model/feedback-live'
 import { ApiError } from '../http/errors.ts'
+import { isClosed } from '../modules/installation/gate.ts'
 import { isEmailAddress, type Notifier } from '../notifications/notify.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
 import { mayOnFeedback } from './authz.ts'
@@ -118,7 +119,7 @@ export async function audienceOf(tx: OrgTx, theme: Pick<ThemeRow, 'id' | 'projec
     if (r.answered || !isCovered(life, r)) continue
     const report = { id: r.id, number: r.number, whole: r.whole }
     const s = r.submitter
-    if (s.kind === 'external' && s.email && s.agreedAt && isEmailAddress(s.email.trim())) {
+    if (s.kind === 'external' && s.email && s.agreedAt && !isClosed('mail') && isEmailAddress(s.email.trim())) {
       const address = s.email.trim().toLowerCase()
       const to = emails.get(address) ?? { address, name: null, reports: [], wroteAt: r.createdAt, failed: [] }
       to.name = s.name?.trim() || to.name

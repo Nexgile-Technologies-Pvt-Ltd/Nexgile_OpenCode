@@ -52,9 +52,9 @@ describe('COWORK_MCP_INSTRUCTIONS (DOR-3)', () => {
 
   test('each caller reads about the tools it has, and a caller without them what it always read', () => {
     expect(instructionsFor({ hasSpecs: true, codeThreads: 'none' })).toBe(SPECS_MCP_INSTRUCTIONS)
-    expect(instructionsFor({ hasSpecs: true, codeThreads: 'off' })).toBe(SPECS_MCP_INSTRUCTIONS)
+    expect(instructionsFor({ hasSpecs: true, codeThreads: { off: THREADS_OFF } })).toBe(SPECS_MCP_INSTRUCTIONS)
     expect(instructionsFor({ hasSpecs: true, codeThreads: 'on' })).toBe(`${SPECS_MCP_INSTRUCTIONS}\n\n${COWORK_MCP_INSTRUCTIONS}`)
     expect(instructionsFor({ hasSpecs: false, codeThreads: 'on' })).toBe(COWORK_MCP_INSTRUCTIONS)
-    expect(instructionsFor({ hasSpecs: false, codeThreads: 'off' })).toBe(THREADS_OFF)
+    expect(instructionsFor({ hasSpecs: false, codeThreads: { off: THREADS_OFF } })).toBe(THREADS_OFF)
   })
 })

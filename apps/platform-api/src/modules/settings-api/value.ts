@@ -46,7 +46,8 @@ export function changedValue(kind: SettingsKind, was: Found<Json>, given: Json):
   const schema = SETTINGS_VALUES[kind] as unknown as z.ZodObject
   const loose = schema.partial(Object.fromEntries(writeOnly.map((f) => [f, true as const])) as Record<string, true> as never)
   const mine = inOrder(kind, given)
-  const isOther = (field: string, v: unknown) => writeOnly.includes(field) || sameText(v ?? null) !== sameText(was.value[field] ?? null)
+  // what is never read back is not in `was`, so anything that is sent for it is another one
+  const isOther = (field: string, v: unknown) => sameText(v ?? null) !== sameText(was.value[field] ?? null)
   // what was read can be sent back as it is, also where such a value would not be taken any more today
   const asked = Object.entries(mine).filter(([field, v]) => v !== undefined && isOther(field, v))
   if (asked.length === 0) return { value: was.value, changed: new Set() }

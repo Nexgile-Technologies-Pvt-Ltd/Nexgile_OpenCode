@@ -136,6 +136,8 @@ export const DOCUMENT_PLACES: Readonly<Record<string, PlaceMeans>> = {
   // a design, or a feature under it, that the press did not put there
   'spec_documents.design_feature_id': 'other',
   'spec_documents.parent_id': 'other',
+  // which words of the company map a program read in it
+  'spec_map_reads.document_id': 'with',
   // a spec that was said to change it since
   'spec_feature_links.document_id': 'other',
   // where it stands: a move is in the activity
@@ -223,9 +225,10 @@ export async function pageInUse(tx: OrgTx, page: MadePage): Promise<PageStaysRea
         where d.org_id = ${tx.orgId} and (d.id = ${documentId}::uuid or d.spec_id = ${specId}::uuid)
       ),
       -- what somebody did in the project since: read from its end, for years of it may stand there. Where it begins is asked once, and not for each row
+      -- (ten minutes earlier than since: what began before it and took its time is written after what came meanwhile)
       did as materialized (
         select x.document_id, x.spec_id, x.verb from spec_activity x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.at > ${since} and x.source not in ('system', 'agent')
-          and x.id > coalesce((select a.id from spec_activity a where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.at <= ${since} order by a.id desc limit 1), 0)
+          and x.id > coalesce((select a.id from spec_activity a where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.at <= ${new Date(since.getTime() - 600_000)} order by a.id desc limit 1), 0)
       )
       select
         (select v.markdown from mine n join spec_document_versions v on v.org_id = ${tx.orgId} and v.document_id = n.id where n.is_page and n.is_newer order by v.created_at, v.id limit 1) as made,

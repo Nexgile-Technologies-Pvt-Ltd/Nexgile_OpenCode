@@ -3,6 +3,7 @@
  * clock and by hand, and what everybody sees of it. The played days and the rules of the gateway are tested in packages/agent-runtime/src/schedules/__tests__.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { addKey, addPerson, call } from './callers.ts'
 import { type CallsWorld, FINANCE, ID, NAME, openCalls, READS, VALUE } from './schedule-call-things.ts'
 import { STOCK_SECRET } from './stock-service.ts'
@@ -169,8 +170,8 @@ describe('whoever makes one', () => {
     const day = (month: number, date: number) => new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + month, date)).toISOString().slice(0, 10)
     expect(good.first.input).toMatchObject({ method: 'POST', path: '/stock/export', body: JSON.stringify({ from: day(-1, 1), to: day(0, 0) }) })
     // whoever calls at once gets the values of today, also when the times that stand there never come
-    const month = new Date()
-    const from = new Date(Date.UTC(month.getFullYear(), month.getMonth() - 1, 1)).toISOString().slice(0, 7)
+    const [year, month] = dayOf(new Date(), 'Europe/Berlin').split('-').map(Number) as [number, number]
+    const from = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 7)
     expect(good.now.body.slice(9, 16)).toBe(from)
     const never = (await w.ask('POST', '/look', { name: NAME, value: { ...VALUE, at: ['0 0 31 2 *'] } })).body
     expect([never.problems[0].field, never.first, never.now.path]).toEqual(['at', null, '/stock/export'])

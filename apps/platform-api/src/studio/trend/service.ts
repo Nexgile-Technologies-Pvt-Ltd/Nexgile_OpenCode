@@ -42,11 +42,11 @@ export async function trendReport(env: StudioEnv, tx: OrgTx, projectId: string, 
 }
 
 /** All of them as a file, the first version first, as a spreadsheet draws them. */
-export async function trendFile(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { format, separator }: { format: StudioTrendFormat; separator: SpreadsheetSeparator }): Promise<{ title: string; content: string }> {
+export async function trendFile(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { format, separator, timeZone }: { format: StudioTrendFormat; separator: SpreadsheetSeparator; timeZone?: string }): Promise<{ title: string; content: string }> {
   const { title } = await openProject(tx, projectId)
   const reports = (await reportsOf(tx, projectId)).reverse()
   await env.audit.record({
     orgId: tx.orgId, actor: actor.audit, action: 'studio.test_reports.exported', target: { type: 'studio_project', id: projectId }, outcome: 'success', ...actor.meta, details: { reports: reports.length, format },
   }, tx)
-  return { title, content: format === 'csv' ? trendCsv(reports, separator) : `${JSON.stringify({ project: { id: projectId, title }, reports }, null, 2)}\n` }
+  return { title, content: format === 'csv' ? trendCsv(reports, { separator, timeZone }) : `${JSON.stringify({ project: { id: projectId, title }, reports }, null, 2)}\n` }
 }

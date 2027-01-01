@@ -2,7 +2,7 @@
  * Documents of a package in place of a knowledge base of the area (`test_documents` of its connection): whoever tries a draft shall not search in
  * the real base, and has none of their own. Only words are compared, as in a package whose documents nobody has read for the index. Pure.
  */
-import { comparableFields, fitsAll, fitting, partsOfDocument, searchWords, tellingWords, valuesOf } from '@nexgile/agent-spec/documents'
+import { ageAsked, comparableFields, dayAt, dayOfField, fitsAll, fitting, partsOfDocument, searchWords, tellingWords, valuesOf, valuesOfField, weightAt } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import type { ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
@@ -12,7 +12,7 @@ import { fitted, outputSchemaOf } from '../output.ts'
 import { USUAL_PARTS } from '../../search/settings.ts'
 import { operationOf, questionOf } from '../search.ts'
 import { KNOWLEDGE, numberOfDocument } from './account.ts'
-import { conditionsOf, whichDocuments } from './where.ts'
+import { conditionsOf, newerFirst, whichDocuments } from './where.ts'
 
 /** Nobody has to approve them: whoever tries a draft wants to see what it does with an approved text. */
 const AS_LONG_AS = '9999-12-31'
@@ -36,10 +36,14 @@ export function createStandIn({ base, isOneOfMany = false, documents, owner }: {
       if ('ask_facts' in call.operation) {
         return { kind: 'done', at: new Date().toISOString(), version: null, output: fitted(schema, [], system), more: false, documents: [], notes: [`Read in ${system}. They have no facts, so nothing can be asked in this try. Say that you could not look it up.`] }
       }
-      const { search, by = 'words', where = [], limit = USUAL_PARTS } = operationOf(call.operation)
+      const { search, by = 'words', where = [], age: asked, limit = USUAL_PARTS } = operationOf(call.operation)
       try {
         const at = new Date().toISOString()
-        const only = conditionsOf(where, at.slice(0, 10))
+        const today = at.slice(0, 10)
+        const only = conditionsOf(where, today)
+        const age = ageAsked(asked, null)
+        // a document of a package says when it was changed, and not when it was made
+        const dayOf = ({ page, changedAt }: Pick<Document, 'page' | 'changedAt'>): string | null => (age!.day === 'field' ? dayOfField(valuesOfField(fields.get(page)!, age!.field!), today) : age!.day === 'changed' ? dayAt(changedAt ?? '') : null)
         const words = searchWords(questionOf(search, call))
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const telling = tellingWords(words)
@@ -48,11 +52,11 @@ export function createStandIn({ base, isOneOfMany = false, documents, owner }: {
         // a search that was ended has looked at a part of them, and must not say that it found nothing
         signal.throwIfAborted()
         const isForDecision = call.onlyPages !== undefined
-        const found = await answerOf(question, fits, limit, schema, { isForDecision, signal })
+        const found = await answerOf(question, fits, limit, schema, { isForDecision, signal, ...(age && { weighs: (one) => weightAt(dayOf(one), today, age) }) })
         const told = await Promise.all((isForDecision ? fits : [...found.shown]).map(async (one) => ({ ...foundOf(one, found.shown.has(one) ? null : 'no_room', isForDecision ? await bestParts(question, one as ReadDocument, signal) : [], found), approved })))
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, system), more: found.more, documents: told,
-          notes: [`Read in ${system}.`, ...notesOf(`Nothing was found in ${system}.`, by, null, found), ...whichDocuments(where.map(({ field }) => field), system)],
+          notes: [`Read in ${system}.`, ...notesOf(`Nothing was found in ${system}.`, by, null, found), ...whichDocuments(where.map(({ field }) => field), system), ...(found.shown.size > 0 ? newerFirst([age]) : [])],
         }
       } catch (error) {
         if (error instanceof CallFailure) return outcomeOf(error, 'read')

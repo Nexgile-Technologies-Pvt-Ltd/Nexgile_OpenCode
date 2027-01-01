@@ -317,4 +317,16 @@ describe('the tools clients see', () => {
     for (const name of Object.keys(SPECS_MCP_TOOLS)) expect(doc).toContain(`### \`${name}\``)
     expect(doc).toMatch(/^## Changes$/m)
   })
+
+  test('docs/specs/mcp.md names every argument of a tool in the section of the tool', () => {
+    const doc = readFileSync(join(REPO, 'docs/specs/mcp.md'), 'utf8')
+    const sections = new Map(doc.split(/^### /m).slice(1).map((s) => [/^`(\w+)`/.exec(s)?.[1], s.split(/^## /m)[0]!]))
+    // said once for all tools, under "How the tools act"
+    const everywhere = new Set(['organisation', 'requestId', 'summary'])
+    for (const name of everywhere) expect(doc.split(/^### /m)[0]).toContain(`\`${name}\``)
+    const unsaid = Object.entries(SPECS_MCP_TOOLS).flatMap(([name, tool]) =>
+      Object.keys(tool.input.shape).flatMap((argument) => (everywhere.has(argument) || new RegExp(`\\b${argument}\\b`).test(sections.get(name) ?? '') ? [] : [`${name}: ${argument}`])),
+    )
+    expect(unsaid).toEqual([])
+  })
 })

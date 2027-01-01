@@ -1,0 +1,233 @@
+# A made-up shop, as somebody writes the metric views of it.
+version: 1.1
+source: shop.public.orders
+comment: Orders of a made-up shop
+
+parameters:
+  - name: minimum
+    data_type: decimal(10, 2)
+    default: 100
+
+joins:
+  - name: customer
+    source: shop.public.customers
+    on: source.customer_id = customer.id
+    rely:
+      at_most_one_match: true
+
+dimensions:
+  - name: order_date
+    expr: ordered_on
+    display_name: Order date
+    comment: The day on which the customer ordered
+    format:
+      type: date
+      date_format: locale_short_month
+  - name: order_month
+    expr: DATE_TRUNC('MONTH', order_date)
+  - name: state
+    expr: state
+    comment: How far the order is
+    synonyms: [status]
+  - name: amount
+    expr: total
+    comment: What the customer pays, in euros
+  - name: Size class
+    expr: |
+      CASE
+        WHEN amount >= 300 THEN 'large'
+        WHEN amount >= 100 THEN "middle"
+        ELSE 'small'
+      END
+  - name: is_web
+    expr: channel = 'web'
+  - name: after_rebate
+    expr: amount - ifnull(discount, 0)
+  - name: days_until_shipped
+    expr: datediff(shipped_on, ordered_on)
+  - expr: source.country
+  - name: customer_name
+    expr: customer.name
+    display_name: Name of the customer
+  - name: segment
+    expr: customer.segment
+  - name: turnover_of_state
+    expr: SUM(total) OVER (PARTITION BY state)
+  - name: whole_customer
+    expr: customer
+
+measures:
+  - name: turnover
+    expr: "SUM(amount)"
+    comment: What customers ordered
+    display_name: Turnover
+    synonyms: ['sales', 'revenue', 'Umsatz']
+    format:
+      type: currency
+      currency_code: EUR
+  - name: turnover_of_column
+    expr: "SUM(source.total)"
+  - name: turnover_kept
+    expr: "SUM(total) FILTER (WHERE state <> 'cancelled')"
+  - name: turnover_kept_or_unknown
+    expr: "SUM(CASE WHEN state IS NULL OR state != \"cancelled\" THEN amount ELSE 0 END)"
+  - name: turnover_web
+    expr: "SUM(amount) FILTER (WHERE is_web)"
+  - name: turnover_not_web
+    expr: "SUM(IF(NOT is_web, amount, NULL))"
+  - name: turnover_else_web
+    expr: "SUM(IF(is_web, 0, amount))"
+  - name: turnover_large
+    expr: "SUM(amount) FILTER (WHERE `Size class` = 'large')"
+  - name: turnover_small
+    expr: "SUM(amount) FILTER (WHERE `Size class` == 'small')"
+  - name: turnover_october
+    expr: "SUM(amount) FILTER (WHERE order_month = '2026-10-01')"
+  - name: turnover_before_november
+    expr: "SUM(amount) FILTER (WHERE TRUNC(ordered_on, 'MM') < DATE'2026-11-01')"
+  - name: turnover_2026
+    expr: "SUM(amount) FILTER (WHERE YEAR(ordered_on) = 2026)"
+  - name: turnover_last_30_days
+    expr: "SUM(amount) FILTER (WHERE ordered_on >= CURRENT_DATE() - INTERVAL 30 DAYS)"
+  - name: turnover_last_2_weeks
+    expr: "SUM(amount) FILTER (WHERE order_date > date_sub(current_date(), 14))"
+  - name: turnover_next_week
+    expr: "SUM(amount) FILTER (WHERE order_date BETWEEN current_date() AND date_add(current_date(), 7))"
+  - name: turnover_day_of_time
+    expr: "SUM(amount) FILTER (WHERE CAST(ordered_at AS DATE) <= '2026-12-31')"
+  - name: turnover_after_rebate
+    expr: "SUM(after_rebate)"
+  - name: turnover_with_tax
+    expr: "SUM(COALESCE(total, 0) + tax)"
+  - name: turnover_by_country
+    expr: "SUM(amount * CASE country WHEN 'DE' THEN 1 WHEN 'AT' THEN 2 ELSE 0 END)"
+  - name: turnover_gift_or_not
+    expr: "SUM(amount) FILTER (WHERE is_gift IS NOT NULL)"
+  - name: turnover_no_gift
+    expr: "SUM(amount) FILTER (WHERE is_gift IS NOT TRUE)"
+  - name: turnover_s_channels
+    expr: "SUM(amount) FILTER (WHERE startswith(channel, 's'))"
+  - name: turnover_like_w
+    expr: "SUM(amount) FILTER (WHERE channel LIKE 'w%')"
+  - name: turnover_same_channel
+    expr: "SUM(amount) FILTER (WHERE channel <=> 'shop')"
+  - name: turnover_not_paid_back
+    expr: "SUM(amount) FILTER (WHERE state NOT IN ('returned', 'cancelled'))"
+  - name: number_of_orders
+    expr: "COUNT(1)"
+    synonyms: [orders, 'order count']
+    format:
+      type: number
+      decimal_places: {type: exact, places: 0}
+  - name: orders_with_amount
+    expr: "COUNT(amount)"
+  - name: orders_late
+    expr: "COUNT_IF(shipped_on > paid_on)"
+  - name: orders_over_days
+    expr: "COUNT(*) FILTER (WHERE DATEDIFF(shipped_on, ordered_on) > 3)"
+  - name: days_to_ship
+    expr: "AVG(days_until_shipped)"
+  - name: days_to_pay
+    expr: "AVG(DATEDIFF(DAY, ordered_on, paid_on))"
+  - name: buyers
+    expr: "COUNT(DISTINCT customer_id)"
+  - name: buyers_web
+    expr: "COUNT(DISTINCT CASE WHEN is_web THEN customer_id END)"
+  - name: average_order
+    expr: "AVG(amount)"
+  - name: average_order_zero
+    expr: "AVG(NVL(amount, 0))"
+  - name: largest_order
+    expr: "MAX(amount)"
+  - name: smallest_web_order
+    expr: "MIN(amount) FILTER (WHERE is_web)"
+  - name: late_share
+    expr: "MEASURE(orders_late) / MEASURE(number_of_orders)"
+    format:
+      type: percentage
+      decimal_places:
+        type: max
+        places: 1
+  - name: basket
+    expr: "TRY_DIVIDE(MEASURE(turnover), MEASURE(number_of_orders))"
+  - name: basket_rounded
+    expr: "ROUND(MEASURE(basket), 2)"
+  - name: basket_web
+    expr: "MEASURE(turnover_web) / NULLIF(COUNT(1) FILTER (WHERE is_web), 0)"
+  - expr: "SUM(items)"
+  - name: items_twice
+    expr: "2 * MEASURE(`SUM(items)`)"
+  - name: net_turnover
+    expr: "COALESCE(SUM(net), 0)"
+  - name: net_double
+    expr: "CAST(SUM(CAST(net AS DOUBLE)) AS DECIMAL(18, 2))"
+  - name: median_order
+    expr: "MEDIAN(amount)"
+  - name: first_state
+    expr: "ANY_VALUE(state)"
+  - name: turnover_over_minimum
+    expr: "SUM(amount) FILTER (WHERE amount >= minimum)"
+  - name: turnover_companies
+    expr: "SUM(amount) FILTER (WHERE customer.segment = 'company')"
+  - name: credit_of_orders
+    expr: "SUM(customer.`Credit limit`)"
+  - name: segments
+    expr: "COUNT(DISTINCT segment)"
+  - name: rolling_turnover
+    expr: "SUM(amount)"
+    window:
+      - order: order_date
+        range: trailing 7 day
+  - name: turnover_year_before
+    expr: "SUM(amount)"
+    window:
+      - order: order_date
+        range: current
+        offset: -12 month
+  - name: last_balance
+    expr: "SUM(amount)"
+    window:
+      - order: order_date
+        range: current
+        semiadditive: last
+  - name: turnover_all_days
+    expr: "SUM(amount)"
+    window:
+      - order: order_date
+        range: all
+  - name: average_per_customer
+    expr: "SUM(amount)"
+    partition:
+      include: [segment]
+      outer_aggregate: AVG
+  - name: turnover_all_segments
+    expr: "SUM(amount)"
+    partition:
+      exclude: [segment]
+  - name: full_rows
+    expr: "COUNT(customer.*)"
+  - name: share_of_state
+    expr: "SUM(amount) / ANY_VALUE(turnover_of_state)"
+  - name: states_list
+    expr: "LISTAGG(DISTINCT state, ', ')"
+  - name: turnover_any_case
+    expr: "SUM(amount) FILTER (WHERE channel ILIKE 'web')"
+  - name: web_lower
+    expr: "SUM(amount) FILTER (WHERE lower(channel) = 'web')"
+  - name: good_or_bad
+    expr: "IF(SUM(amount) > 1000, 1, 0)"
+  - name: round_and_round
+    expr: "MEASURE(round_and_square) * 2"
+  - name: round_and_square
+    expr: "MEASURE(round_and_round) / 2"
+  - name: unknown_number
+    expr: "MEASURE(turnover) - MEASURE(budget)"
+  - name: turnover_of_struct
+    expr: "SUM(payment.amount)"
+
+materialization:
+  schedule: every 6 hours
+  mode: relaxed
+  materialized_views:
+    - name: baseline
+      type: unaggregated

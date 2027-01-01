@@ -50,7 +50,12 @@ export function useNeeded(name: string): { error: boolean; read(event: FormEvent
 
 const isScalar = (value: unknown): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value)
 
-export function SayNo({ view, isOff, onSend }: { view: Approval; isOff: boolean; onSend(reason: string, wanted: Record<string, unknown> | null): void }) {
+export interface SayNoProps {
+  view: Approval
+  isOff: boolean
+  onSend(reason: string, wanted: Record<string, unknown> | null): void
+}
+export function SayNo({ view, isOff, onSend }: SayNoProps) {
   const { t, language } = useTexts()
   const reason = useNeeded('reason')
   const [bad, setBad] = useState<{ name: string; isUnclear: boolean } | null>(null)
@@ -75,7 +80,7 @@ export function SayNo({ view, isOff, onSend }: { view: Approval; isOff: boolean;
       {fields.length > 0 && (
         <details>
           <summary className="min-h-8 cursor-pointer text-label pointer-coarse:min-h-11">{t('inbox.no.wanted')}</summary>
-          <p className="mb-2 text-label text-secondary">{t('inbox.no.wanted.more')}</p>
+          <p className="mb-2 text-label text-secondary">{t(view.isTheirsAlone ? 'inbox.no.wanted.own' : 'inbox.no.wanted.more')}</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {fields.map(([name]) => (
               <label key={name} className="min-w-0 text-label">

@@ -479,6 +479,51 @@ function valueWithEach(value: string, before: string, after: string, side: Diffe
   return out.replace(/\s+/g, ' ').trim();
 }
 
+const NAMES = /[\p{L}\p{M}\p{N}_$]+/gu;
+/** The words of a side with each name as one: `card_points` is no "points". What stands in marks of code in a text keeps its first mark: the table `points` is not the word. */
+const namesIn = (text: string, side: DifferenceSide): string[] =>
+  side === 'code' ? (withoutComments(text).match(NAMES) ?? []) : text.normalize('NFKC').split(/(`[^`\n]+`)/).flatMap((part, i) => (part.match(NAMES) ?? []).map((name) => (i % 2 === 1 ? `\`${name}` : name)));
+const bareName = (name: string): string => name.replace('`', '');
+const hasName = (all: readonly string[], name: string): boolean => all.some((x) => x.toLowerCase() === name.toLowerCase());
+const isWrittenAsName = (name: string): boolean => /[`_$]|\p{Ll}\p{Lu}/u.test(name);
+const standTogether = (all: readonly string[], want: readonly string[]): boolean =>
+  want.length > 0 && all.some((_, i) => want.every((name, n) => all[i + n] !== undefined && bareName(all[i + n]!).toLowerCase() === name.toLowerCase()));
+
+/** The one name that a side has where it had `name`: the only one that came for the only one that went, else the one between the same neighbours. */
+function nameNow(name: string, was: readonly string[], is: readonly string[]): string | null {
+  const came = is.filter((x) => !hasName(was, x));
+  const lost = was.filter((x) => !hasName(is, x));
+  const isSame = (x: string | undefined, y: string | undefined) => x === undefined || (y !== undefined && x.toLowerCase() === y.toLowerCase());
+  const found =
+    new Set(lost.map((x) => x.toLowerCase())).size === 1 && new Set(came).size === 1
+      ? came
+      : was.flatMap((x, i) => {
+          const [left, right] = [was[i - 1], was[i + 1]];
+          return !hasName([x], name) || (left === undefined && right === undefined) ? [] : is.filter((y, k) => came.includes(y) && isSame(left, is[k - 1]) && isSame(right, is[k + 1]));
+        });
+  return new Set(found).size === 1 ? found[0]! : null;
+}
+
+/**
+ * A value of names after its side changed: those that took the place of its own. Null when one is gone and nobody can tell what took its place;
+ * undefined when this says nothing, because the side never had these names or still has them.
+ */
+function valueWithNames(value: string, before: string, after: string, side: DifferenceSide): string | null | undefined {
+  const [was, is, own] = [namesIn(before, side), namesIn(after, side), value.normalize('NFKC').match(NAMES) ?? []];
+  if (!standTogether(was, own)) return undefined;
+  const lost = [...new Set(own)].map((name) => (hasName(was, `\`${name}`) ? `\`${name}` : name)).filter((name) => !hasName(is, name));
+  if (lost.length === 0) return side === 'code' && own.every(isWrittenAsName) ? value : undefined;
+  let out = value;
+  for (const name of lost) {
+    const now = nameNow(name, was, is);
+    // only the marks are gone, and no other name came
+    if (now === null) return hasName(is.map(bareName), bareName(name)) && !is.some((x) => isWrittenAsName(x) && !hasName(was, x)) ? undefined : null;
+    if (side !== 'code' && !isWrittenAsName(name) && !isWrittenAsName(now)) return null;
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}_$])${bareName(name).replaceAll('$', '\\$')}(?![\\p{L}\\p{M}\\p{N}_$])`, 'gu'), () => bareName(now));
+  }
+  return out;
+}
+
 /**
  * What a side comes to after its text changed from `before` to `after`: the same value, the one that took its place, or
  * null when that cannot be told (it was taken out, several came, or the text never said it in these words).
@@ -492,12 +537,14 @@ export function followValue(before: string, after: string, value: string, side: 
   }
   if (amountsOfValue(value).amounts.length > 1) return valueWithEach(value, before, after, side);
   const want = plainWords(value);
+  const named = valueWithNames(value, before, after, side);
+  if (named || (named === null && side !== 'code')) return named;
   if (side !== 'code') return ` ${wordsOf(after).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `) ? value : null;
-  const [was, is] = [stringsOf(before), stringsOf(after)];
-  const own = was.find((s) => plainWords(s) === want);
+  const [strings, now] = [stringsOf(before), stringsOf(after)];
+  const own = strings.find((s) => plainWords(s) === want);
   if (own === undefined) return null;
-  if (!less(was, is).includes(own)) return value;
-  const came = less(is, was);
+  if (!less(strings, now).includes(own)) return value;
+  const came = less(now, strings);
   return came.length === 1 ? came[0]! : null;
 }
 
@@ -563,8 +610,11 @@ export function withoutComments(code: string): string {
 const NAME = '[\\p{L}_$@][\\p{L}\\p{N}_$.-]{0,200}';
 /** `KEEP_DAYS = 60`, `keepDays: number = 60`, `"keep-days": 60`, `keep_days := 60`; never a comparison or an arrow. */
 const GIVEN = new RegExp(`(${NAME})(?:["'\`\\]]|\\[\\])*\\s*(?:\\?\\s*)?(?::\\s*[\\p{L}_][^=:,;(){}"'\\n]{0,60}?)?\\s*(?::=|=(?![=>~])|:(?![:=]))`, 'gu');
-/** `#define KEEP_DAYS 60`, `<KeepDays>60<`, `key="KeepDays" value="60"`, `KEEP-DAYS PIC 9(3) VALUE 60`, `lc_keep TYPE i VALUE 60`, `KeepDays { get; } = 60`. */
-const GIVEN_OTHERWISE = [new RegExp(`(${NAME})\\s*\\{\\s*(?:\\w+\\s+)?get\\b[^{}]*\\}\\s*=`, 'gu'), new RegExp(`#\\s*define\\s+(${NAME})\\s`, 'gu'), new RegExp(`<(${NAME})(?:\\s[^<>]*)?>(?=[^<])`, 'gu'), new RegExp(`(?:key|name)\\s*=\\s*"(${NAME})"\\s+value`, 'giu'), new RegExp(`(${NAME})\\s+(?:PIC|TYPE)\\s[^\\n]{0,300}?\\sVALUE\\b`, 'giu')];
+/**
+ * `#define KEEP_DAYS 60`, `<KeepDays>60<`, `key="KeepDays" value="60"`, `KEEP-DAYS PIC 9(3) VALUE 60`, `lc_keep TYPE i VALUE 60`, `KeepDays { get; } = 60`,
+ * `define('KEEP_DAYS', 60)`, `env("KEEP_DAYS", 60)`.
+ */
+const GIVEN_OTHERWISE = [new RegExp(`\\bdefine\\s*\\(\\s*["'](${NAME})["']\\s*,`, 'giu'), new RegExp(`\\(\\s*["'](${NAME})["']\\s*,\\s*(?=[-+]?\\d)`, 'gu'), new RegExp(`(${NAME})\\s*\\{\\s*(?:\\w+\\s+)?get\\b[^{}]*\\}\\s*=`, 'gu'), new RegExp(`#\\s*define\\s+(${NAME})\\s`, 'gu'), new RegExp(`<(${NAME})(?:\\s[^<>]*)?>(?=[^<])`, 'gu'), new RegExp(`(?:key|name)\\s*=\\s*"(${NAME})"\\s+value`, 'giu'), new RegExp(`(${NAME})\\s+(?:PIC|TYPE)\\s[^\\n]{0,300}?\\sVALUE\\b`, 'giu')];
 /** `function keepDays(`, `def keep_days(`, `keepDays() {`. */
 const ROUTINE = new RegExp(`(?:\\b(?:function|def|fn|func|fun|sub|procedure|method|form)\\s+(?:\\([^)]{0,300}\\)\\s*)?(${NAME})|(${NAME})\\s*(?:=\\s*(?:async\\s*)?(?:function\\b|\\([^()]*\\)\\s*(?::[^=]{0,300})?=>|[\\p{L}_$][\\w$]*\\s*=>))|(${NAME})\\s*\\([^()]*\\)\\s*(?::[^{]{0,300})?\\{)`, 'giu');
 const NOT_NAMES = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'else', 'case', 'default', 'when', 'where', 'with', 'using', 'constructor', 'key', 'name', 'value', 'add']);
@@ -811,11 +861,63 @@ const sentencesOf = (text: string): string[] => text.split('\n').flatMap((line) 
 /** Two sentences with this much of their words in common are one, edited. */
 const SAME_SENTENCE = 0.5;
 
-/** What stands in `under` (`wordsUnder`) for `says` now: these words, the sentence they became, or null when neither does. */
+/** One word as `wordsOf` takes it from a text, where it stands. */
+const WORD = /\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu;
+const OPENS = /(?<![^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’])[^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’]+$/u;
+const CLOSES = /^(?:[^\s\p{L}\p{N}\p{M}([{<«“‘]*[.!?…。！？)\]}»”’"'`*_~])?/u;
+interface WordAt {
+  word: string;
+  from: number;
+  to: number;
+}
+const wordsAt = (text: string): WordAt[] => [...text.matchAll(WORD)].flatMap((m) => wordsOf(m[0]).map((word) => ({ word, from: m.index, to: m.index + m[0].length })));
+/** Where these words stand one after another. */
+const placesOfWords = (words: readonly WordAt[], want: readonly string[]): number[] => words.flatMap((_, i) => (want.every((w, n) => words[i + n]?.word === w) ? [i] : []));
+/** The words from `first` to `last` with their capitals, marks and line breaks. */
+function asWritten(text: string, words: readonly WordAt[], first: number, last: number): string {
+  const [from, to] = [words[first]!.from, words[last]!.to];
+  return `${OPENS.exec(text.slice(Math.max(0, from - 20), from))?.[0] ?? ''}${text.slice(from, to)}${CLOSES.exec(text.slice(to, to + 20))?.[0] ?? ''}`;
+}
+
+/** Whether the words `says` stand in `under`, and not only as a part of a name: "points" does not stand in `card_points`. */
+function stand(under: string, says: string): boolean {
+  if (!` ${wordsOf(under).join(' ')} `.includes(` ${wordsOf(says).join(' ')} `)) return false;
+  const [words, own] = [wordsAt(under), wordsAt(says)];
+  const places = placesOfWords(words, own.map((w) => w.word));
+  const cuts = (text: string, from: number, to: number) => `${text[from - 1] === '_'} ${text[to] === '_'}`;
+  return places.length === 0 || own.length === 0 || places.some((i) => cuts(under, words[i]!.from, words[i + own.length - 1]!.to) === cuts(says, own[0]!.from, own.at(-1)!.to));
+}
+
+/** A part of a sentence that has this much of its words in common with a passage is that passage, edited. */
+const SAME_PART = 0.7;
+/** The part of a longer sentence that a short passage became, with whole names; null when none is like it. */
+function partNow(sentences: readonly string[], want: readonly string[]): string | null {
+  if (want.length < 4) return null;
+  let best: { score: number; text: string } | null = null;
+  for (const text of sentences) {
+    const words = wordsAt(text);
+    const isName = (i: number) => text.slice(words[i - 1]?.to, words[i]?.from) === '_';
+    for (let i = 0; i + want.length <= words.length; i++) {
+      let [first, last] = [i, i + want.length - 1];
+      const part = words.slice(first, last + 1).map((w) => w.word);
+      const score = wordOverlap(want, part);
+      if (score < SAME_PART || (best && score <= best.score)) continue;
+      // a word at its edge that only stands beside it, not one that took the place of its first or last
+      while (!want.includes(words[first]!.word) && part.includes(want[0]!)) first++;
+      while (!want.includes(words[last]!.word) && part.includes(want.at(-1)!)) last--;
+      while (first > 0 && isName(first)) first--;
+      while (last < words.length - 1 && isName(last + 1)) last++;
+      best = { score, text: asWritten(text, words, first, last) };
+    }
+  }
+  return best?.text ?? null;
+}
+
+/** What stands in `under` (`wordsUnder`) for `says` now: these words, the sentence or the part of one that they became, or null when neither does. */
 export function passageNow(under: string, says: string): string | null {
   const want = wordsOf(says);
   if (want.length === 0) return null;
-  if (` ${wordsOf(under).join(' ')} `.includes(` ${want.join(' ')} `)) return says;
+  if (stand(under, says)) return says;
   const all = sentencesOf(under);
   const size = Math.max(1, sentencesOf(says).length);
   let best: { text: string; score: number } | null = null;
@@ -824,23 +926,16 @@ export function passageNow(under: string, says: string): string | null {
     const score = wordOverlap(want, wordsOf(text));
     if (score >= SAME_SENTENCE && (!best || score > best.score)) best = { text, score };
   }
-  return best?.text ?? null;
+  return best?.text ?? partNow(all, want);
 }
-
-/** One word as `wordsOf` takes it from a text, where it stands. */
-const WORD = /\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu;
-const OPENS = /(?<![^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’])[^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’]+$/u;
-const CLOSES = /^(?:[^\s\p{L}\p{N}\p{M}([{<«“‘]*[.!?…。！？)\]}»”’"'`*_~])?/u;
 
 /** The words `says` as they are written in `under`, with their capitals, marks and line breaks; null when they do not stand there. */
 export function passageAsWritten(under: string, says: string): string | null {
   const want = wordsOf(says);
   if (want.length === 0) return null;
-  const words = [...under.matchAll(WORD)].flatMap((m) => wordsOf(m[0]).map((word) => ({ word, from: m.index, to: m.index + m[0].length })));
-  const at = words.findIndex((_, i) => want.every((w, n) => words[i + n]?.word === w));
-  if (at < 0) return null;
-  const [from, to] = [words[at]!.from, words[at + want.length - 1]!.to];
-  return `${OPENS.exec(under.slice(Math.max(0, from - 20), from))?.[0] ?? ''}${under.slice(from, to)}${CLOSES.exec(under.slice(to, to + 20))?.[0] ?? ''}`;
+  const words = wordsAt(under);
+  const at = placesOfWords(words, want)[0];
+  return at === undefined ? null : asWritten(under, words, at, at + want.length - 1);
 }
 
 // ---- where a quoted sentence stands ----

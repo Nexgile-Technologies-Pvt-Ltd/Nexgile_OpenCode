@@ -4,7 +4,8 @@ import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-ki
 import { lockKnowledge } from '../../../knowledge/lock.ts'
 import { lockSpend } from '../../usage/spend.ts'
 import { driver, everyPage, only, those, type Calls, type Found } from '../driver.ts'
-import { needed, refused } from './shared.ts'
+import { ApiError } from '../../../http/errors.ts'
+import { afterMade, needed, refused } from './shared.ts'
 
 type Budget = RouteResponse<Routes['budgets.list']>['budgets'][number]
 const budget = (b: Budget): Found<SettingsValue<'budgets'>> => ({
@@ -76,6 +77,29 @@ const messageRule = (r: MessageRule): Found<SettingsValue<'message-rules'>> => (
   value: { name: r.name, what: r.what, then: r.then, on: r.on, setId: r.set?.id ?? null },
   about: { set: r.set?.name ?? null, foundThisWeek: r.week, createdAt: r.createdAt, updatedAt: r.updatedAt },
   seen: r.version,
+})
+
+type Plugin = RouteResponse<Routes['orgPlugins.list']>['plugins'][number]
+const plugin = (p: Plugin): Found<SettingsValue<'plugins'>> => {
+  const { from } = p
+  const at = from.kind === 'repository' ? { address: from.address, ref: from.ref, path: from.path } : { address: from.kind === 'nowhere' ? from.address : null, ref: null, path: '' }
+  return {
+    id: p.id,
+    value: { name: p.name, ...at, standing: p.standing },
+    about: {
+      description: p.description, from: from.kind, marketplace: from.kind === 'marketplace' ? { id: from.id, name: from.name } : null,
+      version: p.used?.version ?? null, number: p.used?.number ?? null, newer: p.news && { version: p.news.version, number: p.news.number }, problem: p.problem?.words ?? null, updatedAt: p.updatedAt,
+    },
+    seen: p.revision,
+  }
+}
+
+type Marketplace = RouteResponse<Routes['orgPlugins.rules']>['marketplaces'][number]
+const marketplace = (m: Marketplace): Found<SettingsValue<'plugin-marketplaces'>> => ({
+  id: m.id,
+  value: { address: m.address, standing: m.standing },
+  about: { name: m.name, state: m.state, plugins: m.plugins, waiting: m.news, leftOut: m.leftOut.length, problem: m.problem?.words ?? null, readAt: m.readAt },
+  seen: m.revision,
 })
 
 export const rules = [
@@ -151,6 +175,64 @@ export const rules = [
       return { value, seen: version }
     },
     set: (c, value, was) => c.call('messageRules.forAll', { body: { ...value, expectedVersion: was.seen as number } }),
+  }),
+  only('plugin-rules', {
+    read: 'orgPlugins.rules',
+    write: 'orgPlugins.setRules',
+    async get(c) {
+      const { allowed, revision, counts, changedAt } = await c.call('orgPlugins.rules')
+      return { value: { allowed }, about: { plugins: counts, changedAt }, seen: revision }
+    },
+    set: (c, value, was) => c.call('orgPlugins.setRules', { body: { ...value, expectedVersion: was.seen as number } }),
+  }),
+  driver('plugins', {
+    routes: { read: ['orgPlugins.list', 'orgPlugins.get'], create: ['orgPlugins.fromRepository', 'orgPlugins.forbid', 'orgPlugins.update'], change: ['orgPlugins.update'], delete: ['orgPlugins.remove'] },
+    async list(c, { cursor }) {
+      const offset = cursor === undefined ? 0 : Number(cursor)
+      const { plugins, total } = await c.call('orgPlugins.list', { query: { offset } })
+      const next = offset + plugins.length
+      return { items: plugins.map(plugin), nextCursor: plugins.length > 0 && next < total ? String(next) : null }
+    },
+    async find(c, id) {
+      try {
+        return plugin((await c.call('orgPlugins.get', { params: { pluginId: id } })).plugin)
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'not_found') return null
+        throw err
+      }
+    },
+    twin: async (c, { name }) => (await c.call('orgPlugins.list', { query: { q: name } })).plugins.find((p) => p.name === name)?.id ?? null,
+    async create(c, { name, address, ref, path, standing }) {
+      if (standing === 'forbidden') {
+        // nobody reads the files of what nobody may use
+        if (ref !== null || path !== '') refused(ref === null ? 'path' : 'ref', 'says where the files of a plugin are, and those of a forbidden one are not read')
+        return (await c.call('orgPlugins.forbid', { body: { name, ...(address !== null && { address }) } })).id
+      }
+      if (address === null) needed('address', 'a plugin that somebody may use comes from a repository here. One out of a file is added on the page')
+      const made = await c.call('orgPlugins.fromRepository', { body: { address, ...(ref !== null && { ref }), ...(path !== '' && { path }) } })
+      const { from, news } = made.plugin
+      return afterMade(made.plugin.id, async () => {
+        if (made.plugin.name !== name) refused('name', `is "${made.plugin.name}" in the files of this plugin`)
+        if (from.kind === 'repository' && from.path !== path) refused('path', `is "${from.path}": the plugin stands in this folder`)
+        if (standing !== null) await c.call('orgPlugins.update', { params: { pluginId: made.plugin.id }, body: { standing, ...(news && { use: news.number }), expectedVersion: made.plugin.revision } })
+      })
+    },
+    // which version is used says a person who saw what it does: with a standing it is the one that was read first
+    async change(c, was, { standing }) {
+      const { number, newer } = was.about as { number: number | null; newer: { number: number } | null }
+      await c.call('orgPlugins.update', { params: { pluginId: was.id }, body: { standing, ...(standing !== null && standing !== 'forbidden' && number === null && newer && { use: newer.number }), expectedVersion: was.seen as number } })
+    },
+    delete: async (c, was) => c.call('orgPlugins.remove', { params: { pluginId: was.id }, query: { expectedVersion: was.seen as number } }),
+  }),
+  driver('plugin-marketplaces', {
+    routes: { read: ['orgPlugins.rules'], create: ['orgPlugins.addMarketplace'], change: ['orgPlugins.updateMarketplace'], delete: ['orgPlugins.removeMarketplace'] },
+    list: async (c) => ({ items: (await c.call('orgPlugins.rules')).marketplaces.map(marketplace) }),
+    async create(c, { address, standing }) {
+      if (standing === 'allowed') refused('standing', 'allows the plugins that were read, and nothing is read yet: make it without one, and allow it once `about.state` is "read"')
+      return (await c.call('orgPlugins.addMarketplace', { body: { address, forbid: standing === 'forbidden' } })).id
+    },
+    change: async (c, was, { standing }) => void (await c.call('orgPlugins.updateMarketplace', { params: { marketplaceId: was.id }, body: { standing, expectedVersion: was.seen as number } })),
+    delete: async (c, was) => c.call('orgPlugins.removeMarketplace', { params: { marketplaceId: was.id }, query: { expectedVersion: was.seen as number } }),
   }),
   only('personal-data', {
     read: 'orgs.personalData.get',

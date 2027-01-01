@@ -11,7 +11,8 @@
  * - **Reconnects.** A stream that ends or fails to open is opened again after PLT-12's `retry:`
  *   (5000 ms), a 429 after 60 s; nothing is shown to the person. After three failed opens in a row
  *   every tab polls the unread count every 60 s while it is visible, until the stream opens again;
- *   a reopened stream with no event id to resume from sends `resync`, so the stores read again.
+ *   a reopened stream with no event id to resume from sends `resync`, so the stores read again. The same polling for a stream
+ *   that opened and says nothing: something on the way, such as the proxy of a company, holds it back (`stream-way.ts`).
  *   When the browser is online again, or the computer slept, the leader opens the stream again at once: the old one may be
  *   dead without a word.
  * - **Between tabs.** "Mark all as read" and the other changes a tab makes go to the other tabs on
@@ -23,6 +24,7 @@
  */
 import { NotificationItem as NotificationItemSchema, NotificationStreamEvents, parseAnswer } from '@nexgile/platform-client'
 import { readSse } from './sse'
+import { streamWay } from './stream-way'
 import type { InboxItem } from './inbox-store'
 
 export const NOTIFICATIONS_LOCK = 'nexgile-notifications'
@@ -324,8 +326,21 @@ export class NotificationCenter {
     }
     const reopened = this.opened > 0 || this.failures > 0 || this.heardLeader
     this.opened++
-    this.failures = 0
-    this.setDegraded(false, true)
+    const before = this.failures
+    let isHeld = false
+    let hasCome = false
+    const watch = this.deps.setTimeout(() => {
+      isHeld = true
+      controller.abort()
+    }, streamWay.times.greetedMs)
+    controller.signal.addEventListener('abort', () => this.deps.clearTimeout(watch))
+    const onData = () => {
+      if (hasCome) return
+      hasCome = true
+      this.deps.clearTimeout(watch)
+      this.failures = 0
+      this.setDegraded(false, true)
+    }
     // Nothing to resume from: whatever happened while the stream was away is read again
     if (reopened && this.lastEventId === null) this.relay({ kind: 'resync' })
     try {
@@ -333,6 +348,7 @@ export class NotificationCenter {
         await readSse(
           response.body,
           {
+            onData,
             onRetry: ms => {
               this.retryMs = Math.min(MAX_RETRY_MS, Math.max(1000, ms))
             },
@@ -347,8 +363,15 @@ export class NotificationCenter {
     } catch {
       // The connection dropped: opened again below
     }
-    if (generation !== this.generation || controller.signal.aborted) return
+    this.deps.clearTimeout(watch)
+    if (generation !== this.generation || (controller.signal.aborted && !isHeld) || this.stream !== controller) return
     this.stream = null
+    if (isHeld) {
+      this.failures = Math.max(before + 1, FAILURES_BEFORE_POLLING)
+      this.setDegraded(true, true)
+      this.schedule(generation, MAX_RETRY_MS)
+      return
+    }
     this.deps.breadcrumb?.('notifications_stream_reconnect', { status: 0, code: 'closed', failures: this.failures })
     this.schedule(generation, this.retryMs)
   }

@@ -5,8 +5,8 @@
  */
 import type { FitBy, OnlyTopics } from '@nexgile/agent-spec/content-rules'
 import type { AskModel } from '../claims/index.ts'
-import { alwaysGoes, decideFits, type Fits, type Judged, judgeByModel, judgeSense, type SaidBefore, senseModel, TALK_FITS, topicsOf, whenForeign, whenOnlyAFile, whenSenseless } from '../content-checks/fit/index.ts'
-import type { Actor, DurableContext, FitRules, Json, ModelClient, RunEvent, RunRecord, RunScope, TextFits } from '../contracts/index.ts'
+import { alwaysGoes, decideFits, type Fits, type Judged, judgeByModel, judgeSense, KINDS_TO_JUDGE, type SaidBefore, senseModel, TALK_FITS, topicsOf, whenForeign, whenOnlyAFile, whenSenseless } from '../content-checks/fit/index.ts'
+import type { Actor, ContentChecks, DurableContext, FitRules, Json, ModelClient, RunEvent, RunRecord, RunScope, TextFits } from '../contracts/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import { awayPauseMs, RETRY_AFTER_MS } from './model-step.ts'
 import type { SourceText } from './prompt.ts'
@@ -16,8 +16,8 @@ import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 export interface TopicsByMeaning {
   /** Whether the area has a model for the search by meaning. */
   has(areaId: string): boolean | Promise<boolean>
-  /** `problem`: `away` when its model does not answer now, `kept` when the rules of the area keep the text from it, `no_vector` when it can make nothing of it. */
-  judge(of: { areaId: string; forRelease?: string }, topics: OnlyTopics['topics'], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'kept' | 'no_vector' }>
+  /** `problem`: `away` when its model does not answer now, `stopped` when a person holds it back, `kept` when the rules of the area keep the text from it, `no_vector` when it can make nothing of it. */
+  judge(of: { areaId: string; forRelease?: string }, topics: OnlyTopics['topics'], before: readonly SaidBefore[], text: string, signal: AbortSignal): Promise<Judged | { problem: 'away' | 'stopped' | 'kept' | 'no_vector' }>
 }
 
 /** What came to the agent, as far as it is looked at here. */
@@ -46,6 +46,8 @@ export interface FittingOf {
   step: string
   labels: readonly string[]
   models: Pick<ModelClient, 'hasModel'>
+  /** Puts back what is hidden, for the program that says whether a text has sense. It keeps none of it. */
+  content: Pick<ContentChecks, 'reveal'>
   meaning?: TopicsByMeaning | undefined
   /** Asks the model `judge`. Null: the step is over, and whoever asked knows why. */
   ask: (nth: number, question: Parameters<AskModel>[1], waits: boolean) => Promise<{ text: string } | { problem: string } | null>
@@ -61,11 +63,14 @@ const LEAST_WORDS = 3
 const lettersIn = (text: string): number => text.match(/\p{L}/gu)?.length ?? 0
 const wordsIn = (text: string): number => text.match(/\p{L}+/gu)?.length ?? 0
 
+/** The id of a file, a number of a case, an address: one row of signs with a digit in it or the signs of an address. It names something and says nothing, also when it has many letters. */
+const isName = (text: string): boolean => /^[\x21-\x7e]+$/u.test(text.trim()) && /\d|@|:\/\/|^(?:[\w-]+\.)+[a-z]{2,}$/iu.test(text)
+
 /** In a flow the input is data. What is about something in it are its sentences, and what somebody has written is its longest text. */
 export function textOfInput(input: Json, files: readonly SourceText[]): TextToFit {
   const texts: string[] = []
   const look = (value: Json): void => {
-    if (typeof value === 'string') texts.push(value)
+    if (typeof value === 'string') texts.push(...(isName(value) ? [] : [value]))
     else if (Array.isArray(value)) value.forEach(look)
     else if (typeof value === 'object' && value !== null) Object.values(value).forEach(look)
   }
@@ -87,12 +92,12 @@ type First = { sense: { sure: number; why: string } | null; by: FitBy | null; /*
 
 /** Null: the step is over. */
 export async function fitText(of: FittingOf, { onlyTopics: lists, sense: rule }: FitRules, { text, sense, before, beside, unread }: TextToFit): Promise<Fitting | null> {
-  const { ctx, scope, step, labels, models, meaning } = of
-  const { areaId, runId } = scope
+  const { ctx, scope, step, labels, models, content, meaning } = of
+  const { areaId, caseId, runId } = scope
   const hasWords = text.trim() !== '' || beside.length > 0
   // all that a program can say, kept once: another version of this program may have another model for it
   const first = (await ctx.step(`${step}/fits`, async (): Promise<Json> => {
-    const seen = rule && sense.trim() !== '' ? judgeSense(sense, await senseModel()) : null
+    const seen = rule && sense.trim() !== '' ? judgeSense((await content.reveal({ areaId, caseId, value: sense, kinds: KINDS_TO_JUDGE })).value, await senseModel()) : null
     const looks = lists.length > 0 && hasWords
     const hasMeaning = looks && ((await meaning?.has(areaId)) ?? false)
     const by: FitBy | null = !looks ? null : alwaysGoes(text, before) && beside.length + unread.length === 0 ? 'program' : ((await models.hasModel?.({ areaId, runId, role: JUDGE_ROLE, labels: [...labels] })) ?? true) ? 'model' : hasMeaning ? 'meaning' : null

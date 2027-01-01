@@ -23,6 +23,8 @@ on:
       - packages/agent-connectors/src/**
       - sdks/**
       - scripts/agent-clients/**
+      - scripts/agents-dev.ts
+      - scripts/agents-dev/**
       - scripts/libraries/**
       - scripts/libraries-publish.ts
       - LICENSE
@@ -130,6 +132,17 @@ jobs:
 
       - name: Install each one into an empty project and run its first example
         run: bun run libraries:publish --dry-run --from "$RUNNER_TEMP/the files"
+
+      # agents:dev holds made-up data only. Why it did not start stands in these files, and nobody can look at the machine afterwards
+      - name: Keep the logs of agents:dev when something went wrong
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-of-agents-dev-${{ matrix.os }}
+          path: infra/.data/clients/logs/agents-*.log
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 3
 
   scenarios:
     name: Libraries, a release that breaks off, a mirror, old and new languages

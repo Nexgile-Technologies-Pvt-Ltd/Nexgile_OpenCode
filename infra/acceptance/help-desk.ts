@@ -6,16 +6,17 @@
  * sources, the release, who answers for the agent, and the bot in Teams.
  */
 import { join } from 'node:path'
-import { DEV_REAL_AREA, DOCUMENTS_FOLDER } from '../../scripts/agents-dev.ts'
+import { DEV_REAL_AREA, DOCUMENTS_FOLDER, PAGE_READERS_FOLDER } from '../../scripts/agents-dev.ts'
 import { pressIn, type Shown, shownIn } from '../../apps/agent-runtime/src/__tests__/cards-there.ts'
 import { DEV_ENTRA, startFakeApps } from '../dev/fake-apps.ts'
 import { CHAT_SERVICES } from '../dev/fake-document-company/connections.ts'
 import { startDocumentCompany } from '../dev/fake-document-company.ts'
+import { readsHere, startPageReaders } from '../dev/fake-page-readers.ts'
 import { startFakeWebsite } from '../dev/fake-website.ts'
 
 /** The names of the people in Teams, as `infra/dev/fake-apps/people.ts` has them: `mia`, `olivia` and the others. */
 export interface HelpDesk {
-  ports: { apps: number; documents: number; website: number }
+  ports: { apps: number; documents: number; pageReaders: number; website: number }
   /** The switches of the area. */
   features: readonly string[]
   /** What somebody types into the page Channels. */
@@ -35,13 +36,15 @@ export interface HelpDesk {
   close(): Promise<void>
 }
 
-/** `folder`: where the settings of the Runtime stand. The certificate that it trusts goes there. */
+/** `folder`: where the settings of the Runtime stand. The certificates that it trusts go there. */
 export async function openHelpDesk(folder: string): Promise<HelpDesk> {
   const apps = await startFakeApps({ port: 0, ownNames: CHAT_SERVICES })
   const documents = await startDocumentCompany({ folder: join(folder, DOCUMENTS_FOLDER), chats: apps.url })
+  // the switch "files" has the services that read scans with it, so no page of a guide goes to a real one
+  const pages = await startPageReaders({ folder: join(folder, PAGE_READERS_FOLDER), reads: readsHere(null) })
   const website = startFakeWebsite()
   return {
-    ports: { apps: apps.port, documents: Number(new URL(documents.url).port), website: website.port },
+    ports: { apps: apps.port, documents: Number(new URL(documents.url).port), pageReaders: Number(new URL(pages.url).port), website: website.port },
     features: ['chat', 'channels', 'knowledge', 'files', 'connections', 'settings'],
     bot: { appId: DEV_ENTRA.bot.clientId, tenant: DEV_ENTRA.tenantId, secret: DEV_ENTRA.bot.clientSecret },
     website: website.origin,
@@ -60,7 +63,7 @@ export async function openHelpDesk(folder: string): Promise<HelpDesk> {
     press: (person, id, button, fields) => pressIn(apps, 'teams', person, { id }, button, fields),
     teams: (isThere) => (isThere ? apps.resume() : apps.pause()),
     async close() {
-      await Promise.all([apps.stop(), documents.close(), website.stop()])
+      await Promise.all([apps.stop(), documents.close(), pages.close(), website.stop()])
     },
   }
 }

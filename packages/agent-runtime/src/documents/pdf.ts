@@ -7,6 +7,7 @@ import { Blocks, type Converted, pagesOf, plainWords, unreadable } from '@nexgil
 import type { FileBytes } from '@nexgile/file-readers/bytes'
 import { mended } from './broken-words.ts'
 import { PdfFile, PdfNotOpened } from './open-pdf.ts'
+import { type OwnDays, ownDays, timeInPdf } from './whole/own-days.ts'
 import { hasRightToLeft, type LettersOfPage, readRightToLeft } from './right-to-left.ts'
 import { closeLetters, hasSpacedLetters } from './spaced-letters.ts'
 
@@ -43,7 +44,7 @@ export async function convertPdf(bytes: FileBytes, options?: PdfReading): Promis
 }
 
 /** The same with how many pages it has, and the page of each picture that stands beside a text. */
-export async function countPdf(bytes: FileBytes, { now = () => performance.now(), mostMs = MOST_MS }: PdfReading = {}): Promise<{ read: Converted; pages: number; pictures: number[] }> {
+export async function countPdf(bytes: FileBytes, { now = () => performance.now(), mostMs = MOST_MS }: PdfReading = {}): Promise<{ read: Converted; pages: number; pictures: number[]; days?: OwnDays }> {
   let document: PdfFile
   try {
     document = await PdfFile.open(bytes)
@@ -73,10 +74,11 @@ export async function countPdf(bytes: FileBytes, { now = () => performance.now()
       broken.push(number)
     }
   }
+  const days = ownDays({ made: timeInPdf(document.property('CreationDate')), changed: timeInPdf(document.property('ModDate')) })
   document.close()
   // the words of all pages say how a word is written that a line has broken
   for (const [at, text] of mended(blocks.all.map((block) => block.text)).entries()) blocks.all[at]!.text = text
-  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()] })
+  const all = (read: Converted) => ({ read, pages: count, pictures: [...seen.values()], days })
   const scans = pictures.length > 0 ? { pages: pictures, of: count } : undefined
   if (blocks.all.length === 0 && scans) return all({ ...unreadable('scan'), scans })
   if (blocks.all.length === 0 && broken.length > 0) return all(unreadable('damaged'))

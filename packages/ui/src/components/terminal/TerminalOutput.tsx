@@ -101,7 +101,7 @@ export function TerminalOutput({
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2 text-xs" style={{ color: mutedColor }}>
             <Terminal className="w-3 h-3" />
-            <span>Command</span>
+            <span>{t('preview.terminal.command')}</span>
           </div>
           <button
             onClick={() => copyToClipboard(command, 'command')}
@@ -137,7 +137,7 @@ export function TerminalOutput({
                   color: exitCode === 0 ? 'rgb(34, 197, 94)' : 'rgb(239, 68, 68)',
                 }}
               >
-                exit {exitCode}
+                {t('preview.terminal.exit')} {exitCode}
               </span>
             )}
           </div>
@@ -216,7 +216,7 @@ export function TerminalOutput({
               ))}
             </div>
           ) : (
-            <span style={{ color: mutedColor }}>(no output)</span>
+            <span style={{ color: mutedColor }}>{t('preview.terminal.noOutput')}</span>
           )}
         </pre>
       </div>

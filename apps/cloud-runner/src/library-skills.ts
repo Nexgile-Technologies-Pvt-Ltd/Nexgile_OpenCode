@@ -81,7 +81,7 @@ export interface RunnerLibraryClient extends LibrarySkillsClient {
 }
 
 /** Reads a response's body, refusing one past `max` bytes before keeping more than that. */
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
+export async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   const declared = Number(res.headers.get('content-length') ?? Number.NaN)
   if (Number.isFinite(declared) && declared > max) {
     await res.body?.cancel().catch(() => {})

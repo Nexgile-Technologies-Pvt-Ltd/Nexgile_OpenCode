@@ -14,6 +14,7 @@
 import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { ColorPicker } from '@/components/ui/color-picker'
+import { useTranslation } from 'react-i18next'
 
 interface InlineColorPickerRowProps {
   value: string
@@ -28,12 +29,13 @@ const RAINBOW_GRADIENT =
   'linear-gradient(135deg, #ef4444 0%, #f59e0b 20%, #eab308 40%, #22c55e 60%, #3b82f6 80%, #a855f7 100%)'
 
 function CurrentValueIndicator({ value }: { value: string }) {
+  const { t } = useTranslation()
   return (
     <svg
       viewBox="0 0 20 20"
       className="h-5 w-5 shrink-0 text-foreground/65"
       role="img"
-      aria-label={value ? `Selected color ${value}` : 'No color selected'}
+      aria-label={value ? t('colorPicker.selectedColor', { value }) : t('colorPicker.noColorSelected')}
     >
       <circle
         cx="10"
@@ -53,7 +55,7 @@ function PresetSwatch({ color, onClick }: { color: string; onClick: () => void }
     <button
       type="button"
       onClick={onClick}
-      className="h-5 w-5 rounded-full ring-1 ring-foreground/10 hover:ring-foreground/40 hover:scale-110 transition-[scale,box-shadow]"
+      className="h-5 w-5 rounded-full ring-1 ring-[color:var(--border-control)] hover:ring-foreground hover:scale-110 transition-[scale,box-shadow]"
       style={{ backgroundColor: color }}
       aria-label={color}
     />
@@ -83,7 +85,7 @@ export function InlineColorPickerRow({
           <button
             type="button"
             aria-label={customAriaLabel}
-            className="h-5 w-5 rounded-full ring-1 ring-foreground/15 hover:ring-foreground/40 hover:scale-110 transition-[scale,box-shadow] cursor-pointer"
+            className="h-5 w-5 rounded-full ring-1 ring-[color:var(--border-control)] hover:ring-foreground hover:scale-110 transition-[scale,box-shadow] cursor-pointer"
             style={{ background: RAINBOW_GRADIENT }}
           />
         }

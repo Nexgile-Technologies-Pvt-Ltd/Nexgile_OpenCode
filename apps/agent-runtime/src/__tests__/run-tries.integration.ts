@@ -54,6 +54,8 @@ const reaches = async (runId: string, state: string): Promise<any> => {
   await until(`the tries of ${runId} are ${state}`, async () => (await seriesOf(runId)).state === state)
   return seriesOf(runId)
 }
+/** What the page Problems asks for: the runs that failed, without those that nobody has to look at. */
+const toLookAt = async (runs: readonly string[]): Promise<string[]> => (await get('runs?state=failed,overdue&endedWithinHours=24&without=tried_again&limit=200')).runs.map(({ id }: any) => id).filter((id: string) => runs.includes(id))
 const press = (runId: string, button: 'now' | 'stop', by = otto, body: unknown = button === 'now' ? {} : { reason: 'We do it by hand' }) => call(program, by, 'POST', at(`runs/${runId}/tries/${button}`), body)
 let count = 0
 /** An invoice of its own for each test. */
@@ -80,6 +82,7 @@ describe('a schedule whose system is away', () => {
       next: { number: 2, at: expect.any(String) }, then: [expect.any(String), expect.any(String)], outside: null,
     })
     expect((await get(`schedules/${NIGHTLY}/starts`)).open).toMatchObject([{ id: first, state: 'waits', next: { number: 2 } }])
+    expect(await toLookAt([first])).toEqual([])
     // the second one begins by itself, and fails too
     await until('the second try failed', async () => (await seriesOf(first)).tries.length === 2 && (await seriesOf(first)).state === 'waits')
     books.isAway = null
@@ -87,6 +90,10 @@ describe('a schedule whose system is away', () => {
     // the clock began the first two: only somebody who presses the button is written down as the one who began it
     const over = await reaches(first, 'done')
     expect(over.tries.map(({ number, state, how }: any) => [number, state, how])).toEqual([[1, 'failed', 'clock'], [2, 'failed', 'clock'], [3, 'done', 'clock']])
+    // two runs failed, and nobody has to look at them. Whoever asks for all of them finds them
+    const those = over.tries.map(({ runId }: any) => runId)
+    expect(await toLookAt(those)).toEqual([])
+    expect((await get('runs?state=failed&endedWithinHours=24&limit=200')).runs.map(({ id }: any) => id)).toEqual(expect.arrayContaining(those.slice(0, 2)))
     const third = over.tries[2].runId
     expect(await taken(third)).toEqual(['read', 'sum'])
     expect(refundsOf('N-1')).toBe(1)
@@ -94,6 +101,10 @@ describe('a schedule whose system is away', () => {
     expect(open).toEqual([])
     expect(starts).toHaveLength(1)
     expect(starts[0]).toMatchObject({ outcome: 'started', run: { id: first, state: 'failed' }, series: { id: first, state: 'done', tries: [{}, {}, { runId: third }] } })
+    // the list says the same of the last time, and not that it failed
+    const { schedules } = await get('schedules')
+    expect(schedules.find(({ id }: any) => id === NIGHTLY).last).toMatchObject({ run: { id: first, state: 'failed' }, series: { state: 'done', tries: [{}, {}, { runId: third }] } })
+    expect((await get(`schedules/${NIGHTLY}`)).schedule.last.series).toMatchObject({ id: first, state: 'done' })
     // each record names the other one
     expect((await events(first)).at(-1)).toEqual({ type: 'run.tried_again', v: 1, run: first, as: over.tries[1].runId, from: ['every'], number: 2 })
     expect((await events(third)).slice(0, 2)).toMatchObject([{ type: 'run.tried_again', run: over.tries[1].runId, as: third, from: ['every'], number: 3 }, { type: 'run.started' }])
@@ -121,6 +132,13 @@ test('of a list, of several and in a run of its own: whatever failed by itself s
   books.isAway = ({ method, invoiceId, path }) => (method === 'GET' && !path.endsWith('/refunds') && books.refunds.has(invoiceId) ? 'before' : null)
   const inside = await waits([])
   expect(inside).toMatchObject({ state: 'waits', tries: [{ failed: { as: 'away', code: 'system_away', step: 'inner', stepTitle: 'Look in a run of its own', system: 'ledgerly' } }] })
+  const children = (await get(`runs/${inside.id}`)).children.map(({ id }: any) => id)
+  expect(children).toHaveLength(1)
+  expect(await toLookAt([inside.id, ...children])).toEqual([])
+  // the tries are stopped: from now on somebody has to look at it, and at what it had started
+  expect((await press(inside.id, 'stop')).status).toBe(200)
+  expect((await toLookAt([inside.id, ...children])).toSorted()).toEqual([inside.id, ...children].toSorted())
+  await t.owner`update run_series set state = 'waits', why = null, by = null, next_at = now() + interval '1 day' where run_id = ${inside.id}`
   books.isAway = null
   await due(inside.id)
   const { tries } = await reaches(inside.id, 'done')
@@ -164,6 +182,44 @@ describe('an operator', () => {
     const over = await reaches(runId, 'done')
     expect(over.tries).toMatchObject([{ number: 1 }, { number: 2, how: 'by_hand', by: { name: 'Otto' }, runId: body.runId, state: 'done' }])
     expect(refundsOf((await get(`runs/${runId}`)).caseKey)).toBe(2)
+  })
+
+  const goOn = (runId: string) => call(program, otto, 'POST', at(`runs/${runId}/retry-step`), { step: 'book', reason: 'It answers again' })
+  const failsAgain = (runId: string) => until('it has failed again', async () => (await events(runId)).filter(({ type }) => type === 'run.finished').length === 2)
+  const told = async (runId: string): Promise<string[]> => (await get('troubles')).troubles.flatMap(({ code, about }: any) => (about?.run === runId ? [code] : []))
+
+  test('lets the run of the last try go on: what becomes of it is the end of the series, and the entry for the operators goes', async () => {
+    const first = await waiting({ times: 1, pause: '24h', errors: ['any'] })
+    books.refusesRefunds = true
+    await due(first)
+    const { tries } = await reaches(first, 'over')
+    expect(await told(first)).toEqual(['tries.over'])
+    // it fails once more: there is one entry again, and no try begins by itself
+    expect((await goOn(tries[1].runId)).status).toBe(204)
+    await failsAgain(tries[1].runId)
+    expect(await reaches(first, 'over')).toMatchObject({ why: 'last', tries: [{ state: 'failed' }, { state: 'failed' }] })
+    expect(await told(first)).toEqual(['tries.over'])
+
+    books.refusesRefunds = false
+    expect((await goOn(tries[1].runId)).status).toBe(204)
+    expect((await reaches(first, 'done')).tries).toMatchObject([{ state: 'failed' }, { runId: tries[1].runId, state: 'done', failed: null }])
+    expect(await told(first)).toEqual([])
+    expect(refundsOf((await get(`runs/${first}`)).caseKey)).toBe(4)
+  })
+
+  test('lets a run go on whose next try waits: it ends well, and the try does not begin', async () => {
+    const runId = await waiting()
+    expect((await goOn(runId)).status).toBe(204)
+    expect((await reaches(runId, 'done')).tries).toMatchObject([{ number: 1, state: 'done' }])
+  })
+
+  test('lets a run go on after somebody has stopped its tries: they stay stopped, whatever becomes of it', async () => {
+    const runId = await waiting()
+    expect((await press(runId, 'stop')).status).toBe(200)
+    books.refusesRefunds = true
+    expect((await goOn(runId)).status).toBe(204)
+    await failsAgain(runId)
+    expect(await seriesOf(runId)).toMatchObject({ state: 'stopped', why: 'by_person', tries: [{ number: 1 }] })
   })
 
   test('finds a run that changed something outside before it failed: nobody but a person goes on with it', async () => {
@@ -241,7 +297,7 @@ test('the limit is used up: no try begins, and one entry says why', async () => 
   await due(runId)
   const { why, tries } = await reaches(runId, 'over')
   expect([why, tries.length]).toEqual(['budget_over', 1])
-  expect((await get('troubles')).troubles.filter(({ code, about }: any) => code === 'tries.over' && about.run === runId)).toMatchObject([{ message: expect.stringContaining('A limit of the area is used up.') }])
+  expect((await get('troubles')).troubles.filter(({ code, about }: any) => code === 'tries.over' && about.run === runId)).toMatchObject([{ message: expect.stringMatching(/^"Answer a letter" did not go well: .*A limit of the area is used up\.$/) }])
   await budget({ for: 'package', package: 'repairs', per: 'month', runs: 9_000, atEnd: 'refuse' }, number)
 })
 

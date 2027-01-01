@@ -11,6 +11,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -23,7 +24,7 @@ import { UsedNow } from './UsedNow.tsx'
 import { WhatStoresDo } from './WhatStoresDo.tsx'
 
 /** Whoever only looks which index is used needs no form. */
-const FORM = { path: 'knowledge-bases/index-form', load: async () => (await withLateTexts(import('./IndexForm.tsx'), 'bases', 'bases.index', 'changes', 'connect', 'connect.field', 'setting')).IndexForm }
+const FORM = { path: 'knowledge-bases/index-form', load: async () => (await withLateTexts(import('./IndexForm.tsx'), 'bases.index', 'changes', 'connect', 'connect.field', 'setting')).IndexForm }
 const OF_FILE = { path: 'knowledge-bases/index-of-file', load: async () => (await withLateTexts(import('./IndexOfFile.tsx'), 'bases.index', 'connect', 'connect.field', 'content.kind')).IndexOfFile }
 
 /** While vectors are written, their numbers move. */
@@ -108,6 +109,7 @@ export function ConnectIndex({ area, me, base }: { area: AreaOfMe; me: string; b
           )}
         </div>
       )}
+      {data?.own?.since && <AreaClock timeZone={data.now?.timeZone} />}
     </Page>
   )
 }

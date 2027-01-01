@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { FileToRead } from '../../../specs/repo-sync/request-to-read.ts'
 import { changesOf } from '../../read.ts'
 import { explainedIn, stillThere } from '../answer.ts'
-import { questionOf } from '../question.ts'
+import { forModel, questionOf } from '../question.ts'
 
 const file = (path: string, patch: string | null, more: Partial<FileToRead> = {}): FileToRead => ({
   path, previousPath: null, status: 'modified', patch, without: patch === null ? 'binary' : null, isGenerated: false,
@@ -38,6 +38,17 @@ describe('the question', () => {
     // what defines something stands before what uses it
     expect(question.message.indexOf('<file path="db/')).toBeLessThan(question.message.indexOf('<file path="src/pay'))
     expect(question.leftOut).toBe(0)
+  })
+
+  test('of a file that a rule keeps from models only the name is there, also when it has another name now (CTL-13)', () => {
+    const moved = file('src/new.ts', '@@ -1 +1 @@\n-old line\n+new line', { previousPath: 'keys/old.ts', status: 'renamed' })
+    const change = at([...FILES, moved])
+    const kept = forModel(change.files, (path) => path.startsWith('db/') || path.startsWith('keys/'))
+    const { message } = questionOf(ABOUT, kept, change.groups)!
+    for (const words of ['create table refunds', 'new line']) expect(message).not.toContain(words)
+    for (const words of ['db/migrations/7_refunds.sql (added', 'src/new.ts (', '+2: const next = 2']) expect(message).toContain(words)
+    expect(questionOf(ABOUT, forModel(change.files, () => true), change.groups)).toBeNull()
+    expect(forModel(change.files, () => false)).toEqual([...change.files])
   })
 
   test('nobody closes a tag from inside, and what a change says is no part of the instructions', () => {

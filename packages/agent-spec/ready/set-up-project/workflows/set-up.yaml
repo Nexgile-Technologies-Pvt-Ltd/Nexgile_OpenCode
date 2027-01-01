@@ -28,6 +28,7 @@ input:
       maxItems: 20
       title: "Asana: who takes the roles of the template"
       items: { type: object, properties: { role: { type: string, minLength: 1, maxLength: 200, title: Its name in the template }, person: { type: string, minLength: 1, maxLength: 320, title: Name or mail address } }, required: [role, person] }
+    workspace: { type: string, minLength: 1, maxLength: 200, title: "Trello: the workspace of the board, if the account is in more than one" }
     people: { type: array, maxItems: 20, title: "Who gets in: names or mail addresses, in Trello also @ and the account", items: { type: string, minLength: 1, maxLength: 300 } }
     freeDays: { type: array, maxItems: 60, title: Public holidays and other days on which nobody works, items: { type: string, format: date } }
   required: [order, customer, name, wants, begins, where, people, freeDays]
@@ -154,7 +155,7 @@ steps:
           title: Make the board
           kind: action
           action: make-board-in-trello
-          with: { name: "${input.name}", about: "Order ${input.order} of ${input.customer}.", lists: [Find out, Agree, Prepare, Do, Hand over], seenBy: people }
+          with: { name: "${input.name}", about: "Order ${input.order} of ${input.customer}.", lists: [Find out, Agree, Prepare, Do, Hand over], seenBy: people, workspace: "${input.workspace}" }
           on_failure: stop
         - { id: for-customer, title: A label for what the customer has to do, kind: action, action: make-label-in-trello, with: { board: "${steps.make-board.output.board}", name: Waits for the customer, color: orange }, on_failure: stop }
         - { id: for-money, title: A label for what costs money, kind: action, action: make-label-in-trello, with: { board: "${steps.make-board.output.board}", name: Money, color: green }, on_failure: stop }

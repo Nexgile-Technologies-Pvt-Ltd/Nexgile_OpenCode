@@ -155,7 +155,7 @@ test('the whole way: a sprint is made, ten issues go into it, it starts, two are
   await sayYes(page, waits)
 })
 
-test('a board with 1,000 issues: they are there on the page in a second after the answer, and the page of Jira opens in a second', async ({ page, context, bench }) => {
+test('a board with 1,000 issues: they are there on the page in a second after the answer, and the page of Jira opens in a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   const board = unique('Large board')
   await inJira(bench, 'board', { name: board, projects: ['PAY'] })

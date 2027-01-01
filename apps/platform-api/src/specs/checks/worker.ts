@@ -7,6 +7,7 @@
  * Messages in: `{ id, files, options }`; out: `{ id, ok: true, result }` or `{ id, ok: false, error }` (the error's
  * name only: a message could quote document text).
  */
+import { otherMeaning } from '@nexgile/agent-ontology/sayings'
 import { runSpecChecks, type SpecCheckFile, type SpecChecksOptions } from '@nexgile/spec-model/checks'
 import { secretsOfDocument } from '../design-docs/document-secrets.ts'
 
@@ -15,7 +16,7 @@ declare const self: { onmessage: ((event: MessageEvent) => void) | null; postMes
 export interface ChecksWorkerRequest {
   id: number
   files: SpecCheckFile[]
-  options: Omit<SpecChecksOptions, 'secrets'>
+  options: Omit<SpecChecksOptions, 'secrets' | 'compareMeanings'>
   /** Tests only (`NODE_ENV=test`): make this run throw or never end. */
   fault?: 'throw' | 'hang'
 }
@@ -35,7 +36,7 @@ self.onmessage = (event: MessageEvent) => {
         // a run that never ends: the runner stops it after its time
       }
     }
-    const result = runSpecChecks(request.files, { ...request.options, secrets: secretsOf })
+    const result = runSpecChecks(request.files, { ...request.options, secrets: secretsOf, compareMeanings: otherMeaning })
     self.postMessage({ id: request.id, ok: true, result })
   } catch (error) {
     self.postMessage({ id: request.id, ok: false, error: error instanceof Error ? error.name : 'Error' })

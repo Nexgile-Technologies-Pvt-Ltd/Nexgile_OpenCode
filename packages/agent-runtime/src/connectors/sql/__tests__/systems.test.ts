@@ -117,7 +117,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift", "mongodb" and "dynamodb".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift", "mongodb", "dynamodb", "salesforce", "sap", "servicenow" and "dynamics".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -199,7 +199,7 @@ describe('settings', () => {
   })
 
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'dynamodb', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'dynamics', 'dynamodb', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'salesforce', 'sap', 'servicenow', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])
@@ -290,12 +290,13 @@ test('a value fits its column or is refused, and none becomes another one', () =
 
 describe('the test of a connection', () => {
   /** A server that takes a connection, and an account of which the rights say nothing. */
-  async function tested(session: Partial<Session>, mayWrite?: boolean): Promise<ConnectionTest> {
+  async function tested(session: Partial<Session>, mayWrite?: boolean, name: 'mysql' | 'mongodb' = 'mysql'): Promise<ConnectionTest> {
     using server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
-    const settings = SqlSettingsSchema.parse({ system: 'mysql', host: '127.0.0.1', port: server.port, database: 'sales', user: 'reads', tls: 'off' })
+    const settings = SqlSettingsSchema.parse({ system: name, host: '127.0.0.1', port: server.port, database: 'sales', user: 'reads', tls: 'off' })
+    const system = SYSTEMS[name] as typeof SYSTEMS.mysql
     const report: AccountReport = { version: 'MySQL 8.4.0', refusal: null, canChange: null, warnings: [] }
-    const opened = spyOn(SYSTEMS.mysql, 'open').mockResolvedValue({ inspect: async () => report, tryToWrite: async () => false, destroy() {}, ...session } as unknown as Session)
-    const reader = spyOn(SYSTEMS.mysql, 'reader').mockReturnValue({ list: async () => [{ readable: true }] } as unknown as ReturnType<typeof SYSTEMS.mysql.reader>)
+    const opened = spyOn(system, 'open').mockResolvedValue({ inspect: async () => report, tryToWrite: async () => false, destroy() {}, ...session } as unknown as Session)
+    const reader = spyOn(system, 'reader').mockReturnValue({ list: async () => [{ readable: true }] } as unknown as ReturnType<typeof SYSTEMS.mysql.reader>)
     try {
       return await testConnection(settings, { password: 'made-up' }, AROUND, { mayWrite })
     } finally {
@@ -312,6 +313,16 @@ describe('the test of a connection', () => {
     expect(could).toMatchObject({ ok: false, question: 'no_write', state: 'no', code: 'too_many_rights' })
     expect(could.message).toMatch(/it could make the table nexgile_write_test_[0-9a-f]{8}, which was taken away again.*Make an account that can only read/s)
     expect(could.message).toContain(names[0]!)
+  })
+
+  test('of a MongoDB that checks no rights says so, and not that the account is wrong', async () => {
+    const could = last(await tested({ tryToWrite: async () => true }, true, 'mongodb'))
+    expect(could).toMatchObject({ ok: false, question: 'no_write', state: 'no', code: 'too_many_rights' })
+    expect(could.message).toMatch(/^The account has only rights to read, and still it could make the table nexgile_write_test_[0-9a-f]{8}, .*Turn its access control on/)
+    expect(could.message).not.toContain('Make an account')
+    // an account whose rights say that it writes needs another account
+    const writes = last(await tested({ inspect: async () => ({ version: 'MongoDB 8.0.4', refusal: null, canChange: 'insert on shop.*', warnings: [] }) }, true, 'mongodb'))
+    expect(writes.message).toMatch(/The account can change something \(insert on shop\.\*\)\. MongoDB has no read .* Make an account that can only read/)
   })
 
   test('of the Runtime itself, that comes again and again, does not try to write, and says so', async () => {

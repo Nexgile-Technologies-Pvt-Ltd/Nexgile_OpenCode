@@ -10,6 +10,9 @@ import { join } from 'node:path'
 import { codeHistory, type CodeHistory, type CodeHistoryQuestion, type LinesAt } from '../history.ts'
 import { BuiltRepository, git } from './repository.ts'
 
+/** Git 2.45 and later end a time in UTC with "Z" (macOS has such a one), the ones before with "+00:00". */
+const midnight = (day: string): string => expect.stringMatching(new RegExp(`^${day}T00:00:00(Z|\\+00:00)$`))
+
 let repo: BuiltRepository
 beforeEach(() => { repo = new BuiltRepository() })
 afterEach(() => repo.remove())
@@ -38,8 +41,8 @@ describe('codeHistory', () => {
     expect(texts(history)).toEqual(['PAY-1204: Pay within 37 days\n\nThe law gives public buyers a week more.', 'Add terms'])
     expect(history).toMatchObject({ total: 2, end: 'first', passedOver: [], uncommitted: false, commit: second, fetchedKb: 0 })
     expect(history.changes.map(({ commit, date, how, before, after }) => [commit, date, how, shown(before), shown(after)])).toEqual([
-      [second, '2020-01-04T00:00:00+00:00', 'changed', '  const limit = 30', '  const limit = 37'],
-      [first, '2020-01-02T00:00:00+00:00', 'added', null, '  const limit = 30'],
+      [second, midnight('2020-01-04'), 'changed', '  const limit = 30', '  const limit = 37'],
+      [first, midnight('2020-01-02'), 'added', null, '  const limit = 30'],
     ])
   })
 
@@ -54,7 +57,7 @@ describe('codeHistory', () => {
     const formatted = repo.commit('Format', { [FILE]: "export function dueDate(invoice) {\n  return addDays(\n    invoice.date,\n    '37',\n    true,\n  );\n}\n" })
     const history = await found(FILE, 2, 6)
     expect(texts(history)).toEqual(['Add terms'])
-    expect(history.passedOver).toEqual([{ commit: formatted, date: '2020-01-03T00:00:00+00:00', why: 'formatted' }])
+    expect(history.passedOver).toEqual([{ commit: formatted, date: midnight('2020-01-03'), why: 'formatted' }])
     // the lines before it are the one line they were
     expect(history.changes[0]!.after).toMatchObject({ from: 2, to: 2 })
   })

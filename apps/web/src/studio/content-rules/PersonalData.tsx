@@ -28,7 +28,7 @@ export function PersonalData({ rules, edit, slug }: CardProps & { slug: string |
       aside={(
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <span className="text-label-sm text-secondary">{t('studio.contentRules.kinds.count', { count: KINDS.length, number: formatNumber(KINDS.length) })}</span>
-          {slug !== null && <ShellLink href={studioContentRulesPath(slug, { view: 'personal' })} className={`${LINK} text-label-sm`} {...{ 'data-rules-to-kinds': '' }}>{t('studio.contentRules.kinds.all')}</ShellLink>}
+          {slug !== null && <ShellLink href={studioContentRulesPath(slug, { view: 'personal' })} className={`${LINK} inline-flex min-h-6 items-center text-label-sm`} {...{ 'data-rules-to-kinds': '' }}>{t('studio.contentRules.kinds.all')}</ShellLink>}
           {edit && <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} aria-label={t('studio.contentRules.kinds.change')} data-rules-change="personal">{t('studio.contentRules.change')}</SecondaryButton>}
         </div>
       )}

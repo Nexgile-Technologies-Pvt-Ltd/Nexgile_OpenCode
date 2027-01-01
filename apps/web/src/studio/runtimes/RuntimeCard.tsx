@@ -1,11 +1,13 @@
 /** One connected Runtime: how it is, what runs in its areas, and what Owners and Admins can do with it (STU-12). */
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronRight, Server } from 'lucide-react'
+import { ChevronRight, ExternalLink, Server } from 'lucide-react'
+import { guideAddress } from '@nexgile/agent-spec/guides'
 import type { StudioRuntime } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { useShellHash } from '../../shell/router'
+import { LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { ShellLink } from '../../shell/ShellLink'
 import { studioHostedPath, studioTrialPath } from '../paths'
@@ -102,6 +104,12 @@ export function RuntimeCard({ runtime, client, orgId, orgSlug, mayManage: roleMa
           <h3 className="text-label-sm font-semibold">{state === 'connected' ? t('studio.runtimes.areas.title') : t('studio.runtimes.areas.titleLast')}</h3>
           <Areas areas={areas} seesAll={roleManages} />
           <p className="text-label-sm text-secondary">{takes.length > 0 ? t('studio.runtimes.takes.some', { what: formatList(takesWords(t, takes)) }) : t('studio.runtimes.takes.nothing')}</p>
+          {isPaired && !isTrial && !isHosted && !(takes.includes('tests') && areas.some(({ isTest }) => isTest)) && (
+            <p className="text-label-sm text-secondary" data-runtime-no-tests="">
+              {t('studio.runtimes.noTests')}{' '}
+              <a href={guideAddress('connect-studio#the-tests-of-a-draft')} target="_blank" rel="noreferrer noopener" className={`${LINK} inline-flex items-center gap-1`}>{t('studio.runtimes.noTestsHow')}<ExternalLink aria-hidden="true" className="size-3.5" /></a>
+            </p>
+          )}
         </div>
       )}
       {hasSaidMore && (

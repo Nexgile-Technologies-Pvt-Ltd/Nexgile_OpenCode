@@ -12,6 +12,7 @@
 import { isMarkedSite, lettersOn, type WindowMessage, type WindowSettings } from '@nexgile/agent-spec/public-window'
 import de from './locales/button.de.json'
 import en from './locales/button.en.json'
+import { put } from './put.ts'
 
 declare const WINDOW_SETTINGS: WindowSettings
 
@@ -58,7 +59,7 @@ const { name, otherWay } = texts[language]!
 const words = WORDS[language]
 
 function make<Name extends keyof HTMLElementTagNameMap>(tag: Name, set: Partial<HTMLElementTagNameMap[Name]> = {}, ...inside: Array<Node | string>): HTMLElementTagNameMap[Name] {
-  const made = Object.assign(document.createElement(tag), set)
+  const made = put(document.createElement(tag), set)
   made.append(...inside)
   return made
 }
@@ -114,9 +115,8 @@ function show(me: Shown): void {
   function open(): void {
     for (const other of shown) if (other !== me) other.close?.()
     box.hidden = false
-    button.ariaExpanded = 'true'
+    put(button, { ariaExpanded: 'true', ariaLabel: `${name}: ${words.close}` })
     face.replaceChildren('✕')
-    button.ariaLabel = `${name}: ${words.close}`
     if (frame) {
       if (isReady) (frame.focus(), say('opened'))
       return
@@ -136,8 +136,7 @@ function show(me: Shown): void {
   }
   function hide(): void {
     box.hidden = true
-    button.ariaExpanded = 'false'
-    button.ariaLabel = name
+    put(button, { ariaExpanded: 'false', ariaLabel: name })
     face.replaceChildren(sign ?? bubble())
   }
   function close(): void {
@@ -168,7 +167,9 @@ function show(me: Shown): void {
 }
 
 if (!shown.some((one) => one.page === page)) {
-  if (isMarkedSite(sites, location.origin)) {
+  // Chrome 73, Firefox 101, Safari 16.4. An older one cannot draw the page of the talk either, so the website stays as it is without us
+  if (!('adoptedStyleSheets' in document)) console.warn(`"${name}" does not open here: this browser is too old.`)
+  else if (isMarkedSite(sites, location.origin)) {
     const me: Shown = { page, close: null }
     shown.push(me)
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => show(me), { once: true })

@@ -11,7 +11,7 @@
  * and `reachableFromRunner` returns its input.
  */
 import type { GraphicsCardKind } from '@nexgile/platform-client'
-import { checkCopyRef, VolumeCopyError, type VolumeCopies } from '../volume-copies.ts'
+import { checkCopyRef, VolumeCopyError, type CopySource, type VolumeCopies } from '../volume-copies.ts'
 import type { ManagedRunner, RunnerEndpoint, RunnerPhase, RunnerProvider, RunnerSpec, RunnerStatus } from '../provider.ts'
 
 export type FakeProviderMethod = 'ensureVolume' | 'create' | 'start' | 'wake' | 'stop' | 'delete' | 'deleteVolume' | 'status' | 'listManaged' | 'onRunning' | 'beginCopy' | 'cutCopy' | 'settleCopy' | 'deleteCopy'
@@ -74,6 +74,8 @@ export class FakeRunnerProvider implements RunnerProvider {
 
   /** Copies for threads (MCH-1): ref → the files at the cut (null before it). */
   readonly copied = new Map<string, { createdAt: string; files: Map<string, string> | null }>()
+  /** What each copy was asked to be of, one after the other. */
+  readonly copySources: CopySource[] = []
   readonly copies: VolumeCopies | undefined
 
   private readonly failures = new Map<FakeProviderMethod, number>()
@@ -99,6 +101,7 @@ export class FakeRunnerProvider implements RunnerProvider {
       neededUntil,
       copiesBlocks: neededUntil === 'started',
       begin: async (copyRef, source) => {
+        this.copySources.push(source)
         await this.enter('beginCopy')
         checkCopyRef(copyRef)
         if (!this.volumes.has(volumeRefOf(source.workspaceId))) throw new VolumeCopyError('no_source', 'fake provider: the workspace has no volume')

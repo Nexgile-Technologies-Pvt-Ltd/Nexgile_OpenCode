@@ -11,7 +11,7 @@ import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { addressOf, connectionsIn, type WritingConnection, writtenOf } from '@nexgile/agent-runtime/models'
 import { addressOfPlace, type AnyPlaceSettings, type PlaceName } from '@nexgile/agent-runtime/outside-places'
 import { pageServiceKind, type PageServiceSettings } from '@nexgile/agent-runtime/recognition'
-import { EVENT_SECRET, isAKey, nameIn, rowOfNamed } from '@nexgile/agent-runtime/secrets'
+import { EVENT_SECRET, isAKey, isAllOf, nameIn, rowOfNamed } from '@nexgile/agent-runtime/secrets'
 import { type AreaTx, getSecret, listNamedSecrets, listNewestSettings } from '@nexgile/agent-runtime/store'
 import { needsEventSecret } from '@nexgile/agent-connectors/all'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
@@ -218,7 +218,7 @@ export class SecretUses {
 
   /**
    * Whether a second administrator has to agree that these places get their secrets: one of them would take a value to a system where it does not go yet,
-   * and whoever asks for it is not the one who has given the value.
+   * and whoever asks for it is not the one who has given the value, and the one before it that still goes on.
    */
   async needsTwo(tx: AreaTx, areaId: string, wanted: readonly SecretUse[], by: string, newest?: readonly SettingToLookAt[]): Promise<boolean> {
     const leading = wanted.filter(({ goesTo }) => goesTo.length > 0)
@@ -231,7 +231,7 @@ export class SecretUses {
       if (leading.every((one) => one.secret !== secret || one.goesTo.every((place) => known.has(place)))) continue
       const row = await getSecret(tx, rowOfNamed(secret))
       // nothing is there yet that somebody could read. Whoever gives it sees where it goes
-      if (row !== null && row.changedBy !== by) return true
+      if (row !== null && !isAllOf(row, by)) return true
     }
     return false
   }

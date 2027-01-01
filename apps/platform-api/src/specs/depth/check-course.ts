@@ -5,7 +5,10 @@
  * - One reader goes through the requirements with the project's cases, another one holds the page beside its sources, and a third one closes what
  *   they miss. Then the first looks again at what is new: at most `DEPTH_ROUNDS` times. What is open then is a question to a person.
  * - What the first says of a case at its first look is asked about once more before it counts (`depth-proof.ts`): whoever goes through sixty cases at once is
- *   too kind. Where the two differ, the writer settles it. A later look is at a few new sentences, and nobody goes over that again.
+ *   too kind. Where the two differ, the writer settles it, and also where both name a criterion that has no word of what the case asks (`mayAnswer`).
+ *   A later look is at a few new sentences, and nobody goes over that again.
+ * - Of a page that is the agent's own words the last look is at what stands beside its sources (`depth-rests.ts`): a criterion that goes further than what
+ *   it names is marked as the agent's conclusion, once its words are final.
  * - After each step the page is written and what was said of it is kept, so that a check that ends in the middle leaves a whole page, and a check
  *   that goes on elsewhere asks nothing twice.
  * - The criteria have an id of their own here: numbers move when one goes, or when a person writes into the page meanwhile. Whatever rested on
@@ -18,10 +21,11 @@ import {
 import { afterFill, afterLook, casesToLookAt, DEPTH_ROUNDS, endedEarly, newCourse, withFindings, type CourseOptions, type FillOf, type RequirementCourse } from '@nexgile/spec-model/depth-course'
 import { depthPageParts, type DepthPageParts } from '@nexgile/spec-model/depth-page'
 import { buildDepthProofPrompt, DEPTH_PROOF_BATCH, isWorthProof, parseDepthProof, type DepthClaim, type DepthProof } from '@nexgile/spec-model/depth-proof'
-import { isSameQuestion, wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
+import { buildDepthRestsPrompt, DEPTH_RESTS_BATCH, parseDepthRests, type RestingCriterion } from '@nexgile/spec-model/depth-rests'
+import { isSameQuestion, placesOf, wordsIn, type AskedCase, type DepthPage, type ShownPerson, type ShownSource } from '@nexgile/spec-model/depth-shown'
 import { buildDepthComparePrompt, buildDepthPlacePrompt, buildDepthReadPrompt, buildDepthSharePrompt, DEPTH_READS_MAX, notesTogether, parseDepthPlace, parseDepthRead, parseDepthShare, partsToRead, type SourceNote } from '@nexgile/spec-model/depth-sources'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
-import { caseApplies } from '@nexgile/spec-model/requirement-cases'
+import { casesOfWords, mayAnswer } from '@nexgile/spec-model/requirement-cases'
 import { titleKeyOf } from '@nexgile/spec-model/written-pieces'
 import { TurnNotAnswered, type TurnProblem } from '../agent-jobs/turns.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
@@ -47,6 +51,8 @@ export interface PageNow {
   toLook: ReadonlySet<string> | null
   /** The cases that a person said are not needed, by the requirement (`lookKey`): nobody is asked about them again. */
   settled: ReadonlyMap<string, ReadonlySet<string>>
+  /** The words of the sources that a criterion names, by its anchor: only of a criterion beside which a conclusion can be kept and none stands. */
+  rests?: ReadonlyMap<string, readonly string[]>
 }
 
 /** By its title, since the check itself changes its other words, and numbers move. */
@@ -67,6 +73,8 @@ export interface NewCriterion {
   text: string
   /** The words that it rests on: of a source (`S2`), or null when it follows from the page itself. */
   source: { key: string; words: string } | null
+  /** The words of the page that it follows from, where no source says it. */
+  follows?: string
   /** The cases that it was written for. */
   cases: string[]
 }
@@ -78,12 +86,21 @@ export interface RequirementEdit {
   change: Map<string, string | null>
 }
 
+/** A criterion that says more than its sources: its words, and what the agent added. */
+export interface Concluded {
+  anchor: string
+  text: string
+  reason: string
+}
+
 export interface DepthPorts {
   /** Rejects with `TurnNotAnswered`, or with whatever ends the check here. */
   ask(prompt: string): Promise<string>
   /** Writes into a page. How it reads then, or null when it is gone. */
   write(page: string, edits: readonly RequirementEdit[]): Promise<PageNow | null>
   keep(page: string, requirements: readonly KeptRequirement[]): Promise<void>
+  /** Marks criteria as the agent's conclusion, beside the source that each of them names. */
+  conclude(page: string, criteria: readonly Concluded[]): Promise<void>
   /** What another check finds that reads the same sources at this moment. Null: nobody does, and this one is to read them. */
   othersNotes(): Promise<readonly SourceNote[] | null>
   /** Null: nobody answered, and somebody else may read them. Not `isWhole`: an answer was left out, so they hold for the checks of this run alone. */
@@ -167,8 +184,8 @@ export async function checkDepth(work: DepthWork, ports: DepthPorts): Promise<De
     } catch (err) {
       if (!(err instanceof TurnNotAnswered)) throw err
       last = err.problem
-      // the next question would end the same way
-      if (err.problem === 'cost_limit' || err.problem === 'runner_unavailable') early ??= err.problem
+      // the next question would end the same way: each one has all the time that the check has left. An answer that failed says nothing of the next
+      if (err.problem !== 'turn_failed') early ??= err.problem
       return null
     }
   }
@@ -373,8 +390,8 @@ class Page {
     )
 
   private options = (r: AtWork): CourseOptions => {
-    const words = { title: r.title, story: r.story, criteria: r.criteria.map((c) => c.text) }
-    return { askOf: (id) => this.work.cases.find((c) => c.id === id)?.question ?? id, isLikely: (id) => caseApplies(id, words) }
+    const isLikely = casesOfWords({ title: r.title, story: r.story, criteria: r.criteria.map((c) => c.text) })
+    return { askOf: (id) => this.work.cases.find((c) => c.id === id)?.question ?? id, isLikely }
   }
 
   /** The page as the agents read it, with the keys that they name its criteria by. */
@@ -407,6 +424,7 @@ class Page {
   async goThrough({ ask, ports, placed, isOver }: Going): Promise<void> {
     let finding = this.hasNew ? this.find(ask, placed) : null
     finding?.catch(() => {})
+    const fresh = new Set(this.atWork().flatMap((r) => (r.course!.step === 'done' ? [] : [lookKey(r)])))
     for (let step = this.step(); step !== 'done'; step = this.step()) {
       if (isOver()) for (const r of this.atWork()) r.course = r.course!.step === 'done' ? r.course : endedEarly(r.course!)
       else if (step === 'look') {
@@ -418,6 +436,7 @@ class Page {
           for (const [anchor, some] of found) for (const r of this.atWork()) if (r.anchor === anchor) r.course = withFindings(r.course!, some)
         }
       } else if (!(await this.fill(ask, ports))) return
+      if (this.step() === 'done') await this.conclude(ask, ports, fresh)
       await this.keep(ports)
     }
   }
@@ -449,7 +468,9 @@ class Page {
 
   /**
    * What a reader says at the first look is asked about once more, for the whole page together: it stands in the question once. What does not hold is a
-   * gap. Of a case that the words of the requirement do not bring up nobody asks again.
+   * gap, and so is an answer whose criterion says nothing of the case: "shows the price before the member confirms" names no field and no button, and both
+   * readers take it for one (of 57 such answers of a real model a third reader found 17 right). Of a case that the words of the requirement do not bring up
+   * nobody asks again.
    */
   private async prove(ask: Going['ask'], shown: ReturnType<Page['shown']>, looks: ReadonlyArray<readonly [AtWork, Look | null]>): Promise<void> {
     const claims: Array<DepthClaim & { look: Look; first: FirstSaid }> = []
@@ -466,8 +487,16 @@ class Page {
     const { refused, held } = await this.proof(ask, shown, claims)
     for (const { key, caseId, look, first } of claims) {
       if (refused.has(key)) look.set(caseId, { is: 'missing', source: null, why: refused.get(key)!, first })
-      else if (first.is === 'not_needed' && held.has(key)) look.set(caseId, { ...first, isProven: true })
+      else if (first.is === 'not_needed') {
+        if (held.has(key)) look.set(caseId, { ...first, isProven: true })
+      } else if (!this.mayAnswer(caseId, first.at.where, shown.page)) look.set(caseId, { is: 'missing', source: null, why: '', first })
     }
+  }
+
+  private mayAnswer(caseId: string, where: string, page: DepthPage): boolean {
+    if (this.work.cases.find((c) => c.id === caseId)?.isReworded) return true
+    const criterion = page.requirements.flatMap((r) => r.criteria).find((c) => c.key === where)
+    return !criterion || mayAnswer(caseId, criterion.text)
   }
 
   /** The claims that do not hold, with what they leave open, and those that hold. */
@@ -541,7 +570,7 @@ class Page {
               const own = edits.get(r) ?? { add: [] }
               edits.set(r, own)
               const others = (said ?? []).flatMap((s) => (s.with === gap ? (of.get(s.gap)!.caseId ?? []) : []))
-              for (const c of mine.filled.criteria) own.add.push({ text: c.text, source: /^S\d+$/.test(c.from.where) ? { key: c.from.where, words: c.from.words } : null, cases: [...(at.caseId === undefined ? [] : [at.caseId]), ...others] })
+              for (const c of mine.filled.criteria) own.add.push({ text: c.text, ...(/^S\d+$/.test(c.from.where) ? { source: { key: c.from.where, words: c.from.words } } : { source: null, follows: c.from.words }), cases: [...(at.caseId === undefined ? [] : [at.caseId]), ...others] })
             } else if (this.now.mayChange && (mine.filled.do === 'change' || mine.filled.do === 'remove')) changed.set(mine.filled.where, mine.filled.do === 'change' ? mine.filled.text : null)
           }
           r.course = afterFill(r.course!, byCase.size + byFinding.size > 0 ? { cases: byCase, findings: byFinding } : null, { ...this.options(r), mayChange: () => this.now.mayChange })
@@ -549,6 +578,28 @@ class Page {
       }),
     )
     return edits.size + changed.size === 0 || this.write(ports, edits, changed)
+  }
+
+  /** Of the requirements that were gone through now (`fresh`), what the writer put beside a source and no source says. */
+  private async conclude(ask: Going['ask'], ports: DepthPorts, fresh: ReadonlySet<string>): Promise<void> {
+    const { rests } = this.now
+    if (!rests || rests.size === 0) return
+    const shown = this.shown()
+    const sources = placesOf(shown.page)
+    const byKey = new Map(this.atWork().filter((r) => fresh.has(lookKey(r))).flatMap((r) => r.criteria.map((c) => [shown.key(c.id), c])))
+    // of words that the agents are not shown nobody can say what they leave open
+    const criteria = [...byKey].flatMap(([key, c]): RestingCriterion[] => {
+      const on = (rests.get(c.anchor) ?? []).filter((words) => sources.find('sources', '', words) !== null)
+      return on.length > 0 ? [{ key, on }] : []
+    })
+    const answers = await Promise.all(
+      inBatches(criteria, DEPTH_RESTS_BATCH).map(async (some) => {
+        const reply = await ask(buildDepthRestsPrompt({ page: shown.page, criteria: some, language: this.work.language }))
+        return reply === null ? null : parseDepthRests(reply, { page: shown.page, criteria: some })
+      }),
+    )
+    const further = answers.flatMap((a) => [...(a ?? [])]).map(([key, reason]): Concluded => ({ anchor: byKey.get(key)!.anchor, text: byKey.get(key)!.text, reason }))
+    if (further.length > 0) await ports.conclude(this.now.key, further)
   }
 
   /** Several writers close the gaps of one page at the same time: what one of them has asked in the same words is that question, and is asked once. */

@@ -8,6 +8,7 @@ import type { JSONContent } from '@tiptap/core'
 import type { DocFileDocument, DocFileJob } from '../../doc-files/content.ts'
 import { apart } from '../../doc-files/scripts.ts'
 import { fileWords, type Translate } from '../../specs/doc-files/words.ts'
+import { proofLine } from './period-json.ts'
 import { bold, code, heading, type Line, link, paragraph, table, text, typed } from './pdf-blocks.ts'
 
 const SETS = 'studio.contentRules.sets'
@@ -16,15 +17,24 @@ const AREAS_SHOWN = 200
 /** Areas in the row of one rule. */
 const AREAS_OF_RULE = 5
 const MISSING_SHOWN = 10
+/** Times without a word that stand in one line. */
+const RANGES_SHOWN = 3
+/** Areas that stand once above many rules. */
+const AREAS_TOGETHER = 20
 /** Requests of people that the PDF names, those that are late first. */
 const REQUESTS_SHOWN = 100
 /** What somebody has to look at before they sign anything. */
 const OPEN = ['broken', 'not_proven', 'needs_answer', 'exceptions'] as const
+/** From so many rules on that miss nothing but the same days, these days stand there once and not in the row of each rule. */
+const TOGETHER = 3
+
+/** It held on every day of which somebody told, and of some days nobody did. */
+const missesDaysOnly = ({ verdict, areas }: StudioPeriodRule): boolean => verdict === 'not_proven' && areas.some(({ right }) => right > 0) && areas.some(({ missing }) => missing > 0)
 
 export function periodPdf(report: StudioRulesPeriod, t: Translate, timeZone: string): { job: DocFileJob; document: DocFileDocument } {
   const w = (key: string, values: Record<string, unknown> = {}) => t(`${SETS}.${key}`, Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === 'string' ? apart(value) : value])))
   const minutes = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone })
-  const say = new Said(w, new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone }), new Intl.NumberFormat('en'))
+  const say = new Said(t, w, report, new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone }), new Intl.NumberFormat('en'))
   const { sets, version } = report
   const title = w('period.title', { sets: sets.map((set) => set.title).join(', ') })
   const made = w('report.made', { time: minutes.format(new Date(report.made_at)), zone: timeZone, name: report.made_by ?? w('report.gone') })
@@ -57,7 +67,9 @@ const days = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UT
 
 class Said {
   constructor(
+    private readonly t: Translate,
     private readonly w: (key: string, values?: Record<string, unknown>) => string,
+    private readonly report: StudioRulesPeriod,
     private readonly dayOf: Intl.DateTimeFormat,
     private readonly numbers: Intl.NumberFormat,
   ) {}
@@ -88,14 +100,51 @@ class Said {
   summary(sets: readonly StudioPeriodSet[]): JSONContent {
     const verdicts = ['held', 'said', ...OPEN.toReversed(), 'not_ours'] as const
     return table([this.w('period.verdictColumn'), ...sets.map(({ title }) => title)], [
-      ...verdicts.filter((verdict) => sets.some(({ counts }) => counts[verdict] > 0)).map((verdict) => [[[bold(this.w(`period.verdict.${verdict}`))]], ...sets.map(({ counts }) => [[text(this.numbers.format(counts[verdict]))]])]),
+      ...verdicts.filter((verdict) => sets.some(({ counts }) => counts[verdict] > 0)).map((verdict) => [[[bold(this.w(`period.verdict.${verdict}`))]], ...sets.map((set) => this.countOf(set, verdict))]),
       [[[bold(this.w('report.count'))]], ...sets.map(({ rules }) => [[text(this.numbers.format(rules.length))]])],
     ])
   }
 
+  /** How many rules, and of those that are not proven how many miss nothing but some days. */
+  private countOf({ counts, rules }: StudioPeriodSet, verdict: keyof StudioPeriodSet['counts']): Line[] {
+    const held = verdict === 'not_proven' ? rules.filter(missesDaysOnly).length : 0
+    return [[text(this.numbers.format(counts[verdict]))], ...(held > 0 ? [[text(this.counted('period.onToldDays', held))]] : [])]
+  }
+
   open({ title, rules }: StudioPeriodSet, isOneOfMany: boolean): JSONContent[] {
-    const open = OPEN.flatMap((verdict) => rules.filter((rule) => rule.verdict === verdict))
-    return [...(isOneOfMany ? [heading(2, title)] : []), open.length === 0 ? paragraph([text(this.w('period.nothingOpen'))]) : this.rules(open)]
+    const together = rules.filter(missesDaysOnly)
+    const alone = OPEN.flatMap((verdict) => rules.filter((rule) => rule.verdict === verdict && (together.length < TOGETHER || !together.includes(rule))))
+    return [
+      ...(isOneOfMany ? [heading(2, title)] : []),
+      ...(alone.length === 0 && together.length < TOGETHER ? [paragraph([text(this.w('period.nothingOpen'))])] : []),
+      ...(alone.length > 0 ? [this.rules(alone)] : []),
+      ...(together.length >= TOGETHER ? this.together(together) : []),
+    ]
+  }
+
+  /** The days once, and then the rules. */
+  private together(rules: readonly StudioPeriodRule[]): JSONContent[] {
+    const named = new Set(rules.flatMap(({ areas }) => areas.filter(({ missing }) => missing > 0).map(({ runtime, area }) => `${runtime}\n${area}`)))
+    const areas = this.report.areas.filter(({ runtime, area }) => named.has(`${runtime.name}\n${area}`))
+    const more = areas.length - AREAS_TOGETHER
+    return [
+      paragraph([text(this.counted('period.onlyMissing', rules.length))]),
+      ...areas.slice(0, AREAS_TOGETHER).map(({ runtime, area, missing }) => paragraph([text(this.w('period.areaDays', { runtime: runtime.name, area, days: this.ranges(missing) }))])),
+      ...(more > 0 ? [paragraph([text(this.counted('period.moreAreas', more))])] : []),
+      table([this.w('period.point'), this.w('period.rule')], rules.map((rule) => [[[link(rule.place, rule.url)]], [[bold(rule.title)]]])),
+    ]
+  }
+
+  private ranges(missing: StudioRulesPeriod['areas'][number]['missing']): string {
+    const more = missing.length - RANGES_SHOWN
+    return [...missing.slice(0, RANGES_SHOWN).map(({ from, to }) => (from === to ? this.date(from) : this.w('period.time', { from: this.date(from), to: this.date(to) }))), ...(more > 0 ? [this.counted('period.more', more)] : [])].join('; ')
+  }
+
+  /** "2 days of which nobody told", with the days where the report knows them. */
+  private missing({ runtime, area, missing }: StudioPeriodRule['areas'][number]): string {
+    const days = this.counted('period.missingDays', missing)
+    const which = this.report.areas.find((one) => one.runtime.name === runtime && one.area === area)?.missing ?? []
+    return which.length === 0 ? days : this.w('period.missingWhich', { days, which: this.ranges(which) })
   }
 
   set(set: StudioPeriodSet): JSONContent[] {
@@ -129,11 +178,11 @@ class Said {
     return [
       ...(question === null ? [] : [[text(question)]]),
       ...(answer ? [[text(this.w('report.answered', { says: this.w(`says.${answer.says}`), name: this.name(answer.by), date: answer.on ? this.date(answer.on) : answer.at ? this.dayOf.format(new Date(answer.at)) : '' }))], ...typed(answer.words)] : []),
-      ...proof.map((one) => [text(`${one.title}: ${this.numbers.format(one.count)}${one.exceptions === null ? '' : `, ${this.counted('period.exceptions', one.exceptions)}`}`)]),
+      ...proof.map((one) => [text(proofLine(this.t, one.kind, one.count, one.exceptions, (number) => this.numbers.format(number)))]),
       ...wrong.slice(0, AREAS_OF_RULE).flatMap((area) => [
         [bold(`${area.runtime}, ${area.area}`)],
         ...(area.wrong > 0 ? [[text(this.counted('period.wrongDays', area.wrong, { date: this.date(area.wrong_days[0]!) }))], [text(area.words === null ? '' : this.w('period.itWas', { what: area.words }))]] : []),
-        ...(area.missing > 0 ? [[text(this.counted('period.missingDays', area.missing))]] : []),
+        ...(area.missing > 0 ? [[text(this.missing(area))]] : []),
         ...(area.changed ? [[text(this.w(area.changed.by === null ? 'period.changed' : 'period.changedBy', { date: this.dayOf.format(new Date(area.changed.at)), how: this.w(`period.how.${area.changed.how}`), name: area.changed.by ?? '' }))]] : []),
       ]),
       ...(more > 0 ? [[text(this.counted('period.moreAreas', more))]] : []),

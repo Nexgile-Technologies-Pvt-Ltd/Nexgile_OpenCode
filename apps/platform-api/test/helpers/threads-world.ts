@@ -9,6 +9,7 @@
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { CoworkThread } from '@nexgile/platform-client'
 import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
+import type { Measurement } from '@nexgile/shared/security-scan/measure'
 import type { IncidentReport } from '@nexgile/shared/threads/incident-report'
 import { outsideThreadChange, type OutsidePlanStep, type SendToOutsideThreadRequest, type StartOutsideThreadRequest } from '@nexgile/shared/threads/outside'
 import type { ReadOutsideThreadRequest, ReadOutsideThreadResult } from '@nexgile/shared/threads/outside-read'
@@ -35,7 +36,7 @@ export interface RunnerThread extends ThreadSays {
   id: string
   workspaceId: string
   sessionId: string
-  outside: { id: string; tellsPlan?: true; plan?: OutsidePlanStep[]; tellsIncident?: true; incident?: IncidentReport }
+  outside: { id: string; tellsPlan?: true; plan?: OutsidePlanStep[]; tellsIncident?: true; incident?: IncidentReport; tellsMeasured?: true; measured?: Measurement[] }
   /** What it was told, the task first. */
   told: string[]
   taken: string[]
@@ -81,8 +82,11 @@ export interface ThreadsWorld {
   report(outcome: 'finished' | 'blocked' | 'failed' | 'stopped', summary: string, question?: { text: string; suggestions: string[] }): ThreadSays
   workspace(owner: Person, repoIds: string[], o?: { name?: string; editors?: Person[]; viewers?: Person[]; state?: string; lastActiveAt?: Date }): Promise<string>
   /** How many workspaces of the organisation may run at once by its plan. */
-  mayRun(workspaces: number): Promise<void>
+  /** `atAll`: how many it may have, running or not. */
+  mayRun(workspaces: number, atAll?: number): Promise<void>
   repository(name: string, o?: { org?: string; provider?: string; archived?: boolean }): Promise<{ id: string; name: string }>
+  /** Who was refused at a door, oldest first and each once: `<door> <asked> <reason>`, and by whom. */
+  refusals(): Promise<Array<{ said: string; by: string | null; threadId: string | null }>>
   audit(threadId: string): Promise<Array<{ action: string; actorType: string; actorId: string | null; details: Record<string, unknown> }>>
   close(): Promise<void>
 }
@@ -102,7 +106,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     ravi: await w.signIn(`${tag}-ravi-${stamp}@a.test`),
   }
   for (const p of [P.dana, P.ravi]) await addMember(w, A, p, 'editor')
-  const mayRun = async (workspaces: number) => void (await assignPlan({ db: w.t.db, auditSink: w.deps.auditSink }, { org: A, planId: 'default', overrides: { 'runners.running.max': workspaces } as never, operator: 'threads-world' }))
+  const mayRun = async (workspaces: number, atAll?: number) => void (await assignPlan({ db: w.t.db, auditSink: w.deps.auditSink }, { org: A, planId: 'default', overrides: { 'runners.running.max': workspaces, ...(atAll ? { 'workspaces.max': atAll } : {}) } as never, operator: 'threads-world' }))
   await mayRun(1000)
 
   const installations = new Map<string, string>()
@@ -164,17 +168,17 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     if (!thread) {
       const id = `${tag}-thread-${at.size + 1}`
       thread = {
-        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id, ...(req.tellPlan ? { tellsPlan: true as const } : {}), ...(req.tellIncident ? { tellsIncident: true as const } : {}) }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
+        id, workspaceId: call.target.workspaceId, sessionId: `session-${id}`, outside: { id: req.id, ...(req.tellPlan ? { tellsPlan: true as const } : {}), ...(req.tellIncident ? { tellsIncident: true as const } : {}), ...(req.tellMeasured ? { tellsMeasured: true as const, measured: [] } : {}) }, told: [req.task], taken: [], running: true, branch: `nexgile/thread-runner/${id}`,
         budget: { usd: req.budgetUsd, base: req.budgetUsd, spentUsd: 0 } as RunnerThread['budget'],
       }
       at.set(req.id, thread)
     }
-    return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}) }
+    return { ok: true, now: now(thread), ...(req.secrets ? { keepsLimits: true } : {}), ...(req.changes ? { hasChanges: true } : {}) }
   })
-  runner.onCall('threads:sendToOutsideThread', (args) => {
+  runner.onCall('threads:sendToOutsideThread', async (args) => {
     const req = args[1] as SendToOutsideThreadRequest
     sends.push(req)
-    const scripted = instead.send?.(req)
+    const scripted = await instead.send?.(req)
     if (scripted) return scripted
     const thread = at.get(req.id)
     if (!thread) return { ok: false, code: 'thread_gone', message: 'The thread was deleted.' }
@@ -198,6 +202,8 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
     if (!thread) return { ok: false, code: 'thread_gone', message: 'The thread was deleted.' }
     const said = thread.inside?.[req.what]
     if (said) return said
+    if (req.what === 'patch') return { ok: true, what: 'patch' }
+    if (req.what === 'now') return { ok: true, what: 'now', report: null, asks: [] }
     if (req.what === 'changes') return { ok: true, what: 'changes', files: [], more: false, base: 'main' }
     return { ok: true, what: 'messages', messages: thread.told.map((text, i) => ({ id: `${thread.id}-m${i + 1}`, from: 'person', door: 'api', text, at: new Date(w.clock.now).toISOString() })), more: false }
   })
@@ -215,6 +221,7 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
   configureCoworkThreads(env)
   const callbacks: CallbacksEnv = { ...callbacksEnvOf(w.deps), now: () => w.clock.now }
   configureCallbacks(callbacks)
+  const toldRefusals = new Set<string>()
   const removers = [registerCoworkThreadHooks(), registerRunnerHooks({ runners: w.deps.runners, auditSink: w.deps.auditSink, logger: w.deps.logger })]
   const registry = new JobRegistry()
   registerCoworkThreadJobs(registry)
@@ -289,6 +296,12 @@ export async function threadsWorld(tag: string, on?: { w: OrgsWorld; c: TwoOrgCo
       })
     },
     report: (outcome, summary, question) => ({ running: false, lastReport: { at: nextAt(), report: { outcome, summary, ...(question ? { question } : {}) } } as unknown as ThreadRecord['lastReport'] }),
+    refusals: async () => {
+      const rows = (await w.t.admin`
+        select concat_ws(' ', details ->> 'door', details ->> 'asked', details ->> 'reason') as said, actor_id as by, target_id as "threadId", id from audit_events
+        where org_id = ${A} and action = 'cowork_thread.refused' and outcome = 'denied' order by occurred_at, id`) as Array<{ said: string; by: string | null; threadId: string | null; id: string }>
+      return rows.filter(({ id }) => !toldRefusals.has(id) && toldRefusals.add(id)).map(({ id: _, ...row }) => row)
+    },
     audit: async (threadId) => (await w.t.admin`select action, actor_type as "actorType", actor_id as "actorId", details from audit_events where target_id = ${threadId} order by occurred_at, id`) as Awaited<ReturnType<ThreadsWorld['audit']>>,
     async close() {
       configureCoworkThreads(null)

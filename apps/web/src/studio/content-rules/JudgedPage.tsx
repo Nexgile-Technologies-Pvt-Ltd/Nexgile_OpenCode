@@ -67,7 +67,7 @@ export function JudgedPage({ rules, edit, client, orgId, slug, page, isSaving }:
 /** Whose model it is that measures and tries here, and what 1,000 texts cost with it: said before a version holds. */
 function WhoJudges({ judging, asks, slug, isMeasuring }: { judging: Judging; asks: boolean; slug: string; isMeasuring: boolean }) {
   const { t } = useTranslation()
-  const { places, place, project, told } = judging
+  const { places, place, lacks, told } = judging
   if (places !== null && place === null) {
     return <Notice tone="info"><span data-judged-lacks="place">{t('studio.contentRules.judged.who.none')} <ShellLink href={studioRuntimesPath(slug)} className={LINK}>{t('studio.contentRules.try.runtime.open')}</ShellLink></span></Notice>
   }
@@ -77,7 +77,7 @@ function WhoJudges({ judging, asks, slug, isMeasuring }: { judging: Judging; ask
     <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3" data-judged-who={place.key}>
       <PlaceChoices of={judging} name="judged" label={t('studio.contentRules.judged.who.place')} disabled={isMeasuring} className="w-full sm:w-72" />
       {cost && <p className="min-w-0 pb-1.5 text-label-sm" data-judged-cost={told.costOf1000 ?? told.state}>{cost}</p>}
-      {project === null && <p className="basis-full text-label-sm text-secondary" data-judged-lacks="project">{t('studio.contentRules.judged.who.noProject')}</p>}
+      {lacks === 'project' && <p className="basis-full text-label-sm text-secondary" data-judged-lacks="project">{t('studio.contentRules.judged.who.noProject')}</p>}
     </div>
   )
 }

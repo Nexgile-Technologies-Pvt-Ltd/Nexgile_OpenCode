@@ -15,6 +15,7 @@
  */
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
@@ -76,7 +77,7 @@ test('IMP-8: a month of nights becomes targets with a margin and their source; a
     await expect(ana.locator('[data-to-measure="web_shop"]')).not.toContainText('Nightly run: end')
     const download = ana.waitForEvent('download')
     await press(ana, '[data-to-measure-template]')
-    expect(readFileSync(await (await download).path(), 'utf8')).toMatch(/^name,value,unit,period,source\r?\n/)
+    expect(readFileSync(await savedAt(await download), 'utf8')).toMatch(/^name,value,unit,period,source\r?\n/)
     await expectNoSeriousViolations(ana, { include: 'main' })
     await fits(ana, 'the empty page')
     await openShown(vic, team, home, vic.locator('[data-measurements-empty]'))

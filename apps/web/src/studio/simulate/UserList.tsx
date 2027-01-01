@@ -38,7 +38,7 @@ export function UserList({ round, talks, open, next, mayEdit, heading, onNew, on
   return (
     <section aria-labelledby="simulated-users" className={CARD} data-simulate-part="users">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <h3 id="simulated-users" ref={heading} tabIndex={heading && -1} className={SECTION_TITLE}>{t('studio.rounds.users')}</h3>
+        <h2 id="simulated-users" ref={heading} tabIndex={heading && -1} className={SECTION_TITLE}>{t('studio.rounds.users')}</h2>
         {mayEdit && <SecondaryButton onClick={onNew} className="h-8 gap-1 px-2.5" data-new-user=""><Plus aria-hidden="true" className="size-4" />{t('studio.rounds.new.press')}</SecondaryButton>}
       </div>
       {!round && next.length === 0 && <p className="text-label-sm text-secondary">{t('studio.rounds.noUsers')}</p>}

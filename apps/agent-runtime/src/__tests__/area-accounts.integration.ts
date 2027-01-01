@@ -2,6 +2,7 @@
  * An administrator connects the account of an area (CNX-3): a browser goes the whole way through the page of this program, the sign-in of the
  * company and the page of the made-up Todoist. A release says before its first run what is missing for it, and a run works with the account.
  */
+import { APPS } from '@nexgile/agent-connectors/all'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
 import { DEV_TODOIST, type FakeApps } from '../../../../infra/dev/fake-apps.ts'
@@ -199,6 +200,16 @@ test('what comes back counts once, for the browser and the administrator that be
   const denied = await browser.open(`${(await press(browser, visit)).to}&as=`)
   expect([denied.status, titleOf(denied)]).toEqual([403, 'No account is connected'])
   expect(titleOf(await browser.open(new URL(/href="([^"]*connect[^"]*)"/.exec(denied.text)![1]!.replaceAll('&#38;', '&'), address).href))).toBe('Connect an account for the area “Finance”')
+  // a right to which only an administrator over there may agree: the page says who has to do what, and nothing of what stood in the address (#2211)
+  const backWith = async (error: string, description: string) => {
+    const state = new URL((await press(browser, visit)).to).searchParams.get('state')!
+    return browser.open(`${address}/connect/callback?${new URLSearchParams({ state, error, error_description: description })}`)
+  }
+  for (const code of ['AADSTS90094', 'AADSTS90095']) {
+    const first = await backWith('access_denied', `${code}: Administrator consent is required: call 0800 evil.\r\nTrace ID: 1`)
+    expect([first.status, titleOf(first), first.text.includes('Grant admin consent'), first.text.includes('evil')]).toEqual([403, 'An administrator has to agree first', true, false])
+  }
+  expect(titleOf(await backWith('access_denied', 'AADSTS65004: The user declined, not AADSTS90094.'))).toBe('No account is connected')
 })
 
 test('the service is away or set up wrongly: a page says which, and the log has the number', async () => {
@@ -275,6 +286,21 @@ test('what the settings of a connection leave out: the release says so when it i
   const [used] = await usesOf(otto, 'only-reads')
   expect(used.calls.map(({ id, isAllowed }: { id: string; isAllowed: boolean }) => [id, isAllowed])).toEqual([['add-task', false], ['open-tasks', true]])
 })
+
+test('“Check everything” with the own account of a person: it looks at everything there, and says of each start that it needs an account of the area, which is no difference', async () => {
+  const { browser: adam, visit } = await openAs('adam', pageOf('own-tasks', {}))
+  await connect(adam, visit, 'adam')
+  const path = `${LIST}/own-tasks/check`
+  expect((await ask(adam, 'POST', path, { id: crypto.randomUUID(), what: 'reads' })).status).toBe(200)
+  let last: any
+  await until('the check is over', async () => ((last = (await ask(adam, 'GET', path)).body.last), !['open', 'leaving'].includes(last.state)))
+  expect(last.state).toBe('done')
+  const { starts = {} } = APPS.todoist!
+  expect(Object.keys(starts).length).toBeGreaterThan(0)
+  expect(last.now.results.filter(({ kind }: any) => kind === 'start').map(({ name, state, why }: any) => [name, state, why])).toEqual(Object.keys(starts).map((name) => [name, 'refused', 'other_sign_in']))
+  expect(last.now.results.filter(({ state }: any) => state === 'differs')).toEqual([])
+  expect(last.now.results.find(({ name }: any) => name === 'find-tasks').state).toBe('works')
+}, 60_000)
 
 test('after all of this no code, no token and no secret of the client stands in a table, in the log or in an answer', async () => {
   const secrets = [...world.secrets, DEV_TODOIST.clientSecret, DEV_TODOIST.personalToken('eddie')]

@@ -70,7 +70,7 @@ export function shortOfList(calls: GraphCalls, siteId: string, listNow: (signal:
   }
 }
 /** What is asked of a list, or of each of a site's lists. */
-export const LIST = '$select=id,name,displayName,description,webUrl,lastModifiedDateTime,list'
+export const LIST = '$select=id,name,displayName,description,webUrl,createdDateTime,lastModifiedDateTime,list'
 
 // ── choosing ─────────────────────────────────────────────────────────────────
 
@@ -341,7 +341,7 @@ export function listReader(calls: GraphCalls, at: ListSettings): SourceReader {
       if (mine.length === 0) throw new ConnectorError(which === 'all' ? 'empty_file' : 'not_found')
       const body = new Blob([listMarkdown({ name: nameOf(shape.list), description: textOf(shape.list.description), ids: which === 'all' ? null : idsOf(which), columns: shape.columns, rows: mine })])
       const { version, modifiedAt, modifiedBy } = originalOf(which, shape, mine)
-      return { body: body.stream(), version, modifiedAt, modifiedBy }
+      return { body: body.stream(), version, modifiedAt, createdAt: momentOf(shape.list.createdDateTime), modifiedBy }
     },
 
     // A list that is there has no rows for this file any more, or too many: which of the two, nobody says

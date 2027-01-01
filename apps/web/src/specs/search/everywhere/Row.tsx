@@ -74,7 +74,7 @@ export const Row = memo(function Row({ item, orgSlug, tell, withProject, inPlace
           {hit?.objectType === 'comment' && hit.anchor.resolved && (
             <span className={`${BADGE} gap-1 bg-sunken text-muted-foreground`} data-search-resolved=""><Check aria-hidden="true" className="size-3 shrink-0" />{t('specs.search.result.resolved')}</span>
           )}
-          <span className="ms-auto min-w-0 text-label-sm text-muted-foreground wrap-anywhere" data-search-where="">
+          <span className="min-w-0 text-label-sm text-muted-foreground wrap-anywhere sm:ms-auto" data-search-where="">
             {where && <span dir="auto">{where}, </span>}
             {dayOf(t, item)}
           </span>

@@ -51,7 +51,9 @@ async function near(id: string): Promise<void> {
   await until(id, async () => (await rowOf(id)).next_at.getTime() > all.w.clock.now + 30_000)
 }
 /** Sunday at two in the night in Berlin, in UTC. */
-const isWindow = (at: number): boolean => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at) === 'Sun 02:00'
+const inBerlin = (at: number): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
+/** Sunday at two. In the night in which summer time begins there is no two o'clock, and it is three: these tests go on for weeks, so they meet it each March. */
+const isWindow = (at: number): boolean => inBerlin(at) === 'Sun 02:00' || (inBerlin(at) === 'Sun 03:00' && inBerlin(at - 60_000) === 'Sun 01:59')
 
 test('said at least 72 hours before, tried beside the Runtime with a copy of that moment, and then in its place', async () => {
   const { owner, admin } = all.c.members.A

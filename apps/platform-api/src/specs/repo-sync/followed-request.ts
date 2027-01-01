@@ -26,8 +26,8 @@ export interface FollowedRequest {
 /** One of a list: enough to see which work items it names. */
 export type ListedRequest = Pick<FollowedRequest, 'number' | 'title' | 'body' | 'headRef'>
 
-/** Which pull requests a list has: the open ones, or those merged since a day. */
-export type RequestsWanted = { state: 'open' } | { state: 'merged'; since: Date }
+/** Which pull requests a list has: the open ones, or those merged, or closed without that, since a day. */
+export type RequestsWanted = { state: 'open' } | { state: 'merged' | 'closed'; since: Date }
 
 export interface FollowedHost {
   /**

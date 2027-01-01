@@ -2,6 +2,7 @@
  * Renewing a secret: the new value stands beside the one that holds, every place that uses it says whether it takes the new one, and only then it holds. Whoever
  * may not renew it sees who uses it.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Answer, ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -13,9 +14,11 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
+import { useSaw } from '../../ui/use-saw.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { keepWords, type Look, lookWords, missingOf, type OneSecret, pageOf, titleOf, type Use, useWords, whoWords } from '../words.ts'
 import { Refused } from './Refused.tsx'
@@ -51,6 +54,8 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
   /** What the places said of the value that holds: it was asked here, and nobody else needs to know. */
   const [ofHolding, setOfHolding] = useState<Answer<'secrets.test'>['places'] | null>(null)
   const { next, uses, isWritable, mayChange } = one
+  /** The value that waits, while this person types another one in its place. */
+  const waiting = useSaw(next?.id ?? null)
   const title = titleOf(one)
   const mayGive = mayChange && isWritable
   const hasForm = mayGive && (next === null || isTyping)
@@ -62,7 +67,7 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
   /** An answer that never came: the next one of the Runtime says whether it was done, and the page goes on as after the answer. */
   const lost = useRef<{ what: Doing; since: number; before: OneSecret } | null>(null)
   const isLost = (what: Doing, error: unknown): void => {
-    if (!(error instanceof ApiError)) lost.current = { what, since: Date.now(), before: one }
+    if (!(error instanceof ApiError)) lost.current = { what, since: serverNow(), before: one }
   }
   const fail = (what: Doing, error: unknown): void => {
     isLost(what, error)
@@ -111,7 +116,8 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
     if (lacks.length > 0) return focusOn(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]'))
     setState('puts')
     try {
-      const { state: now } = await client('secrets.put_value', { params, body: { ...bodyOf(one.fields, given), keepHours: keep, replaces: next?.id ?? null } })
+      const give = (replaces: string | null) => client('secrets.put_value', { params, body: { ...bodyOf(one.fields, given), keepHours: keep, replaces } })
+      const { state: now } = await (isTyping ? waiting.send(give) : give(null))
       await refresh()
       hasGone()
       if (now === 'waits') await test()
@@ -120,16 +126,26 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
       fail('put', error)
     }
   }
-  const say = (what: 'drop' | 'end', ask: () => Promise<unknown>) => async (): Promise<void> => {
+  const drop = async (next: string): Promise<void> => {
     setState('busy')
     try {
-      await ask()
+      await client('secrets.drop', { params, query: { id: next } })
       await refresh()
       // the button that the person has pressed is gone
-      void goesOn[what]()
+      void goesOn.drop()
     } catch (error) {
-      fail(what, error)
+      fail('drop', error)
     }
+  }
+  /** Its dialog is gone as soon as the page hears that it was done, also when no answer came. */
+  const endOld = async (): Promise<void> => {
+    try {
+      await client('secrets.end_old', { params })
+    } catch (error) {
+      isLost('end', error)
+      throw error
+    }
+    await refresh()
   }
   const change = (field: string, value: string): void => {
     setGiven((before) => ({ ...before, [field]: value }))
@@ -181,15 +197,17 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
           </div>
         </form>
       )}
-      {next && !isTyping && (
+      {/* also while this person types another one in its place: somebody else can put yet another one there */}
+      {next && (
         <div className="space-y-1 text-label">
           <p className="font-medium wrap-anywhere">{t('secrets.next.by', { who: whoWords(t, next.by), at: momentIn(language, Date.parse(next.at), one.timeZone) })}</p>
           <p className="text-secondary">{next.keepHours === 0 ? t('secrets.next.keep.not') : t('secrets.next.keep', { time: keepWords(t, next.keepHours) })}</p>
-          {mayGive && (
+          {mayGive && !isTyping && (
             <div className="flex flex-wrap gap-2 pt-1">
               <Button
                 disabled={isBusy}
                 onClick={() => {
+                  waiting.open()
                   setTyping(true)
                   setState('idle')
                   focusOn(() => box.current?.querySelector<HTMLElement>('input, textarea'))
@@ -197,7 +215,7 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
               >
                 {t('secrets.next.other')}
               </Button>
-              <Button disabled={isBusy} onClick={() => void say('drop', () => client('secrets.drop', { params }))()}>
+              <Button disabled={isBusy} onClick={() => void drop(next.id)}>
                 {t('secrets.next.drop')}
               </Button>
             </div>
@@ -220,9 +238,22 @@ export function RenewCard({ area, one, at, refresh }: CardProps) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
           <p className="min-w-0">{t('secrets.old', { at: momentIn(language, Date.parse(one.oldUntil), one.timeZone) })}</p>
           {mayChange && (
-            <Button disabled={isBusy} onClick={() => void say('end', () => client('secrets.end_old', { params }))()}>
-              {t('secrets.old.end')}
-            </Button>
+            <ReasonDialog
+              label={t('secrets.old.end')} confirmLook="danger"
+              title={t('secrets.old.end.title', { name: title })}
+              confirm={t('secrets.old.end')}
+              reasonLabel={null}
+              send={endOld}
+              failed={(failure) => <Refused failure={failure} />}
+              refresh={() => void refresh()}
+              at={at}
+              said={() => ''}
+              onDone={() => void goesOn.end()}
+              goesAway={toHeading}
+            >
+              <p className="text-label">{t('secrets.old.end.more')}</p>
+              <p className="text-label">{t('connect.secret.old.end.gone')}</p>
+            </ReasonDialog>
           )}
         </div>
       )}
@@ -240,7 +271,7 @@ const testedOf = (places: readonly Look[]): { tested: number; missing: number } 
 function Outcome({ state }: { state: State }) {
   const { t } = useTexts()
   return (
-    <Said when={state} className="text-label font-medium empty:hidden">
+    <Said isResult when={state} className="text-label font-medium empty:hidden">
       {state === 'tests' || state === 'puts'
         ? t(`secrets.${state}`)
         : state === 'given' || state === 'taken' || state === 'dropped' || state === 'ended'
@@ -264,6 +295,7 @@ function Uses({ area, uses, looks, isNew }: { area: AreaOfMe; uses: readonly Use
           const look = said.get(use.id)
           const page = pageOf(area, use)
           const words = useWords(t, use)
+          const found = look && lookWords(t, look.state)
           return (
             <Row key={use.id}>
               <RowName>
@@ -278,7 +310,7 @@ function Uses({ area, uses, looks, isNew }: { area: AreaOfMe; uses: readonly Use
               </RowName>
               {hasLooks && (
                 <Cell>
-                  <Pill tone={look ? lookWords(look.state).tone : 'none'}>{look ? t(lookWords(look.state).words) : t('secrets.look.notYet')}</Pill>
+                  <Pill tone={found?.tone ?? 'none'}>{found?.text ?? t('secrets.look.notYet')}</Pill>
                   {look?.message && (
                     <span lang="en" className="mt-1 block text-secondary">
                       {visible(look.message)}

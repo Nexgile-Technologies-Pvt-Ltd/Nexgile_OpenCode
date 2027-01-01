@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import type { AutomationsPause } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsColumn, SettingsPageHeading } from '../../settings/components/SettingsPageHeading'
+import { SettingsGuide } from '../../settings/components/SettingsGuide'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
@@ -191,7 +192,7 @@ export default function OrgAutomationsPage() {
   const [hasAgents, canStart, hasIncidents] = [useSetFlag(TICKET_AGENTS_FLAG, org.orgId), useSetFlag('cloud.start_outside', org.orgId), useSetFlag('cloud.incident_agent', org.orgId)]
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('specs.automations.org.title')}>{t('specs.automations.org.intro')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('specs.automations.org.title')}>{t('specs.automations.org.intro')} <SettingsGuide guide="automations" section="what-an-owner-or-admin-decides" /></SettingsPageHeading>
       <OrgAutomationsPanel key={org.orgId} orgId={org.orgId} client={platform} />
       {hasIncidents && <LookIntoAlerts key={`alerts:${org.orgId}`} orgId={org.orgId} orgSlug={org.slug} client={platform} />}
       {hasAgents && canStart && <TicketStarts key={`tickets:${org.orgId}`} orgId={org.orgId} orgSlug={org.slug} client={platform} />}

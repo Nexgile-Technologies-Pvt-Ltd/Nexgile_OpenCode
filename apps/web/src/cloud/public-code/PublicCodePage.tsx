@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download, Search, Settings } from 'lucide-react'
 import { LICENCE_KINDS, PUBLIC_CODE_LIMITS as L, type PublicCodeCheck, type PublicCodeOverview } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
-import { formatDate, formatDateTime, formatNumber, formatRelative } from '../../format'
+import { hintRoom } from '../../languages/hint-room'
+import { browserTimeZone, formatDate, formatDateTime, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -22,9 +23,11 @@ import { useTypedSearch } from '../../shell/use-typed-search'
 import { spreadsheetQuery } from '../../specs/spreadsheet'
 import { CARD, FIELD, LABEL, LINK } from '../looks'
 import { repositoriesOf } from '../repositories'
+import { RightsNote } from '../repository-rights/RightsNote'
 import { searchesPath } from '../searches/address'
 import { useAnswer } from '../use-answer'
 import { useStep } from '../use-step'
+import { WeakCodeGuide } from '../WeakCodeGuide'
 import { askedOf, checksPath, filterOf, isFiltered, type AskedChecks } from './asked'
 import { ActionMark, HitView, NotRead, OutcomeMark, Refused } from './parts'
 import { publicCodeProblem } from './problems'
@@ -134,7 +137,7 @@ function Checks({ client, orgId, asked, onAsked, onOff }: { client: PublicCodeCl
   const file = useStep()
   const save = () => file.run(async () => {
     try {
-      const answer = await client.download('publicCode.file', { params: { orgId }, query: { ...filterOf(asked), ...spreadsheetQuery() } })
+      const answer = await client.download('publicCode.file', { params: { orgId }, query: { ...filterOf(asked), ...spreadsheetQuery(), timeZone: browserTimeZone() ?? 'UTC' } })
       saveBlobAs(await answer.blob(), fileNameOf(answer))
     } catch (error) {
       if (publicCodeProblem(error).isOff) onOff()
@@ -150,7 +153,7 @@ function Checks({ client, orgId, asked, onAsked, onOff }: { client: PublicCodeCl
         <SecondaryButton onClick={save} disabled={file.busy || !items?.length} aria-busy={file.busy || undefined} className="gap-2" data-save-file=""><Download aria-hidden="true" className="size-4" />{t('web.publicCode.list.save')}</SecondaryButton>
       </div>
       <search className="flex min-w-0 flex-wrap items-end gap-3 px-4 py-3" data-check-filters="">
-        <span className="relative flex w-full min-w-0 sm:w-72">
+        <span className="relative flex w-full min-w-0 sm:w-72" style={hintRoom(t('web.publicCode.list.find'))}>
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-secondary" />
           <input type="search" value={words} maxLength={200} dir="auto" aria-label={t('web.publicCode.list.find')} placeholder={t('web.publicCode.list.find')} onChange={({ target }) => setWords(target.value)} className={`${FIELD} h-9 w-full ps-8`} data-find="" />
         </span>
@@ -169,6 +172,7 @@ function Checks({ client, orgId, asked, onAsked, onOff }: { client: PublicCodeCl
           </select>
         </div>
       </search>
+      <div className="px-4 pb-3 empty:hidden"><RightsNote orgId={orgId} onlyProblems onLooked={() => { repositories.again(); again() }} /></div>
       <div className="px-4 empty:hidden"><Refused error={file.error} /></div>
       {error !== null && <div className="px-4 pb-4"><NotRead error={error} reading={rows.reading} onRetry={again} /></div>}
       {items === null && error === null && <div className="px-4 pb-4"><LoadingRows label={t('web.publicCode.reading')} /></div>}
@@ -230,6 +234,7 @@ export function PublicCodePage({ client, isOwnPage }: { client: PublicCodeClient
         </div>
       )}
       {(overview !== null || error !== null) && <Checks client={client} orgId={orgId} asked={asked} onAsked={(next) => navigateShell(checksPath(slug, next), { replace: true })} onOff={onOff} />}
+      <WeakCodeGuide part="publicCode" />
       {dialog === 'settings' && overview && <PublicCodeSettings {...common} settings={overview.settings} />}
       {dialog === 'service' && overview && <ServiceDialog {...common} settings={overview.settings} />}
       {dialog === 'remove' && overview?.settings.service && <RemoveServiceDialog {...common} host={written(new URL(overview.settings.service.address).host)} />}

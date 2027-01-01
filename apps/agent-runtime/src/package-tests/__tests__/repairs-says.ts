@@ -16,6 +16,9 @@ const KINDS: ReadonlyArray<readonly [words: string, says: object]> = [
 ]
 const kindOf = (issue: string): object => ({ kind: 'mistake', size: 'small', is_clear: true, summary: 'Something is calculated in a wrong way.', missing: '', ...KINDS.find(([words]) => issue.includes(words))?.[1] })
 
+/** How a test ended stands in the last lines only in this form: from version 23 on Node writes the details of a failure below them, also into a pipe. */
+const TESTS = 'node --test --test-reporter=tap 2>&1'
+
 interface Repair { looks: string; test: string; into: string; change: string; title: string }
 const LAMP: Repair = { looks: 'net * 1.9)', into: 'test/price.test.js', test: `test('a lamp for 100.00 net costs 119.00', () => assert.equal(priceOf(10000), 11900))`, change: `sed -i 's/net \\* 1\\.9)/net * 1.19)/' src/price.js`, title: 'The price of a lamp has the right tax' }
 const ORDER: Repair = { looks: 'lamps >= 0', into: 'test/order.test.js', test: `test('an order without a lamp is refused', () => assert.equal(canSend(0), false))`, change: `sed -i 's/lamps >= 0/lamps > 0/' src/order.js`, title: 'An order without a lamp is refused' }
@@ -29,11 +32,11 @@ export const repairsMistakes: Script = ({ system, input, answers }): ScriptAnswe
   const [code = '', written = '', repaired = ''] = answers
   const wantsOrder = told.includes('order without a lamp')
   const mistake = wantsOrder ? ORDER : LAMP
-  if (answers.length === 0) return run('ls -R . | head -n 20; cat README.md 2>/dev/null; cat src/*.js test/*.js; node --test 2>&1 | tail -n 8')
+  if (answers.length === 0) return run(`ls -R . | head -n 20; cat README.md 2>/dev/null; cat src/*.js test/*.js; ${TESTS} | tail -n 8`)
   if (!code.includes(mistake.looks)) return says(false, 'The place that the issue is about is not in this repository, so nothing was changed.')
-  if (answers.length === 1) return run(`cat >> ${mistake.into} <<'END'\n${mistake.test}\nEND\nnode --test 2>&1 | tail -n 12`)
+  if (answers.length === 1) return run(`cat >> ${mistake.into} <<'END'\n${mistake.test}\nEND\n${TESTS} | tail -n 12`)
   if (!/fail 1/.test(written)) return says(false, `The new test does not show the mistake: ${written.slice(-200)}`)
-  if (answers.length === 2) return run(`${mistake.change} && node --test 2>&1 | tail -n 8`)
+  if (answers.length === 2) return run(`${mistake.change} && ${TESTS} | tail -n 8`)
   if (!/fail 0/.test(repaired)) return says(false, `The tests still fail: ${repaired.slice(-200)}`)
   if (answers.length === 3) return { tool: 'commit', input: { message: mistake.title } }
   if (answers.length === 4) return { tool: 'open_pull_request', input: { title: mistake.title, text: `${mistake.title}. A new test holds it. It failed before the change.` } }

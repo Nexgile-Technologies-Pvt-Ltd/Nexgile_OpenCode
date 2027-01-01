@@ -1,7 +1,7 @@
 /** Decisions of a person about single places that both changed (BLD-9), and single values that are put in the place of others. */
 import { describe, expect, test } from 'bun:test'
 import { parse } from 'yaml'
-import { joinPackages, singleAt, singlesOf, withSingle, type Conflict, type Decision, type Side } from '../index.ts'
+import { joinPackages, piecesOf, singleAt, singlesOf, withSingle, type Conflict, type Decision, type Side } from '../index.ts'
 
 const TABLE = (one: string, two: string, three = '20') => `# What we grant
 id: refund
@@ -138,5 +138,16 @@ plain: [a, b]
     expect(singlesOf(AGENT).map(({ path }) => path.join('.'))).toEqual(['title', 'limits.usd', 'limits.steps', 'connection', 'text', 'after', 'steps.pay.limit.amount', 'steps.pay.limit.currency', 'steps.book.limit.amount', 'steps.book.limit.currency', 'plain.0', 'plain.1'])
     for (const { path, value } of singlesOf(AGENT)) expect(singleAt(AGENT, path)).toBe(value)
     expect(singlesOf('[')).toEqual([])
+    // what stands in a list without ids has no name of its own
+    expect(singlesOf(AGENT, { named: true }).map(({ path }) => path.join('.'))).toEqual(singlesOf(AGENT).map(({ path }) => path.join('.')).filter((path) => !path.startsWith('plain.')))
   })
+})
+
+test('the pieces of a text are those that a join puts together', () => {
+  expect(piecesOf('a.md', '---\nid: a\n---\nOne.\n\nTwo\nlines.\n')).toEqual(['---\nid: a\n---\n', 'One.\n', '\nTwo\nlines.\n'])
+  expect(piecesOf('a.md', 'One.\n\nTwo.')).toEqual(['One.\n', '\nTwo.'])
+  expect(piecesOf('a.py', 'a = 1\nb = 2')).toEqual(['a = 1\n', 'b = 2'])
+  expect(piecesOf('a.cedar', 'permit(principal, action, resource);\nforbid(principal, action, resource);\n')).toHaveLength(2)
+  expect(piecesOf('a.csv', 'a,b\n1,2\n')).toEqual(['a,b\n1,2\n'])
+  expect(piecesOf('a.md', '')).toEqual([])
 })

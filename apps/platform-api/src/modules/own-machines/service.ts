@@ -250,6 +250,7 @@ export class OwnMachines {
       fields.push('name')
     }
     if (change.paused !== undefined && change.paused !== (m.pausedAt !== null)) fields.push('paused')
+    if (change.trustedOnly === false && m.isolation === 'none') throw new ApiError('conflict', 'Workspaces run without a container on this machine, so it is for trusted people only.', { details: { reason: 'no_container' } })
     if (change.trustedOnly !== undefined && change.trustedOnly !== m.trustedOnly) fields.push('trusted_only')
     const poolId = change.poolId === undefined ? m.poolId : (change.poolId?.toLowerCase() ?? null)
     if (poolId !== m.poolId) {
@@ -285,6 +286,10 @@ export class OwnMachines {
    * on its disk. A second time is the same as once, and also stops what an administrator let start since.
    */
   async empty(tx: OrgTx, who: Asker, machineId: string): Promise<{ machine: Machine; stopped: number }> {
+    const runningHere = () => tx.named('machines.empty_workspaces')<{ id: string; state: WorkspaceState }>`
+      select id, state from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and desired_state = 'running' and state <> 'deleted' order by id`
+    // Before the limits, in the order of every start: one that starts at this moment would else wait for this, and this for it
+    for (const { id } of await runningHere()) await lockWorkspace(tx, id)
     await lockOrgLimits(tx)
     const m = await machineOf(tx, machineId)
     if (!m) throw new ApiError('not_found')
@@ -292,8 +297,7 @@ export class OwnMachines {
     await tx.named('machines.empty')`
       update own_machines set paused_at = coalesce(paused_at, ${at}), paused_by = coalesce(paused_by, ${who.userId}::uuid), emptied_at = coalesce(emptied_at, ${at}), updated_at = ${at}
       where org_id = ${tx.orgId} and id = ${machineId}`
-    const running = await tx.named('machines.empty_workspaces')<{ id: string; state: WorkspaceState }>`
-      select id, state from workspaces where org_id = ${tx.orgId} and own_machine_id = ${machineId} and desired_state = 'running' and state <> 'deleted' order by id`
+    const running = await runningHere()
     for (const ws of running) {
       await lockWorkspace(tx, ws.id)
       await setDesiredState(tx, ws.id, 'stopped', 'machine_emptied')
@@ -376,7 +380,7 @@ export class OwnMachines {
     const [key] = await db.system(
       'own_machines',
       (tx) => tx.named('machines.key_by_hash')<{ id: string; orgId: string; organisation: string; gone: boolean }>`
-        select k.id, k.org_id as "orgId", o.name as organisation, (o.deleted_at is not null or o.suspended_at is not null) as gone
+        select k.id, k.org_id as "orgId", o.name as organisation, (o.deleted_at is not null or o.suspended_at is not null or o.key_locked_at is not null) as gone
         from own_machine_keys k join organizations o on o.id = k.org_id where k.key_hash = ${hash}`,
       { name: 'machines.pair_find' },
     )

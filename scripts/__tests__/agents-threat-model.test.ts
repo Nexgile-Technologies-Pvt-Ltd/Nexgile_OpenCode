@@ -9,8 +9,9 @@
 
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { dirname, join, normalize, resolve } from 'path'
+import { dirname, join, resolve } from 'path'
 import { renderMermaidSVG } from 'beautiful-mermaid'
+import { AREA_PARTS } from '../../packages/agent-spec/src/parts/area-parts.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const PAGE = 'docs/security/agents-threat-model.md'
@@ -19,10 +20,13 @@ const PAGE = 'docs/security/agents-threat-model.md'
 const PLAN: Record<string, number> = {
   ...{ AFD: 5, PKG: 6, RTM: 10, GTW: 8, ONT: 8, KDL: 5, STU: 12, ADK: 7, EVL: 4, TMS: 2, CNS: 5, SHP: 6 },
   ...{ ORG: 4, CHN: 5, MEM: 4, BAS: 3, SBX: 4, OBS: 6, DAT: 6, FIL: 9, CNX: 13, QUA: 6, OPN: 5, MDL: 4, KBS: 10, CHT: 6, SAF: 8, LIB: 5, FIN: 5, FLW: 10, HST: 2 },
-  ...{ TOL: 5, REM: 4, STP: 7 },
+  ...{ TOL: 5, REM: 4, STP: 7, TLK: 3, GRD: 7, BLD: 11, END: 5, APP: 4 },
 }
 const FIELDS = ['Who', 'Holds it back', 'Tested by', 'Not there yet', 'Left', 'Owner']
 const PROOF = /\[[a-z-]+\]\(([^)]+)\) "([^"]*(?:"[^";]*"[^";]*)*)"/g
+
+/** As the page and its links write a path, on every system. */
+const slashed = (path: string): string => path.replaceAll('\\', '/')
 
 /** The text of a file, an empty one for a folder. */
 const read = (path: string): string | undefined => {
@@ -80,7 +84,7 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
       const proofs = [...tested.matchAll(PROOF)]
       if (proofs.length === 0 || tested.replace(PROOF, '').replace(/[;\s]/g, '') !== '') say('"Tested by" is not a list of [file](path) "name of the test"')
       for (const [, link = '', name = ''] of proofs) {
-        const path = normalize(join(dirname(PAGE), link))
+        const path = slashed(join(dirname(PAGE), link))
         const text = fileOf(path)
         if (text === undefined) say(`its test ${path} is gone`)
         else if (!text.includes(name)) say(`${path} has no test "${name}"`)
@@ -94,7 +98,7 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
     if (!(Number(number) >= 1 && Number(number) <= (PLAN[epic] ?? 0))) problems.push(`${code} is not an issue of the plans #1351 and #1959`)
   }
   for (const [, target = ''] of page.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
-    if (!/^https?:/.test(target) && fileOf(normalize(join(dirname(PAGE), target))) === undefined) problems.push(`the link ${target} leads nowhere`)
+    if (!/^https?:/.test(target) && fileOf(slashed(join(dirname(PAGE), target))) === undefined) problems.push(`the link ${target} leads nowhere`)
   }
   const diagram = page.match(/```mermaid\n([\s\S]*?)```/)?.[1]
   try {
@@ -146,6 +150,20 @@ export function customerProblems(page: string, forCustomers: string): string[] {
   ]
 }
 
+/** The rows of "Before you switch on a part": the part, and what it opens. */
+export const partsIn = (forCustomers: string): Map<string, string> =>
+  new Map([...(forCustomers.split('\n## Before you switch on a part\n')[1] ?? '').split('\n## ')[0]!.matchAll(/^\| \[([^\]]+)\]\([^)]+\) \| ([^|]+) \| [^|]+ \|$/gm)].map(([, part, opens]) => [part!, opens!]))
+
+/** Whoever turns a part of an area on reads first what it opens: with the number of what is left, or that it is nothing new. */
+export function partProblems(forCustomers: string, parts: readonly string[]): string[] {
+  const rows = partsIn(forCustomers)
+  return [
+    ...parts.filter(part => !rows.has(part)).map(part => `${FOR_CUSTOMERS} does not say what the part "${part}" opens`),
+    ...[...rows.keys()].filter(part => !parts.includes(part)).map(part => `${FOR_CUSTOMERS} names the part "${part}", which is none`),
+    ...[...rows].filter(([, opens]) => !/^Nothing new\./.test(opens) && !/\([A-Z]\d+(?:, [A-Z]\d+)*\)$/.test(opens)).map(([part]) => `the part "${part}" has no number of what is left, and does not say "Nothing new."`),
+  ]
+}
+
 describe('the threat model of the agents', () => {
   const page = read(PAGE)!
 
@@ -162,12 +180,21 @@ describe('the threat model of the agents', () => {
     const forCustomers = read(FOR_CUSTOMERS)!
     expect(customerProblems(page, forCustomers)).toEqual([])
     expect(forCustomers).toContain('The limits are the size of the damage')
-    for (const [, target = ''] of forCustomers.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) expect(read(normalize(join(dirname(FOR_CUSTOMERS), target))), target).toBeDefined()
+    for (const [, target = ''] of forCustomers.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) expect(read(slashed(join(dirname(FOR_CUSTOMERS), target))), target).toBeDefined()
   })
 
   it('sees what the page for customers leaves out, and what it makes up', () => {
     expect(customerProblems(page, '(O1, X9) and (L2)').slice(-2)).toEqual([`${FOR_CUSTOMERS} names X9, which is no threat`, `${FOR_CUSTOMERS} names L2, where nothing is left`])
     expect(customerProblems(page, '')).toContain(`${FOR_CUSTOMERS} does not say what is left at O1`)
+  })
+
+  it('says for each part of an area what it opens, before somebody switches it on', () => {
+    expect(partProblems(read(FOR_CUSTOMERS)!, Object.values(AREA_PARTS).map(({ title }) => title.en))).toEqual([])
+  })
+
+  it('sees a part that nobody has thought about, and one that is gone', () => {
+    const table = '\n## Before you switch on a part\n\n| [Files](files.md) | A file from outside (N5) | A program |\n| [Old](old.md) | Something | Nothing |\n\n## Next\n\n| [Chat](chat.md) | Later (O1) | Nothing |\n'
+    expect(partProblems(table, ['Files', 'Chat'])).toEqual([`${FOR_CUSTOMERS} does not say what the part "Chat" opens`, `${FOR_CUSTOMERS} names the part "Old", which is none`, 'the part "Old" has no number of what is left, and does not say "Nothing new."'])
   })
 
   it('names each attack test at the threat that it tries', () => {

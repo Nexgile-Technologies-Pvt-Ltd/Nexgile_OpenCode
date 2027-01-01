@@ -79,6 +79,9 @@ the program is like the [script of a step](scripts.md): no network, no system, t
 the checks of the content on everything that comes out. A value that the area hides reaches the program as it is, and the model sees its sign.
 What the program writes is gone afterwards. The model reads the texts among it.
 
+Both are calls of tools, so they count for `max_tool_calls` of the agent. Many agents that only fill in a form may call no tool at all (`max_tool_calls: 0`). When you give such an agent a skill that it has to open, Studio raises
+this limit to 5 in the same version, and says so before. For one that somebody else has written, the [check](checks.md#no_tool_calls) names the agent.
+
 **Where no box is, or nobody has turned code on in the area**, a program can be read and does not run. The agent hears why, and that it must not guess
 what the program would have given. A package with such a skill can be installed there and works on.
 
@@ -94,7 +97,7 @@ you take it.
 | You want to | Then |
 | --- | --- |
 | See whether it helps | **Try it** makes a small project of your own with one agent that has the skill, and opens a chat with it. Pressing it again opens the same project |
-| Use it in a project | **Take it**, then **Into a project.** The agents that you choose read it when a task fits. For real work the project needs a [release](releases.md), and somebody else approves that as always |
+| Use it in a project | **Take it**, then **Into a project.** When the project has [branches](branches.md), choose the one that gets it. The agents that you choose read it when a task fits. For real work the project needs a [release](releases.md), and somebody else approves that as always |
 | Give it to all projects | **Take it**, then **Into the library.** [Somebody else looks at it](#somebody-else-looks-at-it), and then every project can take it |
 
 Before you take one into a project, Studio says what its agents cannot do yet and the skill needs: files that they may write, tables that they may ask, or something to look things up in. You can take it all the same.

@@ -2,17 +2,18 @@
 import { useCallback, useEffect, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioTextInfo } from '@nexgile/platform-client'
-import { Problem } from '../changes/parts'
+import type { StudioTextInfo, StudioUnitList } from '@nexgile/platform-client'
+import { FieldMissing } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
-import { useUnits } from '../units/Belongs'
 import { placeOfNew, type UnitId } from '../units/unit-words'
 import { fitsHere } from './taking'
 
 export interface ProposedTextsProps {
   client: StudioClient
   orgId: string
+  /** The units that the person sees, when there are some. */
+  units: StudioUnitList | null
   /** Where the project will belong. Undefined: the person did not say it. */
   unitId: UnitId | undefined
   /** Another number: ask again. */
@@ -27,18 +28,18 @@ export interface ProposedTextsProps {
 
 const NONE: readonly StudioTextInfo[] = []
 
-export function ProposedTexts({ client, orgId, unitId, round, without, disabled, onWithout, onProposed }: ProposedTextsProps) {
+export function ProposedTexts({ client, orgId, units, unitId, round, without, disabled, onWithout, onProposed }: ProposedTextsProps) {
   const { t } = useTranslation()
   const id = useId()
-  const units = useUnits(client)
-  const { value, error, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.texts.list', { params: { orgId } }, { signal }), [client, orgId, round])) // eslint-disable-line react-hooks/exhaustive-deps -- `round` asks again
+  const answer = useRead(useCallback((signal: AbortSignal) => client.call('studio.texts.list', { params: { orgId } }, { signal }), [client, orgId, round])) // eslint-disable-line react-hooks/exhaustive-deps -- `round` asks again
+  const { value } = answer
   const proposed = useMemo(() => {
     const place = unitId === undefined ? (units && placeOfNew(units)) ?? null : unitId
     return value ? value.texts.filter((text) => text.proposed !== undefined && fitsHere(text, units?.units ?? [], place)) : NONE
   }, [value, units, unitId])
   useEffect(() => onProposed(proposed), [proposed, onProposed])
   // The project can be made without them, and its page offers the same texts later
-  if (error !== null) return <Problem error={error} onRetry={again} />
+  if (!value) return <FieldMissing answer={answer} label={t('studio.texts.proposed.heading')} />
   if (proposed.length === 0) return null
   return (
     <fieldset className="flex min-w-0 flex-col gap-1" disabled={disabled} aria-describedby={`${id}-hint`} data-proposed-texts={proposed.length}>

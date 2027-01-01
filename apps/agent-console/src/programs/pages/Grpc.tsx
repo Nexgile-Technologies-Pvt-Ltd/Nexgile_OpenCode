@@ -54,8 +54,8 @@ export function Grpc({ area }: { area: AreaOfMe }) {
   )
 }
 
-/** For the page of the programs, where the settings turn it on. */
-export function GrpcCard({ area, on }: { area: AreaOfMe; on: On }) {
+/** For the page of the programs. It stands there while the interface is off too: no page lists what the settings file alone turns on, so nobody would hear of it. */
+export function GrpcCard({ area, on }: { area: AreaOfMe; on: On | null }) {
   const { t } = useTexts()
   const id = useId()
   return (
@@ -69,6 +69,7 @@ export function GrpcCard({ area, on }: { area: AreaOfMe; on: On }) {
         <IsOn on={on} />
       </div>
       <p className="text-label text-secondary">{t('programs.grpc.what')}</p>
+      {on === null && <p className="text-label text-secondary">{t('programs.grpc.settings.off')}</p>}
     </section>
   )
 }

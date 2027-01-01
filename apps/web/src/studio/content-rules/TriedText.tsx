@@ -71,7 +71,7 @@ export function FoundCard({ of, place, children }: { of: Answered | null; place:
       {of?.answer.rules === null && <p className="text-label-sm text-secondary" data-rules-no-version="">{t('studio.contentRules.try.found.noRules')}</p>}
       {tried && lines.length === 0 && !tried.judged && <p className="text-label-sm" data-rules-found-nothing="">{t(gaps.length > 0 ? 'studio.contentRules.try.found.noneOfRest' : tried.fit && tried.fit.agent !== 'all' ? 'studio.contentRules.fit.noneFound' : 'studio.contentRules.try.found.none')}</p>}
       {lines.length > 0 && (
-        <div className="max-h-[32rem] min-w-0 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={t('studio.contentRules.try.found.title')} tabIndex={0}>
+        <div className="max-h-[32rem] min-w-0 overflow-y-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent" role="group" aria-label={t('studio.contentRules.try.found.title')} tabIndex={0}>
           <table className="w-full border-collapse text-start text-label-sm" data-rules-found={lines.length}>
             <thead className="sticky top-0 bg-raised">
               <tr className="text-secondary">{(['rule', 'where', 'result'] as const).map((column) => <th key={column} scope="col" className="py-2 pe-3 text-start font-normal">{t(`studio.contentRules.try.found.column.${column}`)}</th>)}</tr>

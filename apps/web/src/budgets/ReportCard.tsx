@@ -12,7 +12,7 @@ import { LoadFailed } from '../settings/components/LoadFailed'
 import { ProblemNotice } from '../settings/components/ProblemNotice'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
-import { usePagedList } from '../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { useSettled } from '../settings/components/use-settled'
 import { serverNow } from '../server-clock'
 import { nameProps } from '../shell/display'
@@ -27,8 +27,6 @@ const SELECT = 'h-9 max-w-full min-w-0 rounded-md border border-[color:var(--bor
 const CELL = 'px-3 py-2 align-top'
 const NUMBER = `${CELL} text-right tabular-nums whitespace-nowrap`
 
-type Head = Pick<BudgetReport, 'month' | 'before' | 'goesOn' | 'totalUsd' | 'totalBeforeUsd' | 'shown'>
-
 export function ReportCard({ orgId, timeZone, isPersonal }: { orgId: string; timeZone: string; /** One person, and no groups. */ isPersonal: boolean }) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
@@ -37,18 +35,14 @@ export function ReportCard({ orgId, timeZone, isPersonal }: { orgId: string; tim
   const [by, setBy] = useState<BudgetReportBy>(choices[0]!)
   const [month, setMonth] = useState('')
   const [search, setSearch] = useState('')
-  const [head, setHead] = useState<Head | null>(null)
   const q = useSettled(search.trim(), 250)
   const months = useMemo(() => reportMonths(serverNow(), timeZone, locale), [timeZone, locale])
-  const [snapshot, list] = usePagedList<BudgetReportLine>(
+  const [snapshot, list] = usePagedList<BudgetReportLine, BudgetReport>(
     `budget-report:${orgId}:${by}:${month}:${q}`,
-    async cursor => {
-      const { items, nextCursor, ...rest } = await platform.call('budgets.report', { params: { orgId }, query: { by, ...(month ? { month } : {}), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
-      setHead(rest)
-      return { items, nextCursor }
-    },
+    cursor => platform.call('budgets.report', { params: { orgId }, query: { by, ...(month ? { month } : {}), ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: line => line.key, quiet: true },
   )
+  const head = useSaidBeside(snapshot)
   const file = useReportFile(orgId)
   const isEmpty = snapshot.status === 'ready' && snapshot.items.length === 0
   return (

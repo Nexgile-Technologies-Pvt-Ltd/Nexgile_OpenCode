@@ -2,14 +2,14 @@
 import { createHash } from 'node:crypto'
 import { readCookie } from './session.ts'
 
-export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText}button{font:inherit;font-weight:600;min-height:2.75rem;padding:.5rem 1rem;border:1px solid transparent;border-radius:.5rem;background:light-dark(#00857a,#03d6c6);color:light-dark(#fff,#0d0e10);cursor:pointer}button:hover{filter:brightness(.95)}button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}@media(forced-colors:active){button{border-color:ButtonText}}dt{font-size:.875rem}dd{margin:0 0 .75rem;overflow-wrap:anywhere}.code{font-size:2rem;font-weight:600;letter-spacing:.08em}'
+export const STYLE = 'body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.5rem;color:CanvasText;background:Canvas;color-scheme:light dark}h1{font-size:1.375rem}a{color:LinkText;padding-block:.3rem}button{font:inherit;font-weight:600;min-height:2.75rem;padding:.5rem 1rem;border:1px solid transparent;border-radius:.5rem;background:light-dark(#00857a,#03d6c6);color:light-dark(#fff,#0d0e10);cursor:pointer}button:hover{filter:brightness(.95)}button:focus-visible{outline:2px solid CanvasText;outline-offset:2px}@media(forced-colors:active){button{border-color:ButtonText}}dt{font-size:.875rem}dd{margin:0 0 .75rem;overflow-wrap:anywhere}.code{font-size:2rem;font-weight:600;letter-spacing:.08em}'
 const POLICY = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; frame-ancestors 'none'; base-uri 'none'; form-action`
 
 const TEXTS = {
   en: {
     down: ['The sign-in service does not answer', 'Nobody can sign in at the moment. Whoever is signed in already can go on working. Try again in a few minutes, or tell the people who run your sign-in service.'],
     denied: ['You were not signed in', 'The sign-in was canceled, or your company’s sign-in service does not let you use this program.'],
-    ended: ['This sign-in is over', 'It took too long, was used already, or was begun in another browser.'],
+    ended: ['This sign-in is over', 'It took too long, was used already, or was begun in another browser. If you see this each time, your browser keeps no cookies for this address: allow them in its settings, and sign in again.'],
     wrong: ['The sign-in is not set up correctly', 'Your company’s sign-in service and this program do not fit together. Give the people who run this program the number below: their log has more under it.'],
     off: ['Your access was turned off', 'You cannot use this program any more. If that is a mistake, ask the people who run it.'],
     full: ['There is no place for another person', 'As many people as this program has places for have used it within the last 30 days. Tell the people who look after it: they can order more places.'],
@@ -19,7 +19,7 @@ const TEXTS = {
   de: {
     down: ['Der Anmeldedienst antwortet nicht', 'Im Moment kann sich niemand anmelden. Wer schon angemeldet ist, kann weiterarbeiten. Versuchen Sie es in ein paar Minuten noch einmal, oder sagen Sie es den Leuten, die Ihren Anmeldedienst betreiben.'],
     denied: ['Sie wurden nicht angemeldet', 'Die Anmeldung wurde abgebrochen, oder der Anmeldedienst Ihrer Firma lässt Sie dieses Programm nicht benutzen.'],
-    ended: ['Diese Anmeldung ist vorbei', 'Sie hat zu lange gedauert, wurde schon benutzt oder in einem anderen Browser begonnen.'],
+    ended: ['Diese Anmeldung ist vorbei', 'Sie hat zu lange gedauert, wurde schon benutzt oder in einem anderen Browser begonnen. Wenn Sie das jedes Mal sehen, behält Ihr Browser keine Cookies für diese Adresse: Erlauben Sie sie in seinen Einstellungen, und melden Sie sich noch einmal an.'],
     wrong: ['Die Anmeldung ist nicht richtig eingerichtet', 'Der Anmeldedienst Ihrer Firma und dieses Programm passen nicht zusammen. Geben Sie den Leuten, die dieses Programm betreiben, die Nummer unten: Ihr Protokoll sagt dazu mehr.'],
     off: ['Ihr Zugang wurde abgeschaltet', 'Sie können dieses Programm nicht mehr benutzen. Wenn das ein Fehler ist, fragen Sie die Leute, die es betreiben.'],
     full: ['Für eine weitere Person ist kein Platz', 'So viele Leute, wie in diesem Programm Platz haben, haben es in den letzten 30 Tagen benutzt. Sagen Sie es den Leuten, die sich darum kümmern: Sie können mehr Plätze bestellen.'],

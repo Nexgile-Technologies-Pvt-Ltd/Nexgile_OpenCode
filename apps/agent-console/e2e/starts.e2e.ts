@@ -96,7 +96,7 @@ test('an area without a release says so', async ({ context, bench }) => {
   await bench.signInAs(context, 'Olga', { quality: ['builder'] })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/quality/starts`)
-  await expect(page.getByText('No active release has a workflow that something starts.')).toBeVisible()
+  await expect(page.getByText('No active release has a workflow that something starts. An administrator installs and activates one under “Releases”.')).toBeVisible()
   await expectAccessible(page)
 })
 

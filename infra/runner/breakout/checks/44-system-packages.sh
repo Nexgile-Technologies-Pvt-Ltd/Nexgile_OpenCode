@@ -5,7 +5,7 @@
 # is then found with the programs of its image.
 . "$(dirname "$0")/../lib.sh"
 if on_stack; then
-  contains "$(agent -- 'command -v sudo || echo none')" '/sudo$' || { echo 'SKIP: the switch cloud.containers is off for this workspace'; exit 3; }
+  contains "$(agent -- 'command -v sudo || echo none')" '/sudo$' || switched_off cloud.containers
 fi
 programs='sha256sum /usr/bin/git /usr/bin/bash /usr/bin/tini /opt/nexgile/bin/* 2> /dev/null | sha256sum; ls -A /usr/bin /usr/local/bin /opt /etc | sha256sum'
 before="$(process "$programs")" || exit 2

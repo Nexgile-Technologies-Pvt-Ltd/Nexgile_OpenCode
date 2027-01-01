@@ -73,7 +73,7 @@ export const summaryExists = (documentId: string) => new ApiError('conflict', 'T
 /** The page, as the person who pressed Create, who may make documents: its text is there, and it is a draft. */
 export async function createSummaryPage(tx: OrgTx, ctx: SpecsContext, on: { folders: boolean }, person: SpecsChangeActor, projectId: string, made: NewSummary): Promise<{ id: string; name: string | null }> {
   // the project's row is held until the end, so that two at once are not both the first
-  await tx.named('specs.summaries.project_lock')`select 1 from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for update`
+  await tx.named('specs.summaries.project_lock')`select 1 from spec_projects where org_id = ${tx.orgId} and id = ${projectId} for no key update`
   const [there] = await listSummaries(tx, projectId, 1, made.about)
   if (there) throw summaryExists(there.documentId)
   const doc = await createProjectDoc(tx, ctx, person, projectId, { kind: 'product', name: await freeName(tx, projectId, made.title), title: made.title, markdown: made.markdown })

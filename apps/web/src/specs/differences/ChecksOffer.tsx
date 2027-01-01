@@ -50,7 +50,7 @@ export function useChecks(client: SpecsClient, orgId: string, projectId: string 
     )
   }, [client, orgId, projectId, of])
   useEffect(reload, [reload])
-  useProjectEvents(orgId, projectId, reload, undefined, false, isOnlySums)
+  useProjectEvents(orgId, projectId, reload, undefined, undefined, isOnlySums)
   // somebody else may have answered: what an automation is switched to is no event of the project
   usePeriodicRefresh(() => now.checks?.offer && reload(), REFRESH_MS)
   const put = useCallback(

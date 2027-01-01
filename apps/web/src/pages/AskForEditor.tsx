@@ -14,6 +14,7 @@ import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { codeOf, isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
+import { useAnswerOrder } from '../specs/hooks/answer-order'
 import { unexpected, type FirstRunProblem } from './first-run/first-run'
 import { NoteField } from './NoteField'
 import { Notice, PrimaryButton, SecondaryButton } from './page-parts'
@@ -47,16 +48,19 @@ export function AskForEditor({ orgId, title, mayHide = false }: { orgId: string;
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<FirstRunProblem | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const order = useAnswerOrder()
   const look = useCallback(async () => {
+    const counts = order.ask()
     try {
       const next = await platform.call('orgs.roleRequest.get', { params: { orgId } })
+      if (!counts()) return
       setFound(next)
       // an editor by now: the session knows the old role
       if (next.ask.state === 'none') void sessionStore.refresh()
     } catch {
       // the page is whole without it, and it is asked again
     }
-  }, [orgId])
+  }, [order, orgId])
   useEffect(() => void look(), [look])
   usePeriodicRefresh(() => void look(), LOOK_MS)
 
@@ -74,7 +78,9 @@ export function AskForEditor({ orgId, title, mayHide = false }: { orgId: string;
     setBusy(true)
     setProblem(null)
     try {
-      setFound(await platform.call('orgs.roleRequest.make', { params: { orgId }, body: note.trim() ? { note: note.trim() } : {} }))
+      const made = await platform.call('orgs.roleRequest.make', { params: { orgId }, body: note.trim() ? { note: note.trim() } : {} })
+      order.changed()
+      setFound(made)
       close()
     } catch (error) {
       // something changed since the page asked: what the card says now is the answer

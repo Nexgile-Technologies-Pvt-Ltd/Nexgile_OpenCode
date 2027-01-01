@@ -258,7 +258,7 @@ Your server is away when it cannot be reached, when its answer comes later than 
 
 A value of more than 4 MB never passes, so nothing waits for it: `stop` refuses it, and with `ask` a person decides.
 
-The operators of the area hear of it at once, on the page Overview, and once more every ten minutes while it lasts. The log has `company_check_away` with the reason, and never a word of the text or of the answer.
+The operators of the area hear of it at once, on the page **Problems**, and once more every ten minutes while it lasts. The log has `company_check_away` with the reason, and never a word of the text or of the answer.
 
 ## Try your server first
 

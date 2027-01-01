@@ -1,0 +1,69 @@
+table Customers
+	lineageTag: 0
+
+	column id
+		dataType: int64
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: id
+
+		annotation SummarizationSetBy = Automatic
+
+	column Name
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: name
+
+		annotation SummarizationSetBy = Automatic
+
+	column Segment
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: segment
+
+		annotation SummarizationSetBy = Automatic
+
+	column Country
+		dataType: string
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: country
+
+		annotation SummarizationSetBy = Automatic
+
+	column since
+		dataType: dateTime
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: since
+
+		annotation SummarizationSetBy = Automatic
+
+	column left_on
+		dataType: dateTime
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: left_on
+
+		annotation SummarizationSetBy = Automatic
+
+	column 'Credit limit'
+		dataType: decimal
+		lineageTag: 0
+		summarizeBy: none
+		sourceColumn: Credit limit
+
+		annotation SummarizationSetBy = Automatic
+
+	column Region = IF(Customers[Country] IN {"DE", "AT", "CH"}, "here", "abroad")
+		dataType: string
+		lineageTag: 0
+
+	partition Customers = entity
+		mode: directQuery
+		source
+			entityName: customers
+			schemaName: public
+			expressionSource: Shop

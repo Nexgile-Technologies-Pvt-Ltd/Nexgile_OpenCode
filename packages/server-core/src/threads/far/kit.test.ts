@@ -61,7 +61,7 @@ describe('what a thread takes along', () => {
     const came = filesIn(there).map(path => path.replace('config/workspaces/cloud/', '@/')).sort()
     expect(came).toEqual([
       '@/projects/shop/INSTRUCTIONS.md', '@/projects/shop/MEMORY.md', '@/projects/shop/assets/plan.md', '@/projects/shop/config.json', '@/projects/shop/threads/chat.jsonl', '@/projects/shop/threads/threads.json',
-      '@/sessions/its-chat/session.jsonl', '@/sources/jira/config.json', 'config/agents/a.md', 'config/config.json', 'config/permissions/default.json', 'config/skills/ours/SKILL.md', 'home/.agents/skills/mine/SKILL.md',
+      '@/sessions/its-chat/session.jsonl', '@/sources/jira/config.json', 'config/agents/a.md', 'config/answer-key.json', 'config/config.json', 'config/permissions/default.json', 'config/skills/ours/SKILL.md', 'home/.agents/skills/mine/SKILL.md',
     ])
     // It is about this machine now
     expect(loadProject(at, 'shop')!.config.workingDirectory).toBe(join(there, 'workspace/shop'))
@@ -92,6 +92,19 @@ describe('what a thread takes along', () => {
     expect(thread).toMatchObject({ branch: 'b', snapshotRef: expect.stringContaining('refs/nexgile/far/') })
     expect(thread!.worktreeRemovedAt).toBeDefined()
     expect([thread!.machine, thread!.worksOn]).toEqual([undefined, undefined])
+  })
+
+  it('what somebody sent along with it that was not pushed comes with it, and that of another thread does not (CLI-2)', async () => {
+    const pasted = join(root, 'projects/shop/threads/pasted')
+    put(join(pasted, 'aa11-changes.patch'), 'diff --git a/x b/x')
+    put(join(pasted, 'bb22-changes.patch'), 'diff --git a/y b/y')
+    const outside = { id: '019b7000-0000-7000-8000-000000000001', door: 'cli' as const, person: { id: 'p1', name: 'Olivia' }, text: 'Do it', changes: { base: 'a'.repeat(40), file: join(pasted, 'aa11-changes.patch') } }
+    updateThreads(root, 'shop', (threads) => { Object.assign(threads[0]!, { outside }) })
+    const { there, at } = await place((await packKit(source()))!)
+    const file = readThreadsIndex(at, 'shop').threads[0]!.outside!.changes!.file
+    expect(file.startsWith(there)).toBe(true)
+    expect(readFileSync(file, 'utf-8')).toBe('diff --git a/x b/x')
+    expect(filesIn(join(at, 'projects/shop/threads/pasted'))).toEqual(['aa11-changes.patch'])
   })
 
   it('what does not belong to the workspace that it names is refused', async () => {

@@ -5,7 +5,7 @@
  */
 import type { CodeImport, PlatformClient } from '@nexgile/platform-client'
 import { hashInWorker } from '../../host/files/hash'
-import type { PutOptions, UploadFile } from '../../host/files/large-files'
+import type { PutOptions, UploadFile } from '../../host/files/signed-request'
 import { uploadVersion } from '../upload-object'
 import { importContentType, importPickProblem, type ImportPickReason } from './model'
 

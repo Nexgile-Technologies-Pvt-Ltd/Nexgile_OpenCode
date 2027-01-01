@@ -5,7 +5,7 @@
  *
  * - It is fetched by the runner, through the way out that the runner has for everything (docs/cloud/egress in infra/runner/security), to a file beside
  *   its place. Nothing of it is read before its sum is right.
- * - Then it is unpacked into a folder beside its place, without the parts that `leaves` names, and moved there in one step. So a layer is there whole or
+ * - Then it is unpacked (a .tar.gz, or a .zip) into a folder beside its place, without the parts that `leaves` names, and moved there in one step. So a layer is there whole or
  *   not at all, also after a runner that was killed in the middle.
  * - It lies on the workspace's volume, in a folder that no command sees (`runnerHiddenPaths`): commands get it read-only, those that are to have it.
  * - A layer of another version goes once the new one is there and nothing runs from the old one.
@@ -33,7 +33,7 @@ export interface LayerDescription {
   version: string
   /** What it takes on the disk once it is unpacked, in bytes. */
   unpackedBytes: number
-  /** Folders and files of the archive that are left out, below its top folder. */
+  /** Folders and files of the archive that are left out, below its top folder; `*` stands for any part of a name. */
   leaves: readonly string[]
   /** By `process.arch`. */
   archives: Partial<Record<string, LayerArchive>>
@@ -159,7 +159,7 @@ export class Layers {
       this.tell(name, { step: 'fetching', percent: 0 })
       await this.download(archive, file, percent => this.tell(name, { step: 'fetching', percent }))
       this.tell(name, { step: 'unpacking', percent: 0 })
-      await unpack(file, unpacked, archive.top, layer.leaves)
+      await unpack(archive, file, unpacked, layer.leaves)
       rmSync(file)
       writeFileSync(join(unpacked, READY_FILE), `${JSON.stringify({ name: layer.name, version: layer.version, sha256: archive.sha256 })}\n`)
       const place = join(folder, name)
@@ -223,11 +223,23 @@ function asLayerError(error: unknown): LayerError {
   return new LayerError('not_unpacked', error instanceof Error ? error.message : String(error))
 }
 
-/** The archive was checked before. `tar` leaves out what would lie outside of the folder. */
-async function unpack(file: string, folder: string, top: string, leaves: readonly string[]): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    execFile('tar', ['-xzf', file, '-C', folder, '--strip-components=1', '--no-same-owner', '--no-same-permissions', ...leaves.map(path => `--exclude=${top}/${path}`), top], {
-      timeout: UNPACK_LIMIT_MS, env: { PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' },
-    }, (error, _out, said) => (error ? reject(new Error(said.trim().slice(-300) || error.message)) : resolve()))
+/** The archive was checked before. `tar` and `unzip` leave out what would lie outside of the folder. */
+async function unpack({ url, top }: LayerArchive, file: string, folder: string, leaves: readonly string[]): Promise<void> {
+  if (url.endsWith('.zip')) return unzip(file, folder, top, leaves)
+  await run('tar', ['-xzf', file, '-C', folder, '--strip-components=1', '--no-same-owner', '--no-same-permissions', ...leaves.map(path => `--exclude=${top}/${path}`), top])
+}
+
+/** `unzip` keeps the top folder. What of a large file is empty takes no room on the disk afterwards: the picture of a phone's system is so by half. */
+async function unzip(file: string, folder: string, top: string, leaves: readonly string[]): Promise<void> {
+  const whole = `${folder}.whole`
+  await run('unzip', ['-q', '-o', file, `${top}/*`, ...(leaves.length > 0 ? ['-x', ...leaves.flatMap(path => [`${top}/${path}`, `${top}/${path}/*`])] : []), '-d', whole])
+  rmSync(folder, { recursive: true, force: true })
+  renameSync(join(whole, top), folder)
+  for (const name of readdirSync(folder)) if (name.endsWith('.img')) await run('fallocate', ['--dig-holes', join(folder, name)]).catch(() => undefined)
+}
+
+function run(program: string, args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    execFile(program, args, { timeout: UNPACK_LIMIT_MS, env: { PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'C.UTF-8' } }, (error, _out, said) => (error ? reject(new Error(said.trim().slice(-300) || error.message)) : resolve()))
   })
 }

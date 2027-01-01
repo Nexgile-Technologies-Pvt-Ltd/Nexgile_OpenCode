@@ -5,6 +5,7 @@ import type { AnyRouteDef } from '@nexgile/platform-client'
 import type { OrgScope } from '../authz/authorize.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { Logger } from '../observability/logger.ts'
+import type { Waited } from './waited.ts'
 
 /**
  * Who is calling, with `kind` as the discriminator. `user` is a signed-in person (PLT-03 fills it from the session
@@ -51,6 +52,8 @@ export interface OAuthPrincipal {
    * ends (PLT-18's enforcement); null or absent for any other.
    */
   identityProviderId?: string | null
+  /** This one sign-in of the app, on one computer: its tokens renew each other, and signing out there ends it. The grant stays. Absent where no token was shown. */
+  familyId?: string
 }
 
 export interface ApiTokenPrincipal {
@@ -104,6 +107,8 @@ export interface RequestContext {
   log: Logger
   /** Aborted when the request times out or the client goes away: pass it to database and HTTP calls. */
   signal: AbortSignal
+  /** How long it waited because the caller asked for it (`onPurpose` in waited.ts). Absent in tests of a part. */
+  waited?: Waited
   /** Request headers. */
   headers: Headers
   /** Headers to add to the response (for example `Set-Cookie`, `Location`, `Retry-After`). */
@@ -131,6 +136,8 @@ export interface AppVariables {
   clientIp: string
   traceId: string
   spanId: string
+  /** The time that the request waited because its caller asked for it (`RequestContext.waited`). */
+  waited: Waited
   /** The request span's attributes (`RequestContext.spanAttributes`). */
   spanAttributes: Record<string, string>
   log: Logger

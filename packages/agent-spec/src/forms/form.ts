@@ -4,7 +4,7 @@ import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
 import { at, Here, withText } from '../hints/here.ts'
 import { isFields, type JsonSchema } from '../hints/json-schema.ts'
-import { columnsAt, fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
+import { columnsAt, connectionKindAt, fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
 import { placeFor, wantedAt } from '../hints/references.ts'
 import { actionOf, appOf, type AppActionFacts, type KnownSystems } from '../apps/index.ts'
 import { type QuestionId, questionsAt } from '../content-rules/judged/questions.ts'
@@ -16,6 +16,7 @@ import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../sche
 import { DecimalSchema, DurationSchema, PositiveDecimalSchema, TIME_OR_DURATION_PATTERN, WholeDaysSchema } from '../schema/values.ts'
 import type { Json } from '../schema/values.ts'
 import { BASE_WAYS } from '../schema/files.ts'
+import { KEY_RULE_FIELDS } from '../schema/key-rules.ts'
 import { KEEPING_WAYS, kindsToWrite, kindToWrite, REMEMBER_WAYS, type StepPath, type WriteFileStep, WRITING_WAYS } from '../schema/workflows.ts'
 import { kindOfTemplate, KINDS_OF_WAY, type WrittenKind } from '../schema/written-files.ts'
 import { XML_PATTERN } from '../schema/xml.ts'
@@ -33,11 +34,14 @@ export interface Named {
   part: PartName
   /** `read:` in the list of the tools of an agent. */
   before: string
+  /** For a connection where only this kind of it fits: `knowledge` for a step that keeps a document. */
+  kind?: string
 }
 
 export type Input =
   | { kind: 'text'; form: TextForm; most?: number }
-  | { kind: 'number'; least?: number; most?: number }
+  /** A whole number, unless it is a decimal. */
+  | { kind: 'number'; isDecimal?: true; least?: number; most?: number }
   | { kind: 'yesNo' }
   | { kind: 'choice'; options: Json[] }
   /** The name of something. `names` are those that are there, `of` says what can be made new. */
@@ -144,11 +148,14 @@ const isShape = (value: unknown): value is DataSchema => isFields(value) && DATA
 const isRowsBack = (part: PartName, path: StepPath) => part === 'tests' && path.length === 4 && path[0] === 'talk' && path[3] === 'rows'
 const isStepList = (part: PartName, path: StepPath) => part === 'workflows' && path.at(-1) === 'steps'
 /** `-9007199254740991` says only that it is a whole number. */
-const bound = (value: number | undefined) => (value === undefined || !Number.isSafeInteger(value) || Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value)
+const bound = (value: number | undefined) => (value === undefined || !Number.isFinite(value) || Math.abs(value) >= Number.MAX_SAFE_INTEGER ? undefined : value)
 
 type More = Pick<FormField, 'isRequired'> & Partial<Pick<FormField, 'isFree' | 'title' | 'about' | 'isMark' | 'isIdle' | 'usual'>> & { shape?: unknown }
 
 const has = (value: Readonly<Record<string, unknown>>, name: string) => value[name] !== undefined && value[name] !== ''
+/** A match finds the partner of each row, so nothing else says it. */
+const BESIDE_NO_MATCH: readonly string[] = [...KEY_RULE_FIELDS, 'join', 'by_field', 'moved_to', 'first_by']
+
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
@@ -179,6 +186,18 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
       ...(has(value, 'look') ? ['then', 'deadline'] : value.then === 'go_on' ? ['deadline'] : []),
     ]
   }
+  // how much the age of a document counts: said in one way, and by one day
+  if (path.at(-1) === 'age' && (part === 'reads' || has(value, 'counts') || has(value, 'half_after_days'))) {
+    const hasDay = value.counts !== 'not_at_all'
+    return [
+      ...(has(value, 'half_after_days') ? ['counts'] : has(value, 'counts') ? ['half_after_days', 'never_below'] : ['never_below']),
+      ...(!hasDay || has(value, 'field') ? ['day'] : []), ...(!hasDay || has(value, 'day') ? ['field'] : []),
+    ]
+  }
+  // a side of a link and a number name an object or a thing
+  if ((part === 'links' && path.length === 1 && (path[0] === 'from' || path[0] === 'to')) || (part === 'numbers' && path.length === 0)) return has(value, 'thing') ? ['object'] : has(value, 'object') ? ['thing'] : []
+  // only a key of several fields is put together
+  if (part === 'things' && path.length === 2 && path[0] === 'in') return has(value, 'match') ? [...BESIDE_NO_MATCH] : [...(Array.isArray(value.key) ? ['moved_to'] : ['join', 'by_field']), ...(BESIDE_NO_MATCH.some((name) => has(value, name)) ? ['match'] : [])]
   if (value.kind === 'protect') return idleInProtect(value)
   if (value.kind === 'write-file') {
     const step = value as unknown as WriteFileStep
@@ -307,10 +326,11 @@ class Form {
     if (type === 'boolean') return open({ kind: 'yesNo' }, ways, way)
     if (type === 'integer' || type === 'number') {
       const [least, most] = [bound(schema.minimum), bound(schema.maximum)]
-      return open({ kind: 'number', ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
+      return open({ kind: 'number', ...(type === 'number' && { isDecimal: true }), ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
     }
     if (type === 'string') {
-      const of = namedAt(part, path)
+      const kind = connectionKindAt(this.here, path)
+      const of = namedAt(part, path).map((one): Named => (one.part === 'connections' && kind !== undefined ? { ...one, kind } : one))
       const names = this.names(path, value)
       if (of.length > 0 || names) return whole({ kind: 'name', names: this.fitting(names ?? [], schema), of }, ways, way)
       return open({ kind: 'text', form: textForm(schema, path), ...(schema.maxLength !== undefined && { most: schema.maxLength }) }, ways, way)
@@ -372,6 +392,9 @@ class Form {
   private isAskedFor(path: StepPath): boolean {
     const { part } = this.here
     if (part === 'connections') return path.length === 3 && path[2] === 'app' && at(this.here.file, [...path.slice(0, 2), 'kind']) === 'app'
+    // as long as it names no thing, a side of a link is an object with its fields, and a number has one table
+    if (part === 'links') return path.length === 2 && (path[0] === 'from' || path[0] === 'to') && (path[1] === 'object' || path[1] === 'fields') && at(this.here.file, [path[0], 'thing']) === undefined
+    if (part === 'numbers') return path.length === 1 && path[0] === 'object' && at(this.here.file, ['thing']) === undefined
     const isInput = part === 'workflows' ? path.at(-1) === 'with' : part === 'tests' ? path.at(-1) === 'input' : (part === 'reads' || part === 'actions') && path.join('.') === 'call.values'
     return isInput && (fieldNamesAt(this.here, path) ?? []).some((one) => one.isRequired)
   }

@@ -276,6 +276,27 @@ describe('WHL-7: a product that nobody built yet', () => {
     expect(items[2]!.said!.byName).toBeTruthy()
   })
 
+  test('#2421: an answer about the tree is a source too, whoever of the project gave it, and an answer that is another one now is none', async () => {
+    const p = await written()
+    const answered = (option: number) => [{ id: 'q1', text: 'Shall people see who did what?', why: '', options: [{ label: 'Yes', pro: '', con: '' }, { label: 'No', pro: '', con: '' }], recommended: 0, answer: { option, text: 'x', userId: s.people.owner.userId, at: '2026-12-22T09:00:00.000Z', askId: null } }, { id: 'q2', text: 'Shall paper be scanned?', why: '', options: [{ label: 'Yes', pro: '', con: '' }, { label: 'No', pro: '', con: '' }], recommended: 0, answer: null }]
+    const { runId } = await inNewProduct(p, async (t) => {
+      const of = async (quote: string, option = 0) => {
+        await s.w.t.admin`update recovery_runs set tree = ${{ read: [], leftOut: [], shared: [], questions: answered(option) }}::jsonb where project_id = ${p.projectId}`
+        return t.propose({ title: 'Invoices', markdown: invoices('Every step is kept.'), sources: [{ anchor: 'REQ-INV-001', written: 'answers', quote }] })
+      }
+      expect(codeOf(await of('Shall people see who did what? → Yes', 1))).toBe('source_refused')
+      expect(codeOf(await of('Shall paper be scanned? → Yes'))).toBe('source_refused')
+      // what they said in Get started is there beside it
+      expect(codeOf(await of('An invoice above 5,000 EUR needs a second approval.'))).toBeNull()
+      expect(codeOf(await of('Shall people see who did what? → Yes'))).toBeNull()
+    })
+    const documentId = await applied(runId)
+    const list = await s.app.call(s.people.viewer, 'GET', `/api/v1/orgs/${s.orgId}/documents/${documentId}/sources`)
+    const [own] = list.body.items as Array<{ kind: string; quote: string; said?: { byName: string | null; at: string } }>
+    const [owner] = (await s.w.t.admin`select display_name as name from users where id = ${s.people.owner.userId}`) as Array<{ name: string }>
+    expect([own!.kind, own!.quote, own!.said]).toEqual(['statement', 'Shall people see who did what? → Yes', expect.objectContaining({ byName: owner!.name, at: '2026-12-22T09:00:00.000Z' })])
+  })
+
   test('words that nobody wrote, the answers of somebody else, a page that is not there and a key are refused, and nothing while the switch is off', async () => {
     const p = await written()
     await inNewProduct(p, async (t) => {

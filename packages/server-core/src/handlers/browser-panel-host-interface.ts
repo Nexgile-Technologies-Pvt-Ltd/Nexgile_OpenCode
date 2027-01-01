@@ -54,8 +54,13 @@ export interface CreateBrowserInstanceOptions {
   browserSession?: string
 }
 
-/** The sign-in bar's actions (BRW-12). */
-export type BrowserPanelSignInAction = 'save' | 'dismiss' | 'forget'
+/** The sign-in bar's actions (BRW-12); `share` (SHW-9, cloud only): the platform gets it as an offer, and the person says there for how long. */
+export type BrowserPanelSignInAction = 'save' | 'dismiss' | 'forget' | 'share'
+export interface BrowserPanelSignInAnswer {
+  ok: boolean
+  error?: string
+  offer?: { id: string; until: string }
+}
 
 /**
  * Who calls a panel channel: the client and, in the cloud, the member's token (RUN-01's principal). The
@@ -86,7 +91,7 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   /** Take over, Give back, Done, Skip, the panel closing, Pause, Step, Resume. */
   takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction, caller?: BrowserPanelCaller): void
   answerPageCard(id: string, answer: BrowserPageCardAnswer, caller?: BrowserPanelCaller): Promise<{ ok: boolean; result?: string }>
-  signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }>
+  signInAction(id: string, action: BrowserPanelSignInAction, caller?: BrowserPanelCaller): Promise<BrowserPanelSignInAnswer>
   /** Saved sign-ins were forgotten in Settings > Browser: the open browsers stop naming them. */
   signInsForgotten?(which: ForgottenSignIns): void
   getDiagnostics(id: string): BrowserDiagnostic[]
@@ -110,7 +115,8 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   /** `browser-empty-state:launch`; the cloud has no web contents and passes null. */
   handleEmptyStateLaunchFromRenderer(senderWebContentsId: number | null, payload: BrowserEmptyStateLaunchPayload, caller?: BrowserPanelCaller): Promise<BrowserEmptyStateLaunchResult>
   onStateChange(callback: (info: BrowserInstanceInfo) => void): void
-  onRemoved(callback: (id: string) => void): void
+  /** `lost`: nobody closed it, its page or the browser process ended by itself. */
+  onRemoved(callback: (id: string, end?: 'lost') => void): void
   onInteracted(callback: (id: string) => void): void
   /**
    * Whether the caller may use this browser through `channel` (cloud only; the desktop has one person and

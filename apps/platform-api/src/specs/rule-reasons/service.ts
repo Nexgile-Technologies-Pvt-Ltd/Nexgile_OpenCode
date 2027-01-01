@@ -130,7 +130,7 @@ export async function decideReasons(env: RuleReasonsEnv, who: Who, viewer: Viewe
   const withoutSource: RuleReasonsDecided['withoutSource'] = []
   let sources = 0
   for (const pair of pairs) {
-    const reason = to === 'kept' ? await addSource(env, who, inOrg, pair) : await dropSource(env, who, inOrg, pair)
+    const reason = await asDecided(env, who, inOrg, pair)
     if (reason === null) sources++
     else if (reason !== 'nothing') withoutSource.push({ ruleId: pair.ruleId, reason })
   }
@@ -152,16 +152,34 @@ function whyNot(err: unknown): NoSource {
   throw err
 }
 
-/** Writes the words of a kept reason among the sources of its rule; null when they stand there. */
-async function addSource(env: RuleReasonsEnv, who: Who, inOrg: InOrg, pair: Said): Promise<NoSource | null> {
+/** How often somebody may say something else about a reason while its source is written. */
+const TURNS = 5
+
+/**
+ * The source of the rule is there when the reason is kept, and only then. The words of a source are looked up and written after the decision is
+ * stored, so somebody can have said something else meanwhile: what is decided is read again until the source is as it says. Null: it stands there.
+ */
+async function asDecided(env: RuleReasonsEnv, who: Who, inOrg: InOrg, pair: Said): Promise<NoSource | 'nothing' | null> {
+  for (let turn = 0; turn < TURNS; turn++) {
+    const [now] = await inOrg('decided_now', (tx) => tx.named('specs.rule_reasons.decided_now')<Pick<Said, 'decision' | 'sourceId'> & { isThere: boolean }>`
+      select p.decision, p.source_id as "sourceId", s.id is not null as "isThere" from rule_reason_pairs p left join requirement_sources s on s.org_id = p.org_id and s.id = p.source_id and s.removed_at is null
+      where p.org_id = ${tx.orgId} and p.id = ${pair.id}`)
+    if (!now) return 'nothing'
+    const isKept = now.decision === 'kept'
+    if (isKept ? now.isThere : now.sourceId === null) return isKept ? null : 'nothing'
+    const done = isKept ? await addSource(env, who, inOrg, pair) : await dropSource(env, who, inOrg, pair, now.sourceId!)
+    if (done !== 'again') return done
+  }
+  return 'nothing'
+}
+
+/** Writes the words of a kept reason among the sources of its rule; null when they stand there already, because somebody named them by hand or presses at the same time. */
+async function addSource(env: RuleReasonsEnv, who: Who, inOrg: InOrg, pair: Said): Promise<NoSource | 'again' | null> {
   const { projectId, orgId, actor, principal } = who
-  const found = await inOrg('source_read', async (tx) => {
-    const kept = pair.sourceId === null ? [] : await tx.named('specs.rule_reasons.source_there')<{ id: string }>`select id from requirement_sources where org_id = ${tx.orgId} and id = ${pair.sourceId} and removed_at is null`
+  const { anchor, wish } = await inOrg('source_read', async (tx) => {
     const rule = (await checkableRules(tx, projectId, [pair.documentId])).find((r) => r.id === pair.ruleId)
-    return { isThere: kept.length > 0, anchor: rule?.anchor ?? null, wish: (await shownWishes(tx, [pair.wishId])).get(pair.wishId) }
+    return { anchor: rule?.anchor ?? null, wish: (await shownWishes(tx, [pair.wishId])).get(pair.wishId) }
   })
-  if (found.isThere) return null
-  const { anchor, wish } = found
   if (!anchor || !wish) return 'no_place'
   const quote = pair.quote ?? wish.wish.title
   const date = wish.wish.done ?? wish.wish.on ?? new Date(env.now()).toISOString().slice(0, 10)
@@ -184,8 +202,9 @@ async function addSource(env: RuleReasonsEnv, who: Who, inOrg: InOrg, pair: Said
         }
       }),
     )
-    await inOrg('source_keep', (tx) => tx.named('specs.rule_reasons.source_keep')`update rule_reason_pairs set source_id = ${source.id} where org_id = ${tx.orgId} and id = ${pair.id} and decision = 'kept'`)
-    return null
+    // written down whatever was decided meanwhile, so that it can go again with the decision
+    await inOrg('source_keep', (tx) => tx.named('specs.rule_reasons.source_keep')`update rule_reason_pairs set source_id = ${source.id} where org_id = ${tx.orgId} and id = ${pair.id}`)
+    return 'again'
   } catch (err) {
     // a second press at the same time, or somebody named it by hand
     if (err instanceof SourceRefused && err.problem === 'already_there') return null
@@ -194,15 +213,14 @@ async function addSource(env: RuleReasonsEnv, who: Who, inOrg: InOrg, pair: Said
 }
 
 /** Takes the source away that keeping it wrote. */
-async function dropSource(env: RuleReasonsEnv, who: Who, inOrg: InOrg, pair: Said): Promise<NoSource | 'nothing'> {
-  if (pair.sourceId === null) return 'nothing'
+async function dropSource(env: RuleReasonsEnv, who: Who, inOrg: InOrg, pair: Said, sourceId: string): Promise<NoSource | 'again'> {
   try {
-    await removeSource(env.sources, who.principal, who.actor, who.orgId, pair.documentId, pair.sourceId)
+    await removeSource(env.sources, who.principal, who.actor, who.orgId, pair.documentId, sourceId)
   } catch (err) {
     if (!(err instanceof ApiError && err.code === 'not_found')) return whyNot(err)
   }
-  await inOrg('source_drop', (tx) => tx.named('specs.rule_reasons.source_drop')`update rule_reason_pairs set source_id = null where org_id = ${tx.orgId} and id = ${pair.id} and decision is distinct from 'kept'`)
-  return 'nothing'
+  await inOrg('source_drop', (tx) => tx.named('specs.rule_reasons.source_drop')`update rule_reason_pairs set source_id = null where org_id = ${tx.orgId} and id = ${pair.id} and source_id = ${sourceId}`)
+  return 'again'
 }
 
 export async function readReasons(tx: OrgTx, env: Pick<RuleReasonsEnv, 'now'>, projectId: string, viewer: Viewer): Promise<RuleReasons> {

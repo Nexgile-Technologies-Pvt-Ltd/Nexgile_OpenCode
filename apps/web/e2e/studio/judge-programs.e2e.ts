@@ -171,7 +171,7 @@ test('six programs to begin with, in two languages, and what somebody wrote does
   const project = await billsProject(page.request, org)
   await page.goto(judgesPath(org, project, NEW))
   const text = programPage(page).locator('.cm-content')
-  const heading = programPage(page).locator('h3').first()
+  const heading = programPage(page).locator('h2, h3').first()
   for (const [name, title, words] of [
     ['Dates in order', 'Dates are in order', 'order'], ['Words of a list', 'Only words of the list', 'words'], ['Value of a system', 'As the system says', 'tool'], ['Shape and rules', 'Shape and rules', 'pattern'],
     ['Similar texts', 'Nearly the same words', 'words'], ['Sums', 'Sums are right', 'tolerance'],

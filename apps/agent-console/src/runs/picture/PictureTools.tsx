@@ -20,7 +20,7 @@ export interface PictureToolsProps {
 }
 
 /** What the search looks at. */
-export const searchedIn = ({ steps }: Pick<Picture, 'steps'>, prefix = ''): Array<readonly [string, string]> => steps.map(({ key, title, id }) => [prefix + key, `${title} ${id}`.toLowerCase()] as const)
+export const searchedIn = ({ steps }: Pick<Picture, 'steps'>, prefix = ''): Array<readonly [string, string]> => steps.map(({ key, title, id }) => [prefix + key, `${title} ${id}`] as const)
 
 export function PictureTools({ texts, found, onFound, onStep, zoom, onZoom, size, room, children }: PictureToolsProps) {
   const { t } = useTexts()

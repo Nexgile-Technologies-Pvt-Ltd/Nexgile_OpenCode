@@ -182,7 +182,7 @@ describe('never proposed is', () => {
 
   test('anything out of a case that looks like a hidden order, or was read with the own access of a person', async () => {
     const [value, marked, own] = [who(), await w.newRun(), await w.newRun()]
-    const mark: RunEvent = { type: 'content.checked', v: 1, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: true }
+    const mark: RunEvent = { type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: true }
     await w.record.append({ scope: marked, eventKey: 'content', actor: { kind: 'system' }, event: mark })
     expect(await memoryWith().knownBefore(place(marked, value), { observationIds: [], personalReads: [] })).toEqual({ without: 'marked', entries: [], waiting: [] })
     expect(await memoryWith().propose(place(marked, value), call([fact('Paper.')]))).toEqual({ memory: null, done: [{ as: 'left_out', why: 'marked' }] })

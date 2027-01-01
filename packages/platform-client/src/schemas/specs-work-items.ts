@@ -1458,6 +1458,9 @@ const StatusName = z
   .max(WORK_ITEM_STATUS_LIMITS.nameChars)
   .regex(ONE_LINE, { message: 'must not contain control characters' })
 
+/** What makes two names of statuses one: how they are read, not a blank that came along from a web page or a sign nobody sees. */
+export const statusNameKey = (name: string): string => name.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/\s+/g, ' ').trim().toLowerCase()
+
 /**
  * `PUT …/work-item-statuses`: the whole list, in order. An entry with `id` keeps that status (and its items) under a
  * new name or place; one without is new; a status left out is deleted, its items moving to the first status left in
@@ -1490,7 +1493,7 @@ export const ReplaceWorkItemStatusesBody = z
     const names = new Map<string, number>()
     const ids = new Set<string>()
     b.statuses.forEach((st, i) => {
-      const lower = st.name.toLowerCase()
+      const lower = statusNameKey(st.name)
       if (names.has(lower)) ctx.addIssue({ code: 'custom', path: ['statuses', i, 'name'], message: 'must not repeat another status name' })
       names.set(lower, i)
       if (st.id !== undefined) {
@@ -1670,6 +1673,7 @@ export const SPECS_WORK_ITEM_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  // 409 `work_item_linked` while a pull request, a thread or a web address is linked; 409 `run_active` (`details.item`) while an agent builds it
   'specs.workItems.delete': defineRoute({
     id: 'specs.workItems.delete',
     method: 'DELETE',

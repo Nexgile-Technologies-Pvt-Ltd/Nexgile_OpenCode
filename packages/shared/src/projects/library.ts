@@ -5,7 +5,7 @@
  * session's `<project_assets>` manifest keeps working. `library.json`, next to config.json,
  * records where each one came from:
  *
- * - **Add files…**: up to 100 files at a time, 480 MB each and 2 GB in all.
+ * - **Add files…**: up to 100 files at a time, 1 GB each and 2 GB in all.
  * - **Add folder…**: the folder's first 100 files, 200 MB at most, leaving out hidden files
  *   and folders, files over 30 MB and `node_modules`; how many were left out is kept on the
  *   row. A project holds up to 10 folders.
@@ -303,7 +303,7 @@ function versionFile(workspaceRootPath: string, projectSlug: string, item: Libra
   return join(getLibraryVersionsPath(workspaceRootPath, projectSlug, item.id), `v${n}`, item.name);
 }
 
-/** sha256 of a file, read in pieces (a Library file may be 480 MB). */
+/** sha256 of a file, read in pieces (a Library file may be 1 GB). */
 export function fileDigest(path: string): string {
   const hash = createHash('sha256');
   const fd = openSync(path, 'r');
@@ -943,7 +943,7 @@ export interface SaveSessionOutputInput {
  * A file a session saves as its output (`project_library_save`): copied into the Library
  * with the session's id and name. The same session saving the same file again adds a new
  * version (ART-03); earlier versions are kept, and the same content again adds none. Only a
- * regular file of at most 480 MB from where the session works (or the session's own folder)
+ * regular file of at most 1 GB from where the session works (or the session's own folder)
  * is copied.
  */
 export function saveSessionOutputToLibrary(
@@ -1087,7 +1087,7 @@ function sameContentCopy(dir: string, items: readonly LibraryItem[], file: strin
  * new version of that copy (ART-03), and the same content again adds none. A file the thread or its
  * session already has in the Library, byte for byte, keeps that copy (`files` names it), and so does a
  * path of the Library itself: a thread that saved its file there may report where it is now. A file
- * outside where it works, a link, or one over 480 MB is skipped, with why.
+ * outside where it works, a link, or one over 1 GB is skipped, with why.
  */
 export function saveThreadDeliveriesToLibrary(
   workspaceRootPath: string,

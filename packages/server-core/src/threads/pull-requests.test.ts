@@ -534,7 +534,7 @@ describe('RUN-19: a host that opens the merge requests', () => {
   class FakeHost implements ThreadGitHost {
     readonly mrs: Array<{ number: number; head: string; base?: string; title: string; body: string; state: 'open' | 'merged'; sha: string }> = []
     readonly calls: string[] = []
-    readonly merged: Array<{ number: number; method: string; head: string }> = []
+    readonly merged: Array<{ number: number; method: string; head: string; for?: readonly string[] }> = []
     squash = false
     private readonly gh = new ThreadGitHub(github.run)
     private record(n: (typeof this.mrs)[number]): ThreadPr {
@@ -877,8 +877,9 @@ describe('RUN-19: a host that opens the merge requests', () => {
     host.mrs[0]!.sha = ''
     await expect(hostRunner.prAction('ws', project.id, th.id, 'merge_it')).rejects.toThrow('Pull request !1 could not be read, so it was not merged.')
     host.mrs[0]!.sha = sha
-    await hostRunner.prAction('ws', project.id, th.id, 'merge_it')
-    expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha }])
+    await hostRunner.prAction('ws', project.id, th.id, 'merge_it', 'mia')
+    // whoever pressed it goes along: where people do only what they may at the Git host, the host is asked about them (CTL-5)
+    expect(host.merged).toEqual([{ number: 1, method: 'merge', head: sha, for: ['mia'] }])
   })
 
   it('RPO-4: pull requests of Bitbucket the same way, in its words', async () => {

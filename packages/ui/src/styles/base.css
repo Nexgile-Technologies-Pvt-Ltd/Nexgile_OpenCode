@@ -10,6 +10,28 @@
     border-color: var(--border);
   }
 
+  /* The edge of a field is what it is found by while it is empty: 3 to 1 (WCAG 1.4.11), also where the field names no colour. */
+  input,
+  textarea,
+  select {
+    border-color: var(--border-control);
+  }
+
+  /* What is chosen among several (a tab, a filter, a view, the page one is on) has a line under it. Most of them say it with a
+     pale ground and words of another colour only, which is about 1.1 and 1.5 to 1: too little to tell which one is on without
+     seeing colours well (WCAG 1.4.11 asks 3 to 1 for a state as well). `--tw-inset-shadow` and not a shadow of its own: the line
+     of the focus and the shadow of the element (`ring-2`, `shadow-lift-1`) then stand beside it instead of in its place, and
+     nothing moves. Left out is what has a strong edge or ring for it already, and what lies over a picture. */
+  :is(a, button, [role="tab"], [role="radio"]):is(
+      [aria-current]:not([aria-current="false"]),
+      [role="tab"][aria-selected="true"],
+      [role="radio"][aria-checked="true"],
+      [aria-pressed="true"]
+    ):not([role^="menuitem"], [role="option"], [data-over-picture], .border-accent, .border-accent-solid, .border-foreground, .ring-2, .ring-4, .inset-ring-2) {
+    --tw-inset-shadow: inset 0 -2px 0 var(--accent-text);
+    box-shadow: var(--tw-inset-shadow);
+  }
+
   /* The window canvas is the navigator surface on every host (no mid-gray chrome, P0-1).
      Electron sets data-vibrancy only when the native window has a vibrancy/Mica material. */
   html {
@@ -52,13 +74,13 @@
     background: transparent;
   }
   progress::-webkit-progress-value {
-    background: var(--accent-solid);
+    background: var(--accent-mark);
   }
   progress::-moz-progress-bar {
-    background: var(--accent-solid);
+    background: var(--accent-mark);
   }
   progress:indeterminate {
-    background: var(--border) linear-gradient(var(--accent-solid), var(--accent-solid)) 50% 0 / 30% 100% no-repeat;
+    background: var(--border) linear-gradient(var(--accent-mark), var(--accent-mark)) 50% 0 / 30% 100% no-repeat;
     animation: progress-runs 1.6s ease-in-out infinite alternate;
   }
   progress:indeterminate::-moz-progress-bar {
@@ -67,7 +89,8 @@
 
   /* One focus ring for every keyboard-focused control. Text entry shows focus on its field
      (see .field-surface); programmatic focus targets (tabindex=-1) show their own state. */
-  :focus-visible {
+  :focus-visible,
+  iframe[data-focus] {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
@@ -83,8 +106,19 @@
 
   /* An area that scrolls takes the focus too, in Firefox each of them. It often begins at the edge of the page or of
      another area, which would cut off a line around it: the line is inside. */
-  :where(main, nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible {
+  :where(main, nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible,
+  iframe[data-focus] {
     outline-offset: -2px;
+  }
+
+  /* In a menu the arrow keys go, and in the list under a field the focus stays in the field. The entry on which one stands has another ground, 1.1 to 1, and
+     with it a line at its beginning that can be seen (WCAG 1.4.11). Under the mouse the pointer says it. */
+  :is([role^="menuitem"]:is(:focus, [data-highlighted]), [role="option"]:is([data-highlighted], [aria-selected="true"]), :is(button, [data-palette-index])[data-highlighted]):not(:hover, [data-highlighted="false"]) {
+    box-shadow: inset 3px 0 var(--focus-ring);
+
+    &:dir(rtl) {
+      box-shadow: inset -3px 0 var(--focus-ring);
+    }
   }
 
   /* One scrollbar everywhere: the system's own, thin (on Windows with its arrows), the thumb in the
@@ -108,6 +142,22 @@ html[data-font="inter"] {
    ============================================================================= */
 
 @layer utilities {
+  /* The row or the card that is open or was asked for, among others like it: a line at its beginning, where its pale ground alone is 1.1 to 1.
+     A tab, a filter and the page one is on have their line by themselves (above). */
+  .chosen-row {
+    --tw-inset-shadow: inset 3px 0 var(--focus-ring);
+    box-shadow: var(--tw-inset-shadow), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow, 0 0 #0000);
+
+    &:dir(rtl) {
+      --tw-inset-shadow: inset -3px 0 var(--focus-ring);
+    }
+  }
+
+  /* `border-border` on a field means "an edge like the others" and not that line */
+  :is(input, textarea, select).border-border:where(:not(.border-destructive)) {
+    border-color: var(--border-control);
+  }
+
   .scrollbar-hide {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -231,11 +281,12 @@ html[data-font="inter"] {
    ============================================================================= */
 
 @layer components {
-  /* Text field chrome: sunken well, hairline, focus ring tint (Input, Textarea, Select trigger). */
+  /* Text field chrome: sunken well, an edge of 3 to 1 (WCAG 1.4.11: a field is found without its words), focus ring tint
+     (Input, Textarea, Select trigger). */
   .field-surface {
     background: var(--surface-sunken);
     color: var(--text);
-    box-shadow: inset 0 0 0 1px var(--border);
+    box-shadow: inset 0 0 0 1px var(--border-control);
     transition: box-shadow var(--dur-micro) var(--ease-out-subtle);
   }
   .field-surface::placeholder,
@@ -247,7 +298,8 @@ html[data-font="inter"] {
   .field-surface:has(:focus-visible),
   .field-surface[data-state="open"] {
     outline: none;
-    box-shadow: inset 0 0 0 1px var(--focus-ring), 0 0 0 3px var(--accent-tint);
+    /* two pixels: the edge alone in another colour does not say enough to whoever sees no colours */
+    box-shadow: inset 0 0 0 2px var(--focus-ring), 0 0 0 3px var(--accent-tint);
   }
   .field-surface[aria-invalid="true"] {
     box-shadow: inset 0 0 0 1px var(--destructive-text), 0 0 0 3px var(--destructive-tint);
@@ -611,3 +663,5 @@ html[data-font="inter"] {
 [data-sonner-toast] :is([data-button], [data-close-button]) { pointer-events: var(--notice-press, auto); }
 [data-sonner-toast]:has(~ [data-sonner-toast]) { pointer-events: auto; }
 [data-sonner-toast][data-mounted='false']:has(~ [data-sonner-toast]) { --y: translateY(0); }
+/* The library draws the line of the focus as a shadow of 1.5 to 1, which nobody sees in dark. */
+:is([data-sonner-toast], [data-sonner-toast] :is([data-button], [data-cancel], [data-close-button])):focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: 2px !important; }

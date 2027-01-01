@@ -14,7 +14,7 @@ import { join } from 'path';
 import { CONFIG_DIR } from '../../config/paths.ts';
 import { CONFIG_FILE } from '../../config/storage/config-file.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
-import { setBuiltinSkillsDirForTests, offerIncidentSkill, setSpecsOffered } from '../builtin-skills.ts';
+import { setBuiltinSkillsDirForTests, offerIncidentSkill, offerMeasuringSkills, setSpecsOffered } from '../builtin-skills.ts';
 import { findNestedSkillFolders, nestedSkillScope } from '../nested-skills.ts';
 import {
   addOwnOrgSkillsRepository,
@@ -276,6 +276,21 @@ describe('built-in skills', () => {
       expect(source()).toBe('workspace');
     } finally {
       offerIncidentSkill(false);
+      invalidateSkillsCache();
+    }
+  });
+
+  it('has the skills that prove a repair only where a thread can measure (SCN-5)', () => {
+    setBuiltinSkillsDirForTests(join(AGENT_RESOURCES_ROOT, 'resources/skills'));
+    const sources = () => ['find-slow-places', 'find-missing-tests', 'incident-investigation'].map(slug => loadSkillBySlug(workspaceRoot, slug, projectRoot)?.source);
+    invalidateSkillsCache();
+    expect(sources()).toEqual([undefined, undefined, undefined]);
+    try {
+      expect([offerMeasuringSkills(), offerMeasuringSkills()]).toEqual([true, false]);
+      invalidateSkillsCache();
+      expect(sources()).toEqual(['builtin', 'builtin', undefined]);
+    } finally {
+      offerMeasuringSkills(false);
       invalidateSkillsCache();
     }
   });

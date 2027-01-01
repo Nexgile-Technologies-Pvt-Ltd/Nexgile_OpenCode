@@ -19,7 +19,8 @@ export interface TakePlaceOptions {
 
 const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
 
-async function askForRoom(at: EngineEndpoint, isStopping: boolean): Promise<HandOverAnswer> {
+/** `isStopping`: also when chats work there. The answer names them; without any the engine ends. */
+export async function askForRoom(at: EngineEndpoint, isStopping: boolean): Promise<HandOverAnswer> {
   const client = new WsRpcClient(at.url, { token: at.token, autoReconnect: false, connectTimeout: 5_000 })
   try {
     client.connect()

@@ -59,6 +59,12 @@ export function readRecoveryQuery(search: string): RecoveryQuery {
   return { ...(params.get('plan') === 'new' ? { plan: 'new' as const } : {}), run: idOf(params.get('run')), show: AREA_FILTERS.find((f) => f === show) ?? 'all', repository: idOf(params.get('repository')), owner: params.get('owner')?.trim().slice(0, CODE_OWNER_LIMITS.nameChars) || null, rules: RULE_SHOWN.find((s) => s === params.get('rules')) ?? null }
 }
 
+/** #2231: the address names a run with what no run can have, such as a link that an email cut off: the newest run is not the one it means. */
+export function namesLostRun(search: string): boolean {
+  const run = new URLSearchParams(search).get('run')
+  return Boolean(run) && idOf(run) === null
+}
+
 /** The query of the page's address; what is not this page's (`?chat=`) stays. */
 export function recoverySearch(q: Partial<RecoveryQuery>, search = ''): string {
   const params = new URLSearchParams(search)
@@ -199,7 +205,9 @@ const BRANCH_ERROR_KEYS: Readonly<Record<string, string>> = {
   canceled: 'specs.recovery.branch.failed.canceled',
   branch_budget: 'specs.recovery.branch.failed.limit',
 }
-export function areaErrorKey(code: string, of: 'area' | 'branch' | 'page' = 'area'): string {
+/** `mayTakeBack`: false where nobody can take it back in from here, as in a run that ended: then the words name the way that is left. */
+export function areaErrorKey(code: string, of: 'area' | 'branch' | 'page' = 'area', mayTakeBack = true): string {
+  if (code === 'unchanged' && of === 'page' && !mayTakeBack) return 'specs.recovery.failed.pageUnchangedThen'
   const own = of === 'page' ? PAGE_ERROR_KEYS : of === 'branch' ? BRANCH_ERROR_KEYS : AREA_ERROR_KEYS
   if (Object.hasOwn(own, code)) return own[code]!
   return Object.hasOwn(AREA_ERROR_KEYS, code) ? AREA_ERROR_KEYS[code]! : 'specs.recovery.failed.other'
@@ -219,12 +227,36 @@ export const BRANCH_NOW_KEYS = {
   waiting: { feature: 'specs.recovery.branch.next.page', system_design: 'specs.recovery.branch.next.design', product: 'specs.recovery.branch.next.product' },
 } as const
 
+/** How far the reading before the tree is; once the tree is made, how much of it is compared with what was read (WLK-1). The words of `text` take `count`, `read` and `parts`. */
+export const readProgress = ({ read, parts, compared }: NonNullable<RecoveryRun['reading']>): { done: number; of: number; label: string; text: string } =>
+  compared
+    ? { ...compared, label: 'specs.recovery.readCompareLabel', text: 'specs.recovery.readCompare' }
+    : { done: read, of: parts, label: 'specs.recovery.readProgressLabel', text: 'specs.recovery.readProgress' }
+
+/** Why fewer agents write at the same time than could; null where so few have something left to write that nobody waits for that (WLK-1). */
+export const fewerAtOnce = ({ state, atOnce, areas }: Pick<RecoveryRun, 'state' | 'atOnce' | 'areas'>): keyof typeof FEWER_KEYS | null =>
+  state === 'running' && atOnce?.why && areas.waiting + areas.running > atOnce.now ? atOnce.why : null
+
 /** WHL-3: why fewer branches write at the same time than could. */
 export const FEWER_KEYS = { plan: 'specs.recovery.atOnce.plan', organisation: 'specs.recovery.atOnce.organisation' } as const
 
 /** The area whose agent stopped last for no reason of its own: what the provider of the AI connection said then may be why. */
 export const lastStopped = (areas: readonly RecoveryArea[]): RecoveryArea | null =>
   areas.reduce<RecoveryArea | null>((last, area) => (area.lastError === 'turn_failed' && (area.startedAt ?? '') >= (last?.startedAt ?? '') ? area : last), null)
+
+/** Pauses that come from how the agents' work ended. */
+const PAUSES_OF_WORK: ReadonlySet<string | null> = new Set(['agent_unavailable', 'failures'])
+
+/**
+ * The work of a run that ended without a reason of its own, for `JobTrouble`: of an area, or of the reading before there is one. Of that only the
+ * run says that it failed, so what the provider said since the run began may be why. Null: nothing of the kind.
+ */
+export function endedWithoutReason(run: Pick<RecoveryRun, 'state' | 'pause' | 'createdAt' | 'restsUntil'>, areas: readonly RecoveryArea[]): { errorCode: string | null; at: string | null } | null {
+  const area = lastStopped(areas)
+  if (area) return { errorCode: area.lastError, at: area.startedAt }
+  if (areas.length > 0) return null
+  return run.restsUntil !== undefined || (run.state === 'paused' && PAUSES_OF_WORK.has(run.pause)) ? { errorCode: null, at: run.createdAt } : null
+}
 
 /** What the commit of an area says: that its files were read there, or only that they were counted for the plan. */
 export const commitKey = (area: Pick<RecoveryArea, 'startedAt'>) => (area.startedAt ? 'specs.recovery.area.commit' : 'specs.recovery.area.planned')
@@ -286,6 +318,12 @@ export function tookWords(startedAt: string, endedAt: string): { key: string; co
 // ---- the run ----
 
 export const isOver = (run: Pick<RecoveryRun, 'state'>): boolean => RECOVERY_ENDED.includes(run.state)
+/** What somebody presses at a run: it is so already when a colleague pressed the same a moment before, and then there is nothing to say. */
+export function isAsPressed(run: Pick<RecoveryRun, 'state' | 'startedAt'>, press: 'pause' | 'goOn' | 'start' | 'stop'): boolean {
+  if (press === 'pause') return run.state === 'paused'
+  if (press === 'stop') return run.state === 'stopped'
+  return run.state !== 'paused' && !isOver(run) && (press === 'goOn' || run.startedAt !== null)
+}
 /** Every area has ended, and the rules of the documents are read beside their code (OLD-3). */
 export const isCheckingRules = ({ state, areas, rules }: Pick<RecoveryRun, 'state' | 'areas' | 'rules'>): boolean => state === 'running' && areas.waiting === 0 && areas.running === 0 && (rules?.open ?? 0) > 0
 /** Every area has ended, and the run looks for features that describe the same thing. */

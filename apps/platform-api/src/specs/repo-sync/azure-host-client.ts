@@ -49,7 +49,7 @@ import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, 
 import { branchesOf, CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, firstBranches, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, MERGED_REQUESTS_PAGE, pageNumberOf, type FirstCommit, type GitBranch, type GitBranchDeleted, type GitBranches, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type HostMergedRequest, type MergedRequestsPage, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
 import { besideFolders, outermost, rootsOf } from './gitlab-host-client.ts'
 import { folderOf } from './paths.ts'
-import { azureReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type HostCheck, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
+import { azureReviewersOf, checkOf, fileOf, madeBy, personOf, summaryOf, type CommitToRead, type FileToRead, type HostCheck, type OpenRequest, type RequestsToRead, type RequestToRead } from './request-to-read.ts'
 import { TreeParts } from './tree-parts.ts'
 import { unifiedDiff } from './unified-diff.ts'
 
@@ -906,13 +906,13 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost, Reque
   /** `GET /pullrequests`, pages of 100. A list has only the first 400 characters of a description: a longer one is asked for. */
   async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
     const out: ListedRequest[] = []
-    const since = wanted.state === 'merged' ? wanted.since : null
-    const which = since ? `completed&searchCriteria.queryTimeRangeType=closed&searchCriteria.minTime=${enc(since.toISOString())}` : 'active'
+    const since = wanted.state === 'open' ? null : wanted.since
+    const which = since ? `${wanted.state === 'merged' ? 'completed' : 'abandoned'}&searchCriteria.queryTimeRangeType=closed&searchCriteria.minTime=${enc(since.toISOString())}` : 'active'
     for (let skip = 0; out.length < max; skip += REQUESTS_PAGE) {
       const items = itemsOf(this.ok('pull_requests.list', await this.send('pull_requests.list', `/pullrequests?searchCriteria.status=${which}&$top=${REQUESTS_PAGE}&$skip=${skip}`)))
       for (const item of items) {
         const pr = pullRequestOf(item)
-        if (!pr || out.length >= max || (since && (pr.mergedAt?.getTime() ?? 0) < since.getTime())) continue
+        if (!pr || out.length >= max || (since && ((wanted.state === 'merged' ? pr.mergedAt : whenOf(item.closedDate))?.getTime() ?? 0) < since.getTime())) continue
         const body = pr.description.length < LISTED_DESCRIPTION_MAX ? pr.description : ((await this.pullRequest(pr.number))?.description ?? pr.description)
         out.push({ number: pr.number, title: pr.title, body, headRef: pr.sourceBranch })
       }
@@ -969,17 +969,22 @@ export class AzureDevOpsHostClient implements GitHostClient, FollowedHost, Reque
       commits: null,
       changedAt: pr.state === 'open' ? null : (whenOf(found.closedDate)?.toISOString() ?? null),
       mergedAt: pr.mergedAt?.toISOString() ?? null,
+      closedAt: pr.state === 'closed' ? (whenOf(found.closedDate)?.toISOString() ?? null) : null,
+      mergeCommit: pr.mergeCommitSha,
     }
   }
 
   /** `GET …/pullRequests/{id}/commits` (https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-commits/get-pull-request-commits), the newest first. */
-  async commitsToRead(number: number, max: number): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
+  async commitsToRead(number: number, max: number, whole = false): Promise<{ commits: CommitToRead[]; isMore: boolean }> {
     const found: CommitToRead[] = []
     for (let after = ''; ; ) {
       const res = this.ok('pull_requests.commits', await this.send('pull_requests.commits', `/pullRequests/${number}/commits?$top=${Math.min(max + 1, COMMITS_PAGE)}${after ? `&continuationToken=${enc(after)}` : ''}`))
       for (const c of itemsOf(res)) {
         const id = sha(c.commitId)
-        if (id) found.push({ sha: id, title: (text(c.comment) ?? '').split('\n')[0]!, author: text(obj(c.author).name), at: whenOf(obj(c.author).date)?.toISOString() ?? null })
+        if (!id) continue
+        // the list has only the beginning of a long message, and what says who made the commit is its end
+        const message = whole && c.commentTruncated === true ? text((await this.find('commits.get', `/commits/${id}`))?.comment) : text(c.comment)
+        found.push({ sha: id, title: (text(c.comment) ?? '').split('\n')[0]!, author: text(obj(c.author).name), at: whenOf(obj(c.author).date)?.toISOString() ?? null, ...madeBy(message) })
       }
       const next = res.headers.get('x-ms-continuationtoken') ?? ''
       if (found.length > max || !next || next === after) return { commits: found.slice(0, max).reverse(), isMore: found.length > max }

@@ -67,7 +67,7 @@ import { forgetOwnWords, readOwnWords } from './own-words.ts'
 import { keepVectors, vectorsOfSameText } from './embed/keep.ts'
 import type { FilePicture } from '@nexgile/file-readers/pictures'
 import { CannotHide, ExtractError, type ExtractFailure, type ExtractResult, type KnowledgeExtractor } from './extractor.ts'
-import { lockKnowledge } from './files.ts'
+import { lockKnowledge, lockKnowledgeOf } from './files.ts'
 import { hiddenOfPages, IMAGE_PAGE, ownPages, recognisedText, reportOfPages, textOfPages, textsOfPages, wordsOf, type OwnPage } from './file-pages.ts'
 import type { HiddenLines } from './hidden-lines.ts'
 import { findingOf, hideInFile, keptPart, recordHidden, refusesSecretFiles, secretIn, secretInTyped, SecretsRefused, tooManyHidden } from './hide-secrets.ts'
@@ -223,7 +223,7 @@ async function loadVersion(tx: OrgTx, fileId: string, version: number): Promise<
  */
 async function stillProcessing(tx: OrgTx, fileId: string, version: number): Promise<{ projectId: string | null } | null> {
   const rows = await tx.named('knowledge.ingest.lock')<{ status: string; currentVersion: number; documentId: string | null; projectId: string | null }>`
-    select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
+    select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId" from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for no key update`
   const row = rows[0]
   return row?.status === 'processing' && row.currentVersion === version && row.documentId === null ? { projectId: row.projectId } : null
 }
@@ -736,7 +736,7 @@ export function createIngestHandler(deps: IngestDeps | (() => IngestDeps), place
       try {
         await d.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
         await d.objects.finishServerUpload(
-          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: row!.name, contentType: row!.contentType, createdBy: row!.uploadedBy, ownerRef: ownerRefOf(fileId), files: 'platform', lock: lockKnowledge },
+          { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: row!.name, contentType: row!.contentType, createdBy: row!.uploadedBy, ownerRef: ownerRefOf(fileId), files: 'platform', lock: lockKnowledgeOf(fileId) },
           async (tx, object) => {
             if (!(await settle(tx))) throw new FileChanged()
             const [before] = await tx.named('knowledge.ingest.original')<{ objectId: string | null }>`

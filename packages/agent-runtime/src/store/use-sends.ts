@@ -92,10 +92,10 @@ export async function takeUseSends(tx: AreaTx, { now, until, limit }: { now: Dat
         and not exists (select 1 from recoveries r where r.area_id = ${tx.area} and r.opened_at is null)
       order by next_at, id limit 1 for update skip locked)
     update use_report_sends s set taken_until = ${until}, tries = s.tries + 1
-    where s.area_id = ${tx.area} and s.id in (
+    where s.area_id = ${tx.area} and s.id = any(array(
       select o.id from use_report_sends o join first f on f.report = o.report and f.due_at = o.due_at
       where o.area_id = ${tx.area} and o.state = 'waits' and o.next_at <= ${now} and (o.taken_until is null or o.taken_until <= ${now})
-      order by o.id limit ${limit} for update of o skip locked)
+      order by o.id limit ${limit} for update of o skip locked))
     returning ${sendColumns(tx)}`).map(asSend)
 }
 

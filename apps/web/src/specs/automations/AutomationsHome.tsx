@@ -124,9 +124,12 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   usePeriodicRefresh(() => {
     if (!busyRef.current) void load()
   }, AUTOMATIONS_REFRESH_MS)
-  // the overview says what the reader may do here
-  useOwnRoleChange(org.orgId, project.id, () => void load())
   const recommended = useRecommended(client, org.orgId, project.id, load)
+  // the overview says what the reader may do here, and so does the list of what can be added
+  useOwnRoleChange(org.orgId, project.id, () => {
+    void load()
+    void recommended.reload()
+  })
   useEffect(() => {
     let live = true
     allRepositories(client, scope).then(

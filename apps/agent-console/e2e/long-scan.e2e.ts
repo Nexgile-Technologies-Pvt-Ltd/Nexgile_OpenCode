@@ -7,7 +7,7 @@ import { atWork, fits, heightOf } from './support/work.ts'
 const PAGES = 12
 const bar = (page: Page): Locator => page.getByRole('progressbar', { name: /plans-hall-2\.pdf/ })
 /** How many of the pages the bar has. */
-const read = async (page: Page): Promise<number> => Number(await bar(page).getAttribute('value'))
+const read = async (page: Page): Promise<number> => Number(await bar(page).getAttribute('aria-valuenow'))
 const looksRight = async (page: Page): Promise<void> => {
   await fits(page)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -35,7 +35,7 @@ for (const { width, area, locale, words } of [
     const block = page.locator('[data-file-is-read]')
     await expect(block.getByText(words.title)).toBeVisible()
     await expect(block.getByRole('paragraph').last()).toHaveText(words.far)
-    await expect(bar(page)).toHaveAttribute('max', String(PAGES))
+    await expect(bar(page)).toHaveAttribute('aria-valuemax', String(PAGES))
     await looksRight(page)
     const before = await read(page)
     await expect.poll(() => read(page), { timeout: 20_000 }).toBeGreaterThan(before)

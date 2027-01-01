@@ -2,6 +2,7 @@ import { getRenderedAttributes } from '@tiptap/core'
 import TaskItem from '@tiptap/extension-task-item'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { ANIMATED_TASK_ITEM_TOKENS } from './animated-task-item.tokens'
+import i18n from 'i18next'
 
 /**
  * Custom TaskItem node view that keeps TipTap behavior but renders
@@ -40,7 +41,7 @@ export const AnimatedTaskItem = TaskItem.extend({
       const updateA11Y = (currentNode: ProseMirrorNode) => {
         checkbox.ariaLabel =
           this.options.a11y?.checkboxLabel?.(currentNode, checkbox.checked)
-          || `Task item checkbox for ${currentNode.textContent || 'empty task item'}`
+          || i18n.t('markdownBlocks.taskItemCheckboxFor', { item: currentNode.textContent || i18n.t('markdownBlocks.emptyTaskItem') })
       }
 
       const applyCheckedState = (checked: boolean) => {

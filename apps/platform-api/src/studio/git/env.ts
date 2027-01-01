@@ -1,5 +1,6 @@
 /** What the jobs of a project's repository need (STU-11), and the host of a connected one. */
 import type { Db } from '@nexgile/db'
+import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { GitHostClient, RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { ownerAndName } from '../../specs/repo-sync/store.ts'
@@ -17,6 +18,7 @@ export interface HostRepository {
 }
 
 export interface StudioGitEnv extends ClassEnv {
+  notifier: Notifier
   db: Db
   places: PackagePlaces
   host: (orgId: string, repo: HostRepository) => GitHostClient

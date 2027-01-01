@@ -189,6 +189,21 @@ export function showTaskNotification({ workspaceId, taskId, taskName, kind, why,
   mainLog.info('Task notification shown:', { taskId, kind })
 }
 
+/** CLI-7: a chat in the cloud asks something at this computer while no window is in front. A click brings one, which shows the question. */
+export function showFolderQuestion(title: string, body: string, onClick: () => void): { close(): void } | null {
+  const about = { title, body, sessionId: '', at: Date.now() }
+  if (!Notification.isSupported()) {
+    recordNotification({ ...about, shown: false, reason: 'unsupported' })
+    return null
+  }
+  const notification = new Notification({ title, body, silent: false })
+  notification.on('click', onClick)
+  notification.show()
+  trackNotification(notification)
+  recordNotification({ ...about, shown: true })
+  return notification
+}
+
 /**
  * Handle notification click - focus window and navigate to session (THR-23: or to a project, AUT-5: or to a task)
  */

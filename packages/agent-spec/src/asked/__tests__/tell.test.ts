@@ -30,6 +30,34 @@ describe('what a model is told', () => {
   test('no column that nobody may touch, no name of the database, and no rule about rows', () => {
     for (const hidden of ['bank_account', 'sales_person', 'iban', 'rep_mail', 'trade.orders', 'net_amt', 'role:', 'person.email']) expect(all.text).not.toContain(hidden)
   })
+  test('a code by which one may group says where its name stands, and only where that is so', () => {
+    const order = FIGURES.objects.order!
+    const text = (more: object = {}, name: object = {}): string => {
+      const objects = {
+        ...FIGURES.objects,
+        order: { ...order, fields: { ...order.fields, channel: { type: 'string', title: 'Channel', agents_may: ['show', 'group', 'join'], ...more } } },
+        'channel-name': { ...order, id: 'channel-name', title: 'Names of channels', key: ['code'], fields: { code: { type: 'string', agents_may: ['show', 'group', 'join'] }, name: { type: 'string', agents_may: ['show', 'group'], ...name } }, questions: { ...order.questions!, also: [] } },
+      } as unknown as Record<string, BusinessObject>
+      const links = { ...FIGURES.links, 'order-channel': { ...Object.values(FIGURES.links)[0]!, id: 'order-channel', from: { object: 'order', fields: ['channel'] }, to: { object: 'channel-name', fields: ['code'] }, many: 'from', when: undefined } } as typeof FIGURES.links
+      return tellTables(askableOf({ ...FIGURES, objects, links }, [...TABLES, 'channel-name'], TODAY), []).text
+    }
+    expect(text()).toContain('- channel (text; show, group, join) What people call each of them stands in channel_name.name: JOIN it and group by that.')
+    for (const [more, name] of [[{ agents_may: ['show', 'join'] }], [{ enum: ['web', 'shop', 'phone'] }], [{ value_words: [{ word: 'web', values: ['10'] }] }], [{}, { agents_may: ['show'] }], [{}, { agents_may: 'never' }]] as const) expect(text(more, name)).not.toContain('What people call each')
+  })
+  test('what most numbers of a table leave out is said of the table, for whoever counts there without one', () => {
+    const turnover = FIGURES.numbers.turnover!
+    const text = (...wheres: Array<string | undefined>): string => {
+      const numbers = Object.fromEntries(wheres.map((where, at): [string, PackageNumber] => [`made-${at}`, { ...turnover, id: `made-${at}`, title: `Made ${at}`, where } as PackageNumber]))
+      return tellNamed(askableOf({ ...FIGURES, numbers }, TABLES, TODAY), ['order']).text
+    }
+    const line = (...conditions: string[]): string => `What counts here: most of these numbers take only the rows with ${conditions.join(' and ')}. When you count or add up these rows yourself, also inside of EXISTS, write the same conditions.`
+    expect(text('state != "cancelled"', 'state != "cancelled"')).toContain(line("state != 'cancelled'"))
+    // each condition counts alone, and " and " inside of a text or of brackets divides nothing
+    expect(text('state != "cancelled" and region != "salt and sand"', 'region != "salt and sand" and net_amount > 0', 'region != "salt and sand" and state != "cancelled"')).toContain(line("state != 'cancelled'", "region != 'salt and sand'"))
+    expect(text('(net_amount > 0 and region == "DE") and state != "cancelled"', 'state != "cancelled"', 'net_amount > 0')).toContain(line("state != 'cancelled'"))
+    // one number alone, a choice, and what the smaller part of them says hold for nobody else
+    for (const wheres of [['state != "cancelled"'], ['state != "cancelled"', undefined], ['state == "open" or net_amount > 0', 'state == "open" or net_amount > 0'], ['state != "cancelled"', 'state != "cancelled"', undefined, undefined, undefined]]) expect(text(...wheres)).not.toContain('What counts here')
+  })
   test('the same text for the same map, whatever is asked, so that a vendor reads it once', () => {
     expect(tellTables(ASKABLE, ['How many complaints?']).text).toBe(all.text)
     expect(tellTables(ASKABLE, []).text).toBe(all.text)
@@ -83,6 +111,18 @@ describe('of a map that is too large for one question', () => {
     expect(found.text).toContain('## order_line: Order lines')
     expect(found.text).toContain('order_line JOIN product ON')
     expect(tellNamed(askable, []).text).toBe('')
+  })
+  test('of thousands of tables only the names that fit best stand there, in the order of the map, and how many others there are', () => {
+    const words = ['How long do complaints about damaged goods stay open?']
+    const all = tellTables(askable, words)
+    const few = tellTables(askable, words, MOST_TOLD, 12)
+    expect([few.onlyNamed.length, all.onlyNamed.filter((name) => few.onlyNamed.includes(name))]).toEqual([12, few.onlyNamed])
+    expect(few.text).toContain(`- and ${all.onlyNamed.length - 12} others that fit less. Search with other words to see them.`)
+    expect(few.text.match(/^## .*$/gm)).toEqual(all.text.match(/^## .*$/gm))
+    expect(all.text).not.toContain('others that fit less')
+    // the nearest one that has no room is among them
+    const small = tellTables(askable, words, 1, 1)
+    expect([small.text.match(/^## /gm)?.length, small.onlyNamed.length]).toEqual([1, 1])
   })
   test('is ready in a moment', () => {
     const began = performance.now()

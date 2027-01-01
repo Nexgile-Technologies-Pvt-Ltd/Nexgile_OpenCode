@@ -211,7 +211,7 @@ export function createTokenVerifierHandle(cfg: RunnerConfig, deps: TokenVerifier
       name: service,
       kind: 'platform',
       tokenId: c.jti,
-      actingFor: { sub: c.act.sub },
+      actingFor: { sub: c.act.sub, ...(c.act.chat !== undefined && { chat: c.act.chat }) },
     }
     logEvent('runner.handshake', { result: 'accepted', kind: 'platform', sub: c.sub, actingFor: c.act.sub, jti: c.jti, ms: round(performance.now() - started) })
     return principal

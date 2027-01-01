@@ -7,10 +7,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { isTold } from '../notifications/left-behind'
 import { withRequestToasts } from '../notifications/request-toasts'
-import { navigateShell } from '../shell/router'
+import { navigateShell, wayFromHere } from '../shell/router'
 import { matchStudioRoute } from './paths'
-import { studioProblem, type StudioProblem } from './studio-errors'
+import { isUnanswered, studioProblem, type StudioProblem } from './studio-errors'
 
 /** Takes the focus to `place`, unless the person uses another field or button by now. */
 export type TakeFocus = (place: HTMLElement | null | undefined) => void
@@ -48,23 +49,26 @@ export function useStillAt(place: string): () => boolean {
 export type ProblemOf = (t: TFunction, error: unknown) => { text: string } | StudioProblem
 
 const addressNow = (): string => `${window.location.pathname}${window.location.search}`
-const PAGE_TITLES: Readonly<Record<string, string>> = { runtimes: 'studio.runtimes.title', trial: 'studio.trial.title', hosted: 'studio.hosted.title', hostedState: 'studio.hosted.watch.title', hostedCopies: 'studio.hosted.history.title', hostedMove: 'studio.hosted.leave.title', agents: 'studio.agents.title', agent: 'studio.agents.title', newOutsideAgent: 'studio.registry.newOutside', outsideAgent: 'studio.agents.title', store: 'studio.store.title', ready: 'studio.store.title', storeEntry: 'studio.store.title', given: 'studio.store.title', giving: 'studio.gift.page.title', contentRules: 'studio.contentRules.pageTitle', mailDesign: 'studio.mailDesigns.pageTitle', contentRulesTry: 'studio.contentRules.try.pageTitle', texts: 'studio.texts.title', newText: 'studio.texts.new', text: 'studio.texts.title', skills: 'studio.skills.title', newSkill: 'studio.skills.new', changeSkill: 'studio.skills.title', compareSkill: 'studio.skills.title', skillsAddress: 'studio.skills.title', readySkills: 'studio.skills.title', newerReadySkill: 'studio.skills.title', skillsTogether: 'studio.skills.title', newerSkill: 'studio.skills.title', tableLibrary: 'studio.tableLibrary.title', access: 'studio.access.org.title', group: 'studio.access.groups.title', units: 'studio.unit.title' }
+const PAGE_TITLES: Readonly<Record<string, string>> = { runtimes: 'studio.runtimes.title', trial: 'studio.trial.title', hosted: 'studio.hosted.title', hostedState: 'studio.hosted.watch.title', hostedCopies: 'studio.hosted.history.title', hostedMove: 'studio.hosted.leave.title', ways: 'studio.ways.page.title', agents: 'studio.agents.title', agent: 'studio.agents.title', newOutsideAgent: 'studio.registry.newOutside', outsideAgent: 'studio.agents.title', store: 'studio.store.title', ready: 'studio.store.title', storeEntry: 'studio.store.title', given: 'studio.store.title', giving: 'studio.gift.page.title', contentRules: 'studio.contentRules.pageTitle', mailDesign: 'studio.mailDesigns.pageTitle', contentRulesTry: 'studio.contentRules.try.pageTitle', texts: 'studio.texts.title', newText: 'studio.texts.new', text: 'studio.texts.title', skills: 'studio.skills.title', newSkill: 'studio.skills.new', changeSkill: 'studio.skills.title', compareSkill: 'studio.skills.title', skillsAddress: 'studio.skills.title', readySkills: 'studio.skills.title', newerReadySkill: 'studio.skills.title', skillsTogether: 'studio.skills.title', newerSkill: 'studio.skills.title', tableLibrary: 'studio.tableLibrary.title', access: 'studio.access.org.title', group: 'studio.access.groups.title', units: 'studio.unit.title' }
 /** "Rules", for an address of a project. */
 function nameOfPage(t: TFunction, address: string): string {
   const route = matchStudioRoute(/^\/o\/[^/]+\/studio\/?([^?]*)/.exec(address)?.[1] ?? '')
   return t(route.page === 'project' ? `studio.project.views.${route.view}` : PAGE_TITLES[route.page] ?? 'studio.home.title')
 }
 
-/** Says on whatever page the person is that something they did before did not work. It stays until they close it: nothing else says it. */
+/** Says on whatever page the person is that something they did before did not work, or that nobody knows. It stays until they close it: nothing else says it. */
 export function tellElsewhere(t: TFunction, error: unknown, { what, to, problemOf = () => studioProblem(error) }: { /** What they did it with. */ what?: string; /** Where they did it. */ to: string; problemOf?: ProblemOf }): void {
+  // the dialog that asked for it has the same error
+  isTold(error)
   const problem = problemOf(t, error)
   if (!('text' in problem) && problem.silent) return
+  const isOpen = isUnanswered(error)
   withRequestToasts((toast) => {
-    toast.error(t('studio.meanwhile.failed', { what: what ?? nameOfPage(t, to) }), {
+    toast.error(t(isOpen ? 'studio.meanwhile.noAnswer' : 'studio.meanwhile.failed', { what: what ?? nameOfPage(t, to) }), {
       className: 'web-request-error',
       closeButton: true,
       duration: Infinity,
-      description: 'text' in problem ? problem.text : t(problem.key, problem.values),
+      description: isOpen ? t('studio.meanwhile.noAnswerHint') : 'text' in problem ? problem.text : t(problem.key, problem.values),
       action: { label: t('studio.meanwhile.open'), onClick: () => navigateShell(to) },
     })
   })
@@ -74,6 +78,8 @@ export interface Press {
   /** What had the button is still shown. */
   isThere(): boolean
   focus: TakeFocus
+  /** Leads on when the answer is here. Whoever is on another page by then stays there. */
+  go: typeof navigateShell
   /** For an error that the page or the form shows by itself. When it is not shown any more, the person reads it where they are. */
   failed(error: unknown): void
   /** The same for what a dialog waits for. The error goes on to the dialog. */
@@ -92,6 +98,7 @@ export function usePress(problemOf?: ProblemOf): () => Press {
     return {
       isThere,
       focus: focusLater(),
+      go: wayFromHere(),
       failed,
       watch: (sent) => sent.catch((error: unknown) => {
         failed(error)

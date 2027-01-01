@@ -16,6 +16,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ForSpreadsheet, Id, Page, PageQuery, Timestamp } from './common.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const AUDIT_ACTOR_TYPES = ['user', 'api_token', 'runner', 'system', 'webhook', 'anonymous', 'operator'] as const
 export const AuditActorTypeSchema = z.enum(AUDIT_ACTOR_TYPES)
@@ -79,6 +80,8 @@ export const AuditExportBody = z.strictObject({
   filters: AuditExportFilters.optional(),
   /** Of a CSV file. */
   separator: ForSpreadsheet,
+  /** The clock of the times in a CSV file. Left out, they stay as they are in JSON. */
+  timeZone: TimeZone.optional(),
 })
 
 /** The content types of `audit.export`, by format. */
@@ -90,7 +93,7 @@ export const AuditEventItem = z.strictObject({
   actor: z.strictObject({
     type: AuditActorTypeSchema,
     id: z.string().max(200).nullable(),
-    /** The person's display name now (null for anyone but a current member, for a member who gave none, and for non-person actors). */
+    /** The person's display name now (null for anyone but a current member, for a member who gave none, and for non-person actors). A `runner` has the name of whoever it worked for, where it knows one. */
     displayName: z.string().max(200).nullable(),
     /** Whether the person is a member now: without a name, this tells them from somebody who left. */
     isMember: z.boolean(),

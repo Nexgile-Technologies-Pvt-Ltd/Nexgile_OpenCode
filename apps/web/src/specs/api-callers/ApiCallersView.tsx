@@ -6,6 +6,7 @@
  * Everybody who reads the contract reads it. Editors have the code looked at, import a log, add callers by hand and take
  * them out. Nothing is asked of the code before somebody asks for it.
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -96,7 +97,7 @@ export function ApiCallersView({ client, orgId, contract }: ApiCallersViewProps)
           danger
           describe={callersProblem}
           onConfirm={async () => {
-            await client.call('specs.apiCallers.deleteLog', { params: { ...params, logId: open.log.id } })
+            await unlessGone(client.call('specs.apiCallers.deleteLog', { params: { ...params, logId: open.log.id } }))
             changed('specs.apiCallers.logs.removed')
           }}
           onClose={close}
@@ -112,7 +113,7 @@ export function ApiCallersView({ client, orgId, contract }: ApiCallersViewProps)
           danger
           describe={callersProblem}
           onConfirm={async () => {
-            await client.call('specs.apiCallers.remove', { params: { ...params, callerId: open.caller.id } })
+            await unlessGone(client.call('specs.apiCallers.remove', { params: { ...params, callerId: open.caller.id } }))
             changed('specs.apiCallers.byHand.removed')
           }}
           onClose={close}

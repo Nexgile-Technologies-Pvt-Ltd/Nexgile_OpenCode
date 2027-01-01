@@ -143,7 +143,7 @@ test.describe('the model of a chat (AGT-7)', () => {
       [SECOND_NAME, `${SECOND}/second-b`, 'second-b'],
     ])
     await expect(select).toHaveValue('')
-    // the keyboard reaches it after the box's buttons: Attach, then GRN-7's Plan first where it is offered (#813)
+    // the keyboard reaches it after the box's buttons: Attach, then GRN-7's Plan first where it is offered (#813), then NXT-2's Ask several
     await chatPage(page).locator('[data-chat-attach]').focus()
     await page.keyboard.press('Tab')
     const planFirst = chatPage(page).locator('[data-chat-plan-first-switch]')
@@ -151,6 +151,8 @@ test.describe('the model of a chat (AGT-7)', () => {
       await expect(planFirst).toBeFocused()
       await page.keyboard.press('Tab')
     }
+    await expect(chatPage(page).locator('button[data-ask-several]')).toBeFocused()
+    await page.keyboard.press('Tab')
     await expect(select).toBeFocused()
     await expectNoSeriousViolations(page)
 

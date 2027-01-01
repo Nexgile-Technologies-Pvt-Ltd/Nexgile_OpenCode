@@ -482,7 +482,8 @@ locals {
     endpoint        = ""
     public_endpoint = "https://s3.${data.aws_region.current.region}.amazonaws.com"
     # Empty where no bucket is platform-api's (the ops environment's state buckets).
-    platform_api_identity = length(local.app_access) > 0 ? aws_iam_role.platform_api[0].arn : ""
+    platform_api_identity  = length(local.app_access) > 0 ? aws_iam_role.platform_api[0].arn : ""
+    platform_api_principal = length(local.app_access) > 0 ? aws_iam_role.platform_api[0].arn : ""
     # The s3 driver signs for OBJECT_STORAGE_REGION (default us-east-1).
     driver_settings = { OBJECT_STORAGE_REGION = data.aws_region.current.region }
     # CloudFront reads the bucket at its regional host, signed by the origin

@@ -2,6 +2,7 @@
  * Looks after the boxes of one machine or one cluster (SBX-1): some wait warm, so many are at work at the same time, and the others stand in
  * a line. It runs nothing before its own trial from the inside has found every way out closed (`probe.ts`), and tries that again each day.
  */
+import { setTimeout as sleep } from 'node:timers/promises'
 import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock, COMPUTER, READER, WORKBENCH } from '../contracts/index.ts'
 import { type BoxMaker, type MadeFor, NoBox, NoRoom } from './maker.ts'
 import { whyNoName } from './names.ts'
@@ -141,7 +142,7 @@ export class BoxKeeper implements Boxes {
   }
 
   /** A box that stays open and is spoken with (SBX-4), until somebody ends it, its program ends, or the time of the call is over. It has a place like any other box. */
-  async hold(call: BoxCall, { output, ended, sites }: { output(piece: Uint8Array): void; ended(): void; /** What is different for this one. */ sites?: Partial<SitesOptions> }): Promise<HeldBox | Refused> {
+  async hold(call: BoxCall, { output, ended, sites }: { output(piece: Uint8Array): void; ended(): void; /** For a place that has to know the end of a box when it begins one. */ keepSeconds?: number; /** What is different for this one. */ sites?: Partial<SitesOptions> }): Promise<HeldBox | Refused> {
     const refused = this.refusal(call)
     if (refused) return refused
     if (!(await this.enter())) return BUSY
@@ -351,10 +352,7 @@ export class BoxKeeper implements Boxes {
         this.isTried()
         if (!(error instanceof NoBox)) log.warn('box_broken', { why: String((error as Error).message) })
       }
-      await new Promise<void>((resolve) => {
-        const time = setTimeout(resolve, againMs)
-        signal.addEventListener('abort', () => (clearTimeout(time), resolve()), { once: true })
-      })
+      await sleep(againMs, undefined, { signal }).catch(() => {})
     }
   }
 

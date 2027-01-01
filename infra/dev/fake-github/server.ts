@@ -23,8 +23,9 @@ import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { LFS_PATH } from './large-files.ts'
-import { checkRunPayload, devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
+import { checkRunPayload, devPullsRoute, installationOf, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
 import { changeTextsRoute, devIssuesRoute } from './issues.ts'
+import { devNewsRoute, newsRoute } from './news.ts'
 import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
@@ -319,6 +320,19 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     for (const { p, action } of changed) void sendWebhook('pull_request', pullRequestPayload(state, p, action, by.b, by.sender))
   }
   tellPulls()
+
+  /** The commits of the open pull requests that a request may move: those of its repository, or of all of them when `gh` asks for a merge. */
+  const headsBefore = (repo: string | null): Map<Pull, string | null> => new Map(state.pulls.filter(p => p.state === 'open' && (repo === null || p.repo.toLowerCase() === repo.toLowerCase())).map(p => [p, state.headSha(p)]))
+  /** As on GitHub, `pull_request` `synchronize` for each open one whose branch moved: by a `git push`, by the API, or because another one was merged into it. */
+  const tellMoved = (before: ReadonlyMap<Pull, string | null>, by: { sender: string; b: Bases }): void => {
+    for (const [p, was] of before) {
+      const now = p.state === 'open' ? state.headSha(p) : null
+      if (now === null || now === was) continue
+      state.syncPullRef(p)
+      p.updatedAt = state.iso()
+      if (opts.webhookTarget) void sendWebhook('pull_request', pullRequestPayload(state, p, 'synchronize', by.b, by.sender))
+    }
+  }
 
   /**
    * After an App made a check run or ended one through the REST API: as on GitHub, `check_run` `created` and `completed`, also to the App that did it,
@@ -627,8 +641,9 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         return json({ faults: [...repositoryFaults.values()] }, 201)
       }
       if (method === 'DELETE') {
-        const cleared = clearFaults()
-        return json({ cleared })
+        // one repository's, so that a test does not take away the fault of a test beside it
+        const one = url.searchParams.get('repository')
+        return json({ cleared: one ? Number(repositoryFaults.delete(one.toLowerCase())) : clearFaults() })
       }
       return json({ message: 'Use GET, POST or DELETE.' }, 405)
     }
@@ -686,7 +701,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (method !== 'POST') return json({ message: 'Use POST.' }, 405)
       const repo = state.repo(`${seg[2]}/${seg[3]}`)
       if (!repo) return json({ message: `unknown repository ${seg[2]}/${seg[3]}` }, 404)
-      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown }
+      const body = (await req.json().catch(() => ({}))) as { full_name?: unknown; default_branch?: unknown; archived?: unknown; merge_methods?: unknown; delete_branch_on_merge?: unknown }
       const told: string[] = []
       try {
         if (typeof body.full_name === 'string' && body.full_name !== repo.fullName) {
@@ -701,8 +716,13 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (typeof body.default_branch === 'string' && body.default_branch !== repo.defaultBranch) {
         if (!state.sha(repo.fullName, body.default_branch)) return json({ message: `${repo.fullName} has no branch ${body.default_branch}` }, 422)
         repo.defaultBranch = body.default_branch
+        // What `git clone` checks out
+        git(['symbolic-ref', 'HEAD', `refs/heads/${body.default_branch}`], { cwd: state.gitDir(repo.fullName) })
         told.push('edited')
       }
+      const methods = Array.isArray(body.merge_methods) ? (['merge', 'squash', 'rebase'] as const).filter(one => (body.merge_methods as unknown[]).includes(one)) : []
+      if (methods.length > 0) repo.mergeMethods = methods
+      if (typeof body.delete_branch_on_merge === 'boolean') repo.deletesBranches = body.delete_branch_on_merge
       if (typeof body.archived === 'boolean' && body.archived !== (repo.archived === true)) {
         repo.archived = body.archived
         told.push(body.archived ? 'archived' : 'unarchived')
@@ -736,6 +756,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (answered) return answered
     }
 
+    // AUT-3: workflow runs, releases, deployments and issues made by hand, each with its signed webhook (news.ts)
+    const devNews = await devNewsRoute({ state, author: fixtures.users[0]?.login ?? state.botLogin, deliver }, installationOf, req, seg, b)
+    if (devNews) return devNews
+
     // DBR-3.2: issues made by hand (issues.ts)
     const devIssue = await devIssuesRoute(state, fixtures.users[0]?.login ?? state.botLogin, req, seg, b)
     if (devIssue) return devIssue
@@ -756,6 +780,18 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       const list = state.userInstallations(actor.user.login).map(i => installationJson(state, i, b))
       const { page, link } = paginate(list, url)
       return json({ total_count: list.length, installations: page }, 200, link ? { link } : {})
+    }
+    // CTL-5: "The authenticated user has explicit permission to access repositories they own, repositories where they are a collaborator, and repositories that they can access through an organization membership."
+    if (method === 'GET' && seg[0] === 'user' && seg[1] === 'installations' && seg[3] === 'repositories' && seg.length === 4) {
+      if (actor.kind !== 'user') return forbidden('You must authenticate with an access token authorized to a GitHub App in order to list installations')
+      const inst = state.userInstallations(actor.user.login).find(i => String(i.id) === seg[2])
+      if (!inst) return notFound()
+      const saml = samlRefusal(actor, `${inst.account}/`, b)
+      if (saml) return json({ message: saml.message, documentation_url: 'https://docs.github.com/articles/authenticating-to-a-github-organization-with-saml-single-sign-on/' }, 403, saml.headers)
+      const there = state.installationRepos(inst)
+      const list = state.reposOf(actor).filter(r => there.includes(r)).map(r => repoJson(state, r, b, { admin: state.roleOf(actor.user.login, r.fullName) === 'admin', push: state.canWrite(actor, r.fullName), pull: true }))
+      const { page, link } = paginate(list, url)
+      return json({ total_count: list.length, repositories: page }, 200, link ? { link } : {})
     }
     if (method === 'GET' && path === '/installation/repositories') {
       if (actor.kind !== 'installation') return forbidden('This endpoint requires an installation access token')
@@ -852,7 +888,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           return json(pullJson(state, p, b), 201)
         }
       }
-      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2) {
+      // `pulls/comments`, those of all pull requests, stands in news.ts
+      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2 && rest[1] !== 'comments') {
         const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
         // SAG-06: refs/pull/<n>/head follows a push made through Git too
         if (p && p.state === 'open') state.syncPullRef(p)
@@ -881,6 +918,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       // PRQ-1: reviews with comments beside the lines (reviews.ts)
       const reviews = await reviewsRoute(state, actor, req, repo.fullName, rest, b, paged)
       if (reviews) return reviews
+      const news = newsRoute(state, actor, req, repo.fullName, rest, b, paged)
+      if (news) return news
       const texts = changeTextsRoute(state, actor, req, repo.fullName, rest, b)
       if (texts) return texts
       const comments = await issueCommentsRoute(state, actor, req, repo.fullName, rest, b, url)
@@ -948,6 +987,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const record: RecordedRequest = { method: req.method, path: url.pathname, status: 0, auth: auth.kind, at: state.iso() }
     requests.push(record)
     let res: Response
+    let heads: ReadonlyMap<Pull, string | null> = new Map()
+    const mayMove = (repo: string | null): void => { if (!path.startsWith('/_dev/')) heads = headsBefore(repo) }
     const fault = faults.find(f => f.left > 0 && (!f.method || f.method === req.method) && (typeof f.path === 'string' ? f.path === path : f.path.test(path)))
     try {
       const gitPath = parseGitPath(url.pathname)
@@ -960,7 +1001,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       } else if (gitPath && onRepository?.status) {
         const f = onRepository
         res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
-      } else if (gitPath) res = await serveGit(req, url, gitPath, auth)
+      } else if (gitPath) {
+        if (req.method === 'POST' && gitPath.pathInfo.endsWith('/git-receive-pack')) mayMove(gitPath.fullName)
+        res = await serveGit(req, url, gitPath, auth)
+      }
       else if (url.pathname.startsWith('/_lfs/')) res = await state.largeFiles.place(req, url.pathname)
       else if (LFS_PATH.test(url.pathname)) {
         const [, owner, name, rest] = LFS_PATH.exec(url.pathname)!
@@ -975,13 +1019,18 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         else if (auth.kind === 'invalid' || auth.kind === 'jwt') res = unauthorized('Bad credentials')
         else {
           const body = await req.json().catch(() => null) as { query?: string; variables?: Record<string, unknown>; operationName?: string } | null
+          if (/\bmergePullRequest\b/.test(body?.query ?? '')) mayMove(null)
           const out = await handleGraphql(state, actorOf(auth)!, body, b)
           record.operationName = out.operationName
           if (out.errors.length) { record.graphqlErrors = out.errors; record.graphqlQuery = body?.query?.slice(0, 8000); log(`graphql ${out.operationName ?? '(anonymous)'}: ${out.errors.join('; ')}`) }
           res = json(out.body)
         }
       } else if (apiV3 && auth.kind === 'none' && path !== '/meta') res = unauthorized()
-      else res = await route(req, url, path, b, auth)
+      else {
+        const [, onRepo] = /^\/repos\/([^/]+\/[^/]+)\//.exec(path) ?? []
+        if (req.method !== 'GET' && onRepo) mayMove(onRepo)
+        res = await route(req, url, path, b, auth)
+      }
     } catch (error) {
       if (error instanceof FakeGitHubError) res = json({ message: error.message, ...(error.errors ? { errors: error.errors } : {}), documentation_url: 'https://docs.github.com/rest' }, error.status)
       else {
@@ -993,6 +1042,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     if (req.method !== 'GET') {
       const actor = path.startsWith('/_dev/') ? null : actorOf(auth)
       tellPulls(actor ? { sender: state.actorLogin(actor), b } : undefined)
+      if (actor) tellMoved(heads, { sender: state.actorLogin(actor), b })
       saveWork()
     }
     return res

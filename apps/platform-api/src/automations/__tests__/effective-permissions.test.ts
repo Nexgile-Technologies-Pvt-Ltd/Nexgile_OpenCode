@@ -231,5 +231,8 @@ describe('automationState', () => {
     expect(automationState({ enabled: true, pausedReason: 'run_as_left' }, false)).toBe('paused')
     expect(automationState({ enabled: false, pausedReason: 'failing' }, true)).toBe('disabled')
     expect(automationState({ enabled: true, pausedReason: 'failing' }, true)).toBe('org_paused')
+    // RPL-9: the system of its project was switched off: nobody can change it there, and an organisation that goes on does not help
+    expect(automationState({ enabled: true, pausedReason: 'failing' }, true, true)).toBe('project_read_only')
+    expect(automationState({ enabled: false, pausedReason: null }, true, true)).toBe('disabled')
   })
 })

@@ -228,7 +228,7 @@ export function MachineDetails({ machine, pools, newestVersion, onChange, onPair
       id="settings-machine"
       icon={Server}
       title={<span {...nameProps(machine.name, Number.POSITIVE_INFINITY)} />}
-      subtitle={[t(SYSTEM_KEYS[machine.system]), machine.systemVersion].filter(Boolean).join(' · ')}
+      subtitle={[t(SYSTEM_KEYS[machine.system]), machine.systemVersion, ...(facts?.tools ?? [])].filter(Boolean).join(' · ')}
       toolbar={
         <div className="flex flex-wrap justify-end gap-2">
           <SecondaryButton className={SMALL} onClick={() => setRenaming(true)} data-machine-rename="">{t('web.settings.machines.rename.button')}</SecondaryButton>
@@ -310,10 +310,10 @@ export function MachineDetails({ machine, pools, newestVersion, onChange, onPair
       {!org.personal && (
         <section aria-labelledby={`${id}-people`} className="flex min-w-0 flex-col gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <SettingsSwitch id={`${id}-trusted`} checked={machine.trustedOnly} disabled={isBusy} aria-describedby={`${id}-trusted-hint`} onChange={(event) => void set({ trustedOnly: event.target.checked })} data-machine-trusted="" />
+            <SettingsSwitch id={`${id}-trusted`} checked={machine.trustedOnly} disabled={isBusy || machine.isolation === 'none'} aria-describedby={`${id}-trusted-hint`} onChange={(event) => void set({ trustedOnly: event.target.checked })} data-machine-trusted="" />
             <div className="flex min-w-0 flex-col gap-0.5">
               <h3 id={`${id}-people`} className="text-label-sm font-semibold"><label htmlFor={`${id}-trusted`}>{t('web.settings.machines.people.title')}</label></h3>
-              <p id={`${id}-trusted-hint`} className="text-label-sm text-secondary">{t('web.settings.machines.people.hint')}</p>
+              <p id={`${id}-trusted-hint`} className="text-label-sm text-secondary">{t(machine.isolation === 'none' ? 'web.settings.machines.people.noContainer' : 'web.settings.machines.people.hint')}</p>
             </div>
           </div>
           {machine.trustedOnly && more && <TrustedPeople machineId={machine.id} people={more.people} onChanged={details.refresh} />}

@@ -51,6 +51,8 @@ export interface HostEvent {
   pullRequest?: { number: number; state: string }
   /** PRQ-3: a comment on the pull request that asks something of us. */
   comment?: AskingComment
+  /** AUT-3: the commit whose checks finished. */
+  commit?: string
 }
 
 export interface AskingComment {

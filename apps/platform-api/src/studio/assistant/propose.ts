@@ -15,7 +15,8 @@ import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-s
 import { bytesOfDraft, bytesOfWords, unreadableBecause, valueOfFile, wordsOf, type PackageFiles } from '@nexgile/agent-spec/files'
 import { isOn, newPartsIn, type GroupsOn, type NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { type Json, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
-import { STUDIO_ASSISTANT_LIMITS as L, type StudioFinding } from '@nexgile/platform-client'
+import type { StudioFinding } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L } from '@nexgile/platform-client/schemas/studio-assistant'
 import { findingJson } from '../reading/finding.ts'
 import type { Texts } from '../reading/tasks.ts'
 

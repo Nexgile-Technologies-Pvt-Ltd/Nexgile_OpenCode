@@ -176,6 +176,7 @@ actions:
     shows: what-it-gets
     # nothing takes back what it has done
     undo: null
+    no_way_back: one_way
     repeat: look
     right: ["workflow:read", "workflow:list", "execution:list", "execution:read"]
     choices: { workflow: workflow }

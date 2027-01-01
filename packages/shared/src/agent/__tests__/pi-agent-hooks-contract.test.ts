@@ -103,6 +103,17 @@ describe('PiAgent and the hook contract', () => {
     expect(sent.at(-1)).toMatchObject({ action: 'modify', input: { command: 'pnpm test' } })
   })
 
+  it('judges the file that a hook put there, under whichever of its names', async () => {
+    initializeModeState(SESSION, 'allow-all')
+    const write = { requestId: 'req-3', toolName: 'Write', input: { path: 'a.txt', file_path: 'a.txt', content: 'x' } }
+    for (const [i, updatedInput] of [{ path: 'b.txt', content: 'x' }, { ...write.input, path: 'b.txt' }, { ...write.input, file_path: 'b.txt' }, { file_path: 'b.txt', content: 'x' }].entries()) {
+      writeHooks([{ ...answering(`other-${i}`, { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput } }), matcher: { tools: ['Write'] } }])
+      const { agent, sent } = createAgent()
+      await (agent as any).handlePreToolUseRequest({ ...write, toolCallId: `call-${i}` })
+      expect(sent.at(-1)).toMatchObject({ action: 'modify', input: { file_path: 'b.txt' } })
+    }
+  })
+
   it('shows the card in Execute mode when a hook answers ask, and refuses on a no', async () => {
     initializeModeState(SESSION, 'allow-all')
     writeHooks([answering('confirm', { decision: 'ask', reason: 'Tests touch the shared database' })])

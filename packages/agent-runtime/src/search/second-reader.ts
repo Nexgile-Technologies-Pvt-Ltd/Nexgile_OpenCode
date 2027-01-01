@@ -2,8 +2,8 @@
 import { highestClass } from '@nexgile/agent-spec/classes'
 import { Finder, wordsOf } from '@nexgile/agent-spec/documents'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
-import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
+import { timeLimit } from '../engine/time-limit.ts'
 import type { FoundDocumentRow } from '../store/index.ts'
 import type { VectorModels } from './models.ts'
 import type { Asker } from './question.ts'
@@ -13,8 +13,8 @@ import { type VectorModel, VectorProblem } from './vectors.ts'
 /** So long whoever tries it waits for the model that sorts: on this machine it is in the memory after some seconds. */
 const TRY_WITHIN_MS = 10_000
 
-/** Why the first order holds although a second model was asked for: there is none, it does not answer, or not in time, or the rules of the area keep this from it. */
-export type NotSorted = 'no_model' | 'away' | 'late' | 'kept'
+/** Why the first order holds although a second model was asked for: there is none, it does not answer, or not in time, a person has stopped it, or the rules of the area keep this from it. */
+export type NotSorted = 'no_model' | 'away' | 'stopped' | 'late' | 'kept'
 export type ReadAgain = { scores: number[]; model: string } | { why: NotSorted }
 
 /** `of`: the document in which it stands. */
@@ -54,7 +54,7 @@ export class SecondReader {
     const ofClass = highestClass([whoseTexts().ofClass, ...hits.map(({ of }) => of?.class)])
     const within = this.parts.withinMs ?? (isTry ? Math.max(TRY_WITHIN_MS, model.withinMs) : model.withinMs)
     const over = new AbortController()
-    const late = pause(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
+    const late = timeLimit(this.parts.clock, within, over.signal).then(() => 'late' as const, () => 'late' as const)
     const asked = async (): Promise<{ scores: number[]; model: string } | { why: NotSorted; details: string }> => {
       try {
         // one look at all of it: what the rules of the area hide in one of the texts is hidden, and what they refuse is not sent
@@ -62,7 +62,7 @@ export class SecondReader {
         if (may === null) return { why: 'kept', details: '' }
         return { scores: await model.scores(may.question, may.texts, over.signal), model: model.name }
       } catch (err) {
-        if (err instanceof VectorProblem) return { why: 'away', details: err.message }
+        if (err instanceof VectorProblem) return { why: err.code === 'stopped' ? err.code : 'away', details: err.message }
         return { why: 'away', details: over.signal.aborted ? 'It was ended.' : `The model "${model.name}" did not answer.` }
       }
     }

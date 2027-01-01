@@ -1,6 +1,6 @@
-/** What the page Searches shows of one search for whom (SCN-2): its steps, its money, what nobody read, and the words of each end. The rest runs in the browser (`e2e/cowork-searches.e2e.ts`). */
+/** What the page Searches shows of one search for whom (SCN-2, SCN-5): its steps, its money, what nobody read, and the words of each end. The rest runs in the browser (`e2e/cowork-searches.e2e.ts`). */
 import { describe, expect, test } from 'bun:test'
-import { CODE_SEARCH_LEFT_OUT, CODE_SEARCH_NOT_READ, CODE_SEARCH_REASONS, CODE_SEARCH_STATUSES, PlatformApiError, type CodeSearch, type CodeSearchSettings, type RepositoryCodeSearches } from '@nexgile/platform-client'
+import { CODE_SEARCH_LEFT_OUT, CODE_SEARCH_NOT_READ, CODE_SEARCH_REASONS, CODE_SEARCH_STAGES, CODE_SEARCH_STATUSES, CODE_SEARCHES, PlatformApiError, type CodeSearch, type CodeSearchKind, type CodeSearchSettings, type RepositoryCodeSearches } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -12,7 +12,7 @@ import { NoSearchYet, SearchCard } from '../SearchCard'
 import { bodyOf } from '../SearchSettings'
 import { limitIn, nextLimit } from '../StartDialog'
 import { firstOf, withSearch } from '../use-searches'
-import { plannedWords, statusWords } from '../words'
+import { foundWords, KIND_KEYS, plannedWords, resultWords, stageNumbers, stageWords, statusWords, testsWords, unknownWords } from '../words'
 
 setupI18n()
 const t = i18n.t.bind(i18n)
@@ -25,7 +25,7 @@ const search = (over: Partial<CodeSearch> = {}): CodeSearch => ({
   id: id(1), repository: { id: id(900), fullName: 'acme/shop-demo' }, search: 'weaknesses', scope: 'all', trigger: 'person', requestedBy: { userId: id(5), displayName: 'Olivia Owner' }, branch: 'main', commit: '3f2a1bc94d5e6f708192a3b4c5d6e7f809182736', since: null,
   status: 'running', reason: null, waitsUntil: null, costUsd: 6.1, expectedUsd: 14, limitUsd: 20, model: 'claude-opus', workedSeconds: 845, notRead: 0, createdAt: AT, startedAt: AT, finishedAt: null, mayStop: true, mayContinue: false,
   stages: [{ stage: 'understand', state: 'done', done: 32, total: null }, { stage: 'decide', state: 'done', done: 9, total: null }, { stage: 'follow', state: 'works', done: 61, total: 140 }, { stage: 'disprove', state: 'waits', done: 0, total: 18 }, { stage: 'write', state: 'waits', done: null, total: null }],
-  counts: { files: 0, lines: 0, parts: 0, partsRead: 0, suspicions: 0, disproved: 0, unchecked: 0, holds: 0, added: 0, back: 0, gone: 0, quiet: 0 }, notReadParts: [], leftOut: [], picture: null, notes: { file: null, page: false }, ...over,
+  counts: { files: 0, lines: 0, parts: 0, partsRead: 0, suspicions: 0, disproved: 0, unchecked: 0, holds: 0, added: 0, back: 0, gone: 0, quiet: 0 }, notReadParts: [], leftOut: [], picture: null, notes: { file: null, page: false }, unknownLanguages: [], tests: null, ...over,
 })
 const card = (over: Partial<CodeSearch> = {}, aiSettingsHref: string | null = '/ai') => html(<SearchCard search={search(over)} busy={false} isOther={false} findingsHref="/findings" aiSettingsHref={aiSettingsHref} onStop={() => {}} onContinue={() => {}} refused={null} />)
 
@@ -67,7 +67,8 @@ describe('one search', () => {
     expect(page).not.toContain('<b>')
     expect(wordsOf(page)).toContain('7 more parts were not read')
     expect(wordsOf(page)).toContain('and 3 more')
-    expect(wordsOf(card({ notRead: 1, notReadParts: [{ title: '', files: 49_000, why: 'too_many_files' }] }))).toContain('49,000 more files where something could be weak were not read')
+    expect(wordsOf(card({ notRead: 1, notReadParts: [{ title: '', files: 49_000, why: 'too_many_files' }] }))).toContain('49,000 more files where something could be found were not read')
+    expect(wordsOf(card({ search: 'unused_code', notRead: 1, notReadParts: [{ title: '', files: 12, why: 'too_much' }] }))).toContain('Pieces in 12 more files were not looked at')
   })
   test('what agents wrote and what the repository says is text only', () => {
     const evil = '<img src=x onerror=alert(1)>\u202Etxt'
@@ -88,11 +89,11 @@ describe('one search', () => {
 
 const settings = (over: Partial<CodeSearchSettings> = {}): CodeSearchSettings => ({ atNight: false, eachMonth: false, beforeVersion: false, versionBranches: 'release/*', timeZone: 'UTC', limitUsd: 20, nightLimitUsd: 5, notes: '', version: 0, changedAt: null, nextAt: null, ...over })
 const of = (over: Partial<RepositoryCodeSearches> = {}, kind: Partial<RepositoryCodeSearches['searches'][number]> = {}): RepositoryCodeSearches => ({
-  repository: { id: id(900), fullName: 'acme/shop-demo', defaultBranch: 'main' }, searches: [{ search: 'weaknesses', settings: settings(), latest: null, lastAt: null, ...kind }], notReady: null, mayStart: true, mayManage: true, ...over,
+  repository: { id: id(900), fullName: 'acme/shop-demo', defaultBranch: 'main' }, searches: [{ search: 'weaknesses', settings: settings(), latest: null, lastAt: null, open: null, notReady: null, ...kind }], notReady: null, mayStart: true, mayManage: true, ...over,
 })
 
 describe('what to look for', () => {
-  const lookFor = (value: RepositoryCodeSearches) => html(<LookFor of={value} busy={false} isOther={false} onPlanned={() => {}} onSettings={() => {}} onStart={() => {}} />)
+  const lookFor = (value: RepositoryCodeSearches) => html(<LookFor of={value} busy={false} isOther={false} shownId={id(77)} findingsHrefOf={(search) => `/found/${search}`} searchHrefOf={(one) => `/search/${one}`} onPlanned={() => {}} onSettings={() => {}} onStart={() => {}} />)
   test('says when it begins by itself', () => {
     expect(plannedWords(t, settings({ atNight: true, eachMonth: true }))).toBe('each night what changed, each month all')
     expect(plannedWords(t, settings({ beforeVersion: true }))).toBe('before a version what changed (release/*)')
@@ -106,11 +107,75 @@ describe('what to look for', () => {
     const isOff = (page: string) => /<button[^>]*disabled=""[^>]*data-start=/.test(page)
     expect([isOff(lookFor(of())), isOff(lookFor(of({}, { latest: search() }))), isOff(lookFor(of({ notReady: 'no_ai_connection' })))]).toEqual([false, true, true])
   })
+  test('one search that cannot begin says why, and the others can', () => {
+    const graph = { ...of().searches[0]!, search: 'unused_code' as const, notReady: 'no_code_graph' as const }
+    const page = lookFor({ ...of(), searches: [...of().searches, graph] })
+    const [first, second] = page.split('data-kind="unused_code"')
+    expect([/disabled=""[^>]*data-start=/.test(first!), /disabled=""[^>]*data-start=/.test(second!), /<input[^>]* disabled=""/.test(second!)]).toEqual([false, true, true])
+    expect(wordsOf(second!)).toContain('This search needs the code graph. It is switched off for this organisation.')
+    // what was planned before the graph was switched off can still be taken back
+    expect(/<input[^>]* disabled=""/.test(lookFor(of({}, { ...graph, settings: settings({ atNight: true }) })))).toBe(false)
+  })
+  test('what is open leads to the view of its kind, and one at work to its own page', () => {
+    const open = { findings: 9, files: 4, worst: { value: 214, unit: 'questions' as const, of: 'one page of 50 orders' }, lines: null, coverage: null }
+    const page = lookFor(of({}, { search: 'slow_places', open, latest: search({ search: 'slow_places' }) }))
+    expect(page).toContain('href="/found/slow_places"')
+    expect(wordsOf(page)).toContain('found 9, the worst: about 214 questions for one page of 50 orders')
+    expect(page).toContain(`href="/search/${id(1)}"`)
+    expect(lookFor(of({}, { latest: search({ id: id(77) }) }))).not.toContain('href="/search/')
+    expect(lookFor(of({}, { open: { ...open, findings: 0 } }))).not.toContain('href="/found/')
+  })
   test('the first settings are in the time zone of whoever writes them', () => {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     expect(bodyOf(settings({ timeZone: 'UTC' })).timeZone).toBe(here)
     expect(bodyOf(settings({ timeZone: 'Asia/Tokyo', version: 2 })).timeZone).toBe('Asia/Tokyo')
     expect(Object.keys(bodyOf(settings()))).not.toContain('nextAt')
+  })
+})
+
+describe('each kind of search', () => {
+  const says = (words: string) => { expect(words).not.toMatch(/web\.searches|\{\{|undefined/); return words }
+  test('has a name, stages with numbers, and a sentence for what came out', () => {
+    for (const kind of CODE_SEARCHES) {
+      says(t(KIND_KEYS[kind].name) + t(KIND_KEYS[kind].inRepository, { repository: 'x' }))
+      for (const stage of CODE_SEARCH_STAGES[kind]) says(stageWords(t, { stage }) + stageNumbers(t, { stage, state: 'done', done: 1, total: 2 }))
+      const counts = { ...search().counts, suspicions: 9, holds: 2, disproved: 6, unchecked: 1, added: 1, back: 1, gone: 1, quiet: 1 }
+      expect(says(resultWords(t, { search: kind, counts }).join(' ')).match(/\./g)!.length).toBeGreaterThanOrEqual(7)
+      says(resultWords(t, { search: kind, counts: search().counts }).join(' '))
+    }
+    expect(new Set(CODE_SEARCHES.map((kind) => resultWords(t, { search: kind, counts: { ...search().counts, holds: 1 } })[0])).size).toBe(CODE_SEARCHES.length)
+  })
+  test('the first and the last numbers of the stages are what they count', () => {
+    const at = (stage: CodeSearch['stages'][number]['stage'], state: 'waits' | 'works' | 'done', done: number | null, total: number | null = null) => stageNumbers(t, { stage, state, done, total })
+    expect([at('list_pages', 'done', 12), at('ask_graph', 'done', 1), at('count_work', 'done', 1_240), at('match_tests', 'done', 3)]).toEqual(['12 pages', '1 piece', '1,240 places', '3 places'])
+    expect([at('follow_work', 'works', 3, 20), at('seek_users', 'waits', 0, 18), at('walk_pages', 'waits', 0, 12), at('read_behaviour', 'works', null)]).toEqual(['3 of 20', '18 wait', null, null])
+  })
+  const open = { findings: 22, files: 4, worst: null, lines: null, coverage: null }
+  const found = (kind: CodeSearchKind, over: object = {}, latest: CodeSearch | null = null) => foundWords(t, { search: kind, open: { ...open, ...over }, latest })
+  test('what is open of it stands in one line', () => {
+    expect(foundWords(t, { search: 'barriers', open: null, latest: null })).toBeNull()
+    expect(found('weaknesses')).toBe('found 22')
+    expect(found('slow_places', { worst: { value: 1.5, unit: 'milliseconds', of: null } })).toBe('found 22, the worst: about 1.5 ms')
+    expect([found('slow_places'), found('unused_code', { lines: 3_100 }), found('unused_code', { findings: 1, lines: 1 })]).toEqual(['found 22', 'found 22, 3,100 lines', 'found 1, 1 line'])
+    expect([found('barriers', { findings: 7 }), found('barriers', { findings: 1, files: 1 })]).toEqual(['found 7 in 4 files', 'found 1 in 1 file'])
+    expect(found('missing_tests', { coverage: { percent: 61.4, file: 'coverage/lcov.info', at: null } })).toBe('found 22, coverage 61%')
+    expect(found('missing_tests', {}, search({ tests: { files: 0, coverage: null } }))).toBe('found 22, there are no tests')
+    expect([found('missing_tests'), found('barriers', { findings: 0 }), found('missing_tests', { findings: 0, coverage: { percent: 100, file: 'x', at: null } })]).toEqual(['found 22', 'nothing is open', 'nothing is open, coverage 100%'])
+  })
+  test('a language that it does not know is named, and never more than anybody reads', () => {
+    expect(unknownWords(t, search())).toBeNull()
+    expect(unknownWords(t, search({ search: 'unused_code', unknownLanguages: ['COBOL'] }))).toBe('The code graph does not know COBOL. Nothing is said about that code.')
+    expect(unknownWords(t, search({ search: 'slow_places', unknownLanguages: Array.from({ length: 9 }, (_, n) => `L${n}`) }))).toContain('L5, and 3 more no program marks')
+    expect(card({ search: 'unused_code', unknownLanguages: ['<b>\u202E'] })).not.toMatch(/<b>|\u202E/)
+  })
+  test('what tests there are is said, with the file that says how much they run through', () => {
+    expect(testsWords(t, { files: 0, coverage: null })).toBe('There are no tests in this repository.')
+    expect(testsWords(t, { files: 40, coverage: { percent: 61, file: 'coverage/lcov.info', at: null } })).toBe('40 files with tests. They run through 61% of the code, as coverage/lcov.info says.')
+    expect(testsWords(t, { files: 1, coverage: null })).toStartWith('1 file with tests. No file says')
+    expect(wordsOf(card({ search: 'missing_tests', tests: { files: 0, coverage: null } }))).toContain('There are no tests in this repository.')
+  })
+  test('one that looks at everything each time says no more than when it comes', () => {
+    expect([settings({ atNight: true, eachMonth: true }), settings({ eachMonth: true }), settings()].map((one) => plannedWords(t, one, 'unused_code'))).toEqual(['each night when something changed', 'each month', 'only when somebody starts it'])
   })
 })
 
@@ -130,9 +195,11 @@ describe('which search is shown', () => {
 describe('the address', () => {
   test('leads to a repository, to a search, and to a new one', () => {
     expect(searchesPath('acme')).toBe('/o/acme/agents/searches')
-    expect(searchesPath('acme', { repositoryId: id(900), isStarting: true })).toBe(`/o/acme/agents/searches?repository=${id(900)}&start=weaknesses`)
-    expect(placeOf('', `?repository=${id(900)}&start=weaknesses`)).toEqual({ searchId: null, repositoryId: id(900), isStarting: true, isWrong: false })
-    expect(placeOf(`${id(1)}/`, '?repository=x')).toEqual({ searchId: id(1), repositoryId: null, isStarting: false, isWrong: false })
+    expect(searchesPath('acme', { repositoryId: id(900), starting: 'slow_places' })).toBe(`/o/acme/agents/searches?repository=${id(900)}&start=slow_places`)
+    expect(placeOf('', `?repository=${id(900)}&start=weaknesses`)).toEqual({ searchId: null, repositoryId: id(900), starting: 'weaknesses', isWrong: false })
+    for (const kind of CODE_SEARCHES) expect(placeOf('', `?start=${kind}`).starting).toBe(kind)
+    expect([placeOf('', '?start=1').starting, placeOf('', '').starting, placeOf(id(1), '?start=barriers').starting]).toEqual(['weaknesses', null, null])
+    expect(placeOf(`${id(1)}/`, '?repository=x')).toEqual({ searchId: id(1), repositoryId: null, starting: null, isWrong: false })
   })
   test('what can be no search is said to be none', () => {
     expect(placeOf('../x', '').isWrong).toBe(true)

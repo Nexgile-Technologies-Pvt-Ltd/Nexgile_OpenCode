@@ -1,6 +1,6 @@
 /**
  * DSK-15: the signed list every update is checked against (update-signature.ts). The app's check of a download is
- * tested in apps/electron update-verify.test.ts, the signing at publish in scripts/__tests__/release-pipeline.test.ts.
+ * tested in update-verify.test.ts, the signing at publish in scripts/__tests__/release-pipeline.test.ts.
  */
 import { describe, expect, it } from 'bun:test'
 import { spawnSync } from 'child_process'

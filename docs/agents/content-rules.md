@@ -82,7 +82,7 @@ example that you changed stays as you changed it.
 
 ## Ready sets for laws and standards
 
-For SOC 2, ISO 27001, PCI DSS, the EU AI Act, the GDPR, HIPAA, finance in the EU and the fair treatment of groups there is a set with a switch: each rule with its place in the law, a question where only a person
+For SOC 2, ISO 27001, PCI DSS, privacy in California, Singapore and Australia, the rules for authorities of the United States and Australia, the EU AI Act, the GDPR, HIPAA, finance in the EU and the fair treatment of groups there is a set with a switch: each rule with its place in the law, a question where only a person
 can answer, how it stands with it, and a report for an auditor. A set stands beside your own rules, and the stricter of both holds. [Ready sets of rules for laws and standards](rules-for-laws.md)
 has all of it.
 
@@ -106,6 +106,7 @@ place that says what each of them does.
 | `content.judged` | [Rules in words](checks-by-a-model.md) that a model judges: ready ones for laws and standards, and own ones. An area needs the part `organization_rules` and a `judge` model for it |
 | `content.severity` | [How bad](checks-by-a-model.md#how-bad-it-is-and-what-follows) a kind, a mark or a rule is, and what follows from each severity |
 | `content.sense` | [Texts by which nobody means anything](only-these-topics.md#texts-without-sense), such as random letters. An area needs the part `organization_rules` for it |
+| `content.classes` | [Classes of information](classes-of-information.md), such as PROTECTED: which models read a text of such a class, to which systems it goes, and which roles see its case. An area needs the part `organization_rules` for it |
 | `content.outsideCheckFails` | What follows when a check outside cannot answer |
 | `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |

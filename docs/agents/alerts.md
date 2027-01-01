@@ -35,7 +35,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `run_slow` | A run works for longer than `seconds`, without the time at which it waits for a person | |
 | `cost` | The models have cost more than `usd` US dollars on this day or in this month (`per`) | [`usage`](usage.md) |
 | `budget` | A budget, or any of them, is used up to `percent` | [`budgets`](budgets.md) |
-| `score` | The score of an agent is under `under`, on average of the last days with enough judged runs | [`quality`](quality.md) |
+| `score` | The score of an agent is under `under`, on average of the last days with enough judged runs. The message says how many days these are: the page Quality has the average of a week beside it | [`quality`](quality.md) |
 | `finding` | A [judge](judges.md#how-bad-a-finding-is) finds something in the real work of an agent that is at least as bad as `from`: `critical`, `high`, `medium` or `low`, which is what counts without it. [More below](#a-judge-finds-something-bad) | [`quality`](quality.md) |
 | `rule_found` | A [rule for texts](checks-by-a-model.md#what-the-rules-have-found) finds something that is at least as bad as `from`: `critical`, `high` (which counts without it), `medium` or `low`. With `rule` one rule alone. [More below](#a-rule-finds-something-in-a-text) | [`organization_rules`](content-rules.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
@@ -128,7 +128,7 @@ areas:
 
 A [budget](budgets.md#what-a-budget-says) can say itself who gets an email when it is used up (`tell`). That is an alert too, with the name `limit:<name of the budget>`: it stands in the list of what was told, somebody can take it, and its page leads to the limit. It is changed at the budget and not among the alerts, and does not count among the 100.
 
-An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. For an agent or a package the page [Problems](releases.md#when-an-agent-is-gone) says it too.
+An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget, a connection, an agent or a package that an alert names is gone, the page says so, because the alert never comes then. The page [Problems](releases.md#when-an-agent-is-gone) says it too.
 
 ## A chat in Teams or Slack
 

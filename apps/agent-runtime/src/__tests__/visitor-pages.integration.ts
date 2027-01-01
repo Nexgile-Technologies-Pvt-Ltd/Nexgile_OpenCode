@@ -53,7 +53,7 @@ test('the page with a link: with what the agent says first, in the language of t
   expect(settingsIn(html)).toMatchObject({ api: 'api/v1/public/finance/help', door: 'page', site: null, face: { state: 'open', language: 'de', name: 'Hilfe im Laden' } })
   const { headers } = answer
   expect(headers.get('content-security-policy')).toBe("default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'")
-  expect([headers.get('cache-control'), headers.get('set-cookie'), headers.get('referrer-policy'), headers.get('x-content-type-options')]).toEqual(['no-store', null, 'no-referrer', 'nosniff'])
+  expect([headers.get('cache-control'), headers.get('set-cookie'), headers.get('referrer-policy'), headers.get('x-content-type-options'), headers.get('x-robots-tag')]).toEqual(['no-store', null, 'no-referrer', 'nosniff', 'all'])
   expect((await fetch(`${program.url}/talk/finance/help`, { method: 'HEAD' })).status).toBe(200)
 })
 
@@ -61,6 +61,8 @@ test('a window: only the website that it says can draw it, and none that nobody 
   const answer = await get(windowAt)
   expect([answer.status, settingsIn(await answer.text())]).toMatchObject([200, { door: 'window', site: SHOP_SITE }])
   expect(answer.headers.get('content-security-policy')).toContain(`; frame-ancestors ${SHOP_SITE};`)
+  // whoever looks for the shop finds the shop, and not its window alone
+  expect(answer.headers.get('x-robots-tag')).toBe('noindex')
   for (const site of ['https://evil.example', 'http://shop.example', 'https://shop.example.evil.example', `${SHOP_SITE}; script-src *`, '*', "'self'", '']) {
     const refused = await get(`/talk/finance/help?door=window&site=${encodeURIComponent(site)}`)
     expect([site, refused.status]).toEqual([site, 404])

@@ -7,9 +7,11 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
 import { type AllHostedForOperators, type HostedForOperators, STUDIO_HOSTED_WATCH as W, type StudioHostedBreak, type StudioHostedWindow } from '@nexgile/platform-client'
+import { LookFor } from '@nexgile/ui/look-for'
 import { browserTimeZone, formatDate, formatDateTime, formatDateTimeRange, formatList, formatNumber, zoneName } from '../../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
+import { serverNow } from '../../../server-clock'
 import { ConfirmDialog } from '../../../settings/components/ConfirmDialog'
 import { TextArea, useLine } from '../../../settings/components/form-fields'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -35,6 +37,7 @@ import { TAG } from '../TrialCard'
 import { STILL } from '../trial-words'
 import { InsidePage } from './InsidePage'
 import { minutesOf, NOWS, percentOf, seesOf, spanOf, WHATS, watchProblem, whyOf } from './words'
+import { useMoreAgain } from '../../kept-place'
 
 export const operatorsPath = (place: { runtime?: string; door?: string; find?: string } = {}): string => {
   const query = new URLSearchParams(Object.entries(place).filter(([, value]) => value)).toString()
@@ -76,6 +79,7 @@ function Everything({ client, find }: { client: StudioClient; find: string }) {
     const all = await client.call('me.hosted.list', { query: { find, ...(after && { after }) } })
     return { items: all.runtimes, nextCursor: all.next, all }
   }, { keyOf: (one) => one.id })
+  useMoreAgain('hosted', list.status === 'ready' ? list.items.length : null, list.hasMore && !list.loadingMore && list.error === null ? () => void store.loadMore() : null)
   const [noOperator, noSupport] = [isNobody(list.error), isNobody(doors.error)]
   if (noOperator && noSupport) return <NotFoundPage />
   const isReady = (noOperator || list.status !== 'loading') && !doors.reading
@@ -130,7 +134,7 @@ function AllRuntimes({ client, find, list: { items, status, error, hasMore, load
       )}
       <div role="search" className="relative w-full max-w-sm">
         <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-secondary" />
-        <input type="search" dir="auto" maxLength={100} value={words} onChange={(event) => setWords(event.target.value)} aria-label={t('studio.hosted.operators.find')} placeholder={t('studio.hosted.operators.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-runtime="" />
+        <LookFor dir="auto" maxLength={100} value={words} onLook={setWords} aria-label={t('studio.hosted.operators.find')} placeholder={t('studio.hosted.operators.find')} className={`${FIELD} h-10 w-full ps-9`} data-hosted-find-runtime="" />
       </div>
       {status === 'loading' && <LoadingRows label={t('studio.hosted.operators.loading')} />}
       <SaidHere>{status === 'ready' && items.length === 0 && <p>{t(find ? 'studio.hosted.operators.foundNone' : 'studio.hosted.operators.none')}</p>}</SaidHere>
@@ -298,7 +302,7 @@ function AnnounceDialog({ client, hostedId = null, regions, onDone, onClose }: {
   const { t } = useTranslation()
   const [zone] = useState(browserTimeZone)
   const { id, fields, parts, busy, error, under, submit, forget } = useHostedForm<AnnounceField>({
-    place: `hosted.announce.${hostedId ?? 'region'}`, was: { region: regions[0]?.code ?? '', from: '', until: '', note: '' }, check: (typed) => checkAnnounced(typed, Date.now()), of: ANNOUNCE_PATHS, words: watchProblem,
+    place: `hosted.announce.${hostedId ?? 'region'}`, was: { region: regions[0]?.code ?? '', from: '', until: '', note: '' }, check: (typed) => checkAnnounced(typed, serverNow()), of: ANNOUNCE_PATHS, words: watchProblem,
     async send({ region, from, until, note }) {
       const { announced } = await client.call('me.hosted.announce', { body: { region: hostedId ? null : region, hostedId, from: new Date(timeOf(from)).toISOString(), until: new Date(timeOf(until)).toISOString(), note: note.trim() } })
       onDone(announced)

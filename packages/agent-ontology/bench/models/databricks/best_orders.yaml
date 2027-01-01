@@ -1,0 +1,11 @@
+version: 0.1
+source: |
+  SELECT customer_id, MAX(total) AS best
+  FROM shop.public.orders
+  GROUP BY customer_id
+dimensions:
+  - name: best
+    expr: best
+measures:
+  - name: average_best
+    expr: AVG(best)

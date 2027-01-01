@@ -9,7 +9,7 @@ export function Bar({ part }: { part: Pick<Part, 'used' | 'held' | 'limit' | 'is
     <div aria-hidden className="flex h-2 w-full overflow-hidden rounded-full bg-fill-selected forced-colors:border">
       {part !== null && <div className={`h-full ${COLOURS[levelOf(part)]}`} style={{ width: `${used}%` }} />}
       {/* what runs at work may still use, and may give back */}
-      <div className="h-full bg-foreground/30" style={{ width: `${held}%` }} />
+      <div className="h-full bg-foreground/30 forced-colors:bg-[GrayText]" style={{ width: `${held}%` }} />
     </div>
   )
 }

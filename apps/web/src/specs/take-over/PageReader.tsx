@@ -13,7 +13,7 @@ import type { PagesToTake, PageToTake, PageToTakeText } from '@nexgile/platform-
 import { isSpecDocumentKind } from '@nexgile/spec-editor'
 import { formatNumber } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { copyText } from '../components/copy-text'
 import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -23,7 +23,7 @@ import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { goToPlace } from '../sources/useRequirementSources'
 import { runReportPath, takeOverPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { changeWords, flagWords, isSamePage, isSentHere, madePath, mayReadPage, maySend, nextWaiting, pageKey, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
+import { changeWords, flagWords, isSamePage, isSentHere, madePath, mayReadPage, maySend, nextWaiting, pageKey, placeWords, textMark, typeWords, waits, type OwnWords, type PageRef, type PagesOf } from './model'
 import { ChangeText } from './ChangeText'
 import { keepWords, wordsOf } from './kept-words'
 import { SaidLine, SentLine, SentWords, WhoMay, type PagePlace } from './parts'
@@ -351,15 +351,17 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
   // ── taking it over ──
   const isBusy = pages.busy.has(key)
   const press = async () => {
+    const leadOn = wayFromHere()
     flush.current()
     // the next page of the list as it was when this one was read
     const next = nextWaiting(list.items, page)
     const took = await pages.take(page)
     if (!took || (took.is === 'there' && took.ownWordsLeft)) return
-    navigateShell(next ? takeOverPath(place.orgSlug, place.projectKey, of, next) : takeOverPath(place.orgSlug, place.projectKey, of))
+    leadOn(next ? takeOverPath(place.orgSlug, place.projectKey, of, next) : takeOverPath(place.orgSlug, place.projectKey, of))
   }
 
   const flags = useMemo(() => text?.flags ?? [], [text])
+  const called = useMemo(() => (text ? placeWords(text.markdown, text.kind, text.flags.flatMap((f) => f.anchor ?? [])) : null), [text])
   const sources = useMemo(() => text?.sources ?? [], [text])
   if (state.status === 'loading') return <SkeletonRows rows={8} label={t('specs.takeOver.loadingPage')} />
   if (state.status === 'error' || !text || !isSpecDocumentKind(text.kind)) return <SpecsProblemNotice problem={state.status === 'error' ? state.problem : { key: 'specs.takeOver.missing' }} onRetry={retry} />
@@ -380,7 +382,7 @@ function PageText({ client, orgId, projectId, list, of, page, place, owner, page
                 <span className="min-w-0 flex-1 basis-48 wrap-anywhere" dir="auto">{flagWords(flag, t)}</span>
                 {flag.anchor !== null && !page.change && (
                   <button type="button" className={`${SPECS_LINK_ACTION} text-accent pointer-coarse:min-h-11`} onClick={() => !goToPlace(editor.current, text.kind, flag.anchor!) && setSaid(t('specs.takeOver.placeGone'))} data-flag-place={flag.anchor}>
-                    {t('specs.takeOver.showPlace', { place: flag.anchor.replace(/^#/, '') })}
+                    {t('specs.takeOver.showPlace', { place: called?.get(flag.anchor) })}
                   </button>
                 )}
               </li>

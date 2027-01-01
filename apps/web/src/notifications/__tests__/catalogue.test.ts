@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, NOTIFICATION_TYPES_PUBLIC, PLUGIN_TROUBLES, RECOVERY_PAUSES, TASK_FULL_BY } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
 import { formatDate, formatDateTime } from '../../format'
 import { FOR_OTHERS, descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
@@ -47,10 +47,10 @@ describe('the catalogue and its words', () => {
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.promotion.waits', 'studio.promotion.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
     // so are the notes on the pictures (FLW-8)
-    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
-    // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
+    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.promotion.waits', 'studio.promotion.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.agents.nobody', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
+    // who answers for an agent, and the branches of a project, are new parts of Studio with a switch of their own (LIB-1, BLD-9)
     expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.answer.not_right', 'studio.rules.waits', 'studio.rules.decided', 'studio.unit.no_administrator', 'studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.decided', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
     // and the units of an organisation (ORG-3)
     expect(ofStudio({ studio: true, studioOrg: false })).not.toContain('studio.unit.no_administrator')
@@ -71,7 +71,25 @@ describe('the catalogue and its words', () => {
     expect(ofStudio({ studio: true, personal: true })).toEqual(['studio.part.opened', 'studio.trial.ends', 'studio.hosted.needs_you', 'studio.hosted.export_ready', 'studio.hosted.break', 'studio.hosted.planned', 'studio.hosted.limit', 'studio.hosted.help', 'studio.hosted.update', 'studio.hosted.restore', 'studio.hosted.takeaway', 'studio.given.ended', 'studio.given.answered', 'studio.all_runtimes.weekly', 'studio.finding.critical', 'studio.finding.back', 'studio.finding.given', 'studio.findings.digest'])
     // projects that organisations give to each other (LIB-4)
     expect(ofStudio({ studio: true, studioGiven: false })).toEqual(ofStudio({ studio: true }).filter(type => !type.startsWith('studio.given.')))
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 34)
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 36)
+  })
+
+  test('CMP-8: a source that changed is told with what it means, and nobody is told in their own space that somebody else put something right', () => {
+    const ofMap = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter((type) => type.startsWith('company_map.'))
+    expect(ofMap({ companyMap: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.source_repaired', 'company_map.note_asked', 'company_map.note_decided', 'company_map.worse', 'company_map.wrong_found', 'company_map.wrong_answered', 'company_map.number_told', 'company_map.watch_stopped'])
+    expect(ofMap({ companyMap: true, personal: true })).toEqual(['company_map.changed', 'company_map.source_changed', 'company_map.worse', 'company_map.wrong_found', 'company_map.wrong_answered', 'company_map.number_told', 'company_map.watch_stopped'])
+    const said = (type: string, payload: Record<string, unknown>) => detailOf({ type, payload }, lineWords((key) => key, 'en'))
+    for (const what of ['stopped', 'asked', 'back']) expect(said('company_map.source_changed', { what, name: 'ERP' })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'ERP' } })
+    for (const what of ['constructor', 'else', 3, undefined]) expect(said('company_map.source_changed', { what, name: 'ERP' })).toBeNull()
+  })
+
+  test('DRF-3: a document that changed is told with its name only to somebody who may open it', () => {
+    const said = (type: string, payload: Record<string, unknown>) => detailOf({ type, payload }, lineWords((key) => key, 'en'))
+    for (const [what, key] of [['stopped', 'paperStopped'], ['asked', 'paperAsked'], ['back', 'paperBack']] as const) {
+      expect(said('company_map.source_changed', { what, name: null, source: null })).toEqual({ key: `web.notifications.inbox.companyMap.${key}`, values: {} })
+      expect(said('company_map.source_changed', { what, name: 'Sales handbook.docx', source: null })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'Sales handbook.docx' } })
+    }
+    expect(said('company_map.source_repaired', { name: null, source: null })).toEqual({ key: 'web.notifications.inbox.companyMap.paperRepaired', values: {} })
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
@@ -164,7 +182,7 @@ describe('linesOf', () => {
   }
 
   test('every type says what it is about, except the ones about the space itself, which the row names', () => {
-    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'role_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_ending', 'setup.step_received']
+    const alone = ['customer_key.locked', 'guest.questions', 'invitation.received', 'guest.invitation_received', 'join_request.accepted', 'role_request.accepted', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_ending', 'setup.step_received']
     const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => !FOR_OTHERS.has(type) || type === 'studio.given.waits').filter(type => {
       const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, WORDS)
       return !subject && !detail
@@ -268,6 +286,87 @@ describe('linesOf', () => {
     }
     // a reason of a newer server
     expect(words('moon')).toEqual({ subject: 'Our Claude', detail: null })
+  })
+
+  test('a shared sign-in of the browser that needs a person says where, and why', () => {
+    const at = { signInId: 'x', name: 'staging.shop.test', environment: 'staging' }
+    const words = (why: string) => linesOf({ type: 'browser.sign_in_stopped', payload: { ...at, why } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    expect(new Set(BROWSER_SIGN_IN_STOPS.map((why) => words(why).detail?.key)).size).toBe(5)
+    for (const why of BROWSER_SIGN_IN_STOPS) {
+      expect(words(why).subject).toBe('staging.shop.test')
+      expect(Object.hasOwn(en, words(why).detail!.key)).toBe(true)
+    }
+    expect(words('moon')).toEqual({ subject: 'staging.shop.test', detail: null })
+  })
+
+  test('what changed in the company map names the entry, what became of it, and where the reader uses it (CMP-7)', () => {
+    const payload = { kind: 'number', id: 'turnover', title: 'Turnover', more: 0, places: ['Weekly turnover', 'Board numbers'], morePlaces: 0, since: null, at: '2026-12-23T14:05:00.000Z' }
+    const words = (over: Record<string, unknown>) => linesOf({ type: 'company_map.changed', payload: { ...payload, ...over } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` })
+    const all = COMPANY_MAP_BECAME.map((became) => words({ became }))
+    expect(new Set(all.map(({ detail }) => detail?.key)).size).toBe(COMPANY_MAP_BECAME.length)
+    for (const { subject, detail } of all) {
+      expect([subject, detail!.values]).toEqual(['Turnover', { places: 'Weekly turnover, Board numbers' }])
+      expect(en[detail!.key]).toContain('{{places}}')
+    }
+    expect(words({ became: 'changed', more: 2, morePlaces: 3 })).toEqual({ subject: 'Turnover +2', detail: { key: 'web.notifications.inbox.mapChanged.changed', values: { places: 'Weekly turnover, Board numbers, +3' } } })
+    // of a newer server, or without its places
+    for (const over of [{ became: 'moved' }, { became: 'changed', places: undefined }]) expect(words(over)).toEqual({ subject: 'Turnover', detail: null })
+  })
+
+  test('a note beside the company map: who asks, and which of the two is right (CMP-6)', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { word: 'active customer', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` })
+    expect(words('company_map.note_asked', { actorName: 'Olivia Owner', entry: null })).toEqual({ subject: 'active customer', detail: { key: 'web.notifications.inbox.mapNoteAsked', values: { actorName: 'Olivia Owner' } } })
+    expect(words('company_map.note_asked', { actorName: null }).detail!.values).toEqual({ actorName: 'Somebody' })
+    const keys = COMPANY_NOTE_CHOICES.map((right) => words('company_map.note_decided', { right }).detail!.key)
+    expect(new Set(keys).size).toBe(3)
+    for (const key of keys) expect(en[key]).toBeString()
+    expect(words('company_map.note_decided', { right: 'neither' })).toEqual({ subject: 'active customer', detail: null })
+  })
+
+  test('PRV-2: what answers worse is told with how many questions there are, and without their words', () => {
+    const words = (payload: Record<string, unknown>) => linesOf({ type: 'company_map.worse', payload }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject, more) => `${subject} +${more}` }).detail
+    expect(words({ what: 'version', worse: 2 })).toEqual({ key: 'web.notifications.inbox.companyMap.worseVersion', values: { count: 2 } })
+    expect(words({ what: 'model', worse: 1 })).toEqual({ key: 'web.notifications.inbox.companyMap.worseModel', values: { count: 1 } })
+    for (const not of [{}, { what: 'another', worse: 1 }, { what: 'version', worse: '2' }]) expect(words(not)).toBeNull()
+  })
+
+  test('USE-6: a watched number is told with its value only to whoever may ask for it', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    const number = { title: 'Delivered on time', by: null, is: 'under', value: '93.1', limit: '95', before: '95.6', unit: '%' }
+    expect(words('company_map.number_told', number)).toMatchObject({ subject: 'Delivered on time', detail: { key: 'web.notifications.inbox.numberTold.under', values: { value: '93.1%', limit: '95%' } } })
+    for (const [is, key] of [['over', 'over'], ['changes', 'changes'], ['no_value', 'noValue']] as const) expect(words('company_map.number_told', { ...number, is }).detail!.key).toBe(`web.notifications.inbox.numberTold.${key}`)
+    const closed = words('company_map.number_told', { ...number, title: null, value: null, limit: null, before: null, unit: null, by: 'Olivia Owner' })
+    expect(closed).toMatchObject({ detail: { key: 'web.notifications.inbox.numberTold.closed', values: { name: 'Olivia Owner' } } })
+    for (const is of ['constructor', 3, undefined]) expect(words('company_map.number_told', { ...number, is }).detail).toBeNull()
+    for (const why of ['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer']) expect(en[words('company_map.watch_stopped', { title: null, why }).detail!.key]).toBeString()
+    for (const why of ['constructor', 3, undefined]) expect(words('company_map.watch_stopped', { why }).detail).toBeNull()
+  })
+
+  test('DRF-5: what became of an answer that somebody called wrong is told without a word of theirs', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { wrongId: 'x', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    for (const [type, what, key] of [['found', 'found', 'wrongFound'], ['found', 'unsure', 'wrongUnsure'], ['answered', 'better', 'wrongBetter'], ['answered', 'right', 'wrongRight'], ['answered', 'refused', 'wrongRefused']] as const) expect(words(`company_map.wrong_${type}`, { what })).toEqual({ subject: null, detail: { key: `web.notifications.inbox.companyMap.${key}`, values: {} } })
+    for (const what of ['constructor', 'else', 3, undefined]) expect(words('company_map.wrong_found', { what }).detail).toBeNull()
+  })
+
+  test('the notice about the company map is listed only where there is one', () => {
+    const listed = (companyMap?: boolean) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap }).filter(({ type }) => type.startsWith('company_map.')).length
+    expect([listed(), listed(true), listed(false)]).toEqual([10, 10, 0])
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { companyMap: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size - 10)
+  })
+
+  test('what is said of a plugin names it, and what is wrong', () => {
+    const words = (type: string, payload: Record<string, unknown>) => linesOf({ type, payload: { name: 'ticket-helper', ...payload } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
+    const all = [
+      ...[{ version: '1.2.0', more: 0 }, { version: null, more: 0 }, { version: '1.2.0', more: 1 }].map((payload) => words('plugins.version.waits', { ...payload, marketplace: null })),
+      ...(['not_read', 'gone', 'refused'] as const).map((problem) => words('plugins.place.problem', { isMarketplace: false, problem })),
+      ...PLUGIN_TROUBLES.map((what) => words('plugins.trouble', { what, workspaceId: 'x', workspace: 'shop' })),
+    ]
+    expect(new Set(all.map(({ detail }) => detail?.key)).size).toBe(9)
+    for (const { subject, detail } of all) {
+      expect(subject).toBe('ticket-helper')
+      expect(Object.hasOwn(en, detail!.key) || Object.hasOwn(en, `${detail!.key}_other`)).toBe(true)
+    }
+    expect(words('plugins.trouble', { what: 'moon', workspace: 'shop' })).toEqual({ subject: 'ticket-helper', detail: null })
   })
 
   test('a payload without its number, or from a newer server, shows the project', () => {
@@ -476,6 +575,29 @@ describe('a release of Studio (#1580)', () => {
     // a newer server's word, or no version: the project alone
     expect(lines('decided', { what: 'moved' })).toEqual({ subject: 'Refunds', detail: null })
     expect(lines('waits', { version: 7 })).toEqual({ subject: 'Refunds', detail: null })
+  })
+})
+
+describe('a branch that somebody brings into another one (BLD-9)', () => {
+  test('the project, and who did what with which branches', () => {
+    const payload = { projectId: 'p', promotionId: 'r', name: 'Refunds', from: 'new-form', into: 'main', actorName: 'Ada' }
+    const lines = (type: string, more: object = {}) => linesOf({ type: `studio.promotion.${type}`, payload: { ...payload, ...more } }, { ...WORDS, somebody: 'Somebody' })
+    const said = (type: string, more: object = {}) => {
+      const { key, values } = lines(type, more).detail!
+      return (en as Record<string, string>)[key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values[name]))
+    }
+    expect(lines('waits').subject).toBe('Refunds')
+    expect(said('waits')).toBe('Ada wants to bring “new-form” into “main”.')
+    expect(['yes', 'no', 'came_in', 'withdrawn', 'undone'].map(what => said('decided', { what }))).toEqual([
+      'Ada said yes to “new-form” for “main”.', 'Ada said no to “new-form” for “main”.', 'Ada said yes, and “new-form” came into “main”.', 'Ada withdrew “new-form” for “main”.', 'Ada brought “new-form” back from “main”.',
+    ])
+    // nobody's name: it happened at the host
+    expect(['came_in', 'closed', 'withdrawn'].map(what => said('decided', { what, actorName: null }))).toEqual([
+      'Somebody merged the pull request, and “new-form” came into “main”.', 'The pull request ended, and “new-form” did not come into “main”.', 'Somebody withdrew “new-form” for “main”.',
+    ])
+    // a newer server's word, or no branch: the project alone
+    expect(lines('decided', { what: 'moved' })).toEqual({ subject: 'Refunds', detail: null })
+    expect(lines('waits', { into: 7 })).toEqual({ subject: 'Refunds', detail: null })
   })
 })
 

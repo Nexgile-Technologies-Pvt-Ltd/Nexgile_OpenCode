@@ -74,5 +74,8 @@ test('no word of a letter and no reason of the model is in the log, and what the
   expect(JSON.stringify(program.lines)).not.toMatch(/percent off|costs you nothing|as safe as it gets|It is against|guaranteed/)
   const tables = new Set<string>()
   for await (const { table, text } of letters.rows()) if (text.includes('It is guaranteed.')) tables.add(table)
-  expect([...tables].toSorted()).toEqual(['operation_outputs', 'run_events'])
+  // the sentence that the rule quotes is encrypted with what is personal in the case, and whoever may read the values reads it in the record
+  expect([...tables]).toEqual(['operation_outputs'])
+  const refused = letters.runs.get(`L-${all.find((i) => kindOf(i) === 'promise')}`)!
+  expect(JSON.stringify((await letters.ask(program, `/runs/${refused}/events`))!.body)).toContain('It is guaranteed.')
 })

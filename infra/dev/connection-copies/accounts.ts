@@ -30,6 +30,8 @@ export interface CopySignIn {
   sign_in?: JsonObject | 'key' | 'none'
   fields?: Record<string, string>
   given?: Record<string, string>
+  /** What an administrator lets some actions go to. Without it, each goes exactly where the check wants it to. */
+  only?: Record<string, Record<string, string[]>>
   /** Where a token is only made when somebody asks for it. */
   token?(apps: Apps): Promise<string>
   /** The same account at another interface of the vendor, where a token holds only at one. */
@@ -40,6 +42,8 @@ export interface CopySignIn {
   finds?(apps: Apps): Promise<Record<string, string>>
   /** What a person does over there when the check asks them to. */
   person?(apps: Apps, does: PersonDoes): Promise<unknown>
+  /** When the check begins. Else on a working day at eleven, as `START` of the tests says. */
+  at?: string
   /** What the copy is called in `apps.state`, when it is not the name of the system. */
   service?: string
 }
@@ -83,8 +87,16 @@ const markOf = ({ words }: PersonDoes): string => /Nexgile check \d+/.exec(words
 /** Without one, nobody can make a row from a template. */
 const usualTask = (apps: Apps): Promise<unknown> => apps.do('notion', 'template', { title: 'A usual task', database: 'Tasks', text: '- [ ] Write down what is wrong' })
 
+const INSTANTLY: CopySignIn = {
+  secret: instantlyKey('fabrikam'), given: { sender: 'mia@fabrikam-lamps.test', reader: 'reader@elsewhere.test', credit: 'yes' },
+  person: async (apps, does) => { const name = `${markOf(does)} a campaign`; await apps.do('instantly', 'let_it_send', { campaign: name }); await apps.do('instantly', 'answer_comes', { campaign: name, from: 'reader@elsewhere.test', text: 'Here is an answer.' }) },
+}
+
 export const COPIES: Readonly<Record<string, CopySignIn>> = {
   asana: { secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' } },
+  // of the four teams of the company, only the third one is theirs
+  'asana-in-one-team': { system: 'asana', secret: asanaToken('adam'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email } },
+  'asana-without-teams': { system: 'asana', secret: asanaToken('olivia'), fields: { workspace: DEV_ASANA.workspace }, given: { colleague: personOf('mia').email, goal: 'Open five shops' }, before: async (apps) => void (await apps.do('asana', 'organization', { is: false })) },
   calendly: { secret: calendlyToken('mia'), person: (apps, does) => apps.do('calendly', 'book', { link: does.link, guest: 'otto', as: markOf(does) }) },
   clickup: { secret: clickupToken('eddie'), fields: { workspace: CLICKUP_WORKSPACE } },
   confluence: { secret: confluenceToken('mia', true), fields: { cloud: DEV_CONFLUENCE.cloud, site: DEV_CONFLUENCE.site } },
@@ -98,7 +110,13 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     person: (apps, does) => apps.do('intercom', 'write', { customer: 'kim', text: markOf(does) }),
   },
   linear: { secret: linearKey('eddie') },
-  hubspot: { secret: deskToken('hubspot', 'mia'), person: (apps, does) => apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) },
+  hubspot: {
+    secret: deskToken('hubspot', 'mia'),
+    person: (apps, does) => {
+      const [mail] = /[\w-]+@example\.com/.exec(does.words.en) ?? []
+      return mail === undefined ? apps.do('hubspot', 'write', { customer: 'kim', text: 'Please help.', subject: markOf(does) }) : apps.do('hubspot', 'send_form', { values: { email: mail, message: 'Please help.' } })
+    },
+  },
   'microsoft-365': {
     service: 'microsoft', secret: '', sign_in: { area: { client_id: DEV_ENTRA.connections.clientId } }, fields: OFFICE_FIELDS, given: OFFICE, before: officeBefore, finds: officeFinds,
     token: (apps) => graphOf(() => apps).asPerson('mia', 'User.Read', ...OFFICE_AT.graph),
@@ -126,10 +144,17 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
   slack: { secret: DEV_SLACK_APP.botToken, given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
   'slack-person': { system: 'slack', secret: DEV_SLACK_APP.userToken('mia'), given: { channel: idOf('C0', 'general'), mail: personOf('mia').email } },
   discord: { secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general, server: DISCORD_SERVER, role: DISCORD_ROLES.guest } },
+  // whether a thread lies in a channel that is on the list has to be asked first
+  'discord-listed': {
+    system: 'discord', secret: DEV_DISCORD_BOT.token, given: { channel: DISCORD_CHANNELS.general, server: DISCORD_SERVER, role: DISCORD_ROLES.guest },
+    only: Object.fromEntries(['send-message', 'delete-channel'].map((action) => [action, { channel: [DISCORD_CHANNELS.general] }])),
+  },
   telegram: {
     secret: DEV_TELEGRAM_BOT.token, given: { chat: String(telegramUser(personOf('mia'))), group: String(TELEGRAM_GROUP.id) },
     before: (apps) => { apps.do('telegram', 'say', { person: 'mia', text: 'Hello' }); apps.do('telegram', 'group', { person: 'mia', add: true }); return apps.do('telegram', 'admin', {}) },
   },
+  // Telegram tells of a group other things than of a chat with one person
+  'telegram-group': { system: 'telegram', secret: DEV_TELEGRAM_BOT.token, given: { chat: String(TELEGRAM_GROUP.id), group: String(TELEGRAM_GROUP.id) }, before: (apps) => { apps.do('telegram', 'group', { person: 'mia', add: true }); return apps.do('telegram', 'admin', {}) } },
   'sap-s4hana': { service: 'sap', secret: deskToken('sap', 'adam'), fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user }, given: { order: '4500000001', customer: '17100001', taxCode: 'V0' } },
   successfactors: {
     secret: `${certificate.key}\n${certificate.certificate}`, sign_in: { certificate: { client_id: DEV_SUCCESSFACTORS.clientId, user: DEV_SUCCESSFACTORS.user } }, fields: { host: DEV_SUCCESSFACTORS.host, company: DEV_SUCCESSFACTORS.company },
@@ -174,10 +199,9 @@ export const COPIES: Readonly<Record<string, CopySignIn>> = {
     secret: instagramToken('mia'), sign_in: { area: { client_id: DEV_INSTAGRAM.clientId } }, finds: async (apps) => ({ picture: `${apps.at('www.instagram.com')}/made-up/picture.jpg` }),
     person: (apps, does) => (does.link!.includes('ig.me') ? apps.do('instagram', 'message', { text: markOf(does), as: 'una' }) : apps.do('instagram', 'comment', { post: does.link, text: markOf(does), as: 'una' })),
   },
-  instantly: {
-    secret: instantlyKey('fabrikam'), given: { sender: 'mia@fabrikam-lamps.test', reader: 'reader@elsewhere.test', credit: 'yes' },
-    person: async (apps, does) => { const name = `${markOf(does)} a campaign`; await apps.do('instantly', 'let_it_send', { campaign: name }); await apps.do('instantly', 'answer_comes', { campaign: name, from: 'reader@elsewhere.test', text: 'Here is an answer.' }) },
-  },
+  instantly: INSTANTLY,
+  // a campaign that waits for the morning says why it does not send
+  'instantly-at-night': { ...INSTANTLY, system: 'instantly', at: '2027-03-31T22:00:00Z' },
   'google-workspace': { service: 'google', secret: '', sign_in: { area: { client_id: 'nexgile' } }, given: { colleague: 'editor@acme.test' }, token: (apps) => googleOf(() => apps).asPerson('mia', 'openid', 'userinfo.email', ...Object.keys(APPS['google-workspace']!.rights)) },
   'google-workspace-program': {
     system: 'google-workspace', service: 'google', secret: '', sign_in: { service_account: { acts_for: ['member@acme.test'] } }, given: { colleague: 'editor@acme.test', mailbox: 'member@acme.test' },

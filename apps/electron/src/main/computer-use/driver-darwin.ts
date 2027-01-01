@@ -8,6 +8,7 @@
  */
 
 import type { ComputerUseMouseButton, ComputerUseScrollDirection, ComputerUseWindow } from '@nexgile/shared/computer-use/types'
+import { LIST_WINDOWS_JXA } from '@nexgile/shared/computer-use/darwin-windows'
 import { run, type ComputerUseDriver } from './driver'
 import type { KeyCombo } from '@nexgile/shared/computer-use/keys'
 
@@ -40,25 +41,6 @@ function jxa(script: string, timeoutMs = 10_000): Promise<string> {
 function appleScript(script: string, timeoutMs = 30_000): Promise<string> {
   return run('osascript', ['-e', script], { timeoutMs })
 }
-
-const LIST_WINDOWS_JXA = `
-ObjC.import('CoreGraphics');
-ObjC.import('AppKit');
-var front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
-var frontPid = front ? front.processIdentifier : -1;
-var list = ObjC.deepUnwrap($.CGWindowListCopyWindowInfo(1 | 16 /* OnScreenOnly | ExcludeDesktopElements */, 0)) || [];
-var out = []; var focusedSet = false;
-for (var i = 0; i < list.length; i++) {
-  var w = list[i];
-  if (w.kCGWindowLayer !== 0) continue;
-  var b = w.kCGWindowBounds || {};
-  var focused = !focusedSet && w.kCGWindowOwnerPID === frontPid;
-  if (focused) focusedSet = true;
-  out.push({ id: String(w.kCGWindowNumber), app: w.kCGWindowOwnerName || '', title: w.kCGWindowName || '', pid: w.kCGWindowOwnerPID,
-    bounds: { x: b.X || 0, y: b.Y || 0, width: b.Width || 0, height: b.Height || 0 }, focused: focused });
-}
-JSON.stringify(out);
-`
 
 function mouseJxa(body: string): string {
   return `ObjC.import('CoreGraphics');

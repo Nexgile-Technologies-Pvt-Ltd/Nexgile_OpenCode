@@ -4,13 +4,15 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AuditDetailsOf, AuditAction } from '../../audit/catalogue.ts'
-import { mayReleaseProject } from '../branches/check.ts'
 import type { BranchActor, BranchEnv } from '../branches/service.ts'
+import { changesArrived } from '../improve/service.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { bringApprovals, bringTheRest, type ApprovedWords } from './along.ts'
 import { Branches, countAgain } from './branches.ts'
-import type { Point } from './history.ts'
-import { endPromotion, putRequest, type PromotionRequest, type PromotionRow } from './store.ts'
+import type { Has, Point } from './history.ts'
+import { tellWhoeverAsked } from './notices.ts'
+import { NOT_SURE, seenBy } from './seen.ts'
+import { endPromotion, findPromotion, putRequest, type PromotionRequest, type PromotionRow } from './store.ts'
 
 export type RecordActor = Pick<BranchActor, 'audit' | 'meta'>
 
@@ -33,28 +35,26 @@ export interface Arrived {
 export async function settle(env: BranchEnv, tx: OrgTx, by: RecordActor & { userId: string | null }, mainId: string, { id, source, target, before, version, paths, approvedBefore }: Arrived): Promise<void> {
   const now = new Date(env.now())
   const { edges } = await Branches.of(tx, mainId)
-  const since = new Date(Math.max(0, ...edges.filter(({ from, to }) => (from === source.branch && to === target) || (from === target && to === source.branch)).map(({ at }) => at.getTime())))
+  const seen = { target: seenBy(edges, target, NOT_SURE), source: seenBy(edges, source.branch) }
   await keepVersions(tx, source.branch, [source.version], 'branch')
   await keepVersions(tx, target, [before, version], 'branch')
   await endPromotion(tx, id, { state: 'done', before, version, changedCount: paths.length, approvedBefore }, { userId: by.userId, at: now })
+  await tellWhoeverAsked(env, tx, by.userId, (await findPromotion(tx, mainId, id))!, 'came_in')
   const approvals = await bringApprovals(tx, source.branch, { id: target, version }, paths, now)
-  const { cases } = await bringTheRest(env, tx, source.branch, target, since, now)
+  const { cases } = await bringTheRest(env, tx, source.branch, target, seen, now)
   await countAgain(tx, mainId, target)
+  let has: Has | null = null
+  await changesArrived(env, tx, by, target, version, async (branch) => (has ??= (await Branches.of(tx, mainId)).history.has({ branch: target, version })).get(branch) ?? 0)
   await record(env, tx, by, 'studio.promotion.done', mainId, { promotionId: id, from: source.branch, version: source.version, into: target, newVersion: version, changedFiles: paths.length, approvals, cases })
 }
 
-/**
- * Who lets it into the target: whoever asked for it, when they may release the project, or whoever said yes and may release it still. `also`: a person who
- * merged it at the host with an account that is linked with theirs here.
- */
-export async function letInBy(tx: OrgTx, { targetId, askedBy, answers }: Pick<PromotionRow, 'targetId' | 'askedBy' | 'answers'>, also: string | null = null): Promise<string | null> {
-  for (const id of [askedBy, ...answers.filter(({ said }) => said === 'yes').map(({ userId }) => userId), also]) if (id !== null && (await mayReleaseProject(tx, targetId, id))) return id
-  return null
-}
+/** Everybody who said yes to it. */
+export const yesOf = ({ answers }: Pick<PromotionRow, 'answers'>): string[] => answers.filter(({ said }) => said === 'yes').map(({ userId }) => userId)
 
 /** It ended without coming in. What the host still has of it is closed by the job. */
 export async function endWithout(env: BranchEnv, tx: OrgTx, by: RecordActor & { userId: string | null }, row: PromotionRow, state: 'closed' | 'withdrawn', request: PromotionRequest | null = row.request): Promise<void> {
   await endPromotion(tx, row.id, { state }, { userId: by.userId, at: new Date(env.now()) })
+  await tellWhoeverAsked(env, tx, by.userId, row, state)
   if (request) await putRequest(tx, row.id, request)
   await record(env, tx, by, 'studio.promotion.ended', row.projectId, { promotionId: row.id, state })
 }

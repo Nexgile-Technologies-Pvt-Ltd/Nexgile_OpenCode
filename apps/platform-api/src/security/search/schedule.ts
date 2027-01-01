@@ -50,7 +50,7 @@ export async function beginDueSearches(env: SearchEnv, signal?: AbortSignal): Pr
     (tx: Tx) => tx.named('code_search.due')<Due>`
       select s.org_id as "orgId", s.repository_id as "repositoryId", s.search from code_search_settings s
         join organizations o on o.id = s.org_id join repositories r on r.org_id = s.org_id and r.id = s.repository_id
-      where least(s.next_at, s.version_due_at) <= ${at} and o.suspended_at is null and o.deleted_at is null and r.removed_at is null
+      where least(s.next_at, s.version_due_at) <= ${at} and o.suspended_at is null and o.key_locked_at is null and o.deleted_at is null and r.removed_at is null
       order by least(s.next_at, s.version_due_at) limit ${IN_A_LOOK}`,
     { name: 'code_search.due' },
   )
@@ -109,7 +109,7 @@ export async function beginDue(env: SearchEnv, { orgId, repositoryId, search }: 
       await putOff(tx, settings, reason, new Date(now + AGAIN_MS))
       const repository = await repositoryRow(tx, repositoryId)
       const branch = reason === 'version' ? settings.versionDueBranch : (repository?.defaultBranch ?? null)
-      if (!env.enabled(orgId) || !env.hasRunners || !repository || branch === null) return (await isOver(tx, settings, reason, now)), null
+      if (!env.enabled(orgId) || !env.hasRunners(orgId) || !repository || branch === null) return (await isOver(tx, settings, reason, now)), null
       const base = await lastCompleted(tx, repositoryId, search, [branch, repository.defaultBranch ?? branch])
       const [whole] = await tx.named('code_search.last_whole')<{ at: Date }>`
         select max(finished_at) as at from code_searches where org_id = ${tx.orgId} and repository_id = ${repositoryId} and search = ${search} and scope = 'all' and status = 'completed'`

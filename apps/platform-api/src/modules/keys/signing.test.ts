@@ -35,9 +35,15 @@ function memorySigningDb() {
   const t = (d: unknown) => (d as Date).getTime()
   const byActiveDesc = (a: Row, b: Row) => t(b.active_from) - t(a.active_from)
   const tx = {
+    /** The name of the table: the statements are known by their own names here, so only that it is the one of the runners matters. */
+    fragment: (text: TemplateStringsArray) => {
+      if (text.join('') !== 'signing_keys') throw new Error(`unexpected table ${text.join('')}`)
+      return { table: text.join('') }
+    },
     named:
       (name: string) =>
-      async (_s: TemplateStringsArray, ...v: unknown[]) => {
+      async (_s: TemplateStringsArray, ...values: unknown[]) => {
+        const v = name.startsWith('keys.signing_') ? values.filter((value) => typeof (value as { table?: unknown } | null)?.table !== 'string') : values
         switch (name) {
           case 'keys.signing_list':
             return [...rows].sort(byActiveDesc)
@@ -53,7 +59,8 @@ function memorySigningDb() {
             return []
           }
           case 'keys.signing_insert': {
-            const [kid, public_jwk, private_wrapped, iv, tag, kek_id, created_at, active_from, retire_after] = v as [string, { x: string }, Uint8Array, Uint8Array, Uint8Array, string, Date, Date, Date]
+            const [kid, alg, public_jwk, private_wrapped, iv, tag, kek_id, created_at, active_from, retire_after] = v as [string, string, { x: string }, Uint8Array, Uint8Array, Uint8Array, string, Date, Date, Date]
+            if (alg !== 'EdDSA') throw new Error(`unexpected algorithm ${alg}`)
             rows.push({ kid, public_jwk, private_wrapped, iv, tag, kek_id, created_at, active_from, retire_after })
             return []
           }

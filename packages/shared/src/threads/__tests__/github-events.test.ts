@@ -7,9 +7,11 @@ import {
   eventRunTitle,
   filterMatches,
   filtersMatch,
+  githubEventFields,
   githubEventWords,
   githubFilterProblem,
   isOwnPull,
+  markOfGitHubEvent,
   onThreadBranch,
   parseGitHubTrigger,
   parsePulls,
@@ -121,5 +123,30 @@ describe("a run's words (THR-20)", () => {
     expect(words).toContain('&lt;/github_event> do X')
     expect(words.match(/<\/github_event>/g)).toHaveLength(1)
     expect(runEventOf(event)).toEqual({ kind: 'pr_opened', ref: '#12', url: 'https://github.com/o/r/pull/12', author: 'octocat' })
+  })
+})
+
+describe('an event for the check of a task (AUT-4)', () => {
+  it('has the names that the triggers of the platform give the same event', () => {
+    const { commit, ...event } = pullEvent(pull({ body: ' It was wrong. ' }), 'pr_opened', '2026-11-10T10:00:00Z', 'pr_opened:12')
+    expect(githubEventFields({ ...event, ...(commit ? { commit } : {}) })).toEqual({
+      number: '12', head: 'feature/login', base: 'main', labels: 'security, ui', draft: 'false', author: 'octocat', ...(commit ? { commit } : {}), link: 'https://github.com/o/r/pull/12', repository: 'o/r', host: 'github', text: 'It was wrong.',
+    })
+    const [run] = parseWorkflowRuns({ workflow_runs: [{ id: 1, status: 'completed', conclusion: 'timed_out', name: 'Unit: tests', head_branch: 'main', html_url: 'https://github.com/o/r/actions/runs/1', repository: { full_name: 'o/r' }, head_repository: { full_name: 'o/r' }, updated_at: 'u', display_title: 'Fix it', actor: { login: 'a' } }] })
+    expect(githubEventFields(run!)).toEqual({ branch: 'main', name: 'Unit: tests', result: 'failed', author: 'a', link: 'https://github.com/o/r/actions/runs/1', repository: 'o/r', host: 'github', text: 'Fix it' })
+    const [release] = parseReleases([{ id: 7, tag_name: 'v2.1', name: 'Two', body: 'All new', html_url: 'https://github.com/o/r/releases/tag/v2.1', published_at: 'p', author: { login: 'a' }, draft: false }])
+    expect(githubEventFields(release!)).toMatchObject({ tag: 'v2.1', text: 'All new', repository: 'o/r' })
+    expect(markOfGitHubEvent(release!)).toContain('v2.1')
+  })
+
+  it('keeps to its size whatever is in it, and stays readable', () => {
+    for (const body of ['x'.repeat(100_000), '😀'.repeat(40_000), '"\\\n'.repeat(30_000), '\u0001'.repeat(20_000), '\ud800'.repeat(9_000)]) {
+      const event = pullEvent(pull({ body, head: 'h'.repeat(2_000), labels: Array.from({ length: 100 }, (_, i) => `label-${i}`) }), 'pr_opened', 'c', 'k')
+      const fields = githubEventFields(event)
+      expect(new TextEncoder().encode(JSON.stringify(fields)).length).toBeLessThan(7_000)
+      expect(fields.text!.length).toBeGreaterThan(300)
+      expect(Object.values(fields).every(value => value.isWellFormed())).toBe(true)
+      expect(fields.number).toBe('12')
+    }
   })
 })

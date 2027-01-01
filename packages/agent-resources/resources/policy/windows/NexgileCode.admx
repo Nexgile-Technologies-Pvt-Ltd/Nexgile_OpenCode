@@ -38,6 +38,12 @@
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
+    <policy name="AllowCloudFolders" class="Both" displayName="$(string.AllowCloudFolders)" explainText="$(string.AllowCloudFolders_Explain)" key="SOFTWARE\Policies\Nexgile\NexgileCode" valueName="AllowCloudFolders">
+      <parentCategory ref="NexgileCode" />
+      <supportedOn ref="SUPPORTED_NexgileCode_1" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
     <policy name="HighestPermissionMode" class="Both" displayName="$(string.HighestPermissionMode)" explainText="$(string.HighestPermissionMode_Explain)" presentation="$(presentation.HighestPermissionMode)" key="SOFTWARE\Policies\Nexgile\NexgileCode">
       <parentCategory ref="NexgileCode" />
       <supportedOn ref="SUPPORTED_NexgileCode_1" />

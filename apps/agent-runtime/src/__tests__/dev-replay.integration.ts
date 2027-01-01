@@ -353,7 +353,8 @@ describe.skipIf(process.platform === 'win32')('a run that people decided at a te
     change(join(same, 'workflows/post.yaml'), 'kind: file, required: true }', 'kind: file, required: true, types: [application/pdf] }')
     await other.line(/^INV-P which: the answer of the recording is not taken\. This question does not take such a file, only application\/pdf\.$/)
     await stop(other)
-  }, 60_000)
+    // it starts the Runtime three times, here and in CI with every part of it on
+  }, 120_000)
 
   test('files with which a run began: a test hands its texts in, somebody else a file in the Console, and the agents of the colleague read both (FIL-1)', async () => {
     const folder = finance.fill(join(folders.root, 'papers'))
@@ -541,7 +542,8 @@ test('one run starts the same workflow several times, also inside another one: e
   await again.line(/: as in the recording, \d+ steps\.$/)
   await again.line(/^Replayed 1 run: as in the recording\.$/)
   await stop(again)
-}, 60_000)
+  // it starts the Runtime three times
+}, 120_000)
 
 test('a run that somebody has ended is not recorded, because nobody ends it in the replay', async () => {
   const folder = finance.fill(join(folders.root, 'ended'))

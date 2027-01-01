@@ -77,7 +77,8 @@ export function createStudioText({ settings, areaSettings, meanings, topics, jud
       ...(ofVersion?.notHeld ?? []).map(({ what, why }): TriedGap => ({ gap: 'server', name: what.slice('checks.'.length), why })),
     ]
     if (measure) {
-      const asked = policy.judged ?? { questions: [], own: [], model: null }
+      // how often the model is right can be known before the area has the part in which the rules hold
+      const asked = joined.judged ?? { questions: [], own: [], model: null }
       const measured = (measure.rule === null ? null : await measures.go(area, asked, measure.rule, { again: measure.again })) ?? (await measures.look(area, asked))
       log.info('studio_rule_measured', { order: id, area, rule: measure.rule, rules: measured.rules.length })
       return { locked: await lockText({ mine, other: key, way: 'to-studio', order: id }, { ...NOT_TRIED, gaps, measured } satisfies TriedText) } satisfies StudioLinkTriedText

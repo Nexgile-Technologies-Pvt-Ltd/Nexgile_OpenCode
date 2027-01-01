@@ -136,7 +136,8 @@ const BITBUCKET_RULES: readonly Rule[] = [
   { method: 'POST', rest: /^\/branches$/ },
   { method: 'POST', rest: /^\/pull-requests$/ },
   { method: 'PUT', rest: new RegExp(`^/pull-requests/${N}$`) },
-  { method: 'POST', rest: new RegExp(`^/pull-requests/${N}/merge$`) },
+  // `reopen`: a part of a stack that the server closed with the branch below it (PRQ-10)
+  { method: 'POST', rest: new RegExp(`^/pull-requests/${N}/(?:merge|reopen)$`) },
   { method: 'POST', rest: new RegExp(`^/pull-requests/${N}/comments$`) },
   { method: 'PUT', rest: new RegExp(`^/pull-requests/${N}/comments/${N}$`) },
   { method: 'POST', rest: new RegExp(`^/commits/${SHA}/builds$`) },

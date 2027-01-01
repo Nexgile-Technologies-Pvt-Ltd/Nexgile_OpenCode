@@ -669,7 +669,7 @@ describe("an event of the server's webhook", () => {
   test('of a server that nobody connected, of another kind, or of another relay goes nowhere', async () => {
     const c = await connectedServer()
     expect((await c.relay.event(event({ source: 'other' }))).status).toBe(200)
-    expect((await c.relay.event(event({ event: 'Pipeline Hook' }))).status).toBe(200)
+    expect((await c.relay.event(event({ event: 'Wiki Page Hook' }))).status).toBe(200)
     const { relay: stranger } = await pairedWithGit()
     expect((await stranger.event(event())).status).toBe(200)
     expect((await c.relay.event(event(), { key: stranger.keys.privateKey })).status).toBe(401)

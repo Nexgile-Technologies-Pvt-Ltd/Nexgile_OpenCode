@@ -333,6 +333,7 @@ actions:
     docs: *absences
     changes: true
     undo: null
+    no_way_back: takes_back
     repeat: look
     right: Time Management Object Permissions
     input: { type: object, properties: { request: &request { type: string, title: Number of the absence, maxLength: 128 } }, required: [request] }

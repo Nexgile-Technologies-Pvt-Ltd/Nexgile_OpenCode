@@ -5,7 +5,8 @@
  * What the parts mean is the same for all of them and stands in `write.ts`. A new system is one more object of this kind.
  */
 import type { ColumnSort } from '../from-sql/plain.ts'
-import type { SqlEngine } from '../from-sql/describe.ts'
+import type { AskedEngine } from '../from-sql/describe.ts'
+import { APP_SQL } from './duckdb.ts'
 
 /** By which clock a column writes its times. `instant`: it knows its zone. `local`: it has the time of a wall clock. `day`: it holds days alone. */
 export type TimeSort = 'instant' | 'local' | 'day'
@@ -32,6 +33,8 @@ export interface QuestionSql {
   sameAddress(name: string, sort: ColumnSort, text: PlaceText): string
   /** A text by which its different values are told apart, in the way of `same`. */
   apart(text: string): string
+  /** A text whose signs count one by one, as a program outside of the database compares them. Not there: they do so already. */
+  exactly?(text: string): string
   /** Where a text begins in another one, counted from 1, or 0. */
   position(whole: string, part: string): string
   /** A column with numbers, so that nothing is lost when it is added up or multiplied. */
@@ -54,6 +57,8 @@ export interface QuestionSql {
   later(time: string, minutes: string): string
   dayOf(time: string): string
   daysBetween(from: string, to: string): string
+  /** 1440, where the minutes of 4,000 years are more than the usual whole number of the database holds. Without it, 1440 is enough. */
+  minutesOfDay?: string
   /** A number of the answer as a text with all its digits. */
   written(number: string): string
   /** Of a day or a time, as a whole number. */
@@ -64,6 +69,8 @@ export interface QuestionSql {
   limited(query: string, rows: number): string
   /** What stands there when the order does not matter, for a system that takes the first rows of an order alone. */
   anyOrder: string
+  /** A text as the order of letters of a language sees it, for a system that has none of its own. Where two are the same there, the texts themselves decide. */
+  inOrder?(text: string): string
 }
 
 const isLongText = (type: string): boolean => /^(?:n?text|xml|json)\b/i.test(type)
@@ -84,7 +91,8 @@ const postgres: QuestionSql = {
   position: (whole, part) => `strpos(${whole}, ${part})`,
   number: (name) => `${name}::numeric`,
   count: (what) => `count(${what})`,
-  divided: (left, right) => `${left} / nullif(${right}, 0)`,
+  // a whole number divided by another one, such as the average of days, would lose what is behind the point
+  divided: (left, right) => `(${left})::numeric / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/.test(type) ? 'instant' : 'local'),
   fixedDay: (day) => `date '${day}'`,
@@ -94,6 +102,7 @@ const postgres: QuestionSql = {
   later: (time, minutes) => `(${time} + ${minutes} * interval '1 minute')`,
   dayOf: (time) => `(${time})::date`,
   daysBetween: (from, to) => `(${to} - ${from})`,
+  minutesOfDay: '1440::bigint',
   written: (number) => `(${number})::text`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -115,6 +124,7 @@ const mysql: QuestionSql = {
   sameColumns: (left, right) => `(${sameInMysql(left, () => right)})`,
   sameAddress: (name, sort, text) => `(${sameInMysql(mysql.text(name, sort), text)})`,
   apart: (text) => lettersOfMysql('upper', text),
+  exactly: (text) => `convert(${text} using utf8mb4) collate utf8mb4_bin`,
   position: (whole, part) => `locate(${lettersOfMysql('upper', part)}, ${lettersOfMysql('upper', whole)})`,
   number: (name, { kind, type }) => (/^(?:float|double|real)/i.test(type) ? `cast(${name} as decimal(65, 15))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(30, 0))` : name),
   count: (what) => `count(${what})`,
@@ -149,6 +159,7 @@ const sqlserver: QuestionSql = {
   sameColumns: (left, right) => `${letters(left)} = ${letters(right)}`,
   sameAddress: (name, _, text) => `${letters(name)} = ${letters(text())}`,
   apart: letters,
+  exactly: (text) => `cast(${text} as nvarchar(max)) collate Latin1_General_100_BIN2`,
   position: (whole, part) => `charindex(${part}, ${wide(whole)})`,
   number: (name, { kind, type }) => (/^(?:float|real)/i.test(type) ? `cast(${name} as decimal(38, 10))` : /money/i.test(type) ? `cast(${name} as decimal(19, 4))` : kind === 'integer' || kind === 'boolean' ? `cast(${name} as decimal(19, 0))` : name),
   count: (what) => `count_big(${what})`,
@@ -160,7 +171,8 @@ const sqlserver: QuestionSql = {
   inUtc: (name) => `cast(switchoffset(${name}, 0) as datetime2)`,
   later: (time, minutes) => `dateadd(minute, ${minutes}, cast(${time} as datetime2))`,
   dayOf: (time) => `cast(${time} as date)`,
-  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  // the days of a million rows are more than its usual whole number holds
+  daysBetween: (from, to) => `cast(datediff(day, ${from}, ${to}) as bigint)`,
   written: (number) => `cast(${number} as varchar(80))`,
   part: (unit, time) => `datepart(${unit}, ${time})`,
   // the order of letters of "position" does it
@@ -211,6 +223,7 @@ const snowflake: QuestionSql = {
   sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
   sameAddress: (name, sort, text) => `lower(${snowflake.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
+  exactly: (text) => `collate(${text}, '')`,
   position: (whole, part) => `charindex(${part}, ${whole})`,
   number: (name, { kind, type }) => (/^float/i.test(type) ? `cast(${name} as number(38, 10))` : kind === 'boolean' ? `cast(${name} as number(1, 0))` : name),
   count: (what) => `count(${what})`,
@@ -241,6 +254,7 @@ const databricks: QuestionSql = {
   sameColumns: (left, right) => `collate(${left}, 'UTF8_BINARY') = collate(${right}, 'UTF8_BINARY')`,
   sameAddress: (name, sort, text) => `lower(${databricks.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
+  exactly: (text) => `collate(${text}, 'UTF8_BINARY')`,
   position: (whole, part) => `locate(${part}, ${whole})`,
   // a whole number of 32 bits times another one can be too large for 32 bits
   number: (name, { kind, type }) => (/^(?:float|double)/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' || /int$/i.test(type) ? `cast(${name} as decimal(20, 0))` : name),
@@ -254,6 +268,7 @@ const databricks: QuestionSql = {
   later: (time, minutes) => `(${time} + ${minutes} * interval '1' minute)`,
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
+  minutesOfDay: 'cast(1440 as bigint)',
   written: (number) => `cast(${number} as string)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -271,6 +286,7 @@ const bigquery: QuestionSql = {
   sameColumns: (left, right) => `collate(${left}, '') = collate(${right}, '')`,
   sameAddress: (name, sort, text) => `lower(${bigquery.text(name, sort)}) = lower(${text()})`,
   apart: (text) => text,
+  exactly: (text) => `collate(${text}, '')`,
   position: (whole, part) => `strpos(${whole}, ${part})`,
   // a sum of whole numbers with 64 bits would fail at the first one that is too large
   number: (name, { kind, type }) => (/^FLOAT/i.test(type) ? `round(cast(${name} as bignumeric), 10)` : kind === 'boolean' ? `cast(${name} as int64)` : `cast(${name} as bignumeric)`),
@@ -302,6 +318,7 @@ const redshift: QuestionSql = {
   // a column can be one whose capitals do not count, and two different ones cannot be compared
   sameColumns: (left, right) => `collate(${left}, 'cs') = collate(${right}, 'cs')`,
   sameAddress: (name, sort, text) => `lower(${redshift.text(name, sort)}) = lower(${text()})`,
+  exactly: (text) => `collate(${text}, 'cs')`,
   // blanks at the end say nothing when it compares two texts
   apart: (text) => `rtrim(${text})`,
   position: (whole, part) => `strpos(${whole}, ${part})`,
@@ -323,4 +340,4 @@ const redshift: QuestionSql = {
   anyOrder: '',
 }
 
-export const QUESTION_SQL: Readonly<Record<SqlEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift }
+export const QUESTION_SQL: Readonly<Record<AskedEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, ...APP_SQL }

@@ -38,10 +38,12 @@ export type PermissionLevel = 'read' | 'write'
  *
  * SCN-3: what GitHub found in the code, secrets and packages. No set holds them, because each of the three may be missing: security/sources/github.ts asks for
  * the one that a call needs, to read, and to write only when it closes or opens an entry again there.
+ *
+ * AUT-3: `deployments`, for the start of a task when a deployment finished (cowork/repository-news); with it the App can be told of `deployment_status`.
  */
-export const OPTIONAL_PERMISSIONS = Object.freeze({ repository_creation: 'write', security_events: 'write', secret_scanning_alerts: 'write', vulnerability_alerts: 'write' }) satisfies Readonly<Record<string, PermissionLevel>>
+export const OPTIONAL_PERMISSIONS = Object.freeze({ repository_creation: 'write', security_events: 'write', secret_scanning_alerts: 'write', vulnerability_alerts: 'write', deployments: 'read' }) satisfies Readonly<Record<string, PermissionLevel>>
 
-export const TOKEN_PERMISSIONS = ['contents', 'pull_requests', 'issues', 'checks', 'statuses', 'actions', 'metadata', 'repository_creation', 'security_events', 'secret_scanning_alerts', 'vulnerability_alerts'] as const
+export const TOKEN_PERMISSIONS = ['contents', 'pull_requests', 'issues', 'checks', 'statuses', 'actions', 'metadata', 'repository_creation', 'security_events', 'secret_scanning_alerts', 'vulnerability_alerts', 'deployments'] as const
 export type TokenPermission = (typeof TOKEN_PERMISSIONS)[number]
 export type PermissionMap = Partial<Record<TokenPermission, PermissionLevel>>
 
@@ -58,7 +60,10 @@ export const APP_PERMISSIONS: Readonly<Record<Exclude<TokenPermission, keyof typ
 
 /** The webhook events the App subscribes to (step 1); `installation` and `installation_repositories` come by default. */
 /** SYNC-6: `issue_comment` carries `/nexgile drift` on a pull request (it needs Issues read, which the App has as write). */
-export const APP_EVENTS = ['check_run', 'check_suite', 'issue_comment', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'repository', 'status'] as const
+/** AUT-3: `issues`, `release` and `workflow_run` start tasks at once. An App without them is looked at by the clock. */
+export const APP_EVENTS = ['check_run', 'check_suite', 'issue_comment', 'issues', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'release', 'repository', 'status', 'workflow_run'] as const
+/** The events that need an optional permission: GitHub sends them once the owner of the App chose both. */
+export const OPTIONAL_EVENTS = ['deployment_status'] as const
 
 export const PERMISSION_SETS = {
   runner: { contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },

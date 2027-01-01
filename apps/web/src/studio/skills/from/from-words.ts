@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { SKILL_TEXT } from '@nexgile/agent-spec/skills'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioSkillFollows, StudioSkillInfo, StudioSkillLicence, StudioSkillNotice, StudioSkillRef, StudioSourceProblem } from '@nexgile/platform-client'
-import { dayBefore, formatDate, formatLongDay, formatNumber } from '../../../format'
+import { dayBefore, dayHere, formatDate, formatLongDay, formatNumber } from '../../../format'
 import { serverNow } from '../../../server-clock'
 import type { BadgeLook } from '../parts'
 import { markedCodes, type NoticeCode } from '../skill-words'
@@ -13,7 +13,7 @@ export function sinceWords(t: TFunction, at: string, now = serverNow()): string 
   const day = formatDate(at)
   if (day === formatDate(now)) return t('studio.skills.from.since.today')
   if (day === formatDate(dayBefore(now))) return t('studio.skills.from.since.yesterday')
-  return t('studio.skills.from.since.day', { day: formatLongDay(at, new Date(now).toISOString().slice(0, 10)) })
+  return t('studio.skills.from.since.day', { day: formatLongDay(at, dayHere(now)) })
 }
 
 export const shortCommit = (commit: string): string => commit.slice(0, 7)

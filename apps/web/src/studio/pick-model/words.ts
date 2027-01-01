@@ -11,6 +11,13 @@ type Needs = StudioModelChoice['needs']
 export const LEVELS: Readonly<Record<TaskLevel, string>> = { easy: 'studio.pick.level.easy', middle: 'studio.pick.level.middle', hard: 'studio.pick.level.hard' }
 /** The same in a sentence. */
 export const LEVEL_NAMES: Readonly<Record<TaskLevel, string>> = { easy: 'studio.pick.levelName.easy', middle: 'studio.pick.levelName.middle', hard: 'studio.pick.levelName.hard' }
+/** Why the first one is proposed. Tests that ran and were right with none of the models decide nothing, and "no test has run" would not be true. */
+export function whyOf({ by, picked }: Pick<StudioModelChoice, 'by' | 'picked'>): string | null {
+  const tried = picked.flatMap(({ result }) => (result ? [result] : []))
+  if (by === 'level' && tried.length > 0 && tried.every(({ right }) => right === 0)) return 'studio.pick.why.noneRight'
+  return by && WHY[by]
+}
+const WHY: Readonly<Record<NonNullable<StudioModelChoice['by']>, string>> = { tests: 'studio.pick.why.tests', level: 'studio.pick.why.level', order: 'studio.pick.why.order' }
 export const AS: Readonly<Record<PickedAs, string>> = { proposal: 'studio.pick.as.proposal', cheaper: 'studio.pick.as.cheaper', stronger: 'studio.pick.as.stronger', other: 'studio.pick.as.other' }
 
 const REASONS: Readonly<Record<LevelReason, string>> = {

@@ -10,13 +10,13 @@ import type { ProductMerge, ProductMergeList, SpecProjectDetail } from '@nexgile
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
-import { navigateShell, useShellSearch } from '../../shell/router'
+import { useShellSearch, useWayFromHere } from '../../shell/router'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import type { ParityProblem } from '../parity/model'
 import { featuresPath } from '../paths'
 import { StartDialog } from './dialogs'
@@ -24,6 +24,7 @@ import { MergeView } from './MergeView'
 import { mergeProblem, mergeSearch, readMergeQuery } from './model'
 
 function Merges({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const search = useShellSearch()
   const query = useMemo(() => readMergeQuery(search), [search])
@@ -60,7 +61,7 @@ function Merges({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   const named = query.merge ? merges.find((m) => m.id === query.merge) : undefined
   const merge = named ?? merges[0]
   const gone = query.merge !== null && !named
-  const open = (id: string | null, isGone = false) => navigateShell(`${window.location.pathname}${mergeSearch({ merge: id })}`, { isGone })
+  const open = (id: string | null, isGone = false) => leadOn(`${window.location.pathname}${mergeSearch({ merge: id })}`, { isGone })
   const put = (saved: ProductMerge) => {
     // a read that started before this answer is older than it
     round.current += 1

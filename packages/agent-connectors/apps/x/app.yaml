@@ -261,6 +261,7 @@ actions:
     docs: https://docs.x.com/x-api/posts/delete-post
     changes: true
     undo: null
+    no_way_back: gone
     repeat: key
     asks_first: [{ because: deletes }]
     shows: post-that-goes
@@ -376,6 +377,7 @@ actions:
     docs: https://docs.x.com/x-api/direct-messages/create-dm-message-by-participant-id
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     shows: message-to-come
     right: [dm.write, dm.read, tweet.read, users.read]

@@ -144,6 +144,7 @@ async function takeIn(env: StudioGitEnv, orgId: string, projectId: string, one: 
     if (!(err instanceof ApiError)) throw err
     if (err.code === 'limit_reached') return 'full'
     const reason = (err.details as { reason?: string } | undefined)?.reason
+    if (reason === 'step_name') return 'step'
     if (reason === 'name_taken' || reason === 'name_meets' || reason === 'folder_taken') return 'name_taken'
     // somebody deleted or disconnected the project, or took the branch in at the same moment
     if (err.code === 'not_found' || err.code === 'conflict') return 'same'

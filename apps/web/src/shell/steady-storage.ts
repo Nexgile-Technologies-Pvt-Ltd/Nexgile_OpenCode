@@ -41,6 +41,9 @@ export function steadyStorage(which: 'local' | 'session'): WordStorage {
   }
 }
 
+/** Whether the browser has refused it, so that a reload loses it. */
+export const isInPageOnly = (which: 'local' | 'session', key: string): boolean => refused[which].has(key)
+
 /** Who signs out leaves nothing for the next person. */
 export function forgetRefused(): void {
   refused.local.clear()

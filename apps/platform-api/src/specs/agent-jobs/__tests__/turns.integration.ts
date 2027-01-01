@@ -17,7 +17,7 @@ import { JobRegistry } from '../../../jobs/registry.ts'
 import { agentJobWaitsIdle, handOnAgentJobs, killAgentJobWaitsForTests, registerAgentJobJobs, resetAgentJobShutdownForTests } from '../dispatcher.ts'
 import { agentJobsEnv, cancelAgentJobWith, configureAgentJobs, createAgentJobWith, registerAgentJobKind, WATCHDOG_JOB, type AgentJobOutcome } from '../service.ts'
 import { readJob, type AgentJobRow } from '../store.ts'
-import { LOST_AT_MOST, STILL_THERE_MS, TurnNotAnswered, TURNS_AT_ONCE, type JobTurns } from '../turns.ts'
+import { LEAST_MS, LOST_AT_MOST, ROOM_AT_MOST_MS, STILL_THERE_MS, TurnNotAnswered, TURNS_AT_ONCE, type JobTurns } from '../turns.ts'
 
 setDefaultTimeout(60_000)
 
@@ -293,6 +293,38 @@ describe('an agent job that asks several times (DPH-5)', () => {
     expect(noRoom).toBe(left)
   })
 
+  test('WLK-1: the time in which a question waits for the memory of the runner is not time of the job, whose next questions are asked all the same', async () => {
+    const env = agentJobsEnv()
+    const timeoutMs = LEAST_MS + 400
+    configureAgentJobs({ ...env, config: { ...env.config, jobTimeoutMs: timeoutMs } })
+    try {
+      // the runner says no for longer than the job had left: 3 questions beside each other, which wait together, and one after them
+      const from = Date.now()
+      const isFull = () => Date.now() - from < 1_200
+      answer = () => ({ reply: 'ok' })
+      converse = async ({ ask }) => {
+        noRoom = Number.POSITIVE_INFINITY
+        const opens = setInterval(() => { if (!isFull()) noRoom = 0 }, 10)
+        try {
+          await Promise.all(['one', 'two', 'three'].map(ask))
+          return { suggestionCount: (await ask('four')).length, skippedCount: 0 }
+        } finally {
+          clearInterval(opens)
+        }
+      }
+      const { id } = await job()
+      await agent.settle()
+      expect(Date.now() - from).toBeGreaterThan(1_200)
+      expect(await read(id)).toMatchObject({ status: 'succeeded', suggestionCount: 2 })
+      expect(begun.map((r) => r.prompt).sort()).toEqual(['four', 'one', 'three', 'two'])
+      // and each has the time to answer that it would have had without the wait
+      for (const r of begun) expect(r.timeoutMs).toBeGreaterThan(LEAST_MS)
+      for (const r of begun) expect(r.timeoutMs).toBeLessThanOrEqual(timeoutMs)
+    } finally {
+      configureAgentJobs(env)
+    }
+  })
+
   test('a deployment in the middle: the turns stop, the job is queued again and begins anew with what it had spent', async () => {
     const stored: string[] = []
     answer = (req) => (req.prompt === 'two' && begun.filter((r) => r.prompt === 'two').length === 1 ? null : { reply: 'ok', usage: usage(0.05) })
@@ -413,5 +445,22 @@ describe('an agent job that asks several times (DPH-5)', () => {
     } finally {
       configureAgentJobs(env)
     }
+  })
+
+  test('WLK-1: the watchdog of the job knows that its questions may have waited for their room', async () => {
+    const { config } = agentJobsEnv()
+    answer = () => null
+    converse = async ({ ask }) => ({ suggestionCount: (await ask('long')).length, skippedCount: 0 })
+    const { id } = await job()
+    const settled = agent.settle()
+    await until(() => begun.length === 1)
+    const ofJob = async () => comes({ id, payload: { jobId: id, deadline: 0 } })
+    w.clock.now += config.jobTimeoutMs + 2 * 60_000
+    await ofJob()
+    expect(await read(id)).toMatchObject({ status: 'running', finishedAt: null })
+    w.clock.now += ROOM_AT_MOST_MS
+    await ofJob()
+    expect(await read(id)).toMatchObject({ status: 'failed', errorCode: 'lost' })
+    await settled
   })
 })

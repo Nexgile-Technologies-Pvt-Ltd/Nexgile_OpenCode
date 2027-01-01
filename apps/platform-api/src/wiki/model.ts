@@ -12,9 +12,11 @@ import { throughOutage, type OrgTx } from '@nexgile/db'
 import type { SpendWork, WikiProblem } from '@nexgile/platform-client'
 import type { AppDeps } from '../http/deps.ts'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
+import { ownTexts } from '../modules/message-rules/own-texts.ts'
 import { type AskedFor, modelsAllowedFor } from '../modules/rule-sets/hold.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../modules/ai-settings/cowork.ts'
 import { askModel, chatModelNamed, chatModelsOf, ChatProblem, NOTHING_USED, type ChatModel, type ChatReply } from '../modules/ai-settings/cowork-models.ts'
+import { FAKE_PROVIDER, scriptedName, toFake } from '../modules/ai-settings/made-up-model.ts'
 import type { Question } from './prompts.ts'
 
 export interface ModelAnswer {
@@ -31,7 +33,11 @@ export interface WikiModel {
   /** The most that a question can cost. */
   mostUsd(question: Question, maxTokens: number): number
   ask(question: Question, opts: { signal: AbortSignal; maxTokens: number }): Promise<ModelAnswer>
+  /** A rule of the organisation names this file (CTL-13), so nothing of it belongs into a question. Left out: no rule names any. */
+  leavesOut?(path: string): boolean
 }
+/** Whether nothing of a file goes to this model. */
+export const isKeptFrom = (model: WikiModel, path: string): boolean => model.leavesOut?.(path) ?? false
 
 /** The model did not answer. `isPassing`: later it may; `againAt`: when, where that is known. `usd`: what the provider counted all the same. */
 export class ModelRefused extends Error {
@@ -81,15 +87,10 @@ export interface ModelUse {
   work: SpendWork
   source: string
   fakeModel: string
+  /** Its questions hold only what the rules for messages looked at already (CTL-13). */
+  isLookedAt?: true
 }
 const FOR_WIKIS: ModelUse = { work: 'other', source: 'repository_wiki', fakeModel: 'nexgile-fake-wiki' }
-
-/** What stands in for a provider in the local stack and in tests: `https://<nowhere>` is asked there. */
-export const FAKE_PROVIDER = 'https://made-up-model.invalid/v1'
-/** `direct/scripted-<8 hex>`: a test put a model of its own behind the made-up one (`POST /_dev/upstreams`, infra/dev/fake-llm-front.ts), and that one answers. */
-const OWN_MODEL = /^direct\/(scripted-[0-9a-f]{8})$/
-const toFake = (fakeUrl: string): typeof fetch =>
-  Object.assign((input: string | URL | Request, init?: RequestInit) => fetch(String(input instanceof Request ? input.url : input).replace(FAKE_PROVIDER, fakeUrl.replace(/\/+$/, '')), init), { preconnect: fetch.preconnect })
 
 export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger' | 'config' | 'now'>, use: ModelUse = FOR_WIKIS): WikiModels {
   const fakeUrl = deps.config.directModelFakeUrl
@@ -100,7 +101,7 @@ export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger
     const allowed = await modelsAllowedFor(tx, null, by)
     if (!row || (allowed && !isModelAllowed({ allowedModels: allowed }, row.model))) return null
     const like = chatModelNamed(chatModelsOf({ presetId: 'deepseek', providerType: 'pi', baseUrl: null }), 'made-up')
-    return like && { asked: { ...like, id: OWN_MODEL.exec(row.model ?? '')?.[1] ?? use.fakeModel, baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
+    return like && { asked: { ...like, id: scriptedName(row.model) ?? use.fakeModel, baseUrl: FAKE_PROVIDER, cost: { input: 1, output: 4, cacheRead: 0, cacheWrite: 0 } }, name: row.model ?? 'made-up' }
   }
   return {
     async names(tx, by = {}) {
@@ -129,7 +130,8 @@ export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger
       }
       const { userId = null } = by
       const work = { orgId, userId, work: use.work }
-      return modelOf({ asked, priced }, name, {
+      const rules = use.isLookedAt ? null : await ownTexts(deps, orgId, by)
+      const model = modelOf({ asked, priced }, name, {
         apiKey,
         ...(fakeUrl ? { fetch: toFake(fakeUrl) } : {}),
         async hold(cost, signal) {
@@ -142,6 +144,16 @@ export function wikiModels(deps: Pick<AppDeps, 'db' | 'keys' | 'usage' | 'logger
         // a model without a price counts as nothing in the budgets, which name it; the limits of the wikis take the usual price of a large one
         counted: (usage, usd, purseId) => recordTokens(deps, { ...work, model: name, priced, turnId: crypto.randomUUID(), purseId, source: use.source, usd: priced ? usd : 0 }, usage),
       })
+      return !rules ? model : {
+        ...model,
+        leavesOut: rules.leavesOut,
+        async ask({ instructions, message }, opts) {
+          const texts = await rules.clean([instructions, message], opts.signal)
+          // nobody can look for names now, because too little memory is free: a minute later there is mostly some
+          if (!texts) throw new ModelRefused('busy', true, 0)
+          return model.ask({ instructions: texts[0]!, message: texts[1]! }, opts)
+        },
+      }
     },
   }
 }

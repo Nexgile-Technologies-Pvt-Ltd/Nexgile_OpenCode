@@ -162,6 +162,25 @@ describe('the rows of a file', () => {
     expect(got(rows(), { file: 'file-1' })).toBe('missing at results.lines.rows_of: Only a run reads the file. Try the workflow with a file, and its rows stand here.')
     expect(got(rows())).toStartWith('missing at results.lines.rows_of: ${input.file} is missing.')
   })
+  test('only those with a value: the check compares its kind with that of the column, and the calculation hands the values on', () => {
+    const where = (text: string) => said(rows(`, where: { ${text} }`))
+    expect(where("part: '${input.text}', pieces: '3', price: '12.5', day: 'today()'")).toEqual([])
+    expect(where("part: '${input.names}', pieces: 'pick(${input.lines}, \"quantity\")'")).toEqual([])
+    expect(where("part: '3'")).toEqual(['error results.lines.where.part: The result has to be a text or a list, and it is a whole number.'])
+    expect(where("pieces: '${input.names}'")).toEqual(['error results.lines.where.pieces: An item of this list is a text, and it has to be a whole number or a number.'])
+    expect(where("part: '${input.lines}'")).toEqual(['error results.lines.where.part: An item of this list is an object, and it has to be a text.'])
+    // a result of the same step comes first, also when it stands behind it
+    const both = `${rows(`, where: { part: 'pick(${own('wanted')}, "part")' }`)}\nwanted: '\${input.lines}'`
+    expect(said(both)).toEqual([])
+    const asked: unknown[] = []
+    const lines = [{ part: 'P-10', plant: 'x', quantity: 1 }, { part: 'P-20', plant: 'x', quantity: 2 }]
+    expect(resultsAtOnce(work(both, { file: 'file-1', lines }), ({ only }) => (asked.push(only), { ok: true, rows: [] }))).toMatchObject({ ok: true })
+    expect(resultsAtOnce(work(rows(", where: { pieces: '2 + 1' }"), { file: 'file-1' }), ({ only, table }) => (asked.push(only, Object.keys(table)), { ok: true, rows: [] }))).toMatchObject({ ok: true })
+    expect(asked).toEqual([{ part: ['P-10', 'P-20'] }, { pieces: [3] }, ['columns']])
+    expect(got(rows(", where: { part: '${input.text}' }"), { file: 'file-1', text: undefined })).toStartWith('missing at results.lines.where.part: ${input.text} is missing.')
+    expect(wrongIn(rows(", where: { size: '1' }"))).toContain('There is no field "size" among the columns.')
+    expect(wrongIn(rows(', where: {}'))).toContain('Write at least one of the fields.')
+  })
   test('the format takes them as they can be, and says what is wrong', () => {
     const wrong = (more: string, columns?: string): string => {
       const read = wrongIn(rows(more, columns))

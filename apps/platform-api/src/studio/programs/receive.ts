@@ -8,7 +8,9 @@ import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { takeIn, type NotTaken } from '@nexgile/agent-spec/as-file'
 import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-spec/check'
 import type { FileProblem } from '@nexgile/agent-spec/files'
-import { STUDIO_ASSISTANT_LIMITS, STUDIO_PIPELINE_LIMITS as L, type StudioFinding, type StudioPackageCheck, type StudioPackageLeft, type StudioPackageMistakes } from '@nexgile/platform-client'
+import type { StudioFinding, StudioPackageCheck, StudioPackageLeft, StudioPackageMistakes } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS } from '@nexgile/platform-client/schemas/studio-assistant'
+import { STUDIO_PIPELINE_LIMITS as L } from '@nexgile/platform-client/schemas/studio-pipeline'
 import type { Texts } from '../reading/tasks.ts'
 
 export interface ReceiveTask {

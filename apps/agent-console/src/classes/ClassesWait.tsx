@@ -15,7 +15,7 @@ export function ClassesWait({ area }: { area: Pick<AreaOfMe, 'id' | 'roles'> }) 
     <div className="mb-4">
       <Notice>
         <Link to={areaPath(area.id, 'inbox', 'classes')} className="font-medium underline underline-offset-2">
-          {t('classes.wait', { count })}
+          {known.data?.more ? t('classes.waitMany', { count }) : t('classes.wait', { count })}
         </Link>
       </Notice>
     </div>

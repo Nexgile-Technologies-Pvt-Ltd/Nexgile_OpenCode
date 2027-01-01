@@ -1,0 +1,31 @@
+id: ask-company
+title: Ask about customers and their invoices
+description: Answers one question out of the CRM, the ERP and the support. The freight company is not asked.
+connection: crm
+call:
+  question: [invoice]
+  things: [customer]
+  across: [erp, support]
+  limit: 200
+input:
+  type: object
+  properties:
+    query: { type: string, minLength: 1, maxLength: 10000 }
+  required: [query]
+output:
+  type: object
+  properties:
+    columns:
+      type: array
+      items:
+        type: object
+        properties: { title: { type: string }, kind: { type: string }, unit: { type: string }, number: { type: string }, how: { type: string } }
+        required: [title, kind]
+    rows: { type: array, items: { type: array, items: { type: string, nullable: true } } }
+    more: { type: boolean }
+    facts: { type: array, items: { type: string } }
+  required: [columns, rows]
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }

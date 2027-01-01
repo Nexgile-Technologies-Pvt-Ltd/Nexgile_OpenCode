@@ -12,7 +12,7 @@ import { chmodSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MachineUpdate } from '@nexgile/platform-client/schemas/own-machines'
 import { compareVersions, RELEASE_KEYS, signedRelease, type Release } from '../../platform-api/src/modules/own-machines/wire/release.ts'
-import { Fetching, fetchFile, type Images } from './images.ts'
+import { Fetching, fetchFile, type RunnerPrograms } from './images.ts'
 import { errorWords, type Log } from './log.ts'
 import { TRIES, type Programs } from './programs.ts'
 import { updateWindow, type Settings } from './settings.ts'
@@ -43,7 +43,7 @@ export interface UpdatesOptions {
   way: Way
   settings: Settings
   programs: Programs
-  images: Images
+  images: RunnerPrograms
   version: string
   architecture: 'x64' | 'arm64'
   /** Pieces of work that are not finished. */
@@ -198,8 +198,8 @@ export class Updates {
     log.info('update.began', { version: next })
     await this.tidy(next)
     try {
-      const name = `nexgile-machine-linux-${architecture}`
-      const file = join(settings.folder, 'incoming', `${name}-${next}`)
+      const name = `nexgile-machine-${settings.system}-${architecture}`
+      const file = join(settings.folder, 'incoming', `${name}-${next}${settings.system === 'windows' ? '.exe' : ''}`)
       mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 })
       await fetchFile(way, release, name, file, this.over.signal)
       chmodSync(file, 0o700)

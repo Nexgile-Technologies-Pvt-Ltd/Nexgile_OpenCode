@@ -23,6 +23,7 @@ import { join, resolve } from 'node:path'
 import type { Db } from './db.ts'
 import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
 import { isConnectionError, sqlState } from './errors.ts'
+import { namesOf, untilThrough, watchWaiting } from './in-the-way.ts'
 import { tellToLetGo } from './let-go.ts'
 import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
 import { ensureVectorIndexes, readVectorSupport, vectorAdvice, type VectorSupport } from './vector.ts'
@@ -170,6 +171,8 @@ export interface RunOptions {
    * whoever waited behind it goes first. Default 1: the first time ends the run, and whoever started it decides.
    */
   tries?: number
+  /** Before it begins again: how long it leaves the tables alone at most, while those who were in its way (a copy, a long report) are still at it. Default ASIDE_MS. */
+  asideMs?: number
   /** Structured output, one call per line (default: prints `msg` through `print`). The CLI's JSON mode uses it. */
   report?(event: MigrationEvent): void
 }
@@ -206,11 +209,14 @@ export interface RunResult {
 }
 
 /** deadlock_detected, lock_not_available, serialization_failure: other work was in the way, and PostgreSQL took back what the file had done. */
-const IN_THE_WAY = new Set(['40P01', '55P03', '40001'])
+const LOCK_NOT_AVAILABLE = '55P03'
+const IN_THE_WAY = new Set(['40P01', LOCK_NOT_AVAILABLE, '40001'])
 /** The tables that a file changes with `alter table`, each once, in the order of the file. Those that it makes itself are among them. */
 export const alteredTables = (sql: string): string[] => [...new Set([...sql.replace(/--.*$/gm, '').matchAll(/\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([a-z_][a-z0-9_]*)/gi)].map(([, table]) => table!.toLowerCase()))]
 /** From a quarter of a second up to five seconds between two tries, never two programs at the same moment. */
 const pauseBefore = (next: number): number => Math.min(5_000, 125 * 2 ** next) * (0.75 + Math.random() / 2)
+/** How long a file leaves the tables alone, before it tries again, while those who were in its way are still in the same transaction. */
+const ASIDE_MS = 30_000
 
 const BOOTSTRAP = `create table if not exists schema_migrations (
   id int primary key, name text not null, sha256 text not null,
@@ -289,6 +295,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     await tellToLetGo(conn)
     await takeMigrationLock(conn)
     await conn.unsafe(BOOTSTRAP)
+    const [{ pid }] = (await conn`select pg_backend_pid() as pid`) as [{ pid: number }]
     const rows = (await conn`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]
     const plan = planMigrations(files, rows)
     if (plan.changed.length > 0) {
@@ -312,6 +319,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     for (const f of plan.pending) {
       const how = f.noTransaction ? ' (outside a transaction)' : ''
       for (let tried = 1; ; tried++) {
+        const waiting = watchWaiting(options.url, pid)
         const started = performance.now()
         try {
           const ms = f.noTransaction ? await applyWithoutTransaction(conn, f, started) : await applyInTransaction(conn, f, started, tried > 1)
@@ -320,14 +328,19 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
           break
         } catch (err) {
           const tries = options.tries ?? 1
+          const holders = sqlState(err) === LOCK_NOT_AVAILABLE ? waiting.who() : []
+          const by = holders.length > 0 ? `. In its way: ${namesOf(holders)}` : ''
           if (tried < tries && IN_THE_WAY.has(sqlState(err) ?? '')) {
-            report({ level: 'info', event: 'migration_waits', msg: `${f.file} begins again, because other work was in its way: ${describe(err)}, ${tried} of ${tries}`, migration: f.file })
+            report({ level: 'info', event: 'migration_waits', msg: `${f.file} begins again, because other work was in its way: ${describe(err)}, ${tried} of ${tries}${by}`, migration: f.file })
             await Bun.sleep(pauseBefore(tried))
+            await untilThrough(conn, holders, options.asideMs ?? ASIDE_MS)
             continue
           }
           const rest = f.noTransaction ? ' (outside a transaction: the statements before it stay applied, and the next run starts this file again from the top)' : ''
-          report({ level: 'error', event: 'migration_failed', msg: `failed ${f.file}: ${describe(err)}${rest}`, migration: f.file })
+          report({ level: 'error', event: 'migration_failed', msg: `failed ${f.file}: ${describe(err)}${rest}${by}`, migration: f.file })
           return { code: 1, applied }
+        } finally {
+          await waiting.stop()
         }
       }
     }

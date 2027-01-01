@@ -91,6 +91,16 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
     })
   }, 60_000)
 
+  test('code that is no longer in its Git connection: it says so before the press, and how to go on instead of a run that reads nothing', async () => {
+    await open('/?of=gone', async (page) => {
+      await page.locator('[data-start-known] [data-start-gone]').waitFor()
+      await go(page)
+      expect(await page.locator('[data-start-code] .text-destructive').innerText()).toContain('to go on with the documents alone')
+      expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-start-known'))).toBe(true)
+      expect(await sent(page)).toEqual([])
+    })
+  }, 60_000)
+
   test('for a system that is replaced: a name, the code that has none, and no budget', async () => {
     await open('/?of=several', async (page) => {
       await page.locator('[data-start-for="old"]').click()
@@ -113,12 +123,34 @@ describe.skipIf(fixture.isMissing)('the one start', () => {
       expect(await page.locator('[data-start-purpose], [data-start-more]').count()).toBe(0)
       expect(await page.locator('[data-start-does]').innerText()).not.toMatch(/code/i)
       // WHL-7: the pages come in the project's language, whatever language the brief has, and here somebody can still change it
-      expect(await page.locator('[data-start-language="de"]').innerText()).toContain('Deutsch')
+      expect(await page.locator('[data-start-language="de"]').innerText()).toContain('German')
       expect(await page.locator('[data-start-language] a').getAttribute('href')).toBe('/o/acme-dev/specs/SHOP/settings/templates?tab=change')
       await page.getByRole('checkbox', { name: /Brief\.md/ }).click()
       await go(page)
       await said(page, 'started')
       expect((await sent(page))[0]!.body).toEqual({ leaveOut: { files: [DOCUMENTS[0]!.id], sources: [] } })
+    })
+  }, 60_000)
+
+  test('a brief in another language than the project: the start says so, and one press changes it', async () => {
+    await open('/?of=otherLanguage', async (page) => {
+      const says = page.locator('[data-writes-in]')
+      expect(await says.innerText()).toMatch(/is in German, but the agent will write in English/)
+      // one sentence about the language, not two
+      expect(await page.locator('[data-start-language]').count()).toBe(0)
+      await says.getByRole('button', { name: 'Write in German' }).focus()
+      await page.keyboard.press('Enter')
+      await said(page, 'stale')
+      // the answer stands where the question was, and whoever uses the keys goes on from there
+      expect(await says.innerText()).toBe('The agent writes in German.')
+      expect(await page.locator('[data-start-language="de"]').innerText()).toContain('German')
+      expect(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.writesInChosen)).toBe('')
+      expect(await sent(page)).toEqual([expect.objectContaining({ name: 'specs.writingStandard.put', body: expect.objectContaining({ language: 'de', expected: expect.objectContaining({ language: 'en' }) }) })])
+    })
+    // whoever may not change it reads who may
+    await open('/?of=otherLanguage&as=editor', async (page) => {
+      expect(await page.locator('[data-writes-in]').innerText()).toContain('Whoever runs the project can change it')
+      expect(await page.locator('[data-writes-in] button').count()).toBe(0)
     })
   }, 60_000)
 

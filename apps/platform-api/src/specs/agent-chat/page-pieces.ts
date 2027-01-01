@@ -8,6 +8,7 @@ import { AGENT_CHAT_LIMITS, type AgentChatProposal } from '@nexgile/platform-cli
 import { joinPieces, sameTitle, writtenTitles } from '@nexgile/spec-model/written-pieces'
 import type { DocumentProposal, ProposalSource } from './proposals.ts'
 import { fitText } from '../fit-text.ts'
+import { codeIdentity } from '../rule-evidence/rows.ts'
 import { notifyAnswer, readMessage, type AgentChatMessageRow } from './store.ts'
 import type { StoredPage } from './written-pages.ts'
 
@@ -92,9 +93,12 @@ export function withNextPiece(so: Pick<DocumentProposal, 'markdown'>, piece: str
 
 const kindOf = (s: ProposalSource): 'evidence' | 'concluded' | 'source' => ('code' in s ? 'evidence' : 'concluded' in s ? 'concluded' : 'source')
 
-/** What the earlier pieces rest on, and then what the new one does; each once. */
+/** Lines of code that a later piece names again for the same words are the same source, read at another moment. */
+const sameSource = (s: ProposalSource) => JSON.stringify('code' in s ? [s.anchor, s.anchorText, codeIdentity(s.code)] : s)
+
+/** What the earlier pieces rest on, and then what the new one does; each once, as it was read last. */
 export function sourcesOfPieces(before: readonly ProposalSource[], more: readonly ProposalSource[]): { sources?: ProposalSource[]; sourceCount?: number; evidenceCount?: number; concludedCount?: number } {
-  const all = [...new Map([...before, ...more].map((s) => [JSON.stringify(s), s])).values()]
+  const all = [...new Map([...before, ...more].map((s) => [sameSource(s), s])).values()]
   const most = { source: AGENT_CHAT_LIMITS.sourcesPerDocument, evidence: AGENT_CHAT_LIMITS.evidencePerDocument, concluded: AGENT_CHAT_LIMITS.ruleStatesPerDocument }
   const count = { source: 0, evidence: 0, concluded: 0 }
   const sources = all.filter((s) => ++count[kindOf(s)] <= most[kindOf(s)] * AGENT_CHAT_LIMITS.piecesPerPage)

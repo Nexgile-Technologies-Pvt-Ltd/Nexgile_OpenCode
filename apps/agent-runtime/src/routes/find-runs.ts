@@ -130,7 +130,8 @@ async function lookOf(tx: AreaTx, caller: Caller, area: string): Promise<z.input
   return { cards: [...(cards ?? USUAL_CARDS)], columns: each((by) => (chosen[by].length > 0 ? chosen[by] : usual(by))), chosen: ROWS_BY.filter((by) => chosen[by].length > 0), offered: each((by) => columnsFor(caller, area, by)) }
 }
 const ViewPath = z.object({ area: z.string(), view: Id })
-const ViewName = Name.max(100)
+/** Two with the same letters are one name, also when a PDF or a Mac writes "ü" in two signs. */
+const ViewName = Name.max(100).normalize('NFC')
 const nameTaken = () => new HttpError('conflict', 'You have a view with this name already. Take another name, or change that view.', { reason: 'name_taken', fields: [{ field: 'name', message: 'is the name of another view' }] })
 
 /** The view that a person wants to change, if they may. */

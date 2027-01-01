@@ -598,6 +598,8 @@ function* userNamesIn(text: string, isWord: (word: string) => boolean): Generato
     // behind a colon it is what the label says; in a sentence it has to look like no word: `Benutzer jnguyen17 kann sich nicht anmelden`
     if (/[:=]/.test(mark) ? isWord(value) && !isOdd : !isOdd && (isWord(value) || LARGE.test(value))) continue
     if (/^\p{N}+$/u.test(value)) continue
+    // the first half of a word: `the user didn't answer`
+    if (/n$/i.test(value) && /^['’]t(?!\p{L})/iu.test(text.slice(start + value.length, start + value.length + 3))) continue
     yield { start, end: start + value.length }
   }
   for (const match of text.matchAll(AT)) yield { start: match.index, end: match.index + match[0].length }

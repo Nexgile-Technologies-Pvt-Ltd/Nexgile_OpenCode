@@ -1,7 +1,7 @@
 /**
  * Enter and Backspace on a phone with Android do what they do on a computer (`phone-keys.ts`), in every kind of text of a document: the
  * same keys at the same place, once in Chrome as it is on a phone and once as it is on a computer. And Backspace and Delete at the edge
- * of a text never choose the block beside it unseen (`block-edges.ts`).
+ * of a text never choose the block beside it unseen, and never join a drawing or a card to it (`block-edges.ts`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
@@ -103,5 +103,30 @@ describe.skipIf(fixture.isMissing)('Enter and Backspace on a phone with Android'
   test('in Editing, Delete at the end of the heading above a plan leaves the plan', async () => {
     expect(await read(['', 'tasks', PLAN, 'Plan', ['Delete', 'x'], ''], false, {})).toBe(PLAN.replace('Plan\n', 'Planx\n'))
     expect(await read(['', 'tasks', PLAN, 'Plan', ['Enter', 'ArrowLeft', 'Delete', 'Delete', 'x'], ''], false, {})).toBe(PLAN.replace('Plan\n', 'Planx\n'))
+  }, 30_000)
+
+  // One Delete at the end of the heading made the code of the drawing a part of the heading: the drawing was gone
+  const DRAWN = '## Above\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n## Below\n'
+  const NO_DRAWING = '## Above\n\n## Below\n'
+  const CARD = '## Above\n\n```component\nname: Checkout\nresponsibility: Takes the order.\n```\n\n## Below\n'
+  const IN_LIST = '- Above\n\n  ```mermaid\n  flowchart LR\n  ```\n- Below\n'
+  const drawn: readonly Case[] = [
+    ['Delete above a drawing chooses it', 'design', DRAWN, 'Above', ['Delete'], DRAWN],
+    ['the next Delete takes it away', 'design', DRAWN, 'Above', ['Delete', 'Delete'], NO_DRAWING],
+    ['Backspace below a drawing chooses it', 'design', DRAWN, 'Below', ['Home', 'Backspace'], DRAWN],
+    ['the next Backspace takes it away', 'design', DRAWN, 'Below', ['Home', 'Backspace', 'Backspace'], NO_DRAWING],
+    ['an arrow key leaves it', 'design', DRAWN, 'Below', ['Home', 'Backspace', 'ArrowRight', 'x'], DRAWN.replace('Below', 'xBelow')],
+    ['a card as well, from above', 'design', CARD, 'Above', ['Delete'], CARD],
+    ['a card as well, from below', 'design', CARD, 'Below', ['Home', 'Backspace', 'Backspace'], NO_DRAWING],
+    ['a drawing in a list, from the line above', 'design', IN_LIST, 'Above', ['Delete'], IN_LIST],
+    ['a drawing in a list, from the next line of the list', 'design', IN_LIST, 'Below', ['Home', 'Backspace'], IN_LIST],
+    ['the start of its code joins nothing', 'design', DRAWN, 'flowchart', ['Home', 'Backspace', 'x'], DRAWN.replace('flowchart', 'xflowchart')],
+    ['the end of its code joins nothing', 'design', DRAWN, '--> B', ['Delete', 'x'], DRAWN.replace('--> B', '--> Bx')],
+    ['an empty line below it goes', 'design', DRAWN, 'Below', ['Home', 'Enter', 'ArrowUp', 'Backspace'], DRAWN],
+    ['an empty line above it goes', 'design', DRAWN, 'Above', ['Enter', 'Delete'], DRAWN],
+  ]
+  test.each(drawn.map((one) => [one[0], one] as const))('in Editing, beside a drawing: %s', async (_, one) => {
+    expect(await read(one, false, {})).toBe(one[5])
+    if (one[4].includes('Backspace')) expect(await read(one, false, phone)).toBe(one[5])
   }, 30_000)
 })

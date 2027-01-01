@@ -294,8 +294,12 @@ const KINDS = {
       const path = ['settings', settings.made_up !== undefined ? 'made_up' : settings.fields !== undefined ? 'fields' : 'app']
       // a server of the company is named in a field of its own, and what is wrong with it stands there. Several addresses lead to it, and once is enough
       const servers = settings.made_up === undefined ? Object.entries(settings.fields ?? {}).map(([field, value]) => ({ field, host: String(value).split('/')[0]!.toLowerCase() })) : []
-      const all = [open.url, ...Object.values(open.addresses), ...signInAddresses(open.sign_in).map(([, address]) => address)].map((address) => ({ address, field: servers.find(({ host }) => host === new URL(address).host)?.field }))
-      return all.filter((one, at) => all.findIndex((other) => other.address === one.address || (one.field !== undefined && other.field === one.field)) === at).map(({ address, field }) => ({ path: field === undefined ? path : [...path, field], address }))
+      const all = [open.url, ...Object.values(open.addresses), ...signInAddresses(open.sign_in).map(([, address]) => address)].map((address) => {
+        const { host } = new URL(address)
+        // the name of a company can be the first part of it: `acme` of acme.sharepoint.com
+        return { address, host, field: servers.find((one) => one.host === host || (one.host !== '' && host.startsWith(`${one.host}.`)))?.field }
+      })
+      return all.filter((one, at) => all.findIndex((other) => other.address === one.address || (one.field !== undefined && other.field === one.field && other.host === one.host)) === at).map(({ address, field }) => ({ path: field === undefined ? path : [...path, field], address }))
     },
     way: ({ app, sign_in: signIn, fields, made_up, tls, ca }) => [
       [['settings', 'app'], app], [['settings', 'sign_in'], signInWay(signIn)], [['settings', 'fields'], fields ?? {}], [['settings', 'made_up'], made_up ?? null], [['settings', 'tls'], tls ?? 'verify'],

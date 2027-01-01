@@ -55,6 +55,16 @@ export interface QueryWatch {
   answered(): void
 }
 
+/** Asked before each statement goes out, whether it is planned for its values (kept-plans.ts). */
+export interface QueryPlans {
+  asks(statement: object): AskedPlan
+}
+export interface AskedPlan {
+  /** The statement is on its way: what goes out from here on is another one. */
+  sent(): void
+  answered(name: string, failed: boolean): void
+}
+
 const TO_JSON = /^::(?:text::)?jsonb?\b/
 
 /** A value as it is bound: no text in it ends with half of an emoji (whole-text.ts), also in a JSON text that the query casts (`${JSON.stringify(v)}::text::jsonb`). */
@@ -62,25 +72,30 @@ const storableAt = (strings: TemplateStringsArray, i: number, value: unknown): u
   typeof value === 'string' && TO_JSON.test(strings[i + 1] as string) ? wholeJson(value) : wholeValue(value)
 
 /** Wrap a Bun connection or transaction in a named tag. */
-export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, watch?: QueryWatch): SqlTag {
+export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, watch?: QueryWatch, plans?: QueryPlans): SqlTag {
   if (!QUERY_NAME.test(name)) throw new TypeError(`db: query name must match ${QUERY_NAME}: ${JSON.stringify(name)}`)
   const tag = (first: unknown, ...rest: unknown[]): unknown => {
     if (isTemplateStrings(first)) {
       const started = performance.now()
       const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest.map((value, i) => storableAt(first, i, value)))
+      const plan = plans?.asks(first)
       watch?.asked()
-      return Promise.resolve(query).then(
+      const answer = Promise.resolve(query).then(
         (rows) => {
           watch?.answered()
+          plan?.answered(name, false)
           observer?.onQuery?.(name, performance.now() - started, false)
           return rows
         },
         (err: unknown) => {
           watch?.answered()
+          plan?.answered(name, true)
           observer?.onQuery?.(name, performance.now() - started, true)
           throw mapDbError(err, name)
         },
       )
+      plan?.sent()
+      return answer
     }
     if (typeof first === 'string' || first instanceof String) {
       throw new TypeError('db: SQL text is not accepted; write the query as a tagged template (tx.sql`...`)')

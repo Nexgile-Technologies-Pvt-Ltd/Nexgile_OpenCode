@@ -37,6 +37,7 @@ import {
   FolderKanban,
   Briefcase,
   Store,
+  Telescope,
 } from "lucide-react"
 // SessionStatusIcons no longer used - icons come from dynamic sessionStatuses
 import { SourceAvatar } from "@/components/ui/source-avatar"
@@ -96,6 +97,7 @@ import { PANEL_HEADER_CORNER_GAP } from "./PanelHeaderRow"
 import { workbenchOpenAtom, workbenchStateAtom, toggleWorkbench, openFileInWorkbench, showInsteadOfWorkbench } from "@/atoms/workbench"
 import { McpInstallHost } from "@/components/mcp/McpInstallHost"
 import { ToComputerHost } from "@/components/chat-to-computer/ToComputerHost"
+import { LocalFoldersHost } from "@/components/local-folders/LocalFoldersHost"
 import { SendCopyDialogHost, SharedArtifactOpeningHost } from "@/components/artifacts/ArtifactShare"
 import { ProjectMcpReviewHost } from "@/components/mcp/ProjectMcpReviewHost"
 import { SkillMcpReviewHost } from "@/components/mcp/SkillMcpServers"
@@ -105,7 +107,7 @@ import type { SidebarItem as SidebarNavItem } from "./LeftSidebar"
 import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
-import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
+import { PlaceItems, SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
 import { customizePlaces, morePlaces } from "../app-menu/sidebar-places"
 import type { MenuPlace } from "../app-menu/types"
 import { DetailEmptyState } from "./DetailEmptyState"
@@ -169,9 +171,10 @@ import { buildLabelTree, getDescendantIds, getLabelDisplayName, flattenLabels, e
 import type { LabelConfig, LabelTreeNode } from "@nexgile/shared/labels"
 import { resolveEntityColor } from "@nexgile/shared/colors"
 import { NEXGILE_SPECS_SOURCE_SLUG } from "@nexgile/shared/cloud/config"
+import { hostNow } from "@nexgile/ui/host-clock"
 import * as storage from "@/lib/local-storage"
 import { toast } from "sonner"
-import { navigate, routes, type Route } from "@/lib/navigate"
+import { navigate, navigateFromHere, routes, type Route } from "@/lib/navigate"
 import { OPEN_WHATS_NEW_EVENT } from "./update-status/task-update-status"
 import {
   useNavigation,
@@ -225,6 +228,7 @@ import { FabNewChat } from "./FabNewChat"
 import { SendToWorkspaceDialog } from "./SendToWorkspaceDialog"
 import { useWatchChatsToCloud } from "@/hooks/useChatsToCloud"
 import { useAllWork, useWatchAllWork } from "@/hooks/useAllWork"
+import { useOverviews } from "@/hooks/useOverviews"
 import { CreateProjectDialog } from "../projects/CreateProjectDialog"
 import { MoveToThreadDialog } from "../projects/threads/MoveToThreadDialog"
 import { ChatToProjectDialog, type ChatToProjectRequest } from "../projects/threads/ChatToProjectDialog"
@@ -333,6 +337,13 @@ function AppShellContent({
   const { t } = useTranslation()
   // Adding a source changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
   const mayAddSource = useRoleAllows('sources:create')
+  const mayAddProject = useRoleAllows('projects:create')
+  const mayArchiveProjects = useRoleAllows('projects:archive')
+  const mayDeleteProjects = useRoleAllows('projects:delete')
+  const mayCreateSpecs = useRoleAllows('specs:create')
+  const mayTestAutomations = useRoleAllows('automations:test')
+  const mayChangeAutomations = useRoleAllows('automations:setEnabled')
+  const mayReplayAutomations = useRoleAllows('automations:replay')
 
   // Get hotkey labels from centralized action registry
   const newChatHotkey = useActionLabel('app.newChat').hotkey
@@ -893,6 +904,9 @@ function AppShellContent({
   const allWork = useAllWork()
   useAction('work.open', () => allWork?.open(), { enabled: () => allWork !== null })
   useAction('work.next', () => allWork?.open(true), { enabled: () => allWork !== null })
+  // The pages that go over all workspaces (LST-6)
+  const overviews = useOverviews()
+  const hasOverviews = overviews.length > 0
 
   // Send to Workspace dialog state (driven by sendToWorkspaceAtom set from SessionMenu/BatchSessionMenu)
   const sendToWorkspaceIds = useAtomValue(sendToWorkspaceAtom)
@@ -1154,7 +1168,7 @@ function AppShellContent({
   const { focusZone, focusNextZone, focusPreviousZone, zoneHasDOMFocus, hasZoneOnScreen } = useFocusContext()
 
   // Register focus zones
-  const { zoneRef: sidebarRef, isFocused: sidebarFocused } = useFocusZone({ zoneId: 'sidebar' })
+  const { zoneRef: sidebarRef, isFocused: sidebarFocused, shouldMoveDOMFocus: sidebarTakesFocus } = useFocusZone({ zoneId: 'sidebar' })
 
   // Global keyboard shortcuts using centralized action registry
   // Actions are defined in @/actions/definitions.ts
@@ -1197,8 +1211,9 @@ function AppShellContent({
       contextValue.onSessionOptionsChange(effectiveSessionId, { permissionMode: nextMode })
     }
   }, {
-    // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12)
-    enabled: () => shiftTabCyclesPermissionMode() && !document.querySelector('[data-inline-menu]'),
+    // While the composer's /, @ or # menu is open, Shift+Tab belongs to that menu (NAM-01-12). Without a chat that has
+    // a mode (the web's chat that needs no workspace) it goes back to the control before, as everywhere
+    enabled: () => !!effectiveSessionId && shiftTabCyclesPermissionMode() && !document.querySelector('[data-inline-menu]'),
   })
 
   // Whether the next sidebar/list show-hide animates: pointer toggles glide (FLIP), keyboard toggles
@@ -1949,7 +1964,7 @@ function AppShellContent({
     sessionStatuses: effectiveSessionStatuses,
     onSessionSourcesChange: handleSessionSourcesChange,
     onJumpToTaskSessions: handleJumpToTaskSessions,
-    onAddProject: () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) },
+    onAddProject: mayAddProject ? () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) } : undefined,
     rightSidebarButton: null,
     isCompactMode: isAutoCompact,
     // Search state for ChatDisplay highlighting
@@ -1957,14 +1972,14 @@ function AppShellContent({
     isSearchModeActive: searchActive,
     chatDisplayRef,
     onChatMatchInfoChange: handleChatMatchInfoChange,
-    onTestAutomation: handleTestAutomation,
-    onToggleAutomation: handleToggleAutomation,
-    onDuplicateAutomation: handleDuplicateAutomation,
-    onDeleteAutomation: handleDeleteAutomation,
+    onTestAutomation: mayTestAutomations ? handleTestAutomation : undefined,
+    onToggleAutomation: mayChangeAutomations ? handleToggleAutomation : undefined,
+    onDuplicateAutomation: mayChangeAutomations ? handleDuplicateAutomation : undefined,
+    onDeleteAutomation: mayChangeAutomations ? handleDeleteAutomation : undefined,
     automationTestResults,
     getAutomationHistory,
-    onReplayAutomation: handleReplayAutomation,
-  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation])
+    onReplayAutomation: mayReplayAutomations ? handleReplayAutomation : undefined,
+  }), [contextValue, handleDeleteSession, sources, skills, chatStarters, activeSessionWorkingDirectory, specsWorkingDirectory, displayLabelConfigs, handleSessionLabelsChange, projectMenuOptions, handleSetSessionProjects, enabledModes, effectiveSessionStatuses, handleSessionSourcesChange, handleJumpToTaskSessions, activeWorkspaceId, isAutoCompact, searchActive, searchQuery, handleChatMatchInfoChange, handleTestAutomation, handleToggleAutomation, handleDuplicateAutomation, handleDeleteAutomation, automationTestResults, getAutomationHistory, handleReplayAutomation, mayAddProject, mayTestAutomations, mayChangeAutomations, mayReplayAutomations])
 
   // Persist expanded folders to localStorage (workspace-scoped)
   React.useEffect(() => {
@@ -2472,6 +2487,7 @@ function AppShellContent({
       { id: 'nav:artifacts', type: 'nav', action: handleArtifactsClick },
       ...(allWork ? [{ id: 'nav:all-work', type: 'nav' as const, action: () => allWork.open() }] : []),
       ...(showWorkItems ? [{ id: 'nav:work-items', type: 'nav' as const, action: handleWorkItemsClick }] : []),
+      ...(hasOverviews ? [{ id: 'nav:overviews', type: 'nav' as const, action: clickItem('nav:overviews') }] : []),
       { id: 'nav:customize', type: 'nav', action: clickItem('nav:customize') },
       { id: 'nav:more', type: 'nav', action: clickItem('nav:more') },
     ]
@@ -2494,7 +2510,7 @@ function AppShellContent({
     }
     result.push({ id: 'nav:settings', type: 'nav', action: () => handleSettingsClick() })
     return result
-  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, allWork, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
+  }, [handleNewChat, handleProjectsClick, handleArtifactsClick, allWork, hasOverviews, showWorkItems, handleWorkItemsClick, sidebarHistoryLayout, isExpanded, handleSettingsClick, isSidebarVisible])
 
   // Toggle folder expanded state
   const handleToggleFolder = React.useCallback((path: string) => {
@@ -2586,21 +2602,25 @@ function AppShellContent({
     }
   }, [sidebarFocused, unifiedSidebarItems, focusedSidebarItemId, focusZone])
 
-  // Focus sidebar item when sidebar zone gains focus
+  // Focus sidebar item when a person goes to the sidebar zone. Its entries change with every change of the data (a setting, a
+  // thread that reports): that moves the focus only within the sidebar, and takes it from no dialog, menu or composer.
   React.useEffect(() => {
     if (sidebarFocused && unifiedSidebarItems.length > 0) {
       // Set focused item if not already set
-      const itemId = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
-        ? focusedSidebarItemId! : unifiedSidebarItems[0].id
+      const isThere = unifiedSidebarItems.some(item => item.id === focusedSidebarItemId)
+      const itemId = isThere ? focusedSidebarItemId! : unifiedSidebarItems[0].id
       if (itemId !== focusedSidebarItemId) {
         setFocusedSidebarItemId(itemId)
       }
+      const { activeElement } = document
+      const wentWithItsEntry = !isThere && focusedSidebarItemId !== null && activeElement === document.body
+      if (!sidebarTakesFocus && !wentWithItsEntry && !sidebarRef.current?.contains(activeElement)) return
       // Actually focus the DOM element
       requestAnimationFrame(() => {
         sidebarItemRefs.current.get(itemId)?.focus()
       })
     }
-  }, [sidebarFocused, focusedSidebarItemId, unifiedSidebarItems])
+  }, [sidebarFocused, sidebarTakesFocus, sidebarRef, focusedSidebarItemId, unifiedSidebarItems])
 
   // Get title based on navigation state
   const listTitle = React.useMemo(() => {
@@ -2723,6 +2743,7 @@ function AppShellContent({
       countLabel: t("allWork.waiting", { count: allWork.waiting }),
       hotkey: nextWorkHotkey,
       active: isAllWorkView,
+      dataTutorial: "all-work-nav",
       onClick: () => allWork.open(),
     }] : []),
     {
@@ -2745,6 +2766,13 @@ function AppShellContent({
       icon: <ListTodo />,
       active: isWorkItemsView,
       onClick: handleWorkItemsClick,
+    }] : []),
+    ...(hasOverviews ? [{
+      id: 'nav:overviews',
+      title: t("sidebar.overviews"),
+      icon: <Telescope />,
+      dataTutorial: "overviews-nav",
+      menu: <PlaceItems places={overviews} />,
     }] : []),
     {
       id: 'nav:customize',
@@ -2782,6 +2810,7 @@ function AppShellContent({
   const phonePlaces: MenuPlace[] = [
     { id: 'chats', title: t("sidebar.allSessions"), icon: <MessagesSquare />, open: openList(routes.view.allSessions()) },
     ...sidebarNavRows.filter(row => !row.menu).map(({ id, title, icon, onClick }) => ({ id: id.replace('nav:', ''), title, icon, open: () => onClick?.() })),
+    ...(hasOverviews ? [{ id: 'overviews', title: t("sidebar.overviews"), icon: <Telescope />, places: overviews }] : []),
     { id: 'customize', title: t("sidebar.customize"), icon: <Briefcase />, places: customizePlaces(t, { ...customizeActions, onSources: openList(routes.view.sources()), onSkills: openList(routes.view.skills()) }) },
     { id: 'more', title: t("sidebar.more"), icon: <MoreHorizontal />, places: [...moreViews, ...moreApp] },
   ]
@@ -2797,7 +2826,7 @@ function AppShellContent({
   const handleSetProjectPinned = useCallback(async (projectSlug: string, pinned: boolean) => {
     if (!activeWorkspaceId) return
     try {
-      await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { pinnedAt: pinned ? Date.now() : null })
+      await window.electronAPI.updateProject(activeWorkspaceId, projectSlug, { pinnedAt: pinned ? hostNow() : null })
     } catch (err) {
       console.error('[AppShell] Failed to update project pin:', err)
       toast.error(t('toast.failedToUpdateProject'), { description: err instanceof Error ? err.message : undefined })
@@ -2806,8 +2835,8 @@ function AppShellContent({
 
   const { archive: archiveProject, requestDelete: requestDeleteProject, deleteDialog: projectDeleteDialog } = useProjectActions(activeWorkspaceId, {
     // Deleted from the sidebar while its page is open: back to the Projects page
-    onDeleted: (project) => {
-      if (isProjectsNavigation(navState) && navState.details?.projectSlug === project.config.slug) navigate(routes.view.projects())
+    onDeleted: (project, goFromHere) => {
+      if (isProjectsNavigation(navState) && navState.details?.projectSlug === project.config.slug) goFromHere(routes.view.projects())
     },
   })
   const handleArchiveProject = useCallback((projectSlug: string) => {
@@ -2871,15 +2900,15 @@ function AppShellContent({
       onSelectSession={(sessionId) => navigate(routes.view.allSessions(sessionId))}
       onSelectProject={(projectSlug) => navigate(routes.view.projects(projectSlug))}
       onSetProjectPinned={handleSetProjectPinned}
-      onArchiveProject={handleArchiveProject}
+      onArchiveProject={mayArchiveProjects ? handleArchiveProject : undefined}
       onRenameProject={handleRenameProject}
       onOpenProjectSettings={handleOpenProjectSettings}
-      onDeleteProject={handleDeleteProject}
+      onDeleteProject={mayDeleteProjects ? handleDeleteProject : undefined}
       actions={historyActions}
       view={historyView}
       onViewChange={setHistoryView}
       onNewSessionIn={(params) => focusNewChat(navigate(routes.action.newSession(params)))}
-      onNewProject={() => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) }}
+      onNewProject={mayAddProject ? () => { if (activeWorkspaceId) setCreateProjectDialogOpen(true) } : undefined}
       onMarkAllRead={onMarkAllSessionsRead}
       onViewAll={() => {
         setAllSessionsListOpen(true)
@@ -3018,7 +3047,7 @@ function AppShellContent({
                     </span>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="max-w-[220px]">
-                    Scheduling requires your machine to be running. It can be locked, but must be powered on.
+                    {t('appShell.schedulingRequiresYourMachineToBe')}
                   </TooltipContent>
                 </Tooltip>
               ) : undefined}
@@ -3130,7 +3159,7 @@ function AppShellContent({
                     />
                   )}
                   {/* New Spec button (only for specs mode) */}
-                  {isSpecsNavigation(navState) && activeWorkspace && (
+                  {isSpecsNavigation(navState) && activeWorkspace && mayCreateSpecs && (
                     <HeaderIconButton
                       icon={<Plus className="h-4 w-4" />}
                       tooltip={t("specs.newSpec")}
@@ -3161,7 +3190,7 @@ function AppShellContent({
                     <NewHookButton workspaceId={activeWorkspaceId} workingDirectory={activeSessionWorkingDirectory} />
                   )}
                   {/* Add Project button (only for projects mode) */}
-                  {isProjectsNavigation(navState) && activeWorkspace && (
+                  {isProjectsNavigation(navState) && activeWorkspace && mayAddProject && (
                     <HeaderIconButton
                       icon={<Plus className="h-4 w-4" />}
                       tooltip={t("sidebarMenu.addProject")}
@@ -3222,11 +3251,12 @@ function AppShellContent({
                 onBrowseFolder={() => void handleBrowseSpecsFolder()}
                 selectedSpecName={navState.details?.type === 'spec' ? navState.details.specName : null}
                 onSpecClick={(spec) => navigate(routes.view.specs(spec.name))}
-                onNewSpec={() => setNewSpecOpen(true)}
+                onNewSpec={mayCreateSpecs ? () => setNewSpecOpen(true) : undefined}
                 onDeleteSpec={(spec) => {
+                  const goFromHere = navigateFromHere()
                   void specActions.deleteSpec(spec.name).then((deleted) => {
                     if (deleted && navState.details?.type === 'spec' && navState.details.specName === spec.name) {
-                      navigate(routes.view.specs())
+                      goFromHere(routes.view.specs())
                     }
                   })
                 }}
@@ -3249,7 +3279,7 @@ function AppShellContent({
                 projects={projects}
                 workspaceId={activeWorkspaceId}
                 onProjectClick={(slug) => navigate(routes.view.projects(slug))}
-                onAddProject={openAddProject}
+                onAddProject={mayAddProject ? openAddProject : undefined}
                 onJumpToSessions={handleJumpToProjectSessions}
                 selectedProjectSlug={isProjectsNavigation(navState) ? navState.details?.projectSlug ?? null : null}
               />
@@ -3269,10 +3299,10 @@ function AppShellContent({
                 automations={automations}
                 automationFilter={automationFilter ? { kind: AUTOMATION_TYPE_TO_FILTER_KIND[automationFilter.automationType] ?? 'all' } : undefined}
                 onAutomationClick={handleAutomationSelect}
-                onTestAutomation={handleTestAutomation}
-                onToggleAutomation={handleToggleAutomation}
-                onDuplicateAutomation={handleDuplicateAutomation}
-                onDeleteAutomation={handleDeleteAutomation}
+                onTestAutomation={mayTestAutomations ? handleTestAutomation : undefined}
+                onToggleAutomation={mayChangeAutomations ? handleToggleAutomation : undefined}
+                onDuplicateAutomation={mayChangeAutomations ? handleDuplicateAutomation : undefined}
+                onDeleteAutomation={mayChangeAutomations ? handleDeleteAutomation : undefined}
                 selectedAutomationId={isAutomationsNavigation(navState) && navState.details ? navState.details.automationId : null}
                 workspaceRootPath={activeWorkspace?.rootPath}
               />
@@ -3475,7 +3505,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/statuses/config.json`,
             }}
             {...getEditConfig('edit-statuses', activeWorkspace.rootPath)}
@@ -3495,7 +3525,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/labels/config.json`,
             }}
             {...(() => {
@@ -3531,7 +3561,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/views.json`,
             }}
             {...getEditConfig('edit-views', activeWorkspace.rootPath)}
@@ -3604,7 +3634,7 @@ function AppShellContent({
             side="bottom"
             align="start"
             secondaryAction={{
-              label: 'Edit File',
+              label: t('appShell.editFile'),
               filePath: `${activeWorkspace.rootPath}/labels/config.json`,
             }}
             {...(() => {
@@ -3709,6 +3739,8 @@ function AppShellContent({
       <McpInstallHost workspaceId={activeWorkspaceId} />
       {/* A chat of the cloud goes on at this computer (CLI-6): asked in a menu, at a card or by a link */}
       <ToComputerHost />
+      {/* A chat of the cloud wants something on this computer (CLI-7) */}
+      <LocalFoldersHost />
       <ProjectMcpReviewHost workspaceId={activeWorkspaceId} />
       <SkillMcpReviewHost workspaceId={activeWorkspaceId} />
 

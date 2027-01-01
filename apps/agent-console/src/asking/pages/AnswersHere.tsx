@@ -1,10 +1,10 @@
 /** The questions that somebody has asked on this page, and the answers with how each was found. It is the conversation itself, only smaller. */
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { entriesOf } from '../../chat/entries.ts'
+import { daysAbove, entriesOf } from '../../chat/entries.ts'
 import type { Opened } from '../../chat/held.ts'
 import type { TalkPlace } from '../../chat/pages/Card.tsx'
 import { Composer } from '../../chat/pages/Composer.tsx'
-import { Stop, TalkEntry } from '../../chat/pages/TalkEntry.tsx'
+import { DayAbove, Stop, TalkEntry } from '../../chat/pages/TalkEntry.tsx'
 import { useNewsHeard, useTalk } from '../../chat/pages/TalkView.tsx'
 import { isOver, partsOf, type PersonMessage, textOf } from '../../chat/talk.ts'
 import type { FileRules } from '../../files/FileField.tsx'
@@ -12,7 +12,7 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -28,6 +28,7 @@ export function AnswersHere({ place, id, files, onNew }: { place: TalkPlace; id:
   const { talk, state: { messages, at, error, hasEarlier } } = useTalk(place.area.id, id)
   const times = useTimes(messages[0]?.at, messages.at(-1)?.at)
   const entries = useMemo(() => entriesOf(messages), [messages])
+  const days = daysAbove(entries, times, useNow(60_000))
   const title = about.data ? visible(about.data.agentTitle) : ''
   useNewsHeard(messages, about.data?.agentTitle ?? '', place)
   const [source, setSource] = useState<Opened | null>(null)
@@ -58,6 +59,7 @@ export function AnswersHere({ place, id, files, onNew }: { place: TalkPlace; id:
             <ol aria-label={t('chat.messages')} className="space-y-6">
               {entries.map((entry) => (
                 <li key={entry.key} className="min-w-0">
+                  <DayAbove day={days.get(entry.key)} />
                   <TalkEntry entry={entry} place={place} conversation={id} agent={title} asked={entry.by === 'agent' && !entry.isFirst ? textOf(messages.find((one) => one.role === 'person' && one.turn === entry.message.turn) ?? { parts: [] }) : ''} talk={talk} times={times} onSource={openSource} sheets={sheets} judged={undefined} />
                 </li>
               ))}

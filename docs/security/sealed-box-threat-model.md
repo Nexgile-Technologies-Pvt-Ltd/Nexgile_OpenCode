@@ -56,6 +56,22 @@ An administrator of an area can let its code run in an account at [E2B](../agent
 
 **What is left.** The other company sees what runs there: whoever administers its machines can read the memory of one. A mistake in its walls is outside of our hands. Who may not accept that keeps the place forbidden.
 
+## A browser of another company
+
+An administrator of an area can let the browsers of its agents run in an account at [Browserbase](../agents/outside-places.md) (APP-4). The pages, what is written in them and the files that are handed in then lie at that company while the browser is open. No wall changes that, so it needs the same yes, with a reason, and can be forbidden in the same places. The program that drives the browser stays in the network, as a process beside the Runtime that knows no key, no address and no setting.
+
+| What can go wrong | What holds it | Shown by |
+| --- | --- | --- |
+| A page asks for something at a site that is not on the list | Their own list holds only what a window opens, so it does not count. The browser gets a network that leads nowhere but over an encrypted line to a site of the list, and each request of each page, frame and worker is looked at on the way to it. Both are held on the line between the driver and the browser, so whoever drives it cannot undo them | every attack on our own browser, there as well: 0 requests arrived |
+| It is no request, so nobody can look at it: an address that is loaded in advance, a call from browser to browser, WebTransport | The network of the list ends the first. The others are taken out of each page, frame and worker before its first line runs | a page that looks for them in nine places, and a counter for calls: 0 |
+| Their browser changes, and the wall does not hold any more | Before each use, a page of our own tries eight ways past the wall. One that is open ends the browser, and the step says why | tests with a browser that knows no such wall, and one that does not answer |
+| A site that the organization forbids stands under a wider one that is allowed | The network of the browser knows only what is allowed, so such a list is refused there | test |
+| A password of the vault is read over there | It is never written into such a browser, and neither is what a site remembers after a sign-in from the vault. A person signs in with their own hands | the runs of an agent with a sign-in, in both places; a search through the database, the log and what the model has heard |
+| The line to the browser is the right to it. Somebody reads it | It stands in no log, no message and no record. What copies of the Runtime tell each other about a browser goes through the database encrypted | tests |
+| A browser stays open and costs money | As with a machine. Browserbase also ends it when its line is closed | the test that kills the Runtime 100 times |
+
+**What is left.** Whoever controls that company, or the browser there, reads the pages that are open in it and could press what the agent may press. Take the own service for sites where that must not be.
+
 ## The box with a browser
 
 An agent can open pages of allowed sites in a browser ([web.md](../agents/web.md#a-page-in-a-browser)). Its box has the walls of this page and an image of its own. Read on 29 December 2026 against `infra/agent-runtime/browser`.

@@ -2,7 +2,7 @@
  * Some documents of a base come from another system with the rights that they have there (KBS-8, docs/agents/document-systems.md). What a base needs to know about these rights stands here;
  * who asks the system is `knowledge-sources/fresh.ts`. Whoever may not read such a document there does not see here that it exists, also when they look after the base.
  */
-import type { FoundPart, SearchAnswer } from '../search/index.ts'
+import { againByAge, type FoundPart, type SearchAnswer, standsFor } from '../search/index.ts'
 import type { AreaTx, BaseRow } from '../store/index.ts'
 
 export interface LookedAt {
@@ -58,9 +58,9 @@ export function withoutDocuments(answer: SearchAnswer, closed: ReadonlySet<strin
   if (closed.size === 0) return answer
   const open = (parts: readonly FoundPart[]): FoundPart[] => parts.flatMap((part) => {
     const [of, ...alsoIn] = [part.of, ...part.alsoIn].filter(({ name }) => !closed.has(name))
-    return of ? [{ ...part, of, alsoIn, document: of.id }] : []
+    return of ? [{ ...standsFor(part, of), alsoIn }] : []
   })
-  const [parts, under, alike] = [open(answer.parts), open(answer.under), open(answer.alike)]
+  const [parts, under, alike] = [againByAge(open(answer.parts)), open(answer.under), open(answer.alike)]
   const counts = { words: 0, meaning: 0, both: 0 }
   for (const { by } of parts) counts[by]++
   return { ...answer, parts, under, alike, counts, underCount: answer.underCount - (answer.under.length - under.length) }

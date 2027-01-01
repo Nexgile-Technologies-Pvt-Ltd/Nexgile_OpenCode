@@ -37,6 +37,7 @@ import { registerSpecsActivityJobs, specsActivityJobKind } from '../../activity.
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
+import { LOST_AT_MOST } from '../../agent-jobs/turns.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { sharedTrees } from '../../design-docs/link-check.ts'
 import { syncProjectRules } from '../../feature-rules.ts'
@@ -796,6 +797,36 @@ describe('what a person says of a text', () => {
   })
 })
 
+describe('two people decide about one text', () => {
+  test('the second one is told what the first one decided, and nothing of the first is replaced unseen', async () => {
+    const s = await scene()
+    await feature(s, ['The policy one ends.', 'The policy two ends.'])
+    const id = await madeAll(s, exchange())
+    const [one] = await texts(s, id)
+    const seen = { state: one!.state, after: one!.after }
+    const first = ok(await act(s, id, 'decide', { textId: one!.id, decision: 'take', text: 'The contract one ends at noon.', seen }), WordChangeText)
+    for (const body of [{ decision: 'take', text: 'The contract one is over.' }, { decision: 'take' }, { decision: 'leave' }]) {
+      const late = await act(s, id, 'decide', { textId: one!.id, ...body, seen })
+      expect(answered(late)).toEqual([409, 'conflict', 'decided_meanwhile'])
+      expect(WordChangeText.parse(late.body.error.details.text)).toEqual(first)
+    }
+    expect((await texts(s, id)).find((t) => t.id === one!.id)).toEqual(first)
+    // who has seen it decides again
+    const again = { state: first.state, after: first.after }
+    expect(ok(await act(s, id, 'decide', { textId: one!.id, decision: 'leave', seen: again }), WordChangeText).state).toBe('left')
+  })
+
+  test('at the same moment: one of them decides, the other one is told', async () => {
+    const s = await scene()
+    await feature(s, ['The policy one ends.'])
+    const id = await madeAll(s, exchange())
+    const [one] = await texts(s, id)
+    const seen = { state: one!.state, after: one!.after }
+    const all = await Promise.all(['The contract one is over.', 'The contract one has ended.'].map((text) => act(s, id, 'decide', { textId: one!.id, decision: 'take', text, seen })))
+    expect(all.map((a) => a.status).sort()).toEqual([200, 409])
+  })
+})
+
 describe('the budget and the agents', () => {
   const some = (k: number) => Array.from({ length: k }, (_, i) => `The policy number ${i + 1} ends.`)
 
@@ -935,6 +966,11 @@ describe('the budget and the agents', () => {
       return { jobId: 'nobody' }
     }
     const { id } = ok(await create(s, exchange(PREMIUM, { grammar: true })), WordChange, 201)
+    // it is asked for the same work again before it is given up
+    for (let n = 0; n < LOST_AT_MOST; n++) {
+      await settle()
+      w.clock.now += 1_000
+    }
     await settle()
     expect([...(await w.t.admin`select status, error_code as error, cost_usd as cost from agent_jobs where project_id = ${s.projectId}`)]).toEqual([{ status: 'failed', error: 'lost', cost: null }])
     expect(await get(s, id)).toMatchObject({ state: 'trial', spentUsd: 0.4, rules: { waiting: 2 } })

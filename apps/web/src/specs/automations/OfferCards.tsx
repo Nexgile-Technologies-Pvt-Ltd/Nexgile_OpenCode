@@ -65,7 +65,7 @@ export function OfferCards({ client, org, project }: OfferCardsProps) {
     )
   }, [client, org.orgId, project.id, of, mayAnswer])
   useEffect(reload, [reload])
-  useProjectEvents(org.orgId, mayAnswer ? project.id : null, reload, undefined, false, isOnlySums)
+  useProjectEvents(org.orgId, mayAnswer ? project.id : null, reload, undefined, undefined, isOnlySums)
   const isBusy = useRef(false)
   usePeriodicRefresh(() => !isBusy.current && reload(), REFRESH_MS)
   const goesOn = isGoing(now.outcomes)

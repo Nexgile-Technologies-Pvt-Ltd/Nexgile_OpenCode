@@ -9,6 +9,8 @@
  * is told (`onPasteDenied`), and nothing is pasted. A terminal the person may not type in (a workspace viewer) pastes
  * nothing and reads nothing.
  */
+import { latinOf } from '@nexgile/ui/letter-key'
+
 
 /** The parts of a key event this reads. */
 export interface TerminalKeyEvent {
@@ -42,7 +44,7 @@ export function createTerminalKeyHandler(options: TerminalKeyOptions): (event: T
     if (event.type !== 'keydown') return true
     if (event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'Backquote') return false
     if (options.isMac) return true
-    const key = event.key.toLowerCase()
+    const key = latinOf(event)
     if (event.ctrlKey && event.shiftKey && key === 'c') {
       const selection = options.selection()
       if (selection) void options.writeClipboard(selection).catch(() => {})

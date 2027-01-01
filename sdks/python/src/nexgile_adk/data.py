@@ -80,8 +80,8 @@ def decimal(
 ) -> Shape:
     """An exact number, such as an amount of money: ``data.decimal("EUR", minimum="0.01")``.
 
-    ``currency_field`` names the field beside this one that holds the currency, when it is not always the same. With ``sent_as_number``,
-    the business system wants and gives a JSON number; inside a run it stays exact.
+    ``currency_field`` names the field beside this one that holds the currency, when it is not always the same. In a table
+    of the company it can be a field of another one: ``order.currency``. With ``sent_as_number``, the business system wants and gives a JSON number; inside a run it stays exact.
     """
     return _shape(
         "string", optional, title, description, nullable, format="decimal",

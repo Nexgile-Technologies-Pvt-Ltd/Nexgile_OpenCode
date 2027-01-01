@@ -43,7 +43,7 @@ function fileOf(kind: SshKeyKind, key: KeyObject, { cipher = 'none', checks = [7
   let secret = Buffer.concat([check, own.secret, word('a comment')])
   for (let i = 1; secret.length % 8; i++) secret = Buffer.concat([secret, Buffer.from([i])])
   const all = Buffer.concat([Buffer.from('openssh-key-v1\0'), word(cipher), word(cipher === 'none' ? 'none' : 'bcrypt'), part(), Buffer.from([0, 0, 0, 1]), part(blob ?? own.blob), part(secret)])
-  return ['-----BEGIN OPENSSH PRIVATE KEY-----', ...all.toString('base64').match(/.{1,70}/g)!, '-----END OPENSSH PRIVATE KEY-----', ''].join(line)
+  return ['-----BEGIN OPENSSH PRIVATE KEY-----', ...all.toString('base64').match(/.{1,70}/g)!, '-----END OPENSSH PRIVATE KEY-----', ''].join(line) // gitleaks:allow: a test value, not a secret (OPS-05)
 }
 const problemOf = (text: string): string | undefined => {
   try {
@@ -77,7 +77,7 @@ describe('a private half that somebody brings', () => {
     expect(problemOf(`${line} somebody@example.test`)).toBe('public_half')
     expect(problemOf('PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\n')).toBe('putty')
     expect(problemOf(generateKeyPairSync('x25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString())).toBe('kind')
-    expect(problemOf(['-----BEGIN DSA PRIVATE KEY-----', 'AAAA', '-----END DSA PRIVATE KEY-----'].join('\n'))).toBe('kind')
+    expect(problemOf(['-----BEGIN DSA PRIVATE KEY-----', 'AAAA', '-----END DSA PRIVATE KEY-----'].join('\n'))).toBe('kind') // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(problemOf(fileOf('ssh-ed25519', key, { blob: Buffer.concat([word('sk-ssh-ed25519@openssh.com'), part(Buffer.alloc(32)), word('ssh:')]) }))).toBe('kind')
     expect(problemOf(newKey('ssh-rsa', 1024).export({ type: 'pkcs8', format: 'pem' }).toString())).toBe('too_short')
     expect(problemOf(fileOf('ssh-rsa', newKey('ssh-rsa', 1024)))).toBe('too_short')

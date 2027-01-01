@@ -148,7 +148,7 @@
 
   & > svg { width: 1.125rem; height: 1.125rem; }
   &:hover { background: var(--fill-hover); color: var(--foreground); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
 
 .frame-tabs {
@@ -173,7 +173,7 @@
 
     &:hover { background: var(--fill-hover); color: var(--foreground); }
     &[aria-selected=true] { background: var(--fill-pressed); color: var(--foreground); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { height: 2.75rem; }
     @media (forced-colors: active) {
       &[aria-selected=true] { outline: 2px solid Highlight; outline-offset: -2px; }
@@ -184,21 +184,23 @@
     display: inline-flex;
     flex: 0 1 auto;
     align-items: center;
-    gap: .25rem;
-    padding-inline: .375rem;
+    padding-inline: 0;
 
+    /* The room beside a word gives way before the word does: letters that somebody spreads, or longer words, need it */
+    &::before, &::after { flex: 0 1000 var(--tab-room, .375rem); content: ""; }
     & > svg { display: none; width: 1rem; height: 1rem; flex: none; }
     & > .frame-tab-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    & > .frame-tab-words ~ * { margin-inline-start: .25rem; }
   }
 }
 
 /* Four words and what is open behind them. Where they have no room, only the open tab has its word, and the others are pictures with
    the word as a hint: a word that is cut off says nothing. At the first width there is room for the words and two marks, close together. */
 .frame-panel > .frame-head { container: panel-head / inline-size; }
-.frame-panel .frame-tabs:not([data-marked='0'], [data-marked='1']) > button { padding-inline: .1875rem; }
+.frame-panel .frame-tabs:not([data-marked='0'], [data-marked='1']) > button { --tab-room: .1875rem; }
 @container panel-head (width < 21.5rem) {
   .frame-panel .frame-tabs > button[aria-selected=false] {
-    padding-inline: .5rem;
+    --tab-room: .5rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);
 
@@ -209,7 +211,7 @@
 /* With a fifth tab before them the open one keeps its word */
 @container panel-head (width < 33rem) {
   .frame-panel .frame-tabs[data-passing] > button[aria-selected=false] {
-    padding-inline: .5rem;
+    --tab-room: .5rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);
 
@@ -218,11 +220,11 @@
   }
 }
 /* Beside a page of requirements the first three have their words, and the last two are pictures until they are open: then theirs takes the room */
-.frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { padding-inline: .4375rem; }
+.frame-panel .frame-tabs[data-depth]:is([data-marked='0'], [data-marked='1']) > button { --tab-room: .4375rem; }
 @container panel-head (width < 30rem) {
   .frame-panel .frame-tabs[data-depth] > button[aria-selected=false]:is([data-frame-tab=connections], [data-frame-tab=history]),
-  .frame-panel .frame-tabs[data-depth]:has(> :is([data-frame-tab=connections], [data-frame-tab=history])[aria-selected=true]) > button[aria-selected=false] {
-    padding-inline: .375rem;
+  .frame-panel:is([data-tab=connections], [data-tab=history]) .frame-tabs[data-depth] > button[aria-selected=false] {
+    --tab-room: .375rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);
 
@@ -232,7 +234,7 @@
 }
 @container panel-head (width < 24.5rem) {
   .frame-panel .frame-tabs:is([data-marked='3'], [data-marked='4'], [data-marked='5']) > button[aria-selected=false] {
-    padding-inline: .5rem;
+    --tab-room: .5rem;
     flex-grow: var(--picture-grow, 0);
     max-width: var(--picture-most, none);
 
@@ -277,7 +279,7 @@
   width: .4375rem;
   height: .4375rem;
   border-radius: 50%;
-  background: var(--accent-solid);
+  background: var(--accent-mark);
 
   @media (forced-colors: active) { background: Highlight; }
 }
@@ -372,7 +374,7 @@
     &:dir(rtl) > svg { rotate: 180deg; }
     &[aria-expanded=true] > svg { rotate: 90deg; }
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { min-height: 2.75rem; }
   }
   & .connections-list { gap: .875rem; padding: 0; }
@@ -396,13 +398,26 @@
 .frame-agent { display: flex; flex-direction: column; }
 .frame-agent[hidden] { display: none; }
 .frame-agent-seat { min-height: 0; flex: 1; }
-.frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
+/* `position`: words for a screen reader lie outside of the flow, and would make the page behind the panel longer */
+.frame-agent > [data-frame-slot] { position: relative; max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
 /* Whoever fills in what the agent has to do sees the whole form with its button */
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
 .frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
 /* What a meeting decided is what the person came for (KNW-4); the box for a question stays whole under it (`agent-seat` in agent-drawer.css: 17rem and the edge) */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: max(50%, min(68%, 100% - 18.5rem)); }
+
+/* A small phone and a phone that was turned have no room for both: while something of the meeting waits to be taken over, the panel is its own, with the
+   button in sight (#2231). The chat comes back under it when that is done. It has to go, not to scroll: it lies over its seat (AgentDrawer.tsx).
+   A phone needs more: its buttons stand in two lines, and at 320 x 640 px three lines of the points were left above them */
+@media (height < 600px), (width < 640px) and (height < 720px) {
+  .frame-agent > [data-frame-slot]:has(> .meeting-panel .meeting-buttons) {
+    max-height: none;
+    flex: 1;
+
+    & ~ .frame-agent-seat { display: none; }
+  }
+}
 
 .frame-agent-job {
   position: relative;
@@ -427,7 +442,7 @@
   text-align: start;
 
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   & > svg { width: .875rem; height: .875rem; flex: none; }
   &:dir(rtl) > svg { rotate: 180deg; }
   @media (pointer: coarse) { min-height: 2.75rem; }
@@ -531,7 +546,7 @@
   font-weight: 500;
 
   &:hover { background: var(--fill-hover); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   @media (pointer: coarse), (width < 40rem) { min-height: 2.75rem; }
 }
 
@@ -596,7 +611,7 @@
 
     & > svg { width: 1rem; height: 1rem; }
     &:hover { background: var(--fill-hover); color: var(--foreground); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
   }
   /* What is done at once never says that it is under way */
@@ -637,7 +652,7 @@
     & > span:not(.sr-only) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     &:hover { color: var(--foreground); }
     &:is(a, button):hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     & > svg { width: .75rem; height: .75rem; flex: none; }
   }
   & li > [aria-current=page] { color: var(--foreground); font-weight: 650; }
@@ -700,12 +715,13 @@
   overflow: auto;
   scrollbar-gutter: stable;
 
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
-  /* Project lists, specs and the documents beside them use the pane, all with the same edges. Leave the reading column for notes and inline comments. */
+  /* Project lists, specs and the documents beside them use the pane, all with the same edges: also while they are read, else the text slides to its
+     place when it comes. Leave the reading column for notes and inline comments. */
   &:not([data-has-margin]) > .frame-column:is(
-    [data-wide]:not(:has(> .map-room)),
-    :has(div[data-spec-page], div[data-project-doc], section[data-component-page], div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
+    :is([data-wide], [data-at-edge]):not(:has(> .map-room)),
+    :has(div[data-knowledge-home], div[data-knowledge-folder-page], div[data-knowledge-search-page])
   ) {
     box-sizing: border-box;
     max-width: 100%;
@@ -724,7 +740,10 @@
   padding: 1.25rem 1.5rem 4rem;
 
   &[data-wide] { max-width: none; margin-inline: 0; }
-  @media (prefers-reduced-motion: no-preference) { transition: margin-inline-start .15s; }
+  /* The text gives way to the card of a comment, and comes back. A page that comes stands in its place at once */
+  @media (prefers-reduced-motion: no-preference) {
+    &:is([data-at-edge], :has(.spec-editor)) { transition: margin-inline-start .15s; }
+  }
 }
 
 /* `MARGIN_FROM_REM` says from which width on it is there */
@@ -814,9 +833,9 @@
 
   & > div { display: flex; flex-wrap: wrap; align-items: center; gap: .0625rem; }
   & > form { display: flex; flex-wrap: wrap; align-items: center; gap: .1875rem; }
-  & > form > input { width: 15rem; min-width: 0; height: 1.875rem; flex: 1 1 10rem; padding-inline: .5rem; border-radius: .4375rem; background: var(--fill-hover); outline: none; }
+  & > form > input { width: 15rem; min-width: 0; height: 1.875rem; flex: 1 1 10rem; padding-inline: .5rem; border: 1px solid var(--border-control); border-radius: .4375rem; background: var(--fill-hover); outline: none; }
   & > form > input::placeholder { color: var(--text-secondary); opacity: 1; }
-  & > form > input:focus { box-shadow: 0 0 0 2px var(--accent-solid); }
+  & > form > input:focus { box-shadow: 0 0 0 2px var(--focus-ring); }
   & > form > input[aria-invalid] { box-shadow: 0 0 0 2px var(--destructive); }
   & > form > p { flex: 1 0 100%; padding: .125rem .5rem .25rem; color: var(--destructive-text); }
   @media (pointer: coarse) { & > form > input { height: 2.75rem; font-size: 1rem; } }
@@ -838,7 +857,7 @@
   &[data-icon] { width: 1.875rem; flex: none; padding: 0; }
   &:hover, &[data-state=open] { background: var(--fill-hover); }
   &[aria-pressed=true] { background: var(--accent-tint); color: var(--accent-text); & > svg { color: inherit; } }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
   @media (prefers-reduced-motion: no-preference) { & > svg[data-turns] { animation: spin 1s linear infinite; } }
   @media (pointer: coarse) {
     height: 2.75rem;
@@ -924,7 +943,7 @@
 
   &:is(:hover, :active)::after { background: var(--border-control); }
   &:focus-visible { outline: none; }
-  &:focus-visible::after { background: var(--accent-solid); }
+  &:focus-visible::after { background: var(--focus-ring); }
   @media (forced-colors: active) {
     &:focus-visible::after { background: Highlight; }
   }
@@ -1002,7 +1021,7 @@
   }
   & > button {
     &:hover { background: var(--fill-hover); color: var(--foreground); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     & > svg { width: .875rem; height: .875rem; flex: none; transition: rotate .12s; }
     &[aria-expanded=true] > svg { rotate: 90deg; }
     &:dir(rtl) > svg { scale: -1 1; }
@@ -1084,7 +1103,7 @@
     outline: none;
 
     &:hover { background: var(--fill-hover); }
-    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     &[data-kind=part], &[data-kind=more] { padding-inline-start: calc(var(--at) + .25rem); }
     /* a heading of the tree of the knowledge files, with what it holds below it */
     &[data-kind=group] {
@@ -1100,11 +1119,11 @@
     &[data-on-the-way] > .tree-name, &[data-empty]:not([aria-current=page]) > .tree-name { color: var(--text-tertiary); }
     &[aria-current=location] { color: var(--foreground); font-weight: 600; }
     &[aria-current=page] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
-    &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+    &[data-drop=inside] { background: var(--accent-tint); outline: 2px solid var(--focus-ring); outline-offset: -2px; }
     &:is([data-drop=before], [data-drop=after])::after {
       position: absolute;
       height: 2px;
-      background: var(--accent-solid);
+      background: var(--focus-ring);
       content: "";
       inset-inline: var(--at) 0;
     }
@@ -1120,11 +1139,13 @@
 
 .tree-name {
   display: flex;
-  min-width: 0;
   flex: 1;
   gap: .375rem;
   padding-block: .25rem;
   outline: none;
+
+  /* twice its name: thumb.css has the weight of one class, and either file can be the one loaded last */
+  &.tree-name { min-width: 0; }
 
   & > span:last-child { min-width: 0; overflow: hidden; }
   & > span:last-child:not(.tree-name-parts) {
@@ -1257,7 +1278,7 @@
   height: .75rem;
   flex: none;
   border: 2px solid var(--border);
-  border-block-start-color: var(--accent-solid);
+  border-block-start-color: var(--focus-ring);
   border-radius: 50%;
 }
 
@@ -1325,7 +1346,7 @@
   inset-block-start: -.25rem;
 
   & input,
-  & select { height: 2rem; border-color: var(--border); border-radius: .4375rem; }
+  & select { height: 2rem; border-radius: .4375rem; }
   @media (pointer: coarse) { & input, & select { height: 2.75rem; } }
 }
 
@@ -1339,8 +1360,10 @@
   color: var(--text-secondary);
   font-size: var(--fs-label-sm);
 
+  @media (pointer: coarse) { min-height: 2.75rem; }
+
   &:hover { background: var(--fill-hover); color: var(--foreground); }
-  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 }
 
 /* Files from the computer are over the page (KNW-1): it says over the text where they go */
@@ -1350,7 +1373,7 @@
   display: grid;
   height: 6rem;
   margin-block-end: -6rem;
-  border: 2px dashed var(--accent-solid);
+  border: 2px dashed var(--focus-ring);
   border-radius: .75rem;
   background: var(--accent-tint);
   color: var(--accent-text);

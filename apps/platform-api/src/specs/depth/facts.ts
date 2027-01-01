@@ -62,11 +62,12 @@ export function depthFactsOf(page: { kind: string; markdown: string }, rows: rea
   }
 }
 
-/** Keeps the facts of a page as the ones of this revision of its text. The document is locked. */
-export async function writeDepth(tx: OrgTx, page: { id: string; revision: string }, facts: DepthFacts | null): Promise<void> {
-  if (!facts) return
+/** Keeps the facts of pages as the ones of this revision of each text, in one statement. The documents are locked. */
+export async function writeDepth(tx: OrgTx, pages: ReadonlyArray<{ id: string; revision: string; facts: DepthFacts }>): Promise<void> {
+  if (pages.length === 0) return
+  const rows = pages.map(({ id, revision, facts }) => ({ id, revision, requirements: facts.requirements, criteria: facts.criteria, cases: facts.cases, letters: facts.letters, sentence: facts.sentence }))
   await tx.named('specs.depth.write')`
-    update spec_documents set depth_revision = ${page.revision}::bigint, requirement_count = ${facts.requirements}, criterion_count = ${facts.criteria},
-      case_counts = ${JSON.stringify(facts.cases)}::text::jsonb, id_letters = ${facts.letters}, opening_sentence = ${facts.sentence}
-    where org_id = ${tx.orgId} and id = ${page.id}`
+    update spec_documents d set depth_revision = x.revision, requirement_count = x.requirements, criterion_count = x.criteria, case_counts = x.cases, id_letters = x.letters, opening_sentence = x.sentence
+    from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as x(id uuid, revision bigint, requirements int, criteria int, cases jsonb, letters text, sentence text)
+    where d.org_id = ${tx.orgId} and d.id = x.id`
 }

@@ -6,9 +6,12 @@
  * nothing is followed through them. Columns are looked for in the folder the graph was built from.
  */
 import type { UsesArguments, UsesOfThing } from '@nexgile/code-graph'
-import { CODE_USE_KINDS, CODE_USES_LIMITS, type CodeUse, type CodeUseKind, type CodeUsesAnswer, type CodeUsesFailure, type CodeUsesRequest } from '@nexgile/shared/protocol'
+import type { CodeUsesAnswer, CodeUsesFailure, CodeUsesRequest } from '@nexgile/shared/protocol'
 import { hiddenFiles, type CodeGraphAccess } from './answers.ts'
 import type { CodeGraphFailure } from './code-graphs.ts'
+import { usesPage } from './uses-page.ts'
+
+export { compare, pageOf } from './uses-page.ts'
 
 export interface CodeUsesQuestion {
   request: CodeUsesRequest & Required<Pick<CodeUsesRequest, 'steps' | 'tests' | 'offset' | 'limit'>>
@@ -77,27 +80,5 @@ export async function answerCodeUses(access: CodeGraphAccess, { request, folder,
   const answer = await askForData<UsesOfThing>(access, 'uses', args, { repository: request.repository, folder, workspaceRootPath })
   if (answer.state !== 'answered') return answer
   const { rows, maybe, ...thing } = answer.found
-  return { state: 'answered', graph: answer.graph, ...thing, ...pageOf(rows, request), maybe: maybeOf(maybe, request) }
-}
-
-/** The first of the calls that may be of the thing, in the host's order. They are calls, so another kind has none. */
-function maybeOf(rows: readonly CodeUse[], { tests, kind }: Pick<CodeUsesQuestion['request'], 'tests' | 'kind'>): { uses: CodeUse[]; total: number } {
-  const wanted = kind !== undefined && kind !== 'calls' ? [] : tests ? rows : rows.filter(row => !row.test)
-  return { uses: wanted.slice(0, CODE_USES_LIMITS.maxMaybe), total: wanted.length }
-}
-
-const folderOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1)
-export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
-
-/**
- * The uses a request asks for. The nearest come first, so what names the thing itself is on the first page however many
- * uses there are; at one distance they go by kind, then folder, file and line.
- */
-export function pageOf(rows: readonly CodeUse[], request: Pick<CodeUsesQuestion['request'], 'tests' | 'kind' | 'offset' | 'limit'>): { uses: CodeUse[]; total: number; counts: Record<CodeUseKind, number>; inTests: number } {
-  const counted = request.tests ? rows : rows.filter(row => !row.test)
-  const counts = Object.fromEntries(CODE_USE_KINDS.map(kind => [kind, 0])) as Record<CodeUseKind, number>
-  for (const row of counted) counts[row.how]++
-  const wanted = request.kind ? counted.filter(row => row.how === request.kind) : [...counted]
-  wanted.sort((a, b) => a.steps - b.steps || CODE_USE_KINDS.indexOf(a.how) - CODE_USE_KINDS.indexOf(b.how) || compare(folderOf(a.file), folderOf(b.file)) || compare(a.file, b.file) || a.line - b.line || compare(a.name, b.name))
-  return { uses: wanted.slice(request.offset, request.offset + request.limit), total: wanted.length, counts, inTests: rows.reduce((sum, row) => sum + Number(row.test), 0) }
+  return { state: 'answered', graph: answer.graph, ...thing, ...usesPage(rows, maybe, request) }
 }

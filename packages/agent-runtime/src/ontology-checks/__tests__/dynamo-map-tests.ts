@@ -120,10 +120,12 @@ export function dynamoMapTests(name: string, start: () => Promise<{ behind?: str
       expect(looks.size).toBeGreaterThan(names.length)
       expect([...looks].flatMap(([entry, { results }]) => results.filter(({ outcome }) => outcome !== 'passed').map(({ name: own, outcome, note }) => [entry, own, outcome, note]))).toEqual([])
       // it stays with fixed reads, and an object that agents may ask hears why
-      const entries = map.entries.map((entry) => (entry.kind === 'object' && entry.content.id === 'customer' ? { ...entry, content: { ...entry.content, questions: { connection: 'made-up', rows: [{ role: '*', show: 'all' }] } } } : entry)) as typeof map.entries
+      // (found by its table: a part of the made-up database's own name, which is another one each time, can stand in its id)
+      const customer = map.entries.find(({ kind, content }) => kind === 'object' && content.table === `${REGION}.${shop.t('customers')}`)!
+      const entries = map.entries.map((entry) => (entry === customer ? { ...entry, content: { ...entry.content, questions: { connection: 'made-up', rows: [{ role: '*', show: 'all' }] } } } : entry)) as typeof map.entries
       expect(entries).not.toEqual(map.entries)
       const asked = await checkMap({ map: { ...map, entries }, databases: new Map([['made-up', opened]]), today: TODAY })
-      expect([...asked].flatMap(([entry, { results }]) => results.filter(({ outcome }) => outcome !== 'passed').map(({ name: own, outcome, note }) => [entry, own, outcome, note]))).toEqual([['object/customer', 'query', 'failed', ONLY_FIXED_READS]])
+      expect([...asked].flatMap(([entry, { results }]) => results.filter(({ outcome }) => outcome !== 'passed').map(({ name: own, outcome, note }) => [entry, own, outcome, note]))).toEqual([[`object/${customer.content.id}`, 'query', 'failed', ONLY_FIXED_READS]])
     }, 60_000)
 
     test('the checks count empty and double values, and documents without a partner', async () => {

@@ -55,7 +55,7 @@ export function Comments({ names }: { names: Record<string, string> }) {
               <tbody>
                 {CAMPAIGNS.map(([name, sent, answers]) => (
                   <tr key={name}>
-                    <td className="py-0.5 pr-2">{t(name)}</td>
+                    <th scope="row" className="py-0.5 pr-2 text-start font-normal">{t(name)}</th>
                     <td className="py-0.5 pr-2 text-right">{number.format(sent)}</td>
                     <td className="py-0.5 text-right">{number.format(answers)}</td>
                   </tr>

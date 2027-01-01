@@ -25,6 +25,7 @@ import { enteredTokenPrices, type EnteredPrices } from '@nexgile/shared/config/m
 import { getPiCatalogModels, getPiModelsForAuthProvider } from '@nexgile/shared/config/models-pi'
 import { orgConnectionPresetProblem } from '@nexgile/shared/config/org-ai-connections'
 import { regionalProviderBaseUrl } from '@nexgile/shared/config/pi-provider-ids'
+import { fetchOut } from '../installation/gate.ts'
 
 const APIS: Readonly<Record<string, ProviderStreams>> = {
   'anthropic-messages': anthropicMessagesApi(),
@@ -106,12 +107,15 @@ export function pricedModel(models: readonly ChatModel[], name: string, entered:
   return { asked: { ...asked, cost: own ?? list ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }, priced: Boolean(own ?? list) }
 }
 
-const CHARS_PER_TOKEN = 3.5
+export const CHARS_PER_TOKEN = 3.5
 const TOKENS_AROUND = 1_500
 
 /** What a question costs at most, and what it costs in any case once it was sent. In US dollars. */
-export function costOfQuestion(model: ChatModel, question: ChatQuestion): { most: number; certain: number } {
-  const chars = question.message.length + question.turns.reduce((n, turn) => n + turn.question.length + turn.answer.length, 0)
+export const costOfQuestion = (model: ChatModel, question: ChatQuestion): { most: number; certain: number } => costOfChars(model, charsOf(question))
+
+const charsOf = ({ turns, message }: ChatQuestion): number => message.length + turns.reduce((n, turn) => n + turn.question.length + turn.answer.length, 0)
+
+export function costOfChars(model: ChatModel, chars: number): { most: number; certain: number } {
   const certain = ((chars / CHARS_PER_TOKEN + TOKENS_AROUND) * Math.max(model.cost.input, model.cost.cacheWrite)) / 1e6
   return { certain, most: certain + (Math.min(MOST_TOKENS, model.maxTokens) * model.cost.output) / 1e6 }
 }
@@ -171,34 +175,55 @@ export interface ChatReply {
   usage: AssistantMessage['usage']
   /** The model offers to do it in a workspace. */
   scope: 'personal' | 'repository' | null
+  /** It is a question about the organisation's own data. */
+  data: boolean
   /** The answer ends before its end, at the most that an answer may have. */
   cut: boolean
 }
 
-const TOOL: Tool = {
+/** The offer of a workspace. */
+export const OFFER: Tool = {
   name: 'request_execution',
   description: 'Offer the user a choice to run the current task in an isolated environment. This does not run it.',
   parameters: { type: 'object', properties: { scope: { type: 'string', enum: ['personal', 'repository'] } }, required: ['scope'] },
 }
 
+/** What the databases of the organisation hold (USE-10, docs/cloud/company-map-ask.md). It has no arguments: the question is asked in the person's own words. */
+export const COMPANY_DATA: Tool = {
+  name: 'ask_company_data',
+  description: 'Hand the last message of the user over to the company map, which asks the databases of their organisation, counts, and shows them the answer. You do not see that answer.',
+  parameters: { type: 'object', properties: {} },
+}
+export const ABOUT_COMPANY_DATA = [
+  'The organisation has connected databases that this user may ask. You cannot see them.',
+  'When the last message asks for a number, a total, a ranking or a comparison out of the data of their own organisation, such as customers, orders, turnover or returns, also when it only goes on from such a question before it, call ask_company_data and write nothing beside it. Never guess such a number.',
+  'Do not call it for general knowledge, for numbers that stand in this conversation, or for a task.',
+].join(' ')
+
 export const NOTHING_USED: AssistantMessage['usage'] = {
   input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 }
 
-export function contextOf(model: ChatModel, instructions: string, { turns, message }: ChatQuestion, tools: Tool[] = [TOOL]) {
+/** What was said in a chat, as a model gets it. */
+export function messagesOf(model: ChatModel, { turns, message }: ChatQuestion): Message[] {
   const timestamp = Date.now()
-  const messages: Message[] = turns.flatMap((turn): Message[] => [
+  const messages = turns.flatMap((turn): Message[] => [
     { role: 'user', content: turn.question, timestamp },
     {
       role: 'assistant', content: [{ type: 'text', text: turn.answer }], api: model.api, provider: model.provider, model: model.id,
       usage: NOTHING_USED, stopReason: 'stop', timestamp,
     },
   ])
-  return normalizeContext({ systemPrompt: instructions, messages: [...messages, { role: 'user', content: message, timestamp }], ...(tools.length > 0 && { tools }) })
+  return [...messages, { role: 'user', content: message, timestamp }]
 }
 
+export const contextOf = (model: ChatModel, instructions: string, question: ChatQuestion, tools: Tool[] = [OFFER]) => talkOf(instructions, messagesOf(model, question), tools)
+
+export const talkOf = (instructions: string, messages: readonly Message[], tools: readonly Tool[]) =>
+  normalizeContext({ systemPrompt: instructions, messages: [...messages], ...(tools.length > 0 && { tools: [...tools] }) })
+
 /** Sends to the model's own address and to no other, so that a key can never leave with a redirect. */
-export function onlyTo(model: ChatModel, send: FetchFunction = fetch): FetchFunction {
+export function onlyTo(model: ChatModel, send: FetchFunction = fetchOut('model')): FetchFunction {
   const { host } = new URL(model.baseUrl)
   const only = (...[input, init]: Parameters<FetchFunction>): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : input)
@@ -208,34 +233,42 @@ export function onlyTo(model: ChatModel, send: FetchFunction = fetch): FetchFunc
   return Object.assign(only, { preconnect: send.preconnect })
 }
 
-/**
- * Asks once. Hands on only the text of the answer; what the model thinks and what a provider says of an error stay here.
- * A conversation needs a quick answer, so a model that always thinks is told to do so as little as it can.
- */
-function atLeast(model: ChatModel, said: AssistantMessage['usage'], question: ChatQuestion, size: number): AssistantMessage['usage'] {
-  const chars = question.message.length + question.turns.reduce((n, turn) => n + turn.question.length + turn.answer.length, 0)
+function atLeast(model: ChatModel, said: AssistantMessage['usage'], chars: number, size: number): AssistantMessage['usage'] {
   const isRead = said.input + said.cacheRead + said.cacheWrite > 0
   const usage = { ...said, input: isRead ? said.input : Math.ceil(chars / CHARS_PER_TOKEN), output: Math.max(said.output, Math.ceil(size / CHARS_PER_TOKEN)), cost: { ...said.cost } }
   calculateCost(model, usage)
   return usage
 }
 
-export async function askModel(
-  model: ChatModel,
-  question: ChatQuestion,
-  opts: {
-    instructions: string
-    apiKey: string
-    signal: AbortSignal
-    onText: (text: string) => void
-    fetch?: FetchFunction
-    silenceMs?: number
-    /** Only words are wanted: the model has no tool, not even the offer of a workspace. */
-    isPlain?: boolean
-    /** An answer of at most so many tokens, below what the chat takes. */
-    maxTokens?: number
-  },
-): Promise<ChatReply> {
+export interface AskOptions {
+  apiKey: string
+  signal: AbortSignal
+  onText: (text: string) => void
+  fetch?: FetchFunction
+  silenceMs?: number
+  /** An answer of at most so many tokens, below what the chat takes. */
+  maxTokens?: number
+}
+
+/** What came back of one question: the whole message, with the tools that the model wants to use. */
+export interface Asked {
+  said: AssistantMessage
+  usage: AssistantMessage['usage']
+  /** Characters of the text. */
+  size: number
+  /** The answer ends before its end, at the most that an answer may have. */
+  cut: boolean
+  /** The same answer is of no use after all. */
+  refused: (code: ChatFailure) => ChatProblem
+}
+
+/**
+ * Asks once. Hands on only the text of the answer; what the model thinks and what a provider says of an error stay here.
+ * A conversation needs a quick answer, so a model that always thinks is told to do so as little as it can.
+ *
+ * `chars`: how much the model reads, for a provider that is cut off before it counted. `isLast`: the model may not use its tools any more.
+ */
+export async function askOnce(model: ChatModel, talk: ReturnType<typeof talkOf>, chars: number, opts: AskOptions & { isLast?: boolean }): Promise<Asked> {
   const [least] = getSupportedThinkingLevels(model)
   const ended = new AbortController()
   let status: number | null = null
@@ -250,7 +283,7 @@ export async function askModel(
   let timer = setTimeout(tooQuiet, silence)
   let last: AssistantMessage | null = null
   try {
-    const stream = APIS[model.api]!.streamSimple(model, contextOf(model, opts.instructions, question, opts.isPlain ? [] : undefined), {
+    const stream = APIS[model.api]!.streamSimple(model, talk, {
       apiKey: opts.apiKey,
       signal: AbortSignal.any([opts.signal, ended.signal]),
       fetch: onlyTo(model, opts.fetch),
@@ -258,6 +291,7 @@ export async function askModel(
       maxRetries: 1,
       maxRetryDelayMs: 5_000,
       identity: { userAgent: { custom: 'nexgile-cloud' } },
+      ...(opts.isLast && { toolChoice: 'none' as const }),
       ...(model.reasoning && least !== undefined && least !== 'off' && { reasoning: least }),
       onResponse: response => {
         status = response.status
@@ -285,19 +319,33 @@ export async function askModel(
 
   // A provider that was cut off in the middle has not said all it counted: at least what was read and what arrived counts
   const isCut = isFull || isSilent || opts.signal.aborted
-  const usage = isCut && status !== null && status < 400 ? atLeast(model, last?.usage ?? NOTHING_USED, question, size) : (last?.usage ?? null)
-  const problem = (code: ChatFailure) => new ChatProblem(code, status, usage)
-  if (isFull) return { usage: usage ?? NOTHING_USED, scope: null, cut: true }
-  if (isSilent || opts.signal.aborted) throw problem('timeout')
-  if (!last || last.stopReason === 'error' || last.stopReason === 'aborted') throw problem(failureOf(status, last))
-  if (last.stopReason === 'toolUse') {
-    const call = last.content.find(part => part.type === 'toolCall' && part.name === TOOL.name)
-    const scope = call?.type === 'toolCall' ? call.arguments['scope'] : undefined
-    // The arguments are never a command: they only choose between two offers
-    if (scope === 'personal' || scope === 'repository') return { usage: last.usage, scope, cut: false }
-    if (size === 0) throw problem('provider')
-    return { usage: last.usage, scope: null, cut: false }
-  }
-  if (size === 0) throw problem('provider')
-  return { usage: last.usage, scope: null, cut: last.stopReason === 'length' }
+  const usage = isCut && status !== null && status < 400 ? atLeast(model, last?.usage ?? NOTHING_USED, chars, size) : (last?.usage ?? null)
+  const refused = (code: ChatFailure) => new ChatProblem(code, status, usage)
+  if (isFull) return { said: last ?? nothingSaid(model), usage: usage ?? NOTHING_USED, size, cut: true, refused }
+  if (isSilent || opts.signal.aborted) throw refused('timeout')
+  if (!last || last.stopReason === 'error' || last.stopReason === 'aborted') throw refused(failureOf(status, last))
+  if (size === 0 && !last.content.some(part => part.type === 'toolCall')) throw refused('provider')
+  return { said: last, usage: last.usage, size, cut: last.stopReason === 'length', refused }
+}
+
+const nothingSaid = (model: ChatModel): AssistantMessage => ({ role: 'assistant', content: [], api: model.api, provider: model.provider, model: model.id, usage: NOTHING_USED, stopReason: 'length', timestamp: Date.now() })
+
+/** The workspace that the model offers. The arguments are never a command: they only choose between two offers. */
+export function offerIn(said: AssistantMessage): 'personal' | 'repository' | null {
+  const call = said.content.find(part => part.type === 'toolCall' && part.name === OFFER.name)
+  const scope = call?.type === 'toolCall' ? call.arguments['scope'] : undefined
+  return scope === 'personal' || scope === 'repository' ? scope : null
+}
+
+export const wantsData = (said: AssistantMessage): boolean => said.content.some(part => part.type === 'toolCall' && part.name === COMPANY_DATA.name)
+
+/** A question of the chat and its answer. `isPlain`: only words are wanted, so the model has no tool, not even the offer of a workspace. `offersData`: the person may ask the databases of the organisation. */
+export async function askModel(model: ChatModel, question: ChatQuestion, opts: AskOptions & { instructions: string; isPlain?: boolean; offersData?: boolean }): Promise<ChatReply> {
+  const tools = opts.isPlain ? [] : opts.offersData ? [OFFER, COMPANY_DATA] : undefined
+  const { said, usage, size, cut, refused } = await askOnce(model, contextOf(model, opts.instructions, question, tools), charsOf(question), opts)
+  const isToolUse = !cut && said.stopReason === 'toolUse'
+  const scope = isToolUse ? offerIn(said) : null
+  const data = isToolUse && !scope && opts.offersData === true && wantsData(said)
+  if (!scope && !data && size === 0) throw refused('provider')
+  return { usage, scope, data, cut }
 }

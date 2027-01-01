@@ -8,8 +8,8 @@ import { useStore } from 'jotai'
 import { showDockViewAtom } from '@/atoms/browser-dock'
 import { databasesOfHost } from '@/host'
 
-/** `mcp__session__database_ask`, however the agent's kind writes it. */
-export const isDatabaseQuestion = (toolName: string): boolean => /(?:^|__)database_ask$/.test(toolName)
+/** `mcp__session__database_ask`, or `data_ask` with the company map, however the agent's kind writes it. */
+export const isDatabaseQuestion = (toolName: string): boolean => /(?:^|__)(?:database|data)_ask$/.test(toolName)
 
 export function useDatabasePanelOpening(): void {
   const store = useStore()

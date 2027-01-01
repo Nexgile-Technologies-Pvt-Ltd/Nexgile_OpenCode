@@ -45,7 +45,7 @@ export function gigabytesIn(typed: string): number | null {
 }
 export function countIn(typed: string, min: number, max: number): number | null {
   const word = typedNumber(typed)
-  return /^\d{1,6}$/.test(word) && Number(word) >= min && Number(word) <= max ? Number(word) : null
+  return /^\d{1,7}$/.test(word) && Number(word) >= min && Number(word) <= max ? Number(word) : null
 }
 /** Nothing is no price. */
 export function priceIn(typed: string): number | null | undefined {

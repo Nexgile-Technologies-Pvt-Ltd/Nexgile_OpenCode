@@ -44,6 +44,7 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { constants, setPriority } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { CodebaseIndex, indexCacheFileName, searchKeptIndex, type CodebaseSearchHit, type CodeRules, type IndexAreas, type IndexBudget, type ContentReport, type LeftOut, type IndexStart, type TrackedFile, type WalkLimits } from '@nexgile/shared/codebase-index'
@@ -278,7 +279,8 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
       ...(options.gitConfigArgs?.() ?? []),
       ...args,
     ]
-    const [command, argv] = options.lowPriority ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : ['git', gitArgs] as const
+    // Windows has no `nice`: there the process is put back once it runs (MCH-11)
+    const [command, argv] = options.lowPriority && process.platform !== 'win32' ? ['nice', ['-n', '10', 'git', ...gitArgs]] as const : ['git', gitArgs] as const
     let stdout = ''
     let stdoutBytes = 0
     // a path in another script can lie across two chunks: its bytes are decoded together
@@ -293,6 +295,9 @@ export function spawnCodeIndexGit(options: { gitConfigArgs?: () => string[]; env
     } catch (error) {
       done({ code: null, stdout: '', stderr: error instanceof Error ? error.message : String(error), timedOut: false, cut: false })
       return
+    }
+    if (options.lowPriority && process.platform === 'win32' && child.pid) {
+      try { setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* it has ended already */ }
     }
     const timer = setTimeout(() => {
       timedOut = true
@@ -348,6 +353,14 @@ export class RepoCodeIndexes {
   /** The commit a repository's worktree was last brought to; '' before the first job of this process ended. */
   commitOf(repository: string): string {
     return this.repos.get(repository)?.commit ?? ''
+  }
+
+  /** Nobody ever pushed to it: its clone knows no branch at all. False as well where that cannot be said. */
+  async hasNoCommit(repository: string): Promise<boolean> {
+    const root = this.rootOf(repository)
+    if (!root || !existsSync(join(root.mountPath, '.git'))) return false
+    const run = await this.runGit(['-C', root.mountPath, 'for-each-ref', '--count=1', '--format=%(refname)', 'refs/remotes/origin', 'refs/heads'])
+    return run.code === 0 && run.stdout.trim() === ''
   }
 
   /** One status per connected repository. */
@@ -909,7 +922,13 @@ export class RepoCodeIndexes {
   private async ensureWorktree(root: CodeIndexRoot, commit: string): Promise<boolean> {
     const path = resolve(root.path)
     const clone = resolve(root.mountPath)
-    if (root.ownClone && path === clone) return false
+    if (root.ownClone && path === clone) {
+      if (await this.headOf(root)) return false
+      // A clone of a repository in which nothing was pushed yet stands on no commit: the first push is its first checkout
+      const first = await this.runGit(['-C', path, 'checkout', '--detach', '--force', '--quiet', commit])
+      if (first.code !== 0) throw new JobFailure('checkout_failed', gitDetail(first))
+      return true
+    }
     if (path === clone || isInside(path, clone) || isInside(clone, path)) throw new JobFailure('worktree_failed', 'overlaps_clone')
     if (this.isWorktreeOf(path, clone)) return false
     if (existsSync(path)) {

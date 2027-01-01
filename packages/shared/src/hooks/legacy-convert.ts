@@ -302,6 +302,8 @@ export function hookDefinitionToEntry(id: string, input: HookDefinitionInput | H
   // Keep the spelling an existing entry used for the same event (an alias stays an alias)
   const sameEvent = typeof existing.event === 'string' && resolveHookEventName(existing.event) === event;
   entry.event = sameEvent ? existing.event : event;
+  // Another event has another document
+  if (!sameEvent) delete entry.writtenFor;
   entry.name = input.name.trim();
   if (input.description?.trim()) entry.description = input.description.trim().slice(0, 500);
   if (input.enabled === false) entry.enabled = false;

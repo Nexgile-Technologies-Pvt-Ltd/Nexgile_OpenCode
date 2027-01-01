@@ -1,5 +1,5 @@
 /**
- * Timings taken with this machine to themselves. In CI two workers share a runner's four cores with the whole stack,
+ * Timings taken with this machine to themselves. In CI three workers share a runner's four cores with the whole stack,
  * so a frame budget measured while the other worker drives a browser measures that test as much as the page (SPC-11's
  * roadmap kept 100 % of its frames alone and 65 to 85 % next to another test, on the same runner and the same code).
  *
@@ -10,6 +10,9 @@
  *   machine's CPUs are mostly idle (the work tests leave behind: the stack's jobs, the test's own seeding), measures,
  *   then lets the others go on. The wait of a test takes nothing from its timeout, however long the timing is: the
  *   fixture has a limit of its own, which is none (a timing ends with its test, and its file goes with its process).
+ * - `takeTurn(name)` is for something that the tests share and only one can have at a time, such as the GitHub account of a
+ *   seeded person: it takes the `turn-<name>` file, and a test of another worker that names the same waits until it is given
+ *   back (`test.use({ hasForItself: name })`, the same fixture, before `enterTest`: who waits for a turn holds up no timing).
  * A file whose process is gone is removed (a worker that crashed). With one worker (outside CI) nothing ever waits.
  */
 import { closeSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs'
@@ -23,7 +26,7 @@ const aloneFile = () => join(dir(), 'alone')
 const myFile = () => join(dir(), `test-${process.pid}`)
 const POLL_MS = 250
 
-/** How long a timing waits at most for the other worker's test to end (the longest tests take 10 minutes). */
+/** How long a timing waits at most for the tests of the other workers to end (the longest tests take 10 minutes). */
 export const ALONE_WAIT_MS = 10 * 60_000
 /** How long it then waits at most for the CPUs to be idle, and how busy (all cores, over a second) counts as idle. */
 export const QUIET_WAIT_MS = 60_000
@@ -40,19 +43,44 @@ function alive(pid: number): boolean {
   }
 }
 
-/** The pid holding the `alone` file, or null; a holder that is gone loses it. */
-function aloneHolder(): number | null {
+/** The pid holding a file that one worker has at a time, or null; a holder that is gone loses it. */
+function holderOf(file: string): number | null {
   let pid: number
   try {
-    pid = Number(readFileSync(aloneFile(), 'utf8'))
+    pid = Number(readFileSync(file, 'utf8'))
   } catch {
     return null
   }
   if (!Number.isInteger(pid) || pid <= 0 || (pid !== process.pid && !alive(pid))) {
-    rmSync(aloneFile(), { force: true })
+    rmSync(file, { force: true })
     return null
   }
   return pid
+}
+const aloneHolder = () => holderOf(aloneFile())
+
+/** Takes a file that one worker has at a time; `whileWaiting` after each look that found it taken. */
+async function take(file: string, whileWaiting: () => void = () => {}): Promise<void> {
+  for (;;) {
+    try {
+      const fd = openSync(file, 'wx')
+      writeSync(fd, String(process.pid))
+      closeSync(fd)
+      return
+    } catch {
+      holderOf(file)
+      await sleep(POLL_MS)
+      whileWaiting()
+    }
+  }
+}
+
+/** Waits until no test of another worker has `name`, and has it until the answer is called. */
+export async function takeTurn(name: string): Promise<() => void> {
+  mkdirSync(dir(), { recursive: true })
+  const file = join(dir(), `turn-${name.replace(/[^\w-]/g, '')}`)
+  await take(file)
+  return () => rmSync(file, { force: true })
 }
 
 /** The share of the machine's CPU time (all cores) spent busy over the next `ms`. */
@@ -153,18 +181,7 @@ export async function alone<T>(
   // this test's own file goes while it waits, or two timings would each wait for the other
   rmSync(myFile(), { force: true })
   try {
-    for (;;) {
-      try {
-        const fd = openSync(aloneFile(), 'wx')
-        writeSync(fd, String(process.pid))
-        closeSync(fd)
-        break
-      } catch {
-        aloneHolder()
-        await sleep(POLL_MS)
-        giveBack()
-      }
-    }
+    await take(aloneFile(), giveBack)
     try {
       const until = Date.now() + (opts.waitMs ?? ALONE_WAIT_MS)
       while (otherTests().length > 0 && Date.now() < until) {

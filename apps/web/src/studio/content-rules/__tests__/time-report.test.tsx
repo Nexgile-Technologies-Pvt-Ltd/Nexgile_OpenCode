@@ -116,9 +116,14 @@ describe('what the page says', () => {
     const areas = [inArea('claims', { proof: [{ kind: 'texts', title: 'Checks of texts', count: 1_204, exceptions: 3 }] }), inArea('finance', { proof: [{ kind: 'texts', title: 'Checks of texts', count: 9, exceptions: 0 }] })]
     const html = shown([set([rule('texts', { verdict: 'exceptions', proof: [{ kind: 'texts', title: 'Checks of texts', count: 1_213, exceptions: 3 }, { kind: 'lists', title: 'Signed lists', count: 40, exceptions: null }], areas })])])
     const words = plain(`<${row(html, 'texts')}`)
-    expect(words).toContain('Checks of texts: 1,213, 3 exceptions')
+    expect(words).toContain('Checks of texts: 1,213. Exceptions (went on although a part could not be checked): 3')
     expect(words).toContain('Signed lists: 40')
     expect([row(html, 'texts').includes('data-time-area="claims"'), row(html, 'texts').includes('data-time-area="finance"')]).toEqual([true, false])
+  })
+  test('what never happened in this time says so, and "0 exceptions" never stands there without what one would be', () => {
+    const proof = [{ kind: 'roles', title: 'Roles given and taken', count: 0, exceptions: null }, { kind: 'faults', title: 'Faults, and what followed', count: 0, exceptions: 0 }, { kind: 'settings', title: 'Settings that somebody changed', count: 133, exceptions: 0 }] as const
+    const words = plain(`<${row(shown([set([rule('idle', { verdict: 'broken', proof: [...proof] })])]), 'idle')}`)
+    for (const line of ['Roles given and taken: none in this time', 'Faults, and what followed: none in this time', 'Settings that somebody changed: 133. Exceptions (by another settings file, without the name of a person): 0']) expect(words).toContain(line)
   })
   test('sixty areas with something wrong: three, a button for the others, and those that only the files name', () => {
     const html = row(shown([set([rule('virus', { verdict: 'broken', areas: Array.from({ length: 50 }, (_, i) => inArea(`a${i}`, { wrong: 1, wrong_days: ['2026-12-03'] })), more_areas: 10 })])]), 'virus')

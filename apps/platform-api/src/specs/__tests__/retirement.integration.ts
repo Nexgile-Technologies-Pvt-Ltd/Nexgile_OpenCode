@@ -19,6 +19,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { FeatureTree, RETIREMENT_PARTS, SPECS_RETIREMENT_ROUTES, SPECS_TESTS_ROUTES, type FeatureRetirement, type TestCasePage } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -530,6 +531,25 @@ describe('what the feature still has', () => {
     w.clock.now += 1_000
     expect(good(await say(P.admin, 'goes_on', 'it is nearly done', first.at)).specs[0]!.answer).toMatchObject({ decision: 'goes_on', note: 'it is nearly done', by: { userId: P.admin.userId } })
     expect(reasonOf(await say(P.editor, null, null, first.at))).toEqual([409, 'version_conflict'])
+  })
+
+  test('a work item is decided about while somebody deletes it: neither waits for the other', async () => {
+    const p = await aProject()
+    const till = await aFeature(p)
+    const item = (await aSpec(p, 'Faster till', [till], ['Measure it'])).items[0]!
+    await planned(till)
+    const decide = () => call(P.editor, 'specs.retirement.decideWork', till, { kind: 'work_item', id: item, decision: 'stops' })
+    good(await decide())
+    let sent: ReturnType<typeof decide> | undefined
+    await w.t.admin.begin(async (theirs) => {
+      await theirs`select 1 from work_items where id = ${item} for update`
+      sent = decide()
+      expect(await answeredOrWaiting(w, sent)).toBe('waiting')
+      await theirs`set local lock_timeout = '2s'`
+      // with what was decided about it
+      await theirs`delete from work_items where id = ${item}`
+    })
+    expect((await sent!).status).toBe(404)
   })
 
   test('a work item for each part, once, below the spec of the plan', async () => {

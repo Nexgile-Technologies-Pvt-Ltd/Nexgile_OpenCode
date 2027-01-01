@@ -12,10 +12,10 @@ import { amountOf, type Came } from './improve'
 import { CAME, improveProblem } from './words'
 
 /** Why something did not work: a sentence in the page, and a lost connection as everywhere else. `isSecond`: another one on the page says that already. */
-export function Refused({ error, isSecond = false }: { error: unknown; isSecond?: boolean }) {
+export function Refused({ error, isSecond = false, problemOf = improveProblem }: { error: unknown; isSecond?: boolean; problemOf?: typeof improveProblem }) {
   const { t } = useTranslation()
   if (error === null) return null
-  const problem = improveProblem(t, error)
+  const problem = problemOf(t, error)
   if (problem.isRefusal) return <Notice><p className="wrap-anywhere" data-improve-refused={problem.key}>{t(problem.key, problem.values)}</p></Notice>
   return problem.silent || (isSecond && isTransientError(problem.key)) ? null : <RequestError problem={problem} />
 }

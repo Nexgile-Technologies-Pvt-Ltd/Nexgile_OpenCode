@@ -158,3 +158,18 @@ export async function endedJobs(tx: OrgTx, ids: readonly string[]): Promise<Map<
     return job === undefined ? [[id, null]] : job.endedAt ? [[id, { ...job, endedAt: job.endedAt }]] : []
   }))
 }
+
+// ---- what it waits for ----
+
+/** After a job that failed nothing starts for this long, after two in a row twice as long. */
+const FAILED_WAIT_MS = 60_000
+const NO_MACHINE_WAIT_MS = 5 * 60_000
+/** Ends that say that the plan has no room for a machine now: that is no failed job. */
+export const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
+export const waitAfter = (error: string, failures: number): number => (NO_MACHINE.has(error) ? NO_MACHINE_WAIT_MS : failures * FAILED_WAIT_MS)
+
+/** Until when no piece starts, because of the end of the last one, and whether that was only a machine that is not free; null: it waits for nothing. */
+export function waitsUntil(readings: ReadonlyArray<Pick<ReadingRow, 'state' | 'error' | 'endedAt'>>, failures: number): { until: number; noMachine: boolean } | null {
+  const last = readings.filter((r) => r.endedAt !== null && r.error !== null).sort((a, b) => b.endedAt!.getTime() - a.endedAt!.getTime())[0]
+  return last && last.state === 'waiting' ? { until: last.endedAt!.getTime() + waitAfter(last.error!, failures), noMachine: NO_MACHINE.has(last.error!) } : null
+}

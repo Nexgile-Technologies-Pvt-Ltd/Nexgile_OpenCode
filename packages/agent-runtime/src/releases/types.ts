@@ -45,9 +45,22 @@ export interface ToolsMissing {
 }
 
 /** What a release asks for and the area does not have. */
+/** Enough for a form to begin with. `actions` and `starts`: of a ready connection, what this release does there and waits for, so that nobody has to allow more. */
+export interface MissingSystem {
+  connection: string
+  kind: string
+  /** The system of the catalogue. */
+  app?: string
+  /** Whose account the package wants: that of the person for whom it works, or one of its own. */
+  access?: 'person' | 'itself'
+  actions?: string[]
+  starts?: string[]
+}
 export interface Missing {
   /** Names of `connections.yaml` that nobody has set up in the area, or only as another kind. */
   connections: string[]
+  /** What each of them is in the package, so that a form for it can begin with that. Not there when none is missing. */
+  systems?: MissingSystem[]
   /** Roles of `models.yaml` that agents use and that have no model in the settings of the area. */
   models: string[]
   /** Roles whose models all lack a label that an agent asks for (`model_labels`): none of them would answer for it. */
@@ -97,10 +110,11 @@ export interface BaseNeed {
    * that searches there with their rights, and they may not search in the base. It works, and answers them from none of its documents.
    * `takes_nothing`: a workflow of the package brings documents there, and the base does not name the package as one whose workflows may.
    * Those steps end with a problem until it does. `no_label`: the package searches in all bases with a label, which stands in `base`, and there is
-   * none in which it may search: the release is not activated.
+   * none in which it may search: the release is not activated. `not_in_all`: the base is searched as one with others, and people with `roles` find
+   * something in these and nothing in this one. That is right for a base that they shall not read.
    */
-  why: 'not_there' | 'not_open' | 'not_approved' | 'not_for_them' | 'takes_nothing' | 'no_label'
-  /** With `not_for_them` those people. With `not_there` everybody who will need the right to search in it. */
+  why: 'not_there' | 'not_open' | 'not_approved' | 'not_for_them' | 'not_in_all' | 'takes_nothing' | 'no_label'
+  /** With `not_for_them` and `not_in_all` those people. With `not_there` everybody who will need the right to search in it. */
   roles?: string[]
 }
 

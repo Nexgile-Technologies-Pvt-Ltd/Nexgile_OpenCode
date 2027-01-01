@@ -459,6 +459,9 @@ describe('the files', () => {
     expect(sheet).toContain('Cost in USD')
     // a number is a number there, so that it can be added up
     expect(sheet).toContain('<v>1.2345</v>')
+    // and a day is a day, so that it can be put in order and into groups
+    const nth = Date.parse(s.day()) / 86_400_000 + 25_569
+    expect(sheet).toContain(`<c r="A2" s="8"><v>${nth}</v></c><c r="B2" s="8"><v>${nth}</v></c>`)
   })
 
   test('every column has a word of its own and a cell', async () => {

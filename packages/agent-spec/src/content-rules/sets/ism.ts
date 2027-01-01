@@ -10,7 +10,7 @@ const URL = 'https://www.cyber.gov.au/ism'
  * edition comes each quarter: docs/agents/rules-for-laws.md says how to look at a new one.
  */
 export const ism: LawSet = {
-  id: 'ism', edition: 1, asOf: '2026-12-31', hasNote: true,
+  id: 'ism', edition: 2, asOf: '2026-12-31', hasNote: true,
   rules: rulesOf(URL, {
     record: 'ISM-1566 ISM-2133 ISM-0585 ISM-1959 ISM-1910 ISM-2159 ISM-1586',
     'record-sealed': 'ISM-1815',
@@ -48,6 +48,7 @@ export const ism: LawSet = {
     virus: 'ISM-2059 ISM-0651 ISM-0659 ISM-0657',
     'network-limited': 'ISM-2112 ISM-1182',
     clock: 'ISM-0988',
+    'class-rules': 'ISM-0393 ISM-2112',
     watched: 'ISM-1526 ISM-2114 ISM-1228 ISM-1907 ISM-2089',
     'roles-reviewed': 'ISM-1647',
     'restore-tried': 'ISM-1515',
@@ -58,6 +59,7 @@ export const ism: LawSet = {
     'no-training': 'ISM-2169 ISM-2103',
     abroad: 'ISM-1572',
     'can-leave': 'ISM-1574 ISM-1575',
+    'class-marked': 'ISM-0270',
     'person-decides': 'ISM-2113',
   }, { 'idle-minutes': { by: 'fact', fact: 'idle_minutes', most: 15, own: true } }),
   points: {
@@ -69,7 +71,7 @@ export const ism: LawSet = {
       ISM-0430 ISM-1591 ISM-1404 ISM-1648 ISM-1647 ISM-1546 ISM-0974 ISM-1173 ISM-1504 ISM-1682 ISM-0428 ISM-0853 ISM-1402 ISM-1590 ISM-2141 ISM-2142 ISM-2143 ISM-2144 ISM-2145 ISM-2146 Chapter-15 ISM-1511 ISM-1515
       ISM-2151 ISM-2172 ISM-2183 ISM-2185 ISM-2187 ISM-2188 ISM-2190 Chapter-16 ISM-0585 ISM-0988 ISM-1228 ISM-1405 ISM-1815 ISM-1907 ISM-1959 ISM-1983 ISM-1984 ISM-1985 ISM-1988 Chapter-17 ISM-0400 ISM-0402
       ISM-1240 ISM-1276 ISM-1419 ISM-1420 ISM-1817 ISM-1818 ISM-1910 ISM-1911 ISM-1924 ISM-2016 ISM-2027 ISM-2059 ISM-2084 ISM-2085 ISM-2086 ISM-2089 ISM-2090 ISM-2091 ISM-2092 ISM-2093 ISM-2094 ISM-2103 ISM-2123
-      ISM-2156 ISM-2157 ISM-2158 ISM-2159 ISM-2222 ISM-2224 Chapter-18 ISM-1255 ISM-1268 ISM-1274 Chapter-19 Chapter-20 ISM-1181 ISM-1182 ISM-1781 Chapter-21 ISM-0507 ISM-1139 ISM-1553 Chapter-22 ISM-0651 ISM-0659
+      ISM-2156 ISM-2157 ISM-2158 ISM-2159 ISM-2222 ISM-2224 Chapter-18 ISM-0393 ISM-1255 ISM-1268 ISM-1274 Chapter-19 ISM-0270 Chapter-20 ISM-1181 ISM-1182 ISM-1781 Chapter-21 ISM-0507 ISM-1139 ISM-1553 Chapter-22 ISM-0651 ISM-0659
       ISM-1288 Chapter-23 ISM-0657 ISM-0661 ISM-0664 ISM-1586`),
     notTouched: new Set(pointsIn('Chapter-5 Chapter-7 Chapter-8 Chapter-9 Chapter-10 Chapter-11 Chapter-12')),
   },

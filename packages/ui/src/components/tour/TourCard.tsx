@@ -92,7 +92,10 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
       const isRightToLeft = getComputedStyle(own).direction === 'rtl'
       const focused = document.activeElement
       const controls = () => [...document.querySelectorAll(CONTROLS)].filter((one) => !own.contains(one)).map((one) => one.getBoundingClientRect())
-      const boxes = [guide.at(), focused !== document.body && !own.contains(focused) ? focused : null, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
+      const on = focused !== document.body && !own.contains(focused) ? focused : null
+      // on a phone there is often no corner for both: whoever goes on with the keyboard looks at what has the focus, everybody else at the place
+      const first = on?.matches(':focus-visible') ? [on, guide.at()] : [guide.at(), on]
+      const boxes = [...first, ...document.querySelectorAll('textarea')].filter((one) => one !== null).map((one) => one.getBoundingClientRect())
       setCorner((now) => freeCorner(box, boxes, { width: document.documentElement.clientWidth, height: window.innerHeight }, { first: now, isRightToLeft, controls }))
     }
     const soon = (): void => void (frame ||= requestAnimationFrame(measure))

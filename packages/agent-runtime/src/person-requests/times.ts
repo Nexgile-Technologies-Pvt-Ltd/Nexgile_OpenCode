@@ -94,7 +94,8 @@ export interface DueOfLaw {
 /** What each of these laws says about such a request, the earliest day first. Laws that do not know this right are not here. */
 export function duesOf(laws: readonly RequestLaw[], what: RequestKind, came: Day, timeZone: string): DueOfLaw[] {
   const dues = laws.flatMap((law): DueOfLaw[] => {
-    const time = REQUEST_TIMES[law][what]
+    // one that only a newer version of the Runtime knows says nothing here
+    const time = (REQUEST_TIMES as Partial<typeof REQUEST_TIMES>)[law]?.[what]
     if (!time) return []
     const place = holidayPlaceOf(law, timeZone)
     return [{ law, place: time.place, due: addTo(came, time.within, place), more: !time.more ? null : time.more === 'open' ? addTo(came, { days: OPEN_DAYS }, null) : addTo(came, time.more, place) }]

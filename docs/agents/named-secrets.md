@@ -49,10 +49,10 @@ Before a place uses a secret, the Runtime looks whether the value fits, and asks
 
 ### When another administrator agrees first
 
-A secret goes to the systems of the places that use it. If one person could let a place of their own choice use it, they could read every secret of the area: a connection to their own server would receive it. So a second administrator agrees when a place takes the value to a system to which it does not go yet. Whoever gave the value themselves knows it already, and needs nobody.
+A secret goes to the systems of the places that use it. If one person could let a place of their own choice use it, they could read every secret of the area: a connection to their own server would receive it. So a second administrator agrees when a place takes the value to a system to which it does not go yet. Whoever gave the value themselves knows it already, and needs nobody. While the value before it still goes on, they have to have given that one too, because a system that refuses the new one is asked with it. To say that a new value holds from now on is not to give it.
 
 - Until the second one agrees, the system is not asked with this value either.
-- A value that lies outside, or that a program gave with an access key, was given by nobody on this page. Then a second administrator always agrees.
+- A value that lies outside, or that a program gave with an access key, was given by nobody on this page. Then a second administrator always agrees, also after somebody has renewed it here: the Runtime cannot say who has put the value there that lies there now.
 
 ## Renew one
 
@@ -67,7 +67,7 @@ Its page has the card **Renew**. The new value stands beside the old one, and no
 - **Some places take only the new one** from that moment, and the page names them: the password of an account, because [too many wrong ones lock it](connections.md#a-new-one-while-the-one-before-goes-on), and models, chat programs, memory services, checks and functions of a worker. That is why the test comes first.
 - **A place that does not take the new value is named**, and the old one goes on for all of them. Often such a place belongs to another account and needs a secret of its own.
 - You can take the new one although a place refuses it, with a reason for the record. That place fails until somebody repairs it.
-- **Forget the new one** leaves everything as it was. **End the old one now** does not wait for its time.
+- **Forget the new one** leaves everything as it was. **End the old one now** asks once more, and then does not wait for its time.
 - A place that began to use the secret after the test has to be tested too. So the button asks for another test.
 - When two people renew the same secret at once, the second one reads that another new value waits, and who put it there. Nothing is written over.
 

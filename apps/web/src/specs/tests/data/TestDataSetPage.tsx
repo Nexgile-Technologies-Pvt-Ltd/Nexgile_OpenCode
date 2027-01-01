@@ -21,7 +21,7 @@ import { useShownAs } from '../../../shell/was-here'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, useShellSearch, useWayFromHere } from '../../../shell/router'
 import { AGENT_DRAWER_ID } from '../../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../../agent/chat/drawer-state'
 import { AtFoot, RefusedAtFoot, SaidAtFoot } from '../../components/AtFoot'
@@ -32,7 +32,7 @@ import { SPECS_LINK, SPECS_PANEL } from '../../components/specs-styles'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
-import { WithProject } from '../../pages/ProjectHomePage'
+import { WithProject } from '../../pages/WithProject'
 import { testCasePath, testDataPath, testDataSetPath } from '../../paths'
 import { seesLess } from '../../permissions'
 import { useVersionTimes } from '../../versions/parts'
@@ -245,6 +245,7 @@ export function SetView({ org, project, client, set, real, isOn, onSet, onAgain 
 }
 
 function TestDataSetController({ org, project, setId, client }: { org: CurrentOrg; project: SpecProjectDetail; setId: string; client: SpecsClient }) {
+  const leadOn = useWayFromHere()
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const drawer = useAgentDrawer()
@@ -322,7 +323,7 @@ function TestDataSetController({ org, project, setId, client }: { org: CurrentOr
           }}
         />
       )}
-      {dialog === 'delete' && set && <DeleteSetDialog set={set} orgId={org.orgId} client={client} onClose={() => setDialog(null)} onDeleted={() => navigateShell(testDataPath(org.slug, project.key), { isGone: true })} />}
+      {dialog === 'delete' && set && <DeleteSetDialog set={set} orgId={org.orgId} client={client} onClose={() => setDialog(null)} onDeleted={() => leadOn(testDataPath(org.slug, project.key), { isGone: true })} />}
     </ProjectFrame>
   )
 }

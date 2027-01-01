@@ -35,7 +35,7 @@ function runStep(code: number, name = 'A1', job = agents): { exit: number | null
     const bun = `#!/bin/bash\necho "$@" > asked\nsleep 0.05\ntouch load-history/2026-12-28T05-17-00Z-${name}.json load-history/2026-12-28T05-17-00Z-${name}.log\n[ ${code} = 1 ] && echo worse > load-ticket.md\nexit ${code}\n`
     writeFileSync(at('bun'), bun)
     chmodSync(at('bun'), 0o755)
-    const before = 'mkdir load-history && touch -d "7 days ago" load-history/2026-12-21T05-17-00Z-A1.json load-history/2026-12-21T05-17-00Z-A8.json\n'
+    const before = 'mkdir load-history && touch -t 202612210517 load-history/2026-12-21T05-17-00Z-A1.json load-history/2026-12-21T05-17-00Z-A8.json\n'
     const { status } = spawnSync('bash', ['-e', '-c', before + step(`Run ${name} and compare`, job).run!], { cwd: folder, env: { PATH: `${folder}:${process.env.PATH}`, GITHUB_OUTPUT: at('output') } })
     return { exit: status, output: readFileSync(at('output'), 'utf8').trim(), kept: readdirSync(at('load-new')).sort(), ticket: existsSync(at('load-ticket.md')), asked: readFileSync(at('asked'), 'utf8').trim() }
   } finally {

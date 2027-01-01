@@ -1,5 +1,5 @@
 /** A file with notes about agents as rows of texts (BLD-3): a CSV file, or the first sheet of an Excel workbook that has rows. Pure: it runs in a process of its own (`../reading`). */
-import { STUDIO_VALUES_LIMITS as V } from '@nexgile/platform-client'
+import { STUDIO_VALUES_LIMITS as V } from '@nexgile/platform-client/schemas/studio-registry-values'
 import { readTableSheets, sheetTable, TableFileFault, type RawRow, type TableFileFaultKind } from '@nexgile/file-readers/table-file'
 
 /** Markup of one sheet, unpacked. */

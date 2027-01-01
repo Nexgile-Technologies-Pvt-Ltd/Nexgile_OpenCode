@@ -149,7 +149,7 @@ export function freshProblem(error: unknown): FreshProblem {
 
 // ---- "Not now" ----
 
-const NOT_NOW_KEY = 'nexgile.web.newerEnvironment.v1'
+const NOT_NOW_KEY = 'nexgile.web.newerEnvironment.v1' // gitleaks:allow: a storage key name, not a secret (OPS-05)
 /** An environment that is built every night has a newer version every morning: who said "Not now" is left alone for a week. */
 export const NOT_NOW_MS = 7 * 86_400_000
 const REMEMBERED = 200

@@ -137,7 +137,7 @@ describe('RPO-9: the REST API of a Bitbucket server through a relay', () => {
   const at = '/rest/api/latest/projects/PLANT/repos/control'
   test('what is called here', () => {
     for (const rest of ['', '/default-branch', '/commits/abcdef/merge-base?otherCommitId=b', '/compare/changes?from=a&to=b', '/pull-requests/7/activities?limit=500', '/pull-requests/7/merge', '/settings/pull-requests']) expect([rest, read('bitbucket', 'GET', at + rest)]).toEqual([rest, expect.objectContaining({ repository: 'PLANT/control', writes: false, path: at + rest })])
-    for (const [method, rest] of [['POST', '/branches'], ['POST', '/pull-requests'], ['PUT', '/pull-requests/7'], ['POST', '/pull-requests/7/merge?version=2'], ['POST', '/pull-requests/7/comments'], ['PUT', '/pull-requests/7/comments/3'], ['POST', `/commits/${'b'.repeat(40)}/builds`]] as const)
+    for (const [method, rest] of [['POST', '/branches'], ['POST', '/pull-requests'], ['PUT', '/pull-requests/7'], ['POST', '/pull-requests/7/merge?version=2'], ['POST', '/pull-requests/7/reopen?version=3'], ['POST', '/pull-requests/7/comments'], ['PUT', '/pull-requests/7/comments/3'], ['POST', `/commits/${'b'.repeat(40)}/builds`]] as const)
       expect([rest, read('bitbucket', method, at + rest)]).toEqual([rest, expect.objectContaining({ writes: true })])
     expect(read('bitbucket', 'GET', '/rest/api/latest/repos?permission=REPO_WRITE&limit=1000')).toBeNull()
     expect(read('bitbucket', 'GET', `/rest/build-status/latest/commits/${'b'.repeat(40)}?limit=100`)).toMatchObject({ own: 'bitbucket_builds' })

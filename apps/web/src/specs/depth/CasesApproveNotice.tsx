@@ -2,11 +2,12 @@
  * What the Approve dialog of requirements says about cases without an answer (DPH-6): how many there are, the first ones by their names, and
  * the way to them. It keeps nobody from approving. Nothing where none is known to be open, and nothing when they cannot be read.
  */
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DocumentCaseStates } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { useFlag } from '../../shell/flags'
+import { NotRead, useReading } from '../components/choices'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -46,20 +47,10 @@ export function CasesApproveView({ value, href, onLeave }: { value: OpenCases; h
 }
 
 export function CasesApproveNotice({ client, orgId, documentId, href, onLeave }: { client: Pick<SpecsClient, 'call'>; orgId: string; documentId: string; /** The page of the document. */ href: string; /** Closes the dialog. */ onLeave(): void }) {
-  const [value, setValue] = useState<OpenCases | null>(null)
   const on = useFlag('specs.full_depth', orgId)
-  useEffect(() => {
-    if (!on) return
-    let live = true
-    client.call('specs.caseStates.get', { params: { orgId, documentId } }).then(
-      (said) => live && setValue(openCasesOf(said)),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [client, on, orgId, documentId])
-  if (!on || !value) return null
+  const open = useReading('openCases', useMemo(() => (on ? async () => openCasesOf(await client.call('specs.caseStates.get', { params: { orgId, documentId } })) : null), [client, on, orgId, documentId]))
+  const { value } = open
+  if (!value) return <NotRead choices={open} />
   const leave = () => {
     onLeave()
     // the dialog gives the focus back as it goes; the panel gets it after that

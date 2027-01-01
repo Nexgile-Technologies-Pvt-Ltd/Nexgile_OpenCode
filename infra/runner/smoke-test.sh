@@ -225,6 +225,11 @@ tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
 tool_ok vim "vim --version"
+# CLI-4: a person's own computer reaches the workspace with SSH. No key of a machine is in the image: every workspace would have the same one.
+tool_ok "the SSH server" "/usr/sbin/sshd -V" "OpenSSH"
+tool_ok tmux "tmux -V"
+tool_ok rsync "rsync --version"
+if exsh '! ls /etc/ssh/ssh_host_* 2> /dev/null'; then pass "the image has no SSH key of a machine"; else fail "the image has an SSH key of a machine"; fi
 # A download's name with letters outside ASCII, and Java sources, need a UTF-8 locale
 tool_ok "UTF-8 locale" "locale charmap" "UTF-8"
 tool_ok bun "bun --version" "1.4.4"
@@ -415,17 +420,17 @@ fi
 if [ -n "$model_key" ]; then
   provider_args=()
   [ "$model_provider" = deepseek ] && provider_args=(--provider deepseek)
-  echo "  running apps/cli --validate-server against the container ($model_provider, key from $model_key)"
+  echo "  running apps/test-client --validate-server against the container ($model_provider, key from $model_key)"
   # The token goes in the environment, not on a command line that `ps` shows. umask 000: the CLI writes some
   # workspace files itself (automations.json, for one) and the runner, uid 10001, must be able to rewrite them.
-  if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/cli/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
+  if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/test-client/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
     ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
-    pass "apps/cli --validate-server against the container ($model_provider)"
+    pass "apps/test-client --validate-server against the container ($model_provider)"
   else
-    fail "apps/cli --validate-server against the container ($model_provider)"
+    fail "apps/test-client --validate-server against the container ($model_provider)"
   fi
 else
-  skip "apps/cli --validate-server: neither ANTHROPIC_API_KEY nor DEEPSEEK_API_KEY is set"
+  skip "apps/test-client --validate-server: neither ANTHROPIC_API_KEY nor DEEPSEEK_API_KEY is set"
 fi
 
 # 6. docker stop (SIGTERM): exit code 0 within 30 s.

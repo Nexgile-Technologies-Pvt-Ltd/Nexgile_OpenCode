@@ -168,6 +168,7 @@ actions:
     docs: https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/orderUpdate
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: write_orders
     input:
@@ -194,6 +195,7 @@ actions:
     docs: https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/orderCancel
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: look
     right: write_orders
     input:
@@ -339,6 +341,7 @@ actions:
     docs: https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/refundCreate
     changes: true
     undo: null
+    no_way_back: one_way
     repeat: key
     right: write_orders
     input:
@@ -444,6 +447,7 @@ actions:
     docs: https://shopify.dev/docs/api/admin-graphql/2026-10/mutations/inventoryAdjustQuantities
     changes: true
     undo: null
+    no_way_back: before
     repeat: key
     right: [write_inventory, read_products]
     input:

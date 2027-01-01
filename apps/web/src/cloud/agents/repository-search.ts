@@ -4,6 +4,7 @@
  * 300 ms after the last key; an answer for an older search is dropped.
  */
 import type { Repository, SpecsRepositoryProvider, Workspace } from '@nexgile/platform-client'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { repositoryChoices } from '../../shell/repository-choices'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { offered, SEARCH_DEBOUNCE_MS } from './new-workspace'
@@ -53,7 +54,7 @@ const time = (at: string | null): number => (at === null ? 0 : Date.parse(at))
 export function choicesOf(items: readonly Repository[], workspaces: readonly Workspace[], userId: string): RepositoryChoice[] {
   return repositoryChoices(offered(items), new Set())
     .map(repo => ({ repo, usedAt: workspaceWith(workspaces, userId, repo.id)?.lastActiveAt ?? null }))
-    .sort((a, b) => time(b.usedAt) - time(a.usedAt) || time(b.repo.pushedAt) - time(a.repo.pushedAt) || a.repo.fullName.localeCompare(b.repo.fullName))
+    .sort((a, b) => time(b.usedAt) - time(a.usedAt) || time(b.repo.pushedAt) - time(a.repo.pushedAt) || a.repo.fullName.localeCompare(b.repo.fullName, shownLocale()))
     .map(({ repo, usedAt }) => ({ id: repo.id, fullName: repo.fullName, provider: repo.provider, name: repo.name, usedAt, isSignInOver: repo.credentialState !== 'valid' }))
 }
 

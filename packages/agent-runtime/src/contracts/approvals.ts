@@ -34,6 +34,8 @@ export interface AskedMail {
   kinds: MailKind[]
   /** The design of the organization that the package names, by its name (STP-3). */
   design?: string
+  /** What looks like an address of the web in the values of the text: the email makes no link of it. */
+  foreign?: string[]
 }
 
 /** People outside the company who may answer, without an account (FLW-9). Without `enough`, the answer of one of them is enough. */
@@ -64,6 +66,8 @@ export interface OutsidePerson {
   text: string
   /** What the question is about, one line for each, below the text and on the page. */
   facts?: Array<{ label: string; value: string }>
+  /** As in `AskedMail`. */
+  foreign?: string[]
   /** On the button of the email, and on the link below it for whoever says no. */
   button?: string
   no?: string
@@ -156,7 +160,7 @@ export interface ApprovalRequest {
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */
   ownAllowed?: string | null
-  /** Who said no to an earlier request and wanted exactly this one instead. They never approve it: it is their own request now. */
+  /** Who said no to an earlier request and wanted this one instead. They never approve it: it is their own request now. The inbox finds them itself, so this is only for whom it cannot know. */
   wantedBy?: string[]
   /** As in the request of the action (`ActionRequest`). Not there: 0. */
   retries?: number

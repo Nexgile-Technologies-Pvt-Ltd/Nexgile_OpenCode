@@ -4,16 +4,17 @@ import type { Json } from '@nexgile/agent-spec/expr'
 import { lacksClock, rowsOfNote, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { sameWord } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioAsked, StudioAskedNumber, StudioMapEntry, StudioMapPoint } from '@nexgile/platform-client'
+import type { StudioAsked, StudioAskedNumber, StudioMapPoint } from '@nexgile/platform-client'
 import { activeLanguage, formatDay, formatNumber, numberFormat, zoneName } from '../../../format'
 import * as v from '../../changes/values'
 import { speakerOf } from '../../data-words'
+import type { MapEntry } from '../map-entry'
 
 type Fields = { readonly [name: string]: Json | undefined }
 const fieldsOf = (value: unknown): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : {})
 const itemsOf = (value: unknown): readonly Json[] => (Array.isArray(value) ? (value as Json[]) : [])
 const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null)
-type Entry = Pick<StudioMapEntry, 'kind' | 'id' | 'content'>
+type Entry = Pick<MapEntry, 'kind' | 'id' | 'content'>
 
 /** Whether agents may ask this object. Numbers are only there to be asked. */
 export const isAsked = ({ kind, content }: Pick<Entry, 'kind' | 'content'>): boolean => kind === 'number' || (kind === 'object' && typeof content.questions === 'object' && content.questions !== null)
@@ -40,7 +41,7 @@ export interface ColumnRow {
   open: StudioMapPoint[]
 }
 
-export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<StudioMapEntry, 'open'>, asked: Pick<StudioAsked, 'tables' | 'links'> | null): ColumnRow[] {
+export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<MapEntry, 'open'>, asked: Pick<StudioAsked, 'tables' | 'links'> | null): ColumnRow[] {
   const say = speakerOf(t, 'action')
   const titles = new Map(asked?.tables.map((table) => [table.id, table.title]))
   const others = (name: string) => [...new Set((asked?.links ?? []).flatMap(({ from, to }) => [
@@ -70,7 +71,7 @@ const sentence = (text: string | null): string | null => (text === null ? null :
 // --- The table ------------------------------------------------------------------------------------------------------------------------------
 
 /** What stands under the name of a table: where it lies, and how many rows the last check found. */
-export function placeOfTable({ content, checks }: Pick<StudioMapEntry, 'content' | 'checks'>): { table: string | null; connection: string | null; rows: { rows: number; isGuess: boolean } | null } {
+export function placeOfTable({ content, checks }: Pick<MapEntry, 'content' | 'checks'>): { table: string | null; connection: string | null; rows: { rows: number; isGuess: boolean } | null } {
   return { table: textOf(content.table), connection: textOf(fieldsOf(content.questions).connection), rows: rowsOfNote(checks?.results.find(({ name }) => name === 'table')?.note) }
 }
 

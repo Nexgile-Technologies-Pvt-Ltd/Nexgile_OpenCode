@@ -17,6 +17,7 @@ import type { CredentialManager, StoredCredential } from '@nexgile/shared/creden
 import { getProjectPath, type LoadedProject } from '@nexgile/shared/projects'
 import { getSessionPath } from '@nexgile/shared/sessions'
 import { getProjectThreadsPath, projectThreadsPaths, readProjectChat, readThreadsIndex, THREADS_STATE_VERSION, type ThreadRecord, type ThreadsIndex } from '@nexgile/shared/threads'
+import { KEY_FILE, keyIn } from '../../sessions/own-answers'
 import { PASTED_FILES_DIR } from '../attached-files'
 import { filesIn, inside } from './files'
 import { readPack, writePack, type PackEntry } from './pack'
@@ -28,6 +29,8 @@ import { git } from '../worktrees'
 const SETTINGS_FILES = [
   'config.json', 'config-defaults.json', 'preferences.json', 'mcp.json', 'mcp-marketplace-installs.json', 'hooks.json', 'trusted-folders.json', 'cloud-trust.json',
   'cowork-specs.json', 'containers.json', 'editor-settings.json', 'skill-mcp-approvals.json', 'managed-catalog.json',
+  // the card of an answer is one of the app on either machine
+  KEY_FILE,
 ]
 const SETTINGS_FOLDERS = ['permissions', 'skills', 'agents', 'extensions', 'mcp-servers', 'design-system', 'catalog']
 /** Of the workspace's folder: what is not settings, or is somebody else's work. */
@@ -80,6 +83,7 @@ function settingsOf({ workspaceRoot: root, project, configDir = CONFIG_DIR, home
       out.push({ head: { at: 'root', path }, file: join(base, path) })
     }
   }
+  keyIn(configDir)
   add('config', configDir, [...SETTINGS_FILES, ...SETTINGS_FOLDERS.flatMap(folder => filesIn(join(configDir, folder), p => MADE_AGAIN.test(p)).map(path => `${folder}/${path}`))])
   add('home', home, filesIn(join(home, '.agents', 'skills'), p => MADE_AGAIN.test(p)).map(path => `.agents/skills/${path}`))
   add('root', root, filesIn(root, path => NOT_OF_WORKSPACE.test(path) || MADE_AGAIN.test(path)))
@@ -225,7 +229,7 @@ function placeText(file: string, text: string): void {
 }
 
 /** Sign-ins that no thread needs: the account of the app itself, and what publishes pages. */
-const NOT_FOR_THREADS: ReadonlySet<string> = new Set(['nexgile_account', 'nexgile_cloud', 'page_publish_token', 'messaging_bearer'])
+const NOT_FOR_THREADS: ReadonlySet<string> = new Set(['nexgile_account', 'nexgile_cloud', 'computer_line', 'page_publish_token', 'messaging_bearer'])
 /** A sign-in whose end is not known is asked for again after this long. */
 const RENEW_AFTER_MS = 30 * 60_000
 

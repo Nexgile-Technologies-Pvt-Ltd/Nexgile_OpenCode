@@ -30,6 +30,9 @@ done.
 Every commit that is made in a workspace of the organisation is signed from then on: those of a chat and of its threads, of the Source Control panel, of a merge
 and of "Update from base". What was made before is not signed again.
 
+This was tried with made-up services that answer as the documents of the servers say, not yet with an account at a real one. **Check** asks your server itself,
+so it shows whether it works at yours.
+
 ### What the commit then says
 
 The **committer** is the account that signs, because that is what the servers compare. The **author** stays who it was: our bot, or the person, as you chose

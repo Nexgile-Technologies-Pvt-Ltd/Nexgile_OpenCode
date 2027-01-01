@@ -205,6 +205,12 @@ export async function listReleasesInUse(tx: AreaTx, { drafts = false }: { drafts
   return all(rows).map(({ needs, ...row }) => ({ ...row, needsConnections: JSON.parse(needs) as string[] }))
 }
 
+/** Of each package of the area the release that came last, of those that somebody can activate or has activated. */
+export async function listNewestReleases(tx: AreaTx): Promise<Array<Pick<ReleaseRow, 'package' | 'digest'>>> {
+  return all(await sqlOf(tx)<Pick<ReleaseRow, 'package' | 'digest'>>`
+    select distinct on (package) package, digest from releases where area_id = ${tx.area} and not is_draft and state = 'installed' order by package, installed_at desc, id desc`)
+}
+
 /**
  * False: there is no such release, or this is its state already, or `from` is not. A person says from which state they lead it to another one:
  * at that very moment its key may be revoked, and what they do must not take that away.
@@ -283,6 +289,16 @@ export async function releaseRevokedAt(tx: AreaTx, releaseId: string): Promise<D
 export async function listActiveReleases(tx: AreaTx): Promise<ActiveRelease[]> {
   return all(await sqlOf(tx)<ActiveRelease>`
     select package, release_id as "releaseId", activated_by as "activatedBy", activated_at as "activatedAt", reason from active_releases where area_id = ${tx.area} order by package`)
+}
+
+/** Of each package the newest release that waits for somebody to activate it: it is installed, and came after the active one. */
+export async function listReleasesToActivate(tx: AreaTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ digest: string }>`
+    select distinct on (r.package) r.digest from releases r
+      left join active_releases a on a.area_id = r.area_id and a.package = r.package left join releases now on now.area_id = a.area_id and now.id = a.release_id
+    where r.area_id = ${tx.area} and r.state = 'installed' and not r.is_draft and not r.is_call and (now.id is null or (r.installed_at, r.id) > (now.installed_at, now.id))
+    order by r.package, r.installed_at desc, r.id desc`
+  return rows.map(({ digest }) => digest)
 }
 
 /** Of each package with an active release: the release that this one replaced, if it is still installed. */

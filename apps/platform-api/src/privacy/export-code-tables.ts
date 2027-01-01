@@ -863,4 +863,22 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after, 'project_id')}::uuid is null or (t.project_id, t.upgrade_id, t.repository_id, t.object_key) > (${afterKey(after, 'project_id')}::uuid, ${afterKey(after, 'upgrade_id')}::uuid, ${afterKey(after, 'repository_id')}::uuid, ${afterKey(after, 'object_key')}::text))
         order by t.project_id, t.upgrade_id, t.repository_id, t.object_key limit ${limit}`,
   },
+  // which repositories have a code index on the platform, and how it is with each (WIS-1). The files themselves are made of the repositories and are not here
+  hosted_code_indexes: {
+    columns: ['org_id', 'repository_id', 'choice', 'state', 'error', 'graph_error', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_hosted_code_indexes')<Row>`
+        select t.org_id, t.repository_id, t.choice, t.state, t.error, t.graph_error, t.changed_at
+        from hosted_code_indexes t
+        where t.org_id = ${tx.orgId} and (${afterKey(after, 'repository_id')}::uuid is null or t.repository_id > ${afterKey(after, 'repository_id')}::uuid)
+        order by t.repository_id limit ${limit}`,
+  },
+  hosted_code_files: {
+    columns: ['org_id', 'repository_id', 'kind', 'commit_sha', 'version', 'files', 'files_total', 'bytes', 'pushed_at', 'built_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_hosted_code_files')<Row>`
+        select t.org_id, t.repository_id, t.kind, t.commit_sha, t.version, t.files, t.files_total, t.bytes::float8 as bytes, t.pushed_at, t.built_at
+        from hosted_code_files t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'repository_id')}::uuid is null or (t.repository_id, t.kind) > (${afterKey(after, 'repository_id')}::uuid, ${afterKey(after, 'kind')}::text))
+        order by t.repository_id, t.kind limit ${limit}`,
+  },
 }

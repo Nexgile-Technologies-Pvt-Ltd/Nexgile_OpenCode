@@ -199,6 +199,46 @@ describe('For whom it is', () => {
     await known('open', 'Where is the lantern?')
     const { id: open } = await start()
     await measure()
-    expect((await questions(open)).questions.map(({ found }) => found)).toEqual([{ asked: [id('open')], place: 1, alone: 1, lacks: null, ms: expect.any(Number) as never, aloneMs: expect.any(Number) as never }])
+    expect((await questions(open)).questions.map(({ found }) => found)).toEqual([{ asked: [id('open')], place: 1, alone: 1, byAge: [], lacks: null, ms: expect.any(Number) as never, aloneMs: expect.any(Number) as never }])
+  })
+})
+
+describe('With other weights of the age (KNW-9)', () => {
+  const ago = (days: number): Date => new Date(w.clock.now().getTime() - days * 86_400_000)
+  const MUCH = { days: 90, floor: 0.3, day: 'changed', field: null } as const
+  const price = (key: string, euros: number, days: number): GivenDocument => ({ key, text: `The price of a lantern is ${euros} euros.`, changedOn: ago(days) })
+  beforeEach(async () => {
+    await make('news', [price('a-old', 40, 700), price('b-new', 45, 9)])
+    await make('law', [{ key: 'rule', text: 'Nobody hangs a lantern over the stairs.', changedOn: ago(4_000) }])
+    await settle()
+    await known('news', 'What is the price of a lantern?', 'b-new')
+    await known('law', 'May a lantern hang over the stairs?')
+  })
+
+  test('every question is asked again with each of them, and the numbers stand side by side', async () => {
+    const open = await one.measurements.start(AREA, EDDIE, group(), [null, MUCH])
+    expect([open.ages, open.numbers.byAge]).toEqual([[null, MUCH], [{ firstPart: 0, among: 0 }, { firstPart: 0, among: 0 }]])
+    await measure()
+    const { newest } = await now()
+    // the law is far older than every price, and is still the only one that answers its question
+    expect(newest!.numbers).toMatchObject({ asked: 2, firstPart: 1, among: 2, byAge: [{ firstPart: 1, among: 2 }, { firstPart: 2, among: 2 }] })
+    const each = Object.fromEntries((await questions(open.id)).questions.map(({ base, found }) => [nameOf(base), [found!.place, found!.byAge]]))
+    expect(each).toEqual({ news: [2, [2, 1]], law: [1, [1, 1]] })
+    // what a base keeps is what "as it is" means from then on
+    await w.searching.set(AREA, ADA, id('news'), { age: MUCH }, {})
+    await start()
+    await measure()
+    expect((await now()).newest).toMatchObject({ ages: [], numbers: { firstPart: 2, byAge: [] } })
+  })
+
+  test('a model that says which bases fit is asked once for a question, however many weights are compared', async () => {
+    for (const name of NAMES.slice(1)) await make(name)
+    await settle()
+    await one.measurements.start(AREA, EDDIE, group(), [null, MUCH])
+    await measure()
+    // once more for the first one, which waits in vain for what the bases say about themselves
+    expect([new Set(one.chosen).size, one.chosen.length]).toEqual([2, expect.any(Number)])
+    expect(one.chosen.length).toBeLessThanOrEqual(3)
+    expect((await now()).newest!.numbers).toMatchObject({ asked: 2, byAge: [{ among: 2 }, { among: 2 }] })
   })
 })

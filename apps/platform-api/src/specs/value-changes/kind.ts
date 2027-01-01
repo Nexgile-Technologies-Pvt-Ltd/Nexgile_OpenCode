@@ -40,6 +40,8 @@ export const SAME_VALUE_KIND = 'same_value'
 /** Lines of code that are asked about: more of them say that the number is no limit. */
 const CODE_MAX = 40
 const SEARCH_WAIT_MS = 5_000
+/** So much of its words a sentence shares with a decision that it is. */
+const SAME_WORDS = 0.95
 
 interface SameValueReport extends Record<string, unknown> {
   kind: typeof SAME_VALUE_KIND
@@ -67,7 +69,7 @@ const NEAR_CHARS = RULE_MEANING_LIMITS.sentenceChars
 const PAGE_NAMES: Readonly<Record<string, string>> = { feature: 'Feature', requirements: 'Requirements', bugfix: 'Bug report', design: 'Design', tasks: 'Tasks', product: 'Product page', steering: 'Steering page', system_design: 'Design', contract: 'API contract' }
 /** Where a place is, for the model. */
 export function placeName(p: Pick<PlaceRow, 'foundOn' | 'pageKind' | 'name' | 'ref' | 'heading' | 'path' | 'line' | 'field'>): string {
-  const page = `${PAGE_NAMES[p.pageKind ?? ''] ?? 'Page'} "${p.name}"${p.ref ? `, ${p.ref}` : ''}${p.heading ? `, under "${p.heading}"` : ''}`
+  const page = `${PAGE_NAMES[p.pageKind ?? ''] ?? 'Page'} "${p.name}"${p.ref ? `, ${p.ref}` : ''}${p.heading ? `, under "${p.heading}"` : ''}${p.foundOn === 'page' && p.field === 'code' ? ', a line of code or of a diagram' : ''}`
   switch (p.foundOn) {
     case 'page':
       return page
@@ -160,7 +162,7 @@ export function sameValueKind(envOf: () => ValueChangesEnv): AgentJobKind {
             const input: RuleMeaningInput = {
               rules: now.changes.map((c, i) => ({ key: `C${i + 1}`, was: c.was, now: c.now, on: onOf(c, now.origins) })),
               also: now.also.filter((text) => !isAskedAbout(text)),
-              places: [...[...context.places].map(([key, p]): [string, FoundPlace] => [key, p]), ...[...unknown].map(([key, p]): [string, FoundPlace] => [key, p.found])].map(([key, p]): RulePlaceText => ({ key, name: placeName(p), text: p.written, row: p.sentence.includes(p.written) && p.sentence.length > p.written.length ? p.sentence : null, after: p.before ?? null, isName: p.foundOn === 'title' || p.field === 'title', oldWords: oldWords(p.written) })),
+              places: [...[...context.places].map(([key, p]): [string, FoundPlace] => [key, p]), ...[...unknown].map(([key, p]): [string, FoundPlace] => [key, p.found])].map(([key, p]): RulePlaceText => ({ key, name: placeName(p), text: p.written, row: p.sentence.includes(p.written) && p.sentence.length > p.written.length ? p.sentence : null, after: p.before ?? null, isName: p.foundOn === 'title' || p.field === 'title', ...(p.foundOn === 'page' && p.field === 'code' ? { isDiagram: true } : {}), oldWords: oldWords(p.written) })),
               language: EARS_LANGUAGES[language].englishName,
             }
             context.rules = { input, changes: new Map(input.rules.map((r, i) => [r.key, now.changes[i]!.id])), near: unknown, isMoreOld: now.near.some((p) => p.hasOldWord && !more.includes(p)) }
@@ -238,7 +240,7 @@ function isSeen(changes: readonly ChangeRow[], p: Words): boolean {
 
 /**
  * The sentences that speak of the same as the rules that were decided, as long as nobody read them. Those that are a place already are among
- * them. `oldWords`: the words of a text that only an old one of these rules has.
+ * them; what the same meeting wrote is not, unless it left an old word there. `oldWords`: the words of a text that only an old one of these rules has.
  */
 async function nearPlaces(tx: OrgTx, changes: readonly ChangeRow[]): Promise<{ near: NearPlace[]; oldWords: (text: string) => string[] }> {
   const rules: Array<{ changeId: string; words: NearRule }> = []
@@ -252,20 +254,59 @@ async function nearPlaces(tx: OrgTx, changes: readonly ChangeRow[]): Promise<{ n
     const places = await findNearPlaces(tx, projectId, facts, words, { documentId }, RULE_MEANING_LIMITS.seen)
     near.push(places.filter((p) => p.written.length <= NEAR_CHARS).map((found) => ({ found, changeId })))
   }
+  const wasOf = await writtenByMeeting(tx, changes)
+  const oldWords = (text: string) => {
+    const before = wasOf(text)
+    return rules.map((r) => ({ changeId: r.changeId, words: r.words.oldWords(text, before) }))
+  }
   // which words few sentences have is known when those of every rule were read
   return {
-    near: inTurn(near, (p) => wordsKeyOf(p.found), RULE_MEANING_LIMITS.seen * RULE_MEANING_LIMITS.rules).map((p) => {
-      const old = rules.find((r) => r.words.oldWords(p.found.written).length > 0)
-      return { ...p, changeId: old?.changeId ?? p.changeId, hasOldWord: old !== undefined, goesOn: rules.some((r) => r.words.goesOn(p.found)) }
+    near: inTurn(near, (p) => wordsKeyOf(p.found), RULE_MEANING_LIMITS.seen * RULE_MEANING_LIMITS.rules).flatMap((p) => {
+      const old = oldWords(p.found.written).find((r) => r.words.length > 0)
+      // what the meeting itself wrote there is right, and no other of its rules takes it back
+      if (!old && wasOf(p.found.written) !== undefined) return []
+      return [{ ...p, changeId: old?.changeId ?? p.changeId, hasOldWord: old !== undefined, goesOn: rules.some((r) => r.words.goesOn(p.found)) }]
     }),
-    oldWords: (text) => [...new Set(rules.flatMap((r) => r.words.oldWords(text)))],
+    oldWords: (text) => [...new Set(oldWords(text).flatMap((r) => r.words))],
+  }
+}
+
+/** The meetings in which these rules were decided. */
+const meetingsOf = (changes: readonly ChangeRow[]): string[] => [...new Set(changes.filter(isDecidedRule).flatMap((c) => c.fileId ?? []))]
+
+/**
+ * What a sentence said before the meeting of these rules wrote it: its decisions, and the new words of what was changed for them. Null: it is new;
+ * undefined: the meeting did not write it.
+ */
+async function writtenByMeeting(tx: OrgTx, changes: readonly ChangeRow[]): Promise<(text: string) => string | null | undefined> {
+  const [first] = changes
+  const files = meetingsOf(changes)
+  if (!first || files.length === 0) return () => undefined
+  const rows = await tx.named('specs.value_changes.written_by_meeting')<{ was: string | null; now: string }>`
+    select m.was, m.text as now from spec_meeting_points m join spec_suggestions s on s.org_id = m.org_id and (s.id = m.id or (m.result_type = 'comment' and s.answers_thread_id = m.result_id))
+    where m.org_id = ${tx.orgId} and m.project_id = ${first.projectId} and m.file_id = any(string_to_array(${files.join(',')}, ',')::uuid[]) and m.kind in ('add', 'change', 'against') and m.text <> '' and s.status = 'accepted'
+    union
+    select p.written, p.now_text from value_changes c join value_change_places p on p.org_id = c.org_id and p.change_id = c.id
+    where c.org_id = ${tx.orgId} and c.project_id = ${first.projectId} and c.file_id = any(string_to_array(${files.join(',')}, ',')::uuid[]) and p.state in ('changed', 'suggested') and p.now_text <> ''
+    limit 2000`
+  const wrote = rows.map((r) => ({ was: r.was, stems: stemsIn(splitRuleRef(r.now).rest) }))
+  const known = new Map<string, string | null | undefined>()
+  const isLike = (a: readonly string[], b: readonly string[]) => (2 * Math.min(a.length, b.length)) / (a.length + b.length) >= SAME_WORDS && likeness(a, b) >= SAME_WORDS
+  return (text) => {
+    if (known.has(text)) return known.get(text)
+    const stems = stemsIn(splitRuleRef(text).rest)
+    const from = wrote.filter((w) => isLike(w.stems, stems)).map((w) => w.was)
+    const was = from.filter((w) => w !== null)
+    const before = from.length === 0 ? undefined : was.length === 0 ? null : was.join('\n')
+    known.set(text, before)
+    return before
   }
 }
 
 /** What waits for a person already because of another rule of the same meeting: it is in one list only. */
 async function placesOfItsMeeting(tx: OrgTx, changes: readonly ChangeRow[]): Promise<Words[]> {
   const [first] = changes
-  const files = [...new Set(changes.filter(isDecidedRule).flatMap((c) => c.fileId ?? []))]
+  const files = meetingsOf(changes)
   if (!first || files.length === 0) return []
   return tx.named('specs.value_changes.places_of_meeting')<Words>`
     select p.document_id as "documentId", p.object_id as "objectId", p.field, p.written
@@ -277,7 +318,7 @@ async function placesOfItsMeeting(tx: OrgTx, changes: readonly ChangeRow[]): Pro
 /** What else was decided in the same meeting and taken over, that of the same page first: the new words of a sentence have to be right with it. */
 async function alsoDecided(tx: OrgTx, changes: readonly ChangeRow[]): Promise<string[]> {
   const [first] = changes
-  const files = [...new Set(changes.filter(isDecidedRule).flatMap((c) => c.fileId ?? []))]
+  const files = meetingsOf(changes)
   if (!first || files.length === 0) return []
   const rows = await tx.named('specs.value_changes.also_decided')<{ text: string }>`
     select m.text from spec_meeting_points m join spec_suggestions s on s.org_id = m.org_id and s.id = m.id

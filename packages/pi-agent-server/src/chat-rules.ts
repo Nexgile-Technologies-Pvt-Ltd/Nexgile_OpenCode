@@ -16,11 +16,12 @@ export function setChatRules(rules: ProcessRules): void {
 /** For the proxy of the sandbox, which asks at each connection. */
 export const chatRules = (): HeldRules => (now.network ? { network: now.network } : {});
 
-/** Why an address that a fetched page leads to is not followed, or undefined. Null while no set says anything of addresses. */
-export const refusedAddress = (): ((url: URL) => string | undefined) | null => now.network && ((url) =>
-  hostAllowedByRules(chatRules(), url.hostname, Number(url.port) || (url.protocol === 'http:' ? 80 : 443))
-    ? undefined
-    : `it leads to ${url.host}, an address that the rules of this chat do not allow${now.saidBy}`);
+/** Why an address that a fetched page leads to is not followed, or undefined. Null while no set says anything of addresses. `told` hears of each host (LST-3). */
+export const refusedAddress = (told: (host: string) => void = () => {}): ((url: URL) => string | undefined) | null => now.network && ((url) => {
+  if (hostAllowedByRules(chatRules(), url.hostname, Number(url.port) || (url.protocol === 'http:' ? 80 : 443))) return undefined;
+  told(url.hostname);
+  return `it leads to ${url.host}, an address that the rules of this chat do not allow${now.saidBy}`;
+});
 
 /** Commands begin without the secrets that the rules took away. */
 export function withoutTakenAway(operations: BashOperations): BashOperations {

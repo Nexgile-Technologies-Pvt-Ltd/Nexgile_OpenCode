@@ -12,6 +12,7 @@
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, PUBLISH_TARGET_KINDS, PUBLISHING_LIMITS, type KnowledgeConnection, type PublishTarget, type PublishTargetKind } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { Choice, useLine } from '../components/form-fields'
@@ -95,7 +96,7 @@ export function AddTargetDialog({ targets, connections, relays, onRefresh, onAdd
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const taken = targets.map(target => target.name)
-  const state = useTargetForm({ ...emptyForm(), kind: PUBLISH_TARGET_KINDS[0] }, form => addProblems(form, taken, new Date()), async (form) => {
+  const state = useTargetForm({ ...emptyForm(), kind: PUBLISH_TARGET_KINDS[0] }, form => addProblems(form, taken, new Date(serverNow())), async (form) => {
     onAdded((await platform.call('specs.publishTargets.create', { params: { orgId: org.orgId }, body: addBody(form) }, { idempotencyKey: createIdempotencyKey() })).target)
   })
   const field = useLine(state.fields)
@@ -147,7 +148,7 @@ export function AddTargetDialog({ targets, connections, relays, onRefresh, onAdd
 export function TargetCredentialDialog({ target, onSaved, onClose }: { target: PublishTarget; onSaved(target: PublishTarget): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const state = useTargetForm(formOf(target, emptyForm()), form => credentialFormProblems(form, new Date()), async (form) => {
+  const state = useTargetForm(formOf(target, emptyForm()), form => credentialFormProblems(form, new Date(serverNow())), async (form) => {
     onSaved((await platform.call('specs.publishTargets.setCredential', { params: { orgId: org.orgId, targetId: target.id }, body: newCredentialBody(form) })).target)
   })
   const close = () => {

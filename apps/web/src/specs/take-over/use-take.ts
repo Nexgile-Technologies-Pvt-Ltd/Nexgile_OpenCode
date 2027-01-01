@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createIdempotencyKey, type PagesToTake, type PageTake, type PageToTake } from '@nexgile/platform-client'
 import { announceAppliedProposal } from '../agent/chat/applied'
 import { chatTabs } from '../agent/chat/tabs'
+import { codeOf } from '../../shell/errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { laterTake, takeProblem, type PageRef, type PagesOf } from './model'
@@ -57,7 +58,7 @@ export function useTake(client: SpecsClient, orgId: string, projectId: string, o
         const now = await client.call('specs.pageTakes.get', { params: { orgId, projectId, takeId: askedFor } })
         if (isOver) return
         setOwn(now)
-        if (!isAtWork(now)) return tell()
+        if (!isAtWork(now)) return
       } catch {
         // it goes on without this page; what is shown stays until somebody answers again
         next = SLOW_MS
@@ -69,7 +70,14 @@ export function useTake(client: SpecsClient, orgId: string, projectId: string, o
       isOver = true
       clearTimeout(timer)
     }
-  }, [askedFor, client, orgId, projectId, tell])
+  }, [askedFor, client, orgId, projectId])
+
+  // the end of it comes from the question above or with the list, which is read again after each event of the project: whichever is first, it is told once (#2231)
+  const wasAtWork = useRef(false)
+  useEffect(() => {
+    if (wasAtWork.current && askedFor === null) tell()
+    wasAtWork.current = askedFor !== null
+  }, [askedFor, tell])
 
   const working = useRef(false)
   const act = async (what: TakeAct, ask: (key: string) => Promise<PageTake>): Promise<void> => {
@@ -83,7 +91,7 @@ export function useTake(client: SpecsClient, orgId: string, projectId: string, o
       setOwn(now)
       if (!isAtWork(now)) tell()
     } catch (error) {
-      setProblem(takeProblem(error))
+      setProblem(what === 'undo' && codeOf(error) === 'forbidden' ? { key: 'specs.takeOver.all.mayNotUndo' } : takeProblem(error))
       latest.current()
     } finally {
       working.current = false

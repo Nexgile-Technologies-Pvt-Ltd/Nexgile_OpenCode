@@ -83,6 +83,14 @@ describe('the sentences that speak of the same', () => {
     expect(found.find((p) => p.piece.kind === 'cell')!.sentence).toBe('Step: Invoices to the ledger');
   });
 
+  test('what stands on the boxes and arrows of a diagram is read line by line, program text is not', () => {
+    const near = nearRule({ text: LEDGER.was, now: LEDGER.now });
+    const lines = ['flowchart LR', '  H[Approved invoices] --> F[Nightly file builder]', '  F -->|one nightly file| S[Ledger sender]', '  S --> L[(Ledger)]'];
+    const found = near.find(textPieces(['## How it works', '', '```mermaid', ...lines, '```', '', '```ts', 'sendNightly(file, ledger)', '```'].join('\n')));
+    expect(found.map((p) => p.written)).toEqual(lines.slice(1).map((line) => line.trim()));
+    expect(near.oldWords(lines[2]!)).toEqual(['nightly', 'file']);
+  });
+
   test('one word is enough when few sentences have it, and not when many do', () => {
     const rule = { text: 'When a return is registered the system sends a label by post.', now: 'When a return is registered the system sends a label by email at once.' };
     const LETTER = 'The letter with the label reaches the customer after about three days.';
@@ -129,10 +137,38 @@ describe('the sentences that speak of the same', () => {
     expect(near.oldWords('A supplier has a name.')).toEqual([]);
     // another decision of the same meeting still speaks of a file
     expect(nearRule(rule, { also: ['The ledger file has the number of the order.'] }).oldWords('Finance gets a nightly ledger file.')).toEqual(['nightly']);
-    // of a rule that is gone, and of something new, no word is the old one
+    // of a rule that is gone no word is the old one
     expect(nearRule({ text: LEDGER.was }).oldWords(LEDGER.was)).toEqual([]);
-    expect(nearRule({ text: 'Not part of this: Credit notes', now: 'Not part of this: Credit notes' }).oldWords('Credit notes')).toEqual([]);
     expect(nearRule({ text: '承認された請求書は毎晩台帳に送られる。', now: '承認された請求書はすぐに台帳に送られる。' }).oldWords('毎晩、請求書が台帳に入る。')).toEqual(['毎晩']);
+  });
+
+  test('a word that the same meeting put into a sentence is no old one, whatever other rule had it', () => {
+    const near = nearRule({ text: 'WHEN an invoice is approved before the nightly run starts THEN THE system SHALL put it in the file of that night.', now: 'WHEN an invoice is approved THEN THE system SHALL send it to the ledger at once.' });
+    const NOW = 'WHEN an approved invoice is changed THEN THE system SHALL start all approvals of the invoice again.';
+    expect(near.oldWords(NOW)).toEqual(['start']);
+    expect(near.oldWords(NOW, 'WHEN an approved invoice is changed THEN THE system SHALL keep its approvals.')).toEqual([]);
+    // it is new
+    expect(near.oldWords(NOW, null)).toEqual([]);
+    // the meeting changed the hour alone: the file of the night stands there as before
+    expect(near.oldWords('The nightly file of the invoices is ready at 7.', 'The nightly file of the invoices is ready at 6.')).toEqual(['nightly', 'file']);
+  });
+
+  test('of what is not part of the product, the words that name it are looked for, in every sentence that has them all', () => {
+    const outside = (text: string, heading = 'Not part of this') => nearRule({ text: `${heading}: ${text}`, now: `${heading}: ${text}` });
+    const credit = outside('Credit notes, not in the first version');
+    expect(credit.oldWords('The screen has the tabs To approve, All and Credit notes.')).toEqual(['credit', 'notes']);
+    expect(credit.oldWords('A credit note may be negative.')).toEqual(['credit', 'note']);
+    expect(credit.oldWords('The first version of the credit check has a note field.')).toEqual(['credit', 'note']);
+    expect(credit.oldWords('The first version has no notes for the first approver.')).toEqual([]);
+    expect(credit.oldWords('Credit notes, not in the first version', null)).toEqual([]);
+    expect(outside('No credit notes in the first version').oldWords('Credit notes')).toEqual(['credit', 'notes']);
+    expect(outside('Keine Gutschriften in der ersten Fassung', 'Nicht Teil davon').oldWords('Der Reiter Gutschriften zeigt die erste Seite.')).toEqual(['gutschriften']);
+    expect(outside('貸方票', '対象外').oldWords('貸方票の一覧を表示する。')).not.toEqual([]);
+    // what half of the sentences speak of would be asked about everywhere
+    const paying = outside('Paying the supplier: the ledger does it');
+    paying.find(textPieces(Array.from({ length: 60 }, (_, i) => `Somebody pays invoice ${i} of the supplier.`).join('\n\n')));
+    expect(paying.oldWords('Somebody pays invoice 7 of the supplier.')).toEqual([]);
+    expect(outside('– , 12').oldWords('Credit notes')).toEqual([]);
   });
 
   test('an old word that many sentences have tells nothing, one that fills a page does', () => {
@@ -153,6 +189,7 @@ describe('the sentences that speak of the same', () => {
     expect(wordsOfRule('The system shall pay each approved invoice, and it pays the invoices.')).toEqual(['pay', 'approved', 'invoic']);
     expect(wordsOfRule('WENN jemand bezahlt, SOLL DAS SYSTEM die Rechnung ablegen')).toEqual(wordsOfRule('jemand bezahlt, die Rechnung ablegen'));
     expect(wordsOfRule('The other system answers.')).toContain('system');
+    expect([wordsOfRule('It is not a credit note, and no notes.').length, wordsOfRule('It is not so.')]).toEqual([2, []]);
     expect(wordsOfRule('Die Rechnung soll nachts gehen')).not.toContain('soll');
     const near = nearRule({ text: 'Die Rechnung geht jede Nacht an die Buchhaltung.' });
     expect(near.find(textPieces('Die nächtliche Übergabe der Rechnungen an die Buchhaltung.'))).toHaveLength(1);

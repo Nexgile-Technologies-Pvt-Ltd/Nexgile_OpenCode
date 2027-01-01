@@ -27,21 +27,24 @@ export async function editorOn(org: Pick<TestOrg, 'slug'>): Promise<void> {
 
 /** Opens a file in the app's own editor, at a line. */
 export async function openFile(page: Page, name: string, line: number): Promise<void> {
-  if (await page.getByRole('button', { name: en('workbench.toggle') }).count() === 0) {
+  const panel = page.getByRole('complementary', { name: en('workbench.title'), exact: true })
+  if (await panel.count() === 0 && await page.getByRole('button', { name: en('workbench.toggle') }).count() === 0) {
     await page.getByTestId('project-threads-button').click()
     await page.getByTestId('threads-panel-new-chat').click()
     await expect(page.getByRole('button', { name: en('shortcuts.sendMessage') })).toBeVisible()
   }
-  if (await page.getByRole('complementary', { name: en('workbench.title'), exact: true }).count() === 0) await page.getByRole('button', { name: en('workbench.toggle') }).click()
+  if (await panel.count() === 0) await page.getByRole('button', { name: en('workbench.toggle') }).click()
   await page.keyboard.press('Control+p')
   const quickOpen = page.getByRole('dialog', { name: en('shortcuts.action.quickOpen') })
   await quickOpen.getByRole('combobox').fill(name)
   await expect(quickOpen.getByRole('option', { name: new RegExp(name.replace('.', '\\.')) }).first()).toBeVisible()
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('workbench-code-editor').locator('.view-line').first()).toBeVisible({ timeout: 30_000 })
+  await expect(panel.getByRole('tab', { name: new RegExp(name.replace('.', '\\.')), selected: true })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('workbench-code-editor').filter({ visible: true }).locator('.view-line').first()).toBeVisible({ timeout: 30_000 })
   await page.keyboard.press('Control+p')
   await quickOpen.getByRole('combobox').fill(`:${line}`)
   await page.keyboard.press('Enter')
+  await expect(quickOpen).toHaveCount(0)
 }
 
 /** What the editor says to the browser's console by itself, in every page of it, and when its page goes while it still loads or reads something. */

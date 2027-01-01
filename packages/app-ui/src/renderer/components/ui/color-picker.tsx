@@ -42,11 +42,11 @@ export function ColorPicker({
   presets,
   fallbackColor = '#6366f1',
   triggerClassName,
-  ariaLabel = 'Pick color',
+  ariaLabel,
   align = 'start',
   trigger,
   onClear,
-  clearLabel = 'Reset to default',
+  clearLabel,
 }: ColorPickerProps) {
   const { t } = useTranslation()
   const displayColor = value || fallbackColor
@@ -57,9 +57,9 @@ export function ColorPicker({
         {trigger ?? (
           <button
             type="button"
-            aria-label={ariaLabel}
+            aria-label={ariaLabel ?? t('colorPicker.pickColor')}
             className={cn(
-              'h-7 w-7 rounded-md ring-1 ring-foreground/10 hover:ring-foreground/30 transition-shadow cursor-pointer',
+              'h-7 w-7 rounded-md ring-1 ring-[color:var(--border-control)] hover:ring-foreground transition-shadow cursor-pointer',
               triggerClassName
             )}
             style={{ backgroundColor: value || 'transparent' }}
@@ -84,7 +84,7 @@ export function ColorPicker({
               color={displayColor}
               onChange={onChange}
               prefixed={false}
-              className="flex-1 bg-transparent text-sm font-mono outline-none rounded px-1.5 py-1 ring-1 ring-foreground/10 focus:ring-foreground/30 transition-shadow"
+              className="flex-1 bg-transparent text-sm font-mono outline-none rounded px-1.5 py-1 ring-1 ring-[color:var(--border-control)] focus-visible:ring-2 focus-visible:ring-accent transition-shadow"
               aria-label={t('common.hexValue')}
             />
           </div>
@@ -102,7 +102,7 @@ export function ColorPicker({
                       'motion-press relative h-5 w-5 rounded-full flex items-center justify-center',
                       isActive
                         ? 'ring-2 ring-offset-2 ring-foreground ring-offset-background'
-                        : 'ring-1 ring-foreground/10 hover:ring-foreground/40 hover:scale-110'
+                        : 'ring-1 ring-[color:var(--border-control)] hover:ring-foreground hover:scale-110'
                     )}
                     style={{ backgroundColor: swatch }}
                     aria-label={swatch}
@@ -127,7 +127,7 @@ export function ColorPicker({
               onClick={onClear}
               className="text-xs text-foreground/65 hover:text-foreground self-start mt-1"
             >
-              {clearLabel}
+              {clearLabel ?? t('colorPicker.resetToDefault')}
             </button>
           )}
         </div>

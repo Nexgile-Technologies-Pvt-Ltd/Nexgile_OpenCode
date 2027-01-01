@@ -50,7 +50,7 @@ export function ByItself({ client, params, orgSlug, mayEdit, onChanged }: ByItse
   }
   return (
     <section aria-labelledby="by-itself" className={CARD} data-improve-part="by-itself" data-watches={value?.watches.length}>
-      <h3 id="by-itself" className={SECTION_TITLE}>{t('studio.findings.byItself.title')}</h3>
+      <h2 id="by-itself" className={SECTION_TITLE}>{t('studio.findings.byItself.title')}</h2>
       <p className="text-label-sm text-secondary">{t('studio.findings.byItself.about')}</p>
       {!value && (error !== null ? <Problem error={error} onRetry={again} /> : <LoadingRows label={t('studio.findings.byItself.reading')} />)}
       {value && watches.length === 0 && <p className="text-label-sm" data-no-watches="">{t('studio.findings.byItself.none')}</p>}
@@ -67,7 +67,7 @@ export function ByItself({ client, params, orgSlug, mayEdit, onChanged }: ByItse
                       : t('studio.findings.byItself.off')}</span>
                   </span>
                 </summary>
-                <div className="mt-2"><WatchCard client={client} params={params} watch={watch} mayEdit={mayEdit} level={4} onChanged={changed} /></div>
+                <div className="mt-2"><WatchCard client={client} params={params} watch={watch} mayEdit={mayEdit} level={3} onChanged={changed} /></div>
               </details>
             </li>
           ))}

@@ -15,7 +15,7 @@ const familyOf = (place: string) => (/meet/.test(place) ? 'meetings' : place ===
 const knowledge = join(import.meta.dir, '../../../knowledge')
 const sources = readdirSync(knowledge, { recursive: true })
   .map(String)
-  .filter((f) => /(^|\/)try\.ts$/.test(f))
+  .filter((f) => /(^|[\\/])try\.ts$/.test(f))
   .map((f) => readFileSync(join(knowledge, f), 'utf8'))
 
 describe('the steps', () => {

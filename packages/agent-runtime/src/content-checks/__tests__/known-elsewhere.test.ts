@@ -21,6 +21,14 @@ describe('a name that another place gives away', () => {
     expect(await became(['My name is Summer Rain.', { lines: [{ text: 'Summer Rain/ok' }, { text: 'the Summer Rainfall of May' }] }])).toEqual(['My name is [person 1 kfzqt].', { lines: [{ text: '[person 1 kfzqt]/ok' }, { text: 'the Summer Rainfall of May' }] }])
   })
 
+  test('is hidden in every sentence of one text too, also when the small model has seen it in one of them only', async () => {
+    const once: MeaningFinder = { ...meanings, find: async (texts, signal) => (await meanings.find(texts, signal)).map((hits) => hits.slice(0, 1)), harms: (texts, signal) => meanings.harms(texts, signal) }
+    const checks = checksWith({ name: 'hide', organisation: 'hide' }, once)
+    const hidden = async (value: string) => (await checks.check({ areaId: 'finance', caseId: 'c1', place: 'to_model', value })).value as string
+    expect(await hidden('My name is Summer Rain, and I have a question. Summer Rain, 4 pieces')).toBe('My name is [person 1 kfzqt], and I have a question. [person 1 kfzqt], 4 pieces')
+    expect(await hidden('I work at Contoso Logistics GmbH. The parcel of Contoso Logistics GmbH is late.')).toBe('I work at [organisation 1 kfzqt]. The parcel of [organisation 1 kfzqt] is late.')
+  })
+
   test('also where a system says in which field the name stands', async () => {
     const value = { customer: { name: 'Summer Rain', state: 'Not Known' }, note: 'Summer Rain called at noon.' }
     expect(await became(value, { personal: { customer: { name: 'name' } }, place: 'from_outside' })).toEqual({ customer: { name: '[person 1 kfzqt]', state: 'Not Known' }, note: '[person 1 kfzqt] called at noon.' })

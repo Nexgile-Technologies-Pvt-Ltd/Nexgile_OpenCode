@@ -54,11 +54,15 @@ export interface Came {
 /** `none`: nobody has agreed yet. `over`: it ended by itself, and somebody has to agree again. */
 export type AccessState = AccessRow['state'] | 'none'
 
-/** What a place for tests gives for one of its made-up accounts. Without `seconds`, it holds until the test is over. */
+/** What a place for tests gives for one of its made-up accounts, or what the Runtime lends to the tests of a draft. Without `seconds`, it holds until the test is over. */
 export interface GivenAccount {
   access: string
   refresh: string | null
   seconds: number | null
+  /** Of one that is lent: what it may do, in the words of the service. */
+  scope?: string | null
+  /** The same: its tokens for other interfaces of the vendor, by what each was asked for with. */
+  others?: Readonly<Record<string, string>>
 }
 
 /** Nothing can leave with this access, and only somebody who agrees (again) can change that. */
@@ -189,10 +193,11 @@ export class Consents {
     }
   }
 
-  /** For a test of a package, where a made-up service has given it without a page. */
-  keptOf(found: Found, { access, refresh, seconds }: GivenAccount): Kept {
+  /** For a test of a package, where nobody agrees on a page. */
+  keptOf(found: Found, { access, refresh, seconds, scope = null, others = {} }: GivenAccount): Kept {
     const life = seconds === null ? UNTIL_REFUSED : lifeOf(seconds, this.deps.clock.now())
-    return { access, refresh, ...life, of: fingerprint(found), scope: null }
+    const beside = Object.entries(others).map(([asked, token]) => [asked, { access: token, ...life }] as const)
+    return { access, refresh, ...life, of: fingerprint(found), scope, ...(beside.length > 0 && { others: Object.fromEntries(beside) }) }
   }
 
   sealed(areaId: string, holder: Pick<Holder, 'boundTo'>, kept: Kept): NonNullable<AccessRow['sealed']> {

@@ -10,7 +10,7 @@ import type { OldSpecsOfRule } from '@nexgile/platform-client'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { featureHeadingLanguage } from '@nexgile/spec-model/features'
 import { FILE_VERDICTS, VERDICT_COLUMNS, VERDICT_FILE_WORDS, VERDICT_SURENESS, type VerdictColumn, type VerdictFileWords } from '@nexgile/spec-model/verdict-words'
-import { orgGitSettings } from '../../../modules/git/git-settings.ts'
+import { isReadByPerson } from '../../../modules/git/git-settings.ts'
 import { ACCEPTED_LINKS } from '../../../testing/rule-rows.ts'
 import { writeExcel, type Cell, type Column, type Sheet } from '../../old-system-files/excel.ts'
 import { ofRules } from '../../old-specs/about.ts'
@@ -93,7 +93,7 @@ async function examplesOf(tx: OrgTx, projectId: string, rules: readonly SampleRu
 
 /** The lines that decide each rule while it has the words that are asked about. Where a person has to have access to the repository, only where they stand. */
 async function codeOf(tx: OrgTx, projectId: string, rules: readonly SampleRuleRow[]): Promise<Map<string, string>> {
-  const isOpen = !(await orgGitSettings(tx)).agentReadsPersonAccess
+  const isOpen = !(await isReadByPerson(tx))
   const now = new Map((await rulesWithCode(tx, projectId, [...new Set(rules.flatMap((r) => r.documentId ?? []))])).map((r) => [r.id, r]))
   const said = (l: EvidenceLines) => [`${l.path}, ${l.from}–${l.to}`, ...(isOpen && l.text !== null ? [l.text] : [])].join('\n')
   return new Map(

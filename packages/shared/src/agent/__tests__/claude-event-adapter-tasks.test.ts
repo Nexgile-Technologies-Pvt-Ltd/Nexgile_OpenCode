@@ -59,6 +59,31 @@ describe('ClaudeEventAdapter background task attribution', () => {
     expect(adapter.wasLaunchedByMainAgent('b5')).toBe(true)
   })
 
+  it('tells the end of a command that its call waited for from that of one in the background', async () => {
+    await assistantToolUse('toolu_7', 'Bash', { command: 'sleep 60' })
+    await system({ subtype: 'task_started', task_id: 'b7', tool_use_id: 'toolu_7', task_type: 'local_bash', is_backgrounded: false })
+    // As the CLI says it when the person stops the turn
+    const stopped = await system({ subtype: 'task_notification', task_id: 'b7', tool_use_id: 'toolu_7', status: 'stopped', output_file: '', summary: 'Wait' })
+    expect(stopped[0]).toMatchObject({ type: 'task_completed', taskId: 'b7', inForeground: true })
+    expect(adapter.ranInForeground('b7')).toBe(true)
+
+    // One that moved to the background is a task of its own from then on
+    await assistantToolUse('toolu_8', 'Bash', { command: 'make build' })
+    await system({ subtype: 'task_started', task_id: 'b8', tool_use_id: 'toolu_8', task_type: 'local_bash', is_backgrounded: false })
+    await system({ subtype: 'task_updated', task_id: 'b8', patch: { is_backgrounded: true } })
+    const moved = await system({ subtype: 'task_notification', task_id: 'b8', tool_use_id: 'toolu_8', status: 'completed', output_file: '/tmp/b8', summary: '' })
+    expect(moved[0]).toMatchObject({ launchedHere: true })
+    expect(moved[0]).not.toHaveProperty('inForeground')
+
+    // An agent too; and where the CLI does not say it, nothing is claimed
+    await assistantToolUse('toolu_9', 'Agent', { description: 'Research' })
+    await system({ subtype: 'task_started', task_id: 'a9', tool_use_id: 'toolu_9', task_type: 'local_agent', is_backgrounded: false })
+    expect(adapter.ranInForeground('a9')).toBe(true)
+    await assistantToolUse('toolu_10', 'Bash', { command: 'ls' })
+    await system({ subtype: 'task_started', task_id: 'b10', tool_use_id: 'toolu_10', task_type: 'local_bash' })
+    expect([adapter.ranInForeground('b10'), adapter.ranInForeground('never-seen')]).toEqual([false, false])
+  })
+
   it('reports what its own background tasks are doing, not a subagent\'s', async () => {
     await assistantToolUse('toolu_6', 'Agent', { description: 'Review the fix' })
     await system({ subtype: 'task_started', task_id: 'a6', tool_use_id: 'toolu_6', task_type: 'local_agent', is_backgrounded: true })

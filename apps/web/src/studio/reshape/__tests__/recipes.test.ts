@@ -6,7 +6,7 @@ import { lookAt } from '@nexgile/agent-spec/files'
 import type { DataResult } from '@nexgile/agent-spec/schema'
 import { example } from '../../edit/__tests__/examples'
 import { EXAMPLES } from '../RecipeForm'
-import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, NEW, openIn, RECIPE_KINDS, recipeOf, resultOf, TIME_PATTERNS, whatIsOpen, type Column, type Recipe, type Rows } from '../recipes'
+import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, NEW, openIn, RECIPE_KINDS, recipeOf, resultOf, TIME_PATTERNS, whatIsOpen, type Column, type Recipe, type Rows, withColumns } from '../recipes'
 
 const LINES = '${steps.order.output.lines}'
 const written: [Recipe, DataResult][] = [
@@ -31,8 +31,8 @@ describe('a recipe', () => {
     const all: [Recipe, DataResult][] = [
       [{ ...NEW.rows, file: '${input.file}', columns: [part] }, { rows_of: '${input.file}', columns: { part: {} } }],
       [
-        { kind: 'rows', file: '${input.file}', sheetBy: 'name', sheet: 'Order 2027', header: '4', language: 'de', columns: [{ ...part, from: 'Part number' }, { field: 'pieces', by: 'column', from: 'AB', type: 'whole', optional: true }] },
-        { rows_of: '${input.file}', sheet: 'Order 2027', header: 4, language: 'de', columns: { part: { heading: 'Part number' }, pieces: { column: 'AB', type: 'whole', optional: true } } },
+        { kind: 'rows', file: '${input.file}', sheetBy: 'name', sheet: 'Order 2027', header: '4', language: 'de', columns: [{ ...part, from: 'Part number' }, { field: 'pieces', by: 'column', from: 'AB', type: 'whole', optional: true }], where: [{ field: 'part', is: '${input.number}' }, { field: 'pieces', is: '3' }] },
+        { rows_of: '${input.file}', sheet: 'Order 2027', header: 4, language: 'de', columns: { part: { heading: 'Part number' }, pieces: { column: 'AB', type: 'whole', optional: true } }, where: { part: '${input.number}', pieces: '3' } },
       ],
       [{ ...NEW.rows, file: 'default(${input.a}, ${input.b})', sheetBy: 'number', sheet: '2', columns: [part] }, { rows_of: 'default(${input.a}, ${input.b})', sheet: 2, columns: { part: {} } }],
     ]
@@ -57,6 +57,19 @@ describe('a recipe', () => {
     const what = (more: Partial<Column>, before: Column[] = []) => whatIsOpen([...before, { ...column!, ...more }], before.length)
     expect([what({}), what({ field: '' }), what({ field: 'part number' }), what({ field: '1st' }), what({}, [column!]), what({ from: ' ' }), what({ by: 'column', from: 'A1' }), what({ by: 'column', from: 'ab' })]).toEqual([null, 'field', 'name', 'name', 'twice', 'from', 'letter', null])
     expect(open({ columns: [column!, { ...column!, field: '' }] })).toEqual(['columns'])
+    const is = '${input.number}'
+    expect([open({ where: [{ field: 'part', is }] }), open({ where: [{ field: '', is }] }), open({ where: [{ field: 'part', is: '' }] }), open({ where: [{ field: 'gone', is }] }), open({ where: [{ field: 'part', is }, { field: 'part', is: '3' }] })]).toEqual([[], ['where'], ['where'], ['where'], ['where']])
+  })
+
+  test('a condition about a column goes along with it: under its new name, and away with it', () => {
+    const [part, pieces]: Column[] = ['part', 'pieces'].map((field) => ({ field, by: 'heading', from: field, type: 'text', optional: false }))
+    const recipe: Rows = { ...NEW.rows, columns: [part!, pieces!], where: [{ field: 'part', is: '${input.a}' }, { field: 'pieces', is: '3' }] }
+    expect(withColumns(recipe, [{ ...part!, field: 'number' }, pieces!]).where).toEqual([{ field: 'number', is: '${input.a}' }, { field: 'pieces', is: '3' }])
+    expect(withColumns(recipe, [pieces!])).toEqual({ ...recipe, columns: [pieces!], where: [{ field: 'pieces', is: '3' }] })
+    expect(withColumns(recipe, [part!, pieces!, { ...part!, field: 'third' }]).where).toEqual(recipe.where)
+    // while somebody types a new name, there is none for a moment
+    const typing = withColumns(recipe, [{ ...part!, field: '' }, pieces!])
+    expect(withColumns(typing, [{ ...part!, field: 'n' }, pieces!]).where).toEqual([{ field: 'n', is: '${input.a}' }, { field: 'pieces', is: '3' }])
   })
 
   test('that somebody wrote by hand in another way opens too', () => {

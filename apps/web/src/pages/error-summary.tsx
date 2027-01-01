@@ -37,7 +37,7 @@ export function ErrorSummary({ errors }: { errors: readonly FieldError[] }) {
                 event.preventDefault()
                 document.getElementById(error.id)?.focus()
               }}
-              className="py-1 underline underline-offset-2"
+              className="inline-block py-1 underline underline-offset-2 pointer-coarse:py-3"
             >
               {t('web.forms.errorItem', { label: error.label, message: error.message })}
             </a>

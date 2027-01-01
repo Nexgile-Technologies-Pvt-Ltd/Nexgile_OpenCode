@@ -1,6 +1,6 @@
 /**
- * Keeps passwords entered with browser_tool (`fill`, and `type`/`paste` into a password field)
- * out of stored tool inputs.
+ * Keeps passwords entered with browser_tool and phone_tool (`fill`, and `type`/`paste` into a
+ * password field) out of stored tool inputs.
  *
  * Whether a field holds a password is known only after the fill, so the call input still
  * carries the value. The runtime's result names each password field it filled
@@ -9,7 +9,8 @@
  */
 
 import { isCanonicalBrowserToolName } from './browser-tool-names.ts';
-import { PASSWORD_FILL_MARKER, PASSWORD_TEXT_MARKER, splitBatchCommands, tokenizeCommand } from './browser-tool-runtime.ts';
+import { isPhoneToolName } from '../computer-use/types.ts';
+import { PASSWORD_FILL_MARKER, PASSWORD_TEXT_MARKER, splitBatchCommands, tokenizeCommand } from './browser-command-line.ts';
 
 // Not anchored to line starts: Claude stores an MCP tool result as JSON text blocks, where the
 // output's line breaks are escaped.
@@ -147,7 +148,7 @@ export function redactBrowserPasswordFills(
   input: Record<string, unknown> | undefined,
   result: string | undefined,
 ): Record<string, unknown> | undefined {
-  if (!input || !result || !isCanonicalBrowserToolName(toolName)) return undefined;
+  if (!input || !result || !(isCanonicalBrowserToolName(toolName) || isPhoneToolName(toolName))) return undefined;
   const refs = passwordFillRefs(result);
   const typedText = result.includes(PASSWORD_TEXT_MARKER);
   if (refs.length === 0 && !typedText) return undefined;

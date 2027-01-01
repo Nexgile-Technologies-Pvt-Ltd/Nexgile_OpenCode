@@ -328,6 +328,11 @@ export class Runs {
         const { connection, sql, values } = event as unknown as { connection: string; sql: string; values: string[] }
         return `asks the database ${connection}: ${sql}${values.length === 0 ? '' : `, with ${values.join(', ')}`}`
       }
+      case 'database.put_together': {
+        const { sources, rows, ms } = event as unknown as { sources: Array<{ connection: string; title: string; rows: number; times: number }>; rows: number | null; ms: number }
+        const gave = sources.map(({ connection, title, rows: count, times }) => `${title} in ${connection} ${times === 0 ? 'was not asked' : `gave ${count} ${count === 1 ? 'row' : 'rows'}`}`).join(', ')
+        return rows === null ? `cannot put the rows of several sources together: ${gave}` : `puts the rows of several sources together and forgets them: ${gave}. The answer has ${rows} ${rows === 1 ? 'line' : 'lines'}, after ${ms} ms`
+      }
       case 'other_agent.told': {
         const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }
         return `tells ${agent} at ${host}: ${text ?? valueText(data)}`

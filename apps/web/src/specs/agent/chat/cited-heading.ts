@@ -8,7 +8,7 @@
  */
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
-import { agentChatHeadingSlug } from '@nexgile/shared/specs/agent-chat-prompt'
+import { agentChatHeadingSlug } from '@nexgile/shared/specs/heading-slug'
 
 /** A heading slug: letters, digits and dashes, at most 100 characters. */
 const SLUG = /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u

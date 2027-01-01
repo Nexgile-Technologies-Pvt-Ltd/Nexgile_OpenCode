@@ -14,7 +14,7 @@ import { serverNow } from '../../server-clock'
 import { apart } from '../../shell/display'
 import { isHandledBySession } from '../../shell/errors'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
+import { wayFromHere } from '../../shell/router'
 import { openWorkspacePath } from './agents-model'
 import { checkWorkspaceName, NAME_FAULT_KEYS } from './new-workspace'
 import { ProblemNotice } from './ProblemNotice'
@@ -136,12 +136,13 @@ export function StartFreshDialog({ workspace, orgId, orgSlug, answer, client, on
   const fault = checkWorkspaceName(name)
 
   async function start() {
+    const leadOn = wayFromHere()
     if (busy || fault || problem?.isOver) return
     setBusy(true)
     setProblem(null)
     try {
       const made = await client.call('environments.startFresh', { params: { orgId, workspaceId: workspace.id }, body: { name: name.trim() } }, { idempotencyKey: key })
-      navigateShell(openWorkspacePath(orgSlug, made.workspace), { asked: true })
+      leadOn(openWorkspacePath(orgSlug, made.workspace), { asked: true })
       onClose()
     } catch (error) {
       setBusy(false)

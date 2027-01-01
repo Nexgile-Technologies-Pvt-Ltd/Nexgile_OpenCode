@@ -7,6 +7,7 @@ import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
 import { STUDIO_ONE_PERSON_ROUTES } from './schemas/studio-one-person.ts'
 import { STUDIO_BRANCH_ROUTES } from './schemas/studio-branches.ts'
 import { STUDIO_PROMOTION_ROUTES } from './schemas/studio-promotions.ts'
+import { STUDIO_WAY_ROUTES } from './schemas/studio-ways.ts'
 import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
 import { STUDIO_UNIT_ROUTES } from './schemas/studio-units.ts'
 import { STUDIO_UNIT_RULE_ROUTES } from './schemas/studio-unit-rules.ts'
@@ -28,6 +29,7 @@ import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
 import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
 import { STUDIO_RULE_MEASURE_ROUTES } from './schemas/studio-rule-measures.ts'
 import { STUDIO_RULE_SETS_ROUTES } from './schemas/studio-rule-sets.ts'
+import { STUDIO_RULE_PAPERS_ROUTES } from './schemas/studio-rule-papers.ts'
 import { STUDIO_RULES_PERIOD_ROUTES } from './schemas/studio-rules-period.ts'
 import { STUDIO_RULE_TRY_ROUTES } from './schemas/studio-rule-tries.ts'
 import { STUDIO_CASE_TEST_ROUTES } from './schemas/studio-case-tests.ts'
@@ -46,6 +48,7 @@ import { HOSTED_OPERATOR_ROUTES, STUDIO_HOSTED_WATCH_ROUTES } from './schemas/st
 import { STUDIO_TRIAL_ROUTES, TRIAL_OPERATOR_ROUTES } from './schemas/studio-trials.ts'
 import { STUDIO_ANSWER_ROUTES } from './schemas/studio-answers.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
+import { STUDIO_COMPANY_MAP_ROUTES } from './schemas/studio-company-map.ts'
 import { STUDIO_DECISION_TABLE_ROUTES } from './schemas/studio-decision-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
 import { STUDIO_SKILL_ROUTES } from './schemas/studio-skills.ts'
@@ -72,6 +75,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_ONE_PERSON_ROUTES,
   ...STUDIO_BRANCH_ROUTES,
   ...STUDIO_PROMOTION_ROUTES,
+  ...STUDIO_WAY_ROUTES,
   ...STUDIO_LOCK_ROUTES,
   ...STUDIO_UNIT_ROUTES,
   ...STUDIO_UNIT_RULE_ROUTES,
@@ -113,6 +117,7 @@ export const STUDIO_AREA_ROUTES = {
   ...TRIAL_OPERATOR_ROUTES,
   ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_RULE_SETS_ROUTES,
+  ...STUDIO_RULE_PAPERS_ROUTES,
   ...STUDIO_RULES_PERIOD_ROUTES,
   ...STUDIO_RULE_TRY_ROUTES,
   ...STUDIO_RULE_MEASURE_ROUTES,
@@ -120,6 +125,7 @@ export const STUDIO_AREA_ROUTES = {
   ...STUDIO_TABLES_ROUTES,
   ...STUDIO_ANSWER_ROUTES,
   ...STUDIO_DECISION_TABLE_ROUTES,
+  ...STUDIO_COMPANY_MAP_ROUTES,
   ...STUDIO_MAIL_DESIGN_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_TOOL_TEXTS_ROUTES,

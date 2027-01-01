@@ -157,6 +157,9 @@ describe('A search over there finds what our own database finds', () => {
     for (const edition of [1, 2]) await same({ edition })
     expect(plain(await search.ask(asked({ edition: 2, limit: 1 })))!.parts[0]!.text).toContain('95 euros')
     await writer.round(AREA, signal)
+    // the page counts the four documents of version 2. Those of version 1 lie there, too
+    const { documents, parts } = (await writer.now(AREA, base))!
+    expect([documents, parts < over().length]).toEqual([4, true])
     for (const edition of [1, 2]) await same({ edition })
     // version 3 has the documents of version 1 again: they stand in versions 1 and 3, and not in 2
     await w.bases.back(AREA, OLGA, base, 1)

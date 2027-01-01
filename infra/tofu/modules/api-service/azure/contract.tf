@@ -29,7 +29,8 @@ locals {
   environment = merge(
     var.env_vars,
     {
-      NEXGILE_ENV                            = var.env
+      # An installation for one customer (CTL-10) runs the product as production does.
+      NEXGILE_ENV                            = startswith(var.env, "cust") ? "production" : var.env
       PLATFORM_HOST                          = "0.0.0.0"
       PLATFORM_PORT                          = tostring(var.port)
       PLATFORM_INTERNAL_HOST                 = "0.0.0.0"

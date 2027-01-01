@@ -15,13 +15,18 @@
  *   `runner_event_user_dropped` is logged, so a runner cannot attribute usage or audit rows to someone else.
  * - The words of a chat are not kept with it (`withoutWords`): a sink puts them where they belong, with a retention of their own.
  * - A sink that throws rolls the event back: `rejected` with `invalid_data`, logged `runner_event_rejected` with
- *   `sink_failed`. A database failure outside the sinks fails the whole call (5xx), and the runner resends it.
+ *   `sink_failed`. The runner never sends a rejected event again, so what is no fault of the event does not count as one
+ *   (`passes`): two transactions that waited for each other (a runner's report of its pull request and the host's own of
+ *   the same one), for which the event is taken again at once, up to `EVENT_TRIES` times, and a database that is away.
+ * - A database failure outside the sinks, or one in a sink that passes and is still there after the tries, fails the whole
+ *   call (5xx), and the runner resends it: what came before it is stored already and counts once. An event that has failed
+ *   so for `RESENT_FOR_MS` is refused after all, for it holds up every event behind it.
  *
  * Counted in `runner_events_total{type}` (stored) and `runner_events_rejected_total{type,reason}`; an unknown type
  * is counted as `unknown`, so a runner cannot add label values.
  */
-import type { Db } from '@nexgile/db'
-import { isRunnerEventType, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse } from '@nexgile/platform-client/internal'
+import { isDbUnavailable, sqlState, type Db } from '@nexgile/db'
+import { isRunnerEventType, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse, type WorkstreamNewsData } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -32,6 +37,17 @@ import type { RunnerEventSinks } from './event-sinks.ts'
 /** Rejections logged one by one per call; the rest are counted in one line. */
 export const REJECTIONS_LOGGED_PER_CALL = 20
 
+/** How often an event whose transaction PostgreSQL ended for the sake of another one is taken in one call. */
+export const EVENT_TRIES = 4
+/** How long a runner may send an event again that fails for a reason that passes. */
+export const RESENT_FOR_MS = 60 * 60 * 1000
+
+/** PostgreSQL ended the transaction for the sake of another one: a deadlock, a write in between, a lock that did not come. The next try finds the way free. */
+const GAVE_WAY = new Set(['40P01', '40001', '55P03'])
+const gaveWay = (err: unknown): boolean => GAVE_WAY.has(sqlState(err) ?? '')
+/** Whether a sink's failure says nothing about its event. */
+const passes = (err: unknown): boolean => gaveWay(err) || isDbUnavailable(err)
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export interface RunnerEventIntakeOptions {
@@ -39,6 +55,8 @@ export interface RunnerEventIntakeOptions {
   sinks: RunnerEventSinks
   metrics: Pick<HttpMetrics, 'runnerEvents' | 'runnerEventsRejected'>
   now: () => number
+  /** The wait before an event is taken again (tests: none). */
+  sleep?: (ms: number) => Promise<void>
 }
 
 /** A sink threw: the event's transaction is rolled back and the event rejected. */
@@ -68,6 +86,17 @@ function withoutWords({ type, data }: Pick<RunnerEvent, 'type' | 'data'>): unkno
     const { excerpt: _excerpt, ...kept } = data as { excerpt?: string }
     return kept
   }
+  if (type === 'task_event.seen') {
+    // AUT-4: `cowork_task_messages` has the texts of the pull request, as long as the message keeps its content
+    const { title: _title, fields: _fields, ...kept } = data as { title?: string; fields?: unknown }
+    return kept
+  }
+  if (type === 'workstream.news') {
+    // AUT-8: `cowork_chat_homes` and `cowork_chat_messages` have what a channel shows of it
+    const { projectId, news } = data as WorkstreamNewsData
+    const of = news.kind === 'thread' ? { threadId: news.thread.threadId, state: news.thread.state } : news.kind === 'card' ? { id: news.card.id } : news.kind === 'now' ? {} : { id: news.id }
+    return { projectId, news: { kind: news.kind, ...of } }
+  }
   if (type !== 'outside_thread.changed') return data
   // DOR-1: `cowork_threads` has the report and the question, until the thread ended and its text is taken away
   const { report: _report, question, ...kept } = data as { report?: string; question?: { needs: string } }
@@ -75,6 +104,20 @@ function withoutWords({ type, data }: Pick<RunnerEvent, 'type' | 'data'>): unkno
 }
 
 export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
+  const sleep = o.sleep ?? ((ms: number) => Bun.sleep(ms))
+  /** Runs `take`, and again while a sink in it gave way to another transaction. */
+  async function takenAgain<T>(take: () => Promise<T>, type: string, log: Logger): Promise<T> {
+    for (let n = 1; ; n++) {
+      try {
+        return await take()
+      } catch (err) {
+        if (n >= EVENT_TRIES || !(err instanceof SinkFailed) || !gaveWay(err.cause)) throw err
+        log.info('A runner event gave way to another change and is taken again', { event: 'runner_event_again', type, attempt: n, sql_state: sqlState(err.cause) })
+        await sleep(25 * 2 ** n * (0.5 + Math.random()))
+      }
+    }
+  }
+
   return async function takeEvents(p: RunnerPrincipal, events: readonly unknown[], log: Logger): Promise<RunnerEventsResponse> {
     let accepted = 0
     let logged = 0
@@ -100,9 +143,8 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
       }
       const ev = RunnerEvent.parse(raw)
       const receivedAt = new Date(o.now())
-      let outcome: { stored: boolean; dropped: boolean }
-      try {
-        outcome = await o.db.withOrg(
+      const take = () =>
+        o.db.withOrg(
           p.orgId,
           async (tx) => {
             let userId = ev.userId ?? null
@@ -136,9 +178,13 @@ export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
           },
           { name: 'runners.event' },
         )
+      let outcome: { stored: boolean; dropped: boolean }
+      try {
+        outcome = await takenAgain(take, ev.type, log)
       } catch (err) {
         if (!(err instanceof SinkFailed)) throw err
         const cause = err.cause
+        if (passes(cause) && receivedAt.getTime() - Date.parse(ev.at) < RESENT_FOR_MS) throw cause
         reject(raw, 'invalid_data', { sink_failed: true, error_message: redactSecretsInText(cause instanceof Error ? cause.message : String(cause)).slice(0, 300) })
         continue
       }

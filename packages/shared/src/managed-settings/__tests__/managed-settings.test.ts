@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   filterAllowedModels,
   isMcpServerAllowed,
@@ -85,6 +87,23 @@ describe('parseManagedSettings', () => {
       const { settings, problems } = parseManagedSettings({ appUpdates: neither }, 't');
       expect(settings).toEqual({});
       expect(problems).toMatchObject([{ key: 'appUpdates', message: expect.stringContaining('use automatic or off') }]);
+    }
+  });
+
+  it('reads whether the cloud may use folders of the computer, as words or as a switch (CLI-7)', () => {
+    const read = (value: unknown) => parseManagedSettings({ AllowCloudFolders: value }, 't');
+    for (const value of [false, 'false', 0]) expect(read(value)).toMatchObject({ settings: { allowCloudFolders: false }, problems: [] });
+    for (const value of [true, 'TRUE', 1]) expect(read(value).settings.allowCloudFolders).toBe(true);
+    // A value nobody understands is named, and allows nothing by itself: the person at the computer still decides
+    expect(read('sometimes')).toMatchObject({ settings: {}, problems: [{ location: 't', key: 'AllowCloudFolders', message: '"sometimes" is neither true nor false.' }] });
+  });
+
+  it('every switch of the settings can be set with Group Policy, and its texts are there', () => {
+    const folder = join(import.meta.dir, '../../../../agent-resources/resources/policy/windows');
+    const [admx, adml] = [readFileSync(join(folder, 'NexgileCode.admx'), 'utf8'), readFileSync(join(folder, 'en-US/NexgileCode.adml'), 'utf8')];
+    for (const name of ['AllowBypassPermissions', 'AllowCloudFolders']) {
+      expect(admx).toContain(`valueName="${name}"`);
+      for (const text of [name, `${name}_Explain`]) expect(adml).toContain(`<string id="${text}">`);
     }
   });
 

@@ -32,6 +32,7 @@ import './agent-drawer.css'
 import { isMac } from '@/lib/platform'
 import { platform } from '../../../shell/platform'
 import { shownText } from '../../editor/shown-text'
+import { useSetFlag } from '../../../shell/flags'
 import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
@@ -332,6 +333,8 @@ function Chat(props: AskAgentProps) {
 function AgentDrawer({ project, client }: { project: AgentProject; client: ChatClient }) {
   const { t } = useTranslation()
   const s = useAgentDrawer()
+  // the four starts and the suggested skills of a new chat are longer than the drawer: its box is in sight from the start, as beside a document
+  const isInDepth = useSetFlag('specs.full_depth', project.orgId)
   const store = useMemo(() => chatStoreFor(client, { orgId: project.orgId, projectId: project.projectId }), [client, project.orgId, project.projectId])
   // each time it opens, the list is read again (a chat started in another tab, or deleted there); a store made just
   // now is reading it already
@@ -484,7 +487,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           starters={project.canWrite === true && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}
-          layout={s.seat === null ? 'stack' : 'dock'}
+          layout={s.seat === null && !isInDepth ? 'stack' : 'dock'}
           canDownload={typeof client.download === 'function'}
           {...(onCiteHere ? { onCiteHere } : {})}
         />

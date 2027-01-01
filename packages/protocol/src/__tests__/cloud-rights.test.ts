@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test'
 import { CLOUD_CHANNELS } from '../cloud-availability'
 import { CHANNELS_BY_ARGUMENTS, CLOUD_RIGHTS, callNeeds, hasCloudRight, isTheirWorkspace, looksOnly, mayUseChannel, missingRights, permissionModeNeeds } from '../cloud-rights'
 
-const [START, COMMENT, APPROVE, MERGE, FILES, , , , SOURCES, SETTINGS] = CLOUD_RIGHTS
+const [START, COMMENT, APPROVE, MERGE, FILES, TERMINAL, , , SOURCES, SETTINGS] = CLOUD_RIGHTS
 /** Of all sets of rights, the smallest ones with which the call is allowed. */
 const enough = (channel: string, args: unknown[]) => {
   const needs = callNeeds(channel, args)
@@ -39,6 +39,33 @@ describe('rights of a call', () => {
     expect(enough('sessions:create', ['w', { enabledSourceSlugs: ['wiki'] }])).toEqual([START, SOURCES])
     // somebody who hides the list in something else is asked too
     expect(enough('sessions:create', ['w', { enabledSourceSlugs: { 0: 'wiki' } }])).toEqual([START, SOURCES])
+  })
+
+  it('a goal of a workstream: a command that measures it runs without a question, and a source is asked in the person\'s name', () => {
+    const [command, check, source] = ['command', 'check', 'source'].map(kind => ({ measure: { kind } }))
+    for (const channel of ['threads:setGoal', 'threads:tryGoal']) {
+      expect(enough(channel, ['w', 'p', { ...check, guards: [] }])).toEqual([START])
+      expect(enough(channel, ['w', 'p', command])).toEqual([START, TERMINAL])
+      expect(enough(channel, ['w', 'p', { ...check, guards: [check, command] }])).toEqual([START, TERMINAL])
+      expect(enough(channel, ['w', 'p', { ...source, guards: [check] }])).toEqual([START, SOURCES])
+      expect(enough(channel, ['w', 'p', { ...command, guards: [source] }])).toEqual([START, TERMINAL, SOURCES])
+      // One that nobody can read is asked for the most
+      for (const goal of [undefined, null, 'x', {}, { measure: { kind: 'new' } }, { ...check, guards: [{}] }]) expect(enough(channel, ['w', 'p', goal])).toEqual([START, TERMINAL])
+    }
+    expect(enough('threads:actOnGoal', ['w', 'p', 'pause', 1])).toEqual([START])
+    expect(enough('threads:getGoal', ['w', 'p'])).toEqual([])
+  })
+
+  it('a setup that is taken over: what making each kind by hand needs', () => {
+    const take = (...ids: unknown[]) => enough('setupImport:take', ['w', null, ids.map(id => ({ id, print: 'x' }))])
+    expect(take()).toEqual([SETTINGS])
+    expect(take('person:claude:source:wiki')).toEqual([SETTINGS])
+    expect(take('person:claude:hook:stop.1')).toEqual([SETTINGS, TERMINAL])
+    expect(take('person:claude:permission:Bash(ls)')).toEqual([SETTINGS, APPROVE])
+    expect(take('person:claude:command:fix')).toEqual([SETTINGS, FILES])
+    expect(take('repository:claude:agent:x', 'person:codex:hook:y')).toEqual([SETTINGS, FILES, TERMINAL])
+    // One that nobody can read is asked for all of it
+    for (const id of ['person:claude:new:x', 'person', '', 7, null, 'person:claude:constructor:x']) expect(take(id).sort()).toEqual([SETTINGS, FILES, TERMINAL, APPROVE].sort())
   })
 
   it('a command of a chat', () => {

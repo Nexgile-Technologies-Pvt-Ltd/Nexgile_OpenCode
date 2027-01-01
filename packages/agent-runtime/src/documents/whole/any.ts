@@ -6,6 +6,7 @@ import { formOf, type Form } from '../convert.ts'
 import type { DocumentReader } from '../reader.ts'
 import { readerTypeOf } from './kinds.ts'
 import { nameOfPage } from './papers.ts'
+import type { OwnDays } from './own-days.ts'
 import type { WholeFile } from './read-whole.ts'
 import { LEFT_OUT, type NoteCode, sentenceOf } from './said.ts'
 
@@ -28,7 +29,7 @@ export function cannotRead({ name, type }: NamedFile, everyKind: boolean): Unrea
 }
 
 /** With what the readers noticed, in codes for the pages of people. Without them: the file was read as before there were any. */
-export type AnyFile = ReadFile & { noticed?: Array<{ code: NoteCode; count: number }> }
+export type AnyFile = ReadFile & { noticed?: Array<{ code: NoteCode; count: number }>; days?: OwnDays }
 /** The first note of an archive and of an email with files (`read-inside.ts`). */
 const SAYS_WHAT = /^(?:This is an archive with|With the email came) \d/
 /** Whether something of the file is not in the text that an agent gets. */

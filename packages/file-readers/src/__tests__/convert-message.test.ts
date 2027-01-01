@@ -7,6 +7,7 @@ import { domainOf, personOf, withoutAddresses } from '../email-addresses.ts'
 import { contentCharacters } from '../characters.ts'
 import { convertMessage } from '../message.ts'
 import { attachedFiles, type AttachmentRules } from '../message-parts.ts'
+import { encodeUtf16 } from '../testing/encode-text.ts'
 import { emlFile, msgFile, type MadeMessage } from '../testing/message-file.ts'
 
 const EML = 'message/rfc822'
@@ -115,6 +116,19 @@ describe.each([...KINDS])('$type', ({ type, make }) => {
       expect(await convertMessage(bytes, type, RULES).then(() => 'read', () => 'refused')).toBe('refused')
     }
   })
+})
+
+test('a saved email with the sign for UTF-8 or empty lines in front, or all in UTF-16, is the same message', async () => {
+  const made = emlFile(OFFER)
+  const said = await text(made, EML)
+  const source = new TextDecoder().decode(made)
+  const utf16 = (order: 'le' | 'be') => new Uint8Array([...(order === 'le' ? [0xff, 0xfe] : [0xfe, 0xff]), ...encodeUtf16(source, order)])
+  for (const changed of [`\ufeff${source}`, `\r\n\r\n${source}`, `\ufeff \n${source}`].map((t) => new TextEncoder().encode(t)).concat(utf16('le'), utf16('be'))) {
+    expect(await text(changed, EML)).toBe(said)
+    expect(await attachedFiles(changed, EML, RULES)).toEqual(await attachedFiles(made, EML, RULES))
+  }
+  // a first line that is no header is still none
+  await expect(text(new TextEncoder().encode(`> ${source.replaceAll('\n', '\n> ')}`), EML)).rejects.toThrow('no message')
 })
 
 test('an old Outlook message in the code page it names', async () => {

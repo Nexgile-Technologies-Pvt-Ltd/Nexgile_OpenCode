@@ -9,11 +9,14 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AlarmsReceived, FEEDBACK_ALARM_LIMITS, FEEDBACK_ALARM_SECRET, FeedbackAlarmAddressMade, FeedbackAlarmAddressState, FeedbackAnswer, FeedbackPage, type FeedbackItem, type FeedbackSummary } from '@nexgile/platform-client'
+import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../../specs/store.ts'
 import { feedbackOrgPart } from '../../privacy.ts'
+import { triageItem } from '../../service.ts'
+import { readItem } from '../../store.ts'
 import { newAlarmSecret, orgOfAlarmSecret } from '../address.ts'
 import { example } from './examples.ts'
 
@@ -272,6 +275,28 @@ describe('the same alarm', () => {
     expect((await read(next!.id)).alarm!.follows).toEqual({ id: old.id, key: 'FB-1' })
     await sent(secret, SHOP)
     expect((await listOf(projectId)).map((i) => i.times)).toEqual([2, 2])
+  })
+
+  test('two alarms come again while somebody says that the one is the other: both are counted, nobody gets a deadlock', async () => {
+    const { projectId, secret } = await fresh()
+    const both = { version: '4', status: 'firing', alerts: ['Queue is full', 'Payments are slow'].map((alertname) => ({ status: 'firing', labels: { alertname }, annotations: { summary: alertname }, startsAt: new Date(w.clock.now).toISOString() })) }
+    await sent(secret, both)
+    const [first, second] = (await listOf(projectId)).sort((a, b) => (a.id < b.id ? -1 : 1)) as [FeedbackSummary, FeedbackSummary]
+    let again: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        // whoever sorts the second has it, and comes to the first a moment later; the alarms take the first and wait for the second
+        await readItem(tx, second.id, { forUpdate: true })
+        again = post(secret, both)
+        expect(await answeredOrWaiting(w, again)).toBe('waiting')
+        await triageItem(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { userId: P.editor.userId }, second.id, { duplicateOf: first.id, updatedAt: second.updatedAt })
+      },
+      { userId: P.editor.userId },
+    )
+    expect((await again!).status).toBe(200)
+    expect(await read(first.id)).toMatchObject({ times: 2, status: 'new' })
+    expect(await read(second.id)).toMatchObject({ times: 2, status: 'duplicate' })
   })
 
   test('two projects with the same alarm: each has its own', async () => {

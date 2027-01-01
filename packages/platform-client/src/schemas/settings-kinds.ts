@@ -4,6 +4,7 @@
  *
  * Only the platform API and the programs for administrators load this file: it brings the forms of all settings pages along, so the web app does not.
  */
+import { OrgLanguage } from './languages.ts'
 import { z } from 'zod'
 import { LibrarySettingsBody } from '../skills-library.ts'
 import { SetAddressListBody } from './address-list.ts'
@@ -13,13 +14,16 @@ import { BUDGET_ASK_ROUTES } from './budget-asks.ts'
 import { CreateGroupBudgetBody } from './budget-groups.ts'
 import { CreateBudgetBody } from './budgets.ts'
 import { UpdateChatRoomBody } from './chat-programs.ts'
+import { CreateCloudSignInBody } from './cloud-sign-ins.ts'
 import { SetCodeFindingSettingsBody } from './code-findings.ts'
-import { SetCodeSearchSettingsBody } from './code-searches.ts'
+import { CODE_SEARCHES, SetCodeSearchSettingsBody } from './code-searches.ts'
 import { Id, Timestamp } from './common.ts'
 import { SetDomainJoinBody } from './company.ts'
+import { COMPANY_MAP_KINDS } from './company-map.ts'
 import { SetOrgContainersBody } from './containers.ts'
 import { DataConnectionBody, DataConnectionPatch } from './data-connections.ts'
 import { PutOrgDictationBody } from './dictation.ts'
+import { PutOrgTalkBody } from './talk.ts'
 import { CreateEnvironmentBody, UpdateEnvironmentBody } from './environments.ts'
 import { ChangeFindingSourceBody, FINDING_SOURCE_KINDS, SetFindingSourceProjectBody } from './finding-sources.ts'
 import { CommentCommandRepositoryBody } from './comment-commands.ts'
@@ -35,6 +39,7 @@ import { KnowledgeConnectionCredentialBody, KnowledgeConnectionUpdateBody, Knowl
 import { KnowledgeLabelCreateBody, KnowledgeLabelSettingsBody, KnowledgeLabelUpdateBody } from './knowledge-labels.ts'
 import { UpdateMemberBody } from './members.ts'
 import { CreateMessageRuleBody, SetMessageRulesForAllBody } from './message-rules.ts'
+import { SetPersonalSecretRulesBody } from './personal-secrets.ts'
 import { SetPublicCodeSettingsBody } from './public-code.ts'
 import { PutOrgModelWordsBody } from './model-words.ts'
 import {
@@ -47,6 +52,7 @@ import {
   RealTestDataSettings,
   RefuseSecretFilesSettings,
   SpecsWebSearchSettings,
+  SetOrgFileLimitBody,
   UpdateOrgBody,
 } from './orgs.ts'
 import { CreateMachinePoolBody } from './own-machines.ts'
@@ -54,8 +60,13 @@ import { CreateRoleBody, RoleHolderKind } from './own-roles.ts'
 import { UpdatePersonSourceBody } from './person-sources.ts'
 import { PersonalDataSettingsBody } from './personal-data.ts'
 import { PreviewRules } from './previews.ts'
+import { PublicationRules } from './publications.ts'
+import { ComputerRules } from './computers.ts'
+import { TunnelRules } from './tunnels.ts'
+import { SharedChatMost } from './shared-chats.ts'
 import { SetSystemAccessBody } from './private-network.ts'
 import { PushOrgSettings } from './push.ts'
+import { MarketplaceInCode, PluginInCode, PLUGINS_ALLOWED } from './org-plugins.ts'
 import { OrgWikiSettingsBody, WikiSettingsBody } from './repository-wiki.ts'
 import { APPROVAL_RULE_STATES, REVIEW_APPROVAL_ROUTES } from './review-approvals.ts'
 import { ReviewSettings } from './reviews.ts'
@@ -87,6 +98,8 @@ export interface SettingsKindInfo {
   one?: true
   /** Its ids are names that are the same in every organisation, and no UUIDs. */
   named?: true
+  /** Its ids are a UUID and one of these words: `<repository>-<search>`. */
+  words?: readonly string[]
   /** What can be done; read and list always. */
   may: readonly ('create' | 'change' | 'delete')[]
   /** The page asks for a fresh sign-in for a change, or for some of them: then a token needs `settings_protected:write` too. */
@@ -117,10 +130,11 @@ const APPROVERS = Object.fromEntries(['policy', ...SPEC_PHASES.map((phase) => `p
 export const SETTINGS_KINDS = {
   organization: { area: 'general', page: 'general', one: true, may: change },
   'time-zone': { area: 'general', page: 'general', one: true, may: change },
+  language: { area: 'general', page: 'languages', one: true, may: change },
   messages: { area: 'general', page: 'general', one: true, may: change },
   invitations: { area: 'people', page: 'members', may: madeOrGone, key: 'email', fixed: ['email', 'role'], writeOnly: ['sendEmail'] },
   members: { area: 'people', page: 'members', may: ['change', 'delete'], key: 'about.email' },
-  groups: { area: 'people', page: 'members', may: all, key: 'name', refs: { people: 'members' }, sets: ['people'] },
+  groups: { area: 'people', page: 'groups', may: all, key: 'name', refs: { people: 'members' }, sets: ['people'] },
   roles: { area: 'people', page: 'roles', may: all, key: 'name', fixed: ['madeFrom'], refs: { madeFrom: 'roles' }, sets: ['rights'] },
   'role-holders': { area: 'people', page: 'roles', may: madeOrGone, fixed: ['roleId', 'holder', 'holderId'], refs: { roleId: 'roles', holderId: 'holder' } },
   guests: { area: 'people', page: 'guests', one: true, may: change, sets: ['allowedDomains'] },
@@ -140,9 +154,14 @@ export const SETTINGS_KINDS = {
   'repository-names': { area: 'git', page: 'git', one: true, may: change },
   secrets: { area: 'secrets', page: 'secrets', may: all, key: 'name', fixed: ['name', 'kind'], writeOnly: ['value'] },
   network: { area: 'network', page: 'network', one: true, may: change, sets: ['allowedHosts'] },
-  'network-systems': { area: 'network', page: 'network', may: change, key: 'about.name', refs: { repositoryIds: 'repositories' }, sets: ['workspaceIds', 'repositoryIds'] },
+  'network-systems': { area: 'network', page: 'network', may: change, key: 'about.name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['workspaceIds', 'repositoryIds', 'ruleSetIds'] },
   containers: { area: 'network', page: 'network', one: true, may: change },
+  'file-limit': { area: 'network', page: 'workspaces', one: true, may: change },
   previews: { area: 'network', page: 'previews', one: true, may: change },
+  'published-pages': { area: 'network', page: 'published-pages', one: true, may: change },
+  'shared-chats': { area: 'network', page: 'shared-chats', one: true, may: change },
+  'own-computers': { area: 'network', page: 'own-computers', one: true, may: change },
+  'ssh-access': { area: 'network', page: 'ssh', one: true, may: change },
   addresses: { area: 'network', page: 'sign-in-data', one: true, may: change, isProtected: true },
   'ai-connections': { area: 'tools', page: 'ai', may: all, key: 'slug', fixed: ['slug'], writeOnly: ['apiKey'], sets: ['workspaceIds'] },
   'ai-use': { area: 'tools', page: 'ai', one: true, may: change },
@@ -150,6 +169,7 @@ export const SETTINGS_KINDS = {
   'ai-models': { area: 'tools', page: 'ai', one: true, may: change },
   'ai-hosted-model': { area: 'tools', page: 'ai', one: true, may: change },
   dictation: { area: 'tools', page: 'ai', one: true, may: change },
+  talk: { area: 'tools', page: 'ai', one: true, may: change },
   helpers: { area: 'tools', page: 'ai', one: true, may: change },
   'cowork-specs': { area: 'tools', page: 'ai', one: true, may: change },
   'web-search': { area: 'tools', page: 'ai', one: true, may: change },
@@ -161,6 +181,7 @@ export const SETTINGS_KINDS = {
   'outside-actions': { area: 'tools', page: 'connections', one: true, may: change, sets: ['kinds'] },
   'publish-targets': { area: 'tools', page: 'connections', may: all, key: 'name', fixed: ['kind', 'name', 'tenant', 'address', 'place', 'through'], writeOnly: ['credential'] },
   'data-connections': { area: 'tools', page: 'databases', may: all, key: 'name', fixed: ['system'], writeOnly: ['secret'], refs: { people: 'members', relaySystemId: 'network-systems' }, sets: ['people'] },
+  'company-map-entries': { area: 'company_map', page: 'company-map', named: true, may: all, fixed: ['kind'] },
   'chat-programs': { area: 'tools', page: 'chat-programs', may: ['change', 'delete'], key: 'about.name' },
   'chat-rooms': { area: 'tools', page: 'chat-programs', may: change, key: 'about.name', refs: { repositoryId: 'repositories', people: 'members' }, sets: ['people'] },
   'ticket-answers': { area: 'tools', page: 'connections', one: true, may: change },
@@ -174,6 +195,11 @@ export const SETTINGS_KINDS = {
   'rule-places': { area: 'rules', page: 'rule-sets', may: madeOrGone, fixed: ['setId', 'place', 'placeId', 'workspaceId'], refs: { setId: 'rule-sets', placeId: 'place' } },
   'message-rules': { area: 'rules', page: 'message-rules', may: all, key: 'name', refs: { setId: 'rule-sets' } },
   'message-rules-for-all': { area: 'rules', page: 'message-rules', one: true, may: change, sets: ['exceptions'] },
+  'plugin-rules': { area: 'rules', page: 'plugins', one: true, may: change, isProtected: true },
+  plugins: { area: 'rules', page: 'plugins', may: all, key: 'name', fixed: ['name', 'address', 'ref', 'path'], isProtected: true },
+  'plugin-marketplaces': { area: 'rules', page: 'plugins', may: all, key: 'address', fixed: ['address'], isProtected: true },
+  'cloud-sign-ins': { area: 'secrets', page: 'cloud-sign-in', may: all, key: 'name', refs: { repositoryIds: 'repositories', ruleSetIds: 'rule-sets' }, sets: ['repositoryIds', 'ruleSetIds'] },
+  'personal-secrets': { area: 'secrets', page: 'secrets', one: true, may: change, sets: ['names'] },
   'personal-data': { area: 'rules', page: 'knowledge', one: true, may: change },
   'secret-files': { area: 'rules', page: 'knowledge', one: true, may: change },
   recordings: { area: 'rules', page: 'knowledge', one: true, may: change },
@@ -192,7 +218,7 @@ export const SETTINGS_KINDS = {
   'security-sources': { area: 'rules', page: 'security', may: all, fixed: ['kind', 'address', 'account'], writeOnly: ['key'] },
   'security-projects': { area: 'rules', page: 'security', may: change, key: 'about.name', refs: { repositoryId: 'repositories' } },
   'public-code': { area: 'rules', page: 'security', one: true, may: change, sets: ['allowed'] },
-  'security-searches': { area: 'rules', page: 'security', may: change, key: 'about.repository' },
+  'security-searches': { area: 'rules', page: 'security', words: CODE_SEARCHES, may: change, key: 'about.name' },
   environments: { area: 'workspaces', page: 'environments', may: all, fixed: ['repositoryId', 'folder'], refs: { repositoryId: 'repositories' } },
   'machine-pools': { area: 'workspaces', page: 'machines', may: all, key: 'name', refs: { repositoryIds: 'repositories', userIds: 'members' }, sets: ['repositoryIds', 'userIds'], writeOnly: ['accepted'] },
   'automation-pause': { area: 'workspaces', page: 'automations', one: true, may: change },
@@ -237,6 +263,7 @@ export const SETTINGS_GROUP_PEOPLE_MAX = 5_000
 export const SETTINGS_VALUES = {
   organization: z.strictObject({ name: has(UpdateOrgBody.shape.name), slug: has(UpdateOrgBody.shape.slug) }),
   'time-zone': OrgTimeZone,
+  language: OrgLanguage,
   messages: PushOrgSettings,
   invitations: z.strictObject({ email: CreateInvitationBody.shape.email, role: CreateInvitationBody.shape.role, /** False: no email goes out. */ sendEmail: CreateInvitationBody.shape.sendEmail }),
   members: z.strictObject({ role: has(UpdateMemberBody.shape.role), endsOn: has(UpdateMemberBody.shape.endsOn), studioApprover: has(UpdateMemberBody.shape.studioApprover), auditor: has(UpdateMemberBody.shape.auditor) }),
@@ -247,7 +274,7 @@ export const SETTINGS_VALUES = {
   // everything it says is in `about`: nothing of it is set here
   'single-sign-on': z.strictObject({}),
   'company-domain': z.strictObject({ role: SetDomainJoinBody.shape.role, onlyHere: has(SetDomainJoinBody.shape.onlyHere) }),
-  git: z.strictObject({ agentReadsPersonAccess: has(OrgGitSettingsBody.shape.agentReadsPersonAccess), commits: has(OrgGitSettingsBody.shape.commits), approveOwn: has(OrgGitSettingsBody.shape.approveOwn) }),
+  git: z.strictObject({ agentReadsPersonAccess: has(OrgGitSettingsBody.shape.agentReadsPersonAccess), commits: has(OrgGitSettingsBody.shape.commits), approveOwn: has(OrgGitSettingsBody.shape.approveOwn), repositories: has(OrgGitSettingsBody.shape.repositories) }),
   'git-connections': z.strictObject({
     provider: z.enum(GIT_PROVIDERS),
     baseUrl: z.string().min(1).max(2048),
@@ -284,9 +311,14 @@ export const SETTINGS_VALUES = {
     expiresAt: Timestamp.nullable().default(null),
   }),
   network: z.strictObject({ allowedHosts: EgressSettingsChange.shape.allowedHosts }),
-  'network-systems': z.strictObject({ openFor: SetSystemAccessBody.shape.openFor, workspaceIds: SetSystemAccessBody.shape.workspaceIds, repositoryIds: SetSystemAccessBody.shape.repositoryIds }),
+  'network-systems': z.strictObject({ openFor: SetSystemAccessBody.shape.openFor, workspaceIds: SetSystemAccessBody.shape.workspaceIds, repositoryIds: SetSystemAccessBody.shape.repositoryIds, ruleSetIds: SetSystemAccessBody.shape.ruleSetIds }),
   containers: z.strictObject(containers),
+  'file-limit': SetOrgFileLimitBody.pick({ mb: true }),
   previews: PreviewRules,
+  'published-pages': PublicationRules,
+  'own-computers': ComputerRules,
+  'ssh-access': TunnelRules,
+  'shared-chats': SharedChatMost,
   addresses: z.strictObject(addresses),
   'ai-connections': z.strictObject({
     slug: connection.slug,
@@ -306,6 +338,7 @@ export const SETTINGS_VALUES = {
   'ai-models': z.strictObject({ models: PutOrgModelWordsBody.shape.models }),
   'ai-hosted-model': PutAiHostedModelBody,
   dictation: z.strictObject({ place: PutOrgDictationBody.shape.place }),
+  talk: z.strictObject({ place: PutOrgTalkBody.shape.place, minutesPerDay: PutOrgTalkBody.shape.minutesPerDay }),
   helpers: AgentHelpersSettings,
   'cowork-specs': CoworkSpecsSettings,
   'web-search': SpecsWebSearchSettings,
@@ -371,8 +404,13 @@ export const SETTINGS_VALUES = {
     people: has(data.audience).shape.people.default([]),
     isPaused: has(data.isPaused).default(false),
   }),
+  'company-map-entries': z.strictObject({
+    kind: z.enum(COMPANY_MAP_KINDS),
+    /** Everything that stands in the file of the entry, as the map gives it out (`company-map-files.ts`), with its `id`. */
+    content: z.record(z.string().max(100), z.unknown()),
+  }),
   'chat-programs': z.strictObject({ isPaused: z.boolean() }),
-  'chat-rooms': z.strictObject({ repositoryId: has(room.repositoryId), who: has(room.who), people: has(room.people), shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean() }) }),
+  'chat-rooms': z.strictObject({ repositoryId: has(room.repositoryId), who: has(room.who), people: has(room.people), shows: z.strictObject({ reports: z.boolean(), code: z.boolean(), cost: z.boolean(), data: z.boolean().optional() }) }),
   'ticket-answers': z.strictObject({ status: has(answers.status), questions: has(answers.questions), report: has(answers.report) }),
   'ticket-starts': z.strictObject({ assigned: has(starts.assigned), mentioned: has(starts.mentioned), roles: has(starts.startedBy).shape.roles, people: has(starts.startedBy).shape.people, repositoryId: has(starts.repositoryId) }),
   budgets: z.strictObject({ ...CreateBudgetBody.shape, userId: Id.nullable().default(null) }),
@@ -383,6 +421,11 @@ export const SETTINGS_VALUES = {
   'rule-sets': CreateRuleSetBody,
   'message-rules': z.strictObject(CreateMessageRuleBody.shape),
   'message-rules-for-all': SetMessageRulesForAllBody.omit({ expectedVersion: true }),
+  'plugin-rules': z.strictObject({ allowed: z.enum(PLUGINS_ALLOWED) }),
+  plugins: PluginInCode,
+  'plugin-marketplaces': MarketplaceInCode,
+  'cloud-sign-ins': z.strictObject(CreateCloudSignInBody.shape),
+  'personal-secrets': SetPersonalSecretRulesBody.omit({ expectedVersion: true }),
   'rule-places': z.strictObject({ setId: Id, place: z.enum(RULE_PLACES), /** The id of the place; of a door, its name. */ placeId: z.string().min(1).max(100), workspaceId: Id.nullable().default(null) }),
   'personal-data': PersonalDataSettingsBody.shape.policy,
   'secret-files': RefuseSecretFilesSettings,

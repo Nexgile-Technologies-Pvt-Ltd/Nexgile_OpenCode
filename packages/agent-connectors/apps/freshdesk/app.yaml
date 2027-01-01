@@ -278,6 +278,7 @@ actions:
     docs: https://developers.freshdesk.com/api/#reply_ticket
     changes: true
     undo: null
+    no_way_back: sent
     repeat: look
     right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
     record: "ticket/{ticket}"
@@ -303,6 +304,7 @@ actions:
     docs: https://developers.freshdesk.com/api/#add_note_to_a_ticket
     changes: true
     undo: null
+    no_way_back: by_hand
     repeat: look
     right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
     record: "ticket/{ticket}"
@@ -325,6 +327,7 @@ actions:
     docs: https://developers.freshdesk.com/api/#update_ticket
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [freshdesk.tickets.edit, freshdesk.tickets.view]
     record: "ticket/{ticket}"
@@ -502,6 +505,7 @@ actions:
     docs: https://developers.freshdesk.com/api/#update_contact
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [freshdesk.contacts.edit, freshdesk.contacts.view]
     record: "customer/{customer}"
@@ -647,6 +651,7 @@ actions:
     docs: https://developers.freshdesk.com/api/#update_company
     changes: true
     undo: null
+    no_way_back: before
     repeat: look
     right: [freshdesk.companies.edit, freshdesk.companies.view]
     record: "company/{company}"
@@ -677,6 +682,7 @@ actions:
     docs: https://developers.freshdesk.com/api/#delete_company
     changes: true
     undo: null
+    no_way_back: gone
     repeat: look
     right: [freshdesk.companies.delete, freshdesk.companies.view]
     record: "company/{company}"

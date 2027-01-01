@@ -23,11 +23,11 @@ export const takeOrder = workflow(
         needed: { heading: 'Needed by', type: 'date', optional: true },
         remark: { heading: 'Remark', optional: true },
       }, { sheet: 'Order', language: 'de' }) // some customers write numbers as text, and they do it as in German
-      // This sheet has two rows with headings, and no name above the numbers of the parts.
+      // This sheet has two rows with headings, and no name above the numbers of the parts. Of all prices, only those of this order are taken.
       const prices = data.rows('prices', w.input.file, {
         number: { column: 'A' },
         price: { heading: 'Price, net', type: 'decimal' },
-      }, { sheet: 2, header: 2 })
+      }, { sheet: 2, header: 2, where: { number: lines.pick('part') } })
       const priced = data.each('priced', lines.mergedWith(prices, 'part = number', 'both'), (line) => ({ total: line.pieces.times(line.price) }))
       const total = data.result('total', priced.sum('total'))
       return { priced, total, without_price: lines.length().minus(priced.length()) }

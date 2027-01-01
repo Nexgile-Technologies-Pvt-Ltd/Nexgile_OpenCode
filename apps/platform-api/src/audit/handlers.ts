@@ -108,6 +108,7 @@ export function auditHandlers(deps: AppDeps): {
           orgId: params.orgId,
           format: body.format,
           separator: body.separator,
+          timeZone: body.timeZone,
           filters,
           actor: actorOf(ctx),
           request: { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), requestId: ctx.requestId },

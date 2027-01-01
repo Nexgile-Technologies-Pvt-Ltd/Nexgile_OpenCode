@@ -175,7 +175,7 @@ export const StudioReadyReaders = z.strictObject({
   /** The names that the skills of the project have. */
   names: z.array(z.string()),
   /** By their titles. One whose file nobody can read is not there. `always` and `whenNeeded`: the skills that it reads. */
-  agents: z.array(z.strictObject({ id: z.string(), title: z.string(), always: z.array(z.string()), whenNeeded: z.array(z.string()), /** The kinds of files that it may write. */ writes: z.array(z.enum(STUDIO_READY_WRITES)), /** Whether it can ask tables, and look things up in documents or on the web. */ tables: z.boolean(), sources: z.boolean() })),
+  agents: z.array(z.strictObject({ id: z.string(), title: z.string(), always: z.array(z.string()), whenNeeded: z.array(z.string()), /** The kinds of files that it may write. */ writes: z.array(z.enum(STUDIO_READY_WRITES)), /** Whether it can ask tables, and look things up in documents or on the web. */ tables: z.boolean(), sources: z.boolean(), /** False: it may call no tool (`max_tool_calls: 0`). Whoever gives it a skill that it has to open lets it do so. */ callsTools: z.boolean() })),
   mayChange: z.boolean(),
 })
 export type StudioReadyReaders = z.infer<typeof StudioReadyReaders>

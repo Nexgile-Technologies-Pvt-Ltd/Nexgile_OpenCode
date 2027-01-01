@@ -75,7 +75,7 @@ export async function placeCalled(tx: OrgTx, ctx: SpecsContext, projectId: strin
   if (!found) {
     const [renamed] = await tx.named('specs.feature_designs.place_before')<{ id: string }>`
       select id from spec_documents
-      where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null and retired_at is null and former_names && ${`{${name},${name.replace(/-\d+$/, '')}}`}::text[]
+      where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and deleted_at is null and retired_at is null and former_names && array[${name}, ${name.replace(/-\d+$/, '')}]::text[]
       order by updated_at desc, id limit 1`
     found = places.find((one) => one.featureId === renamed?.id)
   }

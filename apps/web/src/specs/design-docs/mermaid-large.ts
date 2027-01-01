@@ -22,11 +22,11 @@ const MOST_PIXELS = 8_000
 /** A picture for a letter or a slide: on light paper, also where the person works in the dark theme. */
 async function pictureOf(drawing: SVGSVGElement): Promise<Blob> {
   const [{ svgToPng }, { ARTIFACT_COLOR_TOKENS }] = await Promise.all([import('@nexgile/ui/svg-frame'), import('@nexgile/shared/artifacts/design-tokens')])
-  const { paper, ink, 'ink-muted': muted, accent, well, rule } = ARTIFACT_COLOR_TOKENS.light
+  const { paper, ink, 'ink-muted': muted, accent, well } = ARTIFACT_COLOR_TOKENS.light
   const picture = drawing.cloneNode(true) as SVGSVGElement
   for (const side of ['width', 'height', 'display']) picture.style.removeProperty(side)
   // A picture cannot read the colours of the page
-  for (const [name, colour] of Object.entries({ bg: paper, fg: ink, line: muted, accent, muted, surface: well, border: rule })) picture.style.setProperty(`--${name}`, colour)
+  for (const [name, colour] of Object.entries({ bg: paper, fg: ink, line: muted, accent, muted, surface: well, border: muted })) picture.style.setProperty(`--${name}`, colour)
   const { width, height } = sizeOf(drawing)
   return svgToPng(new XMLSerializer().serializeToString(picture), { width, height }, { scale: Math.min(2, MOST_PIXELS / Math.max(width, height)), background: paper })
 }

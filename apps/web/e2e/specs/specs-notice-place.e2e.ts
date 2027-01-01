@@ -16,7 +16,8 @@ async function threeCome({ team, project, editor }: BigProject, page: Page): Pro
   const client = clientOf(team, editor)
   const assigneeId = userIdOf(team, 'owner@acme.test')
   for (let n = 1; n <= 3; n++) await client.call('specs.workItems.create', { params, body: { title: `Look at basket ${n}`, assigneeId } }, { idempotencyKey: randomUUID() })
-  await expect(notices(page)).toHaveCount(3, { timeout: 30_000 })
+  // more than three where another test of the same person runs beside this one
+  await expect.poll(() => notices(page).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(3)
   // they stay as long as somebody reads one of them; they slide in
   await expect.poll(() => notices(page).evaluateAll((all) => all.every((one) => one.getBoundingClientRect().bottom <= innerHeight))).toBe(true)
 }
@@ -33,7 +34,7 @@ const covered = async (all: Locator): Promise<string[]> => {
 }
 /** The three stand there, or go there within a moment, and nothing of these is under them. */
 const staysFree = (page: Page, all: Locator, what: string) =>
-  expect(async () => expect({ under: await covered(all), notices: await notices(page).count() }, what).toEqual({ under: [], notices: 3 })).toPass({ timeout: 2_500, intervals: [50] })
+  expect(async () => expect({ under: await covered(all), areThere: await notices(page).count() >= 3 }, what).toEqual({ under: [], areThere: true })).toPass({ timeout: 2_500, intervals: [50] })
 const gone = async (page: Page) => {
   await page.mouse.move(1, 200)
   await expect(notices(page)).toHaveCount(0, { timeout: 20_000 })
@@ -70,12 +71,21 @@ test('on a phone the ways at the foot, the answers to a change and the bar for c
     await staysFree(page, answers, 'the answers to a change')
     // the person reads on to the change, which comes to where the notices stand
     const card = page.locator('[data-change-card]')
-    await card.evaluate((one) => {
+    const readOn = () => card.evaluate((one) => {
       let text = one.parentElement!
       while (!(text.scrollHeight > text.clientHeight && /auto|scroll/.test(getComputedStyle(text).overflowY))) text = text.parentElement!
       text.scrollBy({ top: one.getBoundingClientRect().top - 480, behavior: 'smooth' })
     })
-    await expect.poll(() => card.evaluate((one) => Math.round(one.getBoundingClientRect().top))).toBe(480)
+    await readOn()
+    // Safari does not hold the place when a line above it gets its real height on the way: where it stands still too early, the rest is scrolled
+    let before = Number.NaN
+    await expect.poll(async () => {
+      const top = await card.evaluate((one) => Math.round(one.getBoundingClientRect().top))
+      const left = Math.abs(top - 480)
+      if (left > 1 && top === before) await readOn()
+      before = top
+      return left
+    }, { message: 'the change stands at 480, to the pixel that its half one is drawn on' }).toBeLessThanOrEqual(1)
     await staysFree(page, answers, 'the answers to the change that was scrolled there')
     await shot(page, '2-change-read')
     await gone(page)

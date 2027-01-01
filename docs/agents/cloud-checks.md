@@ -232,7 +232,7 @@ It is away when it cannot be reached, when its answer comes later than `seconds`
 
 When a service says that it looked at a part of the text only, asking again helps nobody. So `stop` refuses the text, and `ask` asks a person.
 
-The operators read on the page **Overview** which service is away and why. The log has `company_check_away` with a code, and never a word of the text or of the answer.
+The operators read on the page **Problems** which service is away and why. The log has `company_check_away` with a code, and never a word of the text or of the answer.
 
 ## What it costs in time
 

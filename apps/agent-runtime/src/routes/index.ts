@@ -1,6 +1,7 @@
 /** All routes of the Runtime. What is not here is not served. */
 import type { Route } from '../http/routes.ts'
 import { a2aRoutes } from './a2a.ts'
+import { a2aVisitorRoutes } from './a2a-visitors.ts'
 import { accessKeyRoutes } from './access-keys.ts'
 import { actionRoutes } from './actions.ts'
 import { agentRoutes } from './agents.ts'
@@ -230,6 +231,7 @@ export const ROUTES: readonly Route[] = [
   ...programRoutes,
   ...publicAgentRoutes,
   ...visitorRoutes,
+  ...a2aVisitorRoutes,
   ...libraryRoutes,
   ...grpcRoutes(() => ROUTES),
   ...telemetryRoutes,

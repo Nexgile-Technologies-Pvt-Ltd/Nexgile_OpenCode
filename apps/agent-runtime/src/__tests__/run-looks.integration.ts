@@ -34,7 +34,7 @@ describe('the columns of a person', () => {
     expect(ids(columns.conversation)).toEqual(['name', 'last', 'runs', 'tokens', 'first_word', 'score', 'cost'])
     expect(ids(columns.case)).toEqual(['name', 'agent', 'last', 'runs', 'worked', 'cost', 'state'])
     expect(cards).toHaveLength(6)
-    expect([offered.run.length, offered.conversation.length, offered.case.length]).toEqual([34, 37, 37])
+    expect([offered.run.length, offered.conversation.length, offered.case.length]).toEqual([35, 38, 38])
     expect(offered.run).not.toContain('runs')
   })
 

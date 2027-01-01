@@ -7,7 +7,7 @@ import { unansweredCases } from '../said-cases.ts'
 const criteria = (n: number, of = 'match') => Array.from({ length: n }, (_, i) => `${i + 1}. WHEN step ${i + 1} of ${of} ends THEN THE product SHALL write line ${i + 1}.`).join('\n')
 const deep = (id: string, title: string, n: number) => `### ${id}: ${title}\n\n**User Story:** As a clerk, I want ${title.toLowerCase()}, so that I am quick.\n\n#### Acceptance Criteria\n\n${criteria(n, title)}`
 const feature = (...parts: string[]) => `# Match invoices\n\n## Overview\n\nInvoices and orders.\n\n## Requirements\n\n${parts.join('\n\n')}\n`
-const NOTHING = { few: [], open: [], excused: [], unsaid: [], lines: [], vague: [] }
+const NOTHING = { few: [], open: [], excused: [], doubted: [], beside: [], unasked: [], unsaid: [], lines: [], vague: [] }
 const CASES = ['Usual way', 'Wrong input', 'No right']
 
 describe('what says too little', () => {
@@ -154,11 +154,61 @@ describe('what the agent says of the cases', () => {
     // the usual way always applies
     expect([says('does not apply here', 'normal_way'), says('2', 'normal_way')]).toEqual([false, true])
     // by the name of the case instead of its id
-    expect(unansweredCases(requirement!, { compare: { 'Usual way': '1', 'below and above each limit': '?', 'Taken back': '3' } }, cases)).toEqual({ unsaid: [], excused: [] })
+    expect(unansweredCases(requirement!, { compare: { 'Usual way': '1', 'below and above each limit': '?', 'Taken back': '3' } }, cases)).toEqual({ unsaid: [], excused: [], doubted: [], beside: [], unasked: [] })
     // a reason is no answer, unless it names the rule that holds the case
     const excused = (value: unknown) => unansweredCases(requirement!, { Compare: { ...all, taken_back: value } }, cases)!.excused.length === 1
     for (const reason of ['a sent letter stays sent', 'not needed: nobody decides anything', 'nicht nötig: niemand entscheidet etwas']) expect([reason, excused(reason)]).toEqual([reason, true])
     for (const held of ['not here: REQ-MAT-009 holds it for every step', 'AC-MAT-009.2 says it', 'siehe REQ-9', '2', '?']) expect([held, excused(held)]).toEqual([held, false])
+  })
+
+  describe('a criterion that does not say what the case asks', () => {
+    const asks = [{ id: 'normal_way', name: 'Normal way' }, { id: 'dates_languages', name: 'Dates and languages', question: 'In which language does each person see it?' }, { id: 'fields_buttons', name: 'Each field and button' }]
+    const req = (id: string, title: string, ...lines: string[]) => `### ${id}: ${title}\n\n**User Story:** As a member, I want ${title.toLowerCase()}, so that I can swim.\n\n#### Acceptance Criteria\n\n${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}`
+    const book = req('REQ-SWI-001', 'Book', 'WHEN a member books a lane THEN THE system SHALL keep the day and time of it.', 'WHILE no lane is chosen THE system SHALL keep the button Book switched off.')
+    const cancel = req('REQ-SWI-002', 'Cancel', 'WHEN a member cancels a lane 2 hours before THEN THE system SHALL cancel it.', 'THE system SHALL show days as Monday 4 May, in the language that the member chose.')
+    const swim = feature(book, cancel)
+    const told = (Book: Record<string, unknown>, Cancel: Record<string, unknown> = { normal_way: 1, dates_languages: 2, fields_buttons: 'AC-SWI-001.2' }, asked?: string[], cases: Array<(typeof asks)[number] & { isReworded?: boolean }> = asks) => shallowOf(swim, 'feature', null, { said: { Book, Cancel }, cases, ...(asked ? { asked } : {}) })
+
+    test('it is named with the case; one whose words can say it is an answer, also when it stands at another requirement', () => {
+      // measured: a model named a criterion with a day in it for 26 of 34 requirements
+      expect(told({ normal_way: 1, dates_languages: 1, fields_buttons: 2 })).toEqual({ ...NOTHING, beside: [{ title: 'Book', cases: [{ name: 'Dates and languages', named: '1', question: 'In which language does each person see it?' }] }] })
+      for (const good of ['AC-SWI-002.2', '2.2', 'REQ-SWI-002 holds it', 'AC-LIB-009.1', '1 and AC-SWI-002.2', 'nothing is dated here']) expect([good, told({ normal_way: 1, dates_languages: good, fields_buttons: 2 }).beside]).toEqual([good, []])
+      expect(told({ normal_way: 1, dates_languages: 'AC-SWI-002.2', fields_buttons: '2.1' }).beside).toEqual([{ title: 'Book', cases: [{ name: 'Each field and button', named: '2.1' }] }])
+      // a criterion that is not there answers nothing
+      expect(told({ normal_way: 1, dates_languages: 'AC-SWI-002.7', fields_buttons: 2 }).open).toEqual([{ title: 'Book', cases: ['Dates and languages'] }])
+    })
+
+    test('a case that the project asks in its own words is taken as it is said', () => {
+      expect(told({ normal_way: 1, dates_languages: 1, fields_buttons: 2 }, undefined, undefined, asks.map((c) => ({ ...c, isReworded: c.id === 'dates_languages' }))).beside).toEqual([])
+    })
+
+    test('a second press and two people at once come up wherever something is changed: a reason against them is looked at once more', () => {
+      const cases = [{ id: 'normal_way', name: 'Normal way' }, { id: 'two_at_once', name: 'Two people at once' }, { id: 'done_twice', name: 'Done twice' }]
+      const list = req('REQ-SWI-003', 'See the free lanes', 'THE system SHALL show the free lanes of a day.')
+      const reasons = { normal_way: 1, two_at_once: 'not needed: one person books a lane', done_twice: 'a lane is booked once' }
+      const of = (own: Record<string, unknown>, more: Partial<(typeof cases)[number] & { isReworded: boolean }> = {}) => shallowOf(feature(book, list), 'feature', null, { said: { Book: own, 'See the free lanes': reasons }, cases: cases.map((c) => ({ ...c, ...more })) })
+      expect(of(reasons)).toEqual({ ...NOTHING, doubted: [{ title: 'Book', cases: ['Two people at once', 'Done twice'] }] })
+      expect(of({ ...reasons, two_at_once: 'AC-LIB-009.1 says it', done_twice: 'REQ-LIB-009 holds it' })).toEqual(NOTHING)
+      expect(of(reasons, { isReworded: true })).toEqual(NOTHING)
+      const note = shallowNote(of(reasons), CASES, 'pieces')
+      expect(note).toContain('You left out as not needed: of "Book" "Two people at once" and "Done twice". Something is changed there, so it happens')
+      expect(note).toContain('through those cases.')
+    })
+
+    test('a question counts where one stands: at the requirement or at one of its criteria', () => {
+      const said = { normal_way: 1, dates_languages: '?', fields_buttons: 2 }
+      expect(told(said).unasked).toEqual([])
+      for (const at of ['REQ-SWI-001', 'AC-SWI-001.2']) expect(told(said, undefined, [at]).unasked).toEqual([])
+      for (const asked of [[], ['AC-SWI-002.1'], ['#overview']]) expect(told(said, undefined, asked)).toEqual({ ...NOTHING, unasked: [{ title: 'Book', cases: ['Dates and languages'] }] })
+    })
+
+    test('what the agent is told of both', () => {
+      const note = shallowNote(told({ normal_way: 1, dates_languages: 1, fields_buttons: '?' }, undefined, []), CASES, 'pieces')
+      expect(note).toContain('The criteria that you named do not say what these cases ask: of "Book" "Dates and languages" (1). "Dates and languages" asks: In which language does each person see it? Where one answer holds for the whole page, write it once, in the requirement where it is seen first and never as a requirement of its own,')
+      expect(note).toContain('You say that a question asks these cases, and none stands there: of "Book" "Each field and button". Give each question in flags.')
+      expect(note).toContain('through those cases.')
+      expect(note).toContain('with goesOn: true and the same type and title')
+    })
   })
 
   test('a very long word is read at once', () => {

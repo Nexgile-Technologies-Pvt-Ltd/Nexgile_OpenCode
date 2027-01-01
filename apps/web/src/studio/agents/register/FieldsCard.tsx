@@ -15,6 +15,7 @@ import type { StudioClient } from '../../home-store'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { useOnce } from '../../once'
 import { FIELD, LABEL, useStep } from '../../release/parts'
+import { useSeen } from '../../seen'
 import { studioProblem, untilGone } from '../../studio-errors'
 import { isGroup, isText, useUnsentForm } from '../../unsent'
 import { Refused } from './dialogs'
@@ -38,9 +39,10 @@ const isFieldForm = (kept: unknown): kept is FieldForm =>
   isGroup(kept) && isText(kept.name) && isText(kept.choices) && typeof kept.several === 'boolean' && typeof kept.isRequired === 'boolean'
   && STUDIO_FIELD_KINDS.some((one) => one === kept.kind) && STUDIO_FIELD_CHANGERS.some((one) => one === kept.changedBy)
 
-function FieldDialog({ client, orgId, field, onRead, onDone, onClose }: { client: StudioClient; orgId: string; field: StudioField | null; onRead(): void; onDone(): void; onClose(): void }) {
+function FieldDialog({ client, orgId, field: newest, onRead, onDone, onClose }: { client: StudioClient; orgId: string; field: StudioField | null; onRead(): void; onDone(): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const [field, orTold] = useSeen(newest, (one) => one?.revision)
   const { form, change, forget } = useUnsentForm(`registry-field.${orgId}`, `${field?.id} ${field?.revision}`, field ? { name: field.name, kind: field.kind, choices: field.choices.join('\n'), several: field.several, isRequired: field.isRequired, changedBy: field.changedBy } : NEW_FIELD, isFieldForm)
   const { name, kind, choices, several, isRequired, changedBy } = form
   const [wrong, setWrong] = useState<{ at: 'name' | 'choices'; words: string } | null>(null)
@@ -64,7 +66,7 @@ function FieldDialog({ client, orgId, field, onRead, onDone, onClose }: { client
     void run('field', async ({ isThere }) => {
       const body: StudioFieldInput = { name: name.trim(), kind, choices: all, several: kind === 'choice' && several, isRequired, changedBy }
       try {
-        if (field) await client.call('studio.registry.changeField', { params: { orgId, fieldId: field.id }, body: { ...body, revision: field.revision } })
+        if (field) await orTold(client.call('studio.registry.changeField', { params: { orgId, fieldId: field.id }, body: { ...body, revision: field.revision } }))
         else await once(body, (idempotencyKey) => client.call('studio.registry.makeField', { params: { orgId }, body }, { idempotencyKey }))
       } catch (caught) {
         const conflict = conflictOf(caught)
@@ -133,7 +135,7 @@ export function FieldsCard({ client, orgId, orgSlug, fields, mayDecide, onRead }
   const close = () => setDialog(null)
   const label = (column: 'kind' | 'must' | 'by') => <span aria-hidden="true" className={SMALL_TABLE.label}>{t('studio.registry.fields.labelled', { name: t(`studio.registry.fieldColumn.${column}`) })} </span>
   const small = 'inline-grid size-8 place-items-center rounded-md outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent max-sm:size-10'
-  // While somebody changes it, the newest one counts: its number goes with the change
+  // The newest one. Its form goes on with what stood there when it was opened
   const field = dialog && 'form' in dialog && dialog.form !== null ? fields.find((one) => one.id === dialog.form) : null
   return (
     <section aria-labelledby={id} className={`@container ${CARD}`} data-registry-fields={fields.length}>

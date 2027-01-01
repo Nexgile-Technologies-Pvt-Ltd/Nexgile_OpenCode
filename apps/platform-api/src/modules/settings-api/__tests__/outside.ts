@@ -13,13 +13,19 @@ import type { OrgsWorld } from '../../../../test/helpers/two-orgs.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { ISOLATION_FIXTURES } from '../../../../test/isolation-fixtures.ts'
 import type { AppDeps } from '../../../http/deps.ts'
+import { openHosts } from '../../../studio/skills/from/__tests__/open-world.ts'
+import { below, market, pluginFolder } from '../../org-plugins/__tests__/folders.ts'
 import { group, project, repository, type Sample } from './samples.ts'
 import { ctx, everything, create as make, member, w } from './settings-world.ts'
 
 /** The keys of the made-up systems; `next` takes the place of the first. The world looks for them at the end in every answer, log, job and row of the audit log. */
-export const KEYS = { gitlab: guardedValue(), next: guardedValue(), people: guardedValue(), figma: guardedValue(), wiki: guardedValue(), sonar: guardedValue(), application: guardedValue(), otherApplication: guardedValue() } as const
+export const KEYS = { gitlab: guardedValue(), next: guardedValue(), people: guardedValue(), figma: guardedValue(), wiki: guardedValue(), sonar: guardedValue(), application: guardedValue(), otherApplication: guardedValue(), examples: guardedValue() } as const
 let gitlab: FakeGitLab
 let server: SourceServer
+let open: Awaited<ReturnType<typeof openHosts>>
+/** Plugins that anybody can read on a made-up Git host, and the marketplace beside them. */
+const PLUGINS = 'https://github.com/acme/plugins'
+const MARKETPLACE = 'https://github.com/acme/marketplace'
 
 export async function outsideDeps(world: OrgsWorld): Promise<Partial<AppDeps>> {
   const now = () => world.clock.now
@@ -34,9 +40,14 @@ export async function outsideDeps(world: OrgsWorld): Promise<Partial<AppDeps>> {
   gitlab.addProject({ id: 8001, path: 'app', groupId: 77 })
   gitlab.addProject({ id: 8002, path: 'people', groupId: 77 })
   gitlab.addToken(KEYS.people, { kind: 'project', targetId: 8002, scopes: ['read_api', 'read_repository', 'write_repository'] })
+  gitlab.addProject({ id: 8003, path: 'examples', groupId: 77 })
+  gitlab.addToken(KEYS.examples, { kind: 'project', targetId: 8003, scopes: ['read_api', 'read_repository', 'write_repository'] })
   for (const token of [KEYS.gitlab, KEYS.next]) gitlab.addToken(token, { kind: 'project', targetId: 8001, scopes: ['read_api', 'read_repository', 'write_repository'] })
   gitlab.people.oauth.register({ clientId: 'an-application', secret: KEYS.application, redirectUris: [], scopes: ['api'] })
   gitlab.people.oauth.register({ clientId: 'another-application', secret: KEYS.otherApplication, redirectUris: [], scopes: ['api'] })
+  open = await openHosts(world.clock)
+  open.hosts.add('github.com', 'acme/plugins', { ...below('tickets', pluginFolder('tickets')), ...below('house-style', pluginFolder('house-style')) })
+  open.hosts.add('github.com', 'acme/marketplace', { ...market('acme', [{ name: 'words', source: './words' }]), ...below('words', pluginFolder('words')) })
   const net = createFakeNetwork()
   net.route('gitlab.test', { addresses: ['93.184.215.14'], port: gitlab.port })
   for (const host of [...Object.values(FIGMA_HOSTS), 'confluence.fabrikam.test', 'sonar.fabrikam.test']) net.route(host, { addresses: ['93.184.215.14'], port: server.port })
@@ -45,6 +56,7 @@ export async function outsideDeps(world: OrgsWorld): Promise<Partial<AppDeps>> {
 }
 export async function closeOutside(): Promise<void> {
   gitlab?.stop()
+  await open?.close()
   await server?.stop()
 }
 
@@ -113,9 +125,11 @@ export const OUTSIDE: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
     const set = await make(await everything(), 'rule-sets', { name: `Placed ${++made}`, description: '', ready: null, rules: { mode: 'ask' } })
     return { create: { setId: set.id, place: 'group', placeId: await group(`Placed ${made}`, []), workspaceId: null } }
   },
+  plugins: async () => ({ create: { name: 'tickets', address: PLUGINS, path: 'tickets' }, change: { standing: 'allowed' } }),
+  'plugin-marketplaces': async () => ({ create: { address: MARKETPLACE }, change: { standing: 'forbidden' } }),
   'security-sources': async () => ({ create: { kind: 'sonarqube', address: 'https://sonar.fabrikam.test', key: KEYS.sonar }, change: { isPaused: true } }),
   'security-projects': async () => ({ id: (await thereFor('security.sources.project')).projectId!, change: { isOn: false } }),
-  'security-searches': async () => ({ id: (await repository()).id, change: { atNight: true, limitUsd: 9 } }),
+  'security-searches': async () => ({ id: `${(await repository()).id}-slow_places`, change: { atNight: true, limitUsd: 9 } }),
   'incident-agents': async () => {
     const repositoryIds = [(await repository()).id]
     return {

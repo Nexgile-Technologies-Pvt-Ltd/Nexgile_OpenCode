@@ -4,7 +4,7 @@ import { DEFAULT_APPROVAL_POLICY, SETTINGS_KIND_NAMES, type CheckedAnswer, type 
 import { settingsKind } from '@nexgile/platform-client/schemas/settings-kinds'
 import { closeOutside, KEYS, OUTSIDE, outsideDeps } from './outside.ts'
 import { SAMPLES } from './samples.ts'
-import { ask, change, create, ctx, events, every, everything, openSettingsWorld, read, w } from './settings-world.ts'
+import { areaToken, ask, change, create, ctx, events, every, everything, openSettingsWorld, read, token, turn, w, type Token } from './settings-world.ts'
 
 openSettingsWorld({ deps: outsideDeps })
 afterAll(closeOutside)
@@ -20,8 +20,8 @@ async function allTables(): Promise<Record<string, string>> {
   }
   return out
 }
-const check = async (settings: unknown[], whole: SettingsKind[] = []): Promise<CheckSettingsAnswer> => {
-  const answer = await ask(await everything(), 'POST', '/check', { settings, whole })
+const check = async (settings: unknown[], whole: SettingsKind[] = [], who?: Token): Promise<CheckSettingsAnswer> => {
+  const answer = await ask(who ?? (await everything()), 'POST', '/check', { settings, whole })
   expect([answer.status, answer.text.slice(0, 500)]).toEqual([200, answer.text.slice(0, 500)])
   return answer.body
 }
@@ -140,6 +140,8 @@ describe('what a set of settings would change', () => {
     const { settings, changes, problems } = await check([
       { kind: 'role-holders', value: { roleId: '@later', holder: 'group', holderId: '@later' } },
       { kind: 'groups', id: crypto.randomUUID(), value: { description: 'of nobody' } },
+      { kind: 'groups', id: 'no-id', value: { description: 'of nobody' } },
+      { kind: 'repository-wikis', id: 'no-id', value: { isOn: true } },
       { kind: 'groups', gone: true },
       { kind: 'groups', value: { name: '', description: '', people: [] } },
       { kind: 'groups', value: { name: 'Fine', description: '', people: [], colour: 'red' } },
@@ -151,6 +153,8 @@ describe('what a set of settings would change', () => {
     expect(settings.map((s) => [s.what, s.problem?.code ?? null, (s.problem?.details as { path?: string }[] | null)?.[0]?.path ?? null])).toEqual([
       ['nothing', 'validation_failed', 'body.value.roleId'],
       ['nothing', 'not_found', null],
+      ['nothing', 'not_found', null],
+      ['nothing', 'not_found', null],
       ['delete', 'validation_failed', 'body.id'],
       ['create', 'validation_failed', 'body.value.name'],
       ['create', 'validation_failed', 'body.value.colour'],
@@ -159,21 +163,25 @@ describe('what a set of settings would change', () => {
       ['delete', 'method_not_allowed', null],
       ['create', null, null],
     ])
-    expect({ changes, problems }).toEqual({ changes: 1, problems: 8 })
+    expect({ changes, problems }).toEqual({ changes: 1, problems: 10 })
   })
 
   test('what is there already is found by its name, and only the difference is said; a secret is never shown', async () => {
     const who = await everything()
-    const made = await create(who, 'groups', { name: 'Found by its name', description: 'as it was', people: [] })
+    const people = [ctx.members.A.owner.userId, ctx.members.A.editor.userId].sort()
+    const made = await create(who, 'groups', { name: 'Found by its name', description: 'as it was', people })
     await create(who, 'secrets', { kind: 'env', name: 'KNOWN_KEY', value: 'the-old-value-of-it' })
     const asked = [
       { kind: 'groups', value: { name: 'Found by its name', description: 'as it is now' } },
       { kind: 'groups', id: made.id, value: { description: 'as it is now' } },
+      { kind: 'groups', id: made.id, value: { people: [...people].reverse() } },
       { kind: 'secrets', value: { kind: 'env', name: 'KNOWN_KEY', value: 'a-new-value-of-it' } },
     ]
     const answer = await check(asked)
     expect(answer.settings.map((s) => [s.what, s.id, s.differences])).toEqual([
       ['change', made.id, [{ field: 'description', from: 'as it was', to: 'as it is now', isSecret: false }]],
+      ['nothing', made.id, []],
+      // the order of people says nothing
       ['nothing', made.id, []],
       ['change', expect.any(String), [{ field: 'value', from: null, to: null, isSecret: true }]],
     ])
@@ -190,6 +198,60 @@ describe('what a set of settings would change', () => {
     expect(answer.settings[0]).toMatchObject({ kind: 'groups', id: keep.id, what: 'nothing' })
     expect(answer.settings.slice(1).map((s) => [s.kind, s.id, s.what]).sort()).toEqual(others.map((id) => ['groups', id, 'delete']).sort())
     expect(await allTables()).toEqual(before)
+  })
+
+  test('what a refused one did before it was refused is taken back too, so the next one finds everything as it is', async () => {
+    const [group, other] = [await create(await everything(), 'groups', { name: 'Half done', description: '', people: [] }), 'Has the name for a moment']
+    const { settings } = await check([
+      // the name goes first, and then somebody who is no member
+      { kind: 'groups', id: group.id, value: { name: other, people: [crypto.randomUUID()] } },
+      { kind: 'groups', value: { name: other, description: '', people: [] } },
+      { kind: 'groups', id: group.id, value: { description: '' } },
+    ])
+    expect(settings.map((s) => [s.what, s.problem === null, s.id])).toEqual([['change', false, group.id], ['create', true, null], ['nothing', true, group.id]])
+  })
+
+  test('of whole kinds that point at each other the one that points goes first', async () => {
+    const who = await everything()
+    const group = await create(who, 'groups', { name: 'Goes with its budget', description: '', people: [] })
+    const budget = await create(who, 'group-budgets', { groupId: group.id, share: 'shared', work: 'all', period: 'month', amountUsd: 600, warnPercent: 80, ownerId: null })
+    const { settings } = await check([], ['groups', 'group-budgets'])
+    const at = (id: string) => settings.findIndex((s) => s.id === id)
+    expect(settings.filter((s) => s.problem)).toEqual([])
+    expect([at(budget.id) >= 0, at(budget.id) < at(group.id)]).toEqual([true, true])
+  })
+
+  test('a token that may not read a kind hears nothing of it; one that may only read it hears the difference, and nothing is tried', async () => {
+    const group = await create(await everything(), 'groups', { name: 'Not for every token', description: 'as it is', people: [] })
+    const asked = [{ kind: 'groups', id: group.id, value: { description: 'other' } }]
+    const none = await check(asked, [], await areaToken(ctx.members.A.owner, 'budgets', 'write'))
+    expect(none.settings).toMatchObject([{ what: 'nothing', differences: [], problem: { code: 'forbidden', details: { requiredScopes: ['settings_people:read'] } } }])
+    const reads = await check(asked, [], await areaToken(ctx.members.A.owner, 'people', 'read'))
+    expect(reads.settings).toMatchObject([{ what: 'change', differences: [{ field: 'description', from: 'as it is', to: 'other' }], problem: null, isTried: false }])
+  })
+
+  test('a person who may not set it is told so, and a switch that is off too, also where nothing is tried', async () => {
+    const editor = await token(ctx.members.A.editor)
+    const { settings } = await check([{ kind: 'git', value: { approveOwn: true } }, { kind: 'groups', value: { name: 'By an editor', description: '', people: [] } }], [], editor)
+    expect(settings.map((s) => [s.kind, s.what, s.problem?.code])).toEqual([['git', 'change', 'forbidden'], ['groups', 'nothing', 'forbidden']])
+    // the page goes on showing what is there, and takes nothing new
+    const target = { ...(await OUTSIDE['publish-targets']!()).create, name: 'Another wiki' }
+    expect(COMPARED).toContain('publish-targets')
+    expect((await check([{ kind: 'publish-targets', value: target }])).settings).toMatchObject([{ what: 'create', problem: null }])
+    try {
+      await turn('specs.publishing', false)
+      expect((await check([{ kind: 'publish-targets', value: target }])).settings).toMatchObject([{ what: 'create', problem: { code: 'feature_disabled', details: { flag: 'specs.publishing' } } }])
+    } finally {
+      await turn('specs.publishing', true)
+    }
+  })
+
+  test('asking is not counted as changing: the limit of the page is there for the change itself', async () => {
+    const who = await everything()
+    const group = await create(who, 'groups', { name: 'Asked about often', description: '', people: [] })
+    const settings = Array.from({ length: 200 }, (_, i) => ({ kind: 'groups', id: group.id, value: { description: `number ${i}` } }))
+    expect((await check(settings)).problems).toBe(0)
+    await change(who, 'groups', group.id, { description: 'and then changed' })
   })
 
   test('the same set written and then checked has nothing left to do', async () => {

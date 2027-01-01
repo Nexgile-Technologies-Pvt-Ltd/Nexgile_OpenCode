@@ -159,7 +159,7 @@
       background: var(--surface-raised);
       padding-inline: .75rem;
     }
-    .work-area:is(:hover, :has(:checked)) { border-color: var(--accent-solid); }
+    .work-area:is(:hover, :has(:checked)) { border-color: var(--focus-ring); }
     .work-area:has(:checked) { background: var(--accent-tint); }
     .work-area-icon { display: block; color: var(--accent-text); }
     .work-area-radio { order: 1; margin: 0; margin-inline-start: auto; }

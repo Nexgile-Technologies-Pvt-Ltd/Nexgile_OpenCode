@@ -155,6 +155,16 @@ test('the form says at its place what does not fit, and the Runtime what it alon
   }).toPass()
   await its.getByRole('button', { name: 'Take out header 1' }).click()
   await expect(its.getByRole('button', { name: 'Another header' })).toBeFocused()
+  // whoever wants new tries of a call that changes something reads when there will be none
+  await its.getByText('Holidays, breaks and new tries').click()
+  const none = its.getByText('a new try only begins when the call surely has not happened')
+  await expect(none).toHaveCount(0)
+  await its.getByLabel('How often').selectOption({ label: '3 times' })
+  await expect(none).toBeVisible()
+  await its.getByRole('switch', { name: 'The service can get the same call twice' }).click()
+  await expect(none).toHaveCount(0)
+  await its.getByRole('switch', { name: 'The service can get the same call twice' }).click()
+  await its.getByLabel('How often').selectOption({ label: 'Never' })
   await its.getByLabel('At most, in seconds').fill('301')
   await its.getByLabel('Smallest status of a good answer').fill('300')
   await main(page).getByRole('switch', { name: 'when it took longer than' }).click()
@@ -165,8 +175,15 @@ test('the form says at its place what does not fit, and the Runtime what it alon
   await its.getByLabel('At most, in seconds').fill('1')
   await its.getByLabel('Smallest status of a good answer').fill('200')
   await main(page).getByRole('switch', { name: 'when it took longer than' }).click()
-  // its times never come, and still it can go out now
+  // the fields of the times need more room than their text, and the press that leaves the text counts all the same
   await its.getByText('As text, for experts').click()
+  await its.getByLabel('Title').fill('Nobody keeps this')
+  await its.getByLabel('Lines of five fields').fill('18 * * * *')
+  await press(page, 'Keep').click()
+  await expect(dialog(page)).toContainText('18 minutes past')
+  await page.keyboard.press('Escape')
+  await expect(its.getByLabel('minutes past the hour')).toHaveValue('18')
+  // its times never come, and still it can go out now
   await its.getByLabel('Lines of five fields').fill('0 0 31 2 *')
   await expect(main(page)).toContainText('No day has this time.')
   expect((await stock()).asked).toEqual([])
@@ -285,7 +302,8 @@ test('when its connection goes away it says so and calls nothing, and goes on wh
   await expect(dialog(page)).toHaveCount(0)
   expect((await stock()).asked).toEqual([])
   await connect(await last())
-  await expect(row(page, id)).toContainText('On', { timeout: 30_000 })
+  // the clock hears of it within half a minute, and the page asks again after that
+  await expect(row(page, id)).toContainText('On', { timeout: 45_000 })
   await expect(form(page, 'Send the turnover of the day')).not.toContainText('any more')
   await stock([{ status: 200, body: 'back again' }])
   await bench.tell('due', { area: 'intercom', schedule: id })
@@ -310,7 +328,7 @@ test('where two people have to agree, the second one sees what will be called be
   await second.close()
 })
 
-test('a thousand calls of the settings file and a year of answers are there within a second', async ({ context, bench }) => {
+test('a thousand calls of the settings file and a year of answers are there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const { page, api, stock } = await open(bench, context, 'ticker')
   await expect(main(page)).toContainText('Counter number 1')
   const id = await make(api, 'manycall', { method: 'GET', body: undefined })

@@ -17,7 +17,7 @@ import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
-import { SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_SERVICES_ENV } from './settings.ts';
+import { SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV } from './settings.ts';
 import { SANDBOX_SYSTEMS_BRIDGE_ENV } from './systems.ts';
 import { systemTreeArgs, type SystemTree } from './system-tree.ts';
 
@@ -72,6 +72,13 @@ export function bridgeAsideScript(names: readonly string[]): string {
   return [...steps, 'exec "$@"'].join('; ');
 }
 
+/** `isReadOnly`: also for a single file, such as another `/etc/passwd`. */
+export interface SandboxMount {
+  source: string;
+  target: string;
+  isReadOnly?: boolean;
+}
+
 export interface SandboxPlanInput {
   backend: SandboxBackendKind;
   /** The program to run inside, and its arguments. */
@@ -107,14 +114,16 @@ export interface SandboxPlanInput {
    */
   systems?: { overlays: { source: string; target: string }[]; bridge: string };
   /** SHW-6: folders that stand in place of others (`target` exists), writable: a person's own state for a program that keeps it in the home folder. */
-  mounts?: readonly { source: string; target: string }[];
+  mounts?: readonly SandboxMount[];
   /** MCH-5: the folder with the open ports of the workspace's containers, for the bridge; with the same network only. */
   dockerPorts?: string;
+  /** MCH-8: the same for the workspace's phones. */
+  phonePorts?: string;
   /** MCH-6: the folder of the workspace's databases and the one that this command works with, for the bridge; with the same network only. */
   services?: { folder: string; database: string };
   /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
   system?: SystemTree;
-  /** MCH-10: the devices of the workspace's graphics card (`graphics.ts`), as they are. */
+  /** Devices of the machine, as they are: the workspace's graphics card (MCH-10, `graphics.ts`), or the processor's virtualisation for a phone (MCH-8). */
   devices?: readonly string[];
 }
 
@@ -190,7 +199,56 @@ function under(path: string, root: string): boolean {
   return path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`);
 }
 
-function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string = p => p): { args: string[]; env: Record<string, string> } {
+/** Where a path leads, without the links on the way; a path that is not there (yet) stays as it is. */
+function realOf(path: string, resolvePath: (path: string) => string = realpathSync.native): string {
+  try {
+    return resolvePath(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The mounts that hide folders and bring others back inside them, in their order: shallow to deep, so hiding ~/.nexgile-opencode
+ * and then binding the session folder inside it works, and so does binding the home folder as the working directory and
+ * then hiding ~/.ssh inside it.
+ *
+ * What is hidden is hidden where it really is: ~/.ssh is a link for whoever keeps their settings in a repository, and
+ * bubblewrap mounts nothing on a link (older versions follow a relative one).
+ *
+ * A folder that is bound keeps its name, so that bubblewrap refuses it when it is a link. An agent writes in its folders, and
+ * could put a link to any place where the next command gets a folder, writable. Only the way to a hidden folder is taken
+ * from the real one: the folder of the app can lie on another disk. Where an older version would follow the link into a
+ * hidden folder, it is left out.
+ */
+function bwrapMounts(input: SandboxPlanInput, mapPath: (p: string) => string, resolvePath?: (path: string) => string): string[] {
+  const hidden = input.hidden.map(({ path, isDirectory }) => ({ said: mapPath(path), real: mapPath(realOf(path, resolvePath)), isDirectory }))
+    // ~/.netrc that leads to /dev/null hides nothing, and the sandbox has devices of its own
+    .filter(({ real }) => !under(real, '/dev') && !under(real, '/proc'));
+  const bound = (paths: readonly string[]) => new Map(paths.flatMap((path): [string, string][] => {
+    const [said, real] = [mapPath(path), mapPath(realOf(path, resolvePath))];
+    const around = hidden.filter(h => under(said, h.said)).sort((a, b) => depth(b.said) - depth(a.said))[0];
+    const at = around ? around.real + said.slice(around.said.length) : said;
+    return real !== at && hidden.some(h => under(real, h.real)) ? [] : [[at, real]];
+  }));
+  const [readable, writable] = [bound(input.readable), bound(input.writable)];
+  const empty = new Map(hidden.map(h => [h.real, h.isDirectory]));
+  // In a folder that is empty already, a mount would only show the name of what is hidden
+  const isInEmpty = (path: string): boolean => {
+    const back = [...readable.values(), ...writable.values()];
+    const around = [...empty.keys(), ...back].filter(one => one !== path && under(path, one)).sort((a, b) => depth(b) - depth(a))[0];
+    return around !== undefined && empty.get(around) === true && !back.includes(around);
+  };
+  // `leads`: where a link leads, as an older version follows it: what is hidden in there is hidden after it
+  const mounts: { path: string; leads: string; rank: number; args: string[] }[] = [];
+  for (const [path, isDirectory] of empty) if (!isInEmpty(path)) mounts.push({ path, leads: path, rank: 0, args: isDirectory ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path] });
+  for (const [path, leads] of readable) mounts.push({ path, leads, rank: 1, args: ['--ro-bind', path, path] });
+  for (const [path, leads] of writable) mounts.push({ path, leads, rank: 2, args: ['--bind', path, path] });
+  mounts.sort((a, b) => depth(a.leads) - depth(b.leads) || a.rank - b.rank || a.path.localeCompare(b.path));
+  return mounts.flatMap(mount => mount.args);
+}
+
+function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string = p => p, resolvePath?: (path: string) => string): { args: string[]; env: Record<string, string> } {
   const args = [
     '--die-with-parent',
     // setsid: the command can't type into the terminal it was started from (TIOCSTI). An
@@ -208,20 +266,8 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     const p = mapPath(dir);
     if (under(p, '/tmp')) args.push('--ro-bind-try', p, p);
   }
-  // Mounts apply in order, so go from shallow to deep: hiding ~/.nexgile-opencode and then
-  // binding the session folder inside it works, and so does binding the home
-  // folder as the working directory and then hiding ~/.ssh inside it.
-  type Mount = { path: string; rank: number; args: string[] };
-  const mounts: Mount[] = [];
-  for (const item of input.hidden) {
-    const p = mapPath(item.path);
-    mounts.push({ path: p, rank: 0, args: item.isDirectory ? ['--tmpfs', p] : ['--ro-bind', '/dev/null', p] });
-  }
-  for (const p of new Set(input.readable.map(mapPath))) mounts.push({ path: p, rank: 1, args: ['--ro-bind', p, p] });
-  for (const p of new Set(input.writable.map(mapPath))) mounts.push({ path: p, rank: 2, args: ['--bind', p, p] });
-  mounts.sort((a, b) => depth(a.path) - depth(b.path) || a.rank - b.rank || a.path.localeCompare(b.path));
-  for (const mount of mounts) args.push(...mount.args);
-  for (const { source, target } of input.mounts ?? []) args.push('--bind', mapPath(source), mapPath(target));
+  args.push(...bwrapMounts(input, mapPath, resolvePath));
+  for (const { source, target, isReadOnly } of input.mounts ?? []) args.push(isReadOnly ? '--ro-bind' : '--bind', mapPath(source), mapPath(target));
   for (const { source, target } of input.systems?.overlays ?? []) args.push('--ro-bind', mapPath(source), target);
 
   const env: Record<string, string> = { TMPDIR: '/tmp', NEXGILE_SANDBOX: 'bwrap', NEXGILE_SANDBOX_NETWORK: input.network };
@@ -246,6 +292,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
     Object.assign(env, runtimeEnv, proxyEnv(`http://127.0.0.1:${SANDBOX_PROXY_PORT}`));
     if (input.systems) args.push('--setenv', SANDBOX_SYSTEMS_BRIDGE_ENV, input.systems.bridge);
     if (input.dockerPorts) args.push('--setenv', SANDBOX_DOCKER_PORTS_ENV, mapPath(input.dockerPorts));
+    if (input.phonePorts) args.push('--setenv', SANDBOX_PHONE_PORTS_ENV, mapPath(input.phonePorts));
     if (input.services) args.push('--setenv', SANDBOX_SERVICES_ENV, mapPath(input.services.folder), '--setenv', SANDBOX_DATABASE_ENV, input.services.database);
   }
   // RUN-17: only a dev server's sandbox gets an inbound socket, in a folder no other sandbox binds; the
@@ -272,12 +319,8 @@ function sbString(value: string): string {
  * A path that does not exist (yet) is kept as it is.
  */
 export function seatbeltPaths(path: string, resolvePath: (path: string) => string = realpathSync): string[] {
-  try {
-    const real = resolvePath(path);
-    return real === path ? [path] : [path, real];
-  } catch {
-    return [path];
-  }
+  const real = realOf(path, resolvePath);
+  return real === path ? [path] : [path, real];
 }
 
 export function buildSeatbeltProfile(input: SandboxPlanInput, resolvePath?: (path: string) => string): string {
@@ -296,10 +339,20 @@ export function buildSeatbeltProfile(input: SandboxPlanInput, resolvePath?: (pat
   if (hidden.length) {
     lines.push(`(deny file-read* file-write* ${hidden.join(' ')})`);
     // Folders the user chose as working directory or session stay reachable even inside a hidden folder
-    const reopen = [...input.readable, ...input.writable].filter(p => input.hidden.some(h => under(p, h.path)));
+    const isInHidden = (p: string) => input.hidden.some(h => seatbeltPaths(h.path, resolvePath).some(one => under(p, one)));
+    const reopen = [...input.readable, ...input.writable].filter(isInHidden);
     if (reopen.length) lines.push(`(allow file-read* ${subpaths(reopen)})`);
-    const reopenWrite = input.writable.filter(p => input.hidden.some(h => under(p, h.path)));
+    const reopenWrite = input.writable.filter(isInHidden);
     if (reopenWrite.length) lines.push(`(allow file-write* ${subpaths(reopenWrite)})`);
+    // What is hidden inside of a folder that came back is hidden again: the last rule that fits counts
+    const back = both(reopen);
+    const inner = input.hidden.flatMap(h => seatbeltPaths(h.path, resolvePath).filter(p => back.some(one => one !== p && under(p, one))).map(path => ({ path, isDirectory: h.isDirectory })));
+    if (inner.length) {
+      lines.push(`(deny file-read* file-write* ${inner.map(h => `(${h.isDirectory ? 'subpath' : 'literal'} ${sbString(h.path)})`).join(' ')})`);
+      const isInner = (p: string) => inner.some(h => under(p, h.path));
+      if (reopen.some(isInner)) lines.push(`(allow file-read* ${subpaths(reopen.filter(isInner))})`);
+      if (reopenWrite.some(isInner)) lines.push(`(allow file-write* ${subpaths(reopenWrite.filter(isInner))})`);
+    }
   }
   if (input.network !== 'open') {
     lines.push('(deny network-outbound (remote ip "*:*"))');
@@ -318,19 +371,23 @@ export function toWslPath(windowsPath: string): string {
   return `/mnt/${match[1]!.toLowerCase()}${rest ? `/${rest}` : ''}`;
 }
 
-export function buildSandboxPlan(input: SandboxPlanInput): SandboxPlan {
+/** `resolvePath`: where a path leads on this disk; tests give their own. */
+export function buildSandboxPlan(input: SandboxPlanInput, resolvePath?: (path: string) => string): SandboxPlan {
   if (input.backend === 'bwrap') {
-    const { args, env } = buildBwrapArgs(input);
+    const { args, env } = buildBwrapArgs(input, undefined, resolvePath);
     return { file: 'bwrap', args, env };
   }
   if (input.backend === 'sandbox-exec') {
-    const env: Record<string, string> = { TMPDIR: input.tmpDir, NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network };
+    // Apple's compilers keep what they made of the system's headers in a folder of the user that TMPDIR does not move (/var/folders/…/C). It is closed here, and without it nothing in Swift builds
+    const env: Record<string, string> = {
+      TMPDIR: input.tmpDir, CLANG_MODULE_CACHE_PATH: posix.join(input.tmpDir, 'clang-modules'), NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network,
+    };
     if (input.network === 'limited' && input.egress?.kind === 'tcp') Object.assign(env, proxyEnv(`http://127.0.0.1:${input.egress.port}`));
-    return { file: 'sandbox-exec', args: ['-p', buildSeatbeltProfile(input), input.file, ...input.args], env };
+    return { file: 'sandbox-exec', args: ['-p', buildSeatbeltProfile(input, resolvePath), input.file, ...input.args], env };
   }
   // WSL2: Linux VM; limited network falls back to blocked (the Windows-side proxy is not reachable from a private namespace)
   const network = input.network === 'limited' ? 'blocked' : input.network;
-  const { args, env } = buildBwrapArgs({ ...input, network, egress: undefined, runtimeDirs: [] }, toWslPath);
+  const { args, env } = buildBwrapArgs({ ...input, network, egress: undefined, runtimeDirs: [] }, toWslPath, resolvePath);
   // WSLENV forwards these variables into the VM
   const wslEnv = Object.keys(env).map(k => `${k}/u`).join(':');
   return {

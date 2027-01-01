@@ -1,6 +1,7 @@
 /** An agent, simulated users and judges with a script, for the rounds of the tests (QUA-4): no vendor and no cost, and every sentence is known. */
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Off } from '../../__tests__/all-parts.ts'
 import { type BenchWorld, filesWith } from './bench-world.ts'
 import type { Asked, Script, ScriptAnswer } from './scripted-model.ts'
 
@@ -84,7 +85,7 @@ export const judges = ({ system, asked }: Asked): ScriptAnswer => {
 export const withAgent = (agent: Script, user = asks): Script => (heard) => (/^You play a person who writes/.test(heard.system) ? user(heard) : /^You (check|read|judge|say how)/.test(heard.system) || /percent|level/.test(heard.asked[0] ?? '') ? judges(heard) : agent(heard))
 
 /** The settings of the world, with models of their own for those who play and judge. */
-export function settingsFor(world: BenchWorld, change: (text: string) => string = (text) => text) {
+export function settingsFor(world: BenchWorld, change: (text: string) => string = (text) => text, off?: Off) {
   const made = (model: string) => `{ connection: own, model: ${model}, prices: { input: "1.00", output: "2.00" } }`
-  return world.settings((text) => change(text.replace('development: { ', `development: { judge: ${made('made-up-judge')}, simulated-user: ${made('made-up-user')}, `)))
+  return world.settings((text) => change(text.replace('development: { ', `development: { judge: ${made('made-up-judge')}, simulated-user: ${made('made-up-user')}, `)), off)
 }

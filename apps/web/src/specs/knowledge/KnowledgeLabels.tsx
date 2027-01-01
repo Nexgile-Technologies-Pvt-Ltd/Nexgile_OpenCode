@@ -6,6 +6,7 @@
  * A rule is chosen in the row's own form and holds from **Save** on. One that takes text and files away says of how many, and
  * asks once more.
  */
+import { unlessGone } from '../specs-errors'
 import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Tag } from 'lucide-react'
@@ -105,7 +106,7 @@ export function KnowledgeLabels({ orgId, client, onChanged, onUndecided }: Knowl
         onAdd={(body) => change(() => client.call('specs.knowledgeLabels.create', { params: { orgId }, body }), t('specs.knowledge.labels.done.added', { name: body.name }))}
         onChange={(label, body) => change(() => client.call('specs.knowledgeLabels.update', { params: { orgId, labelId: label.id }, body }), t('specs.knowledge.labels.done.changed', { name: labelName(body.name ?? label.name, t) }), label)}
         onMove={(label, position) => change(() => client.call('specs.knowledgeLabels.update', { params: { orgId, labelId: label.id }, body: { position } }), t('specs.knowledge.labels.done.moved', { name: labelName(label.name, t) }), label)}
-        onDelete={(label) => change(() => client.call('specs.knowledgeLabels.delete', { params: { orgId, labelId: label.id } }), t('specs.knowledge.labels.done.deleted', { name: label.name }), label)}
+        onDelete={(label) => change(() => unlessGone(client.call('specs.knowledgeLabels.delete', { params: { orgId, labelId: label.id } })), t('specs.knowledge.labels.done.deleted', { name: label.name }), label)}
         onSettings={(body) => change(() => client.call('specs.knowledgeLabels.settings', { params: { orgId }, body }), t('specs.knowledge.labels.done.settings'))}
       />
     </LabelsCard>

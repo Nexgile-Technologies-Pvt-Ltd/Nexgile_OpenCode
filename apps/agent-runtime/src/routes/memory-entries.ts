@@ -266,7 +266,7 @@ export const memoryEntryRoutes = [
       /** Other entries fit, too: then other words help. */
       more: z.boolean(),
       /** Why only words were compared, such as `no_model`: the area has no model that compares meanings. Null: the meaning was compared, too. */
-      without: z.enum(['no_model', 'not_ready', 'away', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away']).nullable(),
+      without: z.enum(['no_model', 'not_ready', 'away', 'stopped', 'late', 'kept', 'no_vector', 'only_codes', 'too_many', 'service_away']).nullable(),
     }),
     async handle({ runtime, area, caller, query: { search, limit, ...about } }) {
       const key = keyOf(caller)

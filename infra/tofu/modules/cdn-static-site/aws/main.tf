@@ -437,7 +437,7 @@ resource "aws_cloudfront_distribution" "this" {
   default_root_object = local.default_document
   http_version        = "http2and3"
   is_ipv6_enabled     = true
-  price_class         = var.env == "production" ? "PriceClass_All" : "PriceClass_100"
+  price_class         = (var.env == "production" || startswith(var.env, "cust")) ? "PriceClass_All" : "PriceClass_100"
   web_acl_id          = aws_wafv2_web_acl.this.arn
   tags                = merge(local.tags, { Name = var.host_name })
 
@@ -588,7 +588,8 @@ resource "aws_cloudfront_distribution" "this" {
 
 locals {
   outputs = {
-    cdn_host_name = aws_cloudfront_distribution.this.domain_name
-    dns_records   = [{ type = "CNAME", values = [aws_cloudfront_distribution.this.domain_name] }]
+    api_cdn_origin_id = one(aws_cloudfront_vpc_origin.api[*].id)
+    cdn_host_name     = aws_cloudfront_distribution.this.domain_name
+    dns_records       = [{ type = "CNAME", values = [aws_cloudfront_distribution.this.domain_name] }]
   }
 }

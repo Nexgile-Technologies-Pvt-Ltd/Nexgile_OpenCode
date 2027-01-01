@@ -2,20 +2,30 @@
 import { CHAT_STEP } from '../chats/index.ts'
 import { connectionsReached } from '../changes/connections-reached.ts'
 import { closest } from '../expr/problem.ts'
+import { fieldOfThing, nameOfId } from '../meanings/index.ts'
 import { callsFrom } from '../others/calls.ts'
-import { agentOfStep, PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
+import { agentOfStep, PACKAGE_PARTS, filePath, keyFields, sourceOfPart, toolOf, type ActionCall, type ConnectionKind, isFileCall, type PackageTest, type PartName, type ProblemPath, type ReadCall, saidInTest, type ScriptLanguage, type Step, testedBy, WAYS_OF_KIND, type Workbench, workflowsOf } from '../schema/index.ts'
+import type { ObjectField } from '../schema/objects.ts'
 import { BASIS } from '../schema/variants.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'things' | 'numbers' | 'reads' | 'rules' | 'actions' | 'skills' | 'templates' | 'judges' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', things: 'thing', numbers: 'number', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', templates: 'template', judges: 'judge', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
 
 /** `Did you mean "x"?`, or the names that there are. */
+/** The table and the field that an amount names for its currency: `order.currency`. A thing goes before an object of the same name, as in the formula of a number. */
+function holderIn({ things, objects }: Pick<Known['pkg'], 'things' | 'objects'>, name: string): { table: boolean; found: ObjectField | null } {
+  const [table, field] = name.split('.') as [string, string]
+  const [thing, object] = [Object.values(things).find(({ id }) => nameOfId(id) === table), Object.values(objects).find(({ id }) => nameOfId(id) === table)]
+  const at = thing && fieldOfThing({ objects }, thing, field)
+  return { table: thing !== undefined || object !== undefined, found: (at ? objects[at.object]?.fields[at.field] : object?.fields[field]) ?? null }
+}
+
 export function hint(name: string, names: readonly string[]): string {
   const near = closest(name, names)
   if (near !== null) return ` Did you mean "${near}"?`
@@ -180,7 +190,20 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, read] of Object.entries(pkg.reads)) {
     const from = filePath('reads', id)
     if (read.object !== undefined) file(from, ['object'], 'objects', read.object)
-    if ('question' in read.call) read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
+    if ('question' in read.call) {
+      read.call.question.forEach((object, index) => file(from, ['call', 'question', index], 'objects', object))
+      read.call.things?.forEach((thing, index) => file(from, ['call', 'things', index], 'things', thing))
+      read.call.across?.forEach((name, index) => {
+        const kind = inside(from, ['call', 'across', index], 'connections', name)
+        const kinds = kindsFor(read.call)
+        if (kind === null || kinds.includes(kind)) return
+        add({
+          code: 'WRONG_CONNECTION', file: from, path: ['call', 'across', index],
+          message: `A question goes to connections of the kind ${listed(kinds).replace(' and ', ' or ')}, and "${name}" is of the kind "${kind}".`,
+          fix: `Take "${name}" out ${HERE}, or name a connection of such a kind.`,
+        })
+      })
+    }
     call(from, read.connection, read.call)
   }
 
@@ -201,13 +224,34 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, link] of Object.entries(pkg.links)) {
     const from = filePath('links', id)
     for (const side of ['from', 'to'] as const) {
-      file(from, [side, 'object'], 'objects', link[side].object)
-      link[side].fields.forEach((name, index) => field(from, [side, 'fields', index], link[side].object, name))
+      const { object, thing, fields } = link[side]
+      if (thing !== undefined) file(from, [side, 'thing'], 'things', thing)
+      if (object === undefined) continue
+      file(from, [side, 'object'], 'objects', object)
+      fields?.forEach((name, index) => field(from, [side, 'fields', index], object, name))
     }
-    if (link.when) field(from, ['when', 'field'], link.from.object, link.when.field)
+    if (link.when && link.from.object !== undefined) field(from, ['when', 'field'], link.from.object, link.when.field)
   }
 
-  for (const [id, { object }] of Object.entries(pkg.numbers)) file(filePath('numbers', id), ['object'], 'objects', object)
+  for (const [id, { object, thing, rates }] of Object.entries(pkg.numbers)) {
+    if (object !== undefined) file(filePath('numbers', id), ['object'], 'objects', object)
+    if (thing !== undefined) file(filePath('numbers', id), ['thing'], 'things', thing)
+    if (rates !== undefined) file(filePath('numbers', id), ['rates', 'object'], 'objects', rates.object)
+  }
+  for (const [id, thing] of Object.entries(pkg.things)) {
+    const from = filePath('things', id)
+    for (const [name, part] of Object.entries(thing.in)) {
+      inside(from, ['in', name, ...(part.source === undefined ? [] : ['source'])], 'connections', sourceOfPart(name, part))
+      file(from, ['in', name, 'object'], 'objects', part.object)
+      keyFields(part).forEach((key, index) => field(from, ['in', name, 'key', ...(typeof part.key === 'string' ? [] : [index])], part.object, key))
+      for (const word of ['moved_to', 'first_by'] as const) if (part[word] !== undefined) field(from, ['in', name, word], part.object, part[word])
+      for (const [common, own] of Object.entries(part.fields ?? {})) field(from, ['in', name, 'fields', common], part.object, own)
+    }
+  }
+  for (const [id, { stands_for }] of Object.entries(pkg.words)) {
+    if (stands_for?.thing !== undefined) file(filePath('words', id), ['stands_for', 'thing'], 'things', stands_for.thing)
+    if (stands_for?.number !== undefined) file(filePath('words', id), ['stands_for', 'number'], 'numbers', stands_for.number)
+  }
   for (const [id, { questions }] of Object.entries(pkg.objects)) {
     if (questions === undefined) continue
     const { connection } = questions
@@ -224,6 +268,17 @@ export function checkNames(known: Known, add: Add): void {
       if (amount.type !== 'string' || amount.currency_field === undefined) continue
       const path = ['fields', name, 'currency_field']
       const holds = amount.currency_field
+      // the lines of an order are in the currency of the order
+      if (holds.includes('.')) {
+        const { table, found } = holderIn(pkg, holds)
+        if (found?.type === 'string') continue
+        add({
+          code: 'UNKNOWN_OBJECT_FIELD', file: from, path,
+          message: found ? `The field "${holds}" cannot hold the currency of "${name}": it is no text.` : table ? `"${holds.slice(0, holds.indexOf('.'))}" has no field "${holds.slice(holds.indexOf('.') + 1)}".` : `There is no thing and no object "${holds.slice(0, holds.indexOf('.'))}" in this package, so nobody knows the currency of "${name}".`,
+          fix: 'Write the name of the table, with "_" in place of "-", and the one of its field that holds the currency, such as order.currency.',
+        })
+        continue
+      }
       field(from, path, id, holds)
       if (holds !== name && (!Object.hasOwn(fields, holds) || fields[holds]!.type === 'string')) continue
       add({

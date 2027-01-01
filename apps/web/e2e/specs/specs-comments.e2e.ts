@@ -253,6 +253,8 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   // Unread: the Owner opened it, so its dot is gone, also after a reload
   await owner.locator('[data-comment-close]').click()
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)
+  // the service has to know it first: what a page still has to send goes with it when it is loaded anew
+  await expect.poll(async () => (await threads(team, documentId))[0]!.unread, soon()).toBe(false)
   await owner.goto(specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await openPanel(owner, 'comments')
@@ -360,6 +362,37 @@ test('somebody answers a comment in the text: it stays on the new words and says
   await expect.poll(() => highlightText(asker), soon(20_000)).toBe('one day')
   await expect(asker.locator(`[data-comment-thread-item="${made.id}"] [data-comment-text-changed]`)).toHaveText(en('specs.comments.panel.textChanged'))
   expect((await threads(team, documentId))[0]).toMatchObject({ orphanedAt: null, anchor: { quote: { exact: '15 minutes' } } })
+})
+
+test('the commented words stand in another sentence too: deleted, the comment does not go there, and with an undo it is at its own place again, for everybody', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [EDITOR]: 'editor', [COMMENTER]: 'commenter' })
+  await seedDocument(team, documentId, `${REQUIREMENTS}3. WHERE a team has rules of its own THE system SHALL not ${WORDS}\n`)
+  const [editor, asker] = [team.people[EDITOR]!.page, team.people[COMMENTER]!.page]
+  const criterion = (page: Page) => editorContent(page).locator('li').filter({ hasText: 'five sign-ins fail' })
+  const isAtItsPlace = (page: Page) => expect.poll(() => criterion(page).locator('.spec-comment-range').allTextContents().then((texts) => texts.join('')), soon(20_000)).toBe(WORDS)
+  await openDocument(asker, team, target, 'requirements')
+  // the first one of them
+  await selectText(asker, WORDS)
+  await asker.keyboard.press('Control+Alt+KeyM')
+  await asker.locator('[data-new-comment] [data-comment-input]').fill('Why so long?')
+  await asker.locator('[data-new-comment] [data-comment-send]').click()
+  await isAtItsPlace(asker)
+
+  await openDocument(editor, team, target, 'requirements')
+  await isAtItsPlace(editor)
+  await selectText(editor, WORDS)
+  await editor.keyboard.press('Backspace')
+  await expect.poll(async () => (await threads(team, documentId))[0]!.orphanedAt !== null, { timeout: 40_000, intervals: [500] }).toBe(true)
+  for (const page of [editor, asker]) await expect(highlighted(page)).toHaveCount(0)
+  await expect(threadView(asker).locator('[data-comment-orphaned-note]')).toContainText(en('specs.comments.thread.orphaned'))
+
+  await editor.keyboard.press('ControlOrMeta+z')
+  for (const page of [editor, asker]) await isAtItsPlace(page)
+  await expect.poll(async () => (await threads(team, documentId))[0]!.orphanedAt, { timeout: 40_000, intervals: [500] }).toBeNull()
+  await asker.reload()
+  await isAtItsPlace(asker)
+  await expect(highlighted(asker)).toHaveCount(1)
 })
 
 test('a long discussion opens with its first and its newest answers; a notice leads to what is new in the open document, and says nothing of what the person has before them', async ({ browser, specsTeam }) => {

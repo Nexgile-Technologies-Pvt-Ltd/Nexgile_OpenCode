@@ -4,12 +4,13 @@
  * that looks wrong (RUL-4) are in rule-dialogs.tsx. Each sends the version its reader saw: when someone was faster, the
  * dialog says so, keeps what was typed, and the page behind it shows the point as it is now.
  */
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, OPEN_POINT_LIMITS, sentenceAnswer, type DecideOpenPointBody, type OpenPoint, type OpenPointDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { useLastWords } from '../hooks/last-words'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { useAnswered, type AlikeOfPoint, type SameAnswer } from './AlikePoints'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isQuestion, pointProblem, sideName, type AssumptionField, type PointProblem } from './model'
@@ -40,27 +41,23 @@ export function useSend<B>({ onSend, onDone }: Pick<DialogProps<B>, 'onSend' | '
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PointProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
+  const { open, failed } = useLastWords()
   const last = useRef<{ body: string; key: string } | null>(null)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
   async function send(body: B) {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
+    failed(null)
     const text = JSON.stringify(body)
     if (last.current?.body !== text) last.current = { body: text, key: createIdempotencyKey() }
     try {
       const detail = await onSend(body, last.current.key)
       onDone(detail)
     } catch (error) {
-      if (!open.current) return
       const found = pointProblem(error)
+      failed(found, error)
+      if (!open.current) return
       // against the point as it is now, the same words are a new request
       if (found.current) last.current = null
       setProblem(found)

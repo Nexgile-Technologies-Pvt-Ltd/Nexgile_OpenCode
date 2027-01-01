@@ -6,6 +6,7 @@ import { REQUEST_ANSWERS, REQUEST_KINDS, REQUEST_LAWS, REQUEST_WHYS } from '@nex
 import { type About, BY_HAND, duesOf, heardBy, latestOf, MOST_TEXTS, needsProof, type RequestRefusal, RequestRefused, sendBy, type ShownFind, type ShownRequest, todayIn } from '@nexgile/agent-runtime/person-requests'
 import { CAME_BY, FIND_PLACES, FIND_STATES, PROVEN_HOW } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Day, Id, Name, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -99,14 +100,16 @@ const Find = z.object({
   id: z.string(),
   /** Null: it is a document that this person may not see. Somebody with the role `owner` has to decide about it. */
   what: z.object({
-    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel']),
+    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel', 'message']),
     /** What it is called: the key of a case, the title of a document, the name of a value. Null: a memory has none. */
     name: z.string().nullable(),
     package: z.string().nullable(),
     /** The workflow or the agent, or the knowledge base. */
     of: z.string().nullable(),
-    /** For the address of its page: the memory, the value or the knowledge base. */
+    /** For the address of its page: the memory, the value, the knowledge base, or the address for events. */
     id: z.string().nullable(),
+    /** Of a message: its line in what arrived at the address. */
+    arrival: z.string().nullable(),
     /** Since when it is there, or when it was used last. */
     at: Time.nullable(),
     /** A run of the case is not over. */
@@ -125,7 +128,7 @@ const Find = z.object({
   changedAt: Time,
 })
 function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
-  const none = { name: null, package: null, of: null, id: null, at: null, isOpen: false, isAbout: false, where: [] }
+  const none = { name: null, package: null, of: null, id: null, arrival: null, at: null, isOpen: false, isAbout: false, where: [] }
   switch (about.in) {
     case 'case': return { ...none, kind: 'case', name: about.key, package: about.package, of: about.workflow, at: new Date(about.to), isOpen: about.openRuns > 0, where: about.where }
     case 'memory': return { ...none, kind: 'memory', package: about.package, of: about.agent, id: about.memory, at: new Date(about.at), isAbout: about.isSubject }
@@ -135,6 +138,7 @@ function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
     case 'document': return { ...none, kind: 'document', name: about.title || about.name, of: about.baseTitle, id: about.base }
     case 'question': return { ...none, kind: 'question', name: about.question, of: about.baseTitle, id: about.base }
     case 'channel': return { ...none, kind: 'channel', name: about.name, of: about.kind, at: new Date(about.at) }
+    case 'message': return { ...none, kind: 'message', name: about.address, id: about.address, arrival: about.arrival, at: new Date(about.at) }
   }
 }
 const findOf = ({ about, by, changedAt, ...rest }: ShownFind, names: ReadonlyMap<string, string>) => ({ ...rest, what: about && whatOf(about), by: by === null ? null : { id: by, name: names.get(by) ?? null }, changedAt })
@@ -396,6 +400,7 @@ export const personRequestRoutes = [
       const lines = new TransformStream<Uint8Array, Uint8Array>()
       const writer = lines.writable.getWriter()
       const encoder = new TextEncoder()
+      const told = whoHears()
       const begun = Promise.withResolvers<void>()
       const work = runtime.personRequests.copy(area, number, asker, actor, async (line) => {
         begun.resolve()
@@ -403,7 +408,9 @@ export const personRequestRoutes = [
       })
       work.then(() => writer.close(), (err: unknown) => (begun.reject(err), writer.abort(err))).catch(() => {})
       await asked(begun.promise)
-      return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${number}.jsonl"` } })
+      // from here on nobody can be told otherwise
+      work.catch(told)
+      return new Response(lines.readable, { headers: { 'content-type': 'application/jsonl; charset=utf-8', 'content-disposition': `attachment; filename="request-${area}-${number}.jsonl"` } })
     },
   }),
 ]

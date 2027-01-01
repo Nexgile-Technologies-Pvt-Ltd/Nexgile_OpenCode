@@ -21,7 +21,7 @@ import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { AUTOMATION_ACTIVITY_VERBS } from '../../../automations/triggers/activity.ts'
 import type { AppDeps } from '../../../http/deps.ts'
-import { clearPersonAccessCache } from '../../../modules/git/person-access.ts'
+import { clearPersonAccessCache } from '../../../modules/repository-rights/person-access.ts'
 import { onSpecsActivity, specsActivityJobKind } from '../../activity.ts'
 import { VERBS_OF_A_PROJECT } from '../../activity-areas.ts'
 import { createProjectDoc } from '../../project-docs.ts'
@@ -247,6 +247,8 @@ describe('what people correct', () => {
     const made = await corrected(s, { change: 'new_phase', items: [seen(titled(await items(s), 'Prices')), seen(titled(await items(s), 'Search'))], name: 'Money' })
     expect(made.phases.map((p) => [p.name, p.items])).toEqual([['The first shop', 2], ['Money', 2]])
     expect(answered(await correct(s, { change: 'new_phase', items: [seen(titled(await items(s), 'Prices'))], name: 'MONEY' }))).toEqual([409, 'conflict', 'name_taken'])
+    // the same to the eye: a letter that nobody sees
+    expect(answered(await correct(s, { change: 'new_phase', items: [seen(titled(await items(s), 'Prices'))], name: 'Mo\u200bney' }))).toEqual([409, 'conflict', 'name_taken'])
     const first = await phase('Money')
     expect(answered(await correct(s, { change: 'join_phases', phase: seen(first), with: seen(first) }))).toEqual([400, 'validation_failed', null])
   })
@@ -544,6 +546,10 @@ describe('taken over', () => {
   // the page is read while the history is still being written, before PostgreSQL has counted what is there
   for (const known of LATE_STATISTICS) {
     test(`the page of thousands is quick before PostgreSQL knows its tables: ${known}`, async () => {
+      // tables that nobody has counted are new ones. The tests before this one leave 40,000 items here, and with these numbers PostgreSQL may look through
+      // all of them for each row that refers to one
+      await w.t.admin`delete from work_items where org_id = ${A}`
+      await w.t.admin`vacuum work_items`
       const empty = await project()
       const features: Array<{ id: string; name: string }> = []
       for (let i = 1; i <= 20; i++) features.push({ id: await feature(empty, `Area ${i}`), name: `Area ${i}` })
@@ -609,6 +615,27 @@ describe('taken back', () => {
     expect((await workItems(s)).map((i) => i.title)).toEqual(['Search by colour'])
     // its phase stays with it
     expect((await phases(s)).map((p) => p.name)).toEqual(['Growth'])
+  })
+
+  test('what somebody writes at the moment it is taken back stays, or is refused: nothing that was stored goes', async () => {
+    const s = await small()
+    for (let round = 0; round < 12; round++) {
+      await takenOver(s)
+      const all = await items(s)
+      const key = (part: string) => titled(all, part).workItem!.key
+      const write = (part: string, what: string, body: object) => app.call(P.editor, 'POST', `${org()}/work-items/${key(part)}/${what}`, body)
+      const [said, waits] = [() => write('Keep', 'comments', { body: 'It rounds down.' }), () => write('Share', 'dependencies', { waitsFor: key('Prices') })]
+      const back = async () => {
+        if (round % 3) await Bun.sleep(round)
+        return takeBack(s)
+      }
+      const [comment, , link] = await Promise.all([said(), back(), waits()])
+      const left = (await workItems(s)).map((i) => i.title)
+      const written = [...(comment.status < 300 ? ['Keep a basket'] : []), ...(link.status < 300 ? ['Share a basket', 'Prices with tax'] : [])]
+      expect({ round, statuses: [comment.status, link.status].filter((status) => status >= 300 && status !== 404), left: written.filter((title) => !left.includes(title)) }).toEqual({ round, statuses: [], left: [] })
+      await takenBack(s, { changedToo: true }, P.admin)
+      expect(await workItems(s)).toEqual([])
+    }
   })
 
   test('the reading is not deleted while something of it is a work item', async () => {

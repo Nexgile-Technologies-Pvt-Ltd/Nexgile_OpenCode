@@ -108,8 +108,11 @@ export interface Finding {
 export type LookStep =
   | { what: 'opened'; cases: number }
   | { what: 'severity'; severity: Severity; because: SeverityReason[] }
-  /** `release`: it is in a release that has the repair. `time`: it is there after the moment of the repair. `grew`: it did not matter, and is much more now. */
-  | { what: 'back'; because: 'release' | 'time' | 'grew'; version: string | null; cases: number }
+  /**
+   * `release`: it is in a release that has the repair. `time`: it is there after the moment of the repair. `taken_back`: every release with the repair was taken back, and the older one that works
+   * again does it. `grew`: it did not matter, and is much more now.
+   */
+  | { what: 'back'; because: 'release' | 'time' | 'taken_back' | 'grew'; version: string | null; cases: number }
   | { what: 'joined'; name: string }
 
 export interface Taken {
@@ -126,6 +129,8 @@ export interface ReportWork {
   newId(): string
   /** Whether this release is made of a version of the project that has the repair. Null: nobody knows where it comes from. */
   hasVersion(release: string, version: number): boolean | null
+  /** Since when no release has this version of the project any more, because every one that had it was taken back. Null: one has it, or none was ever made. */
+  takenBack(version: number): string | null
   /** Runs of an agent from this day on. */
   runsSince(agent: string | null, day: string): number
 }
@@ -196,12 +201,16 @@ function daysTogether(told: readonly DayOfCases[], known: ReadonlyArray<readonly
   return [...all].map(([day, cases]) => ({ day, cases })).sort((a, b) => (a.day < b.day ? -1 : 1))
 }
 
-function cameBack({ state, repaired, dismissed }: Finding, now: Finding, cases: number, { hasVersion }: ReportWork): { because: 'release' | 'time' | 'grew'; version: string | null } | null {
+function cameBack({ state, repaired, dismissed }: Finding, now: Finding, cases: number, { hasVersion, takenBack }: ReportWork): { because: 'release' | 'time' | 'taken_back' | 'grew'; version: string | null } | null {
   if (state === 'repaired' && repaired) {
     const { version, at, seen } = repaired
     // what an older release does until the new one is there is no surprise
     const wrong = now.versions.find((one) => Date.parse(one.last) > Date.parse(at) && (version === null || (hasVersion(one.version, version) ?? !seen.includes(one.version))))
-    return wrong ? { because: version === null ? 'time' : 'release', version: wrong.version } : null
+    if (wrong) return { because: version === null ? 'time' : 'release', version: wrong.version }
+    // … but nobody waits for a new one any more when it was taken back
+    const since = version === null ? null : takenBack(version)
+    const still = since !== null && now.versions.find((one) => Date.parse(one.last) > Math.max(Date.parse(at), Date.parse(since)))
+    return still ? { because: 'taken_back', version: still.version } : null
   }
   if (state === 'dismissed' && dismissed && (rankOf(now.severity) < rankOf(dismissed.severity) || cases >= Math.max(TWICE * dismissed.cases, dismissed.cases + AT_LEAST_MORE))) return { because: 'grew', version: null }
   return null

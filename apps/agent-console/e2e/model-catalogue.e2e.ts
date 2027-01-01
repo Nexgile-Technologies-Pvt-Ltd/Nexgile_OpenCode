@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import type { Answer } from '../src/api/client.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 import { STUDIO, studioToTry } from './support/studio-to-try.ts'
 
@@ -108,6 +109,8 @@ test('somebody looks for a model with tools and pictures under a price, compares
   await picture(page, 'compared')
 
   await table.getByRole('button', { name: 'Choose medium' }).press('Enter')
+  // the window stands in the cell of its button, but its lines are its own: they begin at the left, and none goes on behind its right side
+  expect(await dialog(page).evaluate((window) => [getComputedStyle(window).textAlign, [...window.querySelectorAll('*')].filter((one) => one.scrollWidth > one.clientWidth && getComputedStyle(one).overflowX === 'auto').length])).toEqual(['start', 0])
   await dialog(page).getByRole('combobox', { name: 'Role' }).selectOption({ label: 'main, now “large”' })
   await expectAccessible(page)
   await dialog(page).getByRole('button', { name: 'Take it over' }).press('Enter')
@@ -191,13 +194,23 @@ test('a thousand models: the page stands there within a second, and one of them 
   for (let i = 0; i < 20; i += 1) {
     const began = Date.now()
     await page.reload()
-    await expect(rows(page).nth(49)).toBeVisible()
+    await seen(rows(page).nth(49))
     times.push(Date.now() - began)
   }
   const p95 = times.sort((a, b) => a - b)[18]!
   console.log(`1,000 models: ${times[10]} ms in the middle, ${p95} ms at p95`)
   expect(p95).toBeLessThan(Number(process.env.NEXGILE_E2E_SLOWER ?? 1) * 1_000)
   await main(page).getByRole('button', { name: 'Show 50 more' }).click()
+  await expect(rows(page)).toHaveCount(100)
+  // whoever looks at one of them and goes back finds as many, and stands where they stood; so does whoever loads the page again there
+  const one = rows(page).nth(80).getByRole('link').first()
+  await one.click()
+  await expect(rows(page)).toHaveCount(0)
+  await page.goBack()
+  await expect(rows(page)).toHaveCount(100)
+  await expect(one).toBeInViewport()
+  await expect(one).toBeFocused()
+  await page.reload()
   await expect(rows(page)).toHaveCount(100)
   await main(page).getByRole('searchbox', { name: 'Name, provider, label or role' }).fill('number-0777')
   await main(page).getByRole('button', { name: 'Show', exact: true }).click()
@@ -243,7 +256,7 @@ test('each one sees what the role may: whoever only looks chooses nothing, and w
     await page.close()
   }
   const approver = await open(bench, context, 'trellis', { name: 'Ali Approver', roles: ['approver'] })
-  await expect(main(approver.page)).toContainText('There is no such page')
+  await expect(main(approver.page)).toContainText('The page “Models” is for people with the role “Builder”, “Operator”, “Auditor”, or “Administrator”')
   expect((await approver.api('GET', 'models/catalogue')).status()).toBe(403)
   const other = await browser.newContext()
   await bench.signInAs(other, 'Grace Globex Owner', { awning: ['administrator'] })

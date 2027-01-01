@@ -9,7 +9,7 @@ import { zipEntries, type SearchResult } from '../secret-search.ts'
 /** A made-up value: nothing else has it. */
 const SECRET = 'tK9-zQ4r+Lm7/xW2vB8nP5cY1hJ6sD3f'
 const OTHER = 'xoGh7Twq92LmvRtz4481'
-const PEM = `-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu\n-----END PRIVATE KEY-----\n`
+const PEM = `-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7\nVJTUt9Us8cKjMzEfYyjiWA4R4/M2bS1GB4t7NXp98C3SC6dVMvDu\n-----END PRIVATE KEY-----\n` // gitleaks:allow: a test value, not a secret (OPS-05)
 const linux = process.platform === 'linux' ? test : test.skip
 const has = (program: string) => Bun.which(program) !== null
 

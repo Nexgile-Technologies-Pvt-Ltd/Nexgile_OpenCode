@@ -1,7 +1,8 @@
 /** `areas/<area>/new-parts`: every part in one table, with the search and the switch of each. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -20,8 +21,6 @@ const showIn = (query: URLSearchParams): Show => SHOWS.find((one) => one === que
 /** The address follows a moment later: a browser takes only so many changes of it in a minute. */
 const PAUSE_MS = 400
 
-const plain = (text: string): string => text.toLocaleLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
-
 export type AllPartsProps = Omit<StateProps, 'part' | 'goesTo'>
 
 export function AllParts(props: AllPartsProps) {
@@ -31,6 +30,13 @@ export function AllParts(props: AllPartsProps) {
   const { all, waiting, area } = props
   const [search, setSearch] = useState(() => address.query().get('search') ?? '')
   const [show, setShow] = useState<Show>(() => showIn(address.query()))
+  const place = usePlace()
+  // the link to this page in the navigation, which names no filter
+  useEffect(() => {
+    const there = address.query().get('search') ?? ''
+    setSearch((now) => (now.trim() === there ? now : there))
+    setShow(showIn(address.query()))
+  }, [address, place])
   // "back" and a link come to the same list
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -46,10 +52,10 @@ export function AllParts(props: AllPartsProps) {
     return () => clearTimeout(timer)
   }, [search, show])
 
-  const words = plain(search).split(/\s+/).filter(Boolean)
+  const words = lookedFor(search).split(/\s+/).filter(Boolean)
   const fits = (part: PartNow): boolean => {
     const known = partOf(part.name)
-    const text = plain([part.name, titleOf(texts, part.name), known ? wordsIn(texts, known.does) : ''].join(' '))
+    const text = lookedFor([part.name, titleOf(texts, part.name), known ? wordsIn(texts, known.does) : ''].join(' '))
     return words.every((word) => text.includes(word))
   }
   const found = [...all.values()].filter(fits).sort((one, other) => titleOf(texts, one.name).localeCompare(titleOf(texts, other.name), texts.language))
@@ -61,9 +67,9 @@ export function AllParts(props: AllPartsProps) {
   useHeard(() => (shown.length === 0 ? t('newParts.nothing') : t('newParts.found', { count: shown.length })), { when: JSON.stringify([words, show]) })
 
   const columns: Column[] = [
-    { id: 'part', name: t('newParts.part'), className: '@4xl:w-[37%]' },
-    { id: 'tried', name: t('newParts.tried'), className: '@4xl:w-[19%]' },
-    { id: 'needs', name: t('newParts.needs'), className: '@4xl:w-[25%]' },
+    { id: 'part', name: t('newParts.part'), className: '@4xl:w-[33%]' },
+    { id: 'tried', name: t('newParts.tried'), className: '@4xl:w-[25%]' },
+    { id: 'needs', name: t('newParts.needs'), className: '@4xl:w-[23%]' },
     { id: 'state', name: t('newParts.state'), isUnseen: true },
   ]
   return (

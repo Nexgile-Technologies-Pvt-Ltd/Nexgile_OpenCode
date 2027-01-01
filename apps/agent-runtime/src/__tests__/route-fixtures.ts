@@ -8,8 +8,8 @@
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
-import { readCaseKey } from '@nexgile/agent-runtime/record'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal,addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
+import { addAreaEvent, readCaseKey } from '@nexgile/agent-runtime/record'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal, addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, takeEveryRole, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -395,7 +395,8 @@ async function settingThatWaits({ runtime: { settingsDesk, areaSettings, store }
 }
 
 /** The parts that the settings file of these tests leaves to the page: one that is turned, and one that waits for a second administrator. No route belongs to them. */
-const [TURNED, WAITS] = ['hosted', 'answer_sources'] as const
+export const PARTS_TO_TURN = ['hosted', 'answer_sources'] as const
+const [TURNED, WAITS] = PARTS_TO_TURN
 export const PARTS_IN_FILE = AREA_FEATURES.filter((name) => name !== TURNED && name !== WAITS)
 async function partToTurn({ runtime: { areaSettings } }: Program) {
   const row = areaSettings.stored('finance').get(`parts.${TURNED}`)?.row
@@ -610,6 +611,21 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'gone', { finance: ['operator'] })).id}` }),
   },
+  'people.who_else': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/who-else') },
+  'people.leavers': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/people-who-left') },
+  'people.is_back': {
+    who: ['administrator'],
+    keys: false,
+    status: 204,
+    request: async (program) => {
+      const { id } = await addPerson(program, 'back', { finance: ['operator'] })
+      await program.runtime.store.inArea('finance', async (tx) => {
+        await takeEveryRole(tx, id)
+        await addAreaEvent(tx, program.runtime.clock, { type: 'role.taken', v: 1, actor: { kind: 'system' }, details: { person: id, role: 'operator', hasLeft: true } })
+      })
+      return { path: `/api/v1/areas/finance/people/${id}/back` }
+    },
+  },
   'access_keys.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/access-keys') },
   'access_keys.choices': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/access-keys/choices') },
   'access_keys.create': {
@@ -649,6 +665,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     request: async (program) => (await activeRefund(program), { path: '/api/v1/areas/finance/agents/refund/letter-reader' }),
   },
   'costs.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/costs?from=2026-12-01&to=2026-12-31') },
+  'costs.beside_runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/costs/beside-runs?from=2026-12-01&to=2026-12-31') },
   'quality.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality') },
   'quality.days': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/days?package=refunds&agent=reader') },
   'quality.runs': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/quality/runs?low=true') },
@@ -865,6 +882,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'releases.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/releases?package=refund&limit=2') },
   'releases.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}` }) },
   'releases.changes': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/changes` }) },
+  'releases.stands_still': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/stands-still?by=activate` }) },
   'releases.report': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/releases/${await untouchedRelease(program)}/report` }) },
   'releases.install': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/releases', body: await newRelease() }) },
   // the area has no connection and no model for it
@@ -925,6 +943,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'visitors.code_again': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/talks/nobody/proofs/nobody/again') },
   'visitors.hand_over': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/person', { contact: 'nora@visitor.test', message: 'Hello', key: 'made-up-key' }) },
   'visitors.forget': { who: 'anyone', status: 404, request: byVisitor('/api/v1/public/finance/nobody/visitor') },
+  // what a program of somebody else can do with one over A2A: asked-without-key.integration.ts
+  'a2a_visitors.card': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/.well-known/agent-card.json') },
+  'a2a_visitors.keys': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/keys') },
+  'a2a_visitors.call': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a') },
+  'a2a_visitors.send': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/message:send') },
+  'a2a_visitors.stream': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/message:stream') },
+  'a2a_visitors.tasks': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/tasks') },
+  'a2a_visitors.task': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/tasks/none') },
+  'a2a_visitors.change_task': { who: 'anyone', status: 404, request: byVisitor('/talk/finance/nobody/a2a/tasks/none:cancel') },
   'asked.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/asked') },
   'asked.callers': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/asked/callers') },
   'asked.switch': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/asked/switch', body: { on: true, seen: 99, reason: WHY } }) },
@@ -1274,6 +1301,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.versions': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/versions` }) },
   'knowledge_bases.compare': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/compare?from=1&to=2` }) },
   'knowledge_bases.settings': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `${(await sameBase(program)).path}/settings` }) },
+  'knowledge_bases.days': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/days` }) },
   'knowledge_bases.set_settings': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings`, body: { limit: 8, sort: true } }) },
   'knowledge_bases.read_again': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings/rebuild` }) },
   'knowledge_bases.stop_rebuild': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await newBase(program)).path}/settings/rebuild` }) },
@@ -1287,6 +1315,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_groups.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/search`, body: { in: { bases: [(await sameBase(program)).id] }, question: 'refund for a night', by: 'both', limit: 3 } }) },
   'knowledge_groups.choosing': { who: 'any_role', status: 200, request: async () => ({ path: `${GROUPS_OF_BASES}/choosing` }) },
   'knowledge_groups.set_choosing': { who: ['administrator'], status: 200, request: async () => ({ path: `${GROUPS_OF_BASES}/choosing`, body: { by: 'meaning', mostUsd: 1 } }) },
+  'knowledge_groups.days': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/days?bases=${(await sameBase(program)).id}` }) },
   'knowledge_groups.measured': { who: 'any_role', status: 200, request: async (program) => ({ path: `${GROUPS_OF_BASES}/measured?bases=${(await knownBase(program)).id}` }) },
   'knowledge_groups.measure': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${GROUPS_OF_BASES}/measurements`, body: { in: { bases: [(await knownBase(program)).id] } } }) },
   'knowledge_groups.measurement': { who: 'any_role', status: 200, onlyFor: ['administrator'], request: async (program) => ({ path: `${await measuredGroup(program)}?only=missed` }) },

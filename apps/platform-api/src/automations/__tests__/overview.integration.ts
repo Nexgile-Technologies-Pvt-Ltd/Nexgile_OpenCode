@@ -333,7 +333,8 @@ describe('the numbers of the month', () => {
     await difference(month, 'automation')
     await difference(month, 'pull_request')
     await difference(month, 'pull_request', { same: true })
-    await difference(Date.parse(`${monthsAgo(1)}-30T23:00:00Z`), 'automation')
+    // the last hour of the month before, which need not have 30 days
+    await difference(Date.parse(`${monthsAgo(0)}-01T00:00:00Z`) - 3_600_000, 'automation')
     expect((await overview(p)).figures.found).toEqual({ now: 2, before: 1 })
     await setFlag('specs.drift_differences', false)
     expect((await overview(p)).figures.found).toBeNull()

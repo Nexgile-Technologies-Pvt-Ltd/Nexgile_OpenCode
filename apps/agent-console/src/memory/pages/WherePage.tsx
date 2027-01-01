@@ -7,6 +7,7 @@ import type { Texts } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -58,6 +59,7 @@ export function WherePage({ area }: { area: AreaOfMe }) {
                 {offer?.joins && <ServerTools area={area} known={known} now={data} offer={offer} />}
               </div>
             </div>
+            <AreaClock timeZone={data.timeZone} />
           </>
         )}
       </KnownPart>

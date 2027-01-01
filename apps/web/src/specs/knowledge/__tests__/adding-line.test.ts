@@ -1,7 +1,7 @@
 /** EAS-4: the line of files that are being added, against a server in memory that breaks where the test says so. */
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_FILES_AT_ONCE } from '@nexgile/platform-client'
-import { SignedPutError } from '../../../host/files/large-files'
+import { SignedPutError } from '../../../host/files/signed-request'
 import { AddLine, sentPercent, type AddEntry, type AddOptions } from '../adding/line'
 import { countsOf } from '../adding/entry-words'
 import { AddingServer, knowledgeFile, large, many, offline, ORG, pick, PROJECT, refusal, until } from './fixtures/adding-server'
@@ -676,6 +676,21 @@ describe('what became of them', () => {
     expect(server.stored.every((s) => s.file.status === 'processing')).toBe(true)
     expect(line.snapshot().entries.every((e) => e.file?.status === 'processing')).toBe(true)
   }, 15_000)
+
+  test('Try again at what somebody else had read again a moment before: the line shows how it is now, and no failure', async () => {
+    const { server, line, add, count } = setup()
+    add(many(2))
+    await until(() => count('sent') === 2)
+    for (const { file } of server.stored) Object.assign(file, { status: 'failed', failedReason: 'convert_error' })
+    await line.resume(new Map())
+    server.before = (what) => {
+      if (what !== 'specs.knowledge.retry') return
+      for (const { file } of server.stored) Object.assign(file, { status: 'ready', failedReason: null })
+      throw Object.assign(refusal('conflict', 409), { details: { reason: 'not_failed' } })
+    }
+    await line.tryAgain(line.snapshot().entries.map((e) => e.id))
+    expect(line.snapshot().entries.map((e) => [e.file?.status, e.problem])).toEqual([['ready', null], ['ready', null]])
+  })
 
   test('Leave it out deletes what cannot be used, and never a file that was here before', async () => {
     const { server, line, add, count } = setup()

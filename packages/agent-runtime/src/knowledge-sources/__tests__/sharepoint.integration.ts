@@ -73,6 +73,26 @@ describe('what is read', () => {
     expect(await w.finds(SVEN, 'laptop')).toEqual(['Lunch', 'Welcome'])
   })
 
+  test('the day on which a document was made there stays, whatever is changed, also of a page (KNW-9)', async () => {
+    const source = await guides()
+    site.page('Welcome', { parts: [{ html: '<p>The laptop lies on your table.</p>' }] })
+    const pages = (await w.sources.places(AREA, ADA, BASE, { connection: 'microsoft', within: await w.placeOf('microsoft', 'IT Service') })).places
+    await w.sources.addSystem(AREA, ADA, BASE, { connection: 'microsoft', place: pages.find(({ kind }) => kind === 'pages')!.id })
+    await w.round()
+    const before = await w.days()
+    expect(Object.keys(before).toSorted()).toEqual(['Codes', 'Printer', 'VPN', 'Welcome'])
+    expect(Object.values(before).filter(({ made, changed }) => made === null || changed === null || made > changed)).toEqual([])
+    // it says times to the second
+    await Bun.sleep(1_100)
+    docs.change('Guides/VPN.md', '# The way\n\nThe laptop finds the way with the program Tunnel.\n')
+    await w.sources.read(AREA, EDDIE, BASE, source.id)
+    await w.round()
+    const after = await w.days()
+    expect(after.VPN!.made).toBe(before.VPN!.made!)
+    expect(after.VPN!.changed!).toBeGreaterThan(before.VPN!.changed!)
+    expect({ ...after, VPN: null }).toEqual({ ...before, VPN: null })
+  })
+
   test('nothing is there yet, and then there is one', async () => {
     docs.addFolder('Guides')
     const source = await w.add('microsoft', ['IT Service', 'Documents', 'Guides'])

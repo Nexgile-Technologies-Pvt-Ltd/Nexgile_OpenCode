@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, Check, ChevronRight, CirclePause, CirclePlay, GitBranch, Play, Repeat, Search, Square, UserCheck, Workflow, X } from 'lucide-react'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
-import { routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { oneAtATime } from '@/lib/one-at-a-time'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import { formatMessageTime } from '@nexgile/ui'
 import { PanelHeaderRow } from '@/components/app-shell/PanelHeaderRow'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
 import { resolveNodeStatePill } from '@/components/app-shell/kanban/node-state-pill'
+import { useInOrder } from '@/hooks/useInOrder'
 import type {
   WorkflowListDto,
   WorkflowRunDetailDto,
@@ -23,6 +24,8 @@ import type {
   WorkflowSummaryDto,
 } from '../../../shared/types'
 import { canPause, canResume, canStop, hasEnded, isJson, RUN_STATUS_LABEL_KEYS, formatParams, stepReason } from './workflow-run-state'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
+import { useRoleAllows, useRoleCheck } from '@/host'
 
 /** The view polls while it is open: runs advance in the background. */
 const POLL_MS = 1500
@@ -37,6 +40,7 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
   const { activeWorkspaceId } = useAppShellContext()
   const { navigate } = useNavigation()
   const enabled = useAtomValue(workflowsEnabledAtom)
+  const mayAddRecipes = useRoleAllows('tasks:installRecipe')
   const [query, setQuery] = React.useState('')
   const [list, setList] = React.useState<WorkflowListDto | null>(null)
   const [detail, setDetail] = React.useState<WorkflowRunDetailDto | null>(null)
@@ -44,20 +48,24 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
 
   const selectedSlug = selected?.workflowSlug
   const selectedRunId = selected?.runId
+  const begin = useInOrder(JSON.stringify([activeWorkspaceId, query, selectedSlug, selectedRunId]))
   const refresh = React.useCallback(async () => {
     if (!activeWorkspaceId) return
+    const isToShow = begin()
     try {
       const next = await window.electronAPI.listWorkflows(activeWorkspaceId, query)
+      if (!isToShow()) return
       setList(next)
       if (selectedSlug && selectedRunId) {
-        setDetail(await window.electronAPI.getWorkflowRun(activeWorkspaceId, selectedSlug, selectedRunId))
+        const run = await window.electronAPI.getWorkflowRun(activeWorkspaceId, selectedSlug, selectedRunId)
+        if (isToShow()) setDetail(run)
       } else {
         setDetail(null)
       }
     } catch (err) {
       console.error('[Workflows] refresh failed:', err)
     }
-  }, [activeWorkspaceId, query, selectedSlug, selectedRunId])
+  }, [activeWorkspaceId, query, selectedSlug, selectedRunId, begin])
 
   React.useEffect(() => {
     void refresh()
@@ -151,10 +159,11 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
               onStart={(params) =>
                 act(async () => {
                   if (!activeWorkspaceId) return
+                  const goFromHere = navigateFromHere()
                   const started = await window.electronAPI.startWorkflow(activeWorkspaceId, { slug: wf.slug, params })
-                  setRunFormFor(null)
-                  toast.success(t('workflows.started', { title: wf.title }))
-                  openRun(started.slug, started.runId)
+                  setRunFormFor((cur) => (cur === wf.slug ? null : cur))
+                  toast.success(t('workflows.started', { title: builtIn(wf.title) }))
+                  goFromHere(routes.view.workflows({ workflowSlug: started.slug, runId: started.runId }))
                 })
               }
             />
@@ -166,19 +175,21 @@ export function WorkflowsPage({ selected }: { selected: { workflowSlug: string; 
               {recipes.map((recipe) => (
                 <div key={recipe.id} className="flex items-start justify-between gap-2 rounded-md border border-subtle p-2">
                   <div className="min-w-0">
-                    <div className="truncate text-label font-medium">{recipe.title}</div>
-                    <div className="line-clamp-2 text-label-sm text-tertiary">{recipe.goal}</div>
+                    <div className="break-words text-label font-medium">{builtIn(recipe.title)}</div>
+                    <div className="line-clamp-2 text-label-sm text-tertiary">{builtIn(recipe.goal)}</div>
                   </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={recipe.installed}
-                    aria-label={`${t('workflows.useRecipe')}: ${recipe.title}`}
-                    onClick={() => void installRecipe(recipe.id, recipe.title)}
-                  >
-                    {recipe.installed ? t('workflows.recipeInstalled') : t('workflows.useRecipe')}
-                  </Button>
+                  {mayAddRecipes && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={recipe.installed}
+                      aria-label={`${t('workflows.useRecipe')}: ${builtIn(recipe.title)}`}
+                      onClick={() => void installRecipe(recipe.id, builtIn(recipe.title))}
+                    >
+                      {recipe.installed ? t('workflows.recipeInstalled') : t('workflows.useRecipe')}
+                    </Button>
+                  )}
                 </div>
               ))}
             </section>
@@ -273,24 +284,27 @@ function WorkflowCard({
   onStart: (params: Record<string, string>) => void
 }) {
   const { t } = useTranslation()
+  const mayStart = useRoleAllows('tasks:startWorkflow')
   const [values, setValues] = React.useState<Record<string, string>>({})
   return (
-    <section className="flex flex-col gap-1.5" aria-label={workflow.title}>
+    <section className="flex flex-col gap-1.5" aria-label={builtIn(workflow.title)}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate text-label font-semibold">{workflow.title}</div>
+          <div className="break-words text-label font-semibold">{builtIn(workflow.title)}</div>
           <div className="truncate font-mono text-label-sm text-tertiary">{workflow.slug}</div>
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={!workflow.valid}
-          aria-label={`${t('workflows.run')}: ${workflow.title}`}
-          onClick={onToggleForm}
-        >
-          <Play /> {t('workflows.run')}
-        </Button>
+        {mayStart && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={!workflow.valid}
+            aria-label={`${t('workflows.run')}: ${builtIn(workflow.title)}`}
+            onClick={onToggleForm}
+          >
+            <Play /> {t('workflows.run')}
+          </Button>
+        )}
       </div>
       {!workflow.valid && <div className="text-label-sm text-destructive">{workflow.errors.join('; ') || t('workflows.invalid')}</div>}
       {formOpen && (
@@ -383,6 +397,7 @@ function RunDetail({
   onOpenSession: (sessionId: string) => void
 }) {
   const { t } = useTranslation()
+  const may = useRoleCheck()
   const params = formatParams(run.params)
   const started = run.startedAt && formatMessageTime(run.startedAt)
   return (
@@ -403,15 +418,21 @@ function RunDetail({
           )}
         </div>
         <div className="flex items-center gap-1.5">
-          <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.pause')} disabled={!canPause(run)} onClick={onPause}>
-            <CirclePause /> {t('workflows.pause')}
-          </Button>
-          <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.resume')} disabled={!canResume(run)} onClick={onResume}>
-            <CirclePlay /> {t('workflows.resume')}
-          </Button>
-          <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.stop')} disabled={!canStop(run)} onClick={onStop}>
-            <Square /> {t('workflows.stop')}
-          </Button>
+          {may('tasks:pause') && (
+            <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.pause')} disabled={!canPause(run)} onClick={onPause}>
+              <CirclePause /> {t('workflows.pause')}
+            </Button>
+          )}
+          {may('tasks:resume') && (
+            <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.resume')} disabled={!canResume(run)} onClick={onResume}>
+              <CirclePlay /> {t('workflows.resume')}
+            </Button>
+          )}
+          {may('tasks:stop') && (
+            <Button type="button" variant="secondary" size="sm" aria-label={t('workflows.stop')} disabled={!canStop(run)} onClick={onStop}>
+              <Square /> {t('workflows.stop')}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -422,7 +443,7 @@ function RunDetail({
             key={step.id}
             step={step}
             neverRun={step.state === 'pending' && hasEnded(run)}
-            canDecide={step.state === 'waiting' && run.status !== 'stopped'}
+            canDecide={step.state === 'waiting' && run.status !== 'stopped' && may('tasks:decideApproval')}
             onDecide={onDecide}
             onOpenSession={onOpenSession}
           />
@@ -477,10 +498,10 @@ function StepRow({
   const { t } = useTranslation()
   const reason = stepReason(step)
   return (
-    <li className="rounded-md border border-subtle p-2" aria-label={t('workflows.stepLabel', { title: step.title, state: step.state })}>
+    <li className="rounded-md border border-subtle p-2" aria-label={t('workflows.stepLabel', { title: builtIn(step.title), state: step.state })}>
       <div className="flex items-center gap-2">
         <KindIcon kind={step.iterations ? 'loop' : step.kind} />
-        <span className="min-w-0 flex-1 truncate text-label font-medium">{step.title}</span>
+        <span className="min-w-0 flex-1 truncate text-label font-medium">{builtIn(step.title)}</span>
         <span className="font-mono text-label-sm text-tertiary">{step.kind}</span>
         <StatePill state={step.state} neverRun={neverRun} />
         {step.sessionId && !step.items && (

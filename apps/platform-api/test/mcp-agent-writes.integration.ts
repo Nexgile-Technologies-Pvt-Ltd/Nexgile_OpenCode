@@ -1852,7 +1852,8 @@ describe('AGT-2.3: the limits of a turn', () => {
     expect(stored!.body).toBe(`Please look: ${at(p.owner, 'Olivia')}, Gus Globex, ${at(p.admin, 'Adam')}, ${at(p.admin, 'Adam again')}, ${at(p.commenter, 'Cleo')}, ${at(p.viewer, 'Vic')}, ${at(p.orgAdmin, 'Oda')}, Six and Nobody.`)
     const told = (await w.t.admin`select distinct user_id::text as u from notifications where type = 'specs.comment.mentioned' and org_id = ${A} and created_at >= ${started}`) as Array<{ u: string }>
     expect(told.map((t) => t.u).sort()).toEqual([p.owner.userId, p.admin.userId, p.commenter.userId, p.viewer.userId, p.orgAdmin.userId].sort())
-    // a person's own MCP client still may not mention someone outside the project (SPC-05's rule)
+    // a person's own MCP client still may not mention someone outside the project (SPC-05's rule); the tests before this one wrote comments in the same real minute
+    rateLimits = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
     const grant = await issueTestGrant({ db: w.t.db, userId: p.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
     tokens.push(grant.accessToken)
     const client = await connect(grant.accessToken)
@@ -3202,27 +3203,45 @@ describe('WI-2: propose_work_item_changes and the plan list_work_items reads', (
     expect(await stands()).toEqual(there)
   })
 
-  test('a project without phases says so; a Viewer is refused; a requestId retried proposes once', async () => {
+  test('a project without phases gets those that the plan makes (#2231); a Viewer is refused; a requestId retried proposes once', async () => {
     let bare = ''
     let bareKey = ''
+    let waitsKey = ''
+    let ids = { bare: '', waits: '' }
     await f.inA(async (tx) => {
       const p = await createProject(tx, f.ctx, f.people.owner, { name: 'No phases', key: 'NPH', description: 'WI-2', visibility: 'private' })
       bare = p.id
       await putMember(tx, f.ctx, f.people.owner, p.id, f.people.editor.userId, 'editor')
       const it = await createWorkItem(tx, wctx(), f.people.owner, p.id, { title: 'Unplanned' })
       bareKey = `NPH-${it.number}`
+      const waits = await createWorkItem(tx, wctx(), f.people.owner, p.id, { title: 'Waits for it' })
+      waitsKey = `NPH-${waits.number}`
+      ids = { bare: it.id, waits: waits.id }
     }, f.people.owner.userId)
-    await withTurn(await turnOf(f.people.editor, { projectId: bare }), async (c) => {
+    await w.t.admin`insert into work_item_dependencies (org_id, project_id, item_id, waits_for_id, origin, created_by) values (${A}, ${bare}, ${ids.waits}, ${ids.bare}, 'record', ${f.people.owner.userId})`
+    const bareTurn = await turnOf(f.people.editor, { projectId: bare })
+    await withTurn(bareTurn, async (c) => {
       // list_work_items on a project without phases answers none, as before (no phases, no item phase key)
       const plain = await call(c, 'list_work_items', { project: 'NPH', assignee: 'anyone' })
       expect(plain.structuredContent.phases).toBeUndefined()
       expect(plain.content[0]!.text).not.toContain('Phases, in order')
       expect(Object.keys((plain.structuredContent.items as object[])[0]!)).not.toContain('phase')
       const res = await call(c, 'propose_work_item_changes', { changes: [{ item: bareKey, phase: 'Launch', reason: 'r' }], summary: 's' })
-      expect(messageOf(res)).toBe('changes[0].phase: Launch is not a phase of this project (it has no phases yet: a person adds them with Phases… on the roadmap).')
+      expect(messageOf(res)).toBe('changes[0].phase: Launch is not a phase of this project (it has no phases yet: name the ones to make in newPhases).')
+      const plans = (newPhases: string[], first: string, second: string) => call(c, 'propose_work_item_changes', { changes: [{ item: bareKey, phase: first, reason: 'r' }, { item: waitsKey, phase: second, reason: 'r' }], newPhases, summary: 'The plan' })
+      // in their order, as the phases of a project
+      expect(messageOf(await plans(['First version', 'Later'], 'Later', 'First version'))).toContain(`${waitsKey} (First version) waits for ${bareKey} (Later)`)
+      expect(messageOf(await plans(['First version', 'Later', 'Never'], 'First version', 'Later'))).toBe('newPhases[2]: no change puts an item in Never. Leave it out, or put the items in it that belong there.')
+      expect(messageOf(await plans(['First version', 'first version'], 'First version', 'First version'))).toBe('newPhases[1]: first version is named twice.')
+      expect((await plans(['First version', 'Later'], 'first version', 'Later')).structuredContent).toEqual({ proposal: { id: 'p1', kind: 'work_item_changes' } })
       // canceling needs no phase
       expect((await call(c, 'propose_work_item_changes', { changes: [{ item: bareKey, cancel: true, reason: 'r' }], summary: 's' })).isError).toBeUndefined()
     })
+    const [card] = (await proposalsOf(bareTurn.messageId)) as Array<{ newPhases: Array<{ id: string; name: string }>; changes: Array<{ phase: { id: string; name: string } }> }>
+    expect(card!.newPhases.map((p) => p.name)).toEqual(['First version', 'Later'])
+    expect(card!.changes.map((c) => c.phase)).toEqual(card!.newPhases)
+    // nothing is made before the person presses
+    expect(await w.t.admin`select 1 from spec_project_phases where project_id = ${bare}`).toHaveLength(0)
     const viewer = await planTurn(f.people.viewer)
     await withTurn(viewer, async (c) => {
       expect(codeOf(await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's' }))).toBe('forbidden')
@@ -3230,6 +3249,7 @@ describe('WI-2: propose_work_item_changes and the plan list_work_items reads', (
     expect(await proposalsOf(viewer.messageId)).toEqual([])
     const turn = await planTurn()
     await withTurn(turn, async (c) => {
+      expect(messageOf(await call(c, 'propose_work_item_changes', { changes: [{ item: plan.keys.streaks, phase: 'core reading', reason: 'r' }], newPhases: ['core reading'], summary: 's' }))).toBe('newPhases[0]: the project has the phase Core reading already. Leave it out here, and name it in the changes.')
       const args = { changes: [{ item: plan.keys.streaks, phase: 'Core reading', reason: 'r' }], summary: 's', requestId: 'plan-retry-0001' }
       const one = await call(c, 'propose_work_item_changes', args)
       const two = await call(c, 'propose_work_item_changes', args)

@@ -46,11 +46,18 @@ export function numberAt(markdown: string, words: string): string | null {
   if (own) return own
   const looked = folded(words).slice(0, 80)
   if (looked === '') return null
+  // a value that was changed since stands in the line and not in the words
+  return nearestTo(markdown, (line) => line.includes(looked)) ?? (/\d/.test(looked) ? nearestTo(markdown, (line) => sameDigits(line).includes(sameDigits(looked))) : null)
+}
+
+const sameDigits = (s: string) => s.replace(/\d+(?:[.,]\d+)*/g, '0')
+
+function nearestTo(markdown: string, isIt: (line: string) => boolean): string | null {
   let last: string | null = null
   for (const line of markdown.split('\n')) {
     if (/^ {0,3}#{1,2}\s/.test(line)) last = null
     last = NUMBER.exec(line.slice(0, 80))?.[0] ?? last
-    if (folded(line).includes(looked)) return last
+    if (isIt(folded(line))) return last
   }
   return null
 }

@@ -3,6 +3,7 @@
  * what it finds, the table itself with the columns that somebody has chosen, one run beside it, and the views that people keep. It stands in areas that have
  * the part `runs`; the others have `RunList`.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { isHere, isInNavigation, maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
@@ -23,7 +24,7 @@ import { afterOf, type Arranged, arrangedBy, arrangedOf, isSameLook, ROWS_BY, wo
 import { makePath } from '../../case-tests/sets/address.ts'
 import { judgePath, MOST_TICKED } from '../../quality/rounds/address.ts'
 import { besideTime } from '../cards.ts'
-import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
+import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
 import { cardsFor, RunCards, useRunNumbers } from './RunCards.tsx'
@@ -31,7 +32,7 @@ import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
 import { RunColumns } from './RunColumns.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
-import { RunUses } from './RunUses.tsx'
+import type { RunUsesProps } from './RunUses.tsx'
 import { RunViews } from './RunViews.tsx'
 import { useColumns } from './use-columns.ts'
 
@@ -48,9 +49,17 @@ const HIDDEN: ReadonlySet<Arranged['sort']> = new Set(['cost', 'saved', 'score']
 /** From this width on the questions stand beside the list. */
 const BESIDE = 1280
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity', 'usage')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity', 'usage')).RunFiles }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity', 'usage')).RunBeside }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+/** Below the charts, after a press. */
+const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'inbox.problem', 'runs.find')).RunUses }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+
+/** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
+const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
+  const asked = new Set(valuesOf(filter, 'has').map((one) => one.replace(/^-/, '')))
+  return HAS.filter((one) => asked.has(one) || (one === 'score' ? cardsFor(area).includes('scores') : !(OF_SOURCES as readonly string[]).includes(one) || isHere({ feature: 'across' }, area)))
+}
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const texts = useTexts()
@@ -109,7 +118,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
 
   const rows = list.data?.rows ?? []
   const timeZone = list.data?.timeZone ?? numbers.data?.timeZone ?? 'UTC'
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const ends = rows.flatMap(({ firstAt, lastAt }) => [firstAt, lastAt]).sort()
   const times = timesIn(language, timeZone, ends[0] ?? now, ends.at(-1) ?? now)
   const found = numbers.data
@@ -144,7 +153,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
-        <RunFilter filter={filter} choices={choices} has={HAS.filter((one) => one !== 'score' || cardsFor(area).includes('scores'))} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
+        <RunFilter filter={filter} choices={choices} has={hasFor(area, filter)} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />
         <div className="ms-auto flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="inline-flex min-h-9 items-center text-label whitespace-nowrap text-secondary tabular-nums">{count}</p>
@@ -178,7 +187,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           </div>
           {detail !== null && (
             <div id="detail" className="mt-2">
-              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
+              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <OpenPage<RunUsesProps> page={USES} area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
             </div>
           )}
         </div>

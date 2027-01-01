@@ -183,7 +183,7 @@ test('a person is forgotten for good only after a yes, and nothing of them is le
   expect(JSON.stringify(await hub(bench))).not.toContain(email)
 })
 
-test('1,000 contacts: they are there on the page, and the page of HubSpot opens in less than a second', async ({ page, context, bench }) => {
+test('1,000 contacts: they are there on the page, and the page of HubSpot opens in less than a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(180_000)
   await inHub(bench, 'people', { count: 1_000 })
   await bench.tell('minutesGoBy', { minutes: 2 })
@@ -272,6 +272,8 @@ test('in German with the keyboard alone, at twice the size: a deletion that two 
   await fits(page)
   const other = await context.newPage()
   await other.goto(page.url())
+  // a press in the first moment of the form counts as the second one of a double click
+  await expect(main(other).getByRole('region', { name: /^Ausprobieren: / })).toBeVisible()
   await settled(other)
   await other.getByLabel('Number of the contact').first().fill(id)
   await main(other).getByRole('button', { name: 'Ausprobieren', exact: true }).click()

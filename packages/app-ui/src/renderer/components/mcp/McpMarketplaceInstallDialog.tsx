@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { Spinner, usePlatform } from '@nexgile/ui'
 import { openSettingsFile } from '@/lib/settings-file'
 import { useRegisterModal } from '@/context/ModalContext'
@@ -30,6 +31,8 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
 import { EgressRefusedNotice, hostOf, useEgressCheck } from '@/components/sources/SourceSignIn'
 import type { McpInstallInfo, McpInstallScope, McpInstallSummary } from '@nexgile/shared/catalog/types'
+import { useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 const RUNTIME_KEYS = {
   node: 'mcpMarketplace.runtime.node',
@@ -89,10 +92,12 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
   const credentialPage = [entry?.homepage, entry?.repository].find(url => !!url && /^https?:\/\//.test(url))
   const configPath = scope === 'global' ? info?.globalPath : info?.projectPath
 
+  const sameOpening = useSameOpening(entryId)
   const install = async () => {
     if (!entry) return
     setInstalling(true)
     setError(null)
+    const isThisOne = sameOpening()
     try {
       const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''))
       const result = await window.electronAPI.installMcpFromMarketplace(workspaceId, {
@@ -111,7 +116,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
         description: t(scope === 'global' ? 'mcpMarketplace.install.installedGlobal' : 'mcpMarketplace.install.installedProject'),
       })
       onInstalled(result.install)
-      onClose()
+      if (isThisOne()) onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -188,6 +193,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
               </ul>
             )}
 
+            <SavingFields saving={installing} className="contents">
             <fieldset className="flex min-w-0 flex-col gap-1.5">
               <legend className="mb-1 text-label font-medium text-foreground">{t('mcpMarketplace.install.installTo')}</legend>
               {(['global', 'project'] as const).map((option) => {
@@ -242,7 +248,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                     <Input
                       type={input.isSecret ? 'password' : 'text'}
                       autoComplete="off"
-                      spellCheck={false}
+                      spellCheck={false} {...(input.isSecret && KEY_FIELD)}
                       aria-label={input.name}
                       placeholder={input.default && !input.isSecret ? input.default : undefined}
                       value={values[input.name] ?? ''}
@@ -262,6 +268,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                 )}
               </section>
             )}
+            </SavingFields>
 
             <p className="text-label-sm text-muted-foreground">{t('mcpInstall.trustWarning')}</p>
           </div>

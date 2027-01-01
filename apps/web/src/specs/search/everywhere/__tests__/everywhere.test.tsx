@@ -36,8 +36,23 @@ describe('the page', () => {
     expect([...html.matchAll(/data-search-tab="([a-z]+)"/g)].map((m) => m[1])).toEqual(['all', 'requirements', 'designs', 'knowledge', 'feedback', 'work', 'tests', 'comments', 'code', 'skills'])
     expect(tagWith(html, 'data-search-tab="all"')).toMatch(/aria-selected="true".*tabindex="0"/i)
     expect(tagWith(html, 'data-search-tab="knowledge"')).toMatch(/aria-selected="false".*tabindex="-1"/i)
+    // Firefox makes a box that scrolls a stop of its own
+    expect(tagWith(html, 'data-search-tabs')).toMatch(/tabindex="-1"/i)
     expect(textOf(html)).toContain('Knowledge 1 1 result')
     expect(textOf(html)).toContain('Designs 0 0 results')
+  })
+
+  test('before the first numbers each tab keeps the room of one, so that none moves away under the pointer; not without a question, and not for code', () => {
+    const rooms = (html: string) => html.split('data-search-tab-room').length - 1
+    const nothing: EverywhereState = { ...answered([]), page: null, items: [] }
+    const waiting = page({}, { ...nothing, status: 'loading' })
+    expect(rooms(waiting)).toBe(9)
+    expect(waiting.slice(waiting.indexOf('data-search-tab="code"'), waiting.indexOf('data-search-tab="skills"'))).not.toContain('data-search-tab-room')
+    // the first picture, before the page began to ask
+    expect(rooms(page({}, { ...nothing, status: 'idle' }))).toBe(9)
+    expect(rooms(page({ words: '' }, { ...nothing, status: 'idle' }))).toBe(0)
+    expect(rooms(page({}, { ...nothing, status: 'error' }))).toBe(0)
+    expect(rooms(page({}, answered(items)))).toBe(0)
   })
 
   test('a place that this person has not got has no tab', () => {
@@ -131,6 +146,18 @@ describe('the code of a project', () => {
     expect(textOf(reader)).toContain(en('specs.search.code.askInstead'))
     expect(code({ page: found({ state: 'no_answer' }) })).toContain('data-search-code-retry')
     expect(textOf(code({ page: found({ state: 'asleep' }), waking: true }))).toContain(en('specs.search.code.waking', { project: 'Nexus' }))
+  })
+
+  test('some are only in the machine: they are named under what was found, with the way to start it', () => {
+    const items = [{ repository: 'acme/app', path: 'src/lock.ts', startLine: 1, endLine: 2, line: 1, symbols: [], text: 'lockout', marks: [], commit: 'abc', url: null }] as SearchCodePage['items']
+    const page = (state: 'asleep' | 'no_answer', repositories = ['acme/old'], count = 1) => ({ page: found({ items, machine: { state, repositories, count } }) })
+    const asleep = code(page('asleep'))
+    expect([asleep.includes('data-search-code-hit'), asleep.includes('data-search-code-wake'), textOf(asleep).includes(en('specs.search.code.machineAsleep', { count: 1, repositories: 'acme/old' }))]).toEqual([true, true, true])
+    expect(code(page('asleep'), { mayWake: false })).not.toContain('data-search-code-wake')
+    expect(textOf(code(page('asleep', ['acme/a', 'acme/b'], 9)))).toContain('acme/a and acme/b and 7 more were not searched')
+    expect(code(page('no_answer'))).toContain('data-search-code-retry')
+    const waking = code({ ...page('asleep'), waking: true })
+    expect([waking.includes('data-search-code-hit'), waking.includes('data-search-code-wake'), textOf(waking).includes(en('specs.search.code.waking', { project: 'Nexus' }))]).toEqual([true, false, true])
   })
 
   test('the lines as they are written, where they are, and the repositories that were left out', () => {

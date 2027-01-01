@@ -722,10 +722,18 @@ describe('DPH-4: a rule for which the agent names nothing', () => {
   test('WLK-1: the home of a product without code says nothing of code; once a repository is connected it says how sure the rules are', async () => {
     const { projectId, documentId } = await deepPage((fileId) => ({ sources: [{ anchor: 'AC-BIL-001.1', fileId, quote: HANDBOOK }] }))
     const home = async () => ProjectHome.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${projectId}/home`)).body).rules
+    const list = async () => FeatureRuleList.parse((await w.call(P.viewer, 'GET', `${org()}/documents/${documentId}/rules`)).body)
     expect((await states(documentId)).map((s) => s[1])).toContain('concluded')
     expect(await home()).toBeNull()
+    // #2231: and beside the criteria of its pages neither; what a person confirmed is counted all the same
+    const before = await list()
+    expect(before).toMatchObject({ withoutCode: true, certainty: { concluded: 3, withoutEvidence: 1 } })
+    const { id, text } = before.items.find((r) => r.ref === 'AC-BIL-001.2')!
+    expect((await w.call(P.owner, 'PUT', `${org()}/documents/${documentId}/rules/${id}/confirmation`, { text })).status).toBe(200)
+    expect(await home()).toEqual({ features: 1, counts: { read: 0, concluded: 2, observed: 0, confirmed: 1, withoutEvidence: 1 }, withoutCode: true })
     await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, { userId: P.owner.userId, source: 'person' }, projectId, { gitRepositoryId: git.alpha }), { userId: P.owner.userId })
-    expect(await home()).toMatchObject({ features: 1, counts: { read: 0, observed: 0, confirmed: 0, concluded: 3 } })
+    expect(await home()).toEqual({ features: 1, counts: { read: 0, concluded: 2, observed: 0, confirmed: 1, withoutEvidence: 1 } })
+    expect(await list()).not.toHaveProperty('withoutCode')
   })
 
   test('a page for which nothing at all is named: every rule, and no title of a requirement; in the language of the project', async () => {

@@ -112,6 +112,22 @@ describe('errors', () => {
     expect((await call()).retryable).toBe(true)
   })
 
+  test("a JWT that GitHub refuses is made once more by GitHub's time, and only once; a refusal without another time stays one", async () => {
+    const expired = json({ message: "'Expiration time' claim ('exp') must be a numeric value representing the future time at which the assertion expires" }, 401, { date: new Date(NOW - 600_000).toUTCString() })
+    const times: number[] = []
+    const auth = (another: string | null) => ({ kind: 'jwt' as const, jwt: 'first', again: async (at: number) => { times.push(at); return another } })
+    const good = client([expired, json({ token: 'x' })])
+    expect((await good.c.request<{ token: string }>({ endpoint: 'e', method: 'POST', path: '/x', json: { a: 1 }, auth: auth('second') })).data.token).toBe('x')
+    expect(good.seen.map((s) => [s.method, s.headers.authorization, s.body])).toEqual([['POST', 'Bearer first', '{"a":1}'], ['POST', 'Bearer second', '{"a":1}']])
+    const bad = client([expired])
+    await expect(bad.c.request({ endpoint: 'e', path: '/x', auth: auth('second') })).rejects.toBeInstanceOf(GitHubAuthError)
+    expect(bad.seen).toHaveLength(2)
+    const other = client([json({ message: 'Bad credentials' }, 401)])
+    await expect(other.c.request({ endpoint: 'e', path: '/x', auth: auth(null) })).rejects.toBeInstanceOf(GitHubAuthError)
+    expect(other.seen).toHaveLength(1)
+    expect(times).toEqual([NOW - 600_000, NOW - 600_000, Number.NaN])
+  })
+
   test('a repository without a commit is a repository whose branch is not there; another 409 is not', async () => {
     const { c } = client([json({ message: 'Git Repository is empty.' }, 409), json({ message: 'Reference update failed' }, 409)])
     const call = () => c.request({ endpoint: 'git.ref', path: '/repos/acme/new/git/ref/tags/v1', auth: { kind: 'none' } }).catch((e) => e)

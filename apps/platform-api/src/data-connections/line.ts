@@ -7,6 +7,7 @@ import { lookup } from 'node:dns/promises'
 import { connect as openSocket, isIP, type Socket } from 'node:net'
 import { type Around, SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { blockedRange } from '../http/safe-fetch.ts'
+import { leave } from '../modules/installation/gate.ts'
 
 export interface LineRules {
   /** CIDRs. */
@@ -40,6 +41,7 @@ const isPlainUrl = ({ protocol }: URL): boolean => protocol === 'http:'
 export function lineOf(rules: LineRules, { isPlain }: { isPlain: boolean }): Required<Pick<Around, 'fetch' | 'connect'>> {
   return {
     async fetch(input, init) {
+      leave('sources')
       const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url)
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw no('not_reachable', 'This address is not called.')
       if (isPlainUrl(url) && !isPlain) throw no('not_encrypted', `The address "${url.hostname}" is only called on an encrypted connection.`)
@@ -53,6 +55,7 @@ export function lineOf(rules: LineRules, { isPlain }: { isPlain: boolean }): Req
       return fetch(url, { ...init, headers, redirect: 'manual' })
     },
     async connect({ host, port }, signal) {
+      leave('sources')
       let last: unknown = no('not_reachable', 'The machine does not answer.')
       const found = await addressesOf(host, rules, isPlain)
       for (const [at, address] of found.entries()) {

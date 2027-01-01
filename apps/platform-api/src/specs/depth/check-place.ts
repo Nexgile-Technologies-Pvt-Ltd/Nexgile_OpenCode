@@ -10,7 +10,7 @@
  * Only a requirement that is written gets any of it: one that waits as a suggestion, or on a card, is not there yet. It is placed once it is.
  */
 import type { OrgTx } from '@nexgile/db'
-import { ANSWER_LIMITS, COMMENT_LIMITS, FLAG_LIMITS, type CommentAnchor, type CommentOffer, type FindingKind, type ReviewWalkAnswer } from '@nexgile/platform-client'
+import { ANSWER_LIMITS, COMMENT_LIMITS, FLAG_LIMITS, type CommentOffer, type FindingKind, type ReviewWalkAnswer } from '@nexgile/platform-client'
 import type { SpecAnchor } from '@nexgile/spec-editor'
 import { wordsOf } from '@nexgile/spec-model'
 import { casedRequirementsOf, type CasedCriterion } from '@nexgile/spec-model/cased-requirements'
@@ -19,7 +19,7 @@ import { wordsIn } from '@nexgile/spec-model/depth-shown'
 import type { AskedQuestion, FindingCourse, RequirementCourse } from '@nexgile/spec-model/depth-course'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { ApiError } from '../../http/errors.ts'
-import { insertThread } from '../comments.ts'
+import { insertThread, rangeAnchor } from '../comments.ts'
 import type { StoredPlace } from '../comment-kinds.ts'
 import { casesFor } from '../requirement-cases/list.ts'
 import { requirementSha } from '../requirement-cases/rows.ts'
@@ -98,6 +98,8 @@ interface Placing {
 }
 
 async function place(env: DepthCheckEnv, tx: OrgTx, p: Placing, some: readonly CheckedRequirementRow[]): Promise<void> {
+  // the page before its requirements, as for whoever takes the page back
+  await tx.named('specs.depth_check.place_page')`select 1 from spec_documents where org_id = ${tx.orgId} and id = ${p.documentId} for no key update`
   // two at the same moment: the second one finds what the first one did
   await tx.named('specs.depth_check.place_lock')`select pg_advisory_xact_lock(hashtextextended(${`depth_check:${p.documentId}`}, 0))`
   const rows = (await toPlace(tx, p.documentId)).filter((r) => some.some((s) => s.id === r.id))
@@ -130,7 +132,7 @@ async function placeThreads(env: DepthCheckEnv, tx: OrgTx, p: Placing, rows: rea
   const thread = async (anchor: SpecAnchor, body: string, said: { kind: FindingKind; says: string; from: string; line: string; who?: string | null; answers?: ReviewWalkAnswer[]; offer?: CommentOffer | null; other?: StoredPlace | null }): Promise<string> => {
     const { kind, says, from, line, who, answers = [], offer, other } = said
     const made = await insertThread(env.comments, tx, { ...actor, userId: p.userId }, p.documentId, {
-      anchor: { type: 'range', start: anchor.start, end: anchor.end, quote: anchor.quote } as CommentAnchor,
+      anchor: rangeAnchor(anchor),
       body: cutChars(body, COMMENT_LIMITS.bodyChars),
       mentions: [],
       kind,

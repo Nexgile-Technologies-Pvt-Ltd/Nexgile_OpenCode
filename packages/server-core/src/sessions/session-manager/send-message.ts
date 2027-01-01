@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import { connectEditorServers } from './editor-servers'
 import { takeBackgroundInbox } from './delegation'
 import { takeTeamTurnContext } from './agent-teams'
 import { type ChatOptions, AbortReason } from '@nexgile/shared/agent'
@@ -75,6 +76,8 @@ import { releaseSelectionGuardUnless } from '../../artifacts/selection-guards'
 import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart-note'
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
+import { beginTurnCloud, turnCloudNote } from './cloud-sign-in'
+import { beginTurnSecrets, turnSecretsNote } from './own-secrets'
 import { beginTurnGit, turnGitNote } from './person-git'
 import { beginTurnShell } from './shell-env'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
@@ -118,7 +121,7 @@ async function refuseTurn(this: SessionManager, managed: ManagedSession, content
   managed.unheard = undefined
   this.persistSession(managed)
   await this.flushSession(managed.id)
-  this.sendEvent({ type: 'error', sessionId: managed.id, error: content }, managed.workspace.id)
+  this.sendEvent({ type: 'error', sessionId: managed.id, error: content, title: errorTitle }, managed.workspace.id)
   this.sendEvent({ type: 'complete', sessionId: managed.id }, managed.workspace.id)
   this.emitSessionComplete({ sessionId: managed.id, workspaceId: managed.workspace.id, reason: 'error', finalText: content, refused: true, tokenUsage: managed.tokenUsage })
 }
@@ -329,6 +332,7 @@ export async function sendAdmittedMessage(
       sessionLog.warn(`sendMessage: could not hand the browser back for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`)
     }
     this.computerUseHost?.messageFrom?.(sessionId, options?.sender ? undefined : options?.author?.id)
+    this.phoneToolHost?.messageFrom(sessionId, options?.sender ? undefined : options?.author?.id)
   }
 
   // Clear any pending plan execution state when a new user message is sent.
@@ -395,8 +399,10 @@ export async function sendAdmittedMessage(
     // it corrects the running work and should be steered in (steerQueuedIfDecided). Recording
     // first keeps send order and leaves the queue the single source of truth.
     // One that a rule asks about waits for its own turn, which begins with the question
-    const decideDelivery = !looked?.held && canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
-    const behavior = decideDelivery || looked?.held ? 'queue' : configured
+    // SHW-4: into a turn that answers a reader of the shared chat nothing is steered, since that turn may do less than whoever works here can ask for
+    const waits = !!looked?.held || !!managed.turnReader
+    const decideDelivery = !waits && canSteerTextPayload(attachments, storedAttachments, options) && this.decisionFeatureActive('midTurnMessages')
+    const behavior = decideDelivery || waits ? 'queue' : configured
 
     // Create user message for UI
     const userMessage: Message = {
@@ -449,6 +455,8 @@ export async function sendAdmittedMessage(
       (managed.turnSteers ??= []).push(message)
       noteSteerAuthor(managed, options)
       this.personGitHost?.turnChanged(sessionId)
+      this.ownSecretsHost?.turnChanged(sessionId)
+      this.cloudSignInHost?.turnChanged(sessionId)
       // Part of the running turn, not a prompt: the turn's Undo stays with the prompt that started it
       userMessage.steered = true
       noteJoined(managed, userMessage.id)
@@ -767,7 +775,7 @@ export async function sendAdmittedMessage(
   let pluginPlan: PluginTurnPlan | null = null
   if (!options?.hidden && !isCompactCommand) {
     try {
-      pluginPlan = planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed), resolveInvocation: !customSlash })
+      pluginPlan = forChat(managed.id, () => planPluginTurn(managed.workspace.rootPath, message, managed.workingDirectory, { isSkillAllowed: skillCheckForSession(managed), resolveInvocation: !customSlash }))
       if (pluginPlan.activated.length > 0) {
         sessionLog.info(`Plugins active for this turn: ${pluginPlan.activated.map(a => a.keyword ? `${a.pluginName} ("${a.keyword}")` : a.pluginName).join(', ')}`)
       }
@@ -815,7 +823,7 @@ export async function sendAdmittedMessage(
 
       const requiredSources = new Set<string>(pluginPlan?.sourceSlugs ?? [])
       for (const slug of turnSkillSlugs) {
-        const skill = loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory)
+        const skill = forChat(managed.id, () => loadSkillBySlug(workspaceRoot, slug, managed.workingDirectory))
         if (skill?.metadata.requiredSources) {
           for (const src of skill.metadata.requiredSources) {
             requiredSources.add(src)
@@ -1028,6 +1036,10 @@ export async function sendAdmittedMessage(
     if (specsNote) turnContext.push(specsNote)
     const gitNote = isCompactCommand ? null : turnGitNote(managed)
     if (gitNote) turnContext.push(gitNote)
+    const cloudNote = isCompactCommand ? null : turnCloudNote(managed)
+    if (cloudNote) turnContext.push(cloudNote)
+    const secretsNote = isCompactCommand ? null : turnSecretsNote(managed)
+    if (secretsNote) turnContext.push(secretsNote)
     const signInsNote = isCompactCommand ? null : turnSignInsNote(managed)
     if (signInsNote) turnContext.push(signInsNote)
     // The first page of the repository's wiki, once in a chat (WIS-3)
@@ -1377,13 +1389,15 @@ async function agentOfTurn(this: SessionManager, managed: ManagedSession, sendSp
   }
 
   await beginTurnGit.call(this, managed)
+  await beginTurnSecrets.call(this, managed)
+  await beginTurnCloud.call(this, managed)
   await beginTurnShell.call(this, managed)
 
   // Get or create the agent (lazy loading). Its internal cold-session build
   // now sees fresh tokens (or correctly-needs_auth failed sources, since
   // ensureFreshToken mirrors the disk write to source.config in-memory).
   // Whether the workspace's repository has a wiki (WIS-3) is known before the agent gets its tools: one of them reads it
-  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed)])
+  await Promise.all([this.lookForRepositoryWiki(managed), this.lookForDatabases(managed), this.lookForComputers(managed)])
   const agent = await this.getOrCreateAgent(managed)
   sendSpan.mark('agent.ready')
   return { agent, sources }
@@ -1442,6 +1456,8 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
   }
   // The specs of a Cowork workspace's repositories, for the person this turn works for (CWK-1)
   await this.connectCoworkSpecs(managed)
+  // Those that the person entered in the editor that they use the chat from (CLI-3)
+  await connectEditorServers.call(this, managed)
 
   // Continued from another session: the summary this first turn carries may still be generating
   // (the agent above was set up meanwhile)

@@ -1,9 +1,12 @@
 /** What `AfterRestore.tsx` shows: that the actions of an area wait, how many nobody can tell about, what was done outside since, and the form with which an operator opens it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Answer } from '../api/client.ts'
 import { areaPath } from '../state/address.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
+import { useOpened } from '../state/use-opened.ts'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorWords } from '../ui/ErrorNotice.tsx'
 import { FIELD } from '../ui/field.ts'
@@ -55,6 +58,7 @@ export function Restored({ area, known: { recovery, waiting, otherRuns, since, t
               )}
             </div>
             {since !== null && <Since since={since} timeZone={timeZone} />}
+            {(recovery.backTo !== null || (since !== null && since.count > 0)) && <AreaClock timeZone={timeZone} of="here" />}
             {area.roles.includes(OPEN) &&
               (otherRuns === 'no' ? (
                 <OpenForm areaId={area.id} at={at} refresh={refresh} onSend={onSend} />
@@ -75,10 +79,10 @@ const STEP = 50
 /** What the Runtime did outside after the moment to which it went back: what an operator looks for in the business systems. */
 function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Answer<'recovery.get'>['since']>; timeZone: string }) {
   const { t, language } = useTexts()
-  const [shown, setShown] = useState(STEP)
+  const [shown, setShown] = useOpened('restored', STEP)
   const [words, setWords] = useState('')
-  const wanted = words.trim().toLocaleLowerCase(language)
-  const found = useMemo(() => (wanted === '' ? actions : actions.filter(({ action, about, key }) => [action, about.join(', '), key ?? ''].some((one) => one.toLocaleLowerCase(language).includes(wanted)))), [actions, wanted, language])
+  const wanted = lookedFor(words.trim())
+  const found = useMemo(() => (wanted === '' ? actions : actions.filter(({ action, about, key }) => [action, about.join(', '), key ?? ''].some((one) => lookedFor(one).includes(wanted)))), [actions, wanted, language])
   const columns = useMemo(() => COLUMNS.map((id) => ({ id, name: t(`restore.since.${id}`) })), [t])
   if (count === 0) return <p className="mt-2 max-w-prose">{t('restore.since.none')}</p>
   return (
@@ -111,7 +115,7 @@ function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Ans
               <Row key={`${runId} ${action} ${about.join(' ')}`}>
                 <RowName className="font-medium wrap-anywhere">{visible(action)}</RowName>
                 <Cell of="about">
-                  <span className="wrap-anywhere">{visible(about.join(', '))}</span>
+                  <span className="wrap-anywhere">{about.map(visible).join(', ')}</span>
                 </Cell>
                 <Cell of="key">
                   <span className="wrap-anywhere">{key === null ? t('restore.since.no_key') : visible(key)}</span>

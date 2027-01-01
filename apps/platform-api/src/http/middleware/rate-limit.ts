@@ -11,13 +11,17 @@ import { ApiError } from '../errors.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent-client.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
+import { networkOf } from './client-ip.ts'
 
-export type RateLimitKey = 'ip' | 'user' | 'org' | 'token' | 'runner' | 'global'
+export type RateLimitKey = 'ip' | 'user' | 'caller' | 'org' | 'token' | 'runner' | 'global'
 
-export const RATE_LIMIT_KEYS: readonly RateLimitKey[] = ['ip', 'user', 'org', 'token', 'runner', 'global']
+export const RATE_LIMIT_KEYS: readonly RateLimitKey[] = ['ip', 'user', 'caller', 'org', 'token', 'runner', 'global']
 
 export interface RateLimitRule {
-  /** What is counted: per caller address, person, organisation, API token, runner, or one counter for everyone. */
+  /**
+   * What is counted: per caller address, person, organisation, API token, runner, or one counter for everyone. `user` counts what a token of the
+   * organisation asks for as requests of whoever made it, together with their own in the app; for `caller` such a token is somebody of its own.
+   */
   key: RateLimitKey
   limit: number
   windowSeconds: number
@@ -205,18 +209,20 @@ export function failedTokens(store: RateLimitStore, addressKey: string, limit: n
 
 /** The value a rule counts by. Callers without the right identity fall back to their address. */
 export function rateLimitSubject(rule: RateLimitRule, principal: Principal, clientIp: string): string {
-  const p = principal as Principal & { userId?: string; orgId?: string; tokenId?: string; runnerInstanceId?: string }
+  const p = principal as Principal & { userId?: string; orgId?: string; tokenId?: string; tokenKind?: string; runnerInstanceId?: string }
   switch (rule.key) {
     case 'ip':
-      return `ip:${clientIp}`
+      return `ip:${networkOf(clientIp)}`
     case 'user':
-      return p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
+    case 'caller':
+      return p.tokenKind === 'service' ? `token:${p.tokenId}` : p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'org':
-      return p.orgId ? `org:${p.orgId}` : p.userId ? `user:${p.userId}` : `ip:${clientIp}`
+      return p.orgId ? `org:${p.orgId}` : p.userId ? `user:${p.userId}` : `ip:${networkOf(clientIp)}`
     case 'token':
-      return p.tokenId ? `token:${p.tokenId}` : `ip:${clientIp}`
+      return p.tokenId ? `token:${p.tokenId}` : `ip:${networkOf(clientIp)}`
     case 'runner':
-      return p.runnerInstanceId ? `runner:${p.runnerInstanceId}` : `ip:${clientIp}`
+      return p.runnerInstanceId ? `runner:${p.runnerInstanceId}` : `ip:${networkOf(clientIp)}`
     case 'global':
       return 'global'
   }

@@ -15,7 +15,7 @@ import { MAX_FILE_CHARS, languageOf, isGenerated, printsOf, tokensOf, type Print
 import { MIN_LINES } from '@nexgile/shared/public-code/compare'
 import { wfpOf } from '@nexgile/shared/public-code/wfp'
 import { RUNNER_PUBLIC_CODE_LIMITS as LIMITS } from '@nexgile/platform-client/internal'
-import { READING_GIT, readingGitEnv } from '../trust/summary.ts'
+import { READING_GIT, readingFilesEnv, readingGitEnv } from '../trust/summary.ts'
 
 const GIT_MS = 30_000
 const MAX_OUTPUT = 128 * 1024 * 1024
@@ -45,12 +45,12 @@ export class NoBase extends Error {
   override name = 'NoBase'
 }
 
-async function git(cwd: string, args: readonly string[], opts: { input?: string; most?: number } = {}): Promise<{ code: number | null; out: Buffer; isCut: boolean }> {
+async function git(cwd: string, args: readonly string[], opts: { input?: string; most?: number; env?: NodeJS.ProcessEnv } = {}): Promise<{ code: number | null; out: Buffer; isCut: boolean }> {
   return new Promise((done) => {
     const parts: Buffer[] = []
     let size = 0
     let isCut = false
-    const child = spawn('git', [...READING_GIT, '-c', 'core.quotePath=false', '-C', cwd, ...args], { env: readingGitEnv(), stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = spawn('git', [...READING_GIT, '-c', 'core.quotePath=false', '-C', cwd, ...args], { env: opts.env ?? readingGitEnv(), stdio: ['pipe', 'pipe', 'ignore'] })
     const timer = setTimeout(() => { isCut = true; child.kill('SIGKILL') }, GIT_MS)
     child.stdout.on('data', (part: Buffer) => {
       size += part.length
@@ -183,9 +183,11 @@ export async function newCode(cwd: string, opts: { base?: string; head?: string;
   const base = await forkPoint(top, opts.base, head ?? 'HEAD')
   const range = [base, ...(head ? [head] : [])]
   const common = ['--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=all', '-M', '-l2000']
+  // a commit holds its files as Git keeps them, and the folder holds them as they are written
+  const env = head ? readingGitEnv() : await readingFilesEnv(top)
   const [raw, patch, unknown] = await Promise.all([
-    git(top, ['diff', '--raw', '-z', '--no-abbrev', '--diff-filter=ACMR', ...common, ...range, '--']),
-    git(top, ['diff', '-p', '-U0', '--diff-filter=CMR', ...common, ...range, '--']),
+    git(top, ['diff', '--raw', '-z', '--no-abbrev', '--diff-filter=ACMR', ...common, ...range, '--'], { env }),
+    git(top, ['diff', '-p', '-U0', '--diff-filter=CMR', ...common, ...range, '--'], { env }),
     head ? null : git(top, ['ls-files', '--others', '--exclude-standard', '-z']),
   ])
   if (raw.code !== 0 && !raw.isCut) throw new NoBase('Git could not compare the branch.')

@@ -20,6 +20,7 @@
  * Names other people chose are React text, never HTML.
  */
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Bot, FolderGit2, Layers, Monitor, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
@@ -50,6 +51,10 @@ import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
 import { OrgContainersPanel } from '../OrgContainersPanel'
+import { OrgPhonesPanel } from '../OrgPhonesPanel'
+import { OrgFileLimitPanel } from '../OrgFileLimitPanel'
+import { AllowDialog } from '../repository-rights/AllowDialog'
+import { PlaceOnList, withRights } from '../repository-rights/PlaceOnList'
 import { CodeIndexDialog } from './CodeIndexDialog'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
@@ -160,7 +165,7 @@ export default function WorkspacesPage() {
         title={t('web.settings.workspaces.directory')}
         icon={Layers}
         toolbar={specsAllowed && (
-          <fieldset className="flex w-fit max-w-full min-w-0 gap-1 rounded-lg bg-sunken p-1 text-label-sm max-sm:w-full" data-workspaces-view={view}>
+          <fieldset className="grid w-full min-w-0 grid-cols-2 gap-1 rounded-lg bg-sunken p-1 text-label-sm sm:flex sm:w-fit sm:max-w-full sm:flex-wrap" data-workspaces-view={view}>
             <legend className="sr-only">{t('web.settings.workspaces.show')}</legend>
             {views.map(option => (
               <label key={option} className="relative flex flex-1 cursor-pointer sm:flex-none">
@@ -188,6 +193,8 @@ export default function WorkspacesPage() {
         {view === 'interactive' ? <InteractiveWorkspaces {...list} /> : <AgentWorkspaces key={view} kind={view} {...list} />}
       </SettingsCard>
       <OrgContainersPanel canEdit={memberAllows(org, 'org.update')} />
+      <OrgPhonesPanel canEdit={memberAllows(org, 'org.update')} />
+      <OrgFileLimitPanel canEdit={memberAllows(org, 'org.update')} />
 
       {dialog?.open.kind === 'access' && (
         <AccessDialog
@@ -269,7 +276,7 @@ function InteractiveWorkspaces({ onProblem, onOpen }: ListProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { status, items, error, retrying, store } = useWorkspaces(org.orgId)
-  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name, shownLocale()) || a.id.localeCompare(b.id, shownLocale()))
   const snapshot: PagedListSnapshot<Workspace> = { items: sorted, status, error: status === 'error' ? error : null, hasMore: false, loadingMore: false }
   const changes: RowChanges = { put: ws => store.upsert(ws), drop: id => store.remove(id) }
   return (
@@ -560,6 +567,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
   const [person, setPerson] = useState('')
   const [role, setRole] = useState<WorkspaceMemberRole>('editor')
   const [removing, setRemoving] = useState<string | null>(null)
+  const [allowing, setAllowing] = useState<WorkspaceAccessEntry | null>(null)
 
   const members = state?.members ?? []
   const memberOf = (userId: string) => members.find(m => m.userId.toLowerCase() === userId.toLowerCase())
@@ -604,7 +612,8 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
       const answer = await platform.call('workspaces.access.set', { params: { orgId: org.orgId, workspaceId: ws.id, userId: chosen.userId }, body: { role: addRole } })
       put(answer.access)
       setPerson('')
-      return t('web.settings.workspaces.added', { name, role: t(MEMBER_ROLE_KEYS[addRole]) })
+      // CTL-5: added, and closed for them until they may read what is in it
+      return t(answer.access.closed ? 'web.settings.git.rights.addedClosed' : 'web.settings.workspaces.added', { name, role: t(MEMBER_ROLE_KEYS[addRole]) })
     })
   }
 
@@ -614,6 +623,14 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
       const answer = await platform.call('workspaces.access.set', { params: { orgId: org.orgId, workspaceId: ws.id, userId: entry.userId }, body: { role: next } })
       put(answer.access)
       return t('web.settings.workspaces.roleChanged', { name: entryName(entry), role: t(MEMBER_ROLE_KEYS[next]) })
+    })
+  }
+
+  /** CTL-5: what an owner allowed by name ends. */
+  function takeBack(entry: WorkspaceAccessEntry) {
+    void run(async () => {
+      put(withRights(entry, await platform.call('workspaces.access.allow', { params: { orgId: org.orgId, workspaceId: ws.id, userId: entry.userId }, body: { repositoryIds: [] } })))
+      return t('web.settings.git.rights.takenBack', { person: entryName(entry) })
     })
   }
 
@@ -688,7 +705,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                             disabled={busy}
                             aria-label={t('web.settings.workspaces.roleOf', { name })}
                             onChange={event => change(entry, event.target.value as WorkspaceMemberRole)}
-                            className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
+                            className="h-8 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
                           >
                             {options.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
                           </select>
@@ -700,6 +717,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                         </SecondaryButton>
                       </div>
                     )}
+                    <PlaceOnList entry={entry} name={name} mayAllow={memberAllows(org, 'workspace.repository.allow')} busy={busy} onAllow={() => setAllowing(entry)} onTakeBack={() => takeBack(entry)} />
                   </li>
                 )
               })}
@@ -719,7 +737,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                       value={person}
                       disabled={busy}
                       onChange={event => setPerson(event.target.value)}
-                      className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                      className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
                     >
                       <option value="">{t('web.settings.workspaces.choosePerson')}</option>
                       {addable.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m, t('web.settings.members.unnamed'))}</option>)}
@@ -733,7 +751,7 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
                       disabled={busy}
                       aria-describedby={onlyLooks ? `${id}-viewer-only` : undefined}
                       onChange={event => setRole(event.target.value as WorkspaceMemberRole)}
-                      className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                      className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
                     >
                       {addRoles.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
                     </select>
@@ -753,6 +771,19 @@ function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; init
         <div role="tabpanel" id={`${id}-panel-secrets`} aria-labelledby={`${id}-tab-secrets`} className="flex flex-col gap-4" data-owner-tab="secrets">
           <SecretsPage scope={{ kind: 'workspace', workspaceId: ws.id }} onWorkspaceGone={onGone} />
         </div>
+      )}
+      {allowing?.closed && (
+        <AllowDialog
+          orgId={org.orgId}
+          place={{ workspace: ws, person: { userId: allowing.userId, name: entryName(allowing) }, closed: allowing.closed, repositories: allowing.repositories ?? [], allowed: allowing.allowed ?? [] }}
+          onClose={() => setAllowing(null)}
+          onAllowed={(answer) => {
+            put(withRights(allowing, answer))
+            setProblem(null)
+            setNotice(t(answer.closed ? 'web.settings.git.rights.allowedNotYet' : 'web.settings.git.rights.allowed', { person: entryName(allowing), workspace: ws.name }))
+            setAllowing(null)
+          }}
+        />
       )}
     </SettingsDialog>
   )
@@ -869,7 +900,7 @@ function TransferDialog({ ws, onClose, onTransferred }: { ws: Workspace; onClose
       {members && members.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-to`} className="text-label-sm font-medium">{t('web.settings.workspaces.transferTo')}</label>
-          <select id={`${id}-to`} value={to} disabled={busy} onChange={event => setTo(event.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-label-sm">
+          <select id={`${id}-to`} value={to} disabled={busy} onChange={event => setTo(event.target.value)} className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm">
             <option value="">{t('web.settings.workspaces.choosePerson')}</option>
             {members.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m, t('web.settings.members.unnamed'))}</option>)}
           </select>

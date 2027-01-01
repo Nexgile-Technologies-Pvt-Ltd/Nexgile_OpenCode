@@ -26,13 +26,15 @@ describe('websites', () => {
 test('a network is one address of version 4, and the first half of one of version 6, however it is written', () => {
   for (const [address, network] of [
     ['203.0.113.7', '203.0.113.7'], ['::ffff:203.0.113.7', '203.0.113.7'], ['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::'], ['2001:0DB8:0001:0002::9', '2001:db8:1:2::'], ['[2001:db8:1:2::1]', '2001:db8:1:2::'], ['fe80::1%eth0', 'fe80:0:0:0::'], ['::1', '0:0:0:0::'],
+    // with its port, as some proxies write it: else all visitors behind one of them would be one network
+    ['203.0.113.7:51234', '203.0.113.7'], ['[2001:db8:1:2::1]:51234', '2001:db8:1:2::'], ['[::ffff:203.0.113.7]:51234', '203.0.113.7'],
     ['203.0.113.300', 'unknown'], ['nonsense', 'unknown'], ['', 'unknown'], ['1:2:3', 'unknown'], ['1::2::3', 'unknown'],
   ]) expect([address, networkOf(address!)]).toEqual([address, network])
 })
 
 test('an address and a number are the same in every way in which people write them', () => {
-  expect(plainValue('email', ' Nora@Visitor.TEST ')).toBe(plainValue('email', 'nora@visitor.test'))
-  for (const typed of ['K-5512', 'k 5512', 'k5512', 'Ｋ-５５１２', 'K.55/12']) expect(plainValue('number', typed)).toBe('K5512')
+  expect(plainValue('email', ' Nora@Visitor.TEST ')).toBe(plainValue('email', '\u{200B}nora@visitor.test\u{2060}'))
+  for (const typed of ['K-5512', 'k 5512', 'k5512', 'Ｋ-５５１２', 'K.55/12', 'K\u{2011}5512', 'K–55−12', 'K-5512\u{200B}', '\u{FEFF}K-55\u{AD}12\u{A0}']) expect(plainValue('number', typed)).toBe('K5512')
 })
 
 describe('a riddle', () => {

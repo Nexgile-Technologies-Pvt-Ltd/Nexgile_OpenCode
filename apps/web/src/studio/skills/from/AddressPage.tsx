@@ -90,7 +90,7 @@ function Details({ skill, choice, onChoose, isAsked, disabled }: { skill: Studio
         </fieldset>
       )}
       {choice.as === 'own' && (
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div role="group" aria-label={written(name)} className="grid min-w-0 gap-3 sm:grid-cols-2">
           <TextField id={`${id}-title`} label={t('studio.texts.form.title')} value={choice.title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoComplete="off" disabled={disabled} error={fault === 'title' ? t(FAULTS.title) : null} onChange={({ target }) => onChoose({ ...choice, title: target.value })} data-look-title="" />
           <TextField id={`${id}-name`} label={t('studio.skills.takeIn.name')} value={choice.name} maxLength={64} dir="ltr" autoComplete="off" spellCheck={false} disabled={disabled} className="min-w-0 font-mono" error={fault === 'name' || fault === 'sameName' ? t(FAULTS[fault]) : null} onChange={({ target }) => onChoose({ ...choice, name: target.value })} data-look-name="" />
         </div>

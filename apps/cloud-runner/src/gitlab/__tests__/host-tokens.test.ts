@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import type { GitCredentialsResponse, GitTokenCredential } from '@nexgile/platform-client/internal'
+import type { PlainHttp } from '../../github/plain-http.ts'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
 import { GitHostTokens, HOST_TOKENS_UNAVAILABLE_MESSAGE, hostTokenOf, isHostTokenCredential, MAX_BACKOFF_MS, pathSegments, webPortsOf, type HostToken } from '../host-tokens.ts'
@@ -67,7 +68,7 @@ function fakeApi(answer: (n: number) => Promise<GitCredentialsResponse> | GitCre
   return { api, calls: () => calls }
 }
 
-function tokens(answer: (n: number) => Promise<GitCredentialsResponse> | GitCredentialsResponse, opts: { allowHttp?: boolean; onHostsChanged?: (e: readonly HostToken[]) => void } = {}) {
+function tokens(answer: (n: number) => Promise<GitCredentialsResponse> | GitCredentialsResponse, opts: { allowHttp?: PlainHttp; onHostsChanged?: (e: readonly HostToken[]) => void } = {}) {
   let now = Date.parse('2026-12-04T10:00:00Z')
   const fake = fakeApi(answer)
   const t = new GitHostTokens({ api: fake.api, sessionToken: () => 'nrs_session', allowHttp: opts.allowHttp ?? false, now: () => now, random: () => 1, onHostsChanged: opts.onHostsChanged })
@@ -173,6 +174,16 @@ describe('GitHostTokens.forGit', () => {
     expect(await t.forGit('https', 'git.example.com:8443', 'gitlab/acme/platform/api.git')).toEqual({ kind: 'not_connected', reason: 'host', repository: null })
     expect(await t.forGit('https', 'github.com', 'acme/platform/api.git')).toEqual({ kind: 'not_connected', reason: 'host', repository: null })
     expect(calls()).toBe(1)
+  })
+
+  test("plain HTTP at the platform's own address only: its code gets the token, another server's does not, and not the same server at another port", async () => {
+    const here = 'http://platform.machine.internal:4101'
+    const of = (baseUrl: string): GitTokenCredential => ({ provider: 'generic', host: new URL(baseUrl).host, username: 'nexgile-runner', token: GENERIC_TOKEN, expiresAt: null, repositories: ['database/shop'], baseUrl })
+    const { t } = tokens(() => ({ credentials: [of(`${here}/api/v1/git`), of('http://git.example.org/scm'), of('http://platform.machine.internal:4102')] }), { allowHttp: here })
+    expect(await t.forGit('http', 'platform.machine.internal:4101', 'api/v1/git/database/shop.git')).toMatchObject({ kind: 'ok', repository: 'database/shop', entry: { webBase: `${here}/api/v1/git`, protocol: 'http' } })
+    expect(t.current().map(e => e.webBase)).toEqual([`${here}/api/v1/git`])
+    expect(await t.forGit('http', 'git.example.org', 'scm/database/shop.git')).toMatchObject({ kind: 'not_connected', reason: 'host' })
+    for (const protocol of ['', 'ssh', 'ftp', 'x y']) expect(await t.forGit(protocol, 'platform.machine.internal:4101', 'api/v1/git/database/shop.git')).toMatchObject({ kind: 'not_connected', reason: 'protocol' })
   })
 
   test("a generic server's repository is its whole path, compared exactly", async () => {
@@ -421,6 +432,34 @@ describe('GitHostTokens: when the entries are read again', () => {
     release()
     expect((await all).map(r => r.kind)).toEqual(['ok', 'ok', 'ok', 'ok'])
     expect(calls()).toBe(1)
+  })
+
+  test('a repository that is opened while the entries are on their way: they are read once more, also when the GitHub broker asked (WIS-1)', async () => {
+    const gates: Array<() => void> = []
+    const { t, calls } = tokens(async () => {
+      await new Promise<void>(resolve => { gates.push(resolve) })
+      return { credentials: [gitlab({ repositories: gates.length === 1 ? ['acme/one'] : ['acme/one', 'acme/two'] })] }
+    })
+    const [one, two] = ['acme/one', 'acme/two'].map(fullName => ({ host: 'gitlab.example.com', fullName })) as [{ host: string; fullName: string }, { host: string; fullName: string }]
+    t.setConnected([one], ['1'])
+    const first = t.forGit('https', 'gitlab.example.com', 'acme/one.git')
+    t.setConnected([one, two], ['1', '2'])
+    const second = t.forGit('https', 'gitlab.example.com', 'acme/two.git')
+    gates[0]!()
+    while (gates.length < 2) await new Promise(r => setTimeout(r, 1))
+    gates[1]!()
+    expect((await Promise.all([first, second])).map(r => r.kind)).toEqual(['ok', 'ok'])
+    expect(calls()).toBe(2)
+    // The answer to a question of before: not what is connected now
+    const asked = t.asking()
+    t.setConnected([one, two, { ...one, fullName: 'acme/three' }], ['1', '2', '3'])
+    t.accept({ credentials: [gitlab()] }, asked)
+    const third = t.refreshIfDue()
+    while (gates.length < 3) await new Promise(r => setTimeout(r, 1))
+    gates[2]!()
+    await third
+    await t.refreshIfDue()
+    expect(calls()).toBe(3)
   })
 
   test('a failure keeps the entries still valid, drops expired ones, waits a backoff from 1 s to 60 s and says why', async () => {

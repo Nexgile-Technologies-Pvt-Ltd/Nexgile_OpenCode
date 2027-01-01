@@ -13,6 +13,7 @@
  * redirecting; a bearer server asks for its access token, stored in the OS credential store.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, ExternalLink } from 'lucide-react'
@@ -23,6 +24,7 @@ import type { ServerErrorSummary } from '@nexgile/shared/mcp-config/server-error
 import type { McpServerRow } from '@nexgile/shared/mcp-config/servers'
 import { useRoleAllows } from '@/host'
 import { ContinueSignInLink, EgressRefusedNotice, useEgressCheck } from '@/components/sources/SourceSignIn'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 /**
  * The i18n key of a failure's sentence. A plugin's server has the plugin's config, so advice to
@@ -135,7 +137,7 @@ export function useMcpServerAuth(row: McpServerRow, workspaceId: string, onSigne
     void (async () => {
       try {
         await window.electronAPI.saveSourceCredentials(workspaceId, row.slug, value)
-        setToken('')
+        setToken(unlessTypedOn(token, ''))
         setTokenStarted(false)
         await onSignedIn()
       } catch (err) {
@@ -228,7 +230,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
           <Input
             id={tokenId}
             type="password"
-            autoComplete="off"
+            {...KEY_FIELD}
             autoFocus
             value={auth.token}
             onChange={(event) => auth.setToken(event.target.value)}

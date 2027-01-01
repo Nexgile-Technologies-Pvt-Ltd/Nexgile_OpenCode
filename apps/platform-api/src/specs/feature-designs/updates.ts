@@ -26,6 +26,7 @@ import { createProjectDoc, lockProject } from '../project-docs.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { DESIGN_UPDATE_JOB, DESIGN_UPDATE_MAX_ATTEMPTS } from './finish.ts'
 import { namesForDesign } from './places.ts'
+import { newerPages } from './newer-page.ts'
 import { DESIGN_UPDATE_KIND, finishedSpecs, isNotIn, isQueued, isUnwritten, readDesign, writeNotUpdated, writeStarted, type DesignDocument } from './store.ts'
 
 /** What a job of the kind `design_update` is asked for (never taken from a request body). */
@@ -34,7 +35,7 @@ export interface DesignUpdateAsked {
   specIds: readonly string[]
   /** Nobody has written the design yet: from all finished specs and the code. */
   isFirst: boolean
-  /** DPH-7: nothing of the feature is built, so its design is proposed from its requirements. */
+  /** DPH-7: nothing of the feature is built, so its design is proposed from its requirements, and brought in step with them when they changed. */
   isPlanned?: boolean
 }
 
@@ -60,7 +61,7 @@ async function startJob(tx: OrgTx, design: DesignDocument, ask: AskFor): Promise
   const isFirst = design.scope === 'feature' && (await isUnwritten(tx, design))
   const finished = await finishedSpecs(tx, { designIds: [design.id] })
   const open = isFirst ? finished : finished.filter(isNotIn)
-  const isPlanned = ask.fullDepth === true && isFirst && open.length === 0 && (await isWrittenDraft(tx, design))
+  const isPlanned = ask.fullDepth === true && open.length === 0 && design.featureId !== null && (isFirst ? await isWrittenDraft(tx, design) : (await newerPages(tx, design.projectId, { designIds: [design.id] })).length > 0)
   if (open.length === 0 && !isPlanned && !(isFirst && (await connectedRepositories(tx, design.projectId)).length > 0)) return null
   // the newest ones
   const specIds = open.slice(0, FEATURE_DESIGN_LIMITS.specs).map((spec) => spec.specId)

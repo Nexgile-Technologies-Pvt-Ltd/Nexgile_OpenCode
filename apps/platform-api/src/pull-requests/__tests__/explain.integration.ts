@@ -28,10 +28,10 @@ const of = (text: string): ModelAnswer => ({ text, usd: 0.01, tokensIn: 1_000, t
 
 let x: PullRequestsWorld
 /** What the organisation's model does, and what it was asked. */
-const model = { answer: (_n: number): ModelAnswer | Promise<ModelAnswer> => of(JSON.stringify(ANSWER)), isThere: true, asked: [] as Array<{ message: string; userId: string | null | undefined }> }
+const model = { answer: (_n: number): ModelAnswer | Promise<ModelAnswer> => of(JSON.stringify(ANSWER)), isThere: true, leavesOut: (_path: string): boolean => false, asked: [] as Array<{ message: string; userId: string | null | undefined }> }
 const models: WikiModels = {
   names: async () => ['made-up'],
-  of: async (_orgId, _wanted, { userId } = {}) => model.isThere ? { name: 'made-up', mostUsd: () => 0.1, ask: async ({ message }) => (model.asked.push({ message, userId }), model.answer(model.asked.length)) } : null,
+  of: async (_orgId, _wanted, { userId } = {}) => model.isThere ? { name: 'made-up', mostUsd: () => 0.1, leavesOut: (path) => model.leavesOut(path), ask: async ({ message }) => (model.asked.push({ message, userId }), model.answer(model.asked.length)) } : null,
 }
 let api: PullRequestsWorld['api']
 beforeAll(async () => {
@@ -42,6 +42,7 @@ afterAll(() => x?.close(), 60_000)
 beforeEach(() => {
   model.answer = () => of(JSON.stringify(ANSWER))
   model.isThere = true
+  model.leavesOut = () => false
   model.asked = []
 })
 
@@ -100,6 +101,21 @@ describe('the first one who opens the page', () => {
     expect(model.asked).toHaveLength(1)
     expect(await audited(id)).toHaveLength(1)
   })
+})
+
+test('a file that a rule for messages names goes to no model; with nothing else in the change there is nothing to explain (CTL-13)', async () => {
+  const one = await opened()
+  model.leavesOut = (path) => path === 'src/state.ts'
+  await ask(one.id, one.head)
+  await x.explains()
+  expect(model.asked[0]!.message).toContain('src/state.ts')
+  expect(model.asked[0]!.message).not.toContain('export type State')
+  const none = await opened()
+  model.leavesOut = () => true
+  await ask(none.id, none.head)
+  await x.explains()
+  expect(await read(none.id, none.head)).toMatchObject({ state: 'failed', problem: 'nothing' })
+  expect(model.asked).toHaveLength(1)
 })
 
 describe('who may', () => {

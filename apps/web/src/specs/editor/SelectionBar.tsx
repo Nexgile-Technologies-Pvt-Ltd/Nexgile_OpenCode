@@ -16,11 +16,13 @@ import { isSafeHref, kindIsSource, N } from '@nexgile/spec-editor'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { isMac } from '@/lib/platform'
 import { insertLink } from '../design-docs/CodeLinkPicker'
+import { useSheetPress } from '../components/PageBar'
 import { useActionRuns } from './action-runs'
 import { useThirdClickDue, type MenuPlace } from './DocumentActions'
 import { useFlagsVersion } from './DocumentPageBar'
 import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
+import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
 
 const report = (error: unknown, id: string) => reportEditorProblem(error, 'action', id)
 const orderOf = (action: SpecDocumentAction) => action.order ?? 100
@@ -78,6 +80,7 @@ export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocume
   const actions = actionsAt(useSpecDocumentActions(), 'selection', ctx, report).sort((a, b) => orderOf(a) - orderOf(b))
   const { running, said, clear, run } = useActionRuns()
   const thirdClickDue = useThirdClickDue()
+  const press = useSheetPress()
   const bar = useRef<HTMLDivElement>(null)
   const [isLinking, setLinking] = useState(false)
   const [asked, setAsked] = useState(0)
@@ -185,14 +188,14 @@ export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocume
           {first.filter((action) => orderOf(action) < 30).map(button)}
           {isWriting && editor && (
             <>
-              <BarButton label={t('specs.frame.selection.bold')} keys={isMac ? '⌘B' : 'Ctrl+B'} isOn={isBold} isIcon onPress={() => editor.chain().focus().toggleMark(N.bold).run()} data={{ 'data-selection-mark': 'bold' }}><Bold aria-hidden="true" /></BarButton>
+              <BarButton label={t('specs.frame.selection.bold')} keys={isMac ? '⌘B' : `${ctrlKeyName()}+B`} isOn={isBold} isIcon onPress={() => editor.chain().focus().toggleMark(N.bold).run()} data={{ 'data-selection-mark': 'bold' }}><Bold aria-hidden="true" /></BarButton>
               <BarButton label={t('specs.frame.selection.link')} isOn={linkHref !== undefined} isIcon onPress={() => setLinking(true)} data={{ 'data-selection-mark': 'link' }}><Link aria-hidden="true" /></BarButton>
             </>
           )}
           {first.filter((action) => orderOf(action) >= 30).map(button)}
           {more.length > 0 && (
             <Menu.Root modal={false}>
-              <Menu.Trigger asChild>
+              <Menu.Trigger asChild {...press.trigger}>
                 <button type="button" className="selection-button" aria-label={t('specs.pageBar.more')} title={t('specs.pageBar.more')} data-icon="" data-selection-button="" data-selection-more="" onMouseDown={(event) => event.preventDefault()}><Ellipsis aria-hidden="true" /></button>
               </Menu.Trigger>
               <Menu.Portal>
@@ -203,6 +206,7 @@ export function SelectionBar({ ctx, place, chosenByPage = 0 }: { ctx: SpecDocume
                   loop
                   className="page-bar-menu"
                   data-selection-more-entries=""
+                  {...press.content}
                   onCloseAutoFocus={(event) => {
                     if (!isFocusLost() && event.currentTarget instanceof HTMLElement && !event.currentTarget.contains(document.activeElement)) event.preventDefault()
                   }}

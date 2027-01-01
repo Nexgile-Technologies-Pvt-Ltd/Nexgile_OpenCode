@@ -7,6 +7,18 @@ declare module 'monaco-editor/esm/vs/base/common/keyCodes.js' {
   }
 }
 
+/** The state of an editor that its keys go by, such as whether a suggestion shows */
+declare module 'monaco-editor/esm/vs/platform/contextkey/common/contextkey.js' {
+  import type { IEvent } from 'monaco-editor'
+
+  export interface ContextKeys {
+    readonly onDidChangeContext: IEvent<unknown>
+    getContextKeyValue<T>(key: string): T | undefined
+  }
+  /** The name of the service, for `editor.invokeWithinContext` */
+  export const IContextKeyService: unique symbol
+}
+
 /** The adapters Monaco registers for TypeScript itself, unless its mode configuration says not to */
 declare module 'monaco-editor/esm/vs/language/typescript/tsMode.js' {
   import type { languages, Uri } from 'monaco-editor'

@@ -12,11 +12,14 @@
  *    entry says, and the arguments where these decide) → `FORBIDDEN_ROLE` too;
  * 5. otherwise the request goes to the runner.
  *
+ * Somebody with whom one chat was shared (SHW-4) has no place in the workspace, so no connection of theirs gets here. What they may have done in
+ * their chat goes through `callRunner`, which holds it to the list of `packages/protocol/src/one-chat.ts`, as the runner does again.
+ *
  * The runner's own guard (apps/cloud-runner/src/channel-guard.ts) checks the same table again with the token's role and rights;
  * refusing here keeps refused calls from ever reaching a runner. The same rule filters `registeredChannels` in the
  * runner's `handshake_ack`, and `CLOUD_CLIENT_CAPABILITIES` decides which client capabilities a tab may advertise.
  */
-import type { PersonPlace } from '@nexgile/platform-client'
+import type { CoworkRight, PersonPlace } from '@nexgile/platform-client'
 import type { ErrorCode } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS, CLOUD_CLIENT_CAPABILITIES, cloudChannel, roleAtLeast, type CloudChannelEntry } from '@nexgile/shared/protocol/cloud-availability'
 import { callNeeds, mayUseChannel, missingRights } from '@nexgile/shared/protocol/cloud-rights'
@@ -26,7 +29,12 @@ export type CapabilityTable = Readonly<Record<string, { providedBy: 'web' | 'non
 
 export type ChannelRefusalCode = Extract<ErrorCode, 'CHANNEL_NOT_FOUND' | 'NOT_OFFERED_IN_CLOUD' | 'FORBIDDEN_ROLE'>
 
-export type ChannelDecision = { allow: true } | { allow: false; code: ChannelRefusalCode; message: string }
+/** What somebody may not do, as the audit log names it: the right that their roles lack, or that they only look on in this workspace. */
+export interface NotAllowed {
+  action: CoworkRight | 'workspace.connect'
+  reason: 'role' | 'workspace_viewer'
+}
+export type ChannelDecision = { allow: true } | { allow: false; code: ChannelRefusalCode; message: string; lacks?: NotAllowed }
 
 const ALLOW: ChannelDecision = { allow: true }
 
@@ -35,7 +43,9 @@ export function decideRequest(channel: string, place: PersonPlace, args: readonl
   const refusal = refusalOf(channel, place, table)
   if (refusal) return refusal
   const missing = missingRights(callNeeds(channel, args, table), place.rights)[0]
-  return missing === undefined ? ALLOW : { allow: false, code: 'FORBIDDEN_ROLE', message: `Your roles in the organisation do not have a right that this needs (${typeof missing === 'string' ? missing : missing.join(' or ')}).` }
+  if (missing === undefined) return ALLOW
+  const [first, words] = typeof missing === 'string' ? [missing, missing] : [missing[0]!, missing.join(' or ')]
+  return { allow: false, code: 'FORBIDDEN_ROLE', message: `Your roles in the organisation do not have a right that this needs (${words}).`, lacks: { action: first, reason: 'role' } }
 }
 
 function refusalOf(channel: string, { role }: PersonPlace, table: ChannelTable): Extract<ChannelDecision, { allow: false }> | null {
@@ -45,7 +55,7 @@ function refusalOf(channel: string, { role }: PersonPlace, table: ChannelTable):
     return { allow: false, code: 'NOT_OFFERED_IN_CLOUD', message: 'This channel is not offered in the cloud.' }
   }
   if (!roleAtLeast(role, entry.minRole)) {
-    return { allow: false, code: 'FORBIDDEN_ROLE', message: `Your workspace role cannot use this channel (it needs ${entry.minRole}).` }
+    return { allow: false, code: 'FORBIDDEN_ROLE', message: `Your workspace role cannot use this channel (it needs ${entry.minRole}).`, lacks: { action: 'workspace.connect', reason: 'workspace_viewer' } }
   }
   return null
 }

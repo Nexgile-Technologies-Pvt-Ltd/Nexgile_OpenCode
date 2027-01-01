@@ -652,6 +652,8 @@ describe('limits', () => {
 
   test('more messages in a minute than a workspace sends are dropped, and Slack does not send them again', async () => {
     const action = () => slack.action(specs, S.editor, payments, 'gone')
+    // The limit counts in whole minutes: all of these messages have to be in one of them
+    w.clock.now = Math.ceil(w.clock.now / 60_000) * 60_000
     for (let i = 0; i < KNOWLEDGE_THREAD_LIMITS.webhooksPerMinute; i++, w.clock.now += 20) await send(slack.signed({ type: 'block_actions', team: { id: slack.workspaceId } }, specs.signingSecret))
     expect(await send(action())).toEqual({ status: 200, text: '{}', body: {} })
     expect(slack.dialogs).toEqual([])

@@ -35,7 +35,7 @@ export function withOpened(read: AgentChatCodeRead, repo: AgentChatOpenedReposit
 /** `code_read` of the streaming answer, under its row lock; null when it does not stream any more. */
 export async function lockCodeRead(tx: OrgTx, messageId: string): Promise<{ read: AgentChatCodeRead } | null> {
   const [row] = await tx.named('specs.agent_chat.code_read_lock')<{ codeRead: unknown }>`
-    select code_read as "codeRead" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming' for update`
+    select code_read as "codeRead" from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId} and status = 'streaming' for no key update`
   return row ? { read: codeReadOf(row.codeRead) ?? { main: 0, onDemand: 0, opened: [] } } : null
 }
 
@@ -64,6 +64,16 @@ export function withRelease(read: AgentChatCodeRead, release: AgentChatOpenedRel
   const same = (r: AgentChatOpenedRelease) => r.releaseId === release.releaseId && r.repositoryId === release.repositoryId
   if (releases.some(same)) return { ...read, releases: releases.map((r) => (same(r) ? release : r)) }
   return releases.length >= CODE_RELEASES_OPENED_MAX ? read : { ...read, releases: [...releases, release] }
+}
+
+/** WIS-1: the repositories whose files the agent of a chat may have changed since the last push: those that its workspace always has open, and those that it opened. */
+export async function openInChat(tx: OrgTx, chatId: string, workspaceId: string): Promise<string[]> {
+  const rows = await tx.named('specs.agent_chat.code_open')<{ id: string }>`
+    select repository_id::text as id from workspace_repositories where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and not reading
+    union
+    select o ->> 'id' from spec_agent_chat_messages m cross join lateral jsonb_array_elements(case when jsonb_typeof(m.code_read -> 'opened') = 'array' then m.code_read -> 'opened' else '[]' end) o
+    where m.org_id = ${tx.orgId} and m.chat_id = ${chatId} and o ->> 'state' = 'open'`
+  return rows.map((r) => r.id)
 }
 
 /** RPO-10: the same for the code of a release. */

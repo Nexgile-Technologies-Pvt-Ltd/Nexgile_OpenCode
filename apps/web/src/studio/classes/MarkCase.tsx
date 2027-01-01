@@ -14,6 +14,7 @@ import type { StudioClient } from '../home-store'
 import { Refused } from '../judges/parts'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { useSentMark } from '../sent-mark'
 import { useKept } from '../tests/use-kept'
 import { numberWords } from '../words'
 import { differs, isMarked, type StepName } from './steps'
@@ -39,7 +40,7 @@ export function MarkCase({ client, params, step, one, mayEdit, nextOf, onNext, o
   const { orgId, projectId, workflow, step: name } = params
   const read = useCallback((signal: AbortSignal) => client.call('studio.classes.case', { params: { orgId, projectId, workflow, step: name, caseId: one.id } }, { signal }), [client, orgId, projectId, workflow, name, one.id])
   const { value, error, again } = useKept(read)
-  const { busy, error: refused, run } = useStep(again, classesProblem)
+  const { busy, error: failed, run } = useStep(again, classesProblem)
   const shown = value?.case ?? one
   const mark = isMarked(step, shown) ? shown.class : null
   const [chosen, setChosen] = useState<string | null>(mark)
@@ -58,11 +59,17 @@ export function MarkCase({ client, params, step, one, mayEdit, nextOf, onNext, o
   const isThere = value !== null
   useEffect(() => { if (isThere && (document.activeElement === start.current || isFocusLost())) first.current?.focus() }, [isThere])
   const isWaiting = nextOf.length > 0
-  const send = (next: string) => run('mark', async () => {
-    await client.call('studio.classes.mark', { params: { ...params, caseId: one.id }, body: { class: next, was: shown.class } })
-    setIsChanged(true)
+  const goOn = () => {
     if (isWaiting) onNext(nextOf[0]!)
     else onMarked()
+  }
+  const { onSend, error: refused } = useSentMark(mark, failed, goOn)
+  const send = (next: string) => run('mark', async () => {
+    // also when no answer comes: the list behind the dialog is read again
+    setIsChanged(true)
+    onSend(next)
+    await client.call('studio.classes.mark', { params: { ...params, caseId: one.id }, body: { class: next, was: shown.class } })
+    goOn()
   })
   const remove = () => run('delete', async () => {
     await client.call('studio.classes.delete', { params, body: { cases: [one.id] } })
@@ -101,7 +108,7 @@ export function MarkCase({ client, params, step, one, mayEdit, nextOf, onNext, o
               <fieldset className="flex min-w-0 flex-col gap-1" disabled={busy !== null} data-class-choices="">
                 <legend className="mb-1 text-label-sm font-medium">{t('studio.classes.right')}</legend>
                 {step.classes.map((option) => (
-                  <label key={option.id} className={`flex min-h-10 min-w-0 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 ${chosen === option.id ? 'border-accent-solid bg-accent-tint' : 'border-border'}`}>
+                  <label key={option.id} className={`flex min-h-10 min-w-0 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 ${chosen === option.id ? 'border-accent bg-accent-tint' : 'border-border'}`}>
                     <input type="radio" name={`${id}-class`} value={option.id} checked={chosen === option.id} onChange={() => setChosen(option.id)} className="mt-0.5 size-4 shrink-0 accent-[var(--accent-solid)]" data-mark={option.id} />
                     <span dir="auto" className="min-w-0 wrap-anywhere"><span className="font-medium">{written(option.title)}</span> <span className="block text-label-sm text-secondary">{written(option.description)}</span></span>
                   </label>

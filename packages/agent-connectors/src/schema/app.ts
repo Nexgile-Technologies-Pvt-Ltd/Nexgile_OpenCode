@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { DataSchemaSchema, DateSchema, DurationSchema, FieldNameSchema, HeaderNameSchema, IdSchema, ObjectDataSchema, PathSchema, text, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import { FieldsSchema, PlaceSchema, type Place } from './places.ts'
-import { ASKS_FIRST, entryOf, GROUPS, hoursOf, LANGUAGES, rightsOf } from './parts.ts'
+import { ASKS_FIRST, entryOf, GROUPS, hoursOf, LANGUAGES, NO_WAY_BACK, rightsOf } from './parts.ts'
 import { referencesIn } from '../references.ts'
 import { type AppRequest, filesSentBy, RequestSchema, RUN_NAMES } from './request.ts'
 
@@ -317,6 +317,7 @@ export const ActionDescriptionSchema = z
     docs: link.describe('The page of the vendor about this call.'),
     changes: z.boolean().describe('True when it changes something over there. Only then it can be an action of a package, and else a read.'),
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
+    no_way_back: z.enum(NO_WAY_BACK).describe('Why nothing takes it back, for one with "undo: null". The page of the system says it. "sent": other people have it then. "gone": it takes something away for good. "bin": it lies in the bin of the system, where only a person gets it out. "before": the same action once more, with the values of before. "history": the system keeps the version of before, and a person goes back to it there. "one_way": the system has no way back from there. "by_hand": somebody takes it away over there. "takes_back": it is a way back itself. "spent": what it costs is spent.').optional(),
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
     unseen: z.union([z.literal(true), z.strictObject({ without: z.array(IdSchema).min(1).max(5) })]).describe('Nobody can see over there afterwards that it was done, also not with a read of this system, or only with a right that a connection for this action need not have. `{ without: [page] }`: only a call in which none of these fields is given, such as a post in the own name of somebody. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
     asks_first: AsksFirstSchema.optional(),
@@ -676,6 +677,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (typeof action.unseen === 'object') for (const name of action.unseen.without) if (!Object.hasOwn(input.properties, name)) say(['unseen', 'without'], `The input has no field "${name}".`)
   if (!changes && (undo !== undefined || repeat !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat" and "look" say nothing.')
   if (changes && action.leaves_record !== undefined) say(['leaves_record'], 'It changes something, and what we have done over there stays in the record. Only the answer of a read leaves it.')
+  if (action.no_way_back !== undefined && (!changes || typeof undo === 'string')) say(['no_way_back'], 'This is only for an action that changes something and that nothing takes back.')
   if (!changes && action.asks_first) say(['asks_first'], 'It changes nothing, so nobody has to say yes.')
   if (!changes && action.shows !== undefined) say(['shows'], 'It changes nothing, so nobody has to see before what it would do.')
   asksAreRight(action.asks_first ?? [], input, say)

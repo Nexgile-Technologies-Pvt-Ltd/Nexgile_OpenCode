@@ -8,7 +8,7 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { dayIn, shortDayIn } from '../../ui/time.ts'
 import { nounsOf, type WorkKind } from '../kinds.ts'
-import { countOf, gapsOf, HIGHEST, LOWEST, namesOf, type OneRelease, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
+import { countOf, gapsOf, HIGHEST, LOWEST, namesOf, type OneRelease, placeOfLimit, problemText, type ScoreDay, type ScoreDays, scoreIn, spanIn } from '../words.ts'
 
 const LINES = [1, 2, 3, 4, 5]
 /** Up to here each day has its name below it. */
@@ -33,9 +33,7 @@ export function ScoreChart({ data, kind }: { data: ScoreDays; kind: WorkKind }) 
       ? t('quality.chart.day', { day: dayIn(language, judged[0]!.day), score: scoreIn(language, judged[0]!.average!) })
       : t('quality.chart', { from: dayIn(language, judged[0]!.day), to: dayIn(language, judged.at(-1)!.day), first: scoreIn(language, judged[0]!.average!), last: scoreIn(language, judged.at(-1)!.average!), count: data.releases.length })
   const dayAt = (index: number): number => ((index + 0.5) / days.length) * 100
-  // the name of the limit stands on the side of its line where the newest scores are not
-  const newest = scores.slice(-Math.ceil(days.length / 4)).filter((score) => score !== null)
-  const isAbove = warnUnder !== null && newest.length > 0 && newest.reduce((sum, score) => sum + score, 0) / newest.length < warnUnder
+  const limit = warnUnder === null ? null : { score: warnUnder, ...placeOfLimit(scores, warnUnder) }
   return (
     <div role="img" aria-label={label} data-chart className="text-label text-secondary">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 pt-6">
@@ -63,9 +61,9 @@ export function ScoreChart({ data, kind }: { data: ScoreDays; kind: WorkKind }) 
           ))}
           <Names releases={releases} needs={NAME_NEEDS.wide} className="max-sm:hidden" />
           <Names releases={releases} needs={NAME_NEEDS.narrow} className="sm:hidden" />
-          {warnUnder !== null && (
-            <div className="absolute inset-x-0 border-t-2 border-dashed border-info-solid" style={{ bottom: `${heightOf(warnUnder)}%` }}>
-              <span className={`absolute end-0 whitespace-nowrap text-info ${isAbove ? 'bottom-0.5' : 'top-0.5'}`}>{t('quality.chart.limit', { limit: scoreIn(language, warnUnder) })}</span>
+          {limit !== null && (
+            <div className="absolute inset-x-0 border-t-2 border-dashed border-info-solid" style={{ bottom: `${heightOf(limit.score)}%` }}>
+              <span className={`absolute whitespace-nowrap text-info ${limit.isAtStart ? 'start-0' : 'end-0'} ${limit.isAbove ? 'bottom-0.5' : 'top-0.5'}`}>{t('quality.chart.limit', { limit: scoreIn(language, limit.score) })}</span>
             </div>
           )}
           {over !== null && <div className="absolute inset-y-0 border-s border-control" style={{ left: `${dayAt(over)}%` }} />}
@@ -114,15 +112,19 @@ function Names({ releases, needs, className }: { releases: readonly OneRelease[]
 /** Below the middle of each day, as many as there is room for. */
 function Days({ days }: { days: readonly string[] }) {
   const { language } = useTexts()
-  const step = Math.max(1, Math.ceil(days.length / MANY_DAYS))
-  const stepOnPhone = Math.ceil(days.length / 4)
+  // by the width of the chart and not of the page: beside a card it is as narrow on a tablet as on a phone
+  const named = [
+    { step: Math.ceil(days.length / 4), hidden: '@max-md:hidden' },
+    { step: Math.ceil(days.length / (MANY_DAYS / 2)), hidden: '@md:@max-3xl:hidden' },
+    { step: Math.ceil(days.length / MANY_DAYS), hidden: '@3xl:hidden' },
+  ].map(({ step, hidden }) => ({ step: Math.max(1, step), hidden }))
   // counted from the newest one, which always has its name
   const isNamed = (index: number, each: number): boolean => (days.length - 1 - index) % each === 0
   return (
-    <div className="relative col-start-2 mt-2 h-5">
+    <div data-days className="@container relative col-start-2 mt-2 h-5">
       {days.map((day, index) =>
-        isNamed(index, step) || isNamed(index, stepOnPhone) ? (
-          <span key={day} className={`absolute -translate-x-1/2 whitespace-nowrap ${isNamed(index, step) ? '' : 'md:hidden'} ${isNamed(index, stepOnPhone) ? '' : 'max-md:hidden'}`} style={{ left: `${((index + 0.5) / days.length) * 100}%` }}>
+        named.some(({ step }) => isNamed(index, step)) ? (
+          <span key={day} className={`absolute -translate-x-1/2 whitespace-nowrap ${named.flatMap(({ step, hidden }) => (isNamed(index, step) ? [] : [hidden])).join(' ')}`} style={{ left: `${((index + 0.5) / days.length) * 100}%` }}>
             {shortDayIn(language, day)}
           </span>
         ) : null,

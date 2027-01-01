@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { focusPlace } from '../../../settings/components/focus-place'
 import { dropSecondClick } from '../../../settings/components/second-click'
 import { showDialog } from '../../../settings/components/show-dialog'
@@ -29,7 +30,7 @@ function Sheet({ part, onClose, children }: { part: PanelPart; onClose(): void; 
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current
-    const opener = focusPlace(document.activeElement === document.body ? null : document.activeElement)
+    const opener = focusPlace(isFocusLost() ? null : document.activeElement)
     showDialog(dialog)
     return () => {
       dialog?.close()

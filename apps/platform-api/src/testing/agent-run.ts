@@ -130,7 +130,7 @@ import { addServerEvidence, evidenceCountOf } from '../specs/attachments.ts'
 import { followProjectRepositories, projectRunnerFacts } from '../specs/agent-jobs/dispatcher.ts'
 import { opensOnDemand } from '../specs/agent-jobs/project-repositories.ts'
 import { narrowFacts, personScopeCheck, type PersonScope, type PersonScopeCheck } from '../specs/agent-jobs/person-scope.ts'
-import type { PersonAccessDeps } from '../modules/git/person-access.ts'
+import type { PersonAccessDeps } from '../modules/repository-rights/person-access.ts'
 import { askDay, lockOrgAgentJobs, needRoomToday, testRunHolds } from '../specs/agent-jobs/limits.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
 import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
@@ -302,14 +302,14 @@ const JOINS = (tx: OrgTx) => tx.fragment`left join users sb on sb.id = a.started
 /** An agent run of the organisation, locked for the transaction with `lock`. */
 export async function readAgentRun(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<AgentRunRow | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.lock ? tx.fragment`for update of a` : tx.fragment``
+  const lock = opts.lock ? tx.fragment`for no key update of a` : tx.fragment``
   const rows = await tx.named('tests.agent_run_read')<AgentRunRow>`select ${COLUMNS(tx)} from test_agent_runs a ${JOINS(tx)} where a.org_id = ${tx.orgId} and a.id = ${id} ${lock}`
   return rows[0] ?? null
 }
 
 /** The test run's latest agent run. */
 export async function latestAgentRun(tx: OrgTx, runId: string, opts: { lock?: boolean } = {}): Promise<AgentRunRow | null> {
-  const lock = opts.lock ? tx.fragment`for update of a` : tx.fragment``
+  const lock = opts.lock ? tx.fragment`for no key update of a` : tx.fragment``
   const rows = await tx.named('tests.agent_run_latest')<AgentRunRow>`
     select ${COLUMNS(tx)} from test_agent_runs a ${JOINS(tx)} where a.org_id = ${tx.orgId} and a.run_id = ${runId} order by a.created_at desc, a.id desc limit 1 ${lock}`
   return rows[0] ?? null
@@ -494,7 +494,7 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
   await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(deps.config.executionMaxCostUsd, maxCostUsd), deps.env.now())
 
   // one agent run at a time per project: the project's row serializes two starts, the unique index backs it
-  await tx.named('tests.agent_run_project_lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId} for update`
+  await tx.named('tests.agent_run_project_lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId} for no key update`
   const busy = await activeAgentRun(tx, run.projectId)
   if (busy) throw new ApiError('agent_run_active', 'The agent is already running test cases in this project: wait for it to finish, or stop it.', { details: { agentRunId: busy.id, runId: busy.runId } })
   const id = Bun.randomUUIDv7()
@@ -1298,17 +1298,19 @@ async function processResult(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, resu
   // the watchdog took this turn for lost meanwhile: the run, and its session on the runner, belong to another turn
   if (now?.status === 'running' && !onIt) return
   const recorded = result.recorded || (now?.currentExecutionId === executionId && now.turnRecorded)
+  // what the turn saw belongs to the result that it left, never to one that a person recorded meanwhile
+  let isItsResult = recorded
   let failed: { code: TestAgentRunError; detail: string } | null = null
   if (!recorded && onIt) {
-    if (result.kind === 'error' && result.error === 'timeout') await recordBlocked(env, turn, BLOCKED_COMMENTS.timeout(Math.round(env.config.executionTimeoutMs / 60_000)))
-    else if (result.kind === 'error' && result.error === 'cost_limit') await recordBlocked(env, turn, BLOCKED_COMMENTS.cost(turn.maxCostUsd))
-    else if (result.kind === 'done') await recordBlocked(env, turn, BLOCKED_COMMENTS.noRecord())
+    if (result.kind === 'error' && result.error === 'timeout') isItsResult = await recordBlocked(env, turn, BLOCKED_COMMENTS.timeout(Math.round(env.config.executionTimeoutMs / 60_000)))
+    else if (result.kind === 'error' && result.error === 'cost_limit') isItsResult = await recordBlocked(env, turn, BLOCKED_COMMENTS.cost(turn.maxCostUsd))
+    else if (result.kind === 'done') isItsResult = await recordBlocked(env, turn, BLOCKED_COMMENTS.noRecord())
     else if (result.error === 'tools_unreachable' || result.error === 'browser_unavailable') failed = { code: 'runner_unavailable', detail: result.error }
     else if (result.detail === SPEC_AGENT_BUDGET_ENDED) failed = { code: SPEC_AGENT_BUDGET_ENDED, detail: SPEC_AGENT_BUDGET_ENDED }
     else failed = { code: 'turn_failed', detail: result.error ?? 'turn_failed' }
   }
   const names = now?.currentExecutionId === executionId ? now.turnEvidence : []
-  const stored = await storeEvidence(env, turn, rt, result.evidence ?? [], names)
+  const stored = isItsResult ? await storeEvidence(env, turn, rt, result.evidence ?? [], names) : { stored: 0, skipped: 0 }
   env.logger.info('Agent run turn ended', {
     event: 'tests.agent_run.turn_ended',
     agent_run_id: row.id,

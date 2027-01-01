@@ -4,8 +4,11 @@
  */
 import type { AppDeps } from '../../../http/deps.ts'
 import { checkTarget, SafeFetchError } from '../../../http/safe-fetch.ts'
+import { leave } from '../../installation/gate.ts'
 import { azureRunnerTokens } from '../azure-devops/runner-token.ts'
 import { rulesOf } from '../connections.ts'
+import { GitHubError, isGitHubUnavailable } from '../github/client.ts'
+import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from '../github/tokens.ts'
 import { GitTokenUnavailableError } from '../token-credentials.ts'
 import { credentialOf, tokenOf } from '../token-store.ts'
 import { basic } from './host-git.ts'
@@ -36,6 +39,7 @@ export async function askServer({ deps, repository, userAgent, signal }: Asking,
     headers: { ...init.headers, authorization, 'user-agent': userAgent, ...(repository.provider === 'azure_devops' ? { 'x-tfs-fedauthredirect': 'Suppress' } : {}) },
   }
   try {
+    leave('git_host')
     if (repository.provider === 'github') return await fetch(url, asked)
     const rules = rulesOf(deps.gitTokens)
     await checkTarget(url, rules)
@@ -54,13 +58,27 @@ export interface OwnAccess {
 
 const asBasic = (user: string, token: string): OwnAccess => ({ authorization: basic(user, token), secrets: [token, basic(user, token).slice('Basic '.length)] })
 
+const SEE_TO_IT = 'an owner or admin must see to it (Settings, Git).'
+
+/** Why the organisation's GitHub App gets no access, as a sentence that says who does something about it; anything else as it is. */
+export function noAccessAtGitHub(err: unknown): unknown {
+  if (isGitHubUnavailable(err)) return new HostAway('GitHub did not answer.')
+  if (err instanceof GitHubInstallationUnavailableError) {
+    return new PersonRefusal(403, err.reason === 'suspended' ? `The organisation's GitHub App is suspended on GitHub: ${SEE_TO_IT}` : `The organisation's GitHub App was removed from GitHub: ${SEE_TO_IT}`)
+  }
+  if (err instanceof GitHubTokenRefusedError) {
+    return new PersonRefusal(403, err.reason === 'permission_not_allowed' ? `The organisation's GitHub App has not all the rights on GitHub that this takes: ${SEE_TO_IT}` : `The organisation's GitHub App does not reach this repository: ${SEE_TO_IT}`)
+  }
+  return err instanceof GitHubError ? new PersonRefusal(403, `GitHub gives the organisation's App no access: ${SEE_TO_IT}`) : err
+}
+
 /** Throws `PersonRefusal` while the connection has none that works, which an Owner or Admin sees to. */
 export async function ownAccess({ deps, who, repository }: Pick<Job, 'deps' | 'repository'> & { who: Pick<Place, 'orgId'> }): Promise<OwnAccess> {
   const { orgId } = who
   const { provider, installationId } = repository
   if (provider === 'github') {
     if (!deps.git.tokens) throw new HostAway('GitHub is not set up here.')
-    const { token } = await deps.git.tokens.installationToken({ orgId, installationId, repositoryIds: [repository.id], permissionSet: 'runner', purpose: 'platform' })
+    const { token } = await deps.git.tokens.installationToken({ orgId, installationId, repositoryIds: [repository.id], permissionSet: 'runner', purpose: 'platform' }).catch((err: unknown) => { throw noAccessAtGitHub(err) })
     return asBasic('x-access-token', token)
   }
   const { gitTokens } = deps

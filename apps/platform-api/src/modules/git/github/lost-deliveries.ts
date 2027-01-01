@@ -4,7 +4,8 @@
  * https://docs.github.com/en/webhooks/using-webhooks/automatically-redelivering-failed-deliveries-for-a-github-app-webhook). A person did
  * that by hand, one by one, in the App's settings.
  *
- * `github.deliveries.lost`, every 15 minutes (worker role), with the App's own JWT:
+ * `github.deliveries.lost`, every three minutes (worker role), with the App's own JWT. Within five minutes after an outage everything is there again
+ * (LST-4): a run costs two calls of the App's 5,000 an hour.
  *
  * - It reads what failed in the last `LOOK_BACK_MS` (GitHub keeps three days) and everything since the last run that ended, because GitHub's
  *   list of failures is by the status of an answer, and there is not always one.
@@ -22,13 +23,14 @@
 import type { Db } from '@nexgile/db'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../../jobs/registry.ts'
 import type { GitServices } from '../index.ts'
+import type { AppJwtSigner } from './app-jwt.ts'
 import { GitHubAuthError, GitHubNotFoundError, GitHubRateLimitError, GitHubRequestError, nextLink } from './client.ts'
 import { deliveriesArrived, installationForWebhook, lastRunOf } from './store.ts'
 import { enqueueSync } from './sync.ts'
 import { eventLabel } from './webhooks.ts'
 
 export const LOST_DELIVERIES_JOB = 'github.deliveries.lost'
-export const LOST_DELIVERIES_EVERY_SECONDS = 15 * 60
+export const LOST_DELIVERIES_EVERY_SECONDS = 3 * 60
 /** An hour less than GitHub keeps them. */
 const LOOK_BACK_MS = 71 * 3_600_000
 /** The end of one run and the start of the next overlap. */
@@ -36,9 +38,10 @@ const OVERLAP_MS = 5 * 60_000
 /** Pages of 100 that each of the two lists is followed for. */
 const PAGES = 50
 export const LOST_AT_ONCE = 100
-const ATTEMPTS = 10
+/** The last one is some 36 hours after the first. */
+const ATTEMPTS = 12
 /** How long one that failed twice waits, doubled each time. */
-const WAIT_MS = 15 * 60_000
+const WAIT_MS = LOST_DELIVERIES_EVERY_SECONDS * 1_000
 const WAIT_MAX_MS = 12 * 3_600_000
 const SOON_MS = 60_000
 /** By then what was sent again is worked on. */
@@ -110,7 +113,7 @@ export function lostOf(attempts: readonly DeliveryAttempt[], arrived: ReadonlySe
 }
 
 /** The attempts since `since`, newest first. */
-async function listed(git: GitServices, jwt: () => Promise<string>, since: number, status?: 'failure'): Promise<DeliveryAttempt[]> {
+async function listed(git: GitServices, signer: AppJwtSigner, since: number, status?: 'failure'): Promise<DeliveryAttempt[]> {
   const out: DeliveryAttempt[] = []
   let next: string | null = null
   for (let page = 0; page < PAGES; page++) {
@@ -118,7 +121,7 @@ async function listed(git: GitServices, jwt: () => Promise<string>, since: numbe
       endpoint: 'app.hook.deliveries',
       path: next ?? '/app/hook/deliveries',
       ...(next === null ? { query: { per_page: 100, status } } : {}),
-      auth: { kind: 'jwt', jwt: await jwt() },
+      auth: await signer.auth(),
       rateLimitKey: 'app',
     })
     const items = (Array.isArray(res.data) ? res.data : []).map(attemptOf).filter((a): a is DeliveryAttempt => a !== null)
@@ -139,11 +142,10 @@ export interface AskedAgain {
 /** Asks GitHub once for what was lost. */
 export async function askForLost(git: GitServices, db: Db, now: () => Date): Promise<AskedAgain> {
   const { signer } = git.requireApp()
-  const jwt = () => signer.jwt()
   const at = now().getTime()
   const oldest = at - LOOK_BACK_MS
   const lastRun = await lastRunOf(db, LOST_DELIVERIES_JOB)
-  const attempts = [...(await listed(git, jwt, Math.max(oldest, (lastRun?.getTime() ?? 0) - OVERLAP_MS))), ...(await listed(git, jwt, oldest, 'failure'))]
+  const attempts = [...(await listed(git, signer, Math.max(oldest, (lastRun?.getTime() ?? 0) - OVERLAP_MS))), ...(await listed(git, signer, oldest, 'failure'))]
   const failed = [...new Set(attempts.filter((a) => !a.isOk).map((a) => a.guid))]
   if (failed.length === 0) return { asked: 0, goesOn: false }
   const { ask, goesOn } = lostOf(attempts, await deliveriesArrived(db, 'github', failed), at)
@@ -152,7 +154,7 @@ export async function askForLost(git: GitServices, db: Db, now: () => Date): Pro
   let stopped = false
   for (const a of ask) {
     try {
-      await git.client.request({ endpoint: 'app.hook.redeliver', method: 'POST', path: `/app/hook/deliveries/${a.id}/attempts`, auth: { kind: 'jwt', jwt: await jwt() }, rateLimitKey: 'app' })
+      await git.client.request({ endpoint: 'app.hook.redeliver', method: 'POST', path: `/app/hook/deliveries/${a.id}/attempts`, auth: await signer.auth(), rateLimitKey: 'app' })
     } catch (err) {
       // GitHub does not have this one any more; the others may still be there
       if (err instanceof GitHubNotFoundError || (err instanceof GitHubRequestError && !err.retryable)) continue

@@ -1,4 +1,5 @@
 import type { AnnotationV1 } from '@nexgile/core'
+import i18n from 'i18next'
 
 export {
   type AnnotationFollowUpState,
@@ -26,5 +27,5 @@ export function extractAnnotationSelectedText(annotation: AnnotationV1, messageC
     if (slice.length > 0) return slice
   }
 
-  return 'Selected text'
+  return i18n.t('turnCard.followUp.selectedText')
 }

@@ -22,6 +22,9 @@ export interface Sample {
 const TURNED = (is: { enabled: boolean }) => ({ enabled: !is.enabled })
 
 let made = 0
+/** A word of the company map, as its file says it. It rests on no source. */
+export const wordOf = (id: string, title = 'Gross margin') => ({ id, title, description: 'What is left of the turnover.', source: { kind: 'person', ref: 'Finance' }, owner: 'role:head-of-finance', valid: { from: '2026-01-01', until: null } })
+
 export async function repository(orgId = A(), name = `cfg-${made + 1}/repo`): Promise<{ id: string; name: string; installationId: string }> {
   const [k, now, installationId, id] = [++made, new Date(w.clock.now), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, created_at, updated_at)
@@ -47,6 +50,7 @@ export async function project(key: string, orgId = A(), owner: Person = ctx.memb
 
 export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   organization: async () => ({ id: 'org', change: { name: 'Acme in code' } }),
+  language: async () => ({ id: 'org', change: { language: 'de' } }),
   'time-zone': async () => ({ id: 'org', change: { timeZone: 'Europe/Zurich' } }),
   messages: async () => ({ id: 'org', change: { shows: 'waits' } }),
   invitations: async () => ({ create: { email: uniqueEmail('invited'), role: 'viewer', sendEmail: false } }),
@@ -65,7 +69,12 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   secrets: async () => ({ create: { name: `NPM_TOKEN_${++made}`, kind: 'env', value: guardedValue() }, change: { value: guardedValue(), shareWithWorkspaces: true } }),
   network: async () => ({ id: 'org', change: { allowedHosts: ['packages.example.com', '*.example.org'].sort() } }),
   containers: async () => ({ id: 'org', change: (is) => ({ isOn: !is.isOn }) }),
+  'file-limit': async () => ({ id: 'org', change: { mb: 200 } }),
   previews: async () => ({ id: 'org', change: { owners: 'org', days: 3 } }),
+  'published-pages': async () => ({ id: 'org', change: { reach: 'people', days: 30 } }),
+  'own-computers': async () => ({ id: 'org', change: { reach: 'read' } }),
+  'ssh-access': async () => ({ id: 'org', change: { ownKeys: true } }),
+  'shared-chats': async () => ({ id: 'org', change: { most: 'read' } }),
   'ai-connections': async () => ({
     create: { slug: `models-${++made}`, name: 'Our models', presetId: 'deepseek', providerType: 'pi', models: ['deepseek-chat'], defaultModel: 'deepseek-chat', apiKey: guardedValue(), workspaceScope: 'all' },
     change: { name: 'Our own models', apiKey: guardedValue() },
@@ -75,6 +84,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   'ai-models': async () => ({ id: 'org', change: {} }),
   'ai-hosted-model': async () => ({ id: 'org', change: TURNED }),
   dictation: async () => ({ id: 'org', change: { place: { kind: 'browser' } } }),
+  talk: async () => ({ id: 'org', change: { minutesPerDay: 30 } }),
   helpers: async () => ({ id: 'org', change: { atOnce: 2 } }),
   'cowork-specs': async () => ({ id: 'org', change: TURNED }),
   'web-search': async () => ({ id: 'org', change: TURNED }),
@@ -92,6 +102,12 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   }),
   'message-rules-for-all': async () => ({ id: 'org', change: { contact: 'the data protection officer', exceptions: ['acme.test', 'support@acme.test'] } }),
   'rule-sets': async () => ({ create: { name: `Careful ${++made}`, description: '', ready: null, rules: { mode: 'ask' } }, change: { rules: { mode: 'safe' } } }),
+  'personal-secrets': async () => ({ id: 'org', change: { names: ['MY_*'], wins: 'organization' } }),
+  'cloud-sign-ins': async () => ({
+    create: { name: `our-amazon-${++made}`, settings: { cloud: 'aws', role: 'arn:aws:iam::111122223333:role/nexgile-readonly', region: 'eu-central-1' }, repositoryIds: [(await repository()).id] },
+    change: { minutes: 5, outside: true },
+  }),
+  'plugin-rules': async () => ({ id: 'org', change: { allowed: 'list' } }),
   'personal-data': async () => ({ id: 'org', change: {} }),
   'secret-files': async () => ({ id: 'org', change: TURNED }),
   recordings: async () => ({ id: 'org', change: TURNED }),
@@ -106,6 +122,7 @@ export const SAMPLES: Partial<Record<SettingsKind, () => Promise<Sample>>> = {
   'spec-topics': async () => ({ create: { name: `Works council ${++made}`, question: 'Does the works council agree?', examples: ['It agrees.', 'It was asked.'], systems: ['internal_tool'], words: ['council'] }, change: { question: 'Did the works council agree?' } }),
   'quality-entries': async () => ({ create: { productEntry: 'answer-time', isHidden: true, entry: null }, change: { isHidden: false } }),
   standards: async () => ({ id: 'org', change: { enabled: true } }),
+  'company-map-entries': async () => ({ create: { kind: 'word', content: wordOf(`word-${++made}`) }, change: (is) => ({ content: { ...(is.content as object), title: 'Another name', description: 'Said in another way.' } }) }),
   'public-code': async () => ({ id: 'org', change: { isOn: true, rules: { permissive: 'nothing', weak: 'note', strong: 'rewrite', unknown: 'rewrite' }, allowed: ['acme-kit', 'org.acme:core'] } }),
   security: async () => ({ id: 'org', change: { repairsAtOnce: 2 } }),
   environments: async () => ({ create: { name: null, repositoryId: (await repository()).id, folder: '', description: null, resourceClass: 'small', timeZone: 'Europe/Zurich' }, change: { timeZone: 'Europe/Berlin' } }),

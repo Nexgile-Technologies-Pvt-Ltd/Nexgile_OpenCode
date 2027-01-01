@@ -3,7 +3,7 @@
  * how sure it is, who has read it, what that has cost, and what a person has put right.
  */
 import {
-  contentOf, isSurePiece, type KeptPiece, pageServiceKind, PIECE_KINDS, type PageOfFile, pieceContentSchema, type PiecesOfPage, piecesOn, READS_HERE, type ReadingTest, sayFormula, wantsPieces,
+  contentOf, isSurePiece, type KeptPiece, pageServiceKind, PIECE_KINDS, type PageOfFile, pieceContentSchema, type PiecesOfPage, READS_HERE, type ReadingTest, sayFormula, wantsPieces,
 } from '@nexgile/agent-runtime/recognition'
 import { READING_LEVELS, type ReadingLevel } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
@@ -135,11 +135,7 @@ export const sumOf = (costs: readonly string[]): string => String(Number(costs.r
 /** What nobody has read yet can be read at this moment, and people see that. */
 const stateNow = ({ state, isBusy = false }: PiecesOfPage): z.input<typeof FoundState> => (state === 'open' && isBusy ? 'reading' : state)
 
-export const foundSummary = ({ pieces }: PageOfFile): z.input<typeof FoundSummary> => {
-  if (!pieces) return null
-  const there = piecesOn(pieces.found ?? { pieces: [] })
-  return { state: stateNow(pieces), pieces: there.length, unsure: there.filter((piece) => !isSurePiece(piece)).length }
-}
+export const foundSummary = ({ pieces }: PageOfFile): z.input<typeof FoundSummary> => (pieces ? { state: stateNow(pieces), ...(pieces.counts ?? { pieces: 0, unsure: 0 }) } : null)
 
 /** `width`: of the page as the caller sees it. The pieces can have been found in a smaller picture. `used`: those that an agent gets. */
 export function foundOnPage(runtime: Runtime, area: string, pieces: PiecesOfPage, { width, used }: { width: number; used: ReadonlySet<KeptPiece> | null }, nameOf: (person: string) => string | null): z.input<typeof FoundOnPage> {

@@ -9,6 +9,7 @@ import { READY_SET_RULES, RULE_KINDS, RULE_SET_LIMITS, RuleSet, RulePlaceCandida
 import { RULES_ANSWER_SECONDS, rulesAudience, RunnerRules } from '@nexgile/platform-client/internal'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
 import { uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { PLUGIN_RULES_FLAG } from '../../org-plugins/switch.ts'
 import { A, app, B, change, ctx, directoryGroup, events, give, group, here, list, log, make, openRulesWorld, path, places, repository, row, runner, task, turn, w, workspace } from './rules-world.ts'
 
 openRulesWorld()
@@ -207,7 +208,14 @@ async function automationRow(id: string, project: string): Promise<void> {
 describe('what holds here', () => {
   test('without a set the organisation says everything', async () => {
     const all = await here({})
-    expect(all.rules.map((one) => one.kind)).toEqual([...RULE_KINDS])
+    // the two rules for plugins stand there where the organisation can say something about them, or a set does
+    expect(all.rules.map((one) => one.kind)).toEqual(RULE_KINDS.filter((kind) => !/plugins/i.test(kind)))
+    await turn(true, PLUGIN_RULES_FLAG)
+    try {
+      expect((await here({})).rules.map((one) => one.kind)).toEqual([...RULE_KINDS])
+    } finally {
+      await turn(false, PLUGIN_RULES_FLAG)
+    }
     expect(new Set(all.rules.flatMap((one) => one.from.map((o) => o.from)))).toEqual(new Set(['organization']))
     expect(all).toMatchObject({ person: null, workspace: null, repositories: [], heldSince: null })
   })

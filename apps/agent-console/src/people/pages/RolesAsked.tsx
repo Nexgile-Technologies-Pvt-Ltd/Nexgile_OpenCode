@@ -30,7 +30,9 @@ export function RolesAsked({ area }: { area: AreaOfMe }) {
                 <RowName className="font-medium">{roleName(texts, one.role)}</RowName>
                 <Cell of="asks">{asks(one)}</Cell>
                 <Cell of="people">
-                  {one.people === 0 ? (
+                  {one.isOfVisitors ? (
+                    t('access.roles.visitors')
+                  ) : one.people === 0 ? (
                     <span className="font-medium text-destructive">{t('access.roles.nobody')}</span>
                   ) : (
                     <Link to={areaPath(area.id, 'access') + searchFor({ ...EVERYBODY, role: one.role }, EVERY_KEY)} className="text-link underline underline-offset-2 hover:no-underline">

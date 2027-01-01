@@ -8,7 +8,7 @@
  *   engine has it.
  */
 import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content-checks/note.ts'
-import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
+import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject, type Problem } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
   addApproval, addDecision, addQuestion, getApproval, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
@@ -21,6 +21,7 @@ import { harmRefused } from './harm.ts'
 import { asksAgain, goesAtOf, latestOf, MISSED, timeProblem } from './later.ts'
 import { addressesOf, answeredOutside, askOutside, closeOutside, countOutside, lookedAt, noteLooked, outsideNeeded, personAt, tellNotAsked } from './outside/invite.ts'
 import { askInstead } from './outside/steps.ts'
+import { whoWanted } from './own-words.ts'
 import { type AnsweredHere, contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, saveable, sentenceProblem, type Refused } from './refusals.ts'
 import { filesShown, shownText, type AskedBack } from './shown.ts'
 import { tellRun } from './signals.ts'
@@ -42,6 +43,13 @@ const LOOK_AGAIN = refused('not_yet', 'This has just come to you. Send it again.
 type Found = { row: ApprovalRow; votes: DecisionRow[] }
 type Answered = { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | Refused
 
+const SAID_NO = 'A person said no: '
+/** Why an approval is not given, for whoever asked: our words, and apart from them those of the person who said no. */
+export function whyNotGiven({ code, message }: Pick<Problem, 'code' | 'message'>): { says: string; wrote: string | null } {
+  if (code === 'said_no') return { says: 'A person said no.', wrote: message.slice(SAID_NO.length).trim() || null }
+  return { says: `${message.replace(/(?<![.\s])[.\s]*$/, '')}.`, wrote: null }
+}
+
 export class PostgresApprovals implements Approvals {
   constructor(private readonly deps: PeopleDeps) {}
 
@@ -50,6 +58,7 @@ export class PostgresApprovals implements Approvals {
     const { request, note } = await lookedAt(this.deps, given.scope, given)
     const known = request.outside ? await addressesOf(this.deps, request.scope, request.outside.people) : []
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
+    const wantedBy = await this.wantedBy(request)
     const found = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
       const run = await lockInboxOfRun(tx, runId)
@@ -79,7 +88,7 @@ export class PostgresApprovals implements Approvals {
         {
           ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, rule: request.askedBy, title: request.title,
           effect: request.effect, amount: request.amount, request: kept, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role), standIn,
-          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: request.wantedBy ?? [], retries: request.retries ?? 0, askedAt: now, lastStep: null,
+          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, retries: request.retries ?? 0, askedAt: now, lastStep: null,
           standInAskedAt: null,
         },
         // A cancel was first: it is there for the record, and nobody sees it
@@ -326,7 +335,7 @@ export class PostgresApprovals implements Approvals {
         if (row.state === 'given') await useApproval(tx, row.id, { requestKey: input.requestKey, at: now })
         return { kind: 'ok', people: votesOf(await listDecisions(tx, row.id)).map(d => d.person) }
       case 'refused':
-        return refused('said_no', `A person said no: ${row.endedReason ?? ''}`)
+        return refused('said_no', `${SAID_NO}${row.endedReason ?? ''}`)
       case 'over':
         return refused('nobody_answered', NOBODY_ANSWERED)
       case 'withdrawn':
@@ -449,6 +458,17 @@ export class PostgresApprovals implements Approvals {
 
   private async found(tx: AreaTx, row: ApprovalRow): Promise<Found> {
     return { row, votes: votesOf(await listDecisions(tx, row.id)) }
+  }
+
+  /**
+   * Whose own request this is, because they wanted it instead of an earlier one: another person decides about it (`own-words.ts`). Who is asked alone about
+   * something of their own (`own.only`) still decides it, also in their own words. What takes an action back has no words.
+   */
+  private async wantedBy(request: ApprovalRequest): Promise<string[]> {
+    const { scope: { areaId, runId }, people } = request
+    const found = isUndoKey(request.requestKey) ? [] : await whoWanted((read) => this.deps.store.inArea(areaId, read, 'approvals.wanted'), async (kept) => (await this.deps.store.load(areaId, kept)) as unknown as ApprovalRequest, runId, request)
+    const alone = people.ofRole === undefined ? null : whoOf(people.role)
+    return [...new Set([...(request.wantedBy ?? []), ...found])].filter((id) => `person:${id}`.toLowerCase() !== alone)
   }
 
   private async requestOf(areaId: string, row: ApprovalRow): Promise<ApprovalRequest> {

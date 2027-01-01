@@ -131,10 +131,10 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
   })
 
   server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (ctx, id: string, action: unknown) => {
-    if (typeof id !== 'string' || (action !== 'save' && action !== 'dismiss' && action !== 'forget')) throw new Error('Unknown sign-in action')
+    if (typeof id !== 'string' || (action !== 'save' && action !== 'dismiss' && action !== 'forget' && action !== 'share')) throw new Error('Unknown sign-in action')
     // The cloud: only a member who may act on the browser (RUN-18)
     checkCall(ctx, id, RPC_CHANNELS.browserPane.SIGN_IN)
-    return browserPaneManager.signInAction(id, action)
+    return browserPaneManager.signInAction(id, action, browserPanelCallerOf(ctx))
   })
 
   server.handle(RPC_CHANNELS.browserPane.DIAGNOSTICS, (ctx, id: string) => {
@@ -382,8 +382,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     pushTyped(server, RPC_CHANNELS.browserPane.STATE_CHANGED, { to: 'all' }, info)
   })
 
-  browserPaneManager.onRemoved((id) => {
-    pushTyped(server, RPC_CHANNELS.browserPane.REMOVED, { to: 'all' }, id)
+  browserPaneManager.onRemoved((id, end) => {
+    pushTyped(server, RPC_CHANNELS.browserPane.REMOVED, { to: 'all' }, id, ...(end ? [end] as const : []))
   })
 
   browserPaneManager.onInteracted((id) => {

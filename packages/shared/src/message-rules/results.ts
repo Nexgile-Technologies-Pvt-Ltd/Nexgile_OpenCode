@@ -1,6 +1,7 @@
 /** What a tool answers, under the rules for messages (CTL-13), before it goes to the model and before it is kept. */
 import type { MessagePlace } from '@nexgile/platform-client'
 import { answersWithFileText } from '../agent/secret-output.ts'
+import { isOwnTool } from './own-texts.ts'
 import { askAboutText, type LookedAt, messageRulesOf, sayRules, whomToAsk } from './in-force.ts'
 
 /** Fields of an answer that a program reads and that hold nothing of the work. */
@@ -14,8 +15,6 @@ export interface ToolCall {
   input?: Record<string, unknown>
 }
 
-/** An `mcp__` tool of the app itself, not of a source that somebody connected. */
-const isOwnTool = (tool: string): boolean => /^mcp__(?:session|craft-agents-docs)__/.test(tool)
 /** Whether a tool reaches something outside of the workspace that somebody connected. */
 export const isSourceTool = (tool: string): boolean => (tool.startsWith('mcp__') && !isOwnTool(tool)) || tool.startsWith('api_')
 
@@ -76,7 +75,9 @@ export async function resultUnderRules<T>(sessionId: string | null | undefined, 
     }
   }
   const problem = looked.find((one) => one.problem !== undefined)?.problem
-  const refused = problem ?? `[left out: ${sayRules(rulesThat(looked, 'refuse')).replace(/^The/, 'the')} did not let this go to a model.${whomToAsk(rules.contact(sessionId))}]`
+  const refusing = rulesThat(looked, 'refuse')
+  const why = refusing.length > 0 && refusing.every(({ isUnchecked }) => isUnchecked) ? 'could not be checked, so this did not go to a model' : 'did not let this go to a model'
+  const refused = problem ?? `[left out: ${sayRules(refusing).replace(/^The/, 'the')} ${why}.${whomToAsk(rules.contact(sessionId))}]`
   let isSaid = false
   return withTexts(value, looked.map((one) => {
     if (!isRefused(one)) return one.text

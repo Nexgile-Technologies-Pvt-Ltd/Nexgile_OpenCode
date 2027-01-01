@@ -8,7 +8,8 @@
  * 1. makes a certificate for the names, in `<data>/made-up-names/`, and lets the runner image trust it (`nexgile/cloud-runner:dev` gets one layer more);
  * 2. makes the runners' network again with addresses that no company network has, since a workspace's egress gateway goes to no private address;
  * 3. starts one container there that has the names, and passes each request on to this program;
- * 4. stays, and passes the requests on to the made-up hosts on 127.0.0.1 with the name in `x-fake-host`. Ctrl+C ends it.
+ * 4. stays, and passes the requests on to the made-up hosts on 127.0.0.1 with the name in `x-fake-host`; it answers those for the made-up sites of the web itself, over plain HTTP
+ *    (`made-up-sites.ts`, for the search of an agent of Specs). Ctrl+C ends it.
  *
  * `down` takes the container, the network and the layer away. Development only, on Docker Engine for Linux; nothing of it goes to the internet. The gateway's list of
  * allowed hosts, its check of addresses and the certificate check of Git stay as they are.
@@ -19,6 +20,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { join } from 'node:path'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { ensureTlsCert } from './fake-github/tls.ts'
+import { answerAsSite, MADE_UP_SEARCH, MADE_UP_SITES } from './made-up-sites.ts'
 
 const DATA = join(import.meta.dir, '../.data')
 const IMAGE = 'nexgile/cloud-runner:dev'
@@ -29,6 +31,7 @@ const CONTAINER = 'nexgile-made-up-names'
 /** Routed nowhere but here; private and documentation ranges are refused by the gateway. */
 const SUBNET = '11.22.33.0/24'
 const PORT = 4144
+const SITES_PORT = 4147
 const [AZURE_DEVOPS, BITBUCKET] = [Number(process.env.NEXGILE_DEV_AZURE_DEVOPS_PORT) || 4141, Number(process.env.NEXGILE_DEV_BITBUCKET_PORT) || 4142]
 
 /** Where each name is answered. */
@@ -92,9 +95,10 @@ function up(): void {
   if (!isThere('network', NETWORK)) docker(['network', 'create', '--subnet', SUBNET, NETWORK])
   const gateway = docker(['network', 'inspect', '--format', '{{(index .IPAM.Config 0).Gateway}}', 'bridge'])
   Bun.serve({ hostname: gateway, port: PORT, idleTimeout: 120, maxRequestBodySize: 1_000_000_000, tls: { cert: Bun.file(tls.certFile), key: Bun.file(tls.keyFile) }, fetch: req => passOn(req) })
-  docker(['run', '-d', '--name', CONTAINER, '--network', NETWORK, ...Object.keys(MADE_UP_NAMES).flatMap(name => ['--network-alias', name]), '--no-healthcheck', '--user', '0', '--entrypoint', 'bun', IMAGE, '-e',
-    `const { connect, createServer } = require('node:net'); createServer(a => { const b = connect(${PORT}, '${gateway}'); a.pipe(b); b.pipe(a); a.on('error', () => b.destroy()); b.on('error', () => a.destroy()) }).listen(443, '0.0.0.0')`])
-  console.log(`[made-up-names] workspaces reach ${Object.keys(MADE_UP_NAMES).join(', ')} on this machine. Ctrl+C ends it; \`bun infra/dev/made-up-names.ts down\` takes it away`)
+  Bun.serve({ hostname: gateway, port: SITES_PORT, fetch: answerAsSite })
+  docker(['run', '-d', '--name', CONTAINER, '--network', NETWORK, ...[...Object.keys(MADE_UP_NAMES), ...MADE_UP_SITES].flatMap(name => ['--network-alias', name]), '--no-healthcheck', '--user', '0', '--entrypoint', 'bun', IMAGE, '-e',
+    `const { connect, createServer } = require('node:net'); for (const [at, to] of [[443, ${PORT}], [80, ${SITES_PORT}]]) createServer(a => { const b = connect(to, '${gateway}'); a.pipe(b); b.pipe(a); a.on('error', () => b.destroy()); b.on('error', () => a.destroy()) }).listen(at, '0.0.0.0')`])
+  console.log(`[made-up-names] workspaces reach ${Object.keys(MADE_UP_NAMES).join(', ')} on this machine. Ctrl+C ends it; \`bun infra/dev/made-up-names.ts down\` takes it away.\n[made-up-names] For the search of an agent of Specs platform-api runs with SPECS_WEB_SEARCH_URL='${MADE_UP_SEARCH}'`)
 }
 
 if (import.meta.main) {

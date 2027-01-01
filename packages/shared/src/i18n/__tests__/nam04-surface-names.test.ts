@@ -9,7 +9,7 @@
  * | MCP Marketplace | Directory | "MCP Marketplace" for MCP entries; Directory for plugins |
  * | Global / This project | User mcp.json / This workspace | "Global"; the folder's file is "This folder" (NAM-05) |
  *
- * Checked in every language file (English only): each locale uses its own word for a surface everywhere.
+ * Checked in every language file: each locale uses its own word for a surface everywhere.
  */
 import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'fs';

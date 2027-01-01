@@ -110,6 +110,7 @@ itself.
 | **Buttons** | Have no colours: the one that approves stands first, the one that denies last | Teams draws all of them alike in a dark and a light window |
 | **Messages of other bots** | Do not arrive | Teams sends none |
 | **A task that listens to a channel** | Hears words in a team whose owner agreed. It hears no emoji, and nothing in a private channel | Teams tells a bot only of the emoji on the bot's own messages |
+| **Which other apps read a team** | Is not known. [An answer about your data](chat-programs.md#ask-for-a-number) can be read by an app whose team agreed that it reads along | Teams does not list apps among the members |
 | **A message that came twice** | Can happen in a chat, and in a team that did not agree, when a connection broke in the very moment of sending. An answer to it counts once | The bot cannot look there whether its message arrived |
 
 ## What is kept

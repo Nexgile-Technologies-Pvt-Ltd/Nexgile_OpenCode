@@ -8,7 +8,7 @@ import { createJobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { createAuditSink } from '../../src/audit/sink.ts'
 import type { AppDeps } from '../../src/http/deps.ts'
-import { JobRegistry, type JobContext } from '../../src/jobs/registry.ts'
+import { JobRegistry, RetryJobAt, type JobContext } from '../../src/jobs/registry.ts'
 import { createRunnerServices } from '../../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../src/modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
@@ -104,13 +104,21 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
     script: () => '',
     isOn: true,
     async settle() {
+      // these said that they wait for something: they are asked again the next time
+      const later: string[] = []
       for (let round = 0; round < 20; round++) {
-        await w.t.admin`update jobs set run_at = now() where kind = any(${`{${kinds.join(',')}}`}::text[]) and status in ('queued', 'failed')`
+        await w.t.admin`update jobs set run_at = now() where kind = any(${`{${kinds.join(',')}}`}::text[]) and status in ('queued', 'failed') and id <> all(${`{${later.join(',')}}`}::uuid[])`
         const claimed = await queue.claim('scripted-jobs', kinds, 100, 60)
         for (const job of claimed) {
           const ctx: JobContext = { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(now()) }
-          await registry.get(job.kind)!.handler(job.payload, ctx)
-          await queue.complete(job.id, 'scripted-jobs')
+          try {
+            await registry.get(job.kind)!.handler(job.payload, ctx)
+            await queue.complete(job.id, 'scripted-jobs')
+          } catch (err) {
+            if (!(err instanceof RetryJobAt)) throw err
+            await queue.fail(job.id, 'scripted-jobs', err, { retryAt: new Date(Date.now() + 3_600_000), isNotCounted: err.isNotCounted })
+            later.push(job.id)
+          }
         }
         await agentJobWaitsIdle()
         if (claimed.length === 0) return

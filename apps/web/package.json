@@ -11,11 +11,13 @@
     "frames": "bun run frames/dev-server.ts",
     "build:frames": "bun run frames/build.ts",
     "build": "NODE_OPTIONS=--max-old-space-size=8192 vite build",
+    "build:tests": "NODE_ENV=development NODE_OPTIONS=--max-old-space-size=8192 vite build --mode tests",
     "preview": "vite preview",
     "typecheck": "bun ../../node_modules/typescript-7/bin/tsc --noEmit",
     "lint": "eslint src/ frames/ e2e/",
     "test:e2e:dev-runner": "playwright test --config e2e/dev-runner/playwright.config.ts",
-    "test:by-ear": "bun ../agent-console/scripts/by-ear.ts --config ../web/e2e/by-ear/playwright.config.ts"
+    "test:by-ear": "bun ../agent-console/scripts/by-ear.ts --config ../web/e2e/by-ear/playwright.config.ts",
+    "test:walk": "bunx playwright test --config e2e/walks/playwright.config.ts --trace off"
   },
   "dependencies": {
     "@cedar-policy/cedar-wasm": "4.16.0",
@@ -58,7 +60,6 @@
     "@tiptap/y-tiptap": "3.3.3",
     "acorn": "8.19.2",
     "i18next": "^27.2.17",
-    "i18next-browser-languagedetector": "^8.3.2",
     "jotai": "^3.1.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

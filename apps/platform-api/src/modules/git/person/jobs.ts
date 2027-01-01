@@ -61,7 +61,7 @@ export function registerPersonGitJobs(registry: JobRegistry, deps: Pick<AppDeps,
           const signIns = await tx.named('git.person.sweep_sign_ins')`delete from person_git_sign_ins where expires_at <= ${now} returning 1`
           const useless = await tx.named('git.person.sweep_useless')<{ orgId: string; to: string }>`
             select distinct a.org_id as "orgId", coalesce(s.commit_identity, 'bot') as to from person_git_accounts a left join org_git_settings s on s.org_id = a.org_id
-            where coalesce(s.commit_identity, 'bot') = 'bot' or (s.commit_identity = 'bot_with_person' and a.state <> 'identity') limit 1000`
+            where coalesce(s.repositories_by, 'list') <> 'person' and (coalesce(s.commit_identity, 'bot') = 'bot' or (s.commit_identity = 'bot_with_person' and a.state <> 'identity')) limit 1000`
           const left = await tx.named('git.person.sweep_left')<{ orgId: string }>`
             select distinct k.org_id as "orgId" from (select org_id, provider, base_url from person_git_accounts union select org_id, provider, base_url from git_person_apps) k
             where not exists (

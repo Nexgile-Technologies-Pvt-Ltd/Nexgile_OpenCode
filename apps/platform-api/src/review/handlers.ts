@@ -80,7 +80,7 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES & t
     },
 
     'reviews.again': {
-      authz: { action: 'workspace.create', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      authz: { action: 'cowork.threads.start', orgFrom: 'params.orgId', transaction: 'authz-only' },
       rateLimit: AGAIN,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
@@ -132,7 +132,7 @@ export function reviewHandlers(deps: AppDeps): Handlers<typeof REVIEW_ROUTES & t
     },
 
     'reviews.findings.fix': {
-      authz: { action: 'workspace.create', orgFrom: 'params.orgId', transaction: 'authz-only' },
+      authz: { action: 'cowork.threads.start', orgFrom: 'params.orgId', transaction: 'authz-only' },
       rateLimit: AGAIN,
       audit: { none: 'startThread records cowork_thread.requested in the transaction that starts the thread' },
       async handle(ctx, { params }) {

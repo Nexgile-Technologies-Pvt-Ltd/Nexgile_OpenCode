@@ -1,0 +1,12 @@
+id: shipping-cost
+title: Shipping cost
+description: What the carriers get from us for parcels.
+object: parcel
+formula: sum(cost)
+unit: EUR
+day: sent_at
+known: { from: 2026-12-01, to: 2026-12-31, is: "687973.15" }
+state: approved
+source: { kind: document, ref: glossary-of-finance.md, quote: "What the carrier gets from us for a parcel, in euros" }
+owner: role:logistics-head
+valid: { from: 2027-01-01, until: null }

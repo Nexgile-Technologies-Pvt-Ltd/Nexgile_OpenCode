@@ -66,6 +66,11 @@ is a promise to a customer: when a run misses it, the agent has to become better
   What a page about code lists under "Not known", "Reason not known" and a question are no statements either. (Until
   31 December 2026 all of these were drawn: in the first run that wrote 31 such designs, 86 of 129 sentences rested on nothing,
   and 46 of the 86 were of these kinds. Compare the two numbers only with runs counted since.)
+- **Where something else stands is no statement about the sources either.** Under "Not part of this", a sentence that ends with the name of
+  another page of the run ("Paying an invoice is in Payments.") is right because that page is there, and no material could say it. A
+  sentence that names a page that nobody wrote, and one that decides what the product does not do, is drawn like every other.
+  (Until 31 December 2026 these were drawn too: 6 of the 26 sentences without a source in a run of 13 pages. Compare the two numbers only
+  with runs counted since.)
 - **The history of the code is material too.** A page may say in which commit a rule came, because the agent could read it.
 - **A mark "concluded" is no source and no excuse.** Such a criterion counts as one without a source, and its sentence counts in
   `unsupported` like every other. `guessedAsFact` leaves it out: it says how much of what nobody asked for stands on the page

@@ -3,6 +3,7 @@
  * say the same as a better one; and how a second model's order is counted together with the first one. Pure: docs/agents/search.md says why.
  */
 import { wordsOf } from '@nexgile/agent-spec/documents'
+import { type Aged, bestAndNewest, type Weighed } from './age.ts'
 import { codesOf } from './codes.ts'
 
 /**
@@ -44,6 +45,19 @@ export function withSecondOrder<T>(first: readonly T[], scores: readonly number[
   second.forEach(({ at }, place) => (places[at] = place + 1))
   const read = first.slice(0, scores.length).map((one, at) => ({ one, at, sum: 1 / (SECOND_CONSTANT + at + 1) + 1 / (SECOND_CONSTANT + places[at]!) }))
   return [...read.sort((a, b) => b.sum - a.sum || a.at - b.at).map(({ one }) => one), ...first.slice(scores.length)]
+}
+
+/**
+ * The age of the documents over an order that is there already. The place says how well a part fits, also after a second model has made it: the first place is
+ * worth the highest score. `weighs` says nothing of a part whose age does not count.
+ */
+export function byAge<T extends { score: number; isFirst: boolean }>(ordered: readonly T[], weighs: (one: T) => Weighed | null): Array<T & { aged?: Aged }> {
+  const fits = ordered.map(({ score }) => score).sort((a, b) => b - a)
+  const weighed = ordered.map((one, at) => {
+    const its = weighs(one)
+    return its ? { ...one, score: fits[at]! * its.weight, aged: { ...its, fits: fits[at]!, place: at + 1, isFirst: one.isFirst } } : { ...one, score: fits[at]! }
+  })
+  return weighed.sort(bestAndNewest)
 }
 
 /** One with another number says something else: 14 days is not 30 days, however alike the sentences are. */

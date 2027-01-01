@@ -1,5 +1,6 @@
+import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SIGN_KINDS } from '@nexgile/shared/message-rules/signs'
+import { SIGN_KINDS, signPieces } from '@nexgile/shared/message-rules/signs'
 
 const KINDS: ReadonlySet<string> = new Set(Object.values(SIGN_KINDS))
 
@@ -13,4 +14,9 @@ export function HiddenSign({ kind, number }: { kind: string; number: string }) {
       {number === '1' ? t('chat.hidden.one', { what }) : t('chat.hidden.numbered', { what, number })}
     </mark>
   )
+}
+
+/** Plain text with its signs as a person reads them. */
+export function TextWithSigns({ text }: { text: string }) {
+  return signPieces(text).map((piece, i) => (typeof piece === 'string' ? <Fragment key={i}>{piece}</Fragment> : <HiddenSign key={i} kind={piece.kind} number={piece.number} />))
 }

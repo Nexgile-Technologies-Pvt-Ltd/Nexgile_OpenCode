@@ -12,7 +12,8 @@
  * Files it reads (any mix):
  * - `bundle.json`: `bun run perf:bundle --json` (scripts/check-bundle-budgets.ts), an array of checks;
  * - `performance.json`: `apps/electron/e2e/performance.e2e.ts` (`{ platform, metrics, budgets }`);
- * - `packaged-start.json`: `apps/electron/e2e/installed-package.e2e.ts` (same shape, no budget yet).
+ * - `packaged-start.json`: `apps/electron/e2e/installed-package.e2e.ts` (same shape, no budget yet);
+ * - `code-index.json`: `apps/platform-api/test/load/code-index-load.ts` (same shape), made by hand and in no run.
  *
  * GitHub annotations on stdout:
  * - `::warning::` for every number above 90% of its budget (or over it). A warning never fails the run:
@@ -29,7 +30,7 @@ import { basename, join } from 'node:path'
 /** Above this share of its budget a number gets a warning. */
 export const WARN_PERCENT = 90
 
-export type NumberGroup = 'bundle' | 'runtime' | 'packaged'
+export type NumberGroup = 'bundle' | 'runtime' | 'packaged' | 'service'
 
 export interface PerfNumber {
   /** Stable key: the budget name (rendererInitialCssKb, coldStartToOnboardingMs, ...). */
@@ -57,7 +58,7 @@ export class ReportFileError extends Error {
   }
 }
 
-/** Readable names of the runtime and packaged-app numbers. */
+/** Readable names of the runtime, packaged-app and service numbers. */
 const NAMES: Record<string, string> = {
   coldStartToOnboardingMs: 'Cold start to onboarding',
   warmStartToComposerMs: 'Warm start to composer',
@@ -67,6 +68,9 @@ const NAMES: Record<string, string> = {
   keystrokeToPaintMs: 'Keystroke to paint (p95)',
   totalMemoryMb: 'Memory of all app processes',
   packagedColdStartMs: 'Installed app cold start to first window',
+  codeIndexSearch200P95Ms: 'Words over 200 repositories (p95)',
+  codeIndexNames200P95Ms: 'Names over 200 repositories (p95)',
+  codeIndexFirstQuestionP95Ms: 'First question, 40 MB in the storage (p95)',
 }
 
 /** The unit of a measurement from its name's suffix (Ms, Mb, Kb). */
@@ -117,7 +121,7 @@ export function parseReportFile(text: string, path: string): ReportFile {
   }
   if (isObject(data) && isObject(data.metrics)) {
     const budgets = isObject(data.budgets) ? data.budgets : {}
-    const group: NumberGroup = name.startsWith('packaged') ? 'packaged' : 'runtime'
+    const group: NumberGroup = name.startsWith('packaged') ? 'packaged' : name.startsWith('code-index') ? 'service' : 'runtime'
     const numbers: PerfNumber[] = []
     // In budgets.json's order (the order the docs list them), then any number without a budget
     const metrics = data.metrics
@@ -231,6 +235,7 @@ const GROUP_TITLES: Record<NumberGroup, string> = {
   bundle: 'Bundle (perf:bundle)',
   runtime: 'Runtime (performance.e2e.ts)',
   packaged: 'Installed app (installed-package.e2e.ts)',
+  service: 'Code index of the platform (code-index-load.ts)',
 }
 
 /** A table cell's text: a `|` in a name would end the cell. */
@@ -241,7 +246,7 @@ function cell(text: string): string {
 /** The Markdown table of `rows`, grouped by kind of number. */
 export function renderTable(title: string, rows: Row[]): string {
   const out = [`### ${title}`, '', '| Number | Value | Budget | Used | Change from main |', '|---|---:|---:|---:|---|']
-  for (const group of ['bundle', 'runtime', 'packaged'] as const) {
+  for (const group of ['bundle', 'runtime', 'packaged', 'service'] as const) {
     const inGroup = rows.filter(r => r.group === group)
     if (inGroup.length === 0) continue
     out.push(`| **${GROUP_TITLES[group]}** | | | | |`)

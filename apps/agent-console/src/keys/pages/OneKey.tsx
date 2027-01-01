@@ -50,7 +50,7 @@ export function OneKey({ area, access, now, mayTakeBack, ...change }: OneKeyProp
       <p className="text-label text-secondary">
         {t(`role.${access.role}`)} · {access.clientId === null ? <code className="font-mono text-mono-ui">{access.start}…</code> : t('keys.for.client', { client: visible(access.clientId) })}
       </p>
-      {worker && <p className="text-label break-words">{t('keys.for.worker', { connection: worker.connection, functions: visible(worker.functions.join(', ')) })}</p>}
+      {worker && <p className="text-label break-words">{t('keys.for.worker', { connection: worker.connection, functions: worker.functions.map(visible).join(', ') })}</p>}
       {agent && <p className="text-label break-words">{t('keys.for.agent', agent)}</p>}
       {memory && <MemoryRights memory={memory} />}
       {guard && <GuardRights guard={guard} />}

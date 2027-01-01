@@ -136,6 +136,7 @@ export function nextWords(t: CoworkThread, waited?: { seconds: number; changed: 
     case 'failed':
       return t.startedAt ? 'Tell the person why it ended. send_to_code_thread lets it try again.' : 'Tell the person why it did not start. Start a new one with start_code_thread when that is solved.'
     case 'stopped':
+      if (t.error?.code === 'access_lost' || t.error?.code === 'person_gone') return 'Nobody can go on with it from here. Tell the person why it ended.'
       return t.startedAt ? 'send_to_code_thread lets it go on, when the person wants that.' : 'Start a new one with start_code_thread, when the person wants that.'
   }
 }

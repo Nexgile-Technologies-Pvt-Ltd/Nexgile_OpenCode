@@ -5,7 +5,8 @@ import { useId, useState } from 'react'
 import { addPath } from '../../connections/address.ts'
 import { freeName } from '../../connections/names.ts'
 import { mayConnect } from '../../http-services/address.ts'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
@@ -25,7 +26,7 @@ export function SetUp({ area, ...props }: SetUpProps & { area: AreaOfMe }) {
   return (
     <section aria-labelledby={id} className="space-y-4 rounded-lg border bg-paper px-4 py-4">
       <h2 id={id} className="text-title">
-        {t('connections.setUp.title')}
+        {t('connections.setOneUp')}
       </h2>
       {mayAdd ? (
         <>
@@ -50,7 +51,14 @@ export function SetUp({ area, ...props }: SetUpProps & { area: AreaOfMe }) {
           </details>
         </>
       ) : (
-        <InFile {...props} />
+        <>
+          {maySee({ needs: 'connections.save' }, area.roles) && (
+            <div className="text-label">
+              <SettingsOff area={area} says="connect.closed.off" />
+            </div>
+          )}
+          <InFile {...props} />
+        </>
       )}
     </section>
   )
@@ -77,7 +85,7 @@ function InFile({ app, taken }: SetUpProps) {
         <OverThere as="li" app={app} way={way} />
         <li className="space-y-2">
           <p>{t('connections.setUp.lines')}</p>
-          <CopyText text={settingsText(app, { name, way })} name={t('connections.setUp.title')} label={t('connections.setUp.copy')} copied="connections.setUp.copied" notCopied="connections.setUp.copied.not" />
+          <CopyText text={settingsText(app, { name, way })} name={t('connections.setOneUp')} label={t('connections.setUp.copy')} copied="connections.setUp.copied" notCopied="connections.setUp.copied.not" />
         </li>
         <li>{t(`connections.setUp.then.${isKeyMadeThere(app, way) ? 'program' : way}`)}</li>
       </ol>

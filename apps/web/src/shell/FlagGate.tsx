@@ -10,7 +10,7 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FlagKey } from '@nexgile/platform-client'
-import { useFlag, useFlagOffByDefault } from './flags'
+import { useAnyFlagOffByDefault, useFlag } from './flags'
 import { LoadingScreen } from './LoadingScreen'
 import { useOptionalCurrentOrg } from './OrgRoute'
 import { usePageHeadingFocus } from './page-heading'
@@ -48,18 +48,16 @@ function DisabledForNow({ flag }: { flag: FlagKey }) {
   )
 }
 
-/** `or`: a flag of a part of the page, also off by default. The page shows as soon as one of the two is on. */
-export function FlagGate({ flag, offByDefault = false, or, children }: { flag: FlagKey; offByDefault?: boolean; or?: FlagKey | undefined; children: ReactNode }) {
+/** `or`: the flag, or flags, of other parts of the page, also off by default. The page shows as soon as one of all of them is on. */
+export function FlagGate({ flag, offByDefault = false, or, children }: { flag: FlagKey; offByDefault?: boolean; or?: FlagKey | readonly FlagKey[] | undefined; children: ReactNode }) {
   return offByDefault ? <OffByDefaultGate flag={flag} or={or}>{children}</OffByDefaultGate> : <OnByDefaultGate flag={flag}>{children}</OnByDefaultGate>
 }
 
-function OffByDefaultGate({ flag, or, children }: { flag: FlagKey; or: FlagKey | undefined; children: ReactNode }) {
+function OffByDefaultGate({ flag, or, children }: { flag: FlagKey; or: FlagKey | readonly FlagKey[] | undefined; children: ReactNode }) {
   const org = useOptionalCurrentOrg()
-  const orgId = org?.orgId ?? null
-  const states = [useFlagOffByDefault(flag, orgId), useFlagOffByDefault(or ?? flag, orgId)]
-  const isOn = states.includes('on')
-  if (!isOn && states.includes('wait')) return <LoadingScreen />
-  return isOn ? <>{children}</> : <FeatureDisabledPage flag={flag} />
+  const state = useAnyFlagOffByDefault([flag, ...(or === undefined ? [] : typeof or === 'string' ? [or] : or)], org?.orgId ?? null)
+  if (state === 'wait') return <LoadingScreen />
+  return state === 'on' ? <>{children}</> : <FeatureDisabledPage flag={flag} />
 }
 
 function OnByDefaultGate({ flag, children }: { flag: FlagKey; children: ReactNode }) {

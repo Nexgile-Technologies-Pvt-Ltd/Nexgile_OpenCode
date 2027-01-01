@@ -13,7 +13,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { TEST_AREA } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { ABOUT, addLetters, band, casesNow, ClassRuntime, letterFiles, MAILBOX, part, told } from './support/classes.ts'
-import { serverAway } from './support/lost-answers.ts'
+import { loseAnswers, serverAway } from './support/lost-answers.ts'
 import { makeProject, projectPath } from './support/projects.ts'
 import { as, changed, EDITOR, filesOf, save } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
@@ -182,7 +182,7 @@ test('off by the switch, only to look at for a Viewer, and the address of a step
   await addMember(org, 'viewer@acme.test', 'viewer')
   // the page that is open asks again every few seconds, also while somebody else signs in
   await page.goto('about:blank')
-  await signInAs(page, 'viewer@acme.test', '/account')
+  await signInAs(page, 'viewer@acme.test', '/unsubscribe')
   await page.goto(testsPath(org, project, AT))
   await isShown(page)
   for (const nothing of ['[data-measure]', '[data-add-cases]', '[data-mark-next]', '[data-empty-cases]', '[data-set-scores]', '[data-undo]']) await expect(page.locator(nothing), nothing).toHaveCount(0)
@@ -190,6 +190,38 @@ test('off by the switch, only to look at for a Viewer, and the address of a step
   await expect(page.locator('[data-case-of]')).toHaveText('Letter 1: please send two chairs.')
   for (const nothing of ['[data-class-choices]', '[data-save-mark]', '[data-delete-case]']) await expect(page.locator(nothing), nothing).toHaveCount(0)
   await expect(page.locator('[data-case-mark-shown]')).toHaveText('Not marked')
+})
+
+test('answers get lost: a mark that arrived leads on to the next case, and one that somebody else gave is not taken for mine', async ({ page, org, addMember, consoleGuard }) => {
+  consoleGuard.allow(/status of 409|ERR_FAILED/)
+  await addMember(org, EDITOR, 'editor')
+  const project = await makeProject(page.request, org, 'Mailbox', letterFiles())
+  const { cases } = await addLetters(page.request, org, project, 3, () => null)
+  await page.goto(testsPath(org, project, AT))
+  await isShown(page)
+  await loseAnswers(page, /\/about\/cases\/[0-9a-f-]{36}$/)
+  const marked = async () => (await casesNow(page.request, org, project)).cases.map(({ class: mark }) => mark)
+  const mark = async (name: string, press = '[data-save-mark]') => {
+    await page.locator(`[data-mark="${name}"]`).check()
+    await page.locator(press).click()
+  }
+
+  await page.locator('[data-mark-next]').click()
+  await expect(page.locator(`[data-case-shown="${cases[0]!.id}"] [data-case-of]`)).toBeVisible()
+  await mark('order')
+  await expect(page.locator(`[data-case-shown="${cases[1]!.id}"] [data-case-of]`)).toBeVisible()
+
+  // Eddie was faster with the second one, and nobody hears that the service said no: his mark stands there, with the words that it is his
+  await as(EDITOR, (request) => platformClient(request).call('studio.classes.mark', { params: { orgId: org.id, projectId: project.id, workflow: MAILBOX, step: ABOUT, caseId: cases[1]!.id }, body: { class: 'other', was: null } }))
+  await mark('order')
+  await expect(page.getByRole('dialog')).toContainText('Somebody else marked this case meanwhile. Their mark is shown now.')
+  await expect(page.locator('[data-mark="other"]')).toBeChecked()
+  await page.locator('[data-save-mark]').click()
+
+  await expect(page.locator(`[data-case-shown="${cases[2]!.id}"] [data-case-of]`)).toBeVisible()
+  await mark('question')
+  await expect(told(page)).toHaveText('All cases are marked.')
+  expect(await marked()).toEqual(['order', 'other', 'question'])
 })
 
 test('two people at once, a renamed step, a delete of all, and a service that is away', async ({ page, org, addMember, consoleGuard }) => {

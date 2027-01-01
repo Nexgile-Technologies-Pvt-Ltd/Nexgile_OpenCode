@@ -10,9 +10,11 @@ export type Program = (typeof PROGRAMS)[number]
 
 export interface Place {
   id: string
-  program: Program
+  /** One of `PROGRAMS`, or of a set beside it (`quality/places.ts`). */
+  program: string
+  /** It is to be found; else it only looks like it. */
   isWeak: boolean
-  kind: WeaknessKind
+  kind: string
   file: string
   at: string
   or?: ReadonlyArray<{ file: string; at: string }>

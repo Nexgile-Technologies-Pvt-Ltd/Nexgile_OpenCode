@@ -55,7 +55,7 @@ const FAULTS: Partial<Record<FakeProblem, 'limit_429' | 'error_500' | 'lost_answ
 
 export interface SlackChat extends ChatFake {
   slack: World
-  room(name: string, isClosed: boolean): Promise<Room>
+  room(name: string, isClosed: boolean, people?: readonly Account[]): Promise<Room>
   /** The key of a person at the made-up Slack. */
   keyOf(account: Account): string
   /** What was caught since the last call, for what the helper has no name for. */
@@ -182,9 +182,13 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
       await person(account)
       return account
     },
-    async room(name, isClosed) {
-      const { id } = (await slack.do('slack', 'channel', { name, private: isClosed })) as { id: string }
+    async room(name, isClosed, people) {
+      const { id } = (await slack.do('slack', 'channel', { name, private: isClosed, ...(people && { people: ['adam', ...people.map(nameOf)] }) })) as { id: string }
       return { id, name, ...(isClosed ? { isClosed } : {}) }
+    },
+    async shared(name, people) {
+      const { id } = (await slack.do('slack', 'channel', { name, shared: true, people: ['adam', ...people.map(nameOf)] })) as { id: string }
+      return { id, name }
     },
     thread: (room, name) => ({ id: `${room.id}/${name}`, room }),
     own(account) {
@@ -225,6 +229,7 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
         const place = await inRoom(at.room, who, by.id)
         await slack.do('slack', 'press', { person: who, ...place, ts: shown.id, action_id: `choose:${shown.buttons.indexOf(button)}`, value: button.choice, before: true, ...(inputs ? { inputs: Object.fromEntries(Object.entries(inputs).map(([name, value]) => [`field:${name}`, value])) } : {}) })
       }),
+    types: (by, room, text) => does(async () => slack.do('slack', 'command', { person: await person(by), ...(await inRoom(room, await person(by), by.id)), command: '/nexgile', text })),
     edit: ({ by, key, text }) =>
       does(async () => {
         const { channel, ts } = written.get(key)!
@@ -247,15 +252,23 @@ export async function slackChat(now: () => number, way: 'address' | 'line' = 'ad
         const sent = (await slack.do('slack', 'program', { name, channel: room.id, ...said })) as { channel: string; ts: string }
         if (key !== undefined) written.set(key, sent)
       }),
-    async moves(account, room, isIn) {
-      await slack.do('slack', 'join', { person: await person(account), channel: room.id, ...(isIn ? {} : { leave: true }) })
+    async moves(account, room, isIn, stranger) {
+      await slack.do('slack', 'join', { person: await person(account, stranger), channel: room.id, ...(isIn ? {} : { leave: true }) })
     },
     added: (room) => does(() => slack.do('slack', 'invite', { person: 'adam', channel: room.id })),
+    async opens(room, isClosed = false) {
+      await slack.do('slack', 'open', { channel: room.id, ...(isClosed ? { undo: true } : {}) })
+    },
     removed: (room) => does(() => slack.do('slack', 'invite', { person: 'adam', channel: room.id, remove: true })),
     renamed: ({ id, name, isArchived }) => does(() => (isArchived === undefined ? slack.do('slack', 'rename', { channel: id, name }) : slack.do('slack', 'archive', { channel: id, ...(isArchived ? {} : { undo: true }) }))),
     forged: ({ headers, body }) => ({ headers: new Headers({ ...Object.fromEntries(headers), 'x-slack-signature': `v0=${'0'.repeat(64)}` }), body }),
     shown: (at) => below(at).map(shownOf),
-    begun: (room) => roomIn(room.id).messages.filter((m) => m.bot && !m.deleted && (m.thread === null || m.thread === m.ts)).map(shownOf),
+    under(room, { id }) {
+      const at = { id: `${room.id}/${id}`, room }
+      threads.set(at, id)
+      return at
+    },
+    begun: (room) => roomIn(room.id).messages.filter((m) => m.bot && !m.deleted && m.only === null && (m.thread === null || m.thread === m.ts)).map(shownOf),
     fail(...problems) {
       for (const problem of problems) {
         const fault = FAULTS[problem]

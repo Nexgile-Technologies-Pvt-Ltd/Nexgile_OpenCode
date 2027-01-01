@@ -65,7 +65,7 @@ test('an agent is shown with who answers for it, where it works and what it may 
   expect(await booker()).toMatchObject({
     description: 'Books what a customer gets back.', mode: 'act', model: { role: 'main', connection: 'own', name: 'made-up' }, step: { money: { amount: '0.20', currency: 'EUR' }, modelCalls: 8, toolCalls: null, time: null }, helpers: [], askedBy: [], sameName: [], actions: [],
     tools: [
-      { kind: 'read', id: 'get-invoice', title: 'Read an invoice', connection: 'ledgerly', account: 'ledgerly', isForHelpers: false, isRefused: false, change: null },
+      { kind: 'read', id: 'get-invoice', title: 'Read an invoice', connection: 'ledgerly', account: 'ledgerly', also: [], isForHelpers: false, isRefused: false, change: null },
       {
         kind: 'action', id: 'book-refund', title: 'Book a refund', isRefused: false,
         change: { effect: 'final', undo: null, approval: { when: 'decimal(${input.amount}) > 500', by: 'finance-lead', people: 1 }, noLimit: null, limits: [{ per: 'day', for: 'agent', currency: 'EUR', max: '5000.00', used: '0', workflow: null, isNear: false, isFull: false }] },
@@ -190,8 +190,11 @@ describe('what is wrong', () => {
     expect(await agents('?only=stopped')).toMatchObject([{ id: 'letter-reader', state: 'stopped', problems: ['paused'] }])
     await answersFor('letter-reader')
     await program.runtime.identities.round('finance')
-    await t.owner`update run_events set details = jsonb_set(details, '{costUsd}', 'null') where type = 'model.called' and number = (select min(number) from run_events where type = 'model.called')`
-    expect(await agents()).toMatchObject([{ problems: ['no_price'], today: { callsWithoutPrice: expect.any(Number) } }, { state: 'active', problems: [] }])
+    // one more call, and not one that is changed: an area that counts what it uses counts a call when it is written down
+    await t.owner`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, previous_digest, digest)
+      select area_id, run_id, (select max(number) + 1 from run_events last where last.area_id = e.area_id and last.run_id = e.run_id), 'without a price', now(), type, v, actor_kind, actor_id, release_digest,
+        jsonb_set(details, '{costUsd}', 'null'), digest, digest from run_events e where type = 'model.called' and actor_id = 'refund-booker' limit 1`
+    expect(await agents()).toMatchObject([{ problems: ['no_price'], today: { callsWithoutPrice: 1 } }, { state: 'active', problems: [] }])
   })
 
   test('the days of the cost are checked', async () => {

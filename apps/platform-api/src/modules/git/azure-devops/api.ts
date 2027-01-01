@@ -164,6 +164,7 @@ export class AzureDevOpsApi {
       let res: SafeResponse
       try {
         res = await safeFetch(address, {
+          out: 'git_host',
           ...rules,
           ...rest,
           method,

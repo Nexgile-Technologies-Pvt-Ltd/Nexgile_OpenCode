@@ -17,7 +17,7 @@ describe.skipIf(!hasBrowser)('computers after the database came back from a copy
   let program: Program
   let olga: TestCaller
   let paul: TestCaller
-  const start = async (): Promise<Program> => (program = await t.start({ fetch: desk.world.fetch, env: t.env, computers: desk.computers, clock: copy.clock }))
+  const start = async (): Promise<Program> => (program = await t.start({ fetch: desk.world.fetch, env: t.env, computers: desk.own!, clock: copy.clock }))
   const copy = new FromACopy(() => ({ t, program }), start)
   const runs = runsWith(() => program, () => olga)
 

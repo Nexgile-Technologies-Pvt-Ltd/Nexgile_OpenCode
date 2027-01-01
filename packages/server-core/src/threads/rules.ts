@@ -6,6 +6,7 @@
  */
 import { getManagedSettings, isModelAllowed } from '@nexgile/shared/managed-settings'
 import { forWorkFrom, rulesOfWork, saidBy, type RulesInForce } from '@nexgile/shared/rule-sets/in-force'
+import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import type { ThreadHeldBack, ThreadRecord } from '@nexgile/shared/threads'
 
 /** How many sources a record keeps. */
@@ -47,10 +48,12 @@ export const heldBackText = ({ atOnce, sets }: Pick<ThreadHeldBack, 'atOnce' | '
 export const heldBackRefusal = (held: Pick<ThreadHeldBack, 'atOnce' | 'sets'>): string =>
   `This thread cannot go on now: ${heldBackText(held)}. ${held.atOnce === 0 ? 'Ask whoever looks after the rules.' : 'Send this again when another thread has stopped or finished.'}`
 
-/** Why no pull request of work from there merges by itself, or undefined when one may. */
+/** Why a pull request of work from there, for which somebody wants it now, does not merge by itself; undefined when it may. */
 export function mayNotMergeItself(from: readonly string[]): string | undefined {
   const held = rulesOfWork(from)
-  return held?.rules.mergeWhenReady === false ? `The rules do not let this pull request merge by itself when it is ready${saidBy(held, 'mergeWhenReady')}. A person merges it.` : undefined
+  if (held?.rules.mergeWhenReady !== false) return undefined
+  noteRefusedWork({ by: 'rules', what: 'mergeWhenReady', from })
+  return `The rules do not let this pull request merge by itself when it is ready${saidBy(held, 'mergeWhenReady')}. A person merges it.`
 }
 
 /** The rule for how many threads a workspace starts in a day; null where no set says one. */

@@ -435,7 +435,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
               ...fence(located.located.part),
               `Change only that part with update_artifact (base ${n}); a version that changes anything else is refused.`,
             ]).join('\n')
-        await threads.coordinator.postMessage(workspace.id, owner.projectId, words, [], undefined, author)
+        await threads.tellCoordinator(workspace.id, owner.projectId, words, author)
         return { sentTo: { kind: 'coordinator', projectId: owner.projectId }, where }
       }
 
@@ -514,7 +514,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       const { getThreadsService } = await import('../../threads/service')
       const threads = getThreadsService()
       threads.refuseElsewhere(workspace.id, destination.projectId, clientId)
-      await threads.coordinator.postMessage(workspace.id, destination.projectId, text, [], undefined, author)
+      await threads.tellCoordinator(workspace.id, destination.projectId, text, author)
       sentTo = { kind: 'coordinator', sessionId: destination.sessionId, projectId: destination.projectId }
     } else if (destination.kind === 'chat') {
       if (!(await deps.sessionManager.getSession(destination.sessionId))) {

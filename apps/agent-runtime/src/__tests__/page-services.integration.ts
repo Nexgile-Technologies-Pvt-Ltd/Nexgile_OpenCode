@@ -35,7 +35,7 @@ beforeAll(async () => {
   await Promise.all(PAGE_SERVICE_NAMES.map((name) => made[name].service.open()))
   shop = await openLetterShop({
     ofField: ', reading: itself', env: Object.assign({}, ...PAGE_SERVICE_NAMES.map((name) => made[name].env)) as Record<string, string>,
-    inSettings: (text) => text.replace(/^( {4}timeZone: Europe\/Berlin\n)/m, `$1    features: [files, settings, connections]\n    connectionHosts: [127.0.0.1, another.cognitiveservices.azure.com]\n    content: ${JSON.stringify({ places: LET_THROUGH })}\n`),
+    inSettings: (text) => text.replace(/^( {4}timeZone: Europe\/Berlin\n)/m, `$1    features: [files, settings, connections, organization_rules]\n    connectionHosts: [127.0.0.1, another.cognitiveservices.azure.com]\n    content: ${JSON.stringify({ places: LET_THROUGH })}\n`),
     options: { pageReadingTimes: { everyMs: 50 } },
   })
   ada = await addPerson(shop.program, 'Ada', { finance: ['administrator'] })
@@ -152,6 +152,22 @@ describe('an administrator', () => {
     await over(look)
     expect([daysOf(), azure.pictures.length]).toEqual([0, 0])
     expect(await pageRead(run)).toMatchObject([{ reader: NAME, why: 'not_allowed', costUsd: '0', pieces: 0 }])
+    await put('content', { places: LET_THROUGH })
+  })
+
+  test('says of a class which systems may have it (GRD-3): a page of which nobody can say the class goes to the service that is named, and to no other one', async () => {
+    await reads(NAME)
+    const classes = (systems: string[]) => ({ places: LET_THROUGH, classes: [{ scheme: 'pspf', rules: [{ from: 'protected', systems }] }] })
+    await put('content', classes(['another-service']))
+    const { run } = await scribbled()
+    await until('the page was looked at', async () => (await pageRead(run)).length > 0, 60_000)
+    expect(await pageRead(run)).toMatchObject([{ reader: NAME, why: 'not_allowed', costUsd: '0', pieces: 0 }])
+    expect(azure.pictures).toEqual([])
+    await put('content', classes([NAME]))
+    const second = await scribbled()
+    await until('the page was looked at', async () => (await pageRead(second.run)).length > 0, 60_000)
+    expect(await pageRead(second.run)).toMatchObject([{ reader: NAME, why: null }])
+    expect(azure.pictures.length).toBeGreaterThan(0)
     await put('content', { places: LET_THROUGH })
   })
 })

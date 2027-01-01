@@ -76,6 +76,12 @@ export const DRILL_SERIES: DrillSeries[] = [
   gauge('specs_collab_fanout_connected', API, 0, ['SpecsCollabFanoutDisconnected']),
   counter('specs_version_restores_total', { ...API, result: 'mismatch' }, 1, ['SpecsVersionRestoreMismatch']),
 
+  // The company map: a quarter of the questions has no memory for its closed process, and 6 of 8 databases of customers are away
+  counter('data_across_questions_total', { ...API, state: 'ok', reason: 'none' }, 30, ['CompanyMapAnswersFail']),
+  counter('data_across_questions_total', { ...API, state: 'failed', reason: 'no_room' }, 10, ['CompanyMapAnswersFail']),
+  gauge('data_sources', { ...API, system: 'postgresql', state: 'ready' }, 2, ['DataSourcesMostAway']),
+  gauge('data_sources', { ...API, system: 'postgresql', state: 'away' }, 6, ['DataSourcesMostAway']),
+
   // The database: 95% of its storage, an instance on a standby, transactions waiting for the pool
   gauge('db_server_database_size_bytes', API, 95, ['DatabaseStorageCritical']),
   gauge('db_server_storage_limit_bytes', API, 100, ['DatabaseStorageCritical']),

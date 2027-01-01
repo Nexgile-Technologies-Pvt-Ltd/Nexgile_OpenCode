@@ -7,6 +7,17 @@ const where = (text: string, today = TODAY) => read(asked(`select count(*) from 
 const columns = (text: string) => asked(text).columns.map(({ title, kind, unit, how }) => [title, kind, unit, how])
 const formulas = (text: string) => asked(text).columns.map(({ from }) => ('formula' in from ? read(from.formula) : `key ${from.key}`))
 
+test('a column that groups brings what people call each of its values, and no word for several of them', () => {
+  const of = (query: string, map = ASKABLE) => asked(query, map).columns.map(({ words }) => words)
+  expect(of('select region, count(*) from order group by region')).toEqual([{ DE: 'Germany', AT: 'Austria', CH: 'Switzerland', FR: 'France', IT: 'Italy', NL: 'the Netherlands' }, undefined])
+  expect(of('select state, count(*) from order group by state')).toEqual([undefined, undefined])
+  const { order } = FIGURES.objects
+  const value_words = [{ word: 'Austria', values: ['AT'] }, { word: 'The Alps', values: ['AT'] }, { word: 'Nobody', values: ['__proto__'] }]
+  const own = askableOf({ ...FIGURES, objects: { ...FIGURES.objects, order: { ...order!, fields: { ...order!.fields, region: { ...order!.fields.region!, value_words } } } } } as typeof FIGURES, TABLES, TODAY)
+  const [words] = of('select region, count(*) from order group by region', own)
+  expect(Object.entries(words!).sort()).toEqual([['AT', 'Austria'], ['__proto__', 'Nobody']])
+})
+
 describe('what may be asked', () => {
   test('is approved and valid on this day, and has "questions"', () => {
     expect(ASKABLE.tables.map(({ name }) => name)).toEqual(['order', 'order_line', 'customer', 'product', 'invoice', 'complaint'])
@@ -153,6 +164,22 @@ describe('what agents may do with a column', () => {
   })
 })
 
+describe('from one time to another one', () => {
+  test('in the ways in which each database writes it', () => {
+    for (const [query, wanted] of [
+      ['avg(minutes_between(opened, closed))', 'average(minutes_between(t0.opened, t0.closed))'], ['avg(hours_between(opened, closed))', 'average((minutes_between(t0.opened, t0.closed) / 60))'],
+      ["sum(datediff('minute', opened, closed))", 'sum(minutes_between(t0.opened, t0.closed))'], ['sum(datediff(mi, opened, closed))', 'sum(minutes_between(t0.opened, t0.closed))'], ['sum(timestampdiff(minute, opened, closed))', 'sum(minutes_between(t0.opened, t0.closed))'],
+      ['sum(date_diff(closed, opened, minute))', 'sum(minutes_between(t0.opened, t0.closed))'],
+    ] as const) expect([query, formulas(`select ${query} from complaint`)]).toEqual([query, [wanted]])
+  })
+  test('needs two columns with a time', () => {
+    expect(said("select avg(hours_between(opened, '2026-01-01')) from complaint")[0]).toContain('a column with a time has to stand here')
+    expect(said('select avg(hours_between(order_day, shipped_day)) from order')[0]).toContain('"shipped_day" holds no time')
+    expect(said("select avg(datediff('hour', opened, closed)) from complaint")[0]).toContain('hours_between(first_time, last_time)')
+    expect(said('select avg(minutes_between(opened, closed, 3)) from complaint')[0]).toContain('Write minutes_between(first_time, last_time).')
+  })
+})
+
 describe('conditions', () => {
   test('are trees of the language of the map', () => {
     for (const [text, wanted] of [
@@ -226,6 +253,7 @@ describe('numbers', () => {
   })
 
   test('two currencies are never added up, and one is when the question names it', () => {
+    expect(said('select c.name, sum(i.amount) from customer c join invoice i on i.customer = c.customer_no group by c.name')[0]).toContain("Write WHERE i.currency = 'EUR', or GROUP BY i.currency.")
     expect(said('select sum(amount) from invoice')[0]).toStartWith('wrong_currency: These amounts are in the currency that "currency" names in each row')
     expect(columns("select sum(amount) from invoice where currency = 'CHF'")).toEqual([['Invoice amount', 'number', 'CHF', 'sum']])
     // nobody may add the lines of this one up
@@ -264,6 +292,34 @@ describe('tables together', () => {
     expect(said('select count(distinct o.order_no), sum(l.pieces) from order_line l join order o on l.order_no = o.order_no')).toEqual([])
     expect(said('select c.segment, sum(o.net_amount) from order o join customer c on o.customer = c.customer_no group by c.segment')).toEqual([])
   })
+
+  test('a table of names in several languages brings one row, once one language is chosen', () => {
+    const { product } = FIGURES.objects
+    const approved = { state: 'approved', owner: product!.owner, source: product!.source, valid: product!.valid }
+    const key = { object: 'product-name', fields: ['product_no'] }
+    const world = (more: object = {}) => askableOf({
+      ...FIGURES,
+      objects: { ...FIGURES.objects, 'product-name': { ...approved, title: 'Names of products', description: 'One for each language.', table: 'product_names', key: ['product_no', 'language'], fields: {
+        product_no: { type: 'string', agents_may: ['show', 'join'] }, language: { type: 'string', enum: ['D', 'E'], agents_may: ['show', 'group'] }, name: { type: 'string', agents_may: ['show', 'group'] },
+      }, questions: product!.questions } },
+      links: { ...FIGURES.links, 'product-name-product': { ...approved, title: 'is the name of', from: key, to: { object: 'product', fields: ['product_no'] }, many: 'from', ...more } },
+    } as unknown as typeof FIGURES, [...TABLES, 'product-name'], TODAY)
+    const pieces = (join: string, where = '') => said(`select n.name, sum(l.pieces) from order_line l join product p on l.product = p.product_no ${join}${where} group by 1`, world())
+    const join = 'join product_name n on n.product_no = p.product_no'
+    for (const [on, where] of [[" and n.language = 'E'", ''], ['', " where n.language = 'E'"], [" and n.language = 'E'", " where l.pieces > 1"]]) expect(pieces(join + on, where)).toEqual([])
+    expect(pieces(`left ${join} and n.language = 'E'`)).toEqual([])
+    for (const on of ['', " and n.language <> 'E'", " and n.language in ('D', 'E')", " and (n.language = 'E' or n.name = 'Lamp')", " and n.name = 'Lamp'"]) expect(pieces(join + on)[0]).toMatch(/^counted_twice: One row of l .* n has a row for each language\. Take one of them with n\.language = 'D'\.$/)
+    // the condition of another LEFT JOIN says nothing about the names: its lines stay without a partner
+    expect(said(`select n.name, sum(l.pieces) from order_line l join product p on l.product = p.product_no ${join} left join order o on l.order_no = o.order_no and n.language = 'E' group by 1`, world())[0]).toStartWith('counted_twice:')
+    expect(said(`select n.name, sum(l.pieces) from order_line l join product p on l.product = p.product_no ${join} join order o on l.order_no = o.order_no and n.language = 'E' group by 1`, world())).toEqual([])
+  })
+
+  test('the days between an order and one of its lines belong to that line', () => {
+    expect(said('select avg(days_between(o.order_day, k.closed)) from complaint k join order o on k.about_no = o.order_no')).toEqual([])
+    expect(said('select avg(hours_between(o.order_day, k.closed)) from complaint k join order o on k.about_no = o.order_no')).toEqual([])
+    expect(said('select avg(days_between(o.order_day, today())) from complaint k join order o on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
+    expect(said('select avg(days_between(o.order_day, k.closed) + o.net_amount) from complaint k join order o on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
+  })
 })
 
 describe('groups and order', () => {
@@ -290,7 +346,9 @@ describe('groups and order', () => {
 test('nothing of the query stands in what comes out but values, titles and names of the map', () => {
   const question = asked("select o.region as r, turnover from \"sales orders\" as o join clients c where c.name = 'zz1' group by o.market")
   const texts: string[] = []
-  JSON.stringify(question, (key, value: unknown) => { if (typeof value === 'string' && key !== 'value' && key !== 'title' && key !== 'today') texts.push(value); return value })
+  JSON.stringify(question, (key, value: unknown) => { if (typeof value === 'string' && key !== 'value' && key !== 'title' && key !== 'today') texts.push(value); return key === 'words' ? undefined : value })
+  // what people call the values of a column comes out of the map too
+  expect(question.columns[0]!.words).toEqual(Object.fromEntries(FIGURES.objects.order!.fields.region!.value_words!.toReversed().flatMap(({ word, values }) => (values.length === 1 ? [[values[0], word]] : []))))
   for (const one of texts) expect(one).toMatch(/^(t\d(\.[a-z_]+)?|[a-z-]+|==|!=|>=|<=|and|EUR)$/)
 })
 

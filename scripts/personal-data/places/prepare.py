@@ -25,12 +25,23 @@ What has to be in the first folder, from where, and under which licence (all loo
     org4_<l>.tsv                                    (wdt:P414), and of further kinds;
     org5_<country>_<n>.tsv                          of Germany, Austria, Switzerland, the United Kingdom and the United States (wdt:P17)
     reg_<l>.tsv, rega_<l>.tsv                       https://query.wikidata.org, CC0: historical and cultural regions, islands and mountains
+    loc_<l>*.tsv                                    https://query.wikidata.org, CC0: names of clubs, inns, schools, museums, shops, choirs and the like of
+                                                    one country (wdt:P17), however few know them
+    lei_<country>.tsv                               https://api.gleif.org/api/v1/lei-records, CC0: the first names of firms, foundations and clubs of
+                                                    DE, AT, CH, GB, IE and US in the register of legal entities, with their category
+    esco_<n>.json                                   https://ec.europa.eu/esco/api/search?type=occupation&full=true&limit=100&offset=<n>: the names of
+                                                    occupations of the European Commission, which may be used again (Decision 2011/833/EU, CC BY 4.0)
+                                                    (a page that answers 500 has one occupation that it cannot give: with limit=10 the others of it come)
+    onet_alt.txt                                    https://www.onetcenter.org/database.html, "Alternate Titles", CC BY 4.0: names of jobs as people in
+                                                    the United States write them
+    tat_eng.tsv.bz2, tat_deu.tsv.bz2                https://downloads.tatoeba.org/exports/per_language/, CC BY 2.0 FR: sentences of every day
 
 No line of these texts gets into the repository or into the model file. The model holds numbers, and which phrases are often towns, countries,
 regions, organisations or jobs, as bits that no phrase can be read out of.
 """
 
 import ast
+import bz2
 import collections
 import json
 import os
@@ -96,10 +107,19 @@ MORE_REGIONS = {
           "Dithmarschen, Wendland, Kurpfalz, Oberlausitz, Niederlausitz, Markgräflerland, Chiemgau, Lippe, Weserbergland, Lüneburger Heide, Rheingau, Wetterau, Hohenlohe, Bergstraße, Havelland, Fläming, Prignitz, Spreewald, "
           "Teutoburger Wald, Bayerischer Wald, Thüringer Wald, Schwäbische Alb, Fränkische Schweiz, Sächsische Schweiz, Appenzellerland, Oberwallis, Berner Jura, Wienerwald, Zillertal, Montafon, Brabant, Nordbrabant, Flandern, Wallonien, "
           "Friesland, Piemont, Umbrien, Ligurien, Apulien, Venetien, Kampanien, Sizilien, Sardinien, Korsika, Kreta, Mallorca, Burgund, Savoyen, Galizien, Böhmen, Mähren, Masuren, Siebenbürgen, Jütland, Seeland, Lappland, Anatolien, "
-          "Kaukasus, Sibirien",
+          "Kaukasus, Sibirien, Rügen, Usedom, Sylt, Föhr, Amrum, Fehmarn, Norderney, Borkum, Juist, Langeoog, Helgoland, Hiddensee, Mosel, Ahrtal, Neckartal, Altmühltal, Inntal, Ötztal, Stubaital, Ammerland, Wesermarsch, Eichsfeld, "
+          "Bergisches Land, Oberbergischer Kreis, Hochsauerland, Mittelfranken, Oberfranken, Unterfranken, Franken, Oberschwaben, Schwaben, Ostalb, Oberbayern, Niederbayern, Fichtelgebirge, Frankenwald, Elbsandsteingebirge, Elbtal, "
+          "Kaiserstuhl, Ortenau, Hegau, Linzgau, Bodenseeregion, Pfälzerwald, Saargau, Hochrhein, Oberrhein, Mittelrhein, Kleinwalsertal, Bregenzerwald, Vinschgau, Pustertal, Karwendel, Mühlviertel, Hausruckviertel, Lungau, Pongau, "
+          "Jura, Glarnerland, Prättigau, Puschlav, Seeland, Freiamt, Dolomiten, Madeira, Ibiza, Teneriffa, Rhodos, Korfu, Peloponnes, Dalmatien, Istrien, Bukowina, Banat, Karelien, Schonen, Smaland, Zeeland, Limburg, Ardennen, Vogesen, "
+          "Kurdistan, Punjab, Kaschmir, Tibet, Mandschurei, Patagonien, Neuengland, Balkan, Baltikum, Schottland, Wales, Mazedonien",
     "en": "Midlands, the Midlands, East Midlands, West Midlands, Home Counties, East Anglia, Cotswolds, the Cotswolds, Lake District, Peak District, Highlands, the Highlands, Cornwall, Devon, Yorkshire, North Yorkshire, West Yorkshire, "
           "South Wales, North Wales, Ulster, Bay Area, the Bay Area, Silicon Valley, New England, Midwest, the Midwest, Pacific Northwest, Deep South, Southern California, Northern California, Upstate New York, Long Island, Bavaria, "
-          "Saxony, Hesse, Lower Saxony, Tuscany, Lombardy, Brittany, Normandy, Andalusia, Catalonia, Tyrol, Styria, Carinthia, Ruhr area, Black Forest, West Country, North East England, South East England, Greater Manchester, Merseyside",
+          "Saxony, Hesse, Lower Saxony, Tuscany, Lombardy, Brittany, Normandy, Andalusia, Catalonia, Tyrol, Styria, Carinthia, Ruhr area, Black Forest, West Country, North East England, South East England, Greater Manchester, Merseyside, "
+          "Exmoor, Dartmoor, Bodmin Moor, Forest of Dean, New Forest, Norfolk Broads, the Broads, the Wirral, the Fens, Snowdonia, Gower, Anglesey, the Hebrides, Outer Hebrides, Skye, Shetland, Orkney, Speyside, Galloway, the Trossachs, "
+          "the Weald, South Downs, Chilterns, the Chilterns, Pennines, the Pennines, Yorkshire Dales, North York Moors, Mendips, Malvern Hills, Isle of Wight, Isle of Man, Jersey, Guernsey, Connemara, Burren, Donegal, Dingle Peninsula, "
+          "Cape Cod, Appalachia, Ozarks, the Ozarks, Catskills, the Catskills, Adirondacks, the Hamptons, Napa Valley, Texas Panhandle, Rocky Mountains, the Rockies, Great Plains, Tidewater, Cape Breton, Okanagan, Outback, the Outback, "
+          "Hunter Valley, Sunshine Coast, Gold Coast, Kimberley, Sicily, Sardinia, Corsica, Crete, Flanders, Wallonia, Burgundy, Provence, Alsace, Algarve, the Algarve, Transylvania, Basque Country, Lapland, Jutland, Frisia, Silesia, Bohemia, "
+          "Moravia, Kashmir, Punjab, Patagonia, Macedonia, Dalmatia, Istria, Dolomites, the Dolomites, Balkans, the Balkans, Kurdistan, Tibet, Borneo, Sumatra, Bali, Zanzibar, Darfur, Åland, Rhineland, Palatinate, Swabia, Franconia, Pomerania",
     "fr": "Provence, Bretagne, Normandie, Alsace, Lorraine, Bourgogne, Champagne, Auvergne, Limousin, Picardie, Pays basque, Côte d'Azur, Savoie, Île-de-France, Bavière, Toscane, Catalogne, Andalousie, Dordogne, Ardennes, Vendée",
     "es": "Andalucía, Cataluña, Galicia, País Vasco, La Mancha, Costa Brava, Costa del Sol, Levante, Baviera, Toscana, Bretaña, Normandía, Aragón, Extremadura, Asturias, Cantabria, La Rioja, Castilla, Patagonia, Pampa",
 }
@@ -193,7 +213,11 @@ def make_lists(every_day):
 
     for language in ALL:
         for name in jobs_of(language):
-            lists["job"].add(phrase(name))
+            lists["job"].update(map(phrase, [name, *forms_of(name, language)]))
+    for language, names_of_language in (*names_of_esco().items(), ("en", names_of_onet())):
+        for name in names_of_language:
+            if phrase(name) not in NO_JOB and len(WORD.findall(name)) <= 3:
+                lists["job"].update(map(phrase, [name, *forms_of(name, language)]))
     organisations = collections.Counter()
     for file in sorted(os.listdir(DOWNLOADS)):
         if file.startswith("org"):
@@ -243,7 +267,11 @@ def make_lists(every_day):
                 if LATIN.match(name) and re.fullmatch(r"[^\s\d.]{3,22}", name) and name != name.lower() and phrase(name) not in everywhere and phrase(name) not in NO_ORGANISATION:
                     near[name] = max(near[name], many)
         shown["firm"][language] = [name for name, _ in near.most_common(2_500)]
+    known_jobs = {language: [*names, *(names_of_onet() if language == "en" else [])] for language, names in names_of_esco().items()}
     shown["job"] = {language: [name for name in jobs_of(language, 4) if len(name) > 3] for language in LANGUAGES}
+    # what offices call a job: every other one of them is what people would say too
+    shown["job_of_a_card"] = {language: [name for name in dict.fromkeys(known_jobs[language]) if 3 < len(name) < 40 and len(WORD.findall(name)) <= 4 and phrase(name) not in NO_JOB] for language in LANGUAGES}
+    shown["small_one"] = names_of_small_ones()
     big = {phrase(name) for id_, one in towns.items() if one["people"] > 400_000 for name in written(id_, one)}
     for language in LANGUAGES:
         # `Kent` in a sentence about a town would teach that Kent is one
@@ -261,6 +289,31 @@ NO_ORGANISATION = set("montag dienstag mittwoch donnerstag freitag samstag sonnt
 NO_JOB = set("user users nutzer benutzer usuario user utilisateur official person member mitglied frau mann child kind baby gast guest owner besitzer eigentumer translation ubersetzung mother mutter father vater wife husband partner friend freund "
              "customer kunde client cliente tenant mieter caller leader follower fan reader leser hacker victim opfer witness zeuge prisoner beggar bettler author of preface titulaire titular titolare inhaber holder position holder amtsinhaber "
              "sie er ich es do go pope papst god gott king queen konig konigin prince princess prinz prinzessin emperor kaiser saint host agent agente agentin assistant driver treiber leiter".split()) - {"agent", "agentin", "assistant", "driver", "leiter"}
+# Words that are now and then a job, and most of the time a thing, a role or something else: `the cleaner leaves white marks`, `die Leiter lehnt an der Wand`. In
+# "I am a cleaner" the sentence says it; if the list said so as well, the model could not believe the list where the sentence says little.
+NO_JOB |= set("""
+    agent assistant driver leiter major second international former general computer commercial model event brother center player video hand star stage products fans key student act comic industrial weapons prior retired board channel script
+    sister bank plant double fellow academic management acting spiritual candidate retirement intelligence closer criminal owner intellectual personnel agency creative candidates master server factor carrier hero page
+    graphics cavalry ruler extra communist medium ban revolutionary refugees audio drop employees processor scholar superior anarchist reserve creator copper consumer instruction supporter compiler pioneer manufacturer
+    patron undergraduate preparation operator terrorist bomber ordinary farming convicted highways bitter convert veteran observer elder resident marine bay canon lover companion humanitarian engage register coin veterans
+    count expert mentor competitor sponsor experts activist counter rebel pupil heroes commuter proponent masters favourite sensitive warrior incumbent survivors supplier hacker militant layer nose receiver prophecy
+    celebrities contributor criminals icon volunteer swing celebrity torpedo printer contributors catcher coaching supervision activism monitor disciple curriculum peasant capitalist employee nominee poster buffer dictator
+    patronage anchor substitute boss aristocracy auspices advocacy subordinate tender runner collaborator oracle narrator maker consulting visitor mascot vendor mistress tyrant speaker pressing antisemitic cooler distributor
+    psychic maiden vassal mate exporter usurper recorder humanist crusaders header forerunner royalty innovator trap thinker peer starter dissident orderly complement hammer fence ascetic commissioning pedestrian idol helm
+    buyers heretic tuition mater fairs proxy scorer cleaner virgin survivor marker superstar jumper holder equestrian pointer shooter believer seller guardian runaway connector hack bohemian opener donor scout shareholder
+    liner dagger outlaw selector spectator heroine buyer utopian pedestrians refugee intermediary trailer trustees prompt godfather benefactor visionary mystic poultry originator drier pacifist protector tier steamer mule
+    enthusiast sage spotting rider grip fool extremist patriot censor adapter scanner herald jack murderer glacier cadre partisan super skeptic rover consort tanker robber smoker backers fellowship gambler fuller fax keeper
+    fugitive traveler hopeful sewer hobbyist crusader newcomer organiser inmate settler mover combatant whip charlatan washer dryer cooker drawer scraper hanger stripper sprinkler tracker router mixer grinder sweeper sander
+    cutter trimmer heater freezer blender toaster peeler shredder sender viewer browser charger binder folder stapler roller planer timer lighter boiler crane gutter sleeve manager supplier caller recipient colleague
+    employees seconds computers models drawers players speakers masters stars
+    schweizer arbeit schuler schulerin mitarbeiter mitarbeiterin lehre ruhestand spieler modell hersteller kader herrscher zuschauer besucher arbeiter meister gestaltung profi regentschaft nebenrolle pionier gastgeber
+    anfuhrer junge vertretung personal siedler amateur lehren rat zar held apostel bulle kaiserin betreiber freiwilliger auftraggeber morder rechner teilhaber aufsicht assistent handler geliebte verfasserin
+    zwangsarbeiter beschaftigte erbauer beruhmtheit pilger pro wanderer kommunist reformator reprasentant keller laufer schirmherrschaft kavallerie schlager stifter propheten kessel tater sammler gelehrte attentater
+    noviziat mazen hexe geschaftsstelle orakel lehrplan helfer pendler schreiber arbeitnehmer haftling mosaik offentlichkeitsarbeit fernsehen krieger uberlebende favorit betrachter dampfer autoritat bedienung eroberer
+    abenteurer gegenkandidat kaufer grundbesitzer fluchtling radfahrer fachmann vorsitzender militar uberlebender ermittlungsverfahren jungfrau feministin ober vertreter wache verantwortlicher prominente fussganger
+    reisender eskorte diplom chef chefin kollege kollegin reiniger strahler trockner kocher offner halter trager zeiger melder stander regler schieber spender verteiler wachter empfanger lader kuhler bohrer hefter fuller
+    kleber wecker schrauber kopierer verkaufer sachbearbeiter nutzer betreuer lieferant springer nase artikel anrufer absender vermieter schalter stecker teller becher eimer ordner koffer hocker muskelkater
+""".split())
 
 
 def jobs_of(language, most=5):
@@ -273,6 +326,64 @@ def jobs_of(language, most=5):
             if 1 <= len(WORD.findall(name)) <= most and LATIN.match(name) and len(name) > 2 and not re.search(r"[\d(),:/]", name) and phrase(name) not in NO_JOB and not re.match(r"^(?:list|liste|lista|author of|autor d)", name, re.I):
                 found.append(name)
     return list(dict.fromkeys(found))
+
+
+def names_of_esco():
+    """For each language the names of occupations, for men and for women: `Tierpfleger/Tierpflegerin` is two."""
+    found = {language: {} for language in ALL}
+    for file in sorted(os.listdir(DOWNLOADS)):
+        if not re.fullmatch(r"esco_\d+\.json", file):
+            continue
+        with open(at(file), encoding="utf8") as lines:
+            for one in json.load(lines)["_embedded"]["results"]:
+                for language in ALL:
+                    for name in [one["preferredLabel"].get(language), *(one.get("alternativeLabel", {}).get(language) or [])]:
+                        for part in re.split(r"\s*/\s*(?=\w{4})", name or ""):
+                            if LATIN.match(part) and len(part) > 2 and not re.search(r"[\d(),:/]", part):
+                                found[language][part.strip()] = True
+    return {language: list(names) for language, names in found.items()}
+
+
+def names_of_onet():
+    """`Agency Owner (Owner)`. A card writes them with capitals, a sentence does not."""
+    found = {}
+    with open(at("onet_alt.txt"), encoding="utf8") as file:
+        for line in file.read().split("\n")[1:]:
+            name = re.sub(r"\s*\(.*?\)", "", line.split("\t")[1]) if line else ""
+            if name and LATIN.match(name) and not re.search(r"[\d(),:/]", name) and len(WORD.findall(name)) <= 5:
+                found[" ".join(word if word.isupper() and len(word) < 5 else word.lower() for word in name.split(" "))] = True
+    return list(found)
+
+
+def forms_of(name, language):
+    """As a sentence writes the name of a job: `dem Lotsen`, `des Kurators`, `two nurses`."""
+    if language == "en":
+        return [re.sub(r"y$", "ie", name) + "s" if re.search(r"[^aeiou]y$", name) else name + ("es" if re.search(r"(?:s|x|ch|sh)$", name) else "s")]
+    if language != "de" or not re.search(r"[a-zäöüß]$", name):
+        return []
+    if name.endswith("in"):
+        return [name + "nen"]
+    if name.endswith("e"):
+        return [name + "n"]
+    if re.search(r"(?:ist|ent|ant|oge|at|et|graf|nom|soph)$", name):
+        return [name + "en"]
+    if name.endswith("mann"):
+        return [name + "s", name[:-4] + "leute"]
+    return [name + "s", name + "n" if re.search(r"(?:er|el)$", name) else name + "en"]
+
+
+def names_of_small_ones():
+    """For each language the names of organisations that few people know: most of those that stand in a letter are such."""
+    found = {language: [] for language in LANGUAGES}
+    for file in sorted(os.listdir(DOWNLOADS)):
+        if (match := re.fullmatch(r"loc_(de|en|fr|es)(?:_\w+)?\.tsv", file)):
+            found[match[1]] += [name for name, _ in tsv(file)]
+        elif (match := re.fullmatch(r"lei_([A-Z]{2})\.tsv", file)):
+            with open(at(file), encoding="utf8") as lines:
+                rows = [line.rstrip("\n").split("\t") for line in lines]
+            # the name of a merchant is the one of a person
+            found["de" if match[1] in ("DE", "AT", "CH") else "en"] += [name for name, kind in rows if kind not in ("FUND", "SOLE_PROPRIETOR") and not (name.isupper() and len(name) > 6)]
+    return {language: [name for name in dict.fromkeys(names) if LATIN.match(name) and 3 < len(name) < 55 and len(WORD.findall(name)) <= 7 and not re.search(r"[(),:;/\"]|\d{3}|^\d|\b(?:list|liste|category)\b", name, re.I)] for language, names in found.items()}
 
 
 def countries_with_regions(near):
@@ -417,7 +528,74 @@ def nym(part, lists):
             yield {"src": "nym", "lang": language, "text": row["text"], "spans": spans}
 
 
+# In a sentence of every day these are a job, whatever stands around them.
+CLEAR_JOBS = {
+    "en": """teacher doctor lawyer nurse policeman policewoman professor judge captain singer waiter waitress soldier poet secretary farmer pilot actor actress priest cook politician maid carpenter scientist musician
+        engineer detective bartender journalist architect interpreter barber baker plumber butcher referee painter chef mechanic psychiatrist babysitter astronaut attorney sheriff cashier salesman janitor gardener reporter
+        sailor psychologist tailor shepherd clerk physician pianist pastor accountant electrician drummer pharmacist merchant hairdresser businessman bodyguard philosopher bishop photographer lifeguard guitarist monk
+        chauffeur postman fireman receptionist novelist banker programmer boxer designer librarian diplomat bouncer firefighter housekeeper prosecutor fisherman mailman publisher biologist butler linguist physicist composer
+        chemist shopkeeper preacher researcher mathematician nanny locksmith comedian goalkeeper astronomer technician violinist lumberjack counselor geologist senator caretaker golfer blacksmith rabbi archaeologist
+        songwriter lecturer miner footballer doorman florist cardiologist porter headmaster repairman bookkeeper tutor historian trucker consultant midwife umpire economist optician gynecologist stewardess schoolteacher
+        weatherman bricklayer foreman wrestler ophthalmologist cobbler lieutenant developer hairstylist skipper notary welder dean typist bellboy barista physiotherapist milkman treasurer valet cameraman rapper botanist
+        missionary beekeeper dentist vet surgeon mayor teachers doctors lawyers nurses policemen soldiers farmers pilots actors scientists engineers journalists firefighters musicians sailors""",
+    "de": """lehrer lehrerin arzt ärztin polizist polizistin kapitän professor richter wissenschaftler kellner kellnerin soldat schauspieler schauspielerin krankenschwester priester zahnarzt schriftsteller rechtsanwalt koch
+        pfarrer sekretärin maler verkäufer verkäuferin sänger sängerin bäcker schneider fischer pilot postbote gärtner taxifahrer busfahrer journalist musiker forscher französischlehrer englischlehrer klempner dolmetscher
+        ingenieur briefträger mathematiker detektiv architekt historiker mönch schuster feuerwehrmann reporter bischof regisseur schäfer psychiater seemann programmierer mechaniker schaffner friseur kassierer kassiererin
+        pastor astronaut türsteher milchmann schlosser hausmeister dirigent metzger bankier diplomat buchhalter psychologe wachmann maurer tischler schmied pianist komponist fußballspieler augenarzt hausarzt lehrerinnen
+        chauffeur fotograf krankenpfleger stewardess schulleiter dienstmädchen physiklehrer mathematiklehrer kammerjäger gitarrist elektriker dolmetscherin landwirt sprachwissenschaftler staatsanwalt chemiker köchin
+        politiker politikerin physiker butler babysitter redakteur flugbegleiterin linguist imker hebamme bauleiter pflegerin zimmermädchen fleischer biologe deutschlehrerin richterin portier putzfrau kindermädchen
+        nachtwächter bibliothekar juwelier kosmonaut matrose lkw-fahrer immobilienmakler winzer buchhändler rezeptionistin friseurin dachdecker lokführer bauarbeiter förster näherin bürgermeister notar tierarzt""",
+}
+CLEAR_JOBS = {language: set(map(plain, words.split())) for language, words in CLEAR_JOBS.items()}
+# Behind these stands a noun, and behind some of them nobody in particular: `Fragen Sie Ihren Arzt`.
+BEFORE_A_NOUN = {
+    "en": set("the a an my our his her their that this another every one two three four many most some these those as".split()),
+    "de": set("der die den dem des ein eine einen einem einer eines mein meine meinen meinem meiner unser unsere unseren unserem sein seine seinen seinem seiner ihr ihre ihrem ihrer jeder dieser diese diesen dieses als viele alle zwei drei".split()),
+}
+NOBODY_IN_PARTICULAR = re.compile(r"\b(?:(?:see|consult|ask|call|need|want|get|fetch) (?:a|the|your)|your|einen|zum|ihren|deinen|euren)$", re.I)
+
+
+def sentences_of_every_day(language, most, of_one_job, lists):
+    """Sentences with a job, and as many without any. Nobody marked them: a word that is only perhaps a job, a town or a name may be either."""
+    with_job, without = [], []
+    seen = collections.Counter()
+    with bz2.open(at({"en": "tat_eng.tsv.bz2", "de": "tat_deu.tsv.bz2"}[language]), "rt", encoding="utf8") as file:
+        texts = [line.rstrip("\n").split("\t")[2] for line in file]
+    random.shuffle(texts)
+    names = {name: lists[name] for name in ("town", "country", "region", "firm", "organisation")}
+    for text in texts:
+        if not 12 < len(text) < 220 or not LATIN.match(text) or len(with_job) >= most and len(without) >= most:
+            continue
+        spans, job = [], None
+        words = list(WORD.finditer(text))
+        for i, word in enumerate(words):
+            # `teacher's`
+            small = re.sub(r"['’]s$", "", plain(word[0]))
+            before = plain(words[i - 1][0]) if i else ""
+            end = word.start() + len(re.sub(r"['’]s$", "", word[0]))
+            if small in CLEAR_JOBS[language] and (language == "en" and word[0].islower() or language == "de" and word[0][0].isupper()) and before in BEFORE_A_NOUN[language]:
+                is_somebody = not NOBODY_IN_PARTICULAR.search(text[:word.start()].rstrip())
+                spans.append([word.start(), end, JOB if is_somebody else "O|JOB"])
+                job = small if is_somebody else job
+            elif small in lists["job"]:
+                spans.append([word.start(), end, "O|JOB"])
+            elif word[0][0].isupper() and small not in every_day and not re.search(r"['’]", word[0]):
+                kinds = [kind for kind, of in ((TOWN, "town"), (COUNTRY, "country"), (REGION, "region"), (ORGANISATION, "firm"), (ORGANISATION, "organisation")) if small in names[of]]
+                # German writes every noun so: there only a word that a list knows can be a name
+                if kinds or language == "en":
+                    spans.append([word.start(), end, "|".join(dict.fromkeys(["O", PERSON, *(kinds or [TOWN, REGION, ORGANISATION])]))])
+        if job and seen[job] < of_one_job and len(with_job) < most:
+            seen[job] += 1
+            with_job.append({"src": "tat", "lang": language, "text": text, "spans": spans})
+        elif not job and not any("JOB" in span[2] for span in spans) and len(without) < most:
+            without.append({"src": "tat", "lang": language, "text": text, "spans": spans})
+    print("sentences", language, len(with_job), len(without), seen.most_common(12), flush=True)
+    return [*with_job, *without]
+
+
 def make_texts(lists):
+    for language, most in (("en", 14_000), ("de", 12_000)):
+        write_texts(f"tat_train_{language}", sentences_of_every_day(language, most, 220, lists))
     for language in LANGUAGES:
         write_texts(f"wiki_test_{language}", wiki(language, "test", 2_000, lists))
         write_texts(f"wiki_train_{language}", wiki(language, "train", 45_000, lists))

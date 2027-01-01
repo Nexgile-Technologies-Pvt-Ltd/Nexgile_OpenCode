@@ -1,6 +1,6 @@
 /**
  * BRN-4: the repositories a person's chat turn, agent job or test run reads, when their organisation turned on "Agents
- * read only repositories the person can open on the Git host" (modules/git/person-access.ts says who may read what).
+ * read only repositories the person can open on the Git host" (modules/repository-rights/person-access.ts says who may read what).
  *
  * `personScopeCheck` is asked before the turn's own transaction (it may ask GitHub): null while the setting is off, else
  * the project's repositories the person may read. `narrowFacts` then narrows what `projectRunnerFacts` read: when the
@@ -10,8 +10,8 @@
  * (it is in neither list of the check).
  */
 import type { RepositoryNotRead } from '@nexgile/platform-client'
-import { orgGitSettings } from '../../modules/git/git-settings.ts'
-import { accessKeyOf, personRepositoryAccess, type PersonAccessDeps } from '../../modules/git/person-access.ts'
+import { isReadByPerson } from '../../modules/git/git-settings.ts'
+import { accessKeyOf, personRepositoryAccess, type PersonAccessDeps } from '../../modules/repository-rights/person-access.ts'
 
 export interface PersonScope {
   /** The repository ids (lower case) the person may have the agent read. */
@@ -27,7 +27,7 @@ export function personScopeCheck(deps: PersonAccessDeps): PersonScopeCheck {
     const seen = await deps.db.withOrg(
       orgId,
       async (tx) => {
-        if (!(await orgGitSettings(tx)).agentReadsPersonAccess) return null
+        if (!(await isReadByPerson(tx))) return null
         const rows = await tx.named('specs.person_scope.repositories')<{ id: string }>`
           select c.git_repository_id::text as id from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
           where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by c.created_at, c.id`
@@ -46,7 +46,7 @@ export function personScopeCheck(deps: PersonAccessDeps): PersonScopeCheck {
  * off, or the person can open it.
  */
 export async function repositoryNotRead(deps: PersonAccessDeps, input: { orgId: string; userId: string; repositoryId: string }): Promise<RepositoryNotRead | null> {
-  const on = await deps.db.withOrg(input.orgId, async (tx) => (await orgGitSettings(tx)).agentReadsPersonAccess, { name: 'specs.person_scope.setting' })
+  const on = await deps.db.withOrg(input.orgId, isReadByPerson, { name: 'specs.person_scope.setting' })
   if (!on) return null
   const access = await personRepositoryAccess(deps, { orgId: input.orgId, userId: input.userId, repositoryIds: [input.repositoryId] })
   if (access.readable.length > 0) return null

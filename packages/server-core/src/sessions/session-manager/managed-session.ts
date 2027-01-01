@@ -27,6 +27,7 @@ import { tokenUsageNow } from './turn-usage-count'
 import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/types'
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
+import type { OwnSecretsAt, SignedInAt } from '@nexgile/shared/sandbox'
 import type { DecisionResult } from '@nexgile/shared/decisions'
 import type { ActingAt } from '@nexgile/shared/git/person-git'
 import type { OwnSignIn, OwnSignInRule } from '@nexgile/shared/sources/own-sign-ins'
@@ -37,6 +38,8 @@ import type { HookChat } from './hook-chats'
 import type { FarChatState } from './far-sessions'
 import type { HeldMessage } from './message-rules'
 import type { SessionWork } from './turn-persons'
+import type { EditorFiles, EditorTerminals } from '@nexgile/shared/agent/editor'
+import type { ChatEditor } from './editor'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -422,17 +425,29 @@ export interface ManagedSession {
   /** Whose name counts at each Git server for the turn (PRQ-6), what the agent's program got for it, and that an account came. */
   turnGit?: ActingAt[]
   agentGitEnv?: string
+  /** MCH-13: the cloud accounts that the turn's commands are signed in to, what the agent's process was made with for them, and what it was told. */
+  turnClouds?: SignedInAt[]
+  agentCloudEnv?: string
+  toldClouds?: string
+  /** CTL-8: the own secrets of the person of the turn, by name, where the agent's process was told to look for them, and what the agent was told. */
+  turnSecrets?: OwnSecretsAt
+  agentSecretsEnv?: string
+  toldSecrets?: string
   gitAccountThere?: string
   /** The sources that people sign in to themselves, as the turn found them (CTL-7), by the source's id; who a card is for, as `turn-persons.ts` knows them; and what goes on after the turn. */
   ownSignIns?: Map<string, readonly [OwnSignInRule, OwnSignIn]>
   signInFor?: Map<string, string>
   signInNotice?: SignInNotice
+  /** The turn that ended is followed by one that begins by itself at once, since somebody is signed in. */
+  signInFollows?: boolean
   /** The source for which the turn that runs went on. */
   signInWentOn?: string
   /** CLI-1: the environment of the shell that the chat is used from (`shell-env.ts`). Never persisted or logged. */
   shellEnv?: Record<string, string>
   /** The one that `agent` was made with. */
   agentShellEnv?: Record<string, string>
+  /** CLI-3: the editor that the chat is used from, as long as it is there (`editor.ts`). */
+  editor?: { given: ChatEditor; files: EditorFiles | null; terminals: EditorTerminals | null; tried: Set<string> }
   /** The project's variables and secrets (PRJ-07), also given to the session's dev servers. Never persisted or logged. */
   projectEnv?: Record<string, string>
   // Runtime-affecting backend config signature captured when the live agent was created/refreshed.
@@ -492,6 +507,8 @@ export interface ManagedSession {
   turnReadByApp?: boolean
   /** Who wrote the current request, by user id; null for a message no known person wrote (turn-authors.ts). */
   turnAuthors?: Set<string | null>
+  /** SHW-4: the turn answers somebody with whom this chat is shared alone, and does no more than they may ask for (shared `agent/core/shared-chat-guard.ts`). */
+  turnReader?: { mayChange: boolean }
   /** For whom the agent works now, by user id; null for words that nobody known is behind (turn-persons.ts). */
   turnPersons?: Set<string | null>
   /** What the person of the current turn knows of Specs in a Cowork workspace (cowork-specs.ts). */

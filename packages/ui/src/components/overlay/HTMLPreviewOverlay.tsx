@@ -145,7 +145,7 @@ export function HTMLPreviewOverlay({
         setInternalCache((prev) => ({ ...prev, [activeItem.src]: content }))
       })
       .catch((err) => {
-        setLoadError(err instanceof Error ? err.message : 'Failed to load content')
+        setLoadError(err instanceof Error ? err.message : t('preview.html.failedToLoadContent'))
       })
       .finally(() => setLoadingItem(false))
   }, [isOpen, activeItem?.src, mergedCache, onLoadContent])
@@ -192,7 +192,7 @@ export function HTMLPreviewOverlay({
     <div className="flex items-center gap-2">
       <ItemNavigator items={resolvedItems} activeIndex={activeIdx} onSelect={setActiveIdx} size="md" />
       {extraActions}
-      <CopyButton content={activeContent || ''} label="Copy HTML" className="bg-background shadow-minimal" />
+      <CopyButton content={activeContent || ''} label={t('preview.html.copyHtml')} className="bg-background shadow-minimal" />
     </div>
   )
 
@@ -206,7 +206,7 @@ export function HTMLPreviewOverlay({
         label: 'HTML',
         variant: 'blue',
       }}
-      title={title || activeItem?.label || 'HTML Preview'}
+      title={title || activeItem?.label || t('preview.html.htmlPreview')}
       headerActions={headerActions}
     >
       <div className="px-6 pb-6">
@@ -235,7 +235,7 @@ export function HTMLPreviewOverlay({
               html={processedHtml}
               onLoad={handleLoad}
               onFrameProblem={() => setFrameProblem(true)}
-              title={activeItem?.label || title || 'HTML Preview'}
+              title={activeItem?.label || title || t('preview.html.htmlPreview')}
               className="w-full border-0"
               style={{ height: iframeHeight, minHeight: '400px' }}
             />

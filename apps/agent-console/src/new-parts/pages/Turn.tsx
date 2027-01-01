@@ -5,6 +5,7 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Asking, type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
+import { useSaw } from '../../ui/use-saw.ts'
 import { partOf, titleOf, wordsIn } from '../title.ts'
 import { lackingOf, lockedUnder, needWords, type PartNow, stopWords, titlesOf, togetherWith } from '../words.ts'
 import { SetUp } from './Needs.tsx'
@@ -40,6 +41,9 @@ export function TurnOn({ area, me, part, all, at, refresh, goesTo }: TurnProps) 
   const locked = lockedUnder(part, all)
   const lockedWords = t('newParts.needs.locked', { parts: titlesOf(texts, locked.map(({ name }) => name)) })
   const more = part.needs.filter((need) => !need.must && !need.isThere)
+  const saw = useSaw(togetherWith(part, all).map((one) => ({ part: one.name, on: true, replaces: one.change?.number ?? null })))
+  // such as the part without which nobody adds a connection on the page of the connections
+  const besides = (words?.beside ?? []).filter((name) => all.get(name)?.state === 'off' && !part.lacks.some((one) => one === name))
   return (
     <>
       <ReasonDialog
@@ -50,9 +54,12 @@ export function TurnOn({ area, me, part, all, at, refresh, goesTo }: TurnProps) 
         confirm={t('newParts.turnOn.now')}
         confirmLook="main"
         reasonLabel={t('newParts.why')}
-        onOpen={() => void (answer.current = null)}
+        onOpen={() => {
+          saw.open()
+          answer.current = null
+        }}
         send={async (reason) => {
-          answer.current = await client('new_parts.turn', { params: { area: area.id }, body: { parts: togetherWith(part, all).map((one) => ({ part: one.name, on: true, replaces: one.change?.number ?? null })), reason } })
+          answer.current = await saw.send((parts) => client('new_parts.turn', { params: { area: area.id }, body: { parts, reason } }))
         }}
         failed={(failure) => <Refused failure={failure} />}
         refresh={refresh}
@@ -75,6 +82,7 @@ export function TurnOn({ area, me, part, all, at, refresh, goesTo }: TurnProps) 
             {needWords(texts, part.name, need)}
           </p>
         ))}
+        {besides.length > 0 && <p className="text-label">{t('newParts.turnOn.beside', { count: besides.length, parts: titlesOf(texts, besides) })}</p>}
         {words && words.tried.with === 'made_up' && (
           <p className="text-label">
             <span className="font-medium">{t('newParts.tried')}: </span>
@@ -123,6 +131,7 @@ export function BeforeOff({ area, me, part, at, refresh, goesTo, close }: TurnPr
   const stops = useAnswer('new_parts.stops', { params: { area: area.id, part: part.name } })
   /** Pressed before that was read: the press does nothing, and says so. */
   const [isEarly, setEarly] = useState(false)
+  const saw = useSaw(part.change?.number ?? null)
   const again = (): void => {
     void stops.refresh()
     refresh()
@@ -140,7 +149,7 @@ export function BeforeOff({ area, me, part, at, refresh, goesTo, close }: TurnPr
         return stops.data !== undefined
       }}
       send={async (reason) => {
-        answer.current = await client('new_parts.turn', { params: { area: area.id }, body: { parts: [{ part: part.name, on: false, replaces: part.change?.number ?? null }], reason, knows: stops.data!.stops.map(({ code }) => code) } })
+        answer.current = await saw.send((replaces) => client('new_parts.turn', { params: { area: area.id }, body: { parts: [{ part: part.name, on: false, replaces }], reason, knows: stops.data!.stops.map(({ code }) => code) } }))
       }}
       failed={failed}
       refresh={again}

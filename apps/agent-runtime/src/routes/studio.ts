@@ -51,7 +51,7 @@ export const studioRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/studio/releases',
     who: { kind: 'roles', roles: ROLES },
-    summary: 'The releases that Studio has for this Runtime, as it said last, and which of them this area has. One that is only for tests is not in the list of an area for the real work, which takes no such release. `connection` is null while the two are not connected.',
+    summary: 'The releases that Studio has for this Runtime, as it said last, and which of them this area has. One that is only for tests is not in the list of an area for the real work, which takes no such release, and one that Studio has for some areas is in the lists of those. `connection` is null while the two are not connected.',
     answer: z.object({ connection: Connection.nullable(), releases: z.array(StudioRelease) }),
     handle: async ({ runtime, area }) => {
       const link = runtime.studio && (await runtime.store.asAdministrator(getStudioLink, 'studio.link'))
@@ -64,7 +64,7 @@ export const studioRoutes = [
         const there = new Map((await findReleasesOf(tx, releases.map(({ digest }) => digest))).map(({ digest, ...release }) => [digest, release]))
         return {
           connection: { name, organization, heardAt, refused, clockBehindMs, isSignerTrusted: signer, isOnPages: isStudioOnPages(runtime.settings) },
-          releases: releases.filter(({ digest, forTests }) => !forTests || isForTests || there.has(digest)).map(({ package: of, version, digest, file, state, signedAt }) => ({ package: of, version, digest, bytes: file.bytes, state, ...hereAs(there.get(digest), state, signedAt) })),
+          releases: releases.filter(({ digest, forTests, areas }) => ((!forTests || isForTests) && (areas?.includes(area) ?? true)) || there.has(digest)).map(({ package: of, version, digest, file, state, signedAt }) => ({ package: of, version, digest, bytes: file.bytes, state, ...hereAs(there.get(digest), state, signedAt) })),
         }
       }, 'studio.releases')
     },
@@ -81,6 +81,8 @@ export const studioRoutes = [
     handle: async ({ runtime, area, caller, params: { digest } }) => {
       const release = (await runtime.studio?.releases())?.find((one) => one.digest === digest)
       if (!release) throw new HttpError('not_found', 'Studio has no such release for this Runtime.')
+      // an update of a signature is for where it is already, and that says the check of the file
+      if (release.areas && !release.areas.includes(area)) throw new HttpError('conflict', `${release.package} ${release.version} is for other areas, as its way in Studio says.`, { reason: 'other_area' })
       if (release.state === 'taken_back') throw new HttpError('conflict', `${release.package} ${release.version} was taken back in Studio. Install another version.`, { reason: 'taken_back' })
       const archive = await runtime.studio!.fileOf(release).catch((err: unknown) => {
         if (err instanceof StudioAway) throw new HttpError('unavailable', `The file did not arrive from Studio (${err.code}). Try again, or install the release as a file.`, { reason: 'studio_away', headers: { 'retry-after': '30' } })

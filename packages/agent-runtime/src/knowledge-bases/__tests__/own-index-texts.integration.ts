@@ -87,7 +87,7 @@ describe('An index with texts', () => {
     expect(texts().filter((text) => text === undefined)).toHaveLength(1)
     expect(texts().some((text) => text?.includes('easy to find'))).toBe(true)
     const all = JSON.stringify(over().map(({ vector: _, ...one }) => one))
-    for (const word of [SECRET, 'DE1234567890', 'finance-head']) expect([word, all.includes(word)]).toEqual([word, false])
+    for (const word of [SECRET, 'DE1234567890', 'finance-head']) expect([word, all.includes(word)]).toEqual([word, false]) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(await same()).toContain('secret')
     expect(await same({ reader: ['role:clerk'] })).not.toContain('legal')
     expect(new Set(made.questions.slice(-2))).toEqual(new Set(['How much is the refund from [account]?']))

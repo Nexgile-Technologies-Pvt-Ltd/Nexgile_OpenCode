@@ -177,23 +177,33 @@ test('DGN-2: a run writes a page for each part and shared piece and fills in the
     expect(await storedMarkdown(team, design.id)).toBe(text)
   })
 
-  await test.step('a second run: the page that is there stays as it is, and the one of a part whose code went away is named', async () => {
+  await test.step('a second run: the page that is there is left out by itself, and the one of a part whose code went away is named; a third reads it again after a change', async () => {
     const before = await storedMarkdown(team, (await documentOf('ordering-part')).id)
     const compose = SMALL_SHOP['compose.yaml']!.replace(/ {2}mail-worker:\n(?: {4}.*\n)+/, '')
     const gone = Object.fromEntries(Object.keys(SMALL_SHOP).filter((path) => path.startsWith('services/mail-worker/')).map((path) => [path, null]))
     await fakeGithub.pushCommit(repository!.fullName, { ...gone, 'compose.yaml': compose }, 'No more mail')
     asked.length = 0
+    const pageOf = async (runId: string) => (await client.call('specs.recovery.areas', { params: { ...shop.at, runId }, query: {} })).items.find((a) => a.page?.name === 'ordering-part')!
     const second = await ended()
-    expect(asked.toSorted()).toEqual([...PARTS.filter((name) => name !== 'Mail worker'), 'Money', 'System overview'].toSorted())
-    const { items } = await client.call('specs.recovery.areas', { params: { ...shop.at, runId: second }, query: {} })
-    expect(items.find((a) => a.page?.name === 'ordering-part')).toMatchObject({ state: 'done', documents: 0, page: { suggested: 0 } })
+    // Ordering has its page, and its code is as the last run read it: the run leaves it out by itself and says why
+    expect(asked.toSorted()).toEqual([...PARTS.filter((name) => name !== 'Mail worker' && name !== 'Ordering'), 'Money', 'System overview'].toSorted())
+    expect(await pageOf(second)).toMatchObject({ state: 'left_out', lastError: 'unchanged', documents: 0, page: { suggested: 0 } })
     expect(await storedMarkdown(team, (await documentOf('ordering-part')).id)).toBe(before)
     await openShown(eddie, team, `${home}?run=${second}`, pages(eddie))
+    await expect(row(eddie, 'Ordering')).toContainText(en('specs.recovery.failed.pageUnchangedThen'))
     await expect(row(eddie, 'Ordering').getByRole('link', { name: en('specs.recovery.area.actionOf', { action: p('open'), name: 'Ordering' }) })).toBeVisible()
     await expect(eddie.locator('[data-recovery-gone]')).toContainText('Mail worker')
     await eddie.locator('[data-recovery-gone]').getByRole('link').click()
     await expect(eddie).toHaveURL(/mail-worker-part/)
     await expect(eddie.getByText('The code of this part is gone.').first()).toBeVisible()
+
+    // once its code says something else it is read again, and a page that says what the code says stays as it is
+    await fakeGithub.pushCommit(repository!.fullName, { 'services/ordering-api/src/index.ts': `${SMALL_SHOP['services/ordering-api/src/index.ts']!}export const version = 2\n` }, 'Another version')
+    asked.length = 0
+    const third = await ended()
+    expect(asked).toContain('Ordering')
+    expect(await pageOf(third)).toMatchObject({ state: 'done', documents: 0, page: { suggested: 0 } })
+    expect(await storedMarkdown(team, (await documentOf('ordering-part')).id)).toBe(before)
   })
   await page.close()
 })

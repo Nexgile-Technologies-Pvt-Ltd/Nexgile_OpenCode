@@ -1,5 +1,5 @@
 /**
- * What the web host adds to the page of a scheduled task (AUT-1 and AUT-2, docs/cloud/start-a-task.md): all that starts it, its address and what came in, behind
+ * What the web host adds to the page of a scheduled task (AUT-1 and AUT-2, docs/cloud/start-a-task.md): all that starts it, its address, what looks at a message first (AUT-4) and what came in, behind
  * `cloud.task_starts`. Their code loads with the first task that is opened; one that does not arrive leaves its place empty.
  */
 import { lazy, Suspense, useMemo, type ComponentProps, type ComponentType } from 'react'
@@ -11,6 +11,7 @@ import { taskPageStore, useTaskPage, type TasksClient } from './task-page'
 
 const Nothing: ComponentType<object> = () => null
 const AddressPart = lazy<ComponentType<TaskPartProps>>(() => import('./AddressPart').then((module) => ({ default: module.AddressPart }), () => ({ default: Nothing })))
+const CheckPart = lazy<ComponentType<TaskPartProps>>(() => import('./check/CheckPart').then((module) => ({ default: module.CheckPart }), () => ({ default: Nothing })))
 const CameInPart = lazy<ComponentType<TaskPartProps & Pick<ComponentProps<HostTaskStarts['CameIn']>, 'onOpenRun'>>>(() => import('./CameInPart').then((module) => ({ default: module.CameInPart }), () => ({ default: Nothing })))
 
 type OwnStarts = Omit<ComponentProps<HostTaskStarts['When']>, 'taskId'>
@@ -39,6 +40,10 @@ export function hostTaskStarts({ orgId, orgSlug, workspaceId, client = platform 
     Address({ taskId }) {
       const part = usePart(taskId)
       return <Suspense fallback={null}><AddressPart key={taskId} {...part} /></Suspense>
+    },
+    Check({ taskId }) {
+      const part = usePart(taskId)
+      return <Suspense fallback={null}><CheckPart key={taskId} {...part} /></Suspense>
     },
     CameIn({ taskId, onOpenRun }) {
       const part = usePart(taskId)

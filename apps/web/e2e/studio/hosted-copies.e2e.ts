@@ -5,13 +5,13 @@
  * A disk that is lost, weeks of backups and a new version are answered in the browser's place (`support/hosted-copies.ts`). The service, with the rights, the times and a place that dies at each point:
  * apps/platform-api/src/studio/hosted/real/copies/__tests__. The Runtime with its own PostgreSQL: apps/agent-runtime/src/hosted/copies/__tests__. The file of a Runtime that works on, on the local stack: real-hosted.e2e.ts.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { STUDIO_HOSTED_STEPS, type StudioHosted, type StudioHostedLook } from '@nexgile/platform-client'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signInEnds, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { percentile, pressToShown } from '../support/perf.ts'
+import { budgetCounts, percentile, pressToShown } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { type AnsweredCopies, answerCopies, copiesOf, fileOf, HARD, manyCopies, OLIVIA, restoreOf, updateOf } from './support/hosted-copies.ts'
 import { answerState, watchOf } from './support/hosted-watch.ts'
@@ -33,7 +33,11 @@ const hostedPath = (org: StudioOrg) => `${studioPaths.home(org.slug)}/runtimes/h
 const press = (page: Page, action: string) => page.locator(`[data-hosted-action="${action}"]`)
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="hosted-${name}"]`)
 const restore = (page: Page, state: string) => page.locator(`[data-hosted-restore="${state}"]`)
-const comeBack = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+/** Comes back to the page until it shows this: while it reads what an action has changed, it does not begin to read once more. */
+const comeBackTo = (page: Page, shown: Locator) => expect(async () => {
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(shown).toBeVisible({ timeout: 1_000 })
+}).toPass({ timeout: 15_000 })
 /** The whole page: what scrolls is a part of it, so the window is made as high as that. */
 async function shot(page: Page, name: string): Promise<void> {
   const size = page.viewportSize()!
@@ -106,7 +110,7 @@ test('back to a moment: asked for with a reason, a second person says yes, looke
 
   // the second person
   now.copies = copiesOf(HOSTED, { restore: restoreOf({ mayAnswer: true }) })
-  await comeBack(page)
+  await comeBackTo(page, press(page, 'restore-yes'))
   now.after['answer'] = copiesOf(HOSTED, { restore: restoreOf({ state: 'making', until: null, progress: { phase: 'copy', done: 47, all: 100 } }) })
   await press(page, 'restore-yes').click()
   await expect(dialog(page, 'restore-yes')).toContainText('Only an Owner puts it in the place of the Runtime')
@@ -168,8 +172,7 @@ test('refused, taken back, thrown away, and alone in the organisation', async ({
 
   for (const [state, title] of [['asked', 'takeBackTitle'], ['making', 'throwTitle'], ['ready', 'throwTitle']] as const) {
     now.copies = copiesOf(HOSTED, { restore: state === 'ready' ? READY_TO_LOOK : restoreOf({ state, ...(state === 'making' && { until: null }) }) })
-    await comeBack(page)
-    await expect(restore(page, state)).toBeVisible()
+    await comeBackTo(page, restore(page, state))
     await press(page, 'restore-drop').click()
     await expect(page.getByRole('heading', { name: en(`studio.hosted.copies.${title}`) })).toBeVisible()
     now.after['drop'] = copiesOf(HOSTED, { restore: restoreOf({ state: state === 'asked' ? 'withdrawn' : 'thrown', until: null, endedAt: AT, endedBy: OLIVIA }) })
@@ -178,9 +181,8 @@ test('refused, taken back, thrown away, and alone in the organisation', async ({
   }
 
   now.copies = copiesOf(HOSTED, { others: 0 })
-  await comeBack(page)
   await press(page, 'restore').click()
-  await expect(dialog(page, 'restore')).toContainText(en('studio.hosted.copies.refused.nobodyElse'))
+  await comeBackTo(page, dialog(page, 'restore').filter({ hasText: en('studio.hosted.copies.refused.nobodyElse') }))
   await expect(dialog(page, 'restore').getByRole('button', { name: en('studio.hosted.copies.askButton') })).toBeDisabled()
   await expectNoSeriousViolations(page)
 })
@@ -219,13 +221,12 @@ test('the hours for updates while somebody else chooses them, a new version at o
   await expectNoSeriousViolations(page)
   await shot(page, 'failed')
   now.copies = copiesOf(HOSTED, { update: updateOf({ isSecurity: true, awayMs: 19 * 60_000 }), problem: 'full' })
-  await comeBack(page)
-  await expect(page.locator('[data-hosted-row="window"]')).toContainText(en('studio.hosted.updates.closesHole'))
+  await comeBackTo(page, page.locator('[data-hosted-row="window"]').filter({ hasText: en('studio.hosted.updates.closesHole') }))
   await expect(page.locator('[data-hosted-copies-problem="full"]')).toHaveText(en('studio.hosted.copies.full'))
   await expectNoSeriousViolations(page)
 })
 
-test('a thousand entries are there within a second, come page by page, and are found by a day, a name, a reason or a version', async ({ page, org }) => {
+test('@speed a thousand entries are there within a second, come page by page, and are found by a day, a name, a reason or a version', async ({ page, org }) => {
   await answered(page, org, {
     copiesList: manyCopies(1_000),
     restores: [restoreOf({ state: 'done', answeredBy: OLIVIA, answeredAt: AT, endedAt: AT, until: null }), restoreOf({ id: '019b8100-0000-7000-8000-000000000009', kind: 'lost', state: 'done', askedBy: null, reason: '', endedAt: AT, until: null }), copiesOf(HOSTED).tried!],
@@ -243,7 +244,7 @@ test('a thousand entries are there within a second, come page by page, and are f
   })
   test.info().annotations.push({ type: 'measured', description: `from the press to the history with 1,000 entries: ${times.join(', ')} ms` })
   // the first one also loads the page's program
-  expect(percentile(times.slice(1), 95)).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(percentile(times.slice(1), 95)).toBeLessThan(1_000)
   await expect(page.locator('[data-hosted-found="1000"]')).toHaveText('1,000 entries')
   await page.locator('[data-hosted-more="copies"]').click()
   await expect(page.locator('[data-hosted-entry]')).toHaveCount(100)

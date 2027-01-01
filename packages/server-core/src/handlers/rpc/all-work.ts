@@ -7,7 +7,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { ALL_WORK_LIMITS } from '@nexgile/platform-client'
+import { ALL_WORK_LIMITS } from '@nexgile/platform-client/schemas/all-work'
 import { getWorkspaces } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'

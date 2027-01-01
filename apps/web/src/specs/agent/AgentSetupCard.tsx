@@ -25,7 +25,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentReadiness } from '@nexgile/platform-client'
 import { Plug2, Settings2 } from 'lucide-react'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
-import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
+import { LAST_ERROR_KEYS } from '../../settings/ai-last-error'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { OFFERED_CONNECTIONS, useConnectAi, type SetupClient, type UsableConnection } from './connect-ai'
@@ -141,9 +141,9 @@ export interface AgentSetupCardProps {
 export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }: AgentSetupCardProps) {
   const { session } = useSession()
   const settingsHref = session?.memberships.some(m => m.orgId === orgId) === false ? null : `/o/${orgSlug}/settings/ai`
-  const connect = useConnectAi(client, orgId, { isMissing: setupCardOf(readiness).kind === 'setUp', onChanged: () => onChanged() })
   const card = useRef<HTMLElement>(null)
   const [isWanted, setWanted] = useState(false)
+  const connect = useConnectAi(client, orgId, { isMissing: setupCardOf(readiness).kind === 'setUp', onChanged: () => onChanged(), onOffered: () => setWanted(true) })
   useSetupWanted(() => {
     const seen = card.current
     if (!seen || seen.getClientRects().length === 0 || seen.closest('[inert]')) return false

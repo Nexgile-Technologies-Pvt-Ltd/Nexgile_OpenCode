@@ -2115,6 +2115,9 @@ export function shouldAllowToolInMode(
         includeCodeHistory: true,
         includeRepositoryWiki: true,
         includeDatabases: true,
+        includeCompanyMap: true,
+        // Looking at a folder of the person's computer changes nothing; computer_write and computer_run are not among the safe ones.
+        includeComputers: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.
         includeLargeFiles: true,
         // ask_helpers starts agents that only read (LIV-3).
@@ -2125,6 +2128,8 @@ export function shouldAllowToolInMode(
         includeRunSteps: true,
         // …and what a thread found out about an alarm (AUT-6).
         includeIncident: true,
+        // …and the numbers of a repair, which the app reads itself (SCN-5).
+        includeMeasure: true,
         // What a try says is only recorded, and its commands run without a network in a folder they cannot change (CWK-4).
         includeTryOut: 'commands',
         // A team's messages and shared list (Agent Teams) change only the team's in-memory state.

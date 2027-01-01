@@ -297,6 +297,11 @@ export async function recordResult(tx: OrgTx, env: TestsEnv, actor: TestsActor, 
   return { execution, bug }
 }
 
+/** Holds several bugs, in one order for everybody. */
+export async function lockBugs(tx: OrgTx, ids: readonly string[]): Promise<void> {
+  if (ids.length > 0) await tx.named('tests.bugs_lock')`select id from test_bugs where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
+}
+
 // ---- update ----
 
 async function versionConflict(tx: OrgTx, row: BugRow): Promise<ApiError> {
@@ -426,13 +431,18 @@ async function setStatus(tx: OrgTx, row: BugRow, to: TestBugStatus, at: Date): P
 /**
  * **Promote to work item**: link a work item of the project, or make one of type `bug` in its backlog (`mayCreate`:
  * the caller's `specs.workItem.write`). An Unresolved bug becomes Planned. Linking an item the bug has already changes
- * nothing.
+ * nothing, and two people who press **Create a work item** at one moment make one: `seen` holds what stood beside the
+ * button, so the second is told that there is one now.
  */
 export async function linkBugWorkItem(tx: OrgTx, env: TestsEnv, actor: TestsActor, bugId: string, body: LinkTestBugWorkItemBody, mayCreate: boolean): Promise<BugRow> {
   const row = await readBug(tx, bugId, { forUpdate: true })
   if (!row) throw new ApiError('not_found')
   if (body.create && !mayCreate) throw new ApiError('forbidden', 'You cannot make work items in this project.')
   const links = await bugLinks(tx, row.id)
+  const seen = body.seen
+  if (seen && links.some((l) => !seen.includes(l.workItemId))) {
+    throw new ApiError('conflict', 'Somebody has made or linked a work item for this bug in the meantime.', { details: { reason: 'made_meanwhile' } })
+  }
   let item: { id: string; number: number; origin: TestBugLinkOrigin }
   if (body.workItem) {
     const found = await findItem(tx, body.workItem)
@@ -531,6 +541,7 @@ export async function settleBugsOfItem(tx: OrgTx, env: TestsEnv, workItemId: str
           and a.verb = 'specs.test_bug.updated' and a.object_type = 'test_bug' and a.object_id = l.bug_id::text
           and a.data->>'workItemId' = ${workItemId}))
     order by b.number`
+  await lockBugs(tx, rows.map((r) => r.bugId))
   let changed = 0
   for (const r of rows) if (await settleBug(tx, env, r.bugId, cause)) changed++
   return changed

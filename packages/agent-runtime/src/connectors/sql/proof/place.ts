@@ -7,7 +7,7 @@ import type { Around, Session } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { secretOf } from '../secret.ts'
 import { DEFAULT_PERSON_SETTING, type SqlSettings, systemOf } from '../index.ts'
-import { personSettingOf, type SystemName } from '../settings.ts'
+import { isApp, personSettingOf, type SystemName } from '../settings.ts'
 import { documentsToDrop, documentsToMake } from './documents.ts'
 import { NotMade } from './door.ts'
 import { PEOPLE, ROWS_OF_EACH, TABLES } from './tables.ts'
@@ -31,18 +31,20 @@ export const placeOf = (areaId: string, connection: string): string => `nexgile_
 
 /** The account of the connection as its database calls it, as far as the settings say it. Null: nobody has to be let in there. Undefined: they do not say it. */
 export function readerIn(settings: SqlSettings): string | null | undefined {
-  if (settings.system === 'mongodb' || settings.system === 'dynamodb') return null
+  if (settings.system === 'mongodb' || settings.system === 'dynamodb' || isApp(settings.system)) return null
   const { role, user, client_id: client } = settings as { role?: string; user?: string; client_id?: string }
   return settings.system === 'snowflake' ? role : settings.system === 'databricks' ? client : user
 }
 /** What an administrator of the database runs, so that a check has tables there. Null: it has no SQL. */
 export function scriptOf(settings: SqlSettings, name: string, reader: string): Record<'make' | 'drop', string[]> | null {
   const { system } = settings
-  if (system === 'mongodb' || system === 'dynamodb') return null
+  if (system === 'mongodb' || system === 'dynamodb' || isApp(system)) return null
   return { make: statementsToMake({ system, name, reader, personSetting: personSettingOf(settings) }), drop: statementsToDrop({ system, name }) }
 }
 
 export function statementsToMake({ system, name, reader, personSetting = DEFAULT_PERSON_SETTING }: PlaceAsked): string[] {
+  // nothing is ever made there, and a check reads what is there already (apps.ts)
+  if (isApp(system)) return []
   if (system === 'mongodb' || system === 'dynamodb') return documentsToMake(system, name)
   const way = WAYS[system]
   const { q, dual, text, number } = way
@@ -72,7 +74,7 @@ export function statementsToMake({ system, name, reader, personSetting = DEFAULT
 }
 
 export const statementsToDrop = ({ system, name }: Pick<PlaceAsked, 'system' | 'name'>): string[] =>
-  system === 'mongodb' || system === 'dynamodb' ? documentsToDrop(system, name) : WAYS[system].dropPlace(name, Object.values(TABLES))
+  isApp(system) ? [] : system === 'mongodb' || system === 'dynamodb' ? documentsToDrop(system, name) : WAYS[system].dropPlace(name, Object.values(TABLES))
 
 /** Runs them one after the other, with the login that somebody has given for it. */
 export async function withSetup(settings: SqlSettings, password: string, around: Around, statements: readonly string[], signal: AbortSignal): Promise<void> {

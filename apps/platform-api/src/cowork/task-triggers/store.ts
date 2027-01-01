@@ -16,7 +16,7 @@ export interface Listener extends TaskKey {
   trigger: TaskTrigger
   /** Whose rights count. */
   madeBy: string
-  /** Since then it listens: what was there before is no news. */
+  /** Since then it listens, or its task is on again: what was there before is no news. */
   since: Date
 }
 
@@ -24,7 +24,7 @@ export interface Listener extends TaskKey {
 export async function listenersOf(tx: OrgTx, sourceIds: readonly string[], types: readonly TaskTriggerType[]): Promise<Listener[]> {
   if (sourceIds.length === 0 || types.length === 0) return []
   const rows = await tx.named('cowork.task_triggers_listening')<Omit<Listener, 'trigger'> & { trigger: unknown }>`
-    select s.id, s.workspace_id as "workspaceId", s.task_id as "taskId", s.settings->'trigger' as trigger, s.made_by as "madeBy", s.made_at as since
+    select s.id, s.workspace_id as "workspaceId", s.task_id as "taskId", s.settings->'trigger' as trigger, s.made_by as "madeBy", greatest(s.made_at, t.enabled_at) as since
     from cowork_task_starts s
       join cowork_tasks t on t.org_id = s.org_id and t.workspace_id = s.workspace_id and t.task_id = s.task_id and t.gone_at is null and t.enabled
       join workspaces w on w.id = s.workspace_id and w.org_id = s.org_id and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'

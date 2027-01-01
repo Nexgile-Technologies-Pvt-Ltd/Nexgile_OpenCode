@@ -7,6 +7,7 @@ import { SETTINGS_ONE, type SettingsKind } from './settings-api.ts'
 export const SETTING_REQUESTS = {
   organization: ['orgs.update'],
   'time-zone': ['orgs.timeZone.set'],
+  language: ['orgs.language.set'],
   messages: ['orgs.push.set'],
   invitations: ['orgs.invitations.revoke'],
   members: ['orgs.members.update', 'orgs.members.remove'],
@@ -32,7 +33,12 @@ export const SETTING_REQUESTS = {
   network: ['orgs.egress.set'],
   'network-systems': ['network.systems.setAccess'],
   containers: ['orgs.containers.set'],
+  'file-limit': ['orgs.fileLimit.set'],
   previews: ['previews.saveRules'],
+  'published-pages': ['publications.saveRules'],
+  'own-computers': ['computers.saveRules'],
+  'ssh-access': ['tunnels.saveRules'],
+  'shared-chats': ['sharedChats.saveRules'],
   addresses: ['addressList.set'],
   'ai-connections': ['ai.connections.update', 'ai.connections.rotateKey', 'ai.connections.delete'],
   'ai-use': ['ai.use.put'],
@@ -40,6 +46,7 @@ export const SETTING_REQUESTS = {
   'ai-models': ['ai.modelWords.put'],
   'ai-hosted-model': ['ai.hostedModel.put'],
   dictation: ['ai.dictation.put'],
+  talk: ['talk.put'],
   helpers: ['orgs.agentHelpers.set'],
   'cowork-specs': ['orgs.coworkSpecs.set'],
   'web-search': ['orgs.specsWebSearch.set'],
@@ -51,6 +58,8 @@ export const SETTING_REQUESTS = {
   'outside-actions': ['specs.outsideActionKinds.set'],
   'publish-targets': ['specs.publishTargets.setCredential', 'specs.publishTargets.delete'],
   'data-connections': ['data.update', 'data.delete'],
+  /** A page writes another way: what a person writes there is theirs, and the code sees it as soon as somebody approved it. */
+  'company-map-entries': ['companyMapFiles.keep', 'companyMapFiles.leave'],
   'chat-programs': ['chatPrograms.update', 'chatPrograms.remove'],
   'chat-rooms': ['chatPrograms.updateRoom'],
   'ticket-answers': ['ticketStarts.updateWriting'],
@@ -64,6 +73,11 @@ export const SETTING_REQUESTS = {
   'rule-places': ['ruleSets.take'],
   'message-rules': ['messageRules.update', 'messageRules.delete'],
   'message-rules-for-all': ['messageRules.forAll'],
+  'plugin-rules': ['orgPlugins.setRules'],
+  plugins: ['orgPlugins.update', 'orgPlugins.remove'],
+  'plugin-marketplaces': ['orgPlugins.updateMarketplace', 'orgPlugins.removeMarketplace'],
+  'cloud-sign-ins': ['cloudSignIns.update', 'cloudSignIns.delete'],
+  'personal-secrets': ['personalSecrets.setRules'],
   'personal-data': ['orgs.personalData.set'],
   'secret-files': ['orgs.refuseSecretFiles.set'],
   recordings: ['orgs.keepRecordings.set'],
@@ -109,5 +123,6 @@ export function isAboutSetting(setting: { id: string; name: string | null }, sen
   if (setting.id === SETTINGS_ONE) return true
   const { orgId: _, ...address } = (sent?.params ?? {}) as Record<string, unknown>
   const said = Object.keys(address).length > 0 ? texts(address) : texts([sent?.query, sent?.body])
-  return said.some((text) => text === setting.id || text === setting.name)
+  // where a thing has several settings of a kind, the id has both parts of the address: `<repository>-<search>`
+  return [...said, said.join('-')].some((text) => text === setting.id || text === setting.name)
 }

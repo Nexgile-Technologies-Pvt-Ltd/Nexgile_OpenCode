@@ -61,6 +61,9 @@ describe('a text in which references are filled in', () => {
       ['other_notation', 'warning', 'call.body.invoiceId', 5, `At "call.body.invoiceId" in ${BOOK}: write "\${input.invoiceId}".`],
     ])
     expect(codes('refund', swap(REFUND, 'letter: ${input.letter}', 'letter: input.letter'))).toEqual([`other_notation ${REFUND} steps[0].with.letter`])
+    expect(found('refund', swap(REFUND, 'letter: ${input.letter}', 'letter: trim(${input.letter})')).map(({ code, fix }) => [code, fix])).toEqual([
+      ['other_notation', `At "steps[0].with.letter" in ${REFUND}: write it into a step of the kind "data" before this one, and use its result.`],
+    ])
   })
 })
 
@@ -74,6 +77,14 @@ describe('the currency field of a business object', () => {
   })
   test('that is not there is an error, as in the shape of a read', () => {
     expect(said('currency_field: curency')).toEqual([['UNKNOWN_OBJECT_FIELD', 'error', 'fields.amount.currency_field', 'The object "invoice" has no field "curency". Did you mean "currency"?', `Write "currency" in line 8 of ${INVOICE}, or add "curency" to "fields" in ${INVOICE}.`]])
+  })
+  test('may stand in another table, a thing or an object, which has to be there', () => {
+    const fix = 'Write the name of the table, with "_" in place of "-", and the one of its field that holds the currency, such as order.currency.'
+    const errors = (more: string) => said(more).map(([code, , path, message, fix]) => [code, path, message, fix])
+    expect(errors('currency_field: invoice.currency')).toEqual([])
+    expect(errors('currency_field: invoice.number')).toEqual([['UNKNOWN_OBJECT_FIELD', 'fields.amount.currency_field', 'The field "invoice.number" cannot hold the currency of "amount": it is no text.', fix]])
+    expect(errors('currency_field: invoice.curency')).toEqual([['UNKNOWN_OBJECT_FIELD', 'fields.amount.currency_field', '"invoice" has no field "curency".', fix]])
+    expect(errors('currency_field: nowhere.currency')).toEqual([['UNKNOWN_OBJECT_FIELD', 'fields.amount.currency_field', 'There is no thing and no object "nowhere" in this package, so nobody knows the currency of "amount".', fix]])
   })
   test('that is no text, or the amount itself, is one too', () => {
     const fix = `Write the name of another field of the type "string" in line 8 of ${INVOICE}, or write "currency" with the currency itself.`

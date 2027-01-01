@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { conversationAsMarkdown } from '../markdown.ts'
 import { problemOfAnswer } from '../sentences.ts'
-import { titleOf } from '../title.ts'
+import { signsOnly, titleOf } from '../title.ts'
 import type { ConversationView, MessagePart, MessageView } from '../types.ts'
 
 describe('the title', () => {
@@ -25,6 +25,10 @@ describe('the title', () => {
   ] as const) {
     test(`of ${JSON.stringify(message)} is ${JSON.stringify(title)}`, () => expect(titleOf(message)).toBe(title))
   }
+
+  test('a message of signs alone is its own title, so that nobody has a line without words in the list of conversations', () => {
+    expect(['?', ' \n ?!  ?\r\nmore', '👍', '👍'.repeat(100), '', ' \n\t'].map(signsOnly)).toEqual(['?', '?! ?', '👍', '👍'.repeat(60), '', ''])
+  })
 
   test('is cut behind a word, at 60 characters at most', () => {
     expect(titleOf('I would like to know when the refund for my order of last Tuesday arrives')).toBe('I would like to know when the refund for my order of last…')

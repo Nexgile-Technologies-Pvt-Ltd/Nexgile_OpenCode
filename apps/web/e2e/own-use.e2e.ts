@@ -432,7 +432,7 @@ test('a personal space and an organisation: one at a time, with their own words 
   }
 })
 
-test('1,000 chats are shown in under a second; more of them on a press; one is found by its name', async ({ page, org }) => {
+test('@speed 1,000 chats are shown in under a second; more of them on a press; one is found by its name', async ({ page, org }) => {
   test.setTimeout(240_000)
   await budgetsOn(org)
   const { user } = await platformClient(page.request).call('me.get', {})
@@ -528,6 +528,8 @@ test('with the keyboard only, at a browser zoom of 200 %: the period, a month be
   await page.keyboard.press('ArrowRight')
   await expect(page).not.toHaveURL(/period=/)
   await tabTo(page, page.locator('[data-use-earlier]'))
+  // what there is before is known once the month is read
+  await expect(page.locator('[data-use-earlier]')).toHaveAttribute('aria-disabled', 'false')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-use-earlier]')).toBeFocused()
   await expect(page).toHaveURL(/at=/)

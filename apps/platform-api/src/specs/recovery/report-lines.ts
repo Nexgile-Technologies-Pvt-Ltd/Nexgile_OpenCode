@@ -37,7 +37,7 @@ import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { listVerdicts, type VerdictRow } from '../rule-verdicts/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { codeAddresses } from './code-addresses.ts'
-import type { ReportPage } from './report-pages.ts'
+import { flaggedEarlier, type ReportPage } from './report-pages.ts'
 import { quoteKeyOf, readPromises, type PromisePlace, type PromiseRow } from './source-store.ts'
 import { flagsOfRun, isAbout, saysTheSame, sideOfFlag, type FlagLine } from './report-flags.ts'
 import type { FlagAt } from './report-waiting.ts'
@@ -84,6 +84,8 @@ export interface RunLines {
   lines: RunLine[]
   /** Lines that this person does not get, because they may not open what these rest on. */
   closed: number
+  /** #2420: the comments that it raised on pages of runs before, by their ids. */
+  raisedEarlier?: ReadonlySet<string>
 }
 
 export const cut = (text: string, max: number): string => {
@@ -315,7 +317,7 @@ const asTheTreeSays = (flags: readonly FlagLine[], features: readonly ProductFea
     return found.length === 0 ? flag : { ...flag, kind: TREE_KIND[found[0]!.kind] }
   })
 
-/** What the tree names, but for what became a flag when the page of the feature was written. */
+/** What the tree names, but for what became a flag when the page of the feature was written, and what was there when an earlier run wrote it (WLK-3): the report of that run has it. */
 async function tree(tx: OrgTx, run: RunRow, features: readonly ProductFeature[], flags: readonly FlagLine[], pages: readonly ReportPage[]): Promise<Unread[]> {
   if (features.length === 0) return []
   const pageOfFeature = (f: { name: string; documentId: string | null }): NonNullable<RunLine['page']> => {
@@ -335,6 +337,7 @@ async function tree(tx: OrgTx, run: RunRow, features: readonly ProductFeature[],
   }
   return features.flatMap((f) =>
     f.differences.flatMap((d, n): Unread[] => {
+      if (d.known) return []
       const { text, files } = withoutFiles(d.text)
       // the names of its files are no words of the question: "02-at-a-glance.md" holds a number that no flag has
       if (flags.some((flag) => isFlagOf(flag, f, text))) return []
@@ -474,12 +477,15 @@ export interface LinesFor {
    * Features that are the same twice and open points are about other pages too, so they are none of them.
    */
   only?: ReadonlySet<string>
+  /** Comments that are none of its lines, by their ids: a later run raised them on its pages (#2420). */
+  without?: ReadonlySet<string>
 }
 
 /** Everything that a run left for people to decide, as this person may see it; in the order in which it was found. */
-export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: readonly ReportPage[], { areas, only }: LinesFor = {}): Promise<RunLines> {
+export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: readonly ReportPage[], { areas, only, without }: LinesFor = {}): Promise<RunLines> {
   const whole = <T>(read: () => Promise<T>) => (only ? wholeProject(tx, read) : read())
-  const { flags: said, closed: unread } = await flagsOfRun(tx, run.projectId, userId, only ? pages.filter((p) => p.documentId !== null && only.has(p.documentId)) : pages)
+  const earlier = only ? undefined : await flaggedEarlier(tx, run)
+  const { flags: said, closed: unread } = await flagsOfRun(tx, run.projectId, userId, only ? pages.filter((p) => p.documentId !== null && only.has(p.documentId)) : pages, { earlier, without })
   const features = run.treeVersion === 0 ? [] : (await whole(() => readFeatures(tx, run.id))).filter((f) => f.state === 'in')
   const flags = asTheTreeSays(said, features)
   const found = await whole(async () => [...flags.map(flagLine), ...(await promises(tx, run, flags)), ...(await tree(tx, run, features, flags, pages)), ...(await questions(tx, run, pages)), ...(await rules(tx, run, pages)), ...(only ? [] : await merges(tx, run, pages))])
@@ -492,7 +498,7 @@ export async function linesOfRun(tx: OrgTx, run: RunRow, userId: string, pages: 
   const there = await pointLines(tx, run, userId, await points(tx, run, pages), new Set(kept.flatMap((l) => l.point?.id ?? [])))
   const names = new Map((areas ?? (await readAreas(tx, run.id))).map((a) => [a.id, a.name]))
   const all = [...kept, ...(await withPoints(tx, run, there.lines))]
-  return { lines: all.map((l) => ({ ...l, about: l.about ?? (l.areaId ? (names.get(l.areaId) ?? null) : null) })), closed: closed + there.closed + unread }
+  return { lines: all.map((l) => ({ ...l, about: l.about ?? (l.areaId ? (names.get(l.areaId) ?? null) : null) })), closed: closed + there.closed + unread, raisedEarlier: earlier?.threads }
 }
 
 export const isWaiting = (state: OpenPointState): boolean => state === 'open' || state === 'proposed'

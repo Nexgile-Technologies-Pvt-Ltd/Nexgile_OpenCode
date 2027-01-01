@@ -18,6 +18,7 @@ import { ROUTES } from '@nexgile/platform-client'
 import { writeFileSync } from 'node:fs'
 import { commit } from '../../../apps/platform-api/scripts/collab-harness.ts'
 import { authHeaders, signIn, type SignedIn } from '../../../apps/platform-api/test/helpers/sign-in.ts'
+import { READ_BEFORE_MS } from '../../../packages/spec-editor/src/collab/events.ts'
 import { inTurn, longestRow, nameOf, PAGES_FILE, readPages, withPlaces, type Place, type RecordedPage, type Seen } from './pages.ts'
 
 /** A page is there when nothing was asked for this long. */
@@ -139,6 +140,12 @@ async function main(argv: readonly string[]): Promise<number> {
   const strange = new Set<string>()
   const browser = await chromium.launch()
   const [cookieName, ...cookieValue] = person.cookie.split('=')
+  // the first stream of a server that nobody listened to yet tells a page of everything that may have changed, and it reads all twice
+  const early = await browser.newContext({ baseURL: base })
+  await early.addCookies([{ name: cookieName!, value: cookieValue.join('='), url: base }])
+  await opened(await early.newPage(), root)
+  await early.close()
+  await Bun.sleep(READ_BEFORE_MS + 1_000)
   let busy = 0
   await Promise.all(Array.from({ length: LANES }, async () => {
     const context = await browser.newContext({ baseURL: base, viewport: { width: 1440, height: 900 } })

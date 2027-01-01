@@ -88,7 +88,7 @@ async function mistakeRows(asking: Asking, runs: readonly RunExport[], keys: rea
 
 async function sentenceRows(asking: Asking, runs: readonly RunExport[], keys: readonly string[], commit: string, size: number): Promise<{ unsupported: Row[]; guessed: Row[]; contradicted: Row[] }> {
   const drawn = sample(
-    runs.flatMap((run, r) => pagesWithClaims(run).flatMap((page) => claimsOf(page).map((s) => ({ run: keys[r]!, page, ...s })))),
+    runs.flatMap((run, r) => pagesWithClaims(run).flatMap((page) => claimsOf(page, run.pages).map((s) => ({ run: keys[r]!, page, ...s })))),
     commit,
     size,
   )

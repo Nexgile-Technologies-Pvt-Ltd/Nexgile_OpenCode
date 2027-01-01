@@ -1,6 +1,7 @@
 /* What a tracker wants for a new ticket (TicketFieldsForm.tsx): on the Plan of a spec and on the page of a work item. */
-.ticket-fields { display: grid; min-width: 0; max-width: 32rem; font-size: var(--fs-label); line-height: 1.375rem; }
-.ticket-fields > :not([role='status']:empty) + *, .ticket-fields > [role='status']:not(:empty) + * { margin-top: .75rem; }
+.ticket-fields { display: grid; gap: .75rem; min-width: 0; max-width: 32rem; font-size: var(--fs-label); line-height: 1.375rem; }
+/* empty, it takes no gap (`+ *` behind a role: src/__tests__/style-reach.test.ts) */
+.ticket-fields > [role='status']:empty { position: absolute; }
 .ticket-fields [role='group'], .ticket-fields details > div { display: grid; gap: .75rem; min-width: 0; }
 .ticket-fields details > div { padding-top: .75rem; }
 .ticket-fields h3 { font-size: var(--fs-label); font-weight: 600; line-height: 1.375rem; }

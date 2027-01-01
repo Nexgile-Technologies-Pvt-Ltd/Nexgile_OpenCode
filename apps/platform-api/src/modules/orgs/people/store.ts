@@ -103,7 +103,7 @@ function groupOf(tx: OrgTx, group: PeopleGroup, today: string, now: Date): SqlFr
 }
 
 /** Letters without case and accents, as the search and the order see them. */
-const folded = (tx: OrgTx, text: SqlFragment): SqlFragment => tx.fragment`lower(regexp_replace(normalize(regexp_replace(${text}, ${APOSTROPHES}, '', 'g'), NFKD), '[\\u0300-\\u036f]', '', 'g'))`
+export const folded = (tx: OrgTx, text: SqlFragment): SqlFragment => tx.fragment`lower(regexp_replace(normalize(regexp_replace(${text}, ${APOSTROPHES}, '', 'g'), NFKD), '[\\u0300-\\u036f]', '', 'g'))`
 
 /** What the list is sorted by, and where those come who have nothing there. */
 function orderOf(tx: OrgTx, sort: PeopleQuery['sort'], down: boolean): SqlFragment {

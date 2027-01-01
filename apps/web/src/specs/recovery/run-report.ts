@@ -302,7 +302,9 @@ export const sayOf = (t: T): ReportSay => ({ t, number: formatNumber, money })
 export function headline(report: RecoveryReport, t: T, userId: string | null = null): string {
   const { written, early, counts, product } = report
   const [pages, open] = [written.features + written.designs + written.products, counts.differs.open + counts.nobody.open + askedOf(report.lines, userId).length]
-  const what = t(pages === 0 ? `${K}.title.nothing` : early ? `${K}.title.${early}` : report.state === 'paused' ? `${K}.title.paused` : `${K}.title.done`, { product })
+  // every feature had its page already: the run only compared what is new with them (#2420)
+  const hadAll = pages === 0 && written.gone === 0 && !early && report.state === 'done' && report.missing.length === 0
+  const what = t(hadAll ? `${K}.title.nothingNew` : pages === 0 ? `${K}.title.nothing` : early ? `${K}.title.${early}` : report.state === 'paused' ? `${K}.title.paused` : `${K}.title.done`, { product })
   const needs = t(open === 0 ? `${K}.title.free` : report.allowed.includes('decide') ? `${K}.title.needs` : `${K}.title.open`, { count: open, formatted: formatNumber(open) })
   return `${what} ${needs}`
 }

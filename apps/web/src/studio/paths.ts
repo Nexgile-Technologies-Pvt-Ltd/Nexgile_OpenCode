@@ -37,7 +37,7 @@
  *   skills/:textId                 one of them, in its newest version or in `?version=`, with the file `?file=`
  *   skills/:textId/change          the form for its next version
  *   skills/:textId/compare         what is different between its versions `?from=` and `?to=`
- *   skills/ready[/:readyId]        the ready skills that come with Studio (BLD-6), with one of them open; `?search=` and `?area=` find some, `?language=` says in which language
+ *   skills/ready[/:readyId]        the ready skills that come with Studio (BLD-6), with one of them open; `?search=` and `?area=` find some, `?language=` says in which language, `?project=` out of which project somebody came
  *   skills/ready/:readyId/in/:projectId/:name   what would be different in the newer version of a copy that a project has, with the file `?file=`
  *   skills/:textId/ready           the same for a copy in the library
  *   skills/address                 skills from a Git address (BLD-7), with the link `?address=` in its field
@@ -65,7 +65,7 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 /** Where a copy of a ready skill stands. */
 export type ReadyCopyAt = { in: 'library'; textId: string } | { in: 'project'; projectId: string; name: string }
-export type StudioRoute = { page: 'home' } | { page: 'useIt'; projectId: string; kind: 'workflow' | 'agent'; name: string } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'hostedCopies' } | { page: 'hostedMove' } | { page: 'allRuntimes' } | { page: 'allRuntimesUse' } | { page: 'builders' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'findings' } | { page: 'findingsAll' } | { page: 'findingsReport' } | { page: 'findingsMessages' } | { page: 'findingsAudit' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'useIt'; projectId: string; kind: 'workflow' | 'agent'; name: string } | { page: 'start' } | { page: 'runtimes' } | { page: 'trial' } | { page: 'hosted' } | { page: 'hostedState' } | { page: 'hostedCopies' } | { page: 'hostedMove' } | { page: 'allRuntimes' } | { page: 'allRuntimesUse' } | { page: 'builders' } | { page: 'programs' } | { page: 'mailDesign'; designId: string } | { page: 'contentRules' } | { page: 'contentRulesTry' } | { page: 'ways' } | { page: 'findings' } | { page: 'findingsAll' } | { page: 'findingsReport' } | { page: 'findingsMessages' } | { page: 'findingsAudit' } | { page: 'finding'; projectId: string; findingId: string } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'given'; givenId: string } | { page: 'giving' } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'skills'; textId: string | null } | { page: 'newSkill' } | { page: 'changeSkill'; textId: string } | { page: 'compareSkill'; textId: string } | { page: 'skillsAddress' } | { page: 'readySkills'; readyId: string | null } | { page: 'newerReadySkill'; at: ReadyCopyAt } | { page: 'skillsTogether'; textId: string } | { page: 'newerSkill'; textId: string } | { page: 'tableLibrary'; tableId: string | null } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'person'; userId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -92,6 +92,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
   if (rest === 'content-rules/try' || rest === 'content-rules/try/') return { page: 'contentRulesTry' }
   if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
+  if (rest === 'ways' || rest === 'ways/') return { page: 'ways' }
   if (parts[0] === 'findings') {
     const [, projectId, findingId] = parts
     if (parts.length === 1) return { page: 'findings' }
@@ -192,6 +193,8 @@ const queryOf = (place: Place): string => {
   const query = new URLSearchParams(Object.entries(place).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString()
   return query && `?${query}`
 }
+/** The ways of the organisation from development to live (BLD-9). */
+export const studioWaysPath = (orgSlug: string): string => `${studioPath(orgSlug)}/ways`
 /** `place`: the older version that is open. */
 export const studioContentRulesPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/content-rules${queryOf(place)}`
 /** `place`: the version of the rules, the place of the text and the project whose rules count too. */

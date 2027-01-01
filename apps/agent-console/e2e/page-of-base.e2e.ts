@@ -271,3 +271,15 @@ test('where nothing can read more than the words, the base says so, and where fi
   await expect(page.getByRole('heading', { level: 2, name: 'How it searches' })).toBeVisible()
   await expect(scans(page)).toHaveCount(0)
 })
+
+test('whoever sees a base and may not search in it reads how it searches, and nothing there refuses them', async ({ bench, page, context }) => {
+  const base = await madeBase(bench)
+  await bench.signInAs(context, 'Oscar Operator', { [BASE_AREA]: ['operator'] })
+  const refused: string[] = []
+  page.on('response', (answer) => void (answer.status() === 403 && refused.push(new URL(answer.url()).pathname)))
+  await page.goto(`${bench.address}/areas/${BASE_AREA}/knowledge-bases/${base}/how`)
+  await expect(main(page)).toContainText('Parts for the agent')
+  await expect(scans(page)).toHaveCount(0)
+  await expect(main(page)).not.toContainText('Your role does not allow this')
+  expect(refused).toEqual([])
+})

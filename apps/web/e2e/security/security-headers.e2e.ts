@@ -43,7 +43,11 @@ function expectDocumentHeaders(response: APIResponse, what: string): void {
   expect(policy.get('frame-ancestors'), what).toEqual(["'none'"])
   expect(policy.get('object-src'), what).toEqual(["'none'"])
   expect(policy.get('base-uri'), what).toEqual(["'none'"])
-  expect(policy.get('frame-src'), what).toEqual([new URL(stack.frames).origin])
+  // the app itself: its page of the speech model. The previews: the editor of a workspace, only where the build knows their address.
+  const [frames, own, ...previews] = policy.get('frame-src') ?? []
+  expect([frames, own], what).toEqual([new URL(stack.frames).origin, "'self'"])
+  expect(previews.length, what).toBeLessThanOrEqual(1)
+  for (const names of previews) expect(names, what).toMatch(https ? /^https:\/\/\*\.[^*]+$/ : /^https?:\/\/\*\.previews\.[^*]+$/)
 }
 
 test.describe('the app\'s headers @security', () => {

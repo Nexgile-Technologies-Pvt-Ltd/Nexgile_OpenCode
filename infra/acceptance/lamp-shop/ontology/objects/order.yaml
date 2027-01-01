@@ -1,0 +1,13 @@
+id: order
+title: Order
+description: What a customer has bought in the shop, and where it is now.
+key: [orderId]
+fields:
+  orderId: { type: string, title: Number of the order }
+  status: { type: string, enum: [packed, sent, arrived] }
+  arrives: { type: string, title: Day on which it arrives, format: date }
+  email: { type: string, title: Address of the customer, personal: true }
+state: approved
+source: { kind: service, ref: shop, place: "GET /orders/{orderId}" }
+owner: role:service-head
+valid: { from: 2026-01-01, until: null }

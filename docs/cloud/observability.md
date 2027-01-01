@@ -92,6 +92,7 @@ One JSON object per line on stdout, no other output. platform-api's line (PLT-01
 | `event` | named events | a dotted or snake_case name; `request` is the access line |
 | `trace_id`, `span_id`, `request_id` | lines of a request | |
 | `route`, `method`, `status`, `duration_ms` | the access line | exactly one access line per request, whatever its outcome (404, 405, 413, 401, a preflight, a handler that throws) |
+| `waited_ms` | the access line of a request that waited | how long it waited because its caller asked for it (a thread's `waitFor=change`, a shared chat that is open, a relay that asks for work). `duration_ms` and `http_request_duration_seconds` leave it out: `onPurpose` in `apps/platform-api/src/http/waited.ts` |
 | `org_id`, `workspace_id`, `user_id` | when known | ids only |
 | `err` | error lines | `{ name, message, stack, code?, cause? }`, redacted |
 
@@ -204,7 +205,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | SLO name | Series | Labels | Status |
 |---|---|---|---|
 | `nexgile.api.requests` | `http_requests_total` | `route`, `method`, `status` | on main (PLT-01) |
-| `nexgile.api.duration` | `http_request_duration_seconds` | `route`, `method` | on main (PLT-01) |
+| `nexgile.api.duration` | `http_request_duration_seconds` | `route`, `method` | on main (PLT-01); without the time that a request waited because its caller asked for it (LST-4) |
 | `nexgile.gateway.connections` | `gateway_connections_open` | none | on main (PLT-08) |
 | `nexgile.gateway.connect.duration` | `gateway_upstream_connect_seconds` | none (the outcome is `gateway_upgrades_total{outcome}`) | on main (PLT-08) |
 | `nexgile.gateway.forward.duration` | `gateway_relay_latency_seconds` | `direction` (1 in 100 sampled) | on main (PLT-08 added it) |
@@ -212,6 +213,12 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.runner.wake.duration` | `gateway_wake_seconds`, `runner_wake_seconds` | none | on main (PLT-08, PLT-07) |
 | `nexgile.runner.create.duration` | `runner_start_seconds` | none | on main (PLT-07) |
 | `nexgile.runner.line` | `runners_line_waiting`, `runners_line_oldest_wait_seconds`, `runners_line_wait_seconds` | `kind` (the last one only: chat, draft, review, run, test, automation, session, studio, cloud, cowork, reading, pull_request) | on main (TIM-4, [the line](workspaces-and-runners.md#the-line)) |
+| `nexgile.data.questions` | `data_questions_total`, `data_question_seconds`, `data_question_read_bytes_total` | `system` (the kind of database); `state`, `reason` (the first one only) | on main (PRV-4); which source it was stands in the record of questions, never in a label |
+| `nexgile.data.across` | `data_across_questions_total`, `data_across_question_seconds`, `data_across_together_seconds`, `data_together_processes`, `data_together_waiting` | `state`, `reason` (the first one only) | on main (PRV-4): questions in the names of the company map, and the closed processes that put rows together |
+| `nexgile.data.sources` | `data_sources`, `data_connections_open`, `data_connections_waiting` | `system`; `state` (the first one only: ready, away, refused, choose, confirm, checking, paused) | on main (PRV-4); `data_sources` is sampled by each worker every minute, so rules take `max by (system, state)` |
+| `nexgile.data.turns` | `data_turns_total`, `data_turn_wait_seconds`, `data_source_work_seconds_total`, `data_sources_slow` | `kind` (person, program), `outcome` (the first one only: taken, late, away, hour, people_only, gone, stopped); `system` (the last one only) | on main (ACR-9): who stood in line at a source over all instances, and how long the sources worked for us |
+| `nexgile.data.clock` | `data_clock_late_seconds`, `data_clock_answers_total` | `state` (the second one only: sent, waiting, left_out, failed) | on main (PRV-4) |
+| `nexgile.company_map.drafts` | `company_map_drafts`, `company_map_draft_late_seconds`, `company_map_drafts_ended_total` | `state` | on main (PRV-4) |
 | `nexgile.jobs.dead` | `jobs_dead_total` | `kind` | on main (PLT-02) |
 | `nexgile.task.start.duration` | `gateway_task_start_seconds`, `gateway_task_start_pending_oldest_seconds` | `runner_was` (`running`, or `stopped`: the connection woke the runner and the send waited on it, counted from the upgrade) | on main (OPS-04 M2, at the gateway) |
 | `nexgile.task.lost` | `runner_turns_started_total`, `runner_turns_lost_total` | none (a turn cut off by a runner restart is lost when no later turn of its session finished within 24 h) | on main (OPS-04 M2, the runner's turn ledger) |

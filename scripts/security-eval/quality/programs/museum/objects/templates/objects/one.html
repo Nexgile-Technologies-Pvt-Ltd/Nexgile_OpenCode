@@ -1,0 +1,10 @@
+{% load museum_words %}<!doctype html>
+<html lang="en">
+<head><title>{{ object.title }}</title></head>
+<body>
+<h1>{{ object.title }}</h1>
+<p>{{ object.century|in_words }}</p>
+<h2>In the same room</h2>
+<ul>{% for other in others %}<li>{{ other.title }}</li>{% endfor %}</ul>
+</body>
+</html>

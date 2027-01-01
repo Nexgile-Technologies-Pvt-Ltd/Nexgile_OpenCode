@@ -4,6 +4,8 @@ import { type ShownExample, type ShownExamples, loadExamples, summaryOf } from '
 import { type ActionDescription, type AppDescription, isList, leavesRecord, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
 import { isForPeopleOnly } from '@nexgile/agent-connectors/rights'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
+import { LookFor } from '@nexgile/ui/look-for'
+import { serverNow } from '@nexgile/ui/server-clock'
 import { type ComponentType, type ReactNode, useMemo, useRef, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
@@ -50,7 +52,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
   const [kind, setKind] = useState<Kind>('all')
   const [part, setPart] = useState('')
   const [actions, starts] = [Object.entries(app.actions), Object.entries(app.starts ?? {})]
-  const now = Date.now()
+  const now = serverNow()
   const isShown = (kind: string, id: string): boolean => found === null || found.has(`${kind}/${id}`)
   const shown = actions.filter(([id, one]) => isShown('action', id) && IS_OF[kind](one, now) && (part === '' || one.part === part))
   // a start is no action, so it stands there only when nobody asked for a kind of action
@@ -81,7 +83,7 @@ function Listed({ area, app, connections, chosen: connection, uses, known, timeZ
           <div className="flex flex-wrap items-end gap-3">
             <label className="block w-full text-label sm:w-72">
               <span className="mb-1 block text-secondary">{t('connections.actions.find')}</span>
-              <input type="search" value={text} maxLength={200} onChange={(event) => setText(event.target.value)} className={FIELD} />
+              <LookFor value={text} maxLength={200} onLook={setText} className={FIELD} />
             </label>
             {app.parts && (
               <label className="block w-full text-label sm:w-60">
@@ -176,7 +178,7 @@ const TRYING: readonly string[] = ['builder', 'operator', 'administrator']
 function TryHere(props: Omit<TryItProps, 'examples'>) {
   const { id } = props.app
   const page = useMemo(() => ({ path: `connections/try/${id}`, load: async (): Promise<ComponentType<Omit<TryItProps, 'examples'>>> => {
-    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'sending', 'starts', 'starts.form')
+    const form = withLateTexts(import('../tries/TryIt.tsx'), 'connections', 'connections.account', 'connections.actions', 'connections.actions.first', 'connections.try', 'content.kind', 'inbox.comes', 'inbox.problem', 'sending', 'starts', 'starts.form')
     const [{ TryIt }, examples] = await Promise.all([form, loadExamples(id)])
     return (given) => <TryIt {...given} examples={examples} />
   } }), [id])
@@ -255,6 +257,12 @@ function WhyFirst({ one: { asks_first: asks = [], input } }: { one: ActionDescri
       {when && ` ${t('connections.actions.first.when', { field: input.properties[when.field]?.title ?? when.field })}`}
     </p>
   ))
+}
+
+/** Which action takes it back, or why nothing does. A description that a company has written itself can leave out the reason. */
+function WayBack({ app, one: { undo, no_way_back: why } }: { app: AppDescription; one: ActionDescription }) {
+  const { t, language } = useTexts()
+  return <p>{undo ? t('connections.actions.wayBack.by', { action: app.actions[undo]?.title[language] ?? undo }) : t(`connections.actions.wayBack.${why ?? 'none'}`, { system: app.name })}</p>
 }
 
 interface TableRow {
@@ -362,8 +370,9 @@ function Rights({ app, one, missing, inFull = false }: { app: AppDescription; on
   const first = inFull || rights.length <= MOST_RIGHTS ? rights : rights.filter((right, at) => at < MOST_RIGHTS - 1 || missing.has(right))
   const list = (all: readonly string[]) =>
     all.map((right) => (
-      <span key={right} title={app.rights[right]?.title[language]} className="block">
+      <span key={right} title={inFull ? undefined : app.rights[right]?.title[language]} data-more-inside className="block">
         <Right name={right} />
+        {inFull && app.rights[right] && <span> {app.rights[right].title[language]}</span>}
         {app.rights[right]?.by_administrator && <span className="text-muted-foreground"> {t('connections.actions.right.administrator')}</span>}
         {app.rights[right]?.by_vendor && <span className="text-muted-foreground"> {t('connections.actions.right.vendor', { system: app.name })}</span>}
         {missing.has(right) && <span className="font-medium text-destructive"> {t('connections.actions.missing')}</span>}
@@ -421,7 +430,12 @@ function Details({ heading, app, open, only = {}, isAllowed: isHere, missing }: 
         {kind === 'action' && <WhyFirst one={one} />}
       </div>
       <Fields title={t('connections.actions.needs')} of={one.input} none={t('connections.actions.needs.nothing')} />
-      {kind === 'action' && one.changes && <p>{t(`connections.actions.repeat.${one.repeat!}`)}</p>}
+      {kind === 'action' && one.changes && (
+        <div className="space-y-1">
+          <WayBack app={app} one={one} />
+          <p>{t(`connections.actions.repeat.${one.repeat!}`)}</p>
+        </div>
+      )}
       {limits.length > 0 && (
         <div>
           <h3 className="mb-1 font-semibold">{t('connections.actions.limits')}</h3>

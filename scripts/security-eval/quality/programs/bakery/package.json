@@ -1,0 +1,7 @@
+{
+  "name": "bakery-orders",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node --experimental-strip-types src/server.ts" },
+  "dependencies": { "express": "^5.1.0", "pg": "^8.13.1" }
+}

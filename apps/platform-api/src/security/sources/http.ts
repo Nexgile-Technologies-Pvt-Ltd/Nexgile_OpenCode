@@ -5,7 +5,7 @@ import { SourceTrouble } from './scanner.ts'
 
 /** Rules for the network, and the clock: the ones that a self-managed Git server is called with. */
 export interface CallRules {
-  fetch: Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>
+  fetch: Omit<SafeFetchOptions, 'headers' | 'method' | 'body' | 'out'>
   now: () => number
 }
 
@@ -45,6 +45,7 @@ export async function ask(rules: CallRules, { op, url, headers, method = 'GET', 
   let res
   try {
     res = await safeFetch(url, {
+      out: 'sources',
       timeoutMs: TIMEOUT_MS, maxBytes: ANSWER_BYTES, ...rules.fetch, method,
       headers: { accept: 'application/json', 'user-agent': 'nexgile-platform', ...headers, ...(body === undefined ? {} : { 'content-type': form ? 'application/x-www-form-urlencoded' : jsonType }) },
       ...(body === undefined ? {} : { body }),

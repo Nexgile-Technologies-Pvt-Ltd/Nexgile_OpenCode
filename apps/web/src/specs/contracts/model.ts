@@ -82,7 +82,7 @@ export function nameOfFile(file: string): string {
   const stem = match[1]!
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/[^A-Za-z0-9._-]+(?:-[^A-Za-z0-9._-]+)*/g, '-')
     .replace(/\.{2,}/g, '.')
     .replace(/^[^A-Za-z0-9]+/, '')
     .slice(0, MAX_CONTRACT_NAME_CHARS - 1 - end.length)

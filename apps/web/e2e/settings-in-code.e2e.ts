@@ -8,7 +8,7 @@
  * 3. "What a token can set" on Settings, API tokens.
  * 4. Every page that holds a kind says it, below its heading.
  */
-import type { ApiTokenScope, ManagedSetting, SettingsCatalogue, SettingsItem } from '@nexgile/platform-client'
+import { type ApiTokenScope, type ManagedSetting, SETTINGS_AREAS, type SettingsCatalogue, type SettingsItem, settingsScopes } from '@nexgile/platform-client'
 import type { Page } from '@playwright/test'
 import { setFlag } from './support/admin.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
@@ -22,8 +22,7 @@ import { sideways } from './support/sideways.ts'
 import { stack } from './support/stack.ts'
 
 const FLAG = 'cloud.settings_api'
-const AREAS = ['general', 'people', 'git', 'secrets', 'network', 'tools', 'budgets', 'rules', 'workspaces'] as const
-const EVERYTHING: ApiTokenScope[] = [...AREAS.map((area) => `settings_${area}:write` as const), 'settings_protected:write']
+const EVERYTHING: ApiTokenScope[] = [...SETTINGS_AREAS.map((area) => settingsScopes(area).write), 'settings_protected:write']
 const words = (key: string, values?: Record<string, string | number>) => en(`web.settings.${key}`, values)
 const settings = (org: TestOrg, page: string) => `/o/${org.slug}/settings/${page}`
 const kept = (page: Page) => page.locator('[data-kept-in-code]')
@@ -126,6 +125,20 @@ test('the page says which token keeps a setting, and asks before a person change
   await expect(kept(page)).toContainText('Budgets of the organisation and of single people')
   await pictures(page, page.locator('[data-settings-content]'), testInfo, 'usage')
 
+  // of several the person says which of them are not kept in code any more
+  await code.keep('budget-raises', 'org', {})
+  await page.reload()
+  await expect(kept(page).locator('[data-kept-kind]')).toHaveCount(2)
+  await kept(page).locator('[data-kept-forget]').click()
+  const forget = dialog(page, 'kept-forget').getByRole('button', { name: words('keptInCode.forgetConfirm'), exact: true })
+  await forget.click()
+  await expect(dialog(page, 'kept-forget')).toContainText(words('keptInCode.chooseOne'))
+  await dialog(page, 'kept-forget').locator('[data-forget-kind="budgets"]').check()
+  await forget.click()
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect(kept(page).locator('[data-kept-kind]')).toHaveCount(1)
+  await expect(kept(page).locator('[data-kept-kind="budget-raises"]')).toBeVisible()
+
   // whoever may not change it reads the fact, and gets no button
   await signInAs(page, 'viewer@acme.test', settings(org, 'general'))
   await expect(kept(page)).toContainText('Changed by the token “infra-repo”')
@@ -160,7 +173,7 @@ test('what a token can set stands on the page of the API tokens', async ({ page,
   await page.reload()
 
   const table = page.locator('[data-can-set]')
-  await expect(table.locator('[data-can-set-area]')).toHaveCount(AREAS.length)
+  await expect(table.locator('[data-can-set-area]')).toHaveCount(SETTINGS_AREAS.length)
   const row = (name: string) => table.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
   const cells = async (name: string) => (await row(name).getByRole('cell').allInnerTexts()).slice(0, 2)
   expect(await cells(words('apiTokens.canSet.area.people'))).toEqual(['Yes', 'Yes'])
@@ -189,7 +202,7 @@ test('every page of the settings says what is kept in code, below its heading', 
   const code = await program(org, org.owner.email)
   await turn(org, code, true)
   const { body } = await code.ask<SettingsCatalogue>('GET', '')
-  const inOrg = new Set(['general', 'members', 'guests', 'roles', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'rule-sets', 'secrets', 'ai', 'network', 'message-rules', 'sign-in-data', 'previews', 'usage', 'knowledge', 'connections', 'automations', 'chat-programs'])
+  const inOrg = new Set(['general', 'members', 'guests', 'roles', 'workspaces', 'environments', 'machines', 'databases', 'git', 'automatic-review', 'rule-sets', 'secrets', 'cloud-sign-in', 'ai', 'network', 'message-rules', 'sign-in-data', 'previews', 'usage', 'knowledge', 'connections', 'automations', 'chat-programs'])
   // what an organisation has once is there from the start: nothing about it changes, only that it is kept in code
   // (the people of a domain join by themselves only in a plan that this organisation does not have)
   const once = body.kinds.filter((k) => k.one && k.isOn && k.may.includes('change') && inOrg.has(k.page) && k.kind !== 'company-domain')

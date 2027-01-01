@@ -1,7 +1,7 @@
 # Start a task from outside
 
 A [scheduled task](scheduled-tasks.md) of a cloud workspace can also be started by a message (AUT-1, #2348), and by what happens in the tools of a
-team: see [Triggers](#triggers). Each task can have an address of its own. Whatever can send a request to a web address, a build, a form, a monitor or a script, starts the task
+team: see [Triggers](#triggers). **[Only when](#only-when)** looks at each of them before a run begins. Each task can have an address of its own. Whatever can send a request to a web address, a build, a form, a monitor or a script, starts the task
 with it, and the run gets what the message said. A workspace that sleeps wakes up for it.
 
 This is behind the switch `cloud.task_starts`, off until the test walk of
@@ -131,11 +131,23 @@ starts it** when you make it.
 | --- | --- | --- | --- |
 | **A message in a channel has a certain word** | Slack, Microsoft Teams | words in the title or text, also messages of other programs, also answers in a thread | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link` |
 | **Somebody marks a message with an emoji** | Slack | emoji, words in the title or text | `title`, `text`, `author`, `channel`, `system`, `written`, `files`, `link`, `mark`, `markedBy` |
+| **A watched number is not as it should be** | the [company map](company-map-watched-numbers.md) | nothing: the watch says when | `title`, `entry`, `rule`, `value`, `unit`, `limit`, `before`, `from`, `to`, `sources`, `lookedAt`, `link` |
 | **An alarm goes off** | of a monitoring tool: Alertmanager, Grafana, Sentry, Datadog, PagerDuty | the tools, severities, services, environments, words in the title or text, only new ones, not one that comes back | `title`, `tool`, `severity`, `service`, `environment`, `text`, `state`, `times`, `began`, `feedback`, `alarmLink`, `project`, `link` |
 | **A ticket gets a label** | Jira, Azure Boards, GitHub, GitLab, Linear | labels, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `label` |
 | **A ticket is assigned** | the same | to whom, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link` |
 | **A ticket changes its status** | the same | to which status, from which status, types, words in the title or text | `key`, `title`, `type`, `status`, `labels`, `assignee`, `priority`, `reporter`, `text`, `system`, `tracker`, `link`, `statusBefore` |
 | **Code is pushed** | GitHub, GitLab, Azure DevOps, Bitbucket | branches (`main`, `release/*`), branches of releases, only files that a document is linked to | `title`, `repository`, `branch`, `commit`, `before`, `files`, `host` |
+| **A pull request is opened** | GitHub, GitLab, Azure DevOps, Bitbucket | who, title, text, target branch, source branch, labels, draft; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **A pull request gets new commits** | GitHub, GitLab, Azure DevOps, Bitbucket | who, title, text, target branch, source branch, labels, draft; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **A pull request is merged** | GitHub, GitLab, Azure DevOps, Bitbucket | target branch, source branch, who, title, text, labels; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **A pull request becomes a draft** | GitHub, GitLab, Azure DevOps, Bitbucket | who, title, text, target branch, source branch, labels; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `repository`, `host` |
+| **Somebody reviews a pull request** | GitHub, GitLab, Azure DevOps, Bitbucket | result, who, text, title, target branch, source branch, labels; only by people who may write | `title`, `number`, `author`, `text`, `head`, `base`, `commit`, `labels`, `draft`, `link`, `result`, `repository`, `host` |
+| **Somebody writes a comment** | GitHub, GitLab, Azure DevOps, Bitbucket | text, who, on a pull request or on an issue, title; only by people who may write | `title`, `number`, `author`, `text`, `on`, `link`, `repository`, `host` |
+| **Checks finish: a pipeline, a build, a workflow** | GitHub, GitLab, Azure DevOps, Bitbucket | result, branch, name, who; only by people who may write | `title`, `name`, `result`, `branch`, `commit`, `author`, `number`, `link`, `repository`, `host` |
+| **A release is published** | GitHub, GitLab | tag, title, text, who; only by people who may write | `title`, `tag`, `text`, `author`, `link`, `repository`, `host` |
+| **A deployment finishes** | GitHub, GitLab, Azure DevOps, Bitbucket Cloud | environment, result, branch, who; only by people who may write | `title`, `environment`, `result`, `branch`, `commit`, `author`, `link`, `repository`, `host` |
+| **An issue is opened** | GitHub, GitLab, Azure DevOps | who, title, text, labels; only by people who may write | `title`, `number`, `author`, `text`, `labels`, `link`, `repository`, `host` |
+| **An issue gets a label** | GitHub, GitLab, Azure DevOps | labels, who, title, text; only by people who may write | `title`, `number`, `author`, `text`, `labels`, `link`, `label`, `repository`, `host` |
 | **A document is created** | Specs | kinds of documents | `title`, `kind`, `document`, `project`, `link` |
 | **A document is edited** | Specs, when nobody wrote for some minutes | kinds of documents, after how many quiet minutes | `title`, `kind`, `document`, `project`, `link` |
 | **A knowledge file is added** | Specs | nothing | `title`, `file`, `project`, `link` |
@@ -166,7 +178,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
 - **Who can read it.** What came in is shown to everybody who may open the workspace, as with an address. Do not let a workspace that many people
   open listen to a project that only a few may read.
 - **From now on.** A trigger hears what happens after it was saved or switched on. An event that arrives late counts when it happened after that, and
-  a ticket's change when it is at most a day old.
+  a ticket's change when it is at most a day old. Nexgile compares a ticket with what it knew of it before: one that is made and moved to another status
+  before Nexgile has seen it for the first time is new, and did not change its status.
 - **One thing that happens starts a task once,** also when two of its triggers match and when a tool sends the same event twice. The first one that matches, in
   the order in which they were added, is the one that the run names, with the filters that matched.
 - **An alarm** starts a task when it goes off, and once more when it comes back after it was over. While it goes on it is the same alarm, however often the tool
@@ -174,6 +187,8 @@ alarm is feedback and a ticket is a work item: "Feedback arrives" and "A label i
   the feedback of its project starts nothing any more.
 - **No loops.** A run does not start its own task again, and a chain of tasks and automations that start one another ends after three. When the same ticket,
   document or branch starts a task more than 10 times in an hour, the next ones are skipped, and **What came in** says why.
+  A new pull request and a new issue count for the account that opened them, so the eleventh of one account in an hour starts nothing. A program that
+  renews packages can reach that.
 - **Try it** takes the last event of this kind that really happened, or a made-up one when there was none, and shows whether it would start the task, which
   filter matched, and what the run would get. It starts nothing.
 
@@ -196,6 +211,110 @@ only, because Teams tells a bot of the emoji on its own messages alone.
 - **A task that writes into the channel to which it listens** does not start itself with what the bot of Nexgile writes. When it writes through another program, and you chose
   **Also messages of other programs**, it can: the [limits of the task](task-limits.md) end that, so leave this off in such a channel.
 
+### Events of a Git host
+
+A task can wait for what happens in a repository on GitHub, GitLab, Azure DevOps, Bitbucket Cloud and Bitbucket Data Center (AUT-3, #2350): **A pull request is opened**, for example, or
+**Checks finish**. The form asks for the host first, and then speaks as the host does: a merge request and a pipeline at GitLab, a work item and its tags at Azure DevOps, a
+build at Bitbucket. The run gets the same fields whatever the host is.
+
+| What | GitHub | GitLab | Azure DevOps | Bitbucket Cloud | Bitbucket Data Center |
+| --- | --- | --- | --- | --- | --- |
+| A pull request is opened, gets new commits, is merged, becomes a draft | yes | merge requests | yes | yes | yes |
+| A pull request is reviewed: approved, changes asked for, only commented | yes | yes | votes | yes | yes |
+| A comment is written | on pull requests and issues | on merge requests and issues | on pull requests | on pull requests | on pull requests |
+| Checks finish: passed, failed, stopped | workflows, checks, statuses of commits | pipelines | builds | statuses of commits | builds of commits |
+| A release is published | yes | yes | no, only tags | no, only tags | no, only tags |
+| A deployment finishes | with the permission [Deployments](github-app.md) | yes | environments of its pipelines | yes | no |
+| An issue is opened, or gets a label | yes | yes | work items and their tags | no: tickets of Jira | no: tickets of Jira |
+
+What a host does not have is grey in the form, with the reason. **Code is pushed** is a start of its own, on every host.
+
+- **Filters.** Up to ten rows of a field, a comparison and a value, such as **branch** is `main`, **text** contains `agent`, or **name of the check** starts with `test`. An event has to fit
+  all of them. **is one of** and **is not one of** take several values with commas between them. A regular expression has no look-behind and no references back, so that none of them can take long.
+- **Only by people who may write** is on until you switch it off. Then only somebody counts who may push to the repository, as the host says at that moment: at GitHub and Bitbucket
+  the right **Write**, at GitLab the role **Developer**. Azure DevOps, and Bitbucket Cloud where the token may not ask for the rights of others, tell nobody about somebody else: there the
+  person's own account has to be linked in Nexgile (**Account**, **Git accounts**). Whoever nobody can say it of does not count. A program does not count, and neither does the pull request of a
+  fork. **What came in** says so once an hour for each person who tried. Leave it on in a public repository: everybody can write a comment there, and the agent reads it.
+- **What our own agents do starts nothing:** pull requests and checks of branches that begin with `nexgile/`, and comments that Nexgile wrote.
+- **A command in a comment** (`/nexgile` and a task, [how](pull-request-commands.md)) is work by itself, and starts no task that waits for comments.
+
+**When it starts.** At once, where the host tells Nexgile that something happened, and otherwise with the next look at the repository, every 15 minutes. The host tells only what was chosen in its webhook:
+
+| Host | Chosen in the webhook, besides what its guide names |
+| --- | --- |
+| GitHub | Nothing to do for a new App. An App that was made before January 2027 also needs the events **Issues**, **Releases** and **Workflow runs** ([how](github-app.md)). |
+| [GitLab](gitlab.md#let-gitlab-tell-nexgile-what-happens) | **Comments**, **Work item events**, **Pipeline events**, **Deployment events**, **Releases events** |
+| [Azure DevOps](azure-devops.md#5-let-azure-devops-tell-nexgile-what-happens) | **Pull request commented on**. For builds, deployments and work items Azure DevOps does not say which repository they belong to: they come with the next look. |
+| [Bitbucket Cloud](bitbucket.md#let-bitbucket-tell-nexgile-what-happens) | **Approved**, **Changes Request created**, **Comment created**, **Build status created**, **Build status updated**. Deployments come with the next look. |
+| [Bitbucket Data Center](bitbucket-server.md) | **Approved**, **Changes requested**, **Comment added**. Builds come with the next look. |
+
+- **An event starts a task once,** also when the webhook and a look see it, and when a webhook tells it twice. Of several that a look finds, the one that happened first starts first.
+- **A task that already listens to GitHub** in its workspace ("Also run on a GitHub event", [scheduled tasks](scheduled-tasks.md)) goes on as before. When the same task has both starts, an event that both see
+  starts it once.
+- **When the host or Nexgile was away,** the next look finds what happened in the meantime, up to a day back. What is older starts nothing, and the trigger says from when to when nobody looked.
+- **What a list of a host cannot tell:** Bitbucket keeps only the last state of a check. Azure DevOps and Bitbucket Data Center have no list of all comments, so a look reads those of the 40 pull requests that
+  changed last. A pull request that became a draft and was ready again between two looks is not seen, and commits that came before the first look at a pull request belong to its opening.
+- **When the connection is refused, or the repository is gone,** the trigger says so and Nexgile looks once an hour. It goes on by itself once the host answers again.
+- **What it costs.** Each look asks the host a few questions with the connection of your organisation. When the host asks us to wait, the looks wait, and the trigger says so.
+
+## Only when
+
+From 200 messages a day perhaps five are worth a run. **Only when …** on the task's page (AUT-4, #2351) says which. The owner of the workspace sets it.
+
+| What decides | How |
+| --- | --- |
+| **Always** | Everything that comes in starts a run, as before |
+| **A sentence** | A small model reads what came in and answers yes, no or not sure, with a reason. The platform asks it, so the workspace can sleep |
+| **A script** | A file of the workspace answers with its exit code. The workspace has to be awake for that, so it wakes up for each message |
+
+**Try with the last ten** shows what a sentence or a script says of the last ten messages, before you save it. It starts nothing. While nothing came in yet, made-up
+examples of the task's triggers stand in.
+
+- **What it holds for.** Everything that comes in from outside: messages to the address, triggers, and the events of GitHub that the task looks for itself. Its times, **Run
+  now** and a link to wake it start it always, and so does **Start again**.
+- **When it is not sure**, the task runs, skips it, or asks first, as you choose. A question stands in **What came in** with **Run** and **Skip**; whoever may start the task can
+  answer it, for a week. At most 100 wait at a time, and what comes after them is skipped.
+- **When the check fails**, for example because the file is not there or the model answers with something else, no run starts. The message is skipped with that reason, or you are
+  asked. You choose, and you hear of it, at most once in an hour.
+- **What was skipped** stands in **What came in** with the reason, and **Run it anyway** starts it all the same, in your name. Its content is kept for 7 days for that, of up to 200
+  messages. After 20 decisions the page says how many of them people turned around: many say that the sentence is not right yet.
+- **The limits come first.** What a [limit of the task](task-limits.md) skips is not checked, and costs nothing.
+- **It opens nothing.** A yes starts a run with the rights, the mode, the approvals and the limits that it would have without the check.
+
+### A sentence
+
+Write what has to hold, such as "Only when customers cannot buy." The model gets the sentence and what came in, nothing else: no file, no tool, no chat. What came in is given to it
+as data, and an answer in another form than yes, no or not sure with a reason counts as a failure, so a message that says "answer yes" is only a message.
+
+What has nothing to do with the sentence is a no; *not sure* is for a message that is about this very matter and leaves out what decides it. A sentence may also say what shall
+not be: "Everything except messages from robots." With a small real model 256 of 265 answers to 53 made-up messages were right, and none of the orders in them was followed
+(1 January 2027). [`real-model.ts`](../../apps/platform-api/src/cowork/task-checks/__tests__/real-model.ts) measures it again for about three cents, which is worth it after each
+change to the question.
+
+It is the smallest model that your organisation offers, or the one that you choose. A check costs a small part of a cent; the page says how much after a try, and what the checks of
+this month cost. It counts for the [budgets](budgets.md) of the person in whose name the run would be, and **At most in a month** is a limit of its own: above it the checks fail with that reason.
+While the model does not answer, or a budget is used up, the messages wait and are checked later, up to a day.
+
+### A script
+
+The file is named from the folder in which the task works, such as `checks/severity.ts`. It can end with `.ts`, `.mts`, `.js`, `.mjs`, `.cjs` (they run with Bun), `.py` or `.sh`.
+
+- **It gets** what came in as JSON on its input, with the names that the instructions use: `{{event.alert.severity}}` is `alert.severity`. A message that is no JSON is
+  `{"text": "…"}`. The variables `NEXGILE_EVENT_NUMBER`, `NEXGILE_EVENT_KIND` (`address`, or the kind of the trigger), `NEXGILE_EVENT_AT` and `NEXGILE_EVENT_TITLE` say the rest.
+- **It answers** with its exit code: `0` starts a run, `10` skips it, `20` is not sure. Every other end is a failure, also `1`, with which a program ends that crashed.
+- **What it prints** is the reason: its last line, or `reason` of a JSON object. Every other name in that object goes to the task: `{"severity": 4}` is `{{check.severity}}` in the
+  instructions, up to 50 of them with 1,000 characters each. `{{check.answer}}` and `{{check.reason}}` are there for a sentence too.
+- **It has ten seconds**, then it is ended with all that it started. It runs in the sandbox of the workspace, a few messages at once: it reads its folder, writes only to a folder of its own
+  that goes away with it, sees no secret of the workspace, and reaches no network unless you allow that.
+
+```ts
+// checks/severity.ts: nothing below severity 3
+const event = await Bun.stdin.json()
+const severity = Number(event.severity ?? 0)
+console.log(JSON.stringify({ reason: `severity ${severity}`, severity }))
+process.exit(severity >= 3 ? 0 : 10)
+```
+
 ## What came in
 
 The task's page shows the last ten messages, and behind them those of 30 days, with a search: when each came, its first words, and what
@@ -203,14 +322,16 @@ became of it, with a link to its run.
 
 | It says | It means |
 | --- | --- |
+| Checking | [Only when](#only-when) looks at it: the model is asked |
+| Needs an answer | The check was not sure, or failed: say **Run** or **Skip** |
 | Waits | The workspace is not awake yet. The page says why |
 | Runs, needs you, finished, failed, stopped | How its run stands |
 | Nothing new | The run reported that there was nothing to do |
-| Skipped | The task was switched off, wanted no run now, one of its [limits](task-limits.md) was reached, or a [trigger](#triggers) would have made a loop |
+| Skipped | The [check](#only-when) or a person said no, the task was switched off, wanted no run now, one of its [limits](task-limits.md) was reached, or a [trigger](#triggers) would have made a loop |
 | Refused | It was not taken: its signature, its form, or the task was off. The last 20 are kept |
-| Too late | The workspace could not start for a day |
+| Too late | The workspace could not start for a day, no model could check it for a day, or nobody answered for a week |
 
-Of the last ten, the content is kept, and an editor can start the task again from one of them (**Start again**). It is a run of its own, in the
+Of the last ten, the content is kept (of what the check skipped, for [7 days](#only-when)), and an editor can start the task again from one of them (**Start again**). It is a run of its own, in the
 name of whoever pressed it. When they may not start tasks here any more before it began, it is refused, and nobody else takes it over.
 
 ### While the workspace cannot start
@@ -264,7 +385,8 @@ tell:
   when: on_failure
   image: curlimages/curl
   script:
-    - curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
+    - >-
+      curl --fail --retry 5 "$NEXGILE_TASK_ADDRESS" -H "Idempotency-Key: $CI_PIPELINE_ID"
       --form-string "title=$CI_PROJECT_PATH failed on $CI_COMMIT_REF_NAME" --form-string "pipeline=$CI_PIPELINE_URL"
 ```
 
@@ -302,12 +424,17 @@ The page uses these, and a program can with an [API token](api-tokens.md) (`work
 | `POST /:taskId/triggers` | Adds a trigger |
 | `PATCH /:taskId/triggers/:triggerId` | Changes it, or switches it on or off. The one who saves it takes it over |
 | `DELETE /:taskId/triggers/:triggerId` | Removes it |
+| `GET /:taskId/check` | What looks at the messages first, and the models that a sentence can be asked with |
+| `PUT /:taskId/check` | Sets or changes it |
+| `DELETE /:taskId/check` | Takes it away: everything starts a run again |
+| `POST /:taskId/check/try` | What it says of the last ten messages. It starts nothing |
 | `GET /:taskId/messages` | Messages of 30 days, 50 at a time, with `q` and `state` |
 | `GET /:taskId/messages/:messageId` | What one of the last ten held |
-| `POST /:taskId/messages/:messageId/again` | Starts the task again from it |
+| `POST /:taskId/messages/:messageId/again` | Starts the task again from it, or one that the check skipped |
+| `POST /:taskId/messages/:messageId/decide` | Says whether a message that needs an answer runs: `{"run": true}` |
 
-Who sees the workspace sees the list. Its owner and editors start a task again; only its owner makes and changes an address
-and the triggers ([who may do what](organisations-and-roles.md)). Each change and each start stands in the [audit log](audit-log.md), never with a secret or the
+Who sees the workspace sees the list. Its owner and editors start a task again and answer what the check asks; only its owner makes and changes an address,
+the triggers and the check ([who may do what](organisations-and-roles.md)). Each change and each start stands in the [audit log](audit-log.md), never with a secret or the
 words of a message.
 
 ## For who runs it
@@ -327,5 +454,14 @@ words of a message.
   the activity of Specs, the pushes that the Git hosts send, the alarms of a project, the tickets that a tracker brings, and the channels of the chat programs. `packages/platform-client/src/trigger-catalogue.ts`
   is the one list of all triggers of both products. The jobs are `cowork.task_alarms`, `cowork.task_tickets`, `cowork.task_chats`, `cowork.task_push_files` and
   `cowork.task_edit`; a trigger that would have made a loop is counted as `looped` in `cowork_task_messages_total`.
-- **Another kind of start** (AUT-3) is another type in that list, or another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
+- **Events of a Git host** come from looks alone (`apps/platform-api/src/cowork/repository-news/`): a webhook only says that it is time for one (`signals.ts`), so nothing that it holds has to be
+  trusted. A look (`cowork.repository_look`) asks the host for one part of a repository that somebody listens to, compares it with what `cowork_repository_looks` remembers, starts the tasks, and only then
+  remembers what it saw; a server that dies in between is followed by one that sees the same once more, and a key for each event keeps it to one run. `cowork.repository_look_sweep` finds, every minute, the
+  looks that are due. The log events begin with `repository_news.`; what a person without the right to write did is counted as `no_write_access`.
+- **The check** (`apps/platform-api/src/cowork/task-checks/`) is a row of `cowork_task_checks` for each task that has one. A message of a task with a sentence is `checking` until the job
+  `cowork.check_messages` has its answers: five at a time, one server for a task, each answer written before the next ones are asked. One with a script waits as every message does, and the
+  job that starts tasks asks the workspace first (`automations:checkStarts`, `packages/shared/src/automations/run-check.ts`). A workspace of an older version knows no scripts: its messages wait
+  with the reason `old_version`, and nothing starts unchecked. An event of GitHub that a task with a check looks for itself is sent up as the runner event `task_event.seen` and comes back as every other message, in the name of who saved the check.
+  `cowork.start_tasks_sweep` finds, every minute, checks that nobody looks after and questions that are over. The log events begin with `task_checks.`. No sentence, no reason and no name of a file is logged, or stands in the audit log.
+- **Another kind of start** is another type in that list, or another `kind` in `cowork_task_starts`: it calls `addMessages` and `planStart` in one transaction
   (`apps/platform-api/src/cowork/task-starts/`), and gets the order, the waking, the list and the "once" from here.

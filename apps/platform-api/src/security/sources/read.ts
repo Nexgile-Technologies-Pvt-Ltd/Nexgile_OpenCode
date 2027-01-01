@@ -35,8 +35,8 @@ export const askForReading = ({ queue }: Pick<SourcesEnv, 'queue'>, tx: OrgTx, s
 export async function askForDue(env: SourcesEnv): Promise<number> {
   const now = new Date(env.now())
   const due = await env.db.system('security.findings', (tx) => tx.named('security.sources_due')<{ id: string; orgId: string }>`
-    update security_sources set next_read_at = ${new Date(now.getTime() + env.limits.everyMs)} where (org_id, id) in (
-      select org_id, id from security_sources where not is_paused and next_read_at <= ${now} order by next_read_at limit 500 for update skip locked) returning id, org_id as "orgId"`, { name: 'security.sources_due' })
+    with due as materialized (select org_id, id from security_sources where not is_paused and next_read_at <= ${now} order by next_read_at limit 500 for update skip locked)
+    update security_sources s set next_read_at = ${new Date(now.getTime() + env.limits.everyMs)} from due where s.org_id = due.org_id and s.id = due.id returning s.id, s.org_id as "orgId"`, { name: 'security.sources_due' })
   for (const { id, orgId } of due) if (env.findings.isOn(orgId)) await env.db.withOrg(orgId, (tx) => askForReading(env, tx, id), { name: 'security.source_ask' })
   return due.length
 }

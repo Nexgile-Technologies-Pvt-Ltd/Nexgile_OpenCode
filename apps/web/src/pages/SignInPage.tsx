@@ -34,6 +34,7 @@ import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
 import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/account-deleted'
 import { formatDateTime } from '../settings/format'
+import { installationWords } from '../shell/own-installation'
 import { platform } from '../shell/platform'
 import { safeReturnTo, signInPathFor } from '../shell/return-to'
 import { withKeptHash } from '../shell/kept-hash'
@@ -46,6 +47,7 @@ import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
 import { senderWords, useLinkSender, type LinkKind } from './link-sender'
+import { NoCookies, useKeepsCookies } from './NoCookies'
 import { Notice, OrDivider, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
 
@@ -83,9 +85,9 @@ export const SIGN_IN_ERROR_KEYS: Readonly<Record<SignInError, string>> = {
 }
 
 /** The message key for `?error=<code>`: one per PLT-03 code, `web.signIn.error.unknown` for any other. */
-export function signInErrorKey(code: string | null): string | null {
+export function signInErrorKey(code: string | null, isSingleOrg = false): string | null {
   if (code === null) return null
-  return Object.hasOwn(SIGN_IN_ERROR_KEYS, code) ? SIGN_IN_ERROR_KEYS[code as SignInError] : 'web.signIn.error.unknown'
+  return installationWords(Object.hasOwn(SIGN_IN_ERROR_KEYS, code) ? SIGN_IN_ERROR_KEYS[code as SignInError] : 'web.signIn.error.unknown', isSingleOrg)
 }
 
 /** Goes to `returnTo`: a shell page without a reload, a platform path (`/api/…`) with one. */
@@ -182,7 +184,10 @@ export default function SignInPage() {
   const { ended } = useKnownSession()
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
-  const errorKey = signInErrorKey(params.get('error'))
+  const methods = useSignInMethods()
+  const keepsCookies = useKeepsCookies()
+  // without cookies each try comes back with a reason that is not the real one
+  const errorKey = keepsCookies ? signInErrorKey(params.get('error'), methods?.isSingleOrg) : null
   const notInBeta = params.get('error') === 'not_in_beta'
   const again = params.get('again') === '1'
   // From the link of an invitation, whose person may have no account yet
@@ -190,7 +195,6 @@ export default function SignInPage() {
   const [link] = useState(() => (invited ? pendingLink() : null))
   const from = useLinkSender(link)
   const sender = invited && from.status === 'known' ? senderWords(invited, from.sender) : null
-  const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>(EMAIL_STEP)
 
   const isLater = emailStep.at !== 'email'
@@ -218,6 +222,7 @@ export default function SignInPage() {
             : t('web.privacy.delete.doneNoDate')}
         </Notice>
       )}
+      {!keepsCookies && <NoCookies />}
       {errorKey && !isLater && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && !isLater && <WaitlistForm />}
       {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
@@ -233,7 +238,7 @@ export default function SignInPage() {
         </Notice>
       )}
       {methods?.email && <EmailSignIn returnTo={returnTo} primary knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} label={invited ? t('web.signIn.email.labelInvited') : undefined} onStep={setEmailStep} />}
-      {methods?.account && !methods.email && (
+      {methods?.account && !methods.email && !methods.isSingleOrg && (
         <>
           <WorkEmailForm returnTo={returnTo} />
           <OrDivider>{t('web.signIn.or')}</OrDivider>
@@ -243,7 +248,7 @@ export default function SignInPage() {
         <div className="auth-accounts flex flex-col gap-2">
           <SecondaryButton className="auth-button auth-method" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
             <span className="auth-method-icon"><img src="/favicon.svg" width="20" height="20" alt="" /></span>
-            {t('web.signIn.continue')}
+            {t(installationWords('web.signIn.continue', methods?.isSingleOrg))}
             <ChevronRight aria-hidden="true" size={17} />
           </SecondaryButton>
           <button type="button" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md text-label-sm font-medium text-accent hover:underline" onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>
@@ -253,7 +258,7 @@ export default function SignInPage() {
         </div>
       )}
       {/* By email a first sign-in makes the account, so the page itself is the way in for somebody new */}
-      {methods && !methods.email && (
+      {methods && !methods.email && !methods.isSingleOrg && (
         <p className="auth-alternate text-label-sm">
           {t('web.signIn.newHere')}{' '}
           <a href={returnTo === '/' ? '/sign-up' : `/sign-up?returnTo=${encodeURIComponent(returnTo)}`} className="font-semibold text-accent underline-offset-4 hover:underline">

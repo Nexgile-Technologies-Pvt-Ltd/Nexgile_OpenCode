@@ -193,7 +193,7 @@ test('an area without a model, or with one that has no price, says so; one witho
       await other.drop()
     }
   }
-  const without = await createInstallation(withFeatures('runs'))
+  const without = await createInstallation(withFeatures('runs'), undefined, { off: ['memory'] })
   try {
     const quiet = await without.start({ parts: (base) => [base.memoryHealth] })
     const ann = await addPerson(quiet, 'Ann', { finance: ['operator'] })

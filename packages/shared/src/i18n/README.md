@@ -1,6 +1,6 @@
-# i18n: one locale file for Desktop, Cloud and Specs
+# i18n: one English locale file for Desktop, Cloud and Specs
 
-Every user-visible string of every product lives in `locales/en.json`: the desktop app, the web app (`apps/web`), the services (`apps/platform-api`, `apps/cloud-runner`) and the Specs packages. The same lints cover all of them, so a missing or misspelled key fails CI instead of showing a raw key to a person. The app is English only (`registry.ts`); translating is not planned.
+Every user-visible string of every product lives in `locales/en.json`: the desktop app, the web app (`apps/web`), the services (`apps/platform-api`, `apps/cloud-runner`) and the Specs packages. The same lints cover all of them, so a missing or misspelled key fails CI instead of showing a raw key to a person. English is the source. The other languages of the web app (`app-languages.ts`, behind `cloud.languages`) are made from it by a tool, and nobody who adds a text has to translate it: [docs/translations.md](../../../../docs/translations.md).
 
 ## Who owns which keys
 
@@ -10,7 +10,7 @@ Every user-visible string of every product lives in `locales/en.json`: the deskt
 |---|---|---|
 | `desktop` | `tray`, and the desktop spec panel's 42 `specs` names below | only the desktop app shows them (`apps/electron/src`; the spec panel of `packages/app-ui`) |
 | `shared` | the other 130 prefixes that existed before the new products (`common`, `settings`, `chat`, `threads`, `specs` itself, …) | `packages/app-ui/src`, `packages/ui/src`, `packages/shared/src`: screens the desktop app and the web app both show |
-| `web` | `web.*` | the web shell: sign-in, organisation switcher, host messages (`apps/web`) |
+| `web` | `web.*`, `companyMap.*` | the web shell: sign-in, organisation switcher, host messages (`apps/web`), and the company map (`apps/web/src/company-map`) |
 | `cloud` | `cloud.*` | the Cloud product screens: workspaces, repositories, tasks |
 | `specs` | `specs.<group>.*` for the Specs-product groups below | the collaborative Specs product (`apps/web`, `apps/platform-api`, `packages/spec-*`) |
 | `studio` | `studio.*` | Studio, where business agents are built, tested and released (`apps/web/src/studio`, [ADR 0033](../../../../docs/adr/0033-studio-runtime-and-adk.md)) |

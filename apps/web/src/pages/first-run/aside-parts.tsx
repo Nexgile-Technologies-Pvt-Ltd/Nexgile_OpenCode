@@ -9,10 +9,11 @@ export type Note = [Icon: LucideIcon, text: string]
 
 /** What each role may do, in one line. */
 export const ROLE_DOES = {
+  owner: 'web.firstRun.role.owner',
   admin: 'web.firstRun.role.admin',
   editor: 'web.firstRun.role.editor',
   viewer: 'web.firstRun.role.viewer',
-} as const satisfies Record<InvitableRole, string>
+} as const satisfies Record<InvitableRole | 'owner', string>
 
 export const initial = (name: string) => Array.from(name.trim())[0]?.toUpperCase() ?? ''
 

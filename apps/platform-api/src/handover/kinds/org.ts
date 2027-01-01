@@ -1,4 +1,4 @@
-/** What runs with a person's rights or belongs to the whole organisation: automations, connections, workspaces, rules, test sets of Studio. */
+/** What runs with a person's rights or belongs to the whole organisation: automations, connections, workspaces, rules. */
 import type { OrgTx } from '@nexgile/db'
 import type { HandoverRefusal } from '@nexgile/platform-client'
 import { updateAutomation } from '../../automations/service.ts'
@@ -184,22 +184,6 @@ const standardRule = columnKind({
   set: (tx) => tx.fragment`revision = revision`,
 })
 
-// ── Studio ──────────────────────────────────────────────────────────────────
-
-/** Who says who was right about the settled cases of a set (EVL-4). Its project is one of Studio, which has no roles of its own. */
-const studioTestSet = columnKind({
-  kind: 'studio_test_set',
-  covers: 'studio_test_sets.owner_id',
-  needs: { may: 'studio.entry.approve' },
-  orgWide: true,
-  table: (tx) => tx.fragment`studio_test_sets`,
-  owner: (tx) => tx.fragment`owner_id`,
-  join: (tx) => tx.fragment`join studio_projects sp on sp.org_id = x.org_id and sp.id = x.project_id and sp.deleted_at is null`,
-  open: (tx) => tx.fragment`true`,
-  title: (tx) => tx.fragment`x.title`,
-  ref: (tx) => tx.fragment`sp.title || case when sp.branch_of is null then '' else ' (' || sp.branch_name || ')' end`,
-})
-
 // ── connections: to a knowledge source or tracker, to an AI provider, to Git ────
 
 const connection: OwnedKind = (() => {
@@ -291,4 +275,17 @@ const codeFinding = columnKind({
   },
 })
 
-export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, codeFinding, approvalTemplate, standard, standardRule, studioTestSet, connection, workspace]
+/** Who is responsible for a source of the company map (CMP-3), also for one that is a part of another now: it has its person again when the two are taken apart. */
+const companySource = columnKind({
+  kind: 'company_source',
+  covers: 'company_sources.owner_id',
+  needs: { may: 'data.ask' },
+  orgWide: true,
+  table: (tx) => tx.fragment`company_sources`,
+  owner: (tx) => tx.fragment`owner_id`,
+  open: (tx) => tx.fragment`true`,
+  title: (tx) => tx.fragment`x.name`,
+  set: (tx, g) => tx.fragment`version = version + 1, updated_at = greatest(${g.at}::timestamptz, updated_at)`,
+})
+
+export const ORG_KINDS: readonly OwnedKind[] = [automation, deputy, codeFinding, companySource, approvalTemplate, standard, standardRule, connection, workspace]

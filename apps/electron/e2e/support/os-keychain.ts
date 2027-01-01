@@ -36,14 +36,19 @@ export function startTestKeychain(): TestKeychain | null {
   const env = { ...process.env, DBUS_SESSION_BUS_ADDRESS: address, XDG_RUNTIME_DIR: runtimeDir, HOME: runtimeDir }
   // Unlocks a fresh login keyring with a throwaway password and serves the Secret Service
   spawnSync('gnome-keyring-daemon', ['--unlock', '--components=secrets', '--daemonize'], { env, input: 'nexgile-e2e', encoding: 'utf-8' })
+  // This one only: another test's, or the one of the person who runs the tests, goes on
+  const asked = spawnSync('dbus-send', [`--bus=${address}`, '--print-reply=literal', '--dest=org.freedesktop.DBus', '/org/freedesktop/DBus',
+    'org.freedesktop.DBus.GetConnectionUnixProcessID', 'string:org.freedesktop.secrets'], { encoding: 'utf-8' })
+  const keyringPid = Number(/uint32 (\d+)/.exec(asked.stdout ?? '')?.[1])
 
   return {
     env: { DBUS_SESSION_BUS_ADDRESS: address, XDG_CURRENT_DESKTOP: 'GNOME', XDG_RUNTIME_DIR: runtimeDir },
     // No D-Bus session: Chromium falls back to its basic_text store, which the app treats as no keychain
     noKeychainEnv: { DBUS_SESSION_BUS_ADDRESS: 'unix:path=/nonexistent/nexgile-no-dbus', XDG_CURRENT_DESKTOP: 'GNOME' },
     stop: () => {
-      spawnSync('pkill', ['-f', `gnome-keyring-daemon.*`], { env })
-      try { process.kill(Number(pid)) } catch { /* already gone */ }
+      for (const own of [keyringPid, Number(pid)]) {
+        try { if (own > 0) process.kill(own) } catch { /* already gone */ }
+      }
       rmSync(runtimeDir, { recursive: true, force: true })
     },
   }

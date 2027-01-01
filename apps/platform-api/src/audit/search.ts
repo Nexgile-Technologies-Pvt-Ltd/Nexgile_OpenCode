@@ -143,10 +143,12 @@ export function matching(tx: OrgTx, f: AuditFilters) {
   const m = actionMatch(f.actions)
   const kind = f.kind === null ? null : actionsOfKind(f.kind)
   const ofKind = textArray(kind?.actions ?? [])
+  // what somebody did or was refused in a workspace is written by its runner in their name (`isPerson`): it is theirs here too
+  const ofOne = f.actorId !== null && (f.actorType === 'user' || f.actorType === 'runner')
   return tx.fragment`(${m.one}::text is null or e.action = ${m.one}::text)
         and (not ${m.set}::boolean or e.action = any(${m.exact}::text[])
              or exists (select 1 from unnest(${m.prefixes}::text[]) as pre(p) where starts_with(e.action, pre.p)))
-        and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text)
+        and (${f.actorType}::text is null or e.actor_type = ${f.actorType}::text or ${ofOne}::boolean and e.actor_type in ('user', 'runner'))
         and (${f.actorId}::text is null or e.actor_id = ${f.actorId}::text)
         and (${f.targetType}::text is null or e.target_type = ${f.targetType}::text)
         and (${f.targetId}::text is null or left(e.target_id, 200) = left(${f.targetId}::text, 200) and e.target_id = ${f.targetId}::text)
@@ -165,12 +167,15 @@ export async function planWithValues(tx: OrgTx): Promise<void> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** A person: by themselves, or whoever a workspace names for what happened in it (its agent worked for them, or they did it there). */
+const isPerson = (row: { actor_type: string; actor_id: string | null }): row is { actor_type: string; actor_id: string } => (row.actor_type === 'user' || row.actor_type === 'runner') && row.actor_id !== null
+
 /**
- * The display names of the people among `rows` (user actors whose id is a UUID), keyed by id, in one query. A person
+ * The display names of the people among `rows` (actors whose id is a UUID), keyed by id, in one query. A person
  * row-level security does not show (no longer a member) is missing from the map.
  */
 export async function displayNames(tx: OrgTx, rows: ReadonlyArray<{ actor_type: string; actor_id: string | null }>): Promise<Map<string, string | null>> {
-  const ids = [...new Set(rows.filter((r) => r.actor_type === 'user' && r.actor_id !== null && UUID.test(r.actor_id)).map((r) => (r.actor_id as string).toLowerCase()))]
+  const ids = [...new Set(rows.filter(isPerson).map((r) => r.actor_id.toLowerCase()).filter((id) => UUID.test(id)))]
   const names = new Map<string, string | null>()
   if (ids.length === 0) return names
   const found = await tx.named('audit.display_names')<{ id: string; display_name: string | null }>`
@@ -181,12 +186,12 @@ export async function displayNames(tx: OrgTx, rows: ReadonlyArray<{ actor_type: 
 
 /** The name `displayNames` found for a row's actor (null for anyone else). */
 export function nameOf(names: ReadonlyMap<string, string | null>, row: { actor_type: string; actor_id: string | null }): string | null {
-  return row.actor_type === 'user' && row.actor_id !== null ? (names.get(row.actor_id.toLowerCase()) ?? null) : null
+  return isPerson(row) ? (names.get(row.actor_id.toLowerCase()) ?? null) : null
 }
 
 /** Whether a row's actor is a person who is a member now: `displayNames` found them, with or without a name. */
 export function isMemberNow(names: ReadonlyMap<string, string | null>, row: { actor_type: string; actor_id: string | null }): boolean {
-  return row.actor_type === 'user' && row.actor_id !== null && names.has(row.actor_id.toLowerCase())
+  return isPerson(row) && names.has(row.actor_id.toLowerCase())
 }
 
 export interface TokenNames {

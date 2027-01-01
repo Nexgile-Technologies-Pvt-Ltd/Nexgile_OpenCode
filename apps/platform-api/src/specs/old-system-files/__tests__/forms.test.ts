@@ -110,7 +110,7 @@ describe('a rule', () => {
     const [head, first, second] = book.get('Rules')!
     const [letter] = Object.entries(head!).find(([, text]) => text === 'Careful: the code today')!
     expect([String(first![letter]), String(second![letter] ?? '')]).toEqual([said.join('\n'), ''])
-    expect(w.stateOf({ ...d.rules[0]!, state: 'read' })).toBe('Read in the code earlier')
+    expect(w.stateOf({ ...d.rules[0]!, state: 'read' })).toBe('Read earlier in the code')
     expect([w.stateOf({ ...d.rules[0]!, state: 'read', codeToday: [known[1]!] }), w.stateOf({ ...d.rules[0]!, state: 'confirmed' })]).toEqual(['Read in the code', 'Confirmed by a person'])
     inAll(d, 'Numbers such as POL-1, BUG-1 and OP-1 are work, bugs and questions of the project.')
     // a rule that nothing speaks against has not a word of it
@@ -128,7 +128,7 @@ describe('a rule', () => {
     for (const [form, text] of Object.entries(read(d))) {
       const parts = text.split(said)
       expect([form, parts.length, parts[1]!.includes('It lapses after 60 days.')]).toEqual([form, 3, true])
-      expect([form, text.includes('Read in the code earlier'), text.includes('Differences from the handbook')]).toEqual([form, true, true])
+      expect([form, text.includes('Read earlier in the code'), text.includes('Differences from the handbook')]).toEqual([form, true, true])
     }
     const [head, first, second, third] = readExcel(writeExcel(workbookOf(d, t))).get('Differences from the handbook')!
     const [letter] = Object.entries(head!).find(([, text]) => text === 'Careful: the code today')!

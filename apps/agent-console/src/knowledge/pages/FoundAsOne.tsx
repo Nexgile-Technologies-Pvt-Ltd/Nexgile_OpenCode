@@ -4,7 +4,7 @@ import { useTexts } from '../../state/console.tsx'
 import { msText, NOT_SORTED, wordIn } from '../testing.ts'
 import type { FoundInGroup, SearchedAsOne } from '../together.ts'
 import { quotedList } from '../words.ts'
-import { Also, PartCard } from './FoundParts.tsx'
+import { Also, PartCard, PartList } from './FoundParts.tsx'
 import type { OfGroup } from './TestAsOne.tsx'
 
 interface FoundProps extends OfGroup {
@@ -24,7 +24,7 @@ export function FoundAsOne({ area, bases, timeZone, question, found, onMarked }:
   const titleOf = (base: string): string => asked.get(base)?.title ?? known.get(base)?.title ?? base
   const notSorted = wordIn(NOT_SORTED, found.notSorted, 'bases.test.notSorted.away')
   const list = (all: readonly FoundInGroup[], from: number) => (
-    <ol className="space-y-3">
+    <PartList>
       {all.map((part, at) => {
         const version = asked.get(part.base)?.version ?? 0
         return (
@@ -45,7 +45,7 @@ export function FoundAsOne({ area, bases, timeZone, question, found, onMarked }:
           />
         )
       })}
-    </ol>
+    </PartList>
   )
   return (
     <section aria-labelledby={id}>

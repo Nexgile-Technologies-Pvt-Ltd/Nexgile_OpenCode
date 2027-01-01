@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, STUDIO_TRIES_ROUTES, STUDIO_TRY_PIN_LIMITS as L, STUDIO_TRY_PIN_ROUTES, StudioRuntimeMade, StudioRuntimeList, type StudioNewTry, type StudioNewTryPin, type StudioTryPin } from '@nexgile/platform-client'
+import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { rotateOrg } from '../../../modules/keys/rotation.ts'
 import { MadeUpRuntime, madeUpResult, TEST_AREA } from '../../runtimes/__tests__/made-up-runtime.ts'
@@ -201,6 +202,17 @@ describe('an answer is pinned', () => {
     expect(await list()).toHaveLength(1)
   })
 
+  test('pinned once more while somebody takes me out, or the try goes: neither stops the other', async () => {
+    const tryId = await tried()
+    await pin({ tryId })
+    const me = editor().userId
+    const withMember = await oneAfterTheOther(w, (tx) => tx`select 1 from memberships where org_id = ${A} and user_id = ${me} for update`, () => add({ tryId }), (tx) => tx`delete from studio_try_pins where org_id = ${A} and user_id = ${me}`)
+    expect(withMember.status).toBe(201)
+    const withTry = await oneAfterTheOther(w, (tx) => tx`select 1 from studio_tries where org_id = ${A} and id = ${tryId} for update`, () => add({ tryId }), (tx) => tx`update studio_try_pins set from_try = null where org_id = ${A} and from_try = ${tryId}`)
+    expect(withTry.status).toBe(201)
+    expect(await list()).toHaveLength(1)
+  })
+
   test('there is an end to how many and how much, for each holder', async () => {
     const tryId = await tried()
     const { userId } = editor()
@@ -237,6 +249,12 @@ describe('the next try', () => {
     const { id } = await pin({ tryId, read: 'read-letter/tool-1' })
     const order = await orderOf(await begin({ input: undefined, from: { tryId, step: 'check' }, pins: [id] }))
     expect([order.from?.step, order.pins?.reads.length]).toEqual(['check', 1])
+  })
+
+  test('begins while somebody removes the Runtime: neither stops the other', async () => {
+    const { id } = await pin({ tryId: await tried() })
+    const sent = await oneAfterTheOther(w, (tx) => tx`select 1 from studio_runtimes where org_id = ${A} and id = ${program.id} for update`, () => begin({ pins: [id] }), (tx) => tx`update studio_try_pins set from_try = null where org_id = ${A} and id = ${id}`)
+    expect(sent.status).toBe(201)
   })
 
   test('is refused with a sentence where a pin has no place', async () => {

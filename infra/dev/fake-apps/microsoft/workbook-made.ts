@@ -56,7 +56,11 @@ export function madeUp(input: Record<string, unknown>, now: () => string): Workb
       for (let row = top; row <= bottom; row++) for (let column = left; column <= right; column++) sheet.cells.set(cellKey(row, column), { ...(sheet.cells.get(cellKey(row, column)) ?? { value: null, formula: null }), format: String(format) })
     }
     const totals = texts(said.totals, 'totals')
-    for (const [table, address] of Object.entries(isRecord(said.tables) ? said.tables : {})) book.tables.push({ id: book.tables.length + 1, name: table, sheet, place: place(String(address)), header: true, totals: totals.includes(table) })
+    for (const [table, address] of Object.entries(isRecord(said.tables) ? said.tables : {})) {
+      const at = place(String(address))
+      // Excel keeps a place for one row in a table that has none
+      book.tables.push({ id: book.tables.length + 1, name: table, sheet, place: { ...at, bottom: Math.max(at.top + 1, at.bottom) }, header: true, totals: totals.includes(table) })
+    }
     const merged = texts(said.merged, 'merged').map(place)
     if (merged.length > 0) sheet.merged = merged
     const allows = texts(said.allows, 'allows')

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head><title>{{ course.title }}</title></head>
+<body>
+<h1>{{ course.title }}</h1>
+<p>{{ course.teacher.name }}, {{ course.teacher.instrument }}</p>
+<ul>
+{% for lesson in lessons %}
+  <li>{{ lesson.held_on|date:"j M Y" }}: {{ lesson.topic }}</li>
+{% endfor %}
+</ul>
+</body>
+</html>

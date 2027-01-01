@@ -30,6 +30,8 @@ chat:
 
 PDF needs the program that turns pages into PDF ([Files that a step writes](written-files.md)). Without it, the pane says so and offers Word and the printer.
 
+The PDF of a chart is a picture on a page. A screen reader reads its title, its numbers and where they come from, in the language of the page.
+
 The example package `turnover` (`packages/agent-spec/fixtures/v1/turnover`) shows all of it. [On a developer's machine](local-stack.md#a-chart-beside-the-chat) it runs with a made-up finance system and a model that follows a script, without a key.
 
 ## Beside the chat

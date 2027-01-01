@@ -9,7 +9,7 @@
  * - Eddie, an editor, reads and accepts what she sent him; Victor only reads, on a phone.
  * - The brief has an order to the agent and a password: no page has either.
  */
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { BRIEF, MINUTES } from '../../../platform-api/src/specs/recovery/__tests__/invoices.ts'
 import type { FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
@@ -24,7 +24,7 @@ import { goOn } from './support/first-steps.ts'
 import { IN_ONE_GO, newProductModel, type NewProductScript } from './support/new-product.ts'
 import { stepOfTurn, type Body } from './support/scripted-prompt.ts'
 import { caretAtEndOf, editorContent, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, KEY_IS_FREE, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -88,6 +88,7 @@ test('WLK-1: from two documents to a checked product whose first work item can b
   test.setTimeout(900_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: VICTOR, orgRole: 'viewer' }])
   for (const guard of [consoleGuard, team.owner.consoleGuard, ...Object.values(team.people).map((one) => one.consoleGuard)]) guard?.allow(/ERR_NETWORK_CHANGED|ERR_INTERNET_DISCONNECTED/)
+  team.owner.consoleGuard.allow(KEY_IS_FREE)
   await setFlag('specs.full_depth', '--enabled', 'true', '--allow-org', team.orgSlug)
   const script: NewProductScript = { gate: Promise.resolve(), asked: [], refused: [] }
   const chat = { workOf: null as string | null, asked: [] as string[] }
@@ -167,6 +168,8 @@ test('WLK-1: from two documents to a checked product whose first work item can b
     await olivia.locator('[data-tree-leave-ideas]').click()
     await expect(olivia.locator('[data-tree-code="LOG"]')).toHaveCount(0)
     await expect(olivia.locator('[data-tree-approve]')).not.toHaveAttribute('aria-disabled', 'true')
+    // nobody entered a price for the played model: no amount stops the run, so none is promised
+    await expect(olivia.locator('[data-tree-will-words]')).not.toContainText('at most')
     await olivia.locator('[data-tree-approve]').click()
     await expect(board(olivia)).toBeVisible({ timeout: 60_000 })
     await shot(olivia, 'w4-board')
@@ -206,10 +209,17 @@ test('WLK-1: from two documents to a checked product whose first work item can b
     await dialog.locator('[data-send-pages="5"]').click()
     await expect(olivia.locator('[data-take-over-sent="5"]')).toContainText('Eddie Editor', { timeout: 20_000 })
 
-    // the line is cut right after her press: the pages go on without her, and she finds them
+    // the line is cut once her press has arrived, so she gets no answer: the pages go on without her, and she finds them
+    const takes = /\/page-takes$/
+    const cut = async (route: Route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await route.fetch()
+      await route.abort('internetdisconnected')
+    }
+    await olivia.route(takes, cut)
     await olivia.locator('[data-take-over-all-clean]').first().click()
-    await olivia.context().setOffline(true)
-    await olivia.context().setOffline(false)
+    await expect(olivia.locator('main [data-specs-problem]').first()).toBeVisible({ timeout: 30_000 })
+    await olivia.unroute(takes, cut)
     await reloadShown(olivia, team, olivia.locator('[data-take-words]'))
     await expect(olivia.locator('[data-page-taken]')).toHaveCount(10, { timeout: 60_000 })
 

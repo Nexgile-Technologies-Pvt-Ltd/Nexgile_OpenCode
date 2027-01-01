@@ -28,6 +28,8 @@ import type {
   MarketplaceStatus,
   MarketplacesView,
 } from '../catalog/types.ts';
+import { pluginRules } from '../plugins/rules.ts';
+import { marketplaceAddressKey } from './address.ts';
 import { COMMIT_PATTERN, describeGitUrl, gitTransport, normalizeRepoSubpath, parseGitPluginUrl, removeGitClone, runGit } from '../plugins/git.ts';
 import { readMarketplaceManifest, findMarketplaceManifest, type MarketplaceManifest, type MarketplacePlugin } from './manifest.ts';
 
@@ -51,7 +53,7 @@ export interface ResolvedMarketplace {
   origin: MarketplaceOrigin;
   enabled: boolean;
   locked: boolean;
-  blocked?: 'policy' | 'custom';
+  blocked?: 'policy' | 'custom' | 'list';
 }
 
 interface SyncInfo {
@@ -242,6 +244,11 @@ function matchesBlocked(marketplace: { id: string; source: MarketplaceSource }, 
   });
 }
 
+const isSamePlace = (source: MarketplaceSource, address: string): boolean => {
+  const [own, other] = [source.type === 'local' ? `path:${source.path}` : marketplaceAddressKey(source.url), marketplaceAddressKey(address)];
+  return own === other || own.startsWith(`${other}/`);
+};
+
 /**
  * Every marketplace the app knows, in priority order (managed, curated, the
  * user's), with the organization's policy applied.
@@ -250,7 +257,9 @@ export function resolveMarketplaces(configDir: string = CONFIG_DIR): { marketpla
   const state = readState(configDir);
   const managed = readManagedCatalogSettings(configDir);
   const blocked = managed?.blockedMarketplaces ?? [];
-  const allowCustom = managed?.allowCustomMarketplaces ?? true;
+  // What the organisation of this workspace says about plugins (CTL-14): its list takes the place of all marketplaces
+  const rules = pluginRules();
+  const allowCustom = (managed?.allowCustomMarketplaces ?? true) && (!rules || rules.which === 'all');
   const list: ResolvedMarketplace[] = [];
   const ids = new Set<string>();
   const keys = new Set<string>();
@@ -259,6 +268,8 @@ export function resolveMarketplaces(configDir: string = CONFIG_DIR): { marketpla
     if (ids.has(m.id) || keys.has(key)) return;
     ids.add(m.id);
     keys.add(key);
+    if (rules && rules.which !== 'all') m.blocked = 'list';
+    else if (rules?.forbiddenMarketplaces.some(one => isSamePlace(m.source, one))) m.blocked = 'policy';
     list.push(m);
   };
 
@@ -298,7 +309,7 @@ export function resolveMarketplaces(configDir: string = CONFIG_DIR): { marketpla
       enabled: config.enabled,
       locked: false,
     };
-    if (!allowCustom) m.blocked = 'custom';
+    if (managed?.allowCustomMarketplaces === false) m.blocked = 'custom';
     else if (matchesBlocked(m, blocked)) m.blocked = 'policy';
     add(m);
   }
@@ -476,7 +487,9 @@ export function listMarketplaces(configDir: string = CONFIG_DIR): MarketplacesVi
 // ============================================================
 
 function policyError(m: ResolvedMarketplace): Error {
-  return new Error(m.blocked === 'custom'
+  return new Error(m.blocked === 'list'
+    ? 'Your organisation allows only the plugins on its own list'
+    : m.blocked === 'custom'
     ? 'Your organisation does not allow adding marketplaces'
     : `Your organisation does not allow the marketplace ${describeMarketplaceSource(m.source)}`);
 }
@@ -498,6 +511,7 @@ export async function addMarketplace(input: string, options: { ref?: string; con
   }
   if (existing && !existing.blocked) throw new Error(`This marketplace is already added as "${marketplaceStatus(existing, configDir).name}"`);
   if (!resolved.allowCustom) throw new Error('Your organisation does not allow adding marketplaces');
+  if (pluginRules()?.forbiddenMarketplaces.some(one => isSamePlace(source, one))) throw policyError({ id: '', source, origin: 'user', enabled: true, locked: false, blocked: 'policy' });
   const blockedRules = readManagedCatalogSettings(configDir)?.blockedMarketplaces ?? [];
   if (matchesBlocked({ id: '', source }, blockedRules)) throw policyError({ id: '', source, origin: 'user', enabled: true, locked: false, blocked: 'policy' });
 

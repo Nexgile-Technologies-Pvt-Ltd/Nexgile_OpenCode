@@ -188,10 +188,10 @@ describe('the looks at the run', () => {
     await store.read()
     now.at = 90_000
     await store.read()
-    expect([store.get().goneSince, store.get().work!.mark]).toEqual([1000, 'm1'])
+    expect([store.get().goneSince, store.get().work!.mark, String(store.get().error)]).toEqual([1000, 'm1', 'Error: no line'])
     now.work = work({ features: { written: 20, all: 23 } })
     await store.read()
-    expect([store.get().goneSince, store.get().work!.features.written, now.changed]).toEqual([null, 20, 2])
+    expect([store.get().goneSince, store.get().error, store.get().work!.features.written, now.changed]).toEqual([null, null, 20, 2])
   })
   test('the first look can fail, and the next one is the first', async () => {
     const { now, store } = open()

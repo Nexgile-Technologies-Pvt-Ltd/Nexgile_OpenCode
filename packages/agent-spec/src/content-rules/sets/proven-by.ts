@@ -20,6 +20,7 @@ export const PROVEN_BY = {
   found: { file: `${RUNTIME}/record/__tests__/find.integration.ts`, name: 'names the cases with one of the texts, which of them, where it stands, and nothing of the others' },
   /** What a Runtime tells of an area, held against what the rule asks for. */
   facts: { file: 'packages/agent-spec/src/content-rules/__tests__/standards.test.ts', name: 'a number that is not as the rule wants it names its areas, and one of the organisation holds in its place' },
+  classes: { file: `${RUNTIME}/classes/__tests__/changes.integration.ts`, name: 'holds when another person has agreed, and not before' },
   roles: { file: 'apps/agent-runtime/src/__tests__/api.integration.ts', name: 'somebody has left: every role of the area goes, also one of the settings, and none of another area' },
   tools: { file: `${RUNTIME}/gateway/__tests__/helpers.integration.ts`, name: 'a tool that only the helper has is refused, and so is one that only the agent has that asked' },
   auditors: { file: 'apps/agent-runtime/src/__tests__/memory.integration.ts', name: 'an auditor reads and changes nothing, and another area knows nothing of it' },

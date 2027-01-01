@@ -76,7 +76,7 @@ export const hostWords = (provider: SpecsRepositoryProvider | undefined): string
 
 /** BRN-4: the repositories a tool did not read for the caller, by name. */
 export function notReadLine(notRead: ReadonlyArray<{ fullName: string }>): string {
-  return `Not read for you: ${notRead.map((n) => n.fullName).join(', ')} (the organisation lets the agent read only the repositories you can open on GitHub).`
+  return `Not read for you: ${notRead.map((n) => n.fullName).join(', ')} (the organisation lets the agent read only the repositories you can open at their Git host).`
 }
 
 const files = (n: number) => `${n} file${n === 1 ? '' : 's'}`

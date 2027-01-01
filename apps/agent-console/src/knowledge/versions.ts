@@ -11,3 +11,6 @@ export const versionsOf = (area: string, base: string, after: number | null = nu
   params: { area, base },
   query: { limit: ON_A_PAGE + 1, ...(after !== null && { after }) },
 })
+
+/** The one with this number alone. */
+export const oneVersion = (area: string, base: string, number: number): CallInput<'knowledge_bases.versions'> => ({ params: { area, base }, query: { limit: 1, after: number + 1 } })

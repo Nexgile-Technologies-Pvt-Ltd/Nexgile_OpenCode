@@ -1,6 +1,6 @@
 /**
  * AUT-6 (#2353) on PostgreSQL: the routes of the incidents and of their agents. Who may do what, what another organisation hears, wrong bodies, two at the same moment, what somebody
- * may not see, the draft, the list with 1,000 entries, the limits, the audit log and the exports. Run by `bun run test:platform` with TEST_DATABASE_URL.
+ * may not see, the draft, the list with 1,000 entries, the limits and the audit log. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { INCIDENT_LIMITS, INCIDENT_ROUTES, type IncidentAgent } from '@nexgile/platform-client'
@@ -89,7 +89,16 @@ describe('who may do what', () => {
     const { id } = (await i.list()).items[0]!
     expect((await i.list(i.P.viewer)).items).toEqual([])
     expect(codeOf(await i.ask(i.P.viewer, 'GET', `/incidents/${id}`))).toEqual([404, 'not_found'])
-    expect(codeOf(await i.ask(i.P.ravi, 'POST', `/incidents/${id}/look`))).toEqual([404, 'not_found'])
+    // an Editor who may not see it changes nothing either: the answer is 404, and nothing was done before it was given
+    await i.reports((await i.get(id)).thread!.id, reportOf())
+    expect(await i.jobs()).toEqual([])
+    const stands = async () => JSON.stringify([await db()`select to_jsonb(x) from incidents x where id = ${id}`, await db()`select to_jsonb(x) from incident_events x where incident_id = ${id} order by x.id`, i.t.starts.length])
+    const before = await stands()
+    for (const [method, path, sent] of [['POST', 'look'], ['POST', 'messages', { text: 'Hi' }], ['POST', 'repair'], ['POST', 'draft'], ['PUT', 'draft', { text: 'Mine', version: 1 }]] as Array<[string, string, unknown?]>) {
+      expect([path, ...codeOf(await i.ask(i.P.ravi, method, `/incidents/${id}/${path}`, sent))]).toEqual([path, 404, 'not_found'])
+    }
+    expect(await i.jobs()).toEqual([])
+    expect(await stands()).toBe(before)
     const [agent] = (await agents(i.P.viewer)).items
     expect([agent!.projects.map((p) => p.id), agent!.otherProjects]).toEqual([[i.project.id], 1])
     // now the Git host decides who may open a repository, and it knows none of them
@@ -133,6 +142,14 @@ describe('who may do what', () => {
       expect([path, ...codeOf(await i.ask(i.P.owner, method, path, sent))]).toEqual([path, 403, 'feature_disabled'])
     }
   })
+
+  test('threads from outside are switched off: no agent is set up, and the answer names the switch', async () => {
+    await i.flag('cloud.start_outside', false)
+    after.push(() => i.flag('cloud.start_outside', true))
+    const refused = await i.ask(i.P.owner, 'POST', '/incident-agents', body())
+    expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([403, 'feature_disabled', { flag: 'cloud.start_outside' }])
+    expect((await agents()).items).toEqual([])
+  })
 })
 
 describe('setting one up', () => {
@@ -150,6 +167,7 @@ describe('setting one up', () => {
     expect(choices.projects.find((p: { id: string }) => p.id === i.project.id)).toMatchObject({ hasAddress: true })
     expect(choices.workspaces).toContainEqual(expect.objectContaining({ id: i.workspace, repositoryIds: [i.t.repos.app.id] }))
     expect(choices.repositories.map((r: { id: string }) => r.id)).toContain(i.t.repos.api.id)
+    expect(choices.mostUsd).toBe(50)
     const audit = await auditRows(db(), i.A, 'incident.agent_added')
     expect(JSON.stringify(audit)).not.toContain('secret-part')
     expect(JSON.stringify(audit)).toContain('kubectl logs')
@@ -174,6 +192,11 @@ describe('setting one up', () => {
     expect([answer.status, answer.body.error.code]).toEqual([400, 'validation_failed'])
     expect(JSON.stringify(answer.body.error.details)).toContain(field || 'more')
     expect((await agents()).items).toEqual([])
+  })
+
+  test('a workspace that holds only some of the repositories is refused', async () => {
+    const answer = await i.ask(i.P.owner, 'POST', '/incident-agents', body({ repositoryIds: [i.t.repos.app.id, i.t.repos.api.id] }))
+    expect([...pathOf(answer), (await agents()).items.length]).toEqual([400, 'body.workspaceId', 0])
   })
 
   test('a name is there once, also when two press at the same moment; twenty agents at most', async () => {
@@ -227,6 +250,11 @@ describe('setting one up', () => {
     const secret = await i.newProject('private')
     await db()`delete from spec_project_members where project_id = ${secret.id} and user_id = ${i.P.dana.userId}`
     expect(pathOf(await i.ask(i.P.dana, 'PUT', `/incident-agents/${agent.id}`, { version: 2, projectIds: [other.id, secret.id] }))[0]).toBe(400)
+    // those that she does not see count for how many it may be
+    const many: string[] = []
+    for (let n = 0; n < INCIDENT_LIMITS.projects; n++) many.push((await i.newProject()).id)
+    expect(pathOf(await i.ask(i.P.dana, 'PUT', `/incident-agents/${agent.id}`, { version: 2, projectIds: many }))).toEqual([400, 'body.projectIds'])
+    expect((await i.ask(i.P.dana, 'PUT', `/incident-agents/${agent.id}`, { version: 2, projectIds: many.slice(1) })).status).toBe(200)
   })
 
   test('removed: its incidents stay, and nothing begins any more', async () => {
@@ -255,6 +283,7 @@ describe('setting one up', () => {
     expect((await agents()).items[0]).toMatchObject({ problem: 'address_gone' })
     const quiet = await i.agent({ tell: { to: 'nobody' } })
     expect(codeOf(await i.ask(i.P.owner, 'POST', `/incident-agents/${quiet.id}/test-message`))).toEqual([409, 'conflict', 'tells_nobody'])
+    expect((await i.ask(i.P.owner, 'POST', `/incident-agents/${crypto.randomUUID()}/test-message`)).status).toBe(404)
   })
 })
 describe('the list and the page', () => {

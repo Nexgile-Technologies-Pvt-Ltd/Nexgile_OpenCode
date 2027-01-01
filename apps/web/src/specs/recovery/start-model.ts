@@ -89,17 +89,19 @@ export const chosenCode = (start: Pick<RecoveryStart, 'repositories'>, { purpose
 const hasText = ({ read }: Pick<RecoveryStart, 'read'>, { withoutText }: Pick<StartAnswers, 'withoutText'>): boolean =>
   read.some((r) => r.read > 0 && (r.leave === null || !withoutText.includes(leaveKey(r.leave))))
 
-export type StartFault = 'code' | 'text' | 'tooMany' | 'budget' | 'name' | 'nameLong'
+/** `codeGone`: nothing of the code that is chosen can be read any more. */
+export type StartFault = 'code' | 'codeGone' | 'text' | 'tooMany' | 'budget' | 'name' | 'nameLong'
 
 /** What keeps the form from being sent, in its order; none: it can go. `isAmount`: whether a budget that is typed can be one. */
 export function faultsOf(start: Pick<RecoveryStart, 'repositories' | 'read'>, answers: StartAnswers, isAmount: (typed: string) => boolean): StartFault[] {
   const { purpose, name, budget, withoutText } = answers
   const named = nameFault(name)
-  const noCode = start.repositories.length > 0 && chosenCode(start, answers).length === 0
-  if (purpose === 'old') return [...(named === null ? [] : [named === 'missing' ? ('name' as const) : ('nameLong' as const)]), ...(noCode ? ['code' as const] : [])]
+  const chosen = chosenCode(start, answers)
+  const code: StartFault[] = start.repositories.length === 0 ? [] : chosen.length === 0 ? ['code'] : chosen.every((r) => r.isGone) ? ['codeGone'] : []
+  if (purpose === 'old') return [...(named === null ? [] : [named === 'missing' ? ('name' as const) : ('nameLong' as const)]), ...code]
   const files = withoutText.filter((key) => key.startsWith('file:')).length
   return [
-    ...(noCode ? ['code' as const] : []),
+    ...code,
     ...(start.repositories.length === 0 && !hasText(start, answers) ? ['text' as const] : files > RECOVERY_LIMITS.leftOutFiles || withoutText.length - files > RECOVERY_LIMITS.leftOutSources ? ['tooMany' as const] : []),
     ...(budget.trim() !== '' && !isAmount(budget) ? ['budget' as const] : []),
   ]
@@ -169,4 +171,12 @@ export function keptAnswers(of: StartOf, first: StartAnswers, store: Store | nul
   } catch {
     return first
   }
+}
+
+/** What somebody had chosen when a run took the place of the form, which did not start from it: whether it was anything, and what they wanted to spend at most. */
+export function chosenInForm(of: StartOf, start: Pick<RecoveryStart, 'repositories'>, projectName: string, store: Store | null = steadyStorage('session')): { isAny: boolean; budgetUsd: number | null } {
+  const first = firstAnswers(start, projectName)
+  const kept = keptAnswers(of, first, store)
+  const isAny = (Object.keys(first) as (keyof StartAnswers)[]).some((name) => JSON.stringify(kept[name]) !== JSON.stringify(first[name]))
+  return { isAny, budgetUsd: kept.purpose === 'old' ? null : amountOf(kept.budget) }
 }

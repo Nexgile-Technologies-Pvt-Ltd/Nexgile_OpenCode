@@ -15,6 +15,7 @@
  * Writes need a sign-in within 5 minutes: a 401 `reauth_required` is the session's (it signs the owner in again and
  * comes back here). The rules are in `sso-model.ts`.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowRight, Globe, KeyRound, Plus, ShieldCheck } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
@@ -26,6 +27,7 @@ import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { useStillHere } from '../../shell/use-still-here'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
@@ -302,6 +304,7 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   const write = useWrite()
   const [confirm, setConfirm] = useState<'disable' | 'remove' | null>(null)
   const [newMetadata, setNewMetadata] = useState(false)
+  const stillHere = useStillHere()
   const params = { orgId: org.orgId, providerId: provider.id }
   const actions = providerActions(provider, otherActive).filter(action => !org.handedStep || action === 'test')
 
@@ -310,7 +313,11 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
     if (action === 'metadata') return setNewMetadata(true)
     if (action === 'test') {
       // the provider's sign-in page in this tab; it comes back to this page with the result
-      return void write.run(async () => window.location.assign((await platform.call('sso.providers.test', { params })).url), () => {}, testStartProblem)
+      const isHere = stillHere()
+      return void write.run(async () => {
+        const { url } = await platform.call('sso.providers.test', { params })
+        if (isHere()) window.location.assign(url)
+      }, () => {}, testStartProblem)
     }
     void write.run(() => platform.call('sso.providers.activate', { params }), onChange)
   }
@@ -472,7 +479,7 @@ function ProviderForm({ onDone, onCancel }: { onDone(): void; onCancel(): void }
         <div className="grid min-w-0 gap-4 lg:grid-cols-2 [&>div:first-child]:col-span-full [&>div]:min-w-0">
           <TextField id={`${id}-issuer`} label={t('web.sso.providers.form.issuer')} hint={t('web.sso.providers.form.issuerHint')} value={draft.oidcIssuer} spellCheck={false} autoComplete="off" error={fault('oidcIssuer')} onChange={e => set({ oidcIssuer: e.target.value })} />
           <TextField id={`${id}-client`} label={t('web.sso.providers.form.clientId')} value={draft.oidcClientId} spellCheck={false} autoComplete="off" error={fault('oidcClientId')} onChange={e => set({ oidcClientId: e.target.value })} />
-          <TextField id={`${id}-secret`} type="password" label={t('web.sso.providers.form.clientSecret')} hint={t('web.sso.providers.form.clientSecretHint')} value={draft.oidcClientSecret} autoComplete="off" error={fault('oidcClientSecret')} onChange={e => set({ oidcClientSecret: e.target.value })} />
+          <TextField id={`${id}-secret`} type="password" label={t('web.sso.providers.form.clientSecret')} hint={t('web.sso.providers.form.clientSecretHint')} value={draft.oidcClientSecret} {...KEY_FIELD} error={fault('oidcClientSecret')} onChange={e => set({ oidcClientSecret: e.target.value })} />
         </div>
       ) : (
         <SamlMetadataField id={`${id}-metadata`} value={draft.samlMetadataXml} error={fault('samlMetadataXml')} onChange={samlMetadataXml => set({ samlMetadataXml })} />
@@ -501,7 +508,7 @@ function SamlMetadataField({ id, value, error, onChange }: { id: string; value: 
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
         onChange={e => onChange(e.target.value)}
-        className={`rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'}`}
+        className={`rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         data-sso-metadata=""
       />
       <label className="text-label-sm">
@@ -610,7 +617,7 @@ function EnforcementSection({ data, directory, onChange }: { data: SsoData; dire
           <p className="text-label-sm text-secondary">{t('web.sso.jit.hint')}</p>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.sso.jit.defaultRole')}</label>
-            <select id={`${id}-role`} value={draft.role} onChange={e => set({ role: e.target.value as 'editor' | 'viewer' })} className="h-9 w-48 rounded-md border border-border bg-background px-2 text-label-sm">
+            <select id={`${id}-role`} value={draft.role} onChange={e => set({ role: e.target.value as 'editor' | 'viewer' })} className="h-9 w-48 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm">
               <option value="viewer">{t('web.sso.jit.role.viewer')}</option>
               <option value="editor">{t('web.sso.jit.role.editor')}</option>
             </select>

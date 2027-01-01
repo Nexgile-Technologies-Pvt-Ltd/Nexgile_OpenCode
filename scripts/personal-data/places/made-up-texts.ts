@@ -3,14 +3,15 @@ import type { Text } from '../learner.ts'
 import { DE, DE_WIDE } from './made-up-de.ts'
 import { EN, EN_WIDE } from './made-up-en.ts'
 import { ES, FR } from './made-up-more.ts'
+import { DE_PEOPLE, EN_PEOPLE } from './made-up-people.ts'
 import { type Language, NAMES_LIKE_JOBS, NAMES_LIKE_TOWNS, type Random, type Sources, Values } from './made-up-values.ts'
 
-const FRAMES: Record<Language, readonly string[]> = { de: DE, en: EN, fr: FR, es: ES }
-const WIDE: Partial<Record<Language, readonly string[]>> = { de: DE_WIDE, en: EN_WIDE }
+/** Beside the short ones: those with a choice at many places, and those in which somebody does something. */
+const WIDE: Record<Language, ReadonlyArray<readonly string[]>> = { de: [DE, DE_WIDE, DE_PEOPLE], en: [EN, EN_WIDE, EN_PEOPLE], fr: [FR], es: [ES] }
 /** How often each language comes. */
 const TURNS: ReadonlyArray<readonly [Language, number]> = [['de', 0.42], ['en', 0.84], ['fr', 0.92], ['es', 1]]
 
-const KIND: Readonly<Record<string, string>> = { T: 'TWN', C: 'CTY', R: 'REG', O: 'ORG', J: 'JOB', P: 'PER', F: 'PER', N: 'PER', t: 'PER', j: 'PER' }
+const KIND: Readonly<Record<string, string>> = { T: 'TWN', C: 'CTY', R: 'REG', O: 'ORG', J: 'JOB', S: 'JOB', K: 'JOB', P: 'PER', F: 'PER', f: 'PER', N: 'PER', t: 'PER', j: 'PER' }
 
 export class MadeUp {
   private readonly values: Values
@@ -26,8 +27,12 @@ export class MadeUp {
       case 'R': return values.region(language)
       case 'O': return values.organisation(language)
       case 'J': return values.job(language)
+      case 'S': return values.somebody(language)
+      case 'K': return values.bentJob(language)
+      case 'M': return values.title(language)
       case 'P': return values.person(language)
       case 'F': return values.first()
+      case 'f': return values.child()
       case 'N': return values.family(language)
       case 't': return values.pick(NAMES_LIKE_TOWNS[language])
       case 'j': return values.pick(NAMES_LIKE_JOBS[language])
@@ -74,18 +79,19 @@ export class MadeUp {
         text += isLoose ? this.otherWords(part, language) : part
         continue
       }
-      if (slot === 'E') {
-        const { before, name, isCountry } = this.values.withArticle()
+      if (slot === 'E' || slot === 'G') {
+        const { before, name, isCountry } = slot === 'E' ? this.values.withArticle(language) : this.values.articleOf(language)
         text += `${/(?:^|[\n.!?] ?)$/.test(text) ? before[0]!.toUpperCase() + before.slice(1) : before} `
         spans.push([text.length, text.length + name.length, isCountry ? 'CTY' : 'REG'])
         text += name
         continue
       }
       let value = this.value(slot, language)
+      const isJob = slot === 'J' || slot === 'S'
       // `a accountant`
-      if (slot === 'J' && language === 'en' && / a $/.test(text) && /^[aeiou]/i.test(value)) text = `${text.slice(0, -1)}n `
+      if (isJob && language === 'en' && / a $/.test(text) && /^[aeiou]/i.test(value)) text = `${text.slice(0, -1)}n `
       if ((slot === 'a' || slot === 'w') && /(?:^|\n|[.!?] )$/.test(text)) value = value[0]!.toUpperCase() + value.slice(1)
-      if (slot === 'J' && /^\p{Ll}/u.test(value) && /(?:^|\n|: )$/.test(text) && this.values.is(0.6)) value = value[0]!.toUpperCase() + value.slice(1)
+      if (isJob && /^\p{Ll}/u.test(value) && /(?:^|\n|: )$/.test(text) && this.values.is(0.6)) value = value[0]!.toUpperCase() + value.slice(1)
       const what = KIND[slot]
       if (what) {
         // the article of `the United States` is none of it
@@ -124,11 +130,10 @@ export class MadeUp {
     const turn = this.random()
     const language = TURNS.find(([, until]) => turn < until)![0]
     if (values.is(0.06) && (language === 'de' || language === 'en')) return this.table(language)
-    const wide = WIDE[language]
     const spans: Text['spans'] = []
     let text = ''
     for (let left = values.pick([1, 1, 1, 1, 2, 2, 3, 4, 6]); left > 0; left--) {
-      text = this.fill(values.pick(wide && values.is(0.5) ? wide : FRAMES[language]), language, text, spans)
+      text = this.fill(values.pick(values.pick(WIDE[language])), language, text, spans)
       if (left > 1) text += /[.!?]$/.test(text) ? values.pick([' ', ' ', ' ', '\n']) : '\n'
     }
     const made: Text = { src: 'made-up', lang: language, text, spans }

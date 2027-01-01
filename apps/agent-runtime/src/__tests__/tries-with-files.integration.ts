@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { TEST_VIRUS, testClamd, type TestScanner } from '@nexgile/agent-runtime/files/testing'
-import { getRun, listGivenFilesOfCase } from '@nexgile/agent-runtime/store'
+import { getFile, getRun, listGivenFilesOfCase } from '@nexgile/agent-runtime/store'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { type MadeUpVendors, pdfFile, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { packPackage } from '@nexgile/agent-spec/release'
@@ -174,6 +174,55 @@ const says = (sum: string): VendorPlan => ({ kind: 'text', text: [JSON.stringify
 /** What the model got in its last question. */
 const read = () => JSON.stringify(vendors.seen.at(-1)!.body)
 const INVOICE: StudioLinkFile = { path: ['invoice'], name: 'invoice 4711.pdf', text: 'Invoice 4711, sum 120.00 euros' }
+
+const BOOKS = `id: books
+title: Keeps the books
+role: You keep the books of a shop.
+instructions: Write the turnover with the tool write-turnover.
+model: main
+mode: read
+tools: []
+write_files:
+  data:
+    - { id: turnover, name: "turnover-\${input.month}", shape: { type: object, properties: { total: { type: string } }, required: [total] } }
+input: { type: object, properties: { month: { type: string } }, required: [month] }
+output: { type: object, properties: { said: { type: string } }, required: [said] }
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 4
+max_tool_calls: 4
+timeout: 1m
+`
+const MONTH = `id: month
+title: Turnover of a month
+time_zone: UTC
+case: { key: "\${input.month}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { month: { type: string } }, required: [month] }
+steps:
+  - { id: write, title: Write the books, kind: agent, agent: books, with: { month: "\${input.month}" } }
+  - { id: page, title: Page for the shop lead, kind: write-file, name: "Turnover \${input.month}", content: "# {{month}}", as: html, with: { month: "\${input.month}" } }
+  - { id: again, title: The same page once more, kind: write-file, name: "Turnover \${input.month}", content: "# The month {{month}}", as: html, with: { month: "\${input.month}" } }
+output: { page: "\${steps.again.output.file}" }
+deadline: 1d
+`
+
+describe('files that it writes', () => {
+  test('each step says which ones, those of its agent too, and where they are in the Console. What came in is not among them', async () => {
+    vendors.plan({ kind: 'tool', name: 'write-turnover', input: JSON.stringify({ total: '279.60' }) }, { kind: 'text', text: [JSON.stringify({ said: 'It is written.' })] })
+    const id = order({ start: { workflow: 'month' }, input: { month: '2026-12' } }, drafted((files) => files.set('agents/books.yaml', BOOKS).set('workflows/month.yaml', MONTH)))
+    expect((await resultOf(id)).state).toBe('done')
+    const steps = stepsOf(id)
+    const written = (key: string) => steps.get(key)!.written
+    expect([written('write'), written('page'), written('again')].map((all) => all?.map(({ name }) => name))).toEqual([['turnover-2026-12.json'], ['Turnover 2026-12.html'], ['Turnover 2026-12.html']])
+    // the numbers are those under which the Console opens them
+    const kept = await program.runtime.store.inArea('with-files', async (tx) => Promise.all([...steps.values()].flatMap((step) => step.written ?? []).map(async ({ run, file, name }) => [(await getRun(tx, run))?.id === run, (await getFile(tx, file))?.name === name])), 'test')
+    expect(kept).toEqual([[true, true], [true, true], [true, true]])
+    vendors.plan(says('120.00'))
+    const other = order({ files: [INVOICE] })
+    await asks(other)
+    expect([...stepsOf(other).values()].some((step) => step.written !== undefined)).toBe(false)
+  }, 60_000)
+})
 
 describe('a file that somebody made up', () => {
   test('the agent reads its text as that of a PDF, the person sees its name, and the question takes one too', async () => {

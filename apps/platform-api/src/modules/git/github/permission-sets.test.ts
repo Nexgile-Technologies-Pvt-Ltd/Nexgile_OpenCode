@@ -59,7 +59,7 @@ describe('permission sets', () => {
 
   test('what GitHub found (SCN-3) is asked for by its own code alone, one right at a time, when the installation was granted it, and by no set and no runner', () => {
     const found = ['security_events', 'secret_scanning_alerts', 'vulnerability_alerts'] as const
-    expect(OPTIONAL_PERMISSIONS).toEqual({ repository_creation: 'write', security_events: 'write', secret_scanning_alerts: 'write', vulnerability_alerts: 'write' })
+    expect(OPTIONAL_PERMISSIONS).toEqual({ repository_creation: 'write', security_events: 'write', secret_scanning_alerts: 'write', vulnerability_alerts: 'write', deployments: 'read' })
     for (const right of found) {
       expect(Object.keys(APP_PERMISSIONS)).not.toContain(right)
       expect(Object.entries(PERMISSION_SETS).filter(([, set]) => right in set)).toEqual([])

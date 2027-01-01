@@ -9,12 +9,12 @@ import { textOfHtml } from './html-text'
 
 export type DocumentKind = 'pdf' | 'office' | 'html' | 'text'
 
-/** Null for a file whose words the app cannot look through: a picture, a sound, an archive. */
+/** Null for a file whose words the app cannot look through: a picture, a model, a sound, an archive. */
 export function documentKind(path: string): DocumentKind | null {
   const kind = classifyDeliverable(path)
   if (kind === 'pdf' || kind === 'office' || kind === 'html') return kind
   const { type } = classifyFile(path)
-  return type && type !== 'image' ? 'text' : null
+  return type && type !== 'image' && type !== 'model' ? 'text' : null
 }
 
 /** The newest file of that name the person sent in the chat: agents know its name better than where it is stored. */

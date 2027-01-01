@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 const LETTER = { number: 'L-1', to: 'Magdalena Hollerbach', address: 'Lindenstraße 5, 10117 Berlin', text: 'Dear Magdalena Hollerbach,\n\nwe have changed your address.\n\nYour clinic' }
 
@@ -134,7 +135,7 @@ test('each role sees what it may, its routes give no more, and the other area do
     // a role that only a package knows has no overview
     const isOffered = role !== 'head-nurse'
     if (isOffered) await expect(page.getByRole('table', { name: 'Personal data' }).getByRole('row')).toHaveCount(6)
-    else await expect(page.getByRole('heading', { name: 'There is no such page' })).toBeVisible()
+    else await expect(page.getByRole('heading', { name: 'Your role does not show this page' })).toBeVisible()
     expect([role, (await context.request.get(at)).status()]).toEqual([role, isOffered ? 200 : 403])
 
     const answer = await context.request.get(`${at}/approvals/${id}`)
@@ -201,8 +202,7 @@ test('the whole way with the keyboard, with the same letter in two tabs: one yes
   await page.bringToFront()
   await settled(page)
   const yes = page.getByRole('main').getByRole('button', { name: /^(Yes|Approve|Send)/ }).first()
-  for (let i = 0; i < 60 && !(await yes.evaluate((element) => element === document.activeElement)); i++) await page.keyboard.press('Tab')
-  await expect(yes).toBeFocused()
+  await walkTo(page, yes)
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('main')).toContainText(/Nothing waits for you\.|This is the next one\./)
@@ -214,7 +214,7 @@ test('the whole way with the keyboard, with the same letter in two tabs: one yes
   }
 })
 
-test('the page with 1,000 entries stands within a second', async ({ context, page, bench }) => {
+test('the page with 1,000 entries stands within a second', { tag: '@speed' }, async ({ context, page, bench }) => {
   await bench.signInAs(context, 'Ada', { clinic: ['builder'] })
   const took: number[] = []
   for (let i = 0; i < 20; i++) {

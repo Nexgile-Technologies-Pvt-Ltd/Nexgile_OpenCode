@@ -176,7 +176,7 @@ test('in German on a small phone with the keyboard alone: somebody pastes a key,
   const { publicKeys: [publicKey], areas } = await bench.tell('studio', { keys: [name] })
   const { page, context } = await openAs(browser, bench, 'Olivia', everywhere(areas), { locale: 'de-DE', viewport: { width: 320, height: 640 } })
   await settled(page)
-  await expect(page.getByRole('main')).toContainText('Nicht verbunden. Releases kommen als Dateien hierher')
+  await expect(page.getByRole('main')).toContainText('Nicht verbunden. Versionen kommen als Dateien hierher')
   await fits(page)
   await page.getByRole('button', { name: 'Anderen Schlüssel aufnehmen' }).press('Enter')
   const dialog = page.getByRole('dialog')

@@ -25,7 +25,8 @@ beforeAll(async () => {
   // with a server that is not asked here, and that gets a header of whoever talks
   const tools = '      tools: { kind: mcp, settings: { url: "http://127.0.0.1:9/mcp", sign_in: none, pass_on: [x-acme-tenant] } }\n'
   const settings = (text: string): string => world.settings(service.settings(text)).replace(/^ {4}features: \[chat\]\n/gm, '').replace(/^( {4}connections:\n)(?= {6}ledgerly:)/m, `$1${tools}`)
-  w = await askedWorld(settings, undefined, ['a2a', 'answer_sources', 'files', 'chat', 'budgets', 'settings', 'mcp'])
+  // what an answer in pieces is beside one that comes whole is a question of "programs" (TLK-3): the tests below turn it on
+  w = await askedWorld(settings, undefined, ['a2a', 'answer_sources', 'files', 'chat', 'budgets', 'settings', 'mcp'], undefined, { finance: ['programs'] })
   await helpdeskIn(w.program, withDamage())
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   const talker = async (name: string, ...roles: string[]) => new Talker(() => w.program, await addPerson(w.program, name, { finance: roles }))

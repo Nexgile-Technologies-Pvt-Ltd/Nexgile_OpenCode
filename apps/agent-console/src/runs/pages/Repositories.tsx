@@ -22,24 +22,28 @@ export function Repositories({ repositories, isGoing }: { repositories: readonly
   return (
     <section aria-label={t('workbenches.repositories')} className="rounded-xl border bg-paper p-4 text-label" data-repositories>
       <h3 className="text-label-lg font-semibold">{t('workbenches.repositories')}</h3>
-      <table className="mt-2 w-full text-left">
-        <thead className="border-b text-secondary">
-          <tr>{(['name', 'branch', 'state'] as const).map((name) => <th key={name} scope="col" className="py-1.5 pr-3 font-medium last:pr-0">{t(`workbenches.repositories.${name}`)}</th>)}</tr>
-        </thead>
-        <tbody className="divide-y divide-subtle">
-          {repositories.map((one) => {
-            const { connection, repository, branch, state, pullRequest, address } = one
-            const says = <Pill tone={toneOf(one)}>{t(`workbenches.repositories.is.${state}`, { number: visible(pullRequest ?? '') })}</Pill>
-            return (
-              <tr key={`${connection} ${repository}`} className="align-top" data-repository={repository}>
-                <th scope="row" className="py-2 pr-3 font-medium break-words"><Breaks text={visible(repository)} /></th>
-                <td className="py-2 pr-3 break-words">{branch === null ? <span className="text-secondary">{t('workbenches.repositories.noBranch')}</span> : <Breaks text={visible(branch)} />}</td>
-                <td className="py-2">{state === 'open' && address !== null && isWeb(address) ? <a href={address} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{says}</a> : says}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      {/* three columns are wider than a small phone with larger letters or wider spaces */}
+      <div className="mt-2 overflow-x-auto" tabIndex={0} role="group" aria-label={t('workbenches.repositories')}>
+        <table className="w-full text-left">
+          <thead className="border-b text-secondary">
+            <tr>{(['name', 'branch', 'state'] as const).map((name) => <th key={name} scope="col" className="py-1.5 pr-3 font-medium last:pr-0">{t(`workbenches.repositories.${name}`)}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-subtle">
+            {repositories.map((one) => {
+              const { connection, repository, branch, state, pullRequest, address } = one
+              // files can be different already, and the Runtime looks at them only before the box goes
+              const says = <Pill tone={toneOf(one)}>{t(`workbenches.repositories.is.${isGoing && state === 'unchanged' ? 'noCommit' : state}`, { number: visible(pullRequest ?? '') })}</Pill>
+              return (
+                <tr key={`${connection} ${repository}`} className="align-top" data-repository={repository}>
+                  <th scope="row" className="py-2 pr-3 font-medium break-words"><Breaks text={visible(repository)} /></th>
+                  <td className="py-2 pr-3 break-words">{branch === null ? <span className="text-secondary">{t('workbenches.repositories.noBranch')}</span> : <Breaks text={visible(branch)} />}</td>
+                  <td className="py-2">{state === 'open' && address !== null && isWeb(address) ? <a href={address} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{says}</a> : says}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
       <ul className="mt-2 space-y-1.5 empty:hidden">
         {repositories.map((one) => (
           <Fragment key={`${one.connection} ${one.repository}`}>

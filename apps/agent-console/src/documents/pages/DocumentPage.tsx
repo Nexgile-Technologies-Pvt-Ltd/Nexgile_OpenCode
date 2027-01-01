@@ -2,6 +2,7 @@
  * One document: what is approved of it, its text as an agent gets it, and the word of its owner. The text is read once, with the account of
  * the person, and never changes by itself: they would approve something that they have not read.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
@@ -193,7 +194,7 @@ function Text({ document: { title, address, version, changedAt, isDraft, parts, 
 
 /** The day of the person, as their calendar has it. */
 const today = (): string => {
-  const now = new Date()
+  const now = new Date(serverNow())
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 

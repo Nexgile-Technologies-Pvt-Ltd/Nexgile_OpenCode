@@ -8,15 +8,17 @@ import { FileList } from '../area-files/pages/FileList.tsx'
 import { Holds } from '../area-files/pages/Holds.tsx'
 import { HowLarge } from '../area-files/pages/HowLarge.tsx'
 import { HowLong } from '../area-files/pages/HowLong.tsx'
+import { KindsAndSizes } from '../area-files/pages/KindsAndSizes.tsx'
 import { LinkPlaces } from '../area-files/pages/LinkPlaces.tsx'
 import { SpaceNotice } from '../area-files/pages/Room.tsx'
 import { lookedIn, type Looked, queryOf, type Space } from '../area-files/look.ts'
 import { areaPath } from '../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
 import { Icon } from '../ui/Icon.tsx'
 import { Link } from '../ui/Link.tsx'
-import { Page } from '../ui/Page.tsx'
+import { MayCome, Page } from '../ui/Page.tsx'
 import { separatorFor } from '../ui/spreadsheet.ts'
 import { type AreaOfMe, type ConsolePageProps, maySee } from './index.ts'
 
@@ -36,6 +38,7 @@ export function Files({ area, me }: ConsolePageProps) {
       <HowLarge area={area} me={me} known={space} refresh={refresh} />
       <LinkPlaces area={area} me={me} known={space} refresh={refresh} />
       <HowLong area={area} me={me} known={space} refresh={refresh} />
+      <KindsAndSizes known={space} />
     </div>
   )
   return (
@@ -65,7 +68,7 @@ export function Files({ area, me }: ConsolePageProps) {
           </Link>
         </p>
       )}
-      {space.data && <SpaceNotice space={space.data} />}
+      {space.data ? <SpaceNotice space={space.data} /> : <MayCome known={space} />}
       {seesList ? (
         <FilesAndHolds area={area} looked={looked} space={space} beside={settings} />
       ) : (
@@ -89,6 +92,8 @@ function FilesAndHolds({ area, looked, space, beside }: { area: AreaOfMe; looked
     <>
       <FileList area={area} looked={looked} before={before} known={files} space={space} refresh={refresh} beside={beside(refresh)} />
       <Holds area={area} known={holds} refresh={refresh} />
+      {/* the list of files says it itself */}
+      {files.data?.files.length === 0 && (holds.data?.holds.length ?? 0) > 0 && <AreaClock timeZone={holds.data?.timeZone} />}
     </>
   )
 }

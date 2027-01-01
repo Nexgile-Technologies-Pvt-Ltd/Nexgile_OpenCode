@@ -26,12 +26,12 @@ const textOf = (lines: ReturnType<typeof changeLines>) => lines.map((line) => (l
 describe('what an entry says', () => {
   test('every field of every example has its label and its words', () => {
     expect(EXAMPLES.length).toBeGreaterThan(28)
-    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(8)
+    expect(new Set(EXAMPLES.map(({ kind }) => kind)).size).toBe(10)
     const wrong: string[] = []
     for (const { from, kind, content } of EXAMPLES) {
       const rows = rowsOf(t, kind, content)
-      // nothing of the entry is left out: its name and title stand above the fields
-      const fields = Object.keys(content).filter((name) => name !== 'id' && name !== 'title')
+      // nothing of the entry is left out: its name and title stand above the fields, and that it is a copy of the company map has a part of its own (`company-map/FromMap.tsx`)
+      const fields = Object.keys(content).filter((name) => !['id', 'title', 'company_map'].includes(name))
       // what is different in a variant is one field of its page, and a table with variants has one more
       const names = kind === 'variant' ? ['own', 'values', 'owner'] : kind === 'rule' && (content.table as { variants?: unknown } | undefined)?.variants ? [...fields, 'variants'] : fields
       expect(rows.map(({ field }) => field).sort(), from).toEqual(names.sort())
@@ -125,6 +125,10 @@ describe('what changed', () => {
     const risky = changeLines(t, 'action', action, more)
     expect(risky.map((line) => line.form === 'sentence' && line.risk)).toEqual(['riskier', 'neutral'])
     expect(textOf(risky)[0]).toMatch(/^The limit was raised\. .*9,000\.00.*5,000\.00/)
+  })
+
+  test('another description is said once, whatever the entry is', () => {
+    for (const { from: file, kind, content: one, rule } of EXAMPLES) if (typeof one.description === 'string') expect([file, changeLines(t, kind, one, { ...one, description: 'Said in another way.' }, rule).length]).toEqual([file, 1])
   })
 
   test('every single value of every example that is changed is said, with no gap', () => {

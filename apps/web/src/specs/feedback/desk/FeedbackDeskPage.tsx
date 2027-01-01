@@ -25,7 +25,7 @@ import { useFlag } from '../../../shell/flags'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { typingIn, usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
-import { navigateShell, useShellSearch } from '../../../shell/router'
+import { navigateShell, wayFromHere, useShellSearch } from '../../../shell/router'
 import { useSession } from '../../../shell/session'
 import { useNow } from '../../../shell/use-now'
 import { useAppliedFeedback } from '../../agent/chat/applied'
@@ -40,7 +40,7 @@ import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useStandAtLastRead, type StandProps } from '../../components/walk/last-read'
 import { WalkNote, WalkSteps } from '../../components/walk/WalkSteps'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
-import { WithProject } from '../../pages/ProjectHomePage'
+import { WithProject } from '../../pages/WithProject'
 import { compareCasesPath, feedbackConnectPath, feedbackItemPath, feedbackPath, themePath, themesPath } from '../../paths'
 import { ALARMS_REFRESH_MS } from '../alarm-model'
 import FeedbackItemPage, { FeedbackItemPane } from '../FeedbackItemPage'
@@ -367,13 +367,14 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
               problem={themeForm.problem}
               onCancel={() => setComposing(null)}
               onSubmit={(values) => {
+                const leadOn = wayFromHere()
                 setThemeForm({ busy: true, problem: null })
                 client.call('specs.themes.create', { params, body: values }).then(
                   ({ theme }) => {
                     setThemeForm({ busy: false, problem: null })
                     setComposing(null)
                     refresh()
-                    navigateShell(themePath(org.slug, project.key, theme.key))
+                    leadOn(themePath(org.slug, project.key, theme.key))
                   },
                   (error: unknown) => setThemeForm({ busy: false, problem: feedbackProblem(error) }),
                 )

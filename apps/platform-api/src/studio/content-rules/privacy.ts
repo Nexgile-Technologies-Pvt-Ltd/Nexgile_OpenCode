@@ -1,7 +1,7 @@
 /**
  * What an organisation's export holds of its content rules: `studio-content-rules.jsonl`, one line for each version, with its rules (SAF-1), and
  * `studio-rule-examples.jsonl`, one line for each example that must stay right (SAF-2). The tables have them encrypted, because a list of words can be secret,
- * so the export opens them here. Who may take the export of the organisation may read them on the page too.
+ * so the export opens them here. `studio-control-states.jsonl` has a line for each control of a standard whose state somebody has said, with the reason (GRD-3). Who may take the export of the organisation may read them on the page too.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { DecryptForOrg } from '../../notifications/email-data.ts'
@@ -10,11 +10,14 @@ import type { ExportPartFn } from '../../privacy/index.ts'
 import { rulesOf } from './env.ts'
 import { listExamples } from './examples-store.ts'
 import { openExamples } from './examples.ts'
+import { statesToExport } from './papers.ts'
 
 export const CONTENT_RULES_EXPORT_PART = 'studio-content-rules'
 export const CONTENT_RULES_FILE = 'studio-content-rules.jsonl'
 export const RULE_EXAMPLES_EXPORT_PART = 'studio-rule-examples'
 export const RULE_EXAMPLES_FILE = 'studio-rule-examples.jsonl'
+export const CONTROL_STATES_EXPORT_PART = 'studio-control-states'
+export const CONTROL_STATES_FILE = 'studio-control-states.jsonl'
 
 /** A part that writes a line for each row, some rows at a time. `after`: where the last page ended. */
 function linesPart<At>({ file, counted, page: most, read }: { file: string; counted: string; page: number; read(tx: OrgTx, after: At | null, limit: number): Promise<Array<{ at: At; line: unknown }>> }): ExportPartFn {
@@ -55,3 +58,6 @@ export const ruleExamplesPart = (decryptForOrg: DecryptForOrg): ExportPartFn =>
       return rows.map(({ id, beginning }, i) => ({ at: id, line: { id, beginning, ...opened[i]!.example } }))
     },
   })
+
+export const controlStatesPart = (decryptForOrg: DecryptForOrg): ExportPartFn =>
+  linesPart<{ law: string; point: string }>({ file: CONTROL_STATES_FILE, counted: 'studioControlStates', page: 100, read: (tx, after, limit) => statesToExport({ decryptForOrg }, tx, after, limit) })

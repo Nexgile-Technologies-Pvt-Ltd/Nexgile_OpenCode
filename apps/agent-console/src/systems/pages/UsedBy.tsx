@@ -7,13 +7,19 @@ import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import type { Connected, PackageUse } from '../state.ts'
+
+/** Only where agents ask several sources is there one. */
+const ON_THE_MAP = { path: 'connections/on-the-map', load: async () => (await withLateTexts(import('./OnTheMap.tsx'), 'connections.map')).OnTheMap }
 
 export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfMe; connection: Pick<Connected, 'name'>; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const known = useAnswer('connections.uses', { params: { area: area.id, connection: name } })
   return (
     <KnownPart known={known} isSecond>
+      {(known.data?.map.length ?? 0) > 0 && <OpenPage page={ON_THE_MAP} entries={known.data!.map} />}
       {(known.data?.bases.length ?? 0) > 0 && (
         <section aria-labelledby="used-by-bases" className="mb-3 max-w-3xl rounded-lg border bg-paper px-4 py-4 text-label">
           <h2 id="used-by-bases" className="mb-1 text-label-lg font-semibold">
@@ -107,9 +113,9 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
               {some.map((one) => (
                 <li key={one.id} className="break-words">
                   {kind === 'workflow' ? (
-                    visible(one.title)
+                    <span id={`${id}-${kind}-${one.id}`}>{visible(one.title)}</span>
                   ) : (
-                    <Link to={areaPath(area.id, 'agents', name, one.id)} className="underline underline-offset-2">
+                    <Link id={`${id}-${kind}-${one.id}`} to={areaPath(area.id, 'agents', name, one.id)} className="underline underline-offset-2">
                       {visible(one.title)}
                     </Link>
                   )}
@@ -120,7 +126,7 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
                       {area.roles.includes('administrator') && (
                         <>
                           {' · '}
-                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} className="underline underline-offset-2">
+                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} aria-describedby={`${id}-${kind}-${one.id}`} className="underline underline-offset-2">
                             {t('connections.uses.giveAccess')}
                           </Link>
                         </>

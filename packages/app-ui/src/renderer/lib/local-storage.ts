@@ -37,6 +37,8 @@ export const KEYS = {
   voiceInput: 'voice-input',
   // Dictation in the person's language: { language, way, model, deviceId }
   dictation: 'dictation',
+  // Suggestions while typing that this person turned off: { isOff, offFor: [language] }
+  codeCompletion: 'code-completion',
 
   // Theme
   theme: 'theme',

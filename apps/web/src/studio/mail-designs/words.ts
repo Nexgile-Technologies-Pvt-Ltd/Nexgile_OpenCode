@@ -1,9 +1,9 @@
 /** The words of the designs for emails (STP-3): what was taken out of an HTML, what is missing in it, and why a step was refused. */
 import type { TFunction } from 'i18next'
-import { MAIL_PLACES, type MailDesign, NEEDED_PLACES } from '@nexgile/agent-spec/mail-designs'
+import { MAIL_PLACES, type MailDesign, NEEDED_PLACES, readColour, wordsOn, writeColour } from '@nexgile/agent-spec/mail-designs'
 import { StudioMailDesignConflict, type StudioMailDesignRefusal } from '@nexgile/platform-client'
 import { formatList } from '../../format'
-import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
+import { codeOf, detailsOf, reasonOf, serviceWords } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 
 const REFUSED: Readonly<Record<StudioMailDesignRefusal, string>> = {
@@ -15,12 +15,15 @@ const LIMITS: Readonly<Record<string, string>> = { studio_mail_designs: 'studio.
 
 export function designProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
   const code = codeOf(error)
+  if (reasonOf(error) === 'no_mail') return { text: t('studio.mailDesigns.refused.noMail') }
   if (code === 'conflict' && !lockedOf(error)) return { text: t(REFUSED[StudioMailDesignConflict.safeParse(detailsOf(error)).data?.reason ?? 'changed']) }
   const { limit, max } = detailsOf(error)
   if (code === 'limit_reached' && typeof limit === 'string' && LIMITS[limit]) return { text: t(LIMITS[limit], { most: String(max) }) }
   if (reasonOf(error) === 'no_address') return { text: t('studio.mailDesigns.refused.noAddress') }
   if (code === 'validation_failed') return { text: t('studio.mailDesigns.refused.wrong') }
   if (code === 'payload_too_large') return { text: t('studio.mailDesigns.refused.tooLarge') }
+  const ofService = serviceWords(error)
+  if (ofService) return ofService
   if (code === 'unavailable') return { text: t('studio.mailDesigns.refused.notSent') }
   return studioProblem(error)
 }
@@ -32,8 +35,9 @@ export const placesList = (t: TFunction, places: readonly string[]): string => f
 /** With what an own HTML begins: it has every place once, and looks like something. `name`: what stands in the header. */
 export function firstHtml(design: MailDesign): string {
   const { header } = design.colours
+  const ground = readColour(header)
   return `<table width="600">
-  <tr><td style="background-color: ${header}; color: #ffffff; padding: 18px 24px">
+  <tr><td style="background-color: ${header}; color: ${ground ? writeColour(wordsOn(ground)) : '#ffffff'}; padding: 18px 24px">
     ${design.logo ? '{{logo}} ' : ''}{{header}}
   </td></tr>
   <tr><td style="padding: 24px">

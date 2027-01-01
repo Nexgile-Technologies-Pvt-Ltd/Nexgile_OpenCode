@@ -14,6 +14,7 @@ const HERE: Partial<Record<TextKey, TextKey>> = {
   'runs.budget.share.unit': 'work.runs.budget.share.unit',
   'runs.story.caseKeptBack': 'work.runs.story.caseKeptBack',
   'runs.story.newer': 'work.runs.story.newer',
+  'runs.story.runtime': 'work.runs.story.runtime',
   'shell.again.same': 'work.shell.again.same',
   'shell.away': 'work.shell.away',
   'shell.away.more': 'work.shell.away.more',

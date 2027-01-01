@@ -4,6 +4,7 @@
  * status bar text. Editor requests (run an editor command, apply edits) go to the code editor.
  */
 
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -156,7 +157,7 @@ function PromptDialog({ prompt, onAnswer }: { prompt: ExtensionPrompt; onAnswer:
           </DialogHeader>
           <Input
             autoFocus
-            type={prompt.password ? 'password' : 'text'}
+            type={prompt.password ? 'password' : 'text'} {...(prompt.password && KEY_FIELD)}
             value={value}
             placeholder={prompt.placeHolder}
             onChange={event => setValue(event.target.value)}

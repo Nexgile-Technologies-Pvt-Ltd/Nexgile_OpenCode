@@ -74,6 +74,8 @@ test.skipIf(!uv).each([
   ['talks', 'tests/packages/talks.py'],
   // a test that compares groups of people
   ['lending', 'tests/packages/lending.py'],
+  // a customer that lies in three systems, the rule for each of its keys, and the words of the company
+  ['one-customer', 'tests/packages/one_customer.py'],
   // which models may answer for an agent, and how different the answers may be
   ['region', 'tests/packages/region.py'],
   // a tool, the texts and a prompt of an MCP server

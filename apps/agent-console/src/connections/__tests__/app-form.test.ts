@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
-import { allowedBy, asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, listOfAll, rulesIn, sharedBy, toBeNamed, waitingIn, withList, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { allowedBy, asksFewer, asksNobodyIn, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, listOfAll, neededIn, rulesIn, sharedBy, toBeNamed, waitingIn, withList, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -18,6 +18,19 @@ test('the lists stand in the settings in the order of the alphabet, and "everyth
   const some = withRules(draft(), { actions: set('find-tasks', 'add-task'), starts: set() })
   expect(some.more).toEqual({ app: 'todoist', actions: ['add-task', 'find-tasks'], starts: [] })
   expect(withRules(some, { actions: null, starts: null }).more).toEqual({ app: 'todoist' })
+})
+
+test('whoever comes from a release begins with what it does there, and with the account that it wants (#2211)', async () => {
+  const [google, microsoft] = [(await loadApp('google-workspace'))!, (await loadApp('microsoft-365'))!]
+  const formWith = (...ways: string[]) => ({ kind: 'app', fields: [], account: [], signIn: ways.map((way) => ({ way, isOne: false, isUsual: false, fields: [] })) }) as unknown as Form
+  const begun = (app: typeof google, query: string, ...ways: string[]) => { const { way, more } = draftForApp(formOfApp(formWith(...ways), app), app, neededIn(new URLSearchParams(query))); return [way, more] }
+  expect(begun(microsoft, 'access=itself&actions=read-rows', 'person', 'area')).toEqual(['area', { app: 'microsoft-365', actions: ['read-rows'], starts: [] }])
+  expect(begun(google, 'access=person&actions=put-text-back,insert-text', 'person', 'area')).toEqual(['person', { app: 'google-workspace', actions: ['insert-text', 'put-text-back'], starts: [] }])
+  // what this version of the catalogue does not know is left out: the Runtime would refuse it
+  expect(begun(todoist, 'access=itself&actions=find-tasks,of-later&starts=task-finished,of-later', 'key')).toEqual(['key', { app: 'todoist', actions: ['find-tasks'], starts: ['task-finished'] }])
+  // without a release everything is as before
+  expect(neededIn(new URLSearchParams('kind=app&app=todoist&access=itself'))).toBeNull()
+  expect(begun(microsoft, '', 'person', 'area')).toEqual(['person', { app: 'microsoft-365' }])
 })
 
 test('a field that can be held to a list stands there while its action is allowed, and loses the list with it', () => {

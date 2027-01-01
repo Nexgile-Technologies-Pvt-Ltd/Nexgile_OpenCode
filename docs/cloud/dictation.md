@@ -12,6 +12,7 @@ microphone of the chat works as before, in English.
 - **Enter** or **Stop** ends it, **Send** sends what you said, **Esc** drops what is not written yet. What is written stays.
 - The language is found by itself. Choose yours at the left of the bar when it is not.
 - In a workspace, names of files, functions and packages of the project are written as they are in the code, and stand out in bold until you stop.
+- Firefox turns speech into text only on a computer with a loudspeaker or headphones. Without them the bar says so after ten seconds.
 - When the speech service does not answer, go on talking: what you said is kept, and **Try again** writes it. Or turn it into text on this computer.
 
 ### On this computer
@@ -50,7 +51,7 @@ that they are on their way. A graphics card makes it several times faster. `apps
 - A chosen connection that is deleted, or cannot listen any more, leaves the browser. Speech never goes quietly to another provider.
 - Each change is in the audit log (`ai_dictation.updated`).
 
-What speech costs is in **Settings, Usage** as transcription, for the person who spoke, and counts in the [budgets](budgets.md). In the browser it
+What speech costs is in **Settings, Usage and plan** as transcription, for the person who spoke, and counts in the [budgets](budgets.md). In the browser it
 costs nothing. Who may only read (a Viewer) sends nothing to a connection and has the browser.
 
 ## In the desktop app

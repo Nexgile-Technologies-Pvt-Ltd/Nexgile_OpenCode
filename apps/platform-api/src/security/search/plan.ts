@@ -18,7 +18,7 @@ export const PLAN = {
   known: 6,
 } as const
 
-export type PartFile = Pick<SurveyedFile, 'path' | 'lines' | 'bytes' | 'ways' | 'dangers'>
+export type PartFile = Pick<SurveyedFile, 'path' | 'lines' | 'bytes' | 'ways' | 'dangers' | 'tests' | 'covered'>
 
 export interface PlannedPart {
   files: PartFile[]
@@ -29,8 +29,9 @@ export interface PlannedPart {
   weight: number
 }
 
-/** How much harm the places of a kind do when they are what they look like. */
-const HARM: Readonly<Record<string, number>> = {
+/** How much harm the places of a kind do when they are what they look like. Each search has its own (profiles.ts). */
+export type Harm = Readonly<Record<string, number>>
+export const WEAKNESS_HARM: Harm = {
   sql_injection: 9, command_injection: 10, code_injection: 10, unsafe_deserialization: 9, path_traversal: 7, request_forgery: 7, secret_in_code: 8, unsafe_upload: 6, weak_sign_in: 7, missing_access_check: 6,
   cross_site_scripting: 5, xml_entities: 5, prototype_pollution: 5, insecure_connection: 4, open_redirect: 3, race_condition: 3, cross_site_request: 3, insecure_setting: 2, data_exposed: 2, weak_cryptography: 2, resource_exhaustion: 2,
 }
@@ -39,9 +40,9 @@ const placesOf = (file: PartFile): number => file.ways.length + Object.values(fi
 const folderOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
 /** A way in beside a dangerous place is what an attacker looks for. */
-function weightOf(files: readonly PartFile[]): number {
+function weightOf(files: readonly PartFile[], of: Harm): number {
   const kinds = new Set(files.flatMap((file) => Object.keys(file.dangers)))
-  const harm = [...kinds].map((kind) => HARM[kind] ?? 1).sort((a, b) => b - a).slice(0, 4).reduce((sum, n) => sum + n, 0)
+  const harm = [...kinds].map((kind) => of[kind] ?? 1).sort((a, b) => b - a).slice(0, 4).reduce((sum, n) => sum + n, 0)
   const ways = files.reduce((sum, file) => sum + file.ways.length, 0)
   return harm + (ways > 0 ? 10 + Math.min(10, ways) : 0)
 }
@@ -70,14 +71,14 @@ const cutTitle = (title: string): string => {
   return chars.length <= 1_000 ? title : `${chars.slice(0, 999).join('')}…`
 }
 
-const asPart = (files: PartFile[]): PlannedPart => ({ files, title: titleOf(files), places: files.reduce((sum, f) => sum + placesOf(f), 0), bytes: files.reduce((sum, f) => sum + f.bytes, 0), weight: weightOf(files) })
+const asPart = (files: PartFile[], harm: Harm): PlannedPart => ({ files, title: titleOf(files), places: files.reduce((sum, f) => sum + placesOf(f), 0), bytes: files.reduce((sum, f) => sum + f.bytes, 0), weight: weightOf(files, harm) })
 
 /** The parts of what a survey found, the heaviest first. `left`: files for which there is no part any more. */
-export function partsOf(survey: Pick<RepositorySurvey, 'files' | 'since'>): { parts: PlannedPart[]; left: PartFile[] } {
+export function partsOf(survey: Pick<RepositorySurvey, 'files' | 'since'>, harm: Harm = WEAKNESS_HARM): { parts: PlannedPart[]; left: PartFile[] } {
   const near = survey.since ? new Set([...survey.since.changed, ...survey.since.users]) : null
   const files = survey.files
     .filter((file) => near === null || near.has(file.path))
-    .map(({ path, lines, bytes, ways, dangers }): PartFile => ({ path, lines, bytes, ways, dangers }))
+    .map(({ path, lines, bytes, ways, dangers, tests, covered }): PartFile => ({ path, lines, bytes, ways, dangers, ...(tests ? { tests } : {}), ...(covered ? { covered } : {}) }))
     .sort((a, b) => (folderOf(a.path) < folderOf(b.path) ? -1 : folderOf(a.path) > folderOf(b.path) ? 1 : a.path < b.path ? -1 : 1))
   const parts: PartFile[][] = []
   let open: PartFile[] = []
@@ -92,7 +93,7 @@ export function partsOf(survey: Pick<RepositorySurvey, 'files' | 'since'>): { pa
     open.push(file)
   }
   close()
-  const all = parts.map(asPart).sort((a, b) => b.weight - a.weight || (a.title < b.title ? -1 : 1))
+  const all = parts.map((some) => asPart(some, harm)).sort((a, b) => b.weight - a.weight || (a.title < b.title ? -1 : 1))
   return { parts: all.slice(0, PLAN.parts), left: all.slice(PLAN.parts).flatMap((part) => part.files) }
 }
 
@@ -151,18 +152,20 @@ export const costOf = {
   disprove: (price: ModelPrice, inAll: number): number => usd(price, TOKENS.disprove) + around(price, AROUND.disprove, inAll),
 }
 
+/** Claims that a part of usual code brings, whatever stands in it: few weaknesses, but always rules that no test asks for (`claimsEach` of a profile). A part of a few lines brings fewer. */
+const CLAIMS_EACH = 0.5
 /** Claims that a part will bring: few in usual code, many where marked places stand close together, which is code that does little else. */
-const probableClaims = ({ bytes, places }: { bytes: number; places: number }): number => 0.5 + 0.17 * places * Math.min(1, places / (bytes / 1_000) / 3)
+const probableClaims = ({ bytes, places }: { bytes: number; places: number }, each: number): number => each * Math.min(1, bytes / 3_000) + 0.17 * places * Math.min(1, places / (bytes / 1_000) / 3)
 
 /** How many questions the second look will need for what these parts bring. */
-export const looksAt = (parts: ReadonlyArray<{ bytes: number; places: number }>): number => parts.reduce((sum, part) => sum + probableClaims(part), 0) / (PLAN.claims * 0.8)
+export const looksAt = (parts: ReadonlyArray<{ bytes: number; places: number }>, each = CLAIMS_EACH): number => parts.reduce((sum, part) => sum + probableClaims(part, each), 0) / (PLAN.claims * 0.8)
 
 export const bytesOf = (files: ReadonlyArray<{ bytes: number }>): number => files.reduce((sum, file) => sum + file.bytes, 0)
 
 /** What a whole search costs. */
-export function costOfParts(price: ModelPrice, parts: ReadonlyArray<{ bytes: number; places: number }>, inAll: number = bytesOf(parts)): number {
+export function costOfParts(price: ModelPrice, parts: ReadonlyArray<{ bytes: number; places: number }>, inAll: number = bytesOf(parts), each = CLAIMS_EACH): number {
   if (parts.length === 0) return 0
-  return (parts.length > ORDER_FROM ? costOf.targets(price, inAll) : 0) + parts.reduce((sum, part) => sum + costOf.follow(price, part, inAll), 0) + Math.max(1, looksAt(parts)) * costOf.disprove(price, inAll)
+  return (parts.length > ORDER_FROM ? costOf.targets(price, inAll) : 0) + parts.reduce((sum, part) => sum + costOf.follow(price, part, inAll), 0) + Math.max(1, looksAt(parts, each)) * costOf.disprove(price, inAll)
 }
 
 /** One or two parts are read soon whatever comes first: nobody is asked which one matters most. */
@@ -207,7 +210,7 @@ export function sampleOf<T extends SizedFile>(files: readonly T[]): T[] {
  * The parts as they will probably be. `read`: the files of the sample; `marked`: those of them with a way in or a dangerous place. The others are taken to be
  * like the ones of their size that were read, and are put into parts in the same way as those of a survey.
  */
-export function guessedParts(files: readonly SizedFile[], read: ReadonlySet<string>, marked: ReadonlyMap<string, PartFile>): PlannedPart[] {
+export function guessedParts(files: readonly SizedFile[], read: ReadonlySet<string>, marked: ReadonlyMap<string, PartFile>, harm: Harm = WEAKNESS_HARM): PlannedPart[] {
   const seen = SIZES.map(() => ({ read: 0, marked: 0, bytes: 0, lines: 0, places: 0, rest: 0.5 }))
   for (const { path, bytes } of files) {
     if (!read.has(path)) continue
@@ -227,7 +230,7 @@ export function guessedParts(files: readonly SizedFile[], read: ReadonlySet<stri
     const bytesOfLine = (size.bytes + USUAL.lines * USUAL.bytesOfLine) / (size.lines + USUAL.lines)
     return [{ path, bytes, lines: Math.ceil(bytes / bytesOfLine), ways: [], dangers: { other: Array.from({ length: Math.max(1, places) }, () => 1) } }]
   })
-  return partsOf({ files: probable, since: null }).parts
+  return partsOf({ files: probable, since: null }, harm).parts
 }
 
 // ── the second look ─────────────────────────────────────────────────────────

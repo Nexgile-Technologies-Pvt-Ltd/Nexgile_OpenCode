@@ -1,8 +1,8 @@
 /** The words of the library of skills (LIB-2, docs/agents/skills.md), without React: what was found in a skill, where it came from, and why something was refused. */
 import type { TFunction } from 'i18next'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_SKILL_MARKED, type StudioSkillInfo, type StudioSkillNote, type StudioSkillNotice, type StudioSkillOwner, type StudioSkillSource } from '@nexgile/platform-client'
-import { formatList, formatNumber, lowerCase } from '../../format'
+import { formatList, formatNumber } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { unitProblem, type StudioProblem } from '../studio-errors'
 import { textProblem } from '../texts/text-words'
@@ -76,6 +76,9 @@ export const titleFrom = (name: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** The mark in the list, for one that somebody else has to look at. */
+export const SOURCE_MARKS = { zip: 'studio.skills.source.zip', git: 'studio.skills.source.git', ready: 'studio.skills.source.ready' } as const satisfies Record<Exclude<StudioSkillInfo['source'], 'hand'>, string>
+
 export function sourceWords(t: TFunction, source: StudioSkillSource): string {
   if (source.kind === 'hand') return t('studio.skills.source.hand')
   if (source.kind === 'zip') return t('studio.skills.source.zipNamed', { name: written(source.name) })
@@ -86,9 +89,8 @@ export function sourceWords(t: TFunction, source: StudioSkillSource): string {
 
 /** Every word must be there: in the title, the name, the sentence or the name of who answers for it. */
 export function fits(words: string, { title, name, description, owner }: StudioSkillInfo): boolean {
-  const plain = (text: string) => lowerCase(text.normalize('NFKC'))
-  const all = plain([title, name, description, owner === null ? '' : 'role' in owner ? owner.role : owner.person.name].join(' '))
-  return plain(words).split(/\s+/).every((word) => all.includes(word))
+  const all = lookedFor([title, name, description, owner === null ? '' : 'role' in owner ? owner.role : owner.person.name].join(' '))
+  return lookedFor(words).split(/\s+/).every((word) => all.includes(word))
 }
 
 // ── why something was refused ────────────────────────────────────────────────

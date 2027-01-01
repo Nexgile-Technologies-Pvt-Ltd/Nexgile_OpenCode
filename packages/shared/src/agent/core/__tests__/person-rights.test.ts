@@ -1,6 +1,7 @@
 /** CTL-3: what the agent does for somebody only when they may do it themselves. */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { approvesChange, mergesChange, personRefusal, personToolRefusal, setPersonRights, stillMay, type PersonAct } from '../person-rights.ts'
+import { onRefusedWork, type RefusedWork } from '../../../rule-sets/refused-work.ts'
+import { approvesChange, mayStillMerge, mergesChange, personRefusal, personToolRefusal, rightsOfNow, setPersonRights, stillMay, type PersonAct } from '../person-rights.ts'
 
 afterEach(() => setPersonRights(null))
 
@@ -104,6 +105,39 @@ describe('what is asked of the host', () => {
     expect(personToolRefusal('s', { source: 'gitlab', tool: 'accept_merge_request' })).toBe('no merge')
     expect(personToolRefusal('s', { source: 'github', tool: 'create_pull_request' })).toBeUndefined()
     expect(asked).toEqual(['of-s:sources', 'of-s:merge', 'of-s:sources', 'of-s:sources', 'of-s:merge', 'of-s:sources'])
+  })
+
+  it('what is refused now is told on, once for each try, and what is only asked is not (LST-3)', () => {
+    const told: RefusedWork[] = []
+    onRefusedWork((one) => { told.push(one) })
+    host(['merge', 'sources', 'sign_ins', 'threads'])
+    personToolRefusal('s', { command: 'gh pr merge 1' })
+    personToolRefusal('s', { command: 'ls' })
+    personToolRefusal('t', { source: 'github', tool: 'merge_pull_request' })
+    personRefusal('s', 'sign_ins')
+    stillMay('mia', 'threads')
+    host([])
+    personToolRefusal('s', { command: 'gh pr merge 1' })
+    onRefusedWork(null)
+    expect(told).toEqual([{ by: 'right', what: 'merge', sessionId: 's' }, { by: 'right', what: 'sources', sessionId: 't' }])
+  })
+
+  it('only a merge waits for what holds at this moment', async () => {
+    host([])
+    expect(rightsOfNow({ command: 'gh pr merge 1' })).toBeUndefined() // a host that cannot ask
+    let not: PersonAct[] = []
+    let asked = 0
+    setPersonRights({ behind: () => ['mia'], refusal: (_, act) => (not.includes(act) ? `no ${act}` : undefined), known: () => true, askNow: async () => { asked++; not = ['merge'] } })
+    for (const call of [{ command: 'ls' }, { command: 'git push origin feature' }, {}, { source: 'github', tool: 'list_pull_requests' }]) expect(rightsOfNow(call)).toBeUndefined()
+    expect([asked, personToolRefusal('s', { command: 'gh pr merge 1' })]).toEqual([0, undefined])
+    await rightsOfNow({ command: 'gh pr merge 1' })
+    expect([asked, personToolRefusal('s', { command: 'gh pr merge 1' })]).toEqual([1, 'no merge'])
+    await rightsOfNow({ source: 'github', tool: 'merge_pull_request' })
+    expect(asked).toBe(2)
+    not = []
+    expect([await mayStillMerge('mia'), asked]).toEqual(['no', 3])
+    setPersonRights(null)
+    expect([rightsOfNow({ command: 'gh pr merge 1' }), await mayStillMerge('mia')]).toEqual([undefined, 'yes'])
   })
 
   it('what happens later is asked for whoever wanted it, or for nobody known', () => {

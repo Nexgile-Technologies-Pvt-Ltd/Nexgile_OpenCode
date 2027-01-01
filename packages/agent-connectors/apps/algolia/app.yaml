@@ -239,6 +239,7 @@ actions:
     shows: what-changes
     # the values of before stand in what the person has seen and in the answer: the same action writes them again
     undo: null
+    no_way_back: before
     repeat: look
     right: [addObject, search]
     choices: { index: index }

@@ -64,6 +64,8 @@ const menu = (window: Page) => window.getByRole('button', { name: /^All work/ })
 const count = (window: Page) => window.getByTestId('nav:all-work-count')
 
 const isAccessible = async (window: Page): Promise<void> => {
+  // A button that goes from light to dark has colours in between that nobody reads
+  await window.evaluate(() => Promise.all(document.getAnimations().filter((one) => one instanceof CSSTransition).map((one) => one.finished.catch(() => undefined))))
   const violations = (await scanAccessibility(window, '[data-testid="all-work"]')).filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
   expect(violations, formatViolations(violations)).toEqual([])
 }

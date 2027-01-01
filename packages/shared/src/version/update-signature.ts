@@ -7,7 +7,7 @@
  *     nexgile-update-v1\n<version>\n<the exact bytes of SHA256SUMS>
  *
  * made at publish (`scripts/release/publish.ts`, key `NEXGILE_UPDATE_SIGNING_KEY`) and checked by the app before an
- * update may be installed (`apps/electron/src/main/update-verify.ts`, public keys in
+ * update may be installed (`update-verify.ts`, public keys in
  * `apps/electron/resources/update-keys/`). The version is part of the signed message, so the list and signature of one
  * release copied into another release's folder (to make the app install an older package under the same file name)
  * fail the check.

@@ -2,14 +2,14 @@
  * The findings of all projects for whoever checks the record, `/o/:orgSlug/studio/findings/audit` (EVA-8): what kind it was, how bad, how far somebody is with it, and
  * who said so. No sentence of a finding stands here, and nothing that somebody wrote: an auditor reads that work was done without reading the work.
  */
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Download } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
   memberAllows, STUDIO_FINDING_STATES, STUDIO_SEVERITIES, type StudioAuditedFinding, type StudioFindingsAudit, type StudioFindingState, type StudioSeverity,
 } from '@nexgile/platform-client'
-import { formatDateTime, formatDay, formatNumber } from '../../../format'
+import { browserTimeZone, formatDateTime, formatDay, formatNumber } from '../../../format'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../../pages/page-headings'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import { saveBlobAs } from '../../../settings/audit-export'
@@ -20,7 +20,7 @@ import { platform } from '../../../shell/platform'
 import { navigateShell, useShellSearch } from '../../../shell/router'
 import { ShellLink } from '../../../shell/ShellLink'
 import { useShellTitle } from '../../../shell/titles'
-import { fileNameOf } from '../../../specs/demands/model'
+import { fileNameOf } from '../../../specs/file-name'
 import { spreadsheetQuery } from '../../../specs/spreadsheet'
 import { FilterMenu } from '../../agents/register/FilterMenu'
 import { MoreButton, Problem } from '../../changes/parts'
@@ -34,6 +34,7 @@ import { useWhileOn } from '../../while-on'
 import { FindingStateMark } from '../parts'
 import { KINDS, shareWords, STATES } from '../words'
 import type { FindingsClient } from './use-report'
+import { useKeptMost } from '../../kept-place'
 
 const SHOWN = 50
 const MOST = 100
@@ -85,8 +86,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   const query = useShellSearch()
   const asked = useMemo(() => auditAskedOf(query), [query])
   const key = JSON.stringify(queryOf(asked))
-  const [most, setMost] = useState({ of: key, count: SHOWN })
-  const count = most.of === key ? most.count : SHOWN
+  const [count, setCount] = useKeptMost('findings-audit', SHOWN, key)
   const { value, error, reading, again } = useKeptFresh(useMemo(() => (may ? async (signal: AbortSignal) => {
     let list: StudioFindingsAudit | null = null
     while (list === null || (list.isMore && list.findings.length < count)) {
@@ -100,7 +100,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
   } : null), [may, client, orgId, key, count]))
   const csv = useStep()
   const save = () => void csv.run('csv', async () => {
-    const res = await client.download('studio.findings.auditFile', { params: { orgId }, query: { ...queryOf(asked), ...spreadsheetQuery() } })
+    const res = await client.download('studio.findings.auditFile', { params: { orgId }, query: { ...queryOf(asked), timeZone: browserTimeZone() ?? 'UTC', ...spreadsheetQuery() } })
     saveBlobAs(await res.blob(), fileNameOf(res.headers.get('content-disposition'), 'findings-audit.csv'))
   })
   const off = useWhileOn(error, orgId)
@@ -133,6 +133,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
           </search>
           <div aria-busy={isOther || undefined} className={`flex min-w-0 flex-col gap-3 ${isOther ? 'opacity-60' : ''}`}>
             <p id={`${id}-found`} role="status" className="text-label-sm text-secondary" data-audit-found={list.total}>{t('studio.findings.found', { count: list.total, number: formatNumber(list.total) })}</p>
+            {list.total === 0 && <p className={PAGE_DESCRIPTION} data-audit-none="">{t(asked.project || asked.state || asked.severity ? 'studio.findings.audit.noneFits' : 'studio.findings.audit.none')}</p>}
             {list.findings.length > 0 && (
               <div role="region" aria-label={t('studio.findings.audit.title')} tabIndex={0} className="min-w-0 overflow-x-auto rounded-xl border border-border bg-raised shadow-lift-1 outline-none focus-visible:ring-2 focus-visible:ring-accent">
                 <table aria-describedby={`${id}-found`} className="w-full border-collapse text-label-sm">
@@ -141,7 +142,7 @@ function OpenAudit({ client }: { client: FindingsClient }) {
                 </table>
               </div>
             )}
-            {list.isMore && <MoreButton reading={reading} onMore={() => setMost({ of: key, count: count + SHOWN })} className="self-center" data-audit-more="">{t('studio.findings.more')}</MoreButton>}
+            {list.isMore && <MoreButton reading={reading} onMore={() => setCount(count + SHOWN)} className="self-center" data-audit-more="">{t('studio.findings.more')}</MoreButton>}
           </div>
         </>
       )}

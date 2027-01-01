@@ -55,7 +55,7 @@ export function Look({ open: { shown, notes }, isWhole, onMark }: LookProps) {
   return (
     <div className="space-y-2">
       <div ref={box} role="region" aria-label={t('caseTests.look')} tabIndex={0} className={`space-y-4 rounded-lg border border-control bg-paper px-3 py-2.5 text-label ${isWhole ? '' : 'max-h-96 overflow-y-auto overscroll-contain'}`}>
-        <Parts shown={shown} />
+        <Parts shown={shown} level={isWhole ? 'h2' : 'h3'} />
       </div>
       <p className="text-label text-secondary">{shown.replaced.length === 0 ? t('caseTests.replaced.none') : t('caseTests.replaced', { what: replacedText(shown.replaced, { t, list }) })}</p>
       {notes.length > 0 && (
@@ -97,31 +97,31 @@ export function wordsMarkedIn(box: Element): string | null {
 }
 
 /** Drawn anew only when it changes: whoever writes below a long case does not wait for it. */
-const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
+const Parts = memo(function Parts({ shown, level }: { shown: ShownCase; level: Level }) {
   const { t } = useTexts()
   const { input, files, recorded, others, documents, memory, kept, answers, events, end, said } = shown
   const before = kept.filter(({ when }) => when === 'before')
   const after = kept.filter(({ when }) => when === 'after')
   return (
     <>
-      <Part title={t('caseTests.part.input')} isEmpty={input.length === 0}>
+      <Part level={level} title={t('caseTests.part.input')} isEmpty={input.length === 0}>
         <Fields fields={input} />
       </Part>
-      <Part title={t('caseTests.part.files')} isEmpty={files.length === 0}>
+      <Part level={level} title={t('caseTests.part.files')} isEmpty={files.length === 0}>
         {files.map(({ name, text }, index) => (
           <Entry key={index} title={<Marked text={name} />}>
             {text === null ? <Quiet>{t('caseTests.file.unread')}</Quiet> : <Marked text={text} />}
           </Entry>
         ))}
       </Part>
-      <Part title={t('caseTests.part.documents')} isEmpty={documents.length === 0}>
+      <Part level={level} title={t('caseTests.part.documents')} isEmpty={documents.length === 0}>
         {documents.map(({ title, text }, index) => (
           <Entry key={index} title={<Marked text={title} />}>
             <Marked text={text} />
           </Entry>
         ))}
       </Part>
-      <Part title={t('caseTests.part.memory')} isEmpty={memory.length + before.length === 0}>
+      <Part level={level} title={t('caseTests.part.memory')} isEmpty={memory.length + before.length === 0}>
         {memory.map(({ title, about, text }, index) => (
           <Entry key={index} title={visible(title)} more={about && <Marked text={about} />}>
             <Marked text={text} />
@@ -129,13 +129,13 @@ const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
         ))}
         <Kept kept={before} />
       </Part>
-      <Part title={t('caseTests.part.recorded')} isEmpty={recorded.length === 0}>
+      <Part level={level} title={t('caseTests.part.recorded')} isEmpty={recorded.length === 0}>
         {recorded.map(({ title, ...answer }, index) => <Answered key={index} title={title} {...answer} />)}
       </Part>
-      <Part title={t('caseTests.part.others')} isEmpty={others.length === 0}>
+      <Part level={level} title={t('caseTests.part.others')} isEmpty={others.length === 0}>
         {others.map(({ package: name, id, ...answer }, index) => <Answered key={index} title={`${name}/${id}`} {...answer} />)}
       </Part>
-      <Part title={t('caseTests.part.answers')} isEmpty={answers.length === 0}>
+      <Part level={level} title={t('caseTests.part.answers')} isEmpty={answers.length === 0}>
         {answers.map(({ title, answer, value, reason }, index) => (
           <Entry key={index} title={visible(title)} more={answer !== null && t(`caseTests.answer.${answer}`)}>
             {value !== null && <Marked text={value} />}
@@ -143,14 +143,14 @@ const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
           </Entry>
         ))}
       </Part>
-      <Part title={t('caseTests.part.events')} isEmpty={events.length === 0}>
+      <Part level={level} title={t('caseTests.part.events')} isEmpty={events.length === 0}>
         {events.map(({ title, isLate, brings }, index) => (
           <Entry key={index} title={visible(title)} more={isLate && t('caseTests.event.late')}>
             <Fields fields={brings} />
           </Entry>
         ))}
       </Part>
-      <Part title={t('caseTests.part.end')} isEmpty={false}>
+      <Part level={level} title={t('caseTests.part.end')} isEmpty={false}>
         <p>{end.result === null ? t('caseTests.end.none') : t('caseTests.end', { result: visible(end.result) })}</p>
         {end.actions.map(({ title, times, fields }, index) => (
           <Entry key={index} title={visible(title)} more={times > 1 && t('caseTests.times', { count: times })}>
@@ -159,7 +159,7 @@ const Parts = memo(function Parts({ shown }: { shown: ShownCase }) {
         ))}
         <Kept kept={after} />
       </Part>
-      <Part title={t('caseTests.part.said')} isEmpty={said.length === 0}>
+      <Part level={level} title={t('caseTests.part.said')} isEmpty={said.length === 0}>
         {said.map((text, index) => (
           <p key={index}>
             <Marked text={text} />
@@ -187,10 +187,12 @@ function Answered({ title, asked, gave, refused }: { title: string } & Pick<Show
   )
 }
 
-const Part = ({ title, isEmpty, children }: { title: string; isEmpty: boolean; children: ReactNode }) =>
+/** On the page of the test its parts come below the title of the page, and elsewhere below that of the test. */
+export type Level = 'h2' | 'h3'
+const Part = ({ title, level: Title, isEmpty, children }: { title: string; level: Level; isEmpty: boolean; children: ReactNode }) =>
   isEmpty ? null : (
     <section>
-      <h3 className="mb-1 font-semibold">{title}</h3>
+      <Title className="mb-1 font-semibold">{title}</Title>
       <div className="space-y-2">{children}</div>
     </section>
   )

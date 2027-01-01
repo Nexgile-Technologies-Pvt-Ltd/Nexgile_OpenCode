@@ -45,14 +45,16 @@ export interface Weight {
 
 export function weightOf(entry: Weighable, rules: Pick<MemoryRules, 'ofKind' | 'weight'>, now: Date): Weight {
   const ofKind = entry.kind === null ? undefined : rules.ofKind[entry.kind]
-  const importance = entry.importance ?? ofKind?.importance ?? rules.weight.importance
-  const fades = entry.fades ?? ofKind?.fades ?? rules.weight.fades
+  // a word that only a newer version of the Runtime knows is none that somebody here has said
+  const own = { importance: IMPORTANCE.find((one) => one === entry.importance) ?? null, fades: FADING.find((one) => one === entry.fades) ?? null }
+  const importance = own.importance ?? ofKind?.importance ?? rules.weight.importance
+  const fades = own.fades ?? ofKind?.fades ?? rules.weight.fades
   const written = entry.person === null && entry.saidAt !== null ? entry.saidAt : entry.at
   const isRead = rules.weight.readingKeeps && entry.usedAt !== null && entry.usedAt > written
   const since = isRead ? entry.usedAt! : written
   const days = Math.max(0, now.getTime() - since.getTime()) / DAY_MS
   const [worth, age] = [WORTH[importance], fades === 'never' ? 1 : 0.5 ** (days / HALF_DAYS[fades])]
-  const by = entry.importance !== null || entry.fades !== null ? 'person' : ofKind && (ofKind.importance !== null || ofKind.fades !== null) ? 'kind' : 'area'
+  const by = own.importance !== null || own.fades !== null ? 'person' : ofKind && (ofKind.importance !== null || ofKind.fades !== null) ? 'kind' : 'area'
   return { importance, fades, by, since, isRead, worth, age, today: worth * age }
 }
 

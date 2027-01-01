@@ -14,6 +14,7 @@ import {
   type UpdateMergeRowBody,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { serverNow } from '../../server-clock'
 import { parityProblem, type ParityProblem } from '../parity/model'
 import { codeOf, detailsOf, invalidFields, reasonOf } from '../../shell/errors'
 
@@ -154,7 +155,7 @@ export function wholeNumber(text: string): number | null {
 export const stillIn = (opened: Pick<ProductMergeRow, 'features'>, now: Pick<ProductMergeRow, 'features'>): MergeFeature[] => opened.features.filter((f) => now.features.some((x) => x.id === f.id))
 
 /** What is wrong, by its field: `name`, `difference`, or `<field>:<feature>`; in the order of the form. `thisYear`: no feature is there since a later one. */
-export function rowFaults(form: RowForm, thisYear = new Date().getFullYear()): Map<string, Fault> {
+export function rowFaults(form: RowForm, thisYear = new Date(serverNow()).getFullYear()): Map<string, Fault> {
   const out = new Map<string, Fault>()
   if (form.name.trim().length > PRODUCT_MERGE_LIMITS.featureNameChars) out.set('name', tooLong(PRODUCT_MERGE_LIMITS.featureNameChars))
   for (const [id, f] of Object.entries(form.features)) {
@@ -213,7 +214,8 @@ export function mergeProblem(error: unknown): ParityProblem {
   if (reason === 'old_side_hidden') return { key: 'specs.productMerge.errors.sideHidden', stale: true }
   if (reason === 'parity_sides_overlap') return { key: 'specs.productMerge.errors.targetOverlap' }
   const code = codeOf(error)
-  if (code === 'version_conflict') return { key: 'specs.productMerge.errors.changed', stale: true }
+  // a row that is gone was joined, parted or taken out by somebody else
+  if (code === 'version_conflict' || code === 'not_found') return { key: 'specs.productMerge.errors.changed', stale: true }
   if (code === 'feature_disabled') return { key: 'specs.productMerge.off', stale: true }
   if (invalidFields(error).includes('ownerId')) return { key: 'specs.productMerge.errors.ownerWithoutRole' }
   if (code === 'limit_reached') {

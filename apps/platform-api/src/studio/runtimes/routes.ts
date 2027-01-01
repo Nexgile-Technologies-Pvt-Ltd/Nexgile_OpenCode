@@ -16,7 +16,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { studioEnv } from '../env.ts'
 import { actorOf } from '../projects/routes.ts'
 import { shutReleases } from '../releases/store.ts'
-import { createRuntime, deleteRuntime, newCode, oneRuntime, renameRuntime, takeKeyBack } from './service.ts'
+import { createRuntime, deleteRuntime, lookAtDelete, newCode, oneRuntime, renameRuntime, takeKeyBack } from './service.ts'
 import { listRuntimes, NOTHING_HIDDEN, readNumbers, runtimeJson, testRuntime, testRuntimeJson, type Hidden } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
@@ -67,8 +67,9 @@ export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUN
       authz: MANAGE,
       rateLimit: CHANGES,
       audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => renameRuntime(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId, body.name),
+      handle: (ctx, { params, body }) => renameRuntime(env, orgScope(ctx).tx, actorOf(ctx), params.runtimeId, body),
     },
+    'studio.runtimes.lookAtDelete': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params }) => lookAtDelete(orgScope(ctx).tx, params.runtimeId) },
     'studio.runtimes.delete': {
       authz: MANAGE,
       rateLimit: CHANGES,

@@ -1,4 +1,5 @@
 /** The addresses that the area calls, and how the last call to each went. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -23,7 +24,7 @@ export function HookCard({ area, hooks, known, mayChange, mayTest }: HooksPart &
   const search = address.query().get('search')?.trim() ?? ''
   const all = hooks.webhooks
   const isLong = useIsLong(search !== '' || all.length > FEW)
-  const found = all.filter((one) => [one.address, ...one.events, ...(one.workflows ?? [])].some((text) => text.toLowerCase().includes(search.toLowerCase())))
+  const found = all.filter((one) => [one.address, ...one.events, ...(one.workflows ?? [])].some((text) => lookedFor(text).includes(lookedFor(search))))
   const [made, setMade] = useState<Made | null>(null)
   const [tested, setTested] = useState<TestAnswer | null>(null)
   const part = { area, hooks, known }
@@ -85,7 +86,7 @@ function Row({ area, hook }: { area: string; hook: Hook }) {
       <dl className="mt-1 space-y-1 sm:contents">
         <div className="min-w-0">
           <dt className="text-secondary sm:sr-only">{t('programs.events')}</dt>
-          <dd className="break-words">{hook.kind === 'host' ? t('programs.events.start') : hook.events.join(', ')}</dd>
+          <dd className="min-w-0 wrap-anywhere">{hook.kind === 'host' ? t('programs.events.start') : hook.events.join(', ')}</dd>
         </div>
         <div className="min-w-0">
           <dt className="text-secondary sm:sr-only">{t('programs.last')}</dt>
@@ -115,7 +116,7 @@ export function Last({ hook }: { hook: Hook }) {
 export function TestSaid({ answer }: { answer: TestAnswer | null }) {
   const texts = useTexts()
   return (
-    <Said when={answer} className="mt-3 empty:hidden">
+    <Said isResult when={answer} className="mt-3 empty:hidden">
       {answer && <Notice kind={answer.taken ? 'good' : 'bad'}>{texts.t(answer.taken ? 'programs.test.taken' : 'programs.test.not', { address: visible(shortOf(answer.address)), answer: outcomeWords(texts, answer) })}</Notice>}
     </Said>
   )

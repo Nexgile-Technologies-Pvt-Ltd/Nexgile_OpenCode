@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { BenchAnswer, BenchAsk, BenchCall, BenchSaid } from '../../contracts/index.ts'
 import { RemoteBoxes } from '../remote.ts'
 import { serveBoxes } from '../service.ts'
-import { hasOwnBenches, LIMITS_OF_BENCH, ownBenches, type OwnBenches } from '../testing/own-benches.ts'
+import { BENCH_DRIVER, hasOwnBenches, LIMITS_OF_BENCH, ownBenches, type OwnBenches } from '../testing/own-benches.ts'
 
 const MB = 1024 * 1024
 const callOf = (id: string, more: Partial<BenchCall> = {}): BenchCall => ({ id, image: 'general', sites: [], never: [], packages: [], repositories: [], author: null, limits: { memory: 1000 * MB, disk: 100 * MB, processes: 200, processors: 1 }, keepSeconds: 60, ...more })
@@ -96,6 +96,30 @@ describe.skipIf(!hasOwnBenches)('a workbench', () => {
     expect(await end('kind')).toMatchObject({ why: 'person', text: 'ready\nsaved\n' })
   })
 
+  test('nothing that stands behind a program begins when it is ended, whichever hears of it first', async () => {
+    // the program is told before its shell, and a long time passes until the next one is told, as on a machine with much to do
+    const slow = `
+import importlib.util, os, signal, subprocess, sys, time
+spec = importlib.util.spec_from_file_location("bench", sys.argv[1])
+bench = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bench)
+for what in (signal.SIGTERM, signal.SIGKILL):
+    shell = subprocess.Popen(["/bin/bash", "-c", "sleep 77.7; echo late"], stdout=subprocess.PIPE, text=True)
+    while not (below := open(f"/proc/{shell.pid}/task/{shell.pid}/children").read().split()):
+        time.sleep(0.01)
+    job = bench.Job.__new__(bench.Job)
+    job.pids = [int(below[0]), shell.pid]
+    kill = os.kill
+    os.kill = lambda pid, one: (kill(pid, one), time.sleep(0.2))
+    job.tell(what)
+    os.kill = kill
+    print(what.name, repr(shell.communicate()[0]), shell.returncode)
+`
+    const { stdout, stderr } = Bun.spawnSync(['python3', '-B', '-c', slow, BENCH_DRIVER])
+    expect(text(stderr)).toBe('')
+    expect(text(stdout)).toBe("SIGTERM '' -15\nSIGKILL '' -9\n")
+  })
+
   test('programs in the background go on, and what a command leaves behind without a word does not', async () => {
     const { sh, done, end } = await bench()
     await done({ do: 'run', id: 'server', seconds: 60, background: true }, 'echo listening; while true; do sleep 0.1; done')
@@ -126,6 +150,47 @@ describe.skipIf(!hasOwnBenches)('a workbench', () => {
     expect(await sh('for i in $(seq 60); do sleep 20 & done; wait')).toMatchObject({ why: 'processes' })
     expect(await sh('for i in 1 2 3; do head -c 3000000 /dev/zero > big$i; done; sleep 20')).toMatchObject({ why: 'disk' })
     expect(await sh('rm big*; echo fine')).toMatchObject({ code: 0, text: 'fine\n' })
+  }, 40_000)
+
+  test('memory that several processes share counts once', async () => {
+    const { sh } = await bench({ limits: { memory: 200 * MB, disk: 5 * MB, processes: 40, processors: 1 } })
+    // six processes with the same 90 MB, for longer than it takes to count them
+    const six = (each: string) => `python3 -c "
+import os, time
+x = bytearray(90_000_000)
+children = []
+for _ in range(5):
+    child = os.fork()
+    if child == 0:
+        ${each}
+        time.sleep(1)
+        os._exit(0)
+    children.append(child)
+for child in children: os.waitpid(child, 0)
+print('fine')"`
+    expect(await sh(six('sum(x[::4096])'))).toMatchObject({ code: 0, text: 'fine\n' })
+    // the same six, and each writes into its own
+    expect(await sh(six('x[::4096] = bytes(len(x[::4096]))'))).toMatchObject({ why: 'memory' })
+  }, 40_000)
+
+  test('processes that share memory and end while it is counted do not count as if each had it alone', async () => {
+    const { sh } = await bench({ limits: { memory: 200 * MB, disk: 5 * MB, processes: 40, processors: 1 } })
+    // five that end together, again and again, so that many of the counts fall into such a moment
+    const ends = await sh(`python3 -c "
+import os, time
+x = bytearray(90_000_000)
+until = time.time() + 4
+while time.time() < until:
+    children = []
+    for _ in range(5):
+        child = os.fork()
+        if child == 0:
+            time.sleep(0.02)
+            os._exit(0)
+        children.append(child)
+    for child in children: os.waitpid(child, 0)
+print('fine')"`)
+    expect(ends).toMatchObject({ code: 0, text: 'fine\n' })
   }, 40_000)
 
   test('files are read by lines, whatever signs they are written in', async () => {

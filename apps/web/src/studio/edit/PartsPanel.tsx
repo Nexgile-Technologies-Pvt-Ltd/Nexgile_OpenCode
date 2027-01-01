@@ -1,9 +1,10 @@
 /** Everything that a project has, by its kind, with a way to make more of it. */
 import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Blocks, Boxes, ChevronRight, Plus, TriangleAlert } from 'lucide-react'
+import { Blocks, Boxes, ChevronRight, Hourglass, Plus, TriangleAlert } from 'lucide-react'
+import { WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import type { PartName } from '@nexgile/agent-spec/schema'
-import { isError } from '@nexgile/agent-picture'
+import { type Finding, isError } from '@nexgile/agent-picture'
 import { FOCUS } from '../changes/parts'
 import { idsOf, isNamed, partsListed } from './new-things'
 import { Panel, PANEL_BUTTON } from './panel'
@@ -13,10 +14,16 @@ import type { Editing } from './use-editing'
 
 export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onOpen(thing: Thing): void; onNew(part: PartName): void; onReady?(): void; onClose(): void }>(function PartsPanel({ editing: { files, findings, isLocked, groupsOn }, onOpen, onNew, onReady, onClose }, heading) {
   const { t } = useTranslation()
-  const wrong = new Set(findings.filter(isError).map(({ file, path }) => (path[0] === 'connections' || path[0] === 'models' ? `${file}\n${path[1]}` : `${file}\n`)))
-  const isWrong = (thing: Thing) => {
+  const placesOf = (some: readonly Finding[]) => new Set(some.map(({ file, path }) => (path[0] === 'connections' || path[0] === 'models' ? `${file}\n${path[1]}` : `${file}\n`)))
+  // what only waits for the approval of a person is no mistake, here as above the picture
+  const waits = ({ code }: Finding): boolean => code !== undefined && WAITS_FOR_A_PERSON.has(code)
+  const errors = findings.filter(isError)
+  const [wrong, waiting] = [placesOf(errors.filter((one) => !waits(one))), placesOf(errors.filter(waits))]
+  const markOf = (thing: Thing) => {
     const { file, path } = placeOfThing(thing)
-    return wrong.has(`${file}\n${path[1] ?? ''}`)
+    const place = `${file}\n${path[1] ?? ''}`
+    if (wrong.has(place)) return <TriangleAlert aria-label={t('studio.canvas.toRepair')} className="size-4 shrink-0 text-destructive" />
+    return waiting.has(place) ? <Hourglass aria-label={t('studio.edit.parts.waits')} className="size-4 shrink-0 text-secondary" /> : null
   }
   return (
     <Panel ref={heading} stickyHeader kind={<><Boxes aria-hidden="true" className="size-4" />{t('studio.edit.parts.kind')}</>} title={t('studio.edit.parts.title')} onClose={onClose} data-parts="">
@@ -43,7 +50,7 @@ export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onO
                       <li key={thing.id} className="min-w-0">
                         <button type="button" onClick={() => onOpen(thing)} className={`my-1 flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-start text-label-sm hover:bg-accent-tint hover:text-accent ${FOCUS}`} data-open-part={`${part}/${thing.id}`}>
                           <span dir="auto" className="min-w-0 flex-1 wrap-anywhere">{titleOfThing(files, thing) || partsWord(t, part)}</span>
-                          {isWrong(thing) && <TriangleAlert aria-label={t('studio.canvas.toRepair')} className="size-4 shrink-0 text-destructive" />}
+                          {markOf(thing)}
                           <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-secondary rtl:rotate-180" />
                         </button>
                       </li>

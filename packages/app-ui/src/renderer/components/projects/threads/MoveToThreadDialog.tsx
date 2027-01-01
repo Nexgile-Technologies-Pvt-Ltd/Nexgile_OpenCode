@@ -15,7 +15,7 @@ import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { SettingsMenuSelect } from '@/components/settings'
-import { navigate, routes } from '@/lib/navigate'
+import { navigateFromHere, routes } from '@/lib/navigate'
 import { unsavedEditorPaths } from '@/lib/workbench-bridge'
 import { moveChatToThreadRequestAtom, projectOpenThreadAtom, projectPageOpenTabsAtom } from '@/atoms/project-page'
 import { MOVE_REFUSAL_KEYS, type MoveToThreadTargets } from '@nexgile/shared/threads/review'
@@ -54,6 +54,7 @@ export function MoveToThreadDialog({ workspaceId }: { workspaceId: string | null
     if (!sessionId || !workspaceId || !project || moving) return
     setMoving(true)
     setRefusal(null)
+    const goFromHere = navigateFromHere()
     try {
       const result = await window.electronAPI.threads.moveChatToThread(workspaceId, sessionId, project, unsavedEditorPaths())
       if (result.outcome === 'refused') {
@@ -69,7 +70,7 @@ export function MoveToThreadDialog({ workspaceId }: { workspaceId: string | null
       // The project opens on its chat, with the new thread's pane.
       setPanes(prev => ({ ...prev, [result.projectSlug]: { threadId: result.threadId } }))
       setTabs(prev => ({ ...prev, [result.projectSlug]: 'chat' }))
-      navigate(routes.view.projects(result.projectSlug))
+      goFromHere(routes.view.projects(result.projectSlug))
     } catch (err) {
       setRefusal(errorText(err))
     } finally {

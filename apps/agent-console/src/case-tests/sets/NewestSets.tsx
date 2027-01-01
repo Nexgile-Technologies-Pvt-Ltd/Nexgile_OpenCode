@@ -2,6 +2,7 @@
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
+import { MayCome } from '../../ui/Page.tsx'
 import { setPath, setsPath } from './address.ts'
 import { stateText } from './words.ts'
 
@@ -10,8 +11,10 @@ const SHOWN = 3
 export function NewestSets({ area }: { area: string }) {
   const texts = useTexts()
   const { t } = texts
-  const { data } = useAnswer('case_sets.list', { params: { area }, query: {} }, { every: (last) => (last?.sets.some(({ state }) => state === 'making') ? 5_000 : 30_000) })
-  if (!data || data.sets.length === 0) return null
+  const known = useAnswer('case_sets.list', { params: { area }, query: {} }, { every: (last) => (last?.sets.some(({ state }) => state === 'making') ? 5_000 : 30_000) })
+  const { data } = known
+  if (!data) return <MayCome known={known} />
+  if (data.sets.length === 0) return null
   return (
     <section aria-labelledby="newest-sets" data-newest-sets className="mb-4 rounded-lg border bg-paper px-4 py-3 text-label">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">

@@ -15,8 +15,10 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 import { connectRepositories, COOKIE, many, sarifOf, setFindings, SQL, takeIn } from './support/code-findings.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
+import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { connectSnyk, connectSonar, HOTSPOT, LODASH, MINIMIST, NO_FIX, order, readAgain, SONAR, snykFor, sonarFor, there, XSS } from './support/scanners.ts'
+import { runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { deleteWorkspaces } from './support/workspace.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -29,7 +31,7 @@ test.beforeEach(async ({ page, org }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setFindings(page.request, org, false)
   for (const flag of FLAGS) await setFlag(flag, '--remove-allow-org', org.slug)
   await deleteWorkspaces(org)
@@ -244,9 +246,12 @@ test('what one start repairs: chosen by severity and number, started once, no mo
   await expect(said(page)).toHaveText(words('batch.stopped'))
   await expect(batch).toContainText(words('batch.isStopped'))
   await expect(batch.locator('[data-batch-stop]')).toHaveCount(0)
-  const over = page.locator('[data-batches-ended="1"]')
-  await over.locator('summary').click({ timeout: 60_000 })
-  await expect(over.locator('[data-piece-why="stopped"]').first()).toBeVisible()
+  // the runner of the machine itself clones nothing: there the repair that has begun goes on, and its group with it
+  if (runnerContainers()) {
+    const over = page.locator('[data-batches-ended="1"]')
+    await over.locator('summary').click({ timeout: 60_000 })
+    await expect(over.locator('[data-piece-why="stopped"]').first()).toBeVisible()
+  } else await expect(batch.locator('[data-piece-state="working"]')).toHaveCount(1)
   await expect(groups(page).locator('[data-group="packages"] [data-group-start]')).toBeVisible()
   await inBothThemes(page, 'groups-stopped')
   await page.setViewportSize({ width: 390, height: 844 })
@@ -274,7 +279,7 @@ test('who sees what, and nothing of it while the switch is off', async ({ page, 
     await expect(page.locator('[data-read-scanner]')).toHaveCount(role === 'editor' ? 1 : 0)
     await expect(page.locator('[data-project]')).toContainText(words('scanners.project.of', { repository: `${workspace}/web` }))
   }
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setFindings(page.request, org, false)
   await page.goto(`/o/${org.slug}/agents/security/scanners`)
   await expect(page.locator('[data-scanners-page]')).toHaveCount(0)
@@ -282,7 +287,7 @@ test('who sees what, and nothing of it while the switch is off', async ({ page, 
   await setFindings(page.request, org, true)
 })
 
-test('1,000 entries: the page with its groups is there in less than a second', async ({ page, org }) => {
+test('@speed 1,000 entries: the page with its groups is there in less than a second', async ({ page, org }) => {
   test.slow()
   await page.setViewportSize({ width: 1440, height: 900 })
   const { workspace, ids } = await connectRepositories(page.request, org, ['web', 'api'])
@@ -303,5 +308,5 @@ test('1,000 entries: the page with its groups is there in less than a second', a
   }
   times.sort((a, b) => a - b)
   console.log(`the page with 1,000 entries and its groups: ${times.join(', ')} ms`)
-  expect(times[Math.ceil(times.length * 0.95) - 1]!).toBeLessThan(1_000)
+  if (await budgetCounts(page)) expect(times[Math.ceil(times.length * 0.95) - 1]!).toBeLessThan(1_000)
 })

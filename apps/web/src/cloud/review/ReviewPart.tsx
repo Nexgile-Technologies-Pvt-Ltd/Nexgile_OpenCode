@@ -29,9 +29,10 @@ export default function ReviewOfPullRequest({ orgId, who, client = platform, url
   const [place, isInSight] = useInSight()
   const { state, store } = usePullRequestReview(client, orgId, at, { isOpen, isInSight: isInSight && at !== null })
   const mayWrite = memberAllows(who, 'workspace.create')
+  const mayStart = memberAllows(who, 'cowork.threads.start')
   return (
     <div ref={place} className="min-w-0 empty:h-px">
-      {at && <ReviewPart url={url} isOpen={isOpen} state={state} store={store} mayWrite={mayWrite} canStart={mayWrite && canStart} />}
+      {at && <ReviewPart url={url} isOpen={isOpen} state={state} store={store} mayWrite={mayWrite} mayAsk={mayStart} canStart={mayStart && canStart} />}
     </div>
   )
 }
@@ -55,10 +56,11 @@ export interface ReviewPartProps {
   state: ReviewState
   store: Pick<ReviewStore, 'load' | 'again' | 'setStatus' | 'fix'>
   mayWrite: boolean
+  mayAsk: boolean
   canStart: boolean
 }
 
-export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: ReviewPartProps) {
+export function ReviewPart({ url, isOpen, state, store, mayWrite, mayAsk, canStart }: ReviewPartProps) {
   const { t } = useTranslation()
   const id = useId()
   const [isShown, setShown] = useState(false)
@@ -90,7 +92,7 @@ export function ReviewPart({ url, isOpen, state, store, mayWrite, canStart }: Re
           {t('cloud.review.title')}
         </h4>
         {counts.map(({ severity, count }) => <Info_Badge key={severity} color={COUNT_COLORS[severity]} data-review-count={severity}>{t(COUNT_KEYS[severity], { count })}</Info_Badge>)}
-        {isOpen && mayWrite && answer.isOn && !isBusy && (
+        {isOpen && mayAsk && answer.isOn && !isBusy && (
           <Button size="sm" variant="ghost" className="ml-auto max-sm:min-h-11" disabled={isAsking} aria-busy={isAsking || undefined} onClick={() => void again()} data-review-again="">
             <RefreshCw aria-hidden="true" className="size-3.5" />
             {t(review ? 'cloud.review.again' : 'cloud.review.now.button')}

@@ -101,6 +101,17 @@ function separatorOf(text: string): string | null {
 /** The rows of a CSV file as their fields, an empty row as one empty field; null for a text without a separator. */
 export const csvRows = (text: string | Iterable<string>): Generator<string[]> | null => csvTable(text)?.rows ?? null
 
+/**
+ * A row with as many fields as the heading has. Excel leaves out the separators at the end of a line when the last columns of that
+ * block of 16 rows are empty (KB 77295), and other programs write more of them than there are headings: both are empty cells. Null
+ * for a row with more that say something, for a separator in a text without quotes moves every cell behind it, and for one that ends
+ * before one of the columns in `needed`, as the last line of a file that was cut off.
+ */
+export function rowOfWidth(fields: readonly string[], width: number, needed: Iterable<number>): string[] | null {
+  if (fields.length <= Math.max(-1, ...needed) || fields.slice(width).some((field) => field.trim() !== '')) return null
+  return Array.from({ length: width }, (_, i) => fields[i] ?? '')
+}
+
 /** The same, with the sign that stands between the fields. A text in pieces is one of which nobody has to have all (`openText`). */
 export function csvTable(text: string | Iterable<string>): { separator: string; rows: Generator<string[]> } | null {
   const begin = typeof text === 'string' ? text : beginningOf(text, SAMPLE_CHARS)

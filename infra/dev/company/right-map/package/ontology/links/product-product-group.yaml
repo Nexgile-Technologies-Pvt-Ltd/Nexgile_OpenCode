@@ -1,0 +1,10 @@
+id: product-product-group
+title: is in
+description: The group has one row for each language.
+from: { object: product, fields: [group] }
+to: { object: product-group, fields: [group] }
+many: both
+state: approved
+source: { kind: database, ref: erp, place: dbo.MARA.MATKL }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

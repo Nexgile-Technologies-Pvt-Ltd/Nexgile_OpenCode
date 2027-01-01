@@ -45,6 +45,7 @@ function DrawerContent({
   className,
   children,
   overlay,
+  onOpenAutoFocus,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content> & {
   overlay?: React.ReactNode
@@ -55,7 +56,7 @@ function DrawerContent({
       <DrawerPrimitive.Content
         data-slot="drawer-content"
         className={cn(
-          "group/drawer-content bg-floating text-foreground shadow-elev-3 fixed z-modal flex h-auto flex-col",
+          "group/drawer-content bg-floating text-foreground shadow-elev-3 fixed z-modal flex h-auto flex-col outline-none",
           "data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-xl",
           // Bottom sheets float 8px inside the screen edges (mockup compact menus). The bottom inset
           // clears the home indicator; env() and viewport units are physical, so both are divided by
@@ -65,6 +66,11 @@ function DrawerContent({
           "data-[vaul-drawer-direction=left]:inset-y-0 data-[vaul-drawer-direction=left]:left-0 data-[vaul-drawer-direction=left]:w-3/4 data-[vaul-drawer-direction=left]:sm:max-w-sm",
           className
         )}
+        // The library leaves the focus behind the sheet, where Tab then goes on. The sheet itself takes it, and no field of it: that would open the keyboard of the phone.
+        onOpenAutoFocus={(event) => {
+          onOpenAutoFocus?.(event)
+          if (!event.defaultPrevented && event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
+        }}
         {...props}
       >
         <div className="bg-fill-pressed mx-auto mt-3 hidden h-1.5 w-10 shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />

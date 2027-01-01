@@ -36,8 +36,14 @@ export const MeetingPlayer = forwardRef<PlayerHandle, MeetingPlayerProps>(functi
     // refused before anybody pressed something on the page, or while another place is chosen: the button says that it stands
     audio.current?.play().catch(() => setPlaying(false))
   }
+  /** Where it shall stand, as long as the browser knows nothing of the file yet: Safari begins at 0 all the same. */
+  const wanted = useRef<number | null>(null)
   const goTo = (second: number) => {
-    if (audio.current) audio.current.currentTime = second
+    const player = audio.current
+    if (player) {
+      if (player.readyState < HTMLMediaElement.HAVE_METADATA) wanted.current = second
+      player.currentTime = second
+    }
     setAt(second)
   }
   useImperativeHandle(ref, () => ({
@@ -62,8 +68,12 @@ export const MeetingPlayer = forwardRef<PlayerHandle, MeetingPlayerProps>(functi
         preload="metadata"
         src={src}
         hidden
-        onLoadedMetadata={(event) => Number.isFinite(event.currentTarget.duration) && setLength(event.currentTarget.duration)}
-        onTimeUpdate={(event) => setAt(event.currentTarget.currentTime)}
+        onLoadedMetadata={({ currentTarget: player }) => {
+          if (Number.isFinite(player.duration)) setLength(player.duration)
+          if (wanted.current !== null) player.currentTime = wanted.current
+          wanted.current = null
+        }}
+        onTimeUpdate={(event) => wanted.current === null && setAt(event.currentTarget.currentTime)}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}

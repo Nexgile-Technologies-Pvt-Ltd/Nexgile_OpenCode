@@ -10,9 +10,14 @@ import { holdPage } from '../../shell/unsaved'
 export function useUnsaved(isDirty: boolean, about?: string, part?: string): void {
   useEffect(() => {
     if (!isDirty) return
-    loadLeaveDialog().catch(() => {})
-    return holdPage(about, part === undefined ? [] : [part])
+    return holdUntil(about, part === undefined ? [] : [part])
   }, [isDirty, about, part])
+}
+
+/** The same for what is no component: from now on, until what it answers is called. */
+export function holdUntil(about?: string, inQuery: readonly string[] = []): () => void {
+  loadLeaveDialog().catch(() => {})
+  return holdPage(about, inQuery)
 }
 
 /** For a page that has its words again when the person comes back to it: only the browser asks, before the tab goes. */

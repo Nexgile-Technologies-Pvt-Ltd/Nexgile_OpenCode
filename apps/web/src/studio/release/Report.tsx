@@ -5,6 +5,7 @@ import { CircleCheck, CircleHelp, CircleX, ShieldQuestion } from 'lucide-react'
 import { STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
 import { formatDateTime, formatDay, formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { useOnce } from '../once'
@@ -32,7 +33,7 @@ const RULES: Readonly<Record<StudioTestRule, string>> = {
 const DAY_MS = 86_400_000
 /** On the page of its set, found by its number. */
 export const rowHrefOf = (orgSlug: string, projectId: string) => ({ setId, caseId }: { setId: string; caseId: string }): string => studioProjectPath(orgSlug, projectId, 'tests', { set: setId, cases: 'ready', search: caseId })
-const dayAfter = (days: number): string => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10)
+const dayAfter = (days: number): string => new Date(serverNow() + days * DAY_MS).toISOString().slice(0, 10)
 
 /**
  * `fix`: what helps with the cases that did not pass. It stands beside them. `version`: of the package. `wish`: what the judges found stands above on this page already, and somebody has

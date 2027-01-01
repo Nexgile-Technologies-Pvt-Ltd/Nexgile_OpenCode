@@ -13,13 +13,11 @@
  * The OS calls (Keychain, keyring, DPAPI) go through `ChromiumKeyProvider` so tests can supply keys.
  */
 
-import { createCipheriv, createDecipheriv, createHash, pbkdf2Sync } from 'crypto'
+import { createHash } from 'crypto'
 import { execFile } from 'child_process'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-
-const SALT = 'saltysalt'
-const CBC_IV = Buffer.alloc(16, 0x20)
+import { decryptCbc, decryptGcm, deriveCbcKey, LINUX_ROUNDS, MAC_ROUNDS } from '@nexgile/shared/credentials/chromium-cipher'
 
 export type ChromiumBrowser = 'chrome' | 'edge'
 
@@ -76,47 +74,6 @@ export const systemKeyProvider: ChromiumKeyProvider = {
   },
 }
 
-export function deriveCbcKey(password: string, iterations: number): Buffer {
-  return pbkdf2Sync(password, SALT, iterations, 16, 'sha1')
-}
-
-/** Encrypts like Chromium on macOS/Linux; tests use it to build fixture databases. */
-export function encryptCbc(plain: Buffer, key: Buffer, prefix = 'v10'): Buffer {
-  const cipher = createCipheriv('aes-128-cbc', key, CBC_IV)
-  return Buffer.concat([Buffer.from(prefix), cipher.update(plain), cipher.final()])
-}
-
-/** Encrypts like Chromium on Windows; tests use it to build fixture databases. */
-export function encryptGcm(plain: Buffer, key: Buffer, nonce: Buffer, prefix = 'v10'): Buffer {
-  const cipher = createCipheriv('aes-256-gcm', key, nonce)
-  const body = Buffer.concat([cipher.update(plain), cipher.final()])
-  return Buffer.concat([Buffer.from(prefix), nonce, body, cipher.getAuthTag()])
-}
-
-function decryptCbc(body: Buffer, key: Buffer): Buffer | null {
-  if (body.length === 0 || body.length % 16 !== 0) return null
-  try {
-    const decipher = createDecipheriv('aes-128-cbc', key, CBC_IV)
-    return Buffer.concat([decipher.update(body), decipher.final()])
-  } catch {
-    return null
-  }
-}
-
-function decryptGcm(body: Buffer, key: Buffer): Buffer | null {
-  if (body.length < 12 + 16) return null
-  try {
-    const nonce = body.subarray(0, 12)
-    const tag = body.subarray(body.length - 16)
-    // The tag length is fixed, so a shortened tag never authenticates (Semgrep gcm-no-tag-length, OPS-05)
-    const decipher = createDecipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 })
-    decipher.setAuthTag(tag)
-    return Buffer.concat([decipher.update(body.subarray(12, body.length - 16)), decipher.final()])
-  } catch {
-    return null
-  }
-}
-
 /** Drops the SHA-256(host) prefix newer Chromium puts in front of the value. */
 export function stripHostDigest(plain: Buffer, hostKey: string): Buffer {
   if (plain.length >= 32 && plain.subarray(0, 32).equals(createHash('sha256').update(hostKey).digest())) {
@@ -158,13 +115,13 @@ export class ChromiumCookieDecryptor {
   private async loadCbcKeys(prefix: string): Promise<Buffer[]> {
     if (this.platform === 'darwin') {
       const password = await this.keys.keychainPassword(this.browser)
-      return password === null ? [] : [deriveCbcKey(password, 1003)]
+      return password === null ? [] : [deriveCbcKey(password, MAC_ROUNDS)]
     }
     // Linux
-    if (prefix === 'v10') return [deriveCbcKey('peanuts', 1)]
+    if (prefix === 'v10') return [deriveCbcKey('peanuts', LINUX_ROUNDS)]
     const password = await this.keys.keyringPassword(this.browser)
     // Without a keyring Chromium falls back to an empty password
-    return password === null ? [deriveCbcKey('', 1)] : [deriveCbcKey(password, 1), deriveCbcKey('', 1)]
+    return password === null ? [deriveCbcKey('', LINUX_ROUNDS)] : [deriveCbcKey(password, LINUX_ROUNDS), deriveCbcKey('', LINUX_ROUNDS)]
   }
 
   private loadGcmKey(): Promise<Buffer | null> {

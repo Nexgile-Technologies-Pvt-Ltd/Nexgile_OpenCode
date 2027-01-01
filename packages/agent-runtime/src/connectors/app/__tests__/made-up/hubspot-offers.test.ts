@@ -1,5 +1,6 @@
 /** Products, lines and quotes of HubSpot (ACT-7, #2141) against the made-up copy, which counts every sum in a way of its own. */
 import { describe, expect, test } from 'bun:test'
+import { StoreError } from '../../../../store/index.ts'
 import { hubspotWorld } from './hubspot-world.ts'
 
 const { world, listed, contact, deal, requests } = hubspotWorld()
@@ -172,17 +173,50 @@ describe('an answer that is lost', () => {
   const parts = [['the quote', { method: 'POST', path: '/quotes' }], ['its lines', { method: 'POST', path: '/line_items/batch/create' }], ['what it reads behind them', { method: 'GET', path: '/crm/objects/2026-09/quotes/' }]] as const
   test.each(parts)('of %s leaves one quote with each line once', async (_, fault) => {
     world.apps.fault({ fault: 'lost_answer', service: 'hubspot', ...fault })
-    // a run goes on by itself where nothing was changed that anybody sees, or where nobody knows
     const wants = world.call('make-quote-for-deal', { deal: deal(), expiresOn: UNTIL })
     let outcome: any
     for (let tries = 0; tries < 10 && outcome?.kind !== 'done'; tries++) {
       outcome = await world.connector.write(wants)
-      if (outcome.kind !== 'done') expect(outcome.code).toMatch(/^(connection_lost|timeout)$/)
+      // and never "nothing happened": the run would begin anew then, and the next attempt knows nothing of a quote that is there already
+      if (outcome.kind !== 'done') expect([outcome.kind, outcome.code]).toEqual(['not_known', expect.stringMatching(/^(connection_lost|timeout)$/)])
       world.later(20_000)
     }
     expect(outcome.output).toMatchObject({ total: '2029.80' })
     expect(quotes()).toHaveLength(1)
     expect(listed('line_items')).toHaveLength(4)
+  })
+  test('lines that do not get there leave it to the same try, and a clear no leaves no quote', async () => {
+    const lines = (answer: () => Response | never) => world.onTheWay(async ([method, { pathname }], send) => (method === 'POST' && pathname.endsWith('/line_items/batch/create') ? answer() : send()))
+    const away = (): never => { throw Object.assign(new Error('Unable to connect'), { code: 'ENOTFOUND' }) }
+    for (const answer of [away, () => Response.json({ message: 'Too many.' }, { status: 429, headers: { 'retry-after': '2' } })]) {
+      const wants = world.call('make-quote-for-deal', { deal: deal(), expiresOn: UNTIL }, { timeoutMs: 1_500 })
+      lines(answer)
+      expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_known', message: expect.stringMatching(/stands there, and HubSpot has not taken its lines yet/) })
+      expect([quotes().length, listed('line_items').length]).toEqual([1, 2])
+      world.onTheWay((_, send) => send())
+      // the pause that HubSpot has asked for
+      await Bun.sleep(2_100)
+      expect((await world.untilDone(wants)).outcome).toMatchObject({ kind: 'done', output: { total: '2029.80' } })
+      expect([quotes().length, listed('line_items').length]).toEqual([1, 4])
+      world.apps.reset()
+    }
+    lines(() => Response.json({ message: 'You may not.', category: 'MISSING_SCOPES' }, { status: 403 }))
+    expect(await world.write('make-quote-for-deal', { deal: deal(), expiresOn: UNTIL })).toMatchObject({ kind: 'refused' })
+    expect(quotes()).toEqual([])
+  })
+  test('our own database that goes away between the quote and its lines leaves one quote too', async () => {
+    const wants = world.call('make-quote-for-deal', { deal: deal(), expiresOn: UNTIL }, { timeoutMs: 1_200 })
+    const { memory } = wants as { memory: { write(value: unknown): Promise<void> } }
+    const { write } = memory
+    let notes = 0
+    memory.write = (value: unknown) => (++notes === 1 ? write(value) : Promise.reject(new StoreError('unreachable', 'away')))
+    expect(await world.connector.write(wants)).toMatchObject({ kind: 'not_known' })
+    expect([quotes().length, listed('line_items').length]).toEqual([1, 2])
+    memory.write = write
+    // a look with "find-quotes" would show a quote now, and take it for the whole
+    expect(await world.connector.findWrite!(wants)).toMatchObject({ kind: 'not_known', cannotTell: true, mayBeAPart: true })
+    expect((await world.untilDone(wants)).outcome).toMatchObject({ kind: 'done', output: { total: '2029.80' } })
+    expect([quotes().length, listed('line_items').length]).toEqual([1, 4])
   })
   test('of the sharing leaves it shared, with the link that belongs to it', async () => {
     const { quote } = await newQuote()

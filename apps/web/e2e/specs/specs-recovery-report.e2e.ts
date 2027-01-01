@@ -24,6 +24,7 @@ import { BASKET, CANCEL, FINGERPRINT, GIFT, HANDBOOK, INVOICES, KEY, putFinished
 import { lostOnPaper } from './support/on-paper.ts'
 import { p95 } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { missedByThumb } from './support/thumb.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -260,6 +261,10 @@ test('WHL-5: everything that can be typed; light and dark; 1440, 390 and 320 px,
   const phone = await context.newPage()
   await phone.goto(signInPath(EDDIE, shop.page(shop.runId)))
   await expect(report(phone)).toBeVisible()
+  for (const width of [320, 390]) {
+    await phone.setViewportSize({ width, height: 844 })
+    expect(await missedByThumb(phone), `a thumb on the report at ${width} px`).toEqual([])
+  }
   await line(phone, REFUND.says).locator('[data-report-does]').first().tap()
   await expect(sheet(phone)).toBeVisible()
   for (const button of await sheet(phone).locator('button:visible, select:visible').all()) {

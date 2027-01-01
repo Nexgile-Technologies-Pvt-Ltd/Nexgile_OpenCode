@@ -7,7 +7,7 @@
 offered="$(driver rpc side-services:state)"
 if on_stack; then
   # The local stack's organisation has the switch only while a person tests with it
-  contains "$offered" '"isOffered":true' || { echo 'SKIP: the switch cloud.side_services is off for this workspace'; exit 3; }
+  contains "$offered" '"isOffered":true' || switched_off cloud.side_services
 fi
 contains "$offered" '"kind":"postgres"' || { echo "ERROR: the runner says $offered" >&2; exit 2; }
 turn() { driver rpc side-services:set "\"$1\"" "{\"isOn\":$4,\"version\":\"$2\",\"port\":$3,\"fill\":\"\",\"variables\":[]}"; }

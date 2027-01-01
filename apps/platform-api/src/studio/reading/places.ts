@@ -146,6 +146,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.assistant.accept', 'studio.assistant.draft',
   'studio.branches.make', 'studio.branches.takeIn',
   'studio.caseTests.get', 'studio.caseTests.take',
+  'studio.companyMap.effect', 'studio.companyMap.entries', 'studio.companyMap.give', 'studio.companyMap.given', 'studio.companyMap.ofProject', 'studio.companyMap.projects', 'studio.companyMap.take',
   'studio.decisionTables.create', 'studio.decisionTables.effect', 'studio.decisionTables.ofProject', 'studio.decisionTables.take', 'studio.decisionTables.write',
   'studio.findings.agents',
   'studio.improve.get', 'studio.improve.look', 'studio.improve.start', 'studio.improve.take',
@@ -169,6 +170,7 @@ export const READS_PACKAGES: ReadonlySet<string> = new Set([
   'studio.texts.take',
   'studio.trial.release', 'studio.trial.send',
   'studio.versions.compare', 'studio.versions.download', 'studio.versions.restore', 'studio.versions.save',
+  'studio.ways.addValue', 'studio.ways.putValue', 'studio.ways.settings', 'studio.ways.values',
   'studio.toolTexts.calls', 'studio.toolTexts.estimate', 'studio.toolTexts.get', 'studio.toolTexts.start', 'studio.toolTexts.take', 'studio.toolTexts.work',
 ])
 

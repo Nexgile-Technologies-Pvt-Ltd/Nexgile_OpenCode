@@ -50,7 +50,7 @@ import { type SaidBefore, type SaidFile, type SaidText, TalkTexts } from './text
 import { deleteOldMessages, deleteOldSummaries } from './old-messages.ts'
 import { Summaries, TOO_LONG } from './summaries.ts'
 import { refused, type Shown } from './talking.ts'
-import { titleOf } from './title.ts'
+import { signsOnly, titleOf } from './title.ts'
 import {
   type AnswerState, type BeginRequest, type ConversationsOptions, type ConversationView, LONGEST_TITLE, type MessagePart, type MessagesPage, type MessagesView, type MessageTaken, type MessageView, MOST_CHARACTERS, type SendRequest,
   type SheetChange, type SheetInTalk, type SheetSaved, type SummaryView, type TalkAgentView, type Talker, type TalkRefused, type TalkRequest, type TextReader, type UsedInTalk, type WholeConversation, type WholeSheetView, type WholeSummaryView,
@@ -181,7 +181,7 @@ export class Conversations {
     const caseKey = newCaseKey()
     const place = { areaId, runId }
     const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
-    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text) || titleOf(checked.files.map((file) => file.name).join(', ')) || titleOf(checked.before[0]?.text ?? ''))
+    const title = await this.texts.closeTitle(place, caseKey, titleOf(checked.text) || titleOf(checked.files.map((file) => file.name).join(', ')) || titleOf(checked.before[0]?.text ?? '') || signsOnly(checked.text))
     const workflow = chatWorkflowId(agent)
     const input = inputOfTurn({ conversation, turn: 1, first: runId, said: sha256(said), ...filesOf(handed) })
     const forPerson = request.seenBy === 'everyone' ? null : person.id
@@ -197,7 +197,9 @@ export class Conversations {
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: keepMsOf(answering, request), at }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel, language: languageOf(text) })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId, sign: null })
-      return this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
+      const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
+      await request.atLast?.(tx)
+      return begins
     }, 'conversations.begin').catch(async (error: unknown) => {
       await forget(said, title)
       if (error instanceof OverBudget) return error
@@ -270,7 +272,9 @@ export class Conversations {
       await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text), sign }, isNewer ? { id: answering.releaseId, keepMs: keepMsOf(answering, request) } : undefined)
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId, sign: saidOfBefore })
-      return { turn, input, begins: await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine) }
+      const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine)
+      await request.atLast?.(tx)
+      return { turn, input, begins }
     }, 'conversations.send').catch(async (error: unknown) => {
       if (isElsewhere(said)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
       if (error instanceof OverBudget) return error

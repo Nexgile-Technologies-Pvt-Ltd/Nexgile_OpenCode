@@ -11,6 +11,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { authorOf } from '../message-author'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
 import { isValidWorkingDirectory } from '../../utils/path-validation'
+import { notesEmptied, noteWritten } from './memory-tidy'
 import { rememberModelPick } from './session-choice'
 import { getThreadsService, threadsServiceStarted } from '../../threads/service'
 import { normalizeModeProfiles } from '@nexgile/shared/modes'
@@ -818,7 +819,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   server.handle(RPC_CHANNELS.memory.UPDATE_ENTRY, async (
-    _ctx,
+    ctx,
     workspaceId: string,
     input: { projectId: string; id: string; content: string },
   ) => {
@@ -827,14 +828,18 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
     }
     const { updateMemoryEntry } = await import('@nexgile/shared/memory')
     const workspace = getWorkspaceByNameOrId(workspaceId)
-    return updateMemoryEntry(workspace?.rootPath, input)
+    const entry = updateMemoryEntry(workspace?.rootPath, input)
+    if (entry) noteWritten(workspaceId, input.projectId, entry.id, ctx.principal)
+    return entry
   })
 
   server.handle(RPC_CHANNELS.memory.CLEAR_PROJECT, async (_ctx, workspaceId: string, projectId: string) => {
     if (typeof projectId !== 'string' || !projectId) throw new Error('Invalid project')
     const { clearProjectMemoryById } = await import('@nexgile/shared/memory')
     const workspace = getWorkspaceByNameOrId(workspaceId)
-    return clearProjectMemoryById(workspace?.rootPath, projectId)
+    const count = clearProjectMemoryById(workspace?.rootPath, projectId)
+    notesEmptied(workspaceId, projectId)
+    return count
   })
 
   // ============================================================

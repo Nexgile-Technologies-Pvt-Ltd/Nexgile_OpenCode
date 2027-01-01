@@ -112,13 +112,13 @@ describe('typing a test account by name', () => {
   it('for whoever has no right to the saved sign-ins no stored value is read or typed, and other text is typed as before (CTL-3)', async () => {
     const { accounts, project, reads, events, metrics } = setup()
     for (const text of ['secret:staging-admin', 'STAGING_ADMIN_PASSWORD', 'STAGING_BOT_PASSWORD']) {
-      const error = await refusal(accounts.resolve('b1', project, text, `${STAGING}/login`, 'You may not use them.'))
+      const error = await refusal(accounts.resolve('b1', project, text, `${STAGING}/login`, () => 'You may not use them.'))
       expect([error.reason, error.message.startsWith('You may not use them.')]).toEqual(['no_right', true])
     }
     expect(reads).toEqual([])
     expect(events.map(event => event.result)).toEqual(['no_right', 'no_right', 'no_right'])
     expect(metrics.snapshot().secretTypes).toEqual({ no_right: 3 })
-    expect((await accounts.resolve('b1', project, 'hello', `${STAGING}/login`, 'You may not use them.')).text).toBe('hello')
+    expect((await accounts.resolve('b1', project, 'hello', `${STAGING}/login`, () => 'You may not use them.')).text).toBe('hello')
   })
 
   it('a page of another site, or of production, is refused with the desktop\'s error, before the store is read', async () => {

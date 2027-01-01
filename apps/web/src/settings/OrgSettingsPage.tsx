@@ -16,8 +16,9 @@ import { Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type L
 import { useTranslation } from 'react-i18next'
 import { lazyCode } from '@nexgile/ui/lazy-part'
 import {
-  Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, DatabaseZap, FileLock2, GitBranch,
-  Globe, KeyRound, ListChecks, LockKeyhole, Mail, MessagesSquare, Package, PackageOpen, Server, Settings2, ShieldCheck, Sparkles, UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
+  Activity, AppWindow, Blocks, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CloudCog, CreditCard, Database, DatabaseZap, FileLock2, GitBranch, GitPullRequest,
+  Globe, Group, KeyRound, Languages, Laptop, ListChecks, LockKeyhole, Mail, MapPin, MessageSquareWarning, MessagesSquare, MonitorPlay, Package, PackageOpen, PanelsTopLeft, Scale, Server, Settings2, Share2, ShieldCheck, Sparkles, SquareTerminal, TrendingUp,
+  UserRoundCog, UserRoundPlus, Users, Zap, type LucideIcon,
 } from 'lucide-react'
 import { SettingsTableSkeleton } from './components/SettingsLoading'
 import NotFoundPage from '../shell/NotFoundPage'
@@ -27,6 +28,7 @@ import { nameProps } from '../shell/display'
 import { FlagGate } from '../shell/FlagGate'
 import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
 import { navigateShell } from '../shell/router'
+import { useKnownSession } from '../shell/session'
 import type { ShellPageProps } from '../shell/routes'
 import { spaceName } from '../shell/spaces'
 import { useShellTitle } from '../shell/titles'
@@ -43,12 +45,15 @@ import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath
 
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
-const pageIcons: Record<string, LucideIcon> = {
-  setup: ListChecks, general: Settings2, data: Database, members: Users, guests: UserRoundPlus, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
-  git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe,
-  sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, billing: CreditCard,
+/** The sign in front of each page's name; a page without one would look like General. */
+export const pageIcons: Record<string, LucideIcon> = {
+  setup: ListChecks, general: Settings2, languages: Languages, data: Database, members: Users, guests: UserRoundPlus, groups: Group, roles: UserRoundCog, workspaces: Boxes, environments: Package, machines: Server, databases: DatabaseZap,
+  git: GitBranch, secrets: LockKeyhole, ai: Sparkles, network: Globe, plugins: Blocks,
+  sso: ShieldCheck, 'api-tokens': KeyRound, usage: ChartColumn, benefit: TrendingUp, billing: CreditCard,
   audit: ClipboardList, activity: Activity, knowledge: BookOpen, connections: Cable, 'unread-files': FileLock2, automations: Zap,
   'chat-programs': MessagesSquare, 'new-parts': PackageOpen, 'mail-designs': Mail,
+  'automatic-review': GitPullRequest, 'rule-sets': Scale, 'message-rules': MessageSquareWarning, 'sign-in-data': MapPin, 'cloud-sign-in': CloudCog, previews: MonitorPlay, 'published-pages': PanelsTopLeft,
+  'shared-chats': Share2, 'own-computers': Laptop, 'browser-sign-ins': AppWindow, ssh: SquareTerminal,
 }
 
 function PageIcon({ id }: { id: string }) {
@@ -83,7 +88,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const hasStudio = useSetFlag('studio.enabled', org.orgId)
   const groupsOn = useGroupsOn(org.orgId)
   const isSetOn = useSetFlags(org.orgId)
-  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => page.under === undefined && (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || isSetOn(page.flag))), [org, usesAi, hasStudio, groupsOn, isSetOn])
+  const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
+  const pages = useMemo(() => orgSettingsRegistry.allowedPages(org, org.personal).filter(page => page.under === undefined && (usesAi || !page.aboutAgents) && (hasStudio || !page.ofStudio) && (page.gap === undefined || groupsOn.has(page.gap)) && (page.flag === undefined || [page.flag, ...(page.flagOr ?? [])].some(isSetOn) || (isOwnInstallation && page.ofOwnInstallation))), [org, usesAi, hasStudio, groupsOn, isSetOn, isOwnInstallation])
   const groups = useMemo(() => settingsGroups(pages), [pages])
   const id = useId()
   const def = orgSettingsRegistry.page(pageId)
@@ -110,7 +116,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     content = <UsesNoAiPage text={t('web.noAi.page')} />
   } else if (def && pageAllowed(def, org, org.personal)) {
     const Page = pageComponent(def)
-    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag ? <FlagGate flag={def.flag} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
+    content = <UnderHeading.Provider value={<KeptInCode page={def.id} />}>{def.flag && !def.ownGate && !(isOwnInstallation && def.ofOwnInstallation) ? <FlagGate flag={def.flag} or={def.flagOr} offByDefault><Page /></FlagGate> : <Page />}</UnderHeading.Provider>
   } else if (def) {
     content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {
@@ -181,7 +187,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           id="settings-page-picker"
           value={pages.some(page => page.id === navId) ? navId : ''}
           onChange={event => go(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
+          className="h-10 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-raised px-2 text-label-sm"
         >
           {!pages.some(page => page.id === navId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {groups.map(group => (

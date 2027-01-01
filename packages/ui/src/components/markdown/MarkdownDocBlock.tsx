@@ -117,7 +117,7 @@ export function MarkdownDocBlock({ code, className, onUrlClick, onFileClick }: M
       })
       .catch((err) => {
         if (cancelled) return
-        setError(err instanceof Error ? err.message : 'Failed to read markdown file')
+        setError(err instanceof Error ? err.message : t('markdownBlocks.failedToReadMarkdownFile'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { leadsSpecs, type Member, type SpecAreaMember, type SpecAreaMembersList, type SpecProjectDetail } from '@nexgile/platform-client'
+import { unlessGone } from '../specs-errors'
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -180,12 +181,7 @@ export function AreasSettings({ org, project, client, onNotAllowed }: { org: Cur
           onClose={close}
           onConfirm={async () => {
             const { member } = dialog
-            try {
-              await client.call('specs.areas.remove', { params: { orgId, projectId, userId: member.userId } })
-            } catch (error) {
-              // taken away meanwhile, in another tab or by somebody else: it is gone either way
-              if (!areasProblem(error).gone) throw error
-            }
+            await unlessGone(client.call('specs.areas.remove', { params: { orgId, projectId, userId: member.userId } }))
             close()
             setNotice(t('specs.areas.removed', { name: member.displayName || unnamed }))
             await reload(true)

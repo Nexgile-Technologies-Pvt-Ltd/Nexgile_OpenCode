@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentCommit, CommitSignature } from '@nexgile/platform-client'
 import { formatRelative } from '../format'
 import { chatPath } from '../home/waiting-words'
+import { serverNow } from '../server-clock'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
 import { SettingsCard } from './components/SettingsCard'
@@ -115,7 +116,7 @@ export function LastCommitsPanel() {
   const id = useId()
   const [snapshot, list] = usePagedList<AgentCommit>(`git-commits:${org.orgId}`, cursor => platform.call('git.commits.list', { params: { orgId: org.orgId }, query: cursor ? { cursor } : {} }))
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the words of a language; `t` is another function at each render
-  const columns = useMemo(() => commitColumns(org.slug, Date.now(), t, snapshot.items.some(commit => commit.signature !== undefined)), [org.slug, i18n.language, snapshot.items])
+  const columns = useMemo(() => commitColumns(org.slug, serverNow(), t, snapshot.items.some(commit => commit.signature !== undefined)), [org.slug, i18n.language, snapshot.items])
   const rowLabel = (commit: AgentCommit) => t('web.settings.git.lastCommits.row', { commit: shortSha(commit.sha), author: authorWords(commit, t), chat: chatWords(commit, t) })
   return (
     <div data-last-commits="">

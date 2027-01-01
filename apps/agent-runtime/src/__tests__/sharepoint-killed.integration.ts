@@ -117,9 +117,18 @@ const graph = graphOf(() => apps)
 const state = () => apps.state('microsoft') as any
 const put = (path: string, text: string) => apps.do('microsoft', 'file', { in: 'Finance/Contracts', path, text, by: 'eddie' })
 const order = (id: string, title: string, more: object = {}): Promise<unknown> => programs.post(`/workflows/${id}/runs`, { input: { order: title, ...more } })
-const asMia = async (path: string): Promise<any[]> => (await graph.call(await graph.asPerson('mia', 'Files.Read.All', 'Sites.Read.All', 'Mail.Read'), 'GET', path)).body.value
+/** The programs have worked for the same app in the same minute, so SharePoint can say "later" to a look of this test too, as it does to everybody. */
+async function look(person: string, permissions: readonly string[], path: string) {
+  const token = await graph.asPerson(person, ...permissions)
+  for (;;) {
+    const got = await graph.call(token, 'GET', path)
+    if (got.status !== 429) return got
+    await Bun.sleep(2_000)
+  }
+}
+const asMia = async (path: string): Promise<any[]> => (await look('mia', ['Files.Read.All', 'Sites.Read.All', 'Mail.Read'], path)).body.value
 /** Who may open a file, as SharePoint tells an owner of the site. */
-const opens = async (person: string, path: string): Promise<boolean> => (await graph.call(await graph.asPerson(person, 'Files.Read.All'), 'GET', `/drives/${LIBRARY}/root:/${path}`)).status === 200
+const opens = async (person: string, path: string): Promise<boolean> => (await look(person, ['Files.Read.All'], `/drives/${LIBRARY}/root:/${path}`)).status === 200
 
 beforeAll(async () => {
   apps = await startFakeApps({ port: 0 })

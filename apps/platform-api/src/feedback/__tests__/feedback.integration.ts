@@ -438,6 +438,14 @@ describe('the public form (A2, A5, A12, A13, A14, C3, C4)', () => {
     expect(Number(after)).toBe(Number(before) + 1)
   })
 
+  test('with IPv6 the limit counts the network of a household: another address of it for each post does not go around it', async () => {
+    const p = await project()
+    const statuses: number[] = []
+    for (let i = 1; i <= 6; i++) statuses.push((await formPost(p, item(i), { ip: `2001:db8:7:7:${i}::${i}` })).status)
+    expect(statuses).toEqual([201, 201, 201, 201, 201, 429])
+    expect((await formPost(p, item(7), { ip: '2001:db8:7:8::1' })).status).toBe(201)
+  })
+
   test('the 6th post from one address in an hour is 429 with Retry-After; X-Forwarded-For does not change the address (A5, C4)', async () => {
     const p = await project()
     const ip = '203.0.113.9'
@@ -807,6 +815,24 @@ describe('themes, work items, specs and links (A10)', () => {
     const audit = (await auditRows(w.t.admin, A, 'feedback.theme_updated')).filter((r) => r.target_id === theme.id)
     expect(audit.map((r) => r.details)).toEqual([{ project_id: p.id, number: 1, fields: ['title', 'status'], status: 'shipped' }])
     expect(JSON.stringify(audit)).not.toContain('Speed')
+  })
+
+  test('a theme’s work item and spec: two people who press at one moment make one, and the second is told; whoever sees it may make another one', async () => {
+    const p = await project()
+    const theme = (await call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/themes`, { title: 'At once' })).body.theme
+    const links = async (kind: string) => (await call(P.editor, 'GET', `${org()}/themes/${theme.id}`)).body.theme.links.filter((l: { toKind: string }) => l.toKind === kind).map((l: { id: string }) => l.id) as string[]
+    for (const [path, kind] of [['work-items', 'work_item'], ['specs', 'spec']] as const) {
+      const make = (who: typeof P.editor, body: Record<string, unknown>) => call(who, 'POST', `${org()}/themes/${theme.id}/${path}`, body)
+      const both = await Promise.all([P.editor, P.owner].map((who) => make(who, { seen: [] })))
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+      expect(both.find((r) => r.status === 409)!.body.error).toMatchObject({ code: 'conflict', details: { reason: 'made_meanwhile' } })
+      const shown = await links(kind)
+      expect(shown).toHaveLength(1)
+      expect((await make(P.owner, { seen: shown })).status).toBe(201)
+      // without `seen` (a script of before) a further one is made, as always
+      expect((await make(P.owner, {})).status).toBe(201)
+      expect(await links(kind)).toHaveLength(3)
+    }
   })
 
   test('links: an item to a work item once; another project’s work item 404; removing it', async () => {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { SQL } from 'bun'
 import type { Json } from '../../contracts/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
-import { addSetting, type AreaTx, getNewestSetting, holdSettings, listAreaEvents, listSettingChanges, putPerson } from '../../store/index.ts'
+import { addSetting, type AreaTx, getNewestSetting, holdSettings, listAreaEvents, listSettingChanges, lockReleases, putPerson } from '../../store/index.ts'
 import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { sealSetting, type SettingAnswer, settingDigest } from '../index.ts'
 import { type Files, keysOf, programOn } from './rig.ts'
@@ -657,6 +657,23 @@ describe('several changes that stand on each other', () => {
     expect([first!.name, codeOf(first!.answer), more]).toEqual(['colours.wall', 'behind', []])
     expect([(await rows()).map(({ name }) => name), (await events()).length - before, program.live.of('finance', 'colours')]).toEqual([['colours.wall'], 1, { wall: 'blue' }])
   })
+
+  test('somebody installs a release at the same moment: nobody waits for the other one, although only the second change looks at the releases', async () => {
+    const program = await start({ finance: { holds: lockReleases } })
+    const [reached, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    // as the desk of the releases does it: the releases first, and at its end the record of the area
+    const installed = t.store.inArea('finance', async (tx) => {
+      await lockReleases(tx)
+      reached.resolve()
+      await goOn.promise
+      return addAreaEvent(tx, program.clock, { type: 'release.installed', v: 1, actor: { kind: 'system' }, details: {} })
+    })
+    await reached.promise
+    const changed = together(program, [['colours.wall', 'green'], ['doors.garden', 'left']])
+    while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+    goOn.resolve()
+    expect([(await installed).number > 0, (await changed).map(({ answer }) => codeOf(answer))]).toEqual([true, ['changed', 'changed']])
+  }, 20_000)
 
   test('what holds already holds up no other one, and the same again is one change', async () => {
     const program = await start()

@@ -7,6 +7,7 @@ import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BUDGET_PERIODS, BUDGET_WORKS, GROUP_BUDGET_LIMITS, SPEND_WORKS, type BudgetPeriod, type BudgetWork, type GroupBudget, type GroupsFound, type Member } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
+import { GroupsLink } from '../groups/GroupsLink'
 import { PrimaryButton, SecondaryButton, TextField } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { ProblemNotice } from '../settings/components/ProblemNotice'
@@ -214,6 +215,7 @@ function GroupChoice({ orgId, id, value, busy, problem, onChange }: { orgId: str
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="find-groups" />}
       {found && found.groups.length === 0 && <p role="status" className="text-secondary" data-no-groups="">{t(q ? 'web.budgets.groups.nothingFound' : 'web.budgets.groups.form.noGroups')}</p>}
+      {found && found.groups.length === 0 && !q && <GroupsLink />}
       {groups.length > 0 && (
         <div className="flex max-h-48 min-w-0 flex-col overflow-y-auto rounded-md border border-border" data-group-choice={groups.length} tabIndex={-1}>
           {groups.map((g, i) => (

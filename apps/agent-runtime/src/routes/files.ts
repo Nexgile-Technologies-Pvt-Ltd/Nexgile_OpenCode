@@ -6,6 +6,7 @@ import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import { type Caller, isProgramKey } from '../http/caller.ts'
+import { whoHears } from '../http/downloads.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
@@ -222,6 +223,7 @@ export async function contentOf(runtime: Runtime, area: string, file: FileRow): 
 
 /** As `contentOf`, of one that is read already in this way. */
 export async function streamOf(bytes: AsyncIterable<Uint8Array>): Promise<ReadableStream<Uint8Array> | null> {
+  const told = whoHears()
   const parts = bytes[Symbol.asyncIterator]()
   let next: IteratorResult<Uint8Array>
   try {
@@ -234,7 +236,12 @@ export async function streamOf(bytes: AsyncIterable<Uint8Array>): Promise<Readab
     async pull(controller) {
       if (next.done) return controller.close()
       controller.enqueue(next.value)
-      next = await parts.next()
+      try {
+        next = await parts.next()
+      } catch (err) {
+        told(err)
+        throw err
+      }
     },
     cancel: async () => void (await parts.return?.(undefined)),
   }, { highWaterMark: 0 })

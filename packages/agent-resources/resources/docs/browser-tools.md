@@ -145,7 +145,7 @@ browser_tool({ command: "find login button" })
 browser_tool({ command: "click @e12" })
 browser_tool({ command: "click-at 350 200" })
 browser_tool({ command: "drag 100 200 300 400" })
-browser_tool({ command: "fill @e5 user@example.com" })
+browser_tool({ command: "fill @e5 Berlin" })
 browser_tool({ command: "type Hello World" })
 browser_tool({ command: "select @e3 optionValue" })
 browser_tool({ command: "select @e75 CNAME --assert-text Target --timeout 3000" })
@@ -176,7 +176,7 @@ The wrapper validates commands and returns actionable errors when arguments are 
 It also returns rich execution feedback for most commands, including before/after state where available (scroll positions, active element, URL/title transitions, resize clamping, request/error summaries, and window ownership/visibility details).
 
 You can batch commands with semicolons, for example:
-`fill @e1 user@example.com; fill @e2 password123; click @e3`
+`fill @e1 Berlin; fill @e2 Paris; click @e3`
 
 Batches run left-to-right and stop automatically after navigation commands (`navigate`, `click`, `back`, `forward`) so refs don’t go stale silently.
 
@@ -294,7 +294,7 @@ Manage and inspect browser window ownership and visibility.
 ### Devices, media and offline: `navigate --device`, `device`, `emulate-media`, `network-state`
 Check how a page looks and works on a phone, in dark mode or offline.
 
-- `navigate <url> --device phone` opens the page as a phone: a Pixel 7's mobile browser, 412×839 CSS pixels at 2.625 pixel density, touch (`(pointer: coarse)` matches) and its Android user agent. `--device tablet` is a Galaxy Tab S9 (640×1024, 2.5, touch). `--device desktop` gives the session the panel's size again. Use a session of its own for the phone (`browser_tool` with `session: "phone"`) when you compare it with the desktop.
+- `navigate <url> --device phone` opens the page as a phone: a Pixel 7's mobile browser, 412×839 CSS pixels at 2.625 pixel density, touch (`(pointer: coarse)` matches) and its Android user agent. `--device tablet` is a Galaxy Tab S9 (640×1024, 2.5, touch). `--device desktop` gives the session the panel's size again. Use a session of its own for the phone (`browser_tool` with `session: "phone"`) when you compare it with the desktop. It is still the browser: an app for Android runs on a phone of the workspace with `phone_tool`, where that tool is offered.
 - `device <phone|tablet|desktop>` moves the session to another device and reloads the page. Cookies, storage and sign-ins are kept, so a signed-in user stays signed in. The Browser panel shows the device ("Phone · Pixel 7") and draws its screen at the device's size, scaled down when the panel is smaller; screenshots are the device's whole screen.
 - `window-resize` is refused while the session is a phone or tablet: run `device desktop` first.
 - `emulate-media --color-scheme dark` emulates CSS media features: `--color-scheme light|dark`, `--reduced-motion reduce|no-preference`, `--forced-colors active|none`, `--contrast more|no-preference`, `--media screen|print`. A value of `default` gives one back to the page; `emulate-media reset` gives back all.

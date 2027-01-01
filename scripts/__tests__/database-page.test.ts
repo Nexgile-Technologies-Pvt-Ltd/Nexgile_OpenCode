@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { cardsOf } from '../../apps/agent-console/src/databases/cards.ts'
 import { databasePath } from '../../apps/agent-console/src/databases/address.ts'
-import { databaseField, databasePart, databaseWay, LIMITS, USUALLY_ASKED } from '../../apps/agent-console/src/databases/words.ts'
+import { aboutTest, databaseField, databasePart, databaseWay, LIMITS, USUALLY_ASKED } from '../../apps/agent-console/src/databases/words.ts'
 import { draftOf, emptyDraft, fieldsOfPlace, fieldsOfWay, type Form, formOf, leadsElsewhere, partsIn, placeOf, problemsOf, settingsOf, waysOf } from '../../apps/agent-console/src/http-services/form.ts'
 import { choiceWords, fieldWords, partWords, wayWords } from '../../apps/agent-console/src/http-services/words.ts'
 import { LOCALES } from '../../apps/agent-console/src/i18n/all.ts'
@@ -18,10 +18,12 @@ const known = JSON.parse(JSON.stringify(connectionForms())) as Parameters<typeof
 const forms: Array<[system: string, form: Form]> = known.forms.flatMap(({ kind, system }) => (kind === 'sql' && system ? [[system.id, formOf(known, 'sql', system.id)!] as [string, Form]] : []))
 const of = (system: string): Form => formOf(known, 'sql', system)!
 type Settings = ReturnType<typeof settingsOf>
+/** They are no databases: each question costs calls. */
+const APPS = ['salesforce', 'sap', 'servicenow', 'dynamics']
 
 /** What a person types, for every field of every system. */
 const TYPED: Record<string, string> = {
-  host: 'db.acme.example', port: '5000', time_zone: 'Europe/Berlin', person_setting: 'app.person', most_seconds: '20', most_megabytes: '300', most_rows: '500', at_once: '3', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
+  host: 'db.acme.example', port: '5000', time_zone: 'Europe/Berlin', person_setting: 'app.person', most_seconds: '20', most_megabytes: '300', most_rows: '500', most_calls: '12', at_once: '3', services: '/sap/opu/odata/sap/API_SALES_ORDER_SRV\n/sap/opu/odata/sap/API_BUSINESS_PARTNER', client: '100', language: 'de', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----',
   region: 'eu-central-1', cluster: 'asks', role: 'arn:aws:iam::123456789012:role/asks', token_url: 'https://id.acme.example/token', credentials_url: 'https://redshift.acme.example', sts_url: 'https://sts.acme.example', tenant: 'acme.example', sign_in_url: 'https://login.acme.example', service_name: 'MSSQLSvc/sql1.acme.example:1433',
 }
 const typed = (form: Form, way: string): Record<string, string> =>
@@ -30,7 +32,7 @@ const every = forms.flatMap(([system, form]) => waysOf(form).map((way) => ({ sys
 
 test('each system that the Runtime can read has a card, in the order of the picture, and one that is unknown here comes last', () => {
   const cards = cardsOf(forms.map(([system]) => system))
-  expect(cards.map(({ systems }) => systems.join(' '))).toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb', 'dynamodb'])
+  expect(cards.map(({ systems }) => systems.join(' '))).toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb', 'dynamodb', 'salesforce', 'sap', 'servicenow', 'dynamics'])
   expect(cards.filter(({ ways }) => ways === null)).toEqual([])
   expect(cardsOf(['later', 'mariadb'])).toEqual([expect.objectContaining({ systems: ['mariadb'] }), { systems: ['later'], title: null, ways: null }])
   expect(cardsOf([])).toEqual([])
@@ -114,6 +116,9 @@ describe('the secret', () => {
     expect(parts('redshift', 'password')).toEqual(['password'])
     expect(['password', 'machine', 'oauth', 'certificate', 'kerberos'].map((way) => parts('sqlserver', way))).toEqual([['password'], [], ['client_secret'], ['certificate', 'certificate_password?'], []])
     expect(parts('redshift', 'machine')).toEqual([])
+    expect(parts('salesforce', 'oauth')).toEqual(['client_secret'])
+    expect(['password', 'oauth'].flatMap((way) => [parts('sap', way), parts('servicenow', way)])).toEqual([['password'], ['password'], ['client_secret'], ['client_secret']])
+    expect(['oauth', 'certificate'].map((way) => parts('dynamics', way))).toEqual([['client_secret'], ['certificate', 'certificate_password?']])
     expect(parts('redshift', 'access_key')).toEqual(['access_key_id', 'secret_access_key', 'session_token?'])
   })
   test('is needed again when the database, the account or the way is another one, and not for a limit', () => {
@@ -130,12 +135,20 @@ describe('the secret', () => {
 test('the limits stand together, and nothing that has to be filled in is hidden', () => {
   for (const [system, form] of forms) {
     const names = fieldsOfPlace(form).map(({ name }) => name)
-    const costsByTime = ['snowflake', 'databricks', 'bigquery', 'redshift'].includes(system)
+    const isApp = APPS.includes(system)
+    const costsByTime = ['snowflake', 'databricks', 'bigquery', 'redshift'].includes(system) || isApp
+    expect([system, names.includes('most_calls')]).toEqual([system, isApp])
     expect([system, names.includes('most_rows'), names.includes('most_seconds')]).toEqual([system, true, costsByTime])
     expect([system, fieldsOfPlace(form).filter(({ name, isRequired }) => isRequired && Object.hasOwn(LIMITS, name))]).toEqual([system, []])
     for (const name of USUALLY_ASKED[system] ?? []) expect(names).toContain(name)
   }
   expect(forms.filter(([, form]) => fieldsOfPlace(form).some(({ name }) => name === 'most_megabytes')).map(([system]) => system)).toEqual(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'mongodb', 'dynamodb'])
+})
+
+test('the page says of a system that is no database that nothing is written there, also not for the test', () => {
+  const say = (system: string) => [false, true].map((isSaved) => (LOCALES.en as Record<string, string>)[aboutTest(system, isSaved)]!)
+  for (const [system] of forms) for (const text of say(system)) expect([system, text.includes('tries to write')]).toEqual([system, !APPS.includes(system)])
+  for (const system of APPS) expect(say(system).map((text) => /writes nothing|Nothing is written/.test(text))).toEqual([true, true])
 })
 
 test('whoever leaves the encryption as it is reads that it is on, for each system', () => {

@@ -27,12 +27,12 @@ interface FileWords {
 export const WORDS: Record<CsvLanguage, FileWords> = {
   en: {
     kinds: {
-      runs: 'What each run did', approvals: 'Approvals of people', answers: 'Answers of people', decisions: 'Decisions of rules', stops: 'Stops', texts: 'Texts in which something was found', faults: 'Faults, and what followed',
+      runs: 'What each run did', approvals: 'Approvals of people', answers: 'Answers of people', decisions: 'Decisions of rules', stops: 'Stops', classes: 'Classes of information that a case got, and those that two people have lowered', texts: 'Texts in which something was found', faults: 'Faults, and what followed',
       releases: 'Releases that came into use', roles: 'Roles given and taken', deleted: 'People whose data was deleted', settings: 'Settings that somebody changed', keys: 'Keys and passwords made, changed and taken away',
       lists: 'Signed lists over the record', sign_ins: 'Sign-ins of people', requests: 'Requests of people about their data, noted and answered',
     },
     changes: {
-      setting: 'Setting changed', settings_file: 'Started with another settings file', rules: 'Rules of the organization taken in', rules_ended: 'Rules of the organization ended', role_given: 'Role given', role_taken: 'Role taken',
+      setting: 'Setting changed', settings_file: 'Started with another settings file', rules: 'Rules of the organization taken in', rules_ended: 'Rules of the organization ended', role_given: 'Role given', role_taken: 'Role taken', person_back: 'Somebody is here again',
       key_made: 'Access key made', key_ended: 'Access key ended', secret_given: 'Password or key given', secret_removed: 'Password or key removed', old_secret_ended: 'Old password or key ended', encryption_key: 'Another key encrypts',
       release: 'Release in use',
       help_opened: 'Support of Nexgile let in', help_refused: 'Support of Nexgile refused', help_ended: 'Look of the support over', help_looked: 'Support of Nexgile looked at',
@@ -75,12 +75,12 @@ export const WORDS: Record<CsvLanguage, FileWords> = {
   },
   de: {
     kinds: {
-      runs: 'Was jeder Lauf tat', approvals: 'Genehmigungen von Personen', answers: 'Antworten von Personen', decisions: 'Entscheidungen von Regeln', stops: 'Stopps', texts: 'Texte, in denen etwas gefunden wurde', faults: 'Störungen und was darauf folgte',
+      runs: 'Was jeder Lauf tat', approvals: 'Genehmigungen von Personen', answers: 'Antworten von Personen', decisions: 'Entscheidungen von Regeln', stops: 'Stopps', classes: 'Schutzklassen, die ein Fall bekam, und solche, die zwei Personen gesenkt haben', texts: 'Texte, in denen etwas gefunden wurde', faults: 'Störungen und was darauf folgte',
       releases: 'Versionen, die in Gebrauch kamen', roles: 'Vergebene und zurückgenommene Rollen', deleted: 'Personen, deren Daten gelöscht wurden', settings: 'Einstellungen, die jemand geändert hat', keys: 'Schlüssel und Passwörter: neu, geändert, zurückgenommen',
       lists: 'Signierte Listen über das Protokoll', sign_ins: 'Anmeldungen von Personen', requests: 'Anfragen von Personen zu ihren Daten: eingetragen und beantwortet',
     },
     changes: {
-      setting: 'Einstellung geändert', settings_file: 'Start mit einer anderen Einstellungsdatei', rules: 'Regeln der Organisation übernommen', rules_ended: 'Regeln der Organisation beendet', role_given: 'Rolle vergeben', role_taken: 'Rolle zurückgenommen',
+      setting: 'Einstellung geändert', settings_file: 'Start mit einer anderen Einstellungsdatei', rules: 'Regeln der Organisation übernommen', rules_ended: 'Regeln der Organisation beendet', role_given: 'Rolle vergeben', role_taken: 'Rolle zurückgenommen', person_back: 'Jemand ist wieder da',
       key_made: 'Zugangsschlüssel erstellt', key_ended: 'Zugangsschlüssel beendet', secret_given: 'Passwort oder Schlüssel eingetragen', secret_removed: 'Passwort oder Schlüssel entfernt', old_secret_ended: 'Altes Passwort oder alter Schlüssel beendet',
       encryption_key: 'Ein anderer Schlüssel verschlüsselt', release: 'Version in Gebrauch',
       help_opened: 'Support von Nexgile hereingelassen', help_refused: 'Support von Nexgile abgelehnt', help_ended: 'Einblick des Supports beendet', help_looked: 'Support von Nexgile hat angesehen',

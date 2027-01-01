@@ -46,6 +46,15 @@ const only = (changes: Change[]): Change => {
 
 const NOTHING = { riskier: 0, unclear: 0, neutral: 0, safer: 0 }
 
+describe('one change is told once', () => {
+  test('a word has its own sentence for what it means, and the rest of what every entry has', () => {
+    const path = 'ontology/words/takings.yaml'
+    const files = new Map(refund).set(path, bytes('id: takings\ntitle: Takings\ndescription: What the shop takes.\nsource: { kind: person, ref: Olivia }\nowner: role:sales-head\nstate: draft\nvalid: { from: "2027-01-01", until: null }\n'))
+    says(path, [['What the shop takes.', 'What the shop takes, without tax.']], ['neutral map_word.description changed'], files)
+    says(path, [['title: Takings', 'title: Income']], ['neutral entry.title changed'], files)
+  })
+})
+
 describe('more is riskier, less is safer', () => {
   test('a limit', () => {
     const change = only(says(ACTION, [['max: "5000.00"', 'max: "8000.00"']], ['riskier action.limit changed']))
@@ -116,6 +125,24 @@ describe('more is riskier, less is safer', () => {
     expect(unreadable).toEqual([{ file: ACTION, before: false, after: true }])
     // the role with one person less in it, and the owner of the entry, can
     says(ACTION, [['owner: role:finance-head', 'owner: person:mia@acme.test']], ['neutral entry.owner changed'])
+  })
+
+  test('a new agent is riskier when it may act, and when people without an account can talk with it (#2211)', () => {
+    const lamps = example('v1/lamp-help')
+    const help = 'agents/help.yaml'
+    const added = (text: string) => between(refund, new Map(refund).set('agents/second.yaml', bytes(text.replace(/^id: .*$/m, 'id: second')))).changes.filter(({ key }) => key === 'agent').map(line)
+    const reads = textOf(lamps, help)
+    expect(reads).toMatch(/^mode: read$/m)
+    expect(added(reads)).toEqual(['riskier agent added'])
+    expect(added(textOf(refund, AGENT))).toEqual(['neutral agent added'])
+    expect(added(textOf(refund, AGENT).replace('mode: read', 'mode: act'))).toEqual(['riskier agent added'])
+  })
+
+  test('a new workflow that only asks somebody is not called safer, and one that is gone took its question along (#2211)', () => {
+    const with_ = new Map(refund).set('workflows/service.yaml', bytes(textOf(example('v1/lamp-help'), 'workflows/service.yaml')))
+    const ofWorkflows = ({ changes }: ReturnType<typeof between>) => changes.filter(({ key }) => key === 'workflow').map(line)
+    expect(ofWorkflows(between(refund, with_))).toEqual(['neutral workflow added'])
+    expect(ofWorkflows(between(with_, refund))).toEqual(['riskier workflow removed'])
   })
 
   test('an agent that may act, and a tool that writes', () => {

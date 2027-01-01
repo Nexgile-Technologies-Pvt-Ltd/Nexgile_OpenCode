@@ -18,6 +18,8 @@ name: Release
 # - DSK-05: the latest/ and beta/ feeds offer a stable release to NEXGILE_ROLLOUT_START_PERCENT
 #   (10 when unset) percent of installs at first; rollout.yml raises, halts or takes it back. A release
 #   candidate then starts update-e2e.yml (signed updates on macOS and Windows) as a run of its own.
+# - CLI-1: the program for the terminal (apps/terminal) is built, signed and tried on the same machines and
+#   published in the same folder, under the same signed list (docs/terminal/README.md); the TAA edition has none.
 # - DSK-15: publish signs SHA256SUMS.sig with NEXGILE_UPDATE_SIGNING_KEY; the app checks every update
 #   against it before installing. A release fails without the key or its public key in the app.
 #
@@ -94,6 +96,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
       required: ${{ steps.matrix.outputs.required }}
       linux: ${{ steps.matrix.outputs.linux }}
+      terminal: ${{ steps.matrix.outputs.terminal }}
       publish: ${{ steps.matrix.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,7 +166,7 @@ jobs:
         id: matrix
         shell: bash
         run: |
-          args=(--only "$ONLY" --github-output "$GITHUB_OUTPUT")
+          args=(--only "$ONLY" --github-output "$GITHUB_OUTPUT" --edition "$EDITION")
           if [ "$RELEASE" != "true" ]; then args+=(--dry-run); fi
           bun scripts/release/matrix.ts "${args[@]}"
 
@@ -335,6 +338,101 @@ jobs:
             apps/electron/release/*.blockmap
             apps/electron/release/latest*.yml
 
+  # CLI-1: the program for the terminal, one archive for each system (apps/terminal/scripts/build.ts). On Linux nothing in
+  # it is signed: the list of checksums of the release is.
+  terminal:
+    name: Terminal ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: prepare
+    if: needs.prepare.outputs.terminal == 'true'
+    # As build: the machine with the certificate, where there is one
+    runs-on: ${{ (matrix.platform == 'win32' && matrix.arch == 'x64' && vars.NEXGILE_WIN_RUNNER) || matrix.os }}
+    environment: ${{ (github.event_name == 'push' || inputs.dry_run == false) && 'release' || '' }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: true
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install AzureSignTool (Windows signing with a certificate in Azure Key Vault)
+        if: matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_URL != ''
+        shell: pwsh
+        run: |
+          dotnet tool install --global AzureSignTool --version 7.0.1
+          Join-Path $env:USERPROFILE '.dotnet\tools' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build${{ env.RELEASE == 'true' && ' and sign' || '' }}
+        shell: bash
+        run: |
+          args=(${{ matrix.platform }}-${{ matrix.arch }})
+          if [ "$RELEASE" = "true" ]; then args+=(--release); fi
+          bun apps/terminal/scripts/build.ts "${args[@]}"
+        env:
+          NXGRAPH_VERSION: ${{ needs.prepare.outputs.nxgraph }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLACK_OAUTH_CLIENT_ID: ${{ secrets.SLACK_OAUTH_CLIENT_ID }}
+          SLACK_OAUTH_CLIENT_SECRET: ${{ secrets.SLACK_OAUTH_CLIENT_SECRET }}
+          MICROSOFT_OAUTH_CLIENT_ID: ${{ secrets.MICROSOFT_OAUTH_CLIENT_ID }}
+          MICROSOFT_OAUTH_CLIENT_SECRET: ${{ secrets.MICROSOFT_OAUTH_CLIENT_SECRET }}
+          # macOS: Developer ID certificate and notarization
+          CSC_LINK: ${{ matrix.platform == 'darwin' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'darwin' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.platform == 'darwin' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_TEAM_ID || '' }}
+          APPLE_API_KEY: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_P8 || '' }}
+          APPLE_API_KEY_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_ID || '' }}
+          APPLE_API_ISSUER: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_ISSUER || '' }}
+          # Windows: Authenticode (Artifact Signing, formerly Azure Trusted Signing; a certificate in Azure Key
+          # Vault; a .pfx; or a certificate in the store)
+          NEXGILE_WIN_PUBLISHER_NAME: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_PUBLISHER_NAME || '' }}
+          NEXGILE_AZURE_SIGNING_ENDPOINT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ENDPOINT || '' }}
+          NEXGILE_AZURE_SIGNING_ACCOUNT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ACCOUNT || '' }}
+          NEXGILE_AZURE_SIGNING_PROFILE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_PROFILE || '' }}
+          NEXGILE_AZURE_KEY_VAULT_URL: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_URL || '' }}
+          NEXGILE_AZURE_KEY_VAULT_CERTIFICATE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_KEY_VAULT_CERTIFICATE || '' }}
+          AZURE_TENANT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_TENANT_ID || '' }}
+          AZURE_CLIENT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_ID || '' }}
+          AZURE_CLIENT_SECRET: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_SECRET || '' }}
+          WIN_CSC_LINK: ${{ matrix.platform == 'win32' && secrets.WINDOWS_CERTIFICATE_PFX_BASE64 || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'win32' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+          NEXGILE_WIN_CERT_SHA1: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_CERT_SHA1 || '' }}
+
+      # What goes out is what is tried: installed from the archive with the script, started, a task with a made-up model,
+      # doctor, and the parts that lie beside the program (docs/terminal/README.md, "How it is tested")
+      - name: Try the packed program
+        shell: bash
+        run: bun apps/terminal/scripts/try.ts
+
+      - name: Keep the archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-terminal-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
+          # Packed already
+          compression-level: 0
+          path: |
+            dist/terminal/nexgile-*.tar.gz
+            dist/terminal/nexgile-*.zip
+            dist/terminal/nexgile-*.json
+
   # DSK-03: installs the Linux packages built above on every supported distribution,
   # updates them and uninstalls them (docs/release.md "Linux packages"); nothing is
   # published unless they pass.
@@ -348,11 +446,13 @@ jobs:
 
   publish:
     name: Publish ${{ needs.prepare.outputs.version }} (${{ inputs.edition || 'standard' }})
-    needs: [prepare, build, linux-packages]
+    needs: [prepare, build, terminal, linux-packages]
     # A run with one platform publishes only as a dry run; linux-packages is skipped when no
-    # Linux build ran (scripts/release/matrix.ts)
+    # Linux build ran, terminal for the TAA edition (scripts/release/matrix.ts)
     if: >-
       ${{ !cancelled() && needs.prepare.outputs.publish == 'true' && needs.build.result == 'success'
+      && (needs.terminal.result == 'success'
+      || (needs.terminal.result == 'skipped' && needs.prepare.outputs.terminal != 'true'))
       && (needs.linux-packages.result == 'success'
       || (needs.linux-packages.result == 'skipped' && needs.prepare.outputs.linux != 'true')) }}
     runs-on: ubuntu-latest
@@ -411,7 +511,7 @@ jobs:
           FORCE: ${{ inputs.force }}
           ROLLOUT: ${{ inputs.rollout_percent }}
           ROLLOUT_START: ${{ vars.NEXGILE_ROLLOUT_START_PERCENT }}
-          # The manifest.json keys of the platforms built: all twelve for a release
+          # The manifest.json keys of the platforms built: all eighteen for a release
           # (scripts/release/matrix.ts, written by prepare)
           REQUIRED_BUILDS: ${{ needs.prepare.outputs.required }}
           NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY }}
@@ -444,6 +544,25 @@ jobs:
           name: release-site-dry-run
           path: dist/release-site
           retention-days: 7
+
+      # Only written down: the owner hands them in (docs/release.md "The program for the terminal in package managers")
+      - name: Write what Homebrew, winget and npm need for the program for the terminal
+        if: needs.prepare.outputs.terminal == 'true' && env.ONLY == 'all'
+        shell: bash
+        run: |
+          if [ "$RELEASE" = "true" ]; then from=dist/release-copy; else from="dist/release-site/releases/$VERSION"; fi
+          bun apps/terminal/scripts/package-managers.ts "$from/manifest.json" dist/package-managers
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+
+      - name: Keep the files for package managers
+        if: needs.prepare.outputs.terminal == 'true' && env.ONLY == 'all'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-managers-${{ needs.prepare.outputs.version }}
+          path: dist/package-managers
+          if-no-files-found: error
+          retention-days: 90
 
   # DSK-04: the GitHub Release of the tag, with the notes file as its body and the files of
   # releases/<version>/ as its assets, left a draft until every file is checked

@@ -13,7 +13,7 @@
  * - The file of a rule whose table has variants holds several entries: the rule with its basis, and each variant (STP-2,
  *   `@nexgile/agent-ontology/entry`, variants.ts). Whoever changes one of them in the file changes nothing about the approval of the others.
  */
-import type { OrgTx } from '@nexgile/db'
+import { onlyReads, type OrgTx } from '@nexgile/db'
 import type { EntryKind, FileKind } from '@nexgile/agent-ontology'
 import {
   changeContent, contentTextOrNull, entriesInFile, entryKey, fileEntryOf, KNOWN_ANSWER, type Actor, type EntryContent, type EntryInFile, type MapEntry,
@@ -27,7 +27,7 @@ import { changedFiles, copyRows, digestOf, lockMap, readEntries, readHead, readV
 
 export { contentOfFile } from './file-content.ts'
 
-const PARTS: Readonly<Record<FileKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+const PARTS: Readonly<Record<FileKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples', thing: 'things', word: 'words' }
 const KINDS = new Map(Object.entries(PARTS).map(([kind, part]) => [part as PartName, kind as FileKind]))
 
 export const partOfKind = (kind: EntryKind): PartName => PARTS[kind === 'variant' ? 'rule' : kind]
@@ -107,9 +107,9 @@ function fromFile(row: MapRow | undefined, { kind, content, state }: Pick<EntryI
     return { ...rest, ...says, entry: { ...entry, writtenBy: by, writtenAt: when }, inPackage: true, restart: true }
   }
   if (same && row.inPackage && saysApproved === says.saysApproved) {
-    // the same words are a copy of another version of the library now, or of its first one. That is no part of what somebody approves, and the next decision writes it into the file again.
+    // the same words are a copy of another version of the library or of the company map now, or of its first one. That is no part of what somebody approves, and the next decision writes it into the file again.
     // A variant without an owner of its own belongs to whoever its rule belongs to now
-    return content.version === row.entry.content.version && content.owner === row.entry.content.owner && content.owner_of_rule === row.entry.content.owner_of_rule ? null : { ...rest, entry: { ...row.entry, content }, inPackage: true, ...says }
+    return content.version === row.entry.content.version && content.company_map === row.entry.content.company_map && content.owner === row.entry.content.owner && content.owner_of_rule === row.entry.content.owner_of_rule ? null : { ...rest, entry: { ...row.entry, content }, inPackage: true, ...says }
   }
   const read = readFrom(row.entry, content, says.saysApproved === true, by, when)
   const entry = same ? { ...read, content } : read
@@ -179,10 +179,11 @@ export async function copyMap(tx: OrgTx, from: Parameters<typeof holdMap>[1], ve
   await holdMap(tx, to)
 }
 
-/** The map as it is now, for a reader: it is held only when there is something to take over. */
+/** The map as it is now, for a reader: it is held only when there is something to take over. While the database takes no changes it is the one of the last look. */
 export async function currentMap(tx: OrgTx, project: Parameters<typeof holdMap>[1]): Promise<MapHead> {
   const head = await readHead(tx, project.id)
-  return head && head.version >= project.version ? head : holdMap(tx, project)
+  if (head && head.version >= project.version) return head
+  return (await onlyReads(tx)) ? (head ?? { version: 0, peopleForFinal: 2 }) : holdMap(tx, project)
 }
 
 /** `ontology/rules/refund.yaml`, or `ontology/rules/refund.yaml#austria` for a variant of its table. */

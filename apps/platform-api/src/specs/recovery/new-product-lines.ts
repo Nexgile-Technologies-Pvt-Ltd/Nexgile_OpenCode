@@ -15,6 +15,7 @@ import { newBranchFeatures, newBranchLines, productPagesLines, type PageToWrite,
 import { writtenForProduct, type Written } from './new-product.ts'
 import { PRODUCT_PAGES, productPageBody, productPagesThere, productPageTemplates, productPageTitle } from './product-pages.ts'
 import type { SourceList } from './source-lines.ts'
+import { answerOf, rowsAsDecided } from './tree-decisions.ts'
 import { readBeside, readFeatures, type TreeQuestionRow } from './tree-store.ts'
 import type { RecoveryTurn } from './work-store.ts'
 
@@ -23,7 +24,7 @@ export function settledQuestions(questions: readonly TreeQuestionRow[], needs: r
   const answers: Array<{ question: string; answer: string }> = []
   const open: string[] = []
   for (const q of questions) {
-    const said = !q.answer ? null : q.answer.option === null ? q.answer.text : (q.options[q.answer.option]?.label ?? null)
+    const said = answerOf(q)
     if (said) answers.push({ question: q.text, answer: said })
     else open.push(q.text)
   }
@@ -90,5 +91,5 @@ export async function newProductLines(tx: OrgTx, { work, userId, language, sourc
     })
     return { lines: productPagesLines({ ...more, pages, language, features: rows.map((r) => ({ name: r.name, sentence: r.sentence, later: r.later === true })), others: await productPages(tx, work, all) }), isProduct: true }
   }
-  return { lines: newBranchLines({ ...more, ...newBranchFeatures(branch, rows, await promptPages(tx, run)), pages: await productPages(tx, work, all) }), isProduct: false }
+  return { lines: newBranchLines({ ...more, ...newBranchFeatures(branch, rowsAsDecided(rows, beside.questions ?? []), await promptPages(tx, run)), pages: await productPages(tx, work, all) }), isProduct: false }
 }

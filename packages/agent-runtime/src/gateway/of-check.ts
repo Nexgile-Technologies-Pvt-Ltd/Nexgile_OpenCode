@@ -10,9 +10,9 @@
  * What the check has made it also takes away where the settings let nobody delete, and when nobody is an administrator any more: else it would stay. The
  * check itself sees to it that nothing else goes (`Check` of `@nexgile/agent-connectors/proof`).
  */
-import type { DoorNeeds, Doors } from '@nexgile/agent-connectors/proof'
+import type { DoorNeeds, Doors, Order } from '@nexgile/agent-connectors/proof'
 import { doorsOver, type WayOut } from '../connectors/app/index.ts'
-import { CHANGED_SINCE } from '../connectors/index.ts'
+import { type Allowed, CHANGED_SINCE } from '../connectors/index.ts'
 import { untilItAnswers } from '../ledger/index.ts'
 import type { GatewayParts } from './parts.ts'
 import type { Systems } from './systems.ts'
@@ -59,8 +59,15 @@ export async function whyHeld({ stops, facts }: Pick<GatewayParts, 'stops' | 'fa
 export function doorsOfCheck({ stops, facts, connectors, clock }: Pick<GatewayParts, 'stops' | 'facts' | 'connectors' | 'clock'>, systems: Systems, way: CheckWay, needs: DoorNeeds): Doors {
   const { of, signal } = way
   if (!connectors.ofCheck) throw new TypeError('Nobody has given the gateway a connector for a check.')
-  const usual = connectors.ofCheck({ ...needs, of, takesAway: false })
-  const away = connectors.ofCheck({ ...needs, of, takesAway: true })
+  const usual = connectors.ofCheck({ ...needs, of, takesAway: null })
+  // a check does one thing after the other
+  let next: Allowed = {}
+  const away = connectors.ofCheck({ ...needs, of, takesAway: () => next })
+  const wayOf = ({ action, allowed, takesAway }: Order) => {
+    if (!takesAway) return usual
+    next = { [action]: allowed }
+    return away
+  }
 
   /** Asks first whether it may go, and hears afterwards whether the connection was still there. */
   const through = async <T extends object, No extends object>(isChange: boolean, send: () => Promise<T>, no: (code: string) => No): Promise<T | No> => {
@@ -80,11 +87,11 @@ export function doorsOfCheck({ stops, facts, connectors, clock }: Pick<GatewayPa
   const notOk = (code: string) => ({ ok: false as const, code, message: NOT_SENT.message })
 
   const out: WayOut = {
-    read: (call, { takesAway }) => through(false, () => systems.ofCheck('read', takesAway ? away : usual, call, signal), notSent),
-    write: (call, { takesAway }) => through(!takesAway, () => systems.ofCheck('write', takesAway ? away : usual, call, signal), notSent),
-    shows: (call, { takesAway }) => through(false, () => systems.ofCheck('shows', takesAway ? away : usual, call, signal), notSent),
+    read: (call, order) => through(false, () => systems.ofCheck('read', wayOf(order), call, signal), notSent),
+    write: (call, order) => through(!order.takesAway, () => systems.ofCheck('write', wayOf(order), call, signal), notSent),
+    shows: (call, order) => through(false, () => systems.ofCheck('shows', wayOf(order), call, signal), notSent),
     // it asks and changes nothing, and what it says is no outcome of a call
-    findWrite: (call, { takesAway }) => through(false, async () => (await (takesAway ? away : usual).findWrite!(call, signal)) ?? { kind: 'not_known' as const, code: 'no_mark', message: '' }, (code) => ({ kind: 'not_known' as const, code, message: NOT_SENT.message })),
+    findWrite: (call, order) => through(false, async () => (await wayOf(order).findWrite!(call, signal)) ?? { kind: 'not_known' as const, code: 'no_mark', message: '' }, (code) => ({ kind: 'not_known' as const, code, message: NOT_SENT.message })),
     account: (area, name, person) => through(false, () => usual.account(area, name, person, signal), notOk),
     happened: (asked) => through(false, () => usual.happened(asked, signal), notOk),
     choices: (area, name, person, asked) => through(false, () => usual.choices(area, name, person, asked, signal), notOk),

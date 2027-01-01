@@ -194,7 +194,7 @@ export const checkKind: AgentJobKind = {
     const made = await env.db.withOrg(
       job.orgId,
       async (tx) => {
-        const current = await tx.named('specs.agent_jobs.check_lock')<{ status: string }>`select status from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for update`
+        const current = await tx.named('specs.agent_jobs.check_lock')<{ status: string }>`select status from agent_jobs where id = ${job.id} and org_id = ${tx.orgId} for no key update`
         if (!current[0] || isFinalAgentJobStatus(current[0].status)) return 0
         let n = 0
         for (const [key, v] of [...done.map((k) => [k, 'done'] as const), ...partial.map((k) => [k, 'partial'] as const)]) {

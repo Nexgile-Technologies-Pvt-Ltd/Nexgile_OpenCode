@@ -35,7 +35,7 @@ const orgOfProgram = (env: ChatEnv, programId: string): Promise<string | null> =
   env.db.system(
     'webhook.route',
     async (tx) => (await tx.named('cowork_chat.org_of_program')<{ orgId: string }>`
-      select p.org_id as "orgId" from cowork_chat_programs p join organizations o on o.id = p.org_id where p.id = ${programId} and o.deleted_at is null and o.suspended_at is null`)[0]?.orgId ?? null,
+      select p.org_id as "orgId" from cowork_chat_programs p join organizations o on o.id = p.org_id where p.id = ${programId} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null`)[0]?.orgId ?? null,
     { name: 'cowork_chat.org_of_program' },
   )
 

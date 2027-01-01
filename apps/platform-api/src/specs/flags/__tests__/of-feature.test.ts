@@ -38,6 +38,12 @@ describe('the number that a flag stands at', () => {
     expect(numberAt('', 'x')).toBeNull()
   })
 
+  test('a value that was changed after somebody asked: the line is found without it, and its own words come first', () => {
+    expect(numberAt('### REQ-A-001: x\n\n1. AC-A-1.1 THE page SHALL answer within 10 seconds.', 'answer within 5 seconds')).toBe('AC-A-1.1')
+    expect(numberAt('1. AC-A-1.1 within 10 seconds.\n2. AC-A-1.2 within 5 seconds.', 'within 5 seconds')).toBe('AC-A-1.2')
+    expect(numberAt('1. AC-A-1.1 within 10 minutes.', 'within 5 seconds')).toBeNull()
+  })
+
   test('marks, capitals and breaks of the line do not matter', () => {
     expect(numberAt(PAGE, '**while** the\n order is PACKED')).toBe('AC-ORD-1.4')
   })
@@ -79,6 +85,11 @@ describe('what of the open section is settled', () => {
     const one = [paragraph('How long?')]
     expect(answers(one, [flag('How long?', { answer: '14 days', day: 1 }, 'a'), flag('how  LONG?', null, 'b')]).settled).toEqual([])
     expect(answers(one, [flag('How long?', { answer: '14 days', day: 1 }, 'a'), flag('how  LONG?', { answer: '30 days', day: 3 }, 'b')]).settled).toEqual(['30 days'])
+  })
+
+  test('a decision finds its paragraph after a value in it was changed', () => {
+    expect(answers([paragraph('Does the ten-second limit hold?')], [flag('Does the five-second limit hold?', { answer: 'yes', day: 1 })])).toEqual({ settled: ['yes'], isAll: true })
+    expect(answers([paragraph('Does the ten-second limit hold?')], [flag('Does the five-second limit hold?', null)])).toEqual({ settled: [], isAll: false })
   })
 
   test('a paragraph whose flag is gone stays as it is: nobody decided it', () => {

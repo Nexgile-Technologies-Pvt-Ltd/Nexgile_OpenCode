@@ -3,6 +3,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { systemClock } from '../../clock/index.ts'
 import { FileLost } from '../../files/parts.ts'
+import { setStopIn } from '../../stops/index.ts'
 import { listWaitsFor } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { NoRoomToRead, type OwnerOfFile, type PageAnswer, type PageReader, PageWaits, ReadPages } from '../index.ts'
@@ -111,6 +112,59 @@ test('for a run that has ended nothing is read', async () => {
   await one.ask(file, 20)
   await sql`update runs set state = 'canceled', ended_at = now() where id = ${owner.runId}`
   expect([await one.round(), one.asked, one.heard, await rows()]).toEqual([false, [], [], 0])
+})
+
+const stop = async (covers: 'run' | 'workflow' | 'area', id: string | null): Promise<() => Promise<void>> => {
+  const set = await t.store.inArea('finance', (tx) => setStopIn(tx, systemClock, { covers, id, form: 'pause', reason: 'Wait for the new plans.' }, { kind: 'person', id: 'ada' }))
+  if (set.kind !== 'set') throw new Error('It was not set.')
+  return async () => void (await sql`update stops set ended_at = now(), ended_by = 'ada', end_reason = 'They are there.' where id = ${set.stop.stopId}`)
+}
+
+test('while a run is paused no page is begun for it, and what is read stays when it goes on', async () => {
+  const file = await newFile()
+  let goOn: Promise<() => Promise<void>> | null = null
+  // somebody presses Pause while the third page is read, and the one beside it lasts longer
+  const one = program(async (_, page) => {
+    if (page >= 3) await (goOn ??= stop('run', owner.runId))
+    return found
+  })
+  const id = await one.ask(file, 20)
+  await one.round()
+  // what was read already comes to its end
+  expect(one.asked.length).toBeLessThanOrEqual(4)
+  const before = one.asked.length
+  expect([await one.round(), one.asked.length, one.heard]).toEqual([false, before, []])
+  expect((await farOf())[0]!.pages).toEqual({ read: before, of: 20 })
+  await (await goOn!)()
+  while (await one.round());
+  expect(one.heard).toEqual([`${owner.runId} pages:${id}`])
+  expect(one.asked.map(([, page]) => page).toSorted((a, b) => a - b)).toEqual(upTo(20))
+})
+
+test('the pages that another run wants too are read all the same, and only that one hears of them', async () => {
+  const [one, file, other] = [program(), await newFile(), await newOwner(t.store)]
+  const ofPaused = await one.ask(file, 20)
+  const ofOther = await one.ask(file, 6, 'draft/file-1', other)
+  const goOn = await stop('run', owner.runId)
+  while (await one.round());
+  expect([one.asked.map(([, page]) => page).toSorted((a, b) => a - b), one.heard]).toEqual([upTo(6), [`${other.runId} pages:${ofOther}`]])
+  await goOn()
+  while (await one.round());
+  expect([one.asked.length, one.heard.slice(1)]).toEqual([20, [`${owner.runId} pages:${ofPaused}`]])
+})
+
+test('a stop of the workflow holds the pages of its runs, and however many wait there, a run beside them has its turn', async () => {
+  const [one, file, other] = [program(), await newFile(), await newOwner(t.store)]
+  await sql`update runs set workflow = 'other' where id = ${other.runId}`
+  const [{ workflow }] = await sql`select workflow from runs where id = ${owner.runId}`
+  for (let step = 0; step < 205; step++) await one.ask(file, 9, `step-${step}`)
+  const ofOther = await one.ask(file, 6, 'draft/file-1', other)
+  const goOn = await stop('workflow', workflow)
+  while (await one.round());
+  expect([one.asked.length, one.heard]).toEqual([6, [`${other.runId} pages:${ofOther}`]])
+  await goOn()
+  while (await one.round());
+  expect([one.asked.length, one.heard.length, await rows()]).toEqual([9, 206, 0])
 })
 
 test('a file that is gone, or whose bytes are lost, keeps nobody waiting', async () => {

@@ -1,4 +1,5 @@
 /** Whether the traces that go to a collector hold the values of the cases (docs/agents/telemetry.md). An administrator lets them for a time, with a reason. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
@@ -40,7 +41,7 @@ export function TraceContent({ area }: { area: AreaOfMe }) {
   const show = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
-    const until = new Date(Date.now() + Number(form.get('hours')) * HOUR_MS).toISOString()
+    const until = new Date(serverNow() + Number(form.get('hours')) * HOUR_MS).toISOString()
     void change(true, () => client('telemetry.show_content', { params, body: { until, reason: String(form.get('reason')) } }))
   }
   const mayChange = area.roles.includes('administrator')

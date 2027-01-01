@@ -6,8 +6,8 @@
     "clientId": "Iv1.nexgiledev0001",
     "ownerLogin": "acme-dev",
     "botUserId": 100001001,
-    "permissions": { "actions": "read", "checks": "write", "contents": "write", "issues": "write", "metadata": "read", "pull_requests": "write", "repository_creation": "write", "statuses": "read" },
-    "events": ["check_run", "check_suite", "issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment", "push", "repository", "status"]
+    "permissions": { "actions": "read", "checks": "write", "contents": "write", "deployments": "read", "issues": "write", "metadata": "read", "pull_requests": "write", "repository_creation": "write", "statuses": "read" },
+    "events": ["check_run", "check_suite", "issue_comment", "issues", "pull_request", "pull_request_review", "pull_request_review_comment", "push", "release", "repository", "status", "workflow_run"]
   },
   "users": [
     { "login": "acme-owner", "id": 2001, "name": "Olivia Owner", "email": "owner@acme.test" },
@@ -34,7 +34,7 @@
     {
       "id": 1002,
       "account": "globex-dev",
-      "permissions": { "actions": "read", "checks": "write", "contents": "write", "issues": "write", "metadata": "read", "pull_requests": "write", "statuses": "read" },
+      "permissions": { "actions": "read", "checks": "write", "contents": "write", "deployments": "read", "issues": "write", "metadata": "read", "pull_requests": "write", "statuses": "read" },
       "repositorySelection": "selected",
       "repositories": ["globex-dev/secret-repo"],
       "users": ["globex-owner", "globex-member", "globex-viewer"]

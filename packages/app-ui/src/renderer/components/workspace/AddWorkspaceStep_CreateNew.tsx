@@ -62,7 +62,7 @@ export function AddWorkspaceStep_CreateNew({
         const next = await folderFor(wanted, slug => window.electronAPI.checkWorkspaceSlug(slug))
         if (!current) return
         setFolder({ name: wanted, slug: next.slug, path: next.path })
-        setError(next.exists ? `A workspace named "${next.slug}" already exists` : null)
+        setError(next.exists ? t('workspaceCreation.aWorkspaceNamedAlreadyExists', { slug: next.slug }) : null)
       } catch (err) {
         console.error('Failed to validate workspace slug:', err)
       } finally {

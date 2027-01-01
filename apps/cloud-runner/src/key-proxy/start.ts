@@ -23,7 +23,7 @@ export interface RunnerKeyProxyOptions {
   /** RUN-23 tests: provider hosts answered by local stand-ins (`NEXGILE_TEST_PROVIDER_STANDINS`). */
   standIns?: StandIns
   onOutcome?: (outcome: KeyProxyOutcome) => void
-  /** Budgets in money (CTL-1): `isOn` while uses of models are counted, so that connections without a key come this way too. */
+  /** Budgets in money (CTL-1) and the limits of tasks (AUT-5): `isOn` while connections without a key have to come this way too. */
   spending?: { isOn: () => boolean; pass: NonNullable<KeyProxyOptions['spending']> }
   /** The rules for messages (CTL-13): `isOn` while the workspace has some, for the same reason. */
   look?: { isOn: () => boolean; pass: NonNullable<KeyProxyOptions['look']> }

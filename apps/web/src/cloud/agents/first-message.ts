@@ -17,6 +17,7 @@ import { createWebHost, type WebHost } from '../../host/create-web-host'
 import { workspacePath } from './agents-model'
 import { attachmentOf } from './chat-files'
 import { ChatProblem, OUT_OF_LINE, type ChatInLine } from './chat-start'
+import type { KeptQuestion } from './direct-chat'
 import { isPersonalWorkspace } from './personal-workspace'
 import { isWorkspaceStatus } from './startup-phases'
 import { isInLine, repositoryProblemKeys, workspaceErrorKey, WORKSPACE_ERROR_UNKNOWN_KEY } from './state-labels'
@@ -141,21 +142,28 @@ export async function sendFirstMessage(args: FirstMessage): Promise<string> {
   }
 }
 
+/** Stands before what was said in the chat before, in the message that a workspace gets. */
+const BEFORE = '\n\nPrevious discussion for context only:\n'
+
 /** Keep the first execution reply in Cowork. The workspace conversation remains
  * the place to handle approvals, setup, and longer-running tasks. Subscribe
  * before sendMessage because a fast result can arrive before the RPC returns. */
-export async function executeInChat(args: Omit<FirstMessage, 'onSession' | 'keepConnection'>) {
+export async function executeInChat({ before = '', ...args }: Omit<FirstMessage, 'onSession' | 'keepConnection'> & { before?: string }) {
   type Result = { answer: string; needsApproval?: boolean }
   let finish!: (result: Result) => void
   const reply = new Promise<Result>(resolve => { finish = resolve })
+  // The rules of the organisation did something with the words (CTL-13): this browser keeps them as the workspace does
+  let kept: KeptQuestion | undefined
   let unsubscribe: (() => void) | undefined
   let connection: WebHost | undefined
   try {
     const session = await sendFirstMessage({
       ...args,
+      text: before ? args.text + BEFORE + before : args.text,
       onSession(host, id) {
         unsubscribe = host.api.onSessionEvent(event => {
           if (event.sessionId !== id) return
+          if (event.type === 'user_message' && event.message.underRules) kept = { question: event.message.content.split(BEFORE)[0]!, underRules: event.message.underRules }
           if (event.type === 'text_complete' && !event.isIntermediate && !event.parentToolUseId) finish({ answer: event.text })
           if (event.type === 'permission_request') finish({ answer: '', needsApproval: true })
           if (['error', 'typed_error', 'auth_request', 'interrupted', 'complete'].includes(event.type)) finish({ answer: '' })
@@ -172,7 +180,7 @@ export async function executeInChat(args: Omit<FirstMessage, 'onSession' | 'keep
     const timer = setTimeout(stop, 120_000)
     if (args.signal.aborted) stop()
     else args.signal.addEventListener('abort', stop, { once: true })
-    return { session, reply: reply.finally(() => {
+    return { session, ...(kept && { kept }), reply: reply.then(result => ({ ...result, ...(kept && { kept }) })).finally(() => {
       clearTimeout(timer)
       args.signal.removeEventListener('abort', stop)
       unsubscribe?.()

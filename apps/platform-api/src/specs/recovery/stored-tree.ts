@@ -8,6 +8,7 @@
  */
 import { RECOVERY_TREE_LIMITS, type RecoverySourceKind, type RecoveryTreeLeftOut, type RecoveryTreePlace, type RecoveryTreeRead, type RecoveryTreeShared } from '@nexgile/platform-client'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
+import type { TreeQuestion } from '@nexgile/spec-model/product-reading'
 import { treeOfDraft, type DraftFeature, type ProductDifference, type ProductFeature, type ProductSource } from '@nexgile/spec-model/product-tree'
 import type { WrittenTree } from './reading-tree.ts'
 import type { TreeQuestionRow } from './tree-store.ts'
@@ -34,6 +35,8 @@ export interface StoredTreeContext {
   already?: ReadonlyMap<string, readonly string[]>
   /** Those that a person left out of the last tree, with their reason. */
   dropped?: ReadonlyMap<string, string | null>
+  /** What differs of a feature and was there when its page was written, by its place in the list. */
+  known?: ReadonlyMap<string, ReadonlySet<number>>
   newId(): string
   language?: SpecLanguage
 }
@@ -61,9 +64,9 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     const file = ctx.sources.get(s.id)
     return file ? [{ kind: file.kind, fileId: s.id, title: cut(file.title, 300), at: null }] : []
   }).slice(0, L.sources)
-  const differenceOf = (d: PlacedFeature['differs'][number]): ProductDifference => {
+  const differenceOf = (d: PlacedFeature['differs'][number], isKnown: boolean): ProductDifference => {
     const between = [d.a, d.b].filter((x): x is string => x !== null && x !== '')
-    return { kind: d.kind, short: cut(d.short || d.text, SHORT_CHARS), text: cut(between.length > 0 ? `${d.text} (${between.join('; ')})` : d.text, 1_000), ...(d.notBuilt ? { notBuilt: true as const } : {}) }
+    return { kind: d.kind, short: cut(d.short || d.text, SHORT_CHARS), text: cut(between.length > 0 ? `${d.text} (${between.join('; ')})` : d.text, 1_000), ...(d.notBuilt ? { notBuilt: true as const } : {}), ...(isKnown ? { known: true as const } : {}) }
   }
   const below = Map.groupBy(tree.features, (f) => f.under)
   const draftOf = (f: PlacedFeature): DraftFeature => ({
@@ -72,7 +75,7 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     sentence: f.sentence,
     places: placesOf(f.places),
     sources: sourcesOf(f),
-    differences: f.differs.slice(0, L.differences).map(differenceOf),
+    differences: f.differs.slice(0, L.differences).map((d, i) => differenceOf(d, ctx.known?.get(f.code)?.has(i) ?? false)),
     files: f.files,
     documentId: f.page === null ? null : (tree.pageOf.get(f.page) ?? null),
     ...(f.later ? { later: true as const } : {}),
@@ -82,13 +85,19 @@ export function storedTree(tree: WrittenTree & { pageOf: ReadonlyMap<string, str
     ...(ctx.dropped?.has(f.code) ? { state: 'left_out' as const, reason: ctx.dropped.get(f.code)!, isLeftByPerson: true as const } : {}),
     parts: (below.get(f.code) ?? []).map(draftOf),
   })
+  const features = treeOfDraft((below.get(null) ?? []).map(draftOf), { newId: ctx.newId, limits: { ...L }, ...(ctx.language ? { language: ctx.language } : {}) })
+  const idOf = new Map(features.map((f) => [f.code, f.id]))
+  const optionOf = (a: TreeQuestion['answers'][number]): TreeQuestionRow['options'][number] => {
+    const wants = (a.wants ?? []).flatMap((code) => idOf.get(code) ?? []).slice(0, L.answerWants)
+    return { label: cut(a.say, L.answerSayChars), pro: cut(a.pro, L.sentenceChars), con: cut(a.con, L.sentenceChars), ...(wants.length > 0 ? { wants } : {}) }
+  }
   return {
-    features: treeOfDraft((below.get(null) ?? []).map(draftOf), { newId: ctx.newId, limits: { ...L }, ...(ctx.language ? { language: ctx.language } : {}) }),
+    features,
     read: tree.read.slice(0, L.read),
     leftOut: storedLeftOut(tree.leftOut, ctx.names),
     shared: tree.shared.slice(0, L.shared).map((s) => ({ name: s.name, sentence: s.sentence, files: s.files, places: placesOf(s.places) })),
     ...(tree.questions?.length
-      ? { questions: tree.questions.slice(0, L.questions).map((q, i): TreeQuestionRow => ({ id: `q${i + 1}`, text: cut(q.ask, L.questionChars), why: cut(q.why, L.sentenceChars), options: q.answers.slice(0, L.answers).map((a) => ({ label: cut(a.say, L.answerSayChars), pro: cut(a.pro, L.sentenceChars), con: cut(a.con, L.sentenceChars) })), recommended: q.recommended, answer: null })) }
+      ? { questions: tree.questions.slice(0, L.questions).map((q, i): TreeQuestionRow => ({ id: `q${i + 1}`, text: cut(q.ask, L.questionChars), why: cut(q.why, L.sentenceChars), options: q.answers.slice(0, L.answers).map(optionOf), recommended: q.recommended, answer: null })) }
       : {}),
     ...(tree.needs?.length ? { needs: tree.needs.slice(0, L.needs).map((n) => cut(n, L.questionChars)) } : {}),
   }

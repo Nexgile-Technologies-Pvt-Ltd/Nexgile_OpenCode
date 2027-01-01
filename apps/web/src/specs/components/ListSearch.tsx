@@ -23,6 +23,10 @@ export function useHasSearch(count: number, words: string): boolean {
   return had || has
 }
 
+/** Around a search field that nothing else gives a height: above a list in a window. */
+export const SEARCH_IN_WINDOW = '[&_input]:h-9 [&_input]:rounded-md'
+
+/** The field alone. What is around it says how high it is. */
 export function ListSearch(props: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="relative min-w-0">
@@ -35,7 +39,7 @@ export function ListSearch(props: InputHTMLAttributes<HTMLInputElement>) {
 /** The search field in the line above a list, where its name is only read out. */
 export function LineSearch({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string }) {
   return (
-    <div data-line-search="" className="w-full min-w-0 sm:w-64 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
+    <div data-line-search="" className="w-full min-w-0 sm:w-64 [&_input]:h-9 [&_input]:rounded-md">
       <label htmlFor={props.id} className="sr-only">{label}</label>
       <ListSearch {...props} />
     </div>
@@ -66,7 +70,7 @@ export function FoldedSearch({ label, value, ...props }: InputHTMLAttributes<HTM
           <Search aria-hidden="true" className="size-4" />
         </button>
       )}
-      <div ref={place} id={placeId} className={`w-full min-w-0 sm:w-64 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border sm:[&_input]:h-8 ${isShown ? '' : 'max-sm:hidden'}`}>
+      <div ref={place} id={placeId} className={`w-full min-w-0 sm:w-64 [&_input]:h-9 [&_input]:rounded-md sm:[&_input]:h-8 ${isShown ? '' : 'max-sm:hidden'}`}>
         <label htmlFor={props.id} className="sr-only">{label}</label>
         <ListSearch {...props} value={value} />
       </div>

@@ -5,6 +5,7 @@ import { FilterableSelectPopover } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
 import type { LoadedSkill } from '../../../shared/types'
+import { useTranslation } from 'react-i18next'
 
 export interface SkillSelectorPopoverProps {
   open: boolean
@@ -33,6 +34,7 @@ export function SkillSelectorPopover({
   onToggleSlug,
   workspaceId,
 }: SkillSelectorPopoverProps) {
+  const { t } = useTranslation()
   return (
     <FilterableSelectPopover
       open={open}
@@ -43,15 +45,15 @@ export function SkillSelectorPopover({
       getLabel={(skill) => skill.metadata.name}
       isSelected={(skill) => selectedSlugs.includes(skill.slug)}
       onToggle={(skill) => onToggleSlug(skill.slug)}
-      filterPlaceholder="Search skills..."
+      filterPlaceholder={t('selectors.skills.searchSkills')}
       emptyState={(
         <>
-          No skills configured.
+          {t('selectors.skills.noSkillsConfigured')}
           <br />
-          Add skills in Settings.
+          {t('selectors.skills.addSkillsInSettings')}
         </>
       )}
-      noResultsState="No matching skills."
+      noResultsState={t('selectors.skills.noMatchingSkills')}
       minWidth={200}
       maxWidth={320}
       renderItem={(skill, state) => (

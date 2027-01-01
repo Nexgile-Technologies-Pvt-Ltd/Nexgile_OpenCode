@@ -1,6 +1,7 @@
 /** Which parts an area has at a moment, what they need, and what works in the background with them (RDY-1). The rest is in new-parts.integration.ts. */
 import { AREA_PARTS, partsOver, partsUnder } from '@nexgile/agent-spec/parts'
 import type { ServiceState } from '@nexgile/agent-runtime/contracts'
+import { whyNotAcross } from '@nexgile/agent-runtime/connectors'
 import { ManualClock } from '@nexgile/agent-runtime/testing'
 import { describe, expect, test } from 'bun:test'
 import { AREA_FEATURES, type AreaFeature } from '../features.ts'
@@ -145,12 +146,13 @@ describe('what works in the background', () => {
 
 describe('what a part needs', () => {
   const READY: ServiceState = { way: 'gvisor', why: null, browser: { way: null, why: 'This machine has no way to seal a browser.' }, computers: null, workbenches: null } as unknown as ServiceState
-  const ask = (parts: AreaFeature[], { boxes = null, models = {}, services = {}, outside }: { boxes?: ServiceState | null | 'none'; models?: object; services?: object; outside?: 'connected' | 'possible' | null } = {}) => {
+  const ask = (parts: AreaFeature[], { boxes = null, models = {}, services = {}, closed = null, outside }: { boxes?: ServiceState | null | 'none'; models?: object; services?: object; closed?: string | null; outside?: 'connected' | 'possible' | null } = {}) => {
     let asked = 0
     const needs = needsNow({
       settings: { boxes: boxes === 'none' ? null : {}, mail: null, office: null, studio: null, ...services } as never,
       areaSettings: () => ({ of: () => models }) as never,
       boxes: async () => (asked++, boxes === 'none' ? null : boxes),
+      closed: async () => closed,
       ...(outside !== undefined && { outside: () => outside }),
     })
     return needs('finance', parts).then((found) => ({ found, asked }))
@@ -179,6 +181,16 @@ describe('what a part needs', () => {
     expect(await boxNeed({ boxes: READY, outside: 'possible' })).toMatchObject({ must: true, isThere: true })
     // a shell runs in the own network alone
     expect((await ask(['workbench'], { boxes: 'none', outside: 'connected' })).found.get('workbench')![0]).toMatchObject({ must: true, isThere: false })
+  })
+
+  test('a machine on which the closed process does not start cannot have questions across sources, and the page says why', async () => {
+    const why = 'The program that puts the parts of several sources together does not start on this machine.'
+    expect((await ask(['across'])).found.get('across')).toEqual([{ kind: 'closed_process', must: true, roles: [], isThere: true, why: null }])
+    expect((await ask(['across'], { closed: why })).found.get('across')).toEqual([{ kind: 'closed_process', must: true, roles: [], isThere: false, why }])
+    // on this one it does, and then nobody asks it again
+    expect(await whyNotAcross()).toBeNull()
+    const began = performance.now()
+    expect([await whyNotAcross(), performance.now() - began < 20]).toEqual([null, true])
   })
 
   test('one of the roles of a model is enough', async () => {

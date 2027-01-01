@@ -8,8 +8,11 @@ import { defineRoute } from '../define.ts'
 import type { ApiTokenScope } from './api-tokens.ts'
 import { Id, Timestamp } from './common.ts'
 
-/** The parts of the settings that a token can read or write, each with two scopes: `settings_<area>:read` and `settings_<area>:write`. */
-export const SETTINGS_AREAS = ['general', 'people', 'git', 'secrets', 'network', 'tools', 'budgets', 'rules', 'workspaces'] as const
+/**
+ * The parts of the settings that a token can read or write, each with two scopes: `settings_<area>:read` and `settings_<area>:write`. The company map has its own two, `company_map:read` and
+ * `company_map:write`: a token that may set rules is not one that may write in the map.
+ */
+export const SETTINGS_AREAS = ['general', 'people', 'git', 'secrets', 'network', 'tools', 'budgets', 'rules', 'workspaces', 'company_map'] as const
 export type SettingsArea = (typeof SETTINGS_AREAS)[number]
 /** For what the page asks a person to sign in again for: besides the scope of the area, and only for a day. */
 export const SETTINGS_PROTECTED_SCOPE = 'settings_protected:write' satisfies ApiTokenScope
@@ -20,14 +23,14 @@ export const SETTINGS_PROTECTED_DAYS = 1
  * (`settings-kinds.ts`), which only the server reads: a page asks `settingsApi.kinds`.
  */
 export const SETTINGS_KIND_NAMES = [
-  'organization', 'time-zone', 'messages', 'invitations', 'members', 'groups', 'roles', 'role-holders', 'guests', 'company-domain', 'single-sign-on', 'git',
+  'organization', 'time-zone', 'language', 'messages', 'invitations', 'members', 'groups', 'roles', 'role-holders', 'guests', 'company-domain', 'single-sign-on', 'git',
   'git-connections', 'git-sign-ins', 'repositories', 'signing-keys', 'comment-commands', 'reviews', 'approval-rules', 'wiki', 'repository-wikis',
-  'repository-templates', 'repository-names', 'secrets', 'network', 'network-systems', 'containers', 'previews', 'addresses', 'ai-connections',
-  'ai-use', 'ai-policy', 'ai-models', 'ai-hosted-model', 'dictation', 'helpers', 'cowork-specs', 'web-search', 'pictures', 'skills-library',
-  'knowledge-connections', 'knowledge-sources', 'person-sources', 'outside-actions', 'publish-targets', 'data-connections', 'chat-programs',
+  'repository-templates', 'repository-names', 'secrets', 'network', 'network-systems', 'containers', 'file-limit', 'previews', 'published-pages', 'shared-chats', 'own-computers', 'ssh-access', 'addresses', 'ai-connections',
+  'ai-use', 'ai-policy', 'ai-models', 'ai-hosted-model', 'dictation', 'talk', 'helpers', 'cowork-specs', 'web-search', 'pictures', 'skills-library',
+  'knowledge-connections', 'knowledge-sources', 'person-sources', 'outside-actions', 'publish-targets', 'data-connections', 'company-map-entries', 'chat-programs',
   'chat-rooms', 'ticket-answers', 'ticket-starts', 'budgets', 'group-budgets', 'budget-raises', 'group-choices', 'agent-limits', 'rule-sets',
-  'rule-places', 'message-rules', 'message-rules-for-all', 'personal-data', 'secret-files', 'recordings', 'real-test-data', 'accept-one-by-one',
-  'labels', 'label-defaults', 'approval-templates', 'spec-templates', 'requirement-cases', 'spec-terms', 'spec-topics', 'quality-entries',
+  'rule-places', 'message-rules', 'message-rules-for-all', 'plugin-rules', 'plugins', 'plugin-marketplaces', 'cloud-sign-ins', 'personal-secrets', 'personal-data', 'secret-files', 'recordings', 'real-test-data',
+  'accept-one-by-one', 'labels', 'label-defaults', 'approval-templates', 'spec-templates', 'requirement-cases', 'spec-terms', 'spec-topics', 'quality-entries',
   'standards', 'security', 'security-sources', 'security-projects', 'public-code', 'security-searches', 'environments', 'machine-pools',
   'automation-pause', 'automations', 'incident-agents',
 ] as const
@@ -167,9 +170,10 @@ const Org = z.strictObject({ orgId: Id })
 const OfKind = z.strictObject({ orgId: Id, kind: Kind })
 const One = z.strictObject({ orgId: Id, kind: Kind, id: ItemId })
 
-const readScopes = SETTINGS_AREAS.map((area) => `settings_${area}:read` as const)
-const writeScopes = SETTINGS_AREAS.map((area) => `settings_${area}:write` as const)
-export const settingsScopes = (area: SettingsArea) => ({ read: `settings_${area}:read`, write: `settings_${area}:write` }) as const satisfies Record<string, ApiTokenScope>
+const scopesOf = <What extends 'read' | 'write'>(area: SettingsArea, what: What) => (area === 'company_map' ? (`company_map:${what}` as const) : (`settings_${area}:${what}` as const))
+const readScopes = SETTINGS_AREAS.map((area) => scopesOf(area, 'read'))
+const writeScopes = SETTINGS_AREAS.map((area) => scopesOf(area, 'write'))
+export const settingsScopes = (area: SettingsArea) => ({ read: scopesOf(area, 'read'), write: scopesOf(area, 'write') }) as const satisfies Record<string, ApiTokenScope>
 /** The scopes of the settings, for the page of the tokens. */
 export const isSettingsScope = (scope: string): boolean => scope.startsWith('settings_')
 

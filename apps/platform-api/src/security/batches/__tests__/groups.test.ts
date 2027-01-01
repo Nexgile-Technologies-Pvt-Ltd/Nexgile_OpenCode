@@ -1,6 +1,6 @@
 /** Which findings one pull request repairs together (SCN-3), and what it says about the entries that it closes. */
 import { describe, expect, test } from 'bun:test'
-import { closesOf, GROUP_LIMITS, type Groupable, groupsOf } from '../groups.ts'
+import { closesOf, GROUP_LIMITS, type Groupable, groupsOf, SMALL_LIMITS } from '../groups.ts'
 import { withEntries } from '../names.ts'
 
 let last = 0
@@ -51,6 +51,16 @@ describe('one kind of mistake', () => {
     const files = pieces.map(({ findings }) => new Set(findings.map(({ path }) => path)))
     for (const [i, a] of files.entries()) for (const b of files.slice(i + 1)) expect([...a].filter((path) => b.has(path))).toEqual([])
     expect(pieces.flatMap(({ findings }) => findings)).toHaveLength(62)
+  })
+  test('a slow place, a missing test or a barrier is a change of its own: small pull requests, and one alone is still no group', () => {
+    const slow = (path: string) => one({ area: 'speed', kind: 'query_in_loop', groupKey: 'speed:query_in_loop', path })
+    const { pieces } = groupsOf(Array.from({ length: 12 }, (_, n) => slow(`src/f${n}.ts`)), all).groups[0]!
+    expect(pieces.map(({ findings }) => findings.length)).toEqual([5, 5, 2])
+    // four places in each of three files: a file is never in two of them
+    const dense = groupsOf(Array.from({ length: 12 }, (_, n) => slow(`src/f${n % 3}.ts`)), all).groups[0]!.pieces
+    expect(dense.map(({ findings }) => new Set(findings.map(({ path }) => path)).size)).toEqual([1, 1, 1])
+    for (const { findings } of dense) expect(findings.length).toBeLessThanOrEqual(SMALL_LIMITS.findingsPerPullRequest)
+    expect(groupsOf([slow('src/a.ts')], all).groups).toEqual([])
   })
   test('one alone is no group; kinds do not mix; a kind that we do not know is named by its rule', () => {
     const { groups } = groupsOf([one(), one({ kind: 'xss', groupKey: 'security/xss' }), one({ kind: 'other', groupKey: 'security/other:R7', rule: 'R7' }), one({ kind: 'other', groupKey: 'security/other:R7', rule: 'R7' })], all)

@@ -302,6 +302,19 @@ describe('taking the change that a finding offers', () => {
     expect(await markdownOf(doc)).toBe('# Design\n\nOrders are kept. Search is quick. It answers **within 2 seconds**. The price is **gross**.\n')
   })
 
+  test('at a heading a sentence stands below it and never takes its place, also one that was offered before; another name for it does', async () => {
+    const doc = await newSpec({ design: '# Design\n\n## Overview\n\n## Architecture\n\n## How it looks\n\n## Error Handling\n' })
+    const below = await finding(doc, 'Architecture', say('The opening hours are those on the door.', 'Those on the door'), { kind: 'missing' })
+    const after = await finding(doc, 'Overview', { change: 'insert', text: 'It tells the customer.', label: 'Say what it does' }, { kind: 'missing' })
+    const name = await finding(doc, 'How it looks', say('How it looks on a phone', 'Name the phone'))
+    const before = await finding(doc, 'Error Handling', { change: 'insert', text: 'Nothing is sent twice.', label: 'Say it' }, { kind: 'missing' })
+    await w.t.admin`update spec_comment_threads set offer = offer || '{"change":"replace"}'::jsonb where id = ${before}`
+    // the card says what the press does
+    expect(await Promise.all([below, after, name].map(async (id) => (await threadOf(P.editor, id)).offer?.change))).toEqual(['insert', 'insert', 'replace'])
+    expect((await take(P.editor, doc, [below, after, name, before], { accept: true })).map((i) => i.state)).toEqual(['accepted', 'accepted', 'accepted', 'accepted'])
+    expect(await markdownOf(doc)).toBe('# Design\n\n## Overview\n\nIt tells the customer.\n\n## Architecture\n\nThe opening hours are those on the door.\n\n## How it looks on a phone\n\n## Error Handling\n\nNothing is sent twice.\n')
+  })
+
   const TWO = `# Requirements: Basket
 
 ## Requirement 1: Keep a basket

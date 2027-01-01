@@ -6,6 +6,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, History, RotateCcw } from 'lucide-react'
 import type { ProjectLibraryEntry, ProjectLibraryVersionEntry } from '@nexgile/shared/projects'
@@ -17,7 +18,8 @@ interface LibraryVersionsProps {
   busy: boolean
   formatSize: (bytes: number) => string
   onOpen: (version: ProjectLibraryVersionEntry) => void
-  onRestore: (version: ProjectLibraryVersionEntry) => Promise<void> | void
+  /** Absent: the person may read the versions, not bring one back. */
+  onRestore?: (version: ProjectLibraryVersionEntry) => Promise<void> | void
 }
 
 /** The "v3" badge: shown once a file has more than one version. */
@@ -56,7 +58,7 @@ export function LibraryVersions({ entry, busy, formatSize, onOpen, onRestore }: 
           {t('projectLibrary.versions')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-[26rem] max-w-[calc(100vw-2rem)] p-1" data-testid="library-versions-list">
+      <PopoverContent align="end" className="max-h-[min(26rem,var(--radix-popover-content-available-height))] w-[26rem] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain p-1" data-testid="library-versions-list">
         <ul aria-label={t('projectLibrary.versionsOf', { name: entry.name })}>
           {shown.map((version) => {
             const label = t('projectLibrary.versionShort', { n: version.n })
@@ -79,7 +81,7 @@ export function LibraryVersions({ entry, busy, formatSize, onOpen, onRestore }: 
                     )}
                   </div>
                   <div className="truncate whitespace-nowrap text-label-sm text-tertiary tabular-nums">
-                    {new Date(version.copiedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {formatSize(version.size)}
+                    {new Date(version.copiedAt).toLocaleString(shownLocale(), { dateStyle: 'medium', timeStyle: 'short' })} · {formatSize(version.size)}
                   </div>
                 </div>
                 <Button
@@ -92,7 +94,7 @@ export function LibraryVersions({ entry, busy, formatSize, onOpen, onRestore }: 
                   <ExternalLink className="size-3.5" />
                   {t('deliverables.open')}
                 </Button>
-                {!version.current && (
+                {!version.current && onRestore && (
                   <Button
                     size="sm"
                     variant="ghost"

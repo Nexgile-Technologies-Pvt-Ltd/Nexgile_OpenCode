@@ -185,7 +185,12 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
     return slide.getBoundingClientRect().height * more(slide.scrollHeight, slide.clientHeight) <= win.innerHeight + 1 && more(slide.scrollWidth, slide.clientWidth) === 1
   }
   const fit = (slide: Element | undefined) => {
-    if (!(slide instanceof HTMLElement) || isWhole(slide, 1)) return
+    if (!(slide instanceof HTMLElement)) return
+    // text in a narrow column gets the whole width before anything gets smaller
+    for (const isWide of [false, true]) {
+      slide.toggleAttribute('data-ng-wide', isWide)
+      if (isWhole(slide, 1)) return
+    }
     let [small, large] = [config.leastSize, 1]
     for (let i = 0; i < 7; i++) {
       const size = (small + large) / 2
@@ -209,8 +214,8 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
   // ── presses ─────────────────────────────────────────────────────────────────
   const place = (event: MouseEvent, at: Element) => {
     const box = at.getBoundingClientRect()
-    // Enter on something that has the focus is a press without a place
-    const isByKey = event.detail === 0 && event.clientX === 0 && event.clientY === 0
+    // Enter on something that has the focus is a press without a place. Firefox counts it on a link like one of a mouse, and says that it came from the keys
+    const isByKey = (event.detail === 0 || (event as { mozInputSource?: number }).mozInputSource === 6) && event.clientX === 0 && event.clientY === 0
     const x = (isByKey ? box.left + box.width / 2 : event.clientX) + win.scrollX
     const y = (isByKey ? box.top + box.height / 2 : event.clientY) + win.scrollY
     const share = (value: number, size: number) => Math.min(Math.max(value / Math.max(size, 1), 0), 1)
@@ -319,6 +324,7 @@ const STYLE = [
   'html[data-ng-slides] section[data-slide]{box-sizing:border-box;width:100%;max-width:none;min-height:100vh;margin:0}',
   // the space above a heading stays in its slide, or the page would be higher than the screen; `:where` lets the slide's own layout win
   ':where(html[data-ng-slides] section[data-slide]){display:flow-root}',
+  'html[data-ng-slides] section[data-slide][data-ng-wide]>:is(p,ul,ol,dl,blockquote){max-width:none!important}',
   'html[data-ng-slides] section[data-slide][data-ng-smaller]{zoom:var(--ng-size)!important;min-height:var(--ng-height)!important;max-height:none!important}',
   '@media screen{html[data-ng-slides] section[data-slide]:not([data-ng-now]){display:none!important}}',
   '@page{margin:0}',

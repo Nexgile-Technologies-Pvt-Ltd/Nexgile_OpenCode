@@ -15,6 +15,7 @@
  * (`members`), is not listed there.
  */
 import type { ComponentType } from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { memberAllows, personalSpaceAllows, type FlagKey, type MemberStanding, type StudioGapsGroup } from '@nexgile/platform-client'
 
 /** The groups of the navigation, in its order, with the key of each name. */
@@ -50,6 +51,12 @@ export interface OrgSettingsPageDef {
   gap?: StudioGapsGroup
   /** A page of a feature that is off by default: not in the navigation while it is off for the person, and its address says so (`FlagGate`). */
   flag?: FlagKey
+  /** With `flag`: the flags of other parts that the page belongs to as well. It is there as soon as one of all of them is on. */
+  flagOr?: readonly FlagKey[]
+  /** With `flag`: an installation for one organisation has it in any case, for the parts that only such an installation has (CTL-10). */
+  ofOwnInstallation?: boolean
+  /** The page says itself what it shows while its switches are off: a part of it that is in use goes on without them. */
+  ownGate?: boolean
   /** The page in the navigation that it belongs to, and is opened from: it does not stand there itself, and that one is marked while it is open. */
   under?: string
   load: () => Promise<{ default: ComponentType }>
@@ -92,6 +99,12 @@ export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'teamOnly'>
   return def.action === undefined || memberAllows(who, def.action)
 }
 
+/**
+ * The pages made of parts of Specs or Studio, which are in English until their turn (EVR-5): all of such a page is in English, whatever language the person reads. They are
+ * named here and not with each page, because the language of the first page is chosen before `pages/index.ts` is loaded.
+ */
+export const ENGLISH_PAGES: ReadonlySet<string> = new Set(['automations', 'connections', 'knowledge', 'mail-designs', 'new-parts', 'unread-files'])
+
 /** What a page says to somebody whose role may not see it: who can open it, so that nobody asks an admin for an owner's page. */
 export function notAllowedKey(def: Pick<OrgSettingsPageDef, 'action'>): string {
   return pageAllowed(def, { role: 'admin' }) ? 'web.settings.notAllowed' : 'web.settings.notAllowedOwner'
@@ -114,7 +127,7 @@ export class OrgSettingsRegistry {
 
   /** Every registered page, in navigation order: by group, then by `order` (then by id, so equal orders never swap). */
   all(): OrgSettingsPageDef[] {
-    return [...this.pages.values()].sort((a, b) => GROUP_IDS.indexOf(pageGroup(a)) - GROUP_IDS.indexOf(pageGroup(b)) || pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id))
+    return [...this.pages.values()].sort((a, b) => GROUP_IDS.indexOf(pageGroup(a)) - GROUP_IDS.indexOf(pageGroup(b)) || pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id, shownLocale()))
   }
 
   /** The pages `who` may see, in navigation order (`personal`: in a personal space). */

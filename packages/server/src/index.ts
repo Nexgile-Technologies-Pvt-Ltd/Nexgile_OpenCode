@@ -3,7 +3,7 @@
  * @nexgile/server — headless server, kept as an INTERNAL test tool only.
  *
  * Nexgile Code is a desktop app; this server is not shipped in any release
- * (issue #7). It exists so the internal CLI (`apps/cli --validate-server`) can
+ * (issue #7). It exists so the internal test client (`apps/test-client --validate-server`) can
  * exercise the RPC handlers without launching Electron.
  *
  * Usage:

@@ -23,6 +23,7 @@ import { asReader, forModel, isDbUnavailable, UNKNOWN_MODEL, withoutFiles, witho
 import type { z } from 'zod'
 import type { CoworkCall } from '../../cowork/access.ts'
 import type { CoworkCaller } from '../cowork/access.ts'
+import type { MapCaller } from '../company-map/access.ts'
 import { COWORK_CLIENT_ID } from '../../modules/oauth/cowork-client.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -84,6 +85,8 @@ export interface McpToolContext {
   cowork?: CoworkCall | null
   /** DOR-3: what the endpoint knows of a caller whose sign-in has a scope of Cowork (mcp/cowork/access.ts); absent for every other one. */
   codeThreads?: CoworkCaller
+  /** USE-8: the same for a caller whose sign-in has a scope of the company map (mcp/company-map/access.ts). */
+  companyMap?: MapCaller
   /** WIS-3: whether the tool for the wikis of repositories is there for the caller (read-repository-wiki.ts `hasWikis`). */
   hasWikis?: boolean
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */

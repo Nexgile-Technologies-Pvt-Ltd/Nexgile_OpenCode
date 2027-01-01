@@ -59,6 +59,8 @@ export interface RoundResult {
   told: number
 }
 
+/** A look that fails with one of these: nobody has said where the source can be looked at. */
+const NOT_SET_UP: readonly string[] = ['no_folder_named', 'no_description']
 /** Longer than any look takes. After it, another program may try. */
 const LEASE_MS = 15 * 60_000
 /** The largest database has thousands of entries: between them the program does its other work. */
@@ -92,7 +94,7 @@ export class SourceWatch {
         result.failed++
         const { failures } = await this.deps.store.inArea(areaId, async (tx) => {
           const at = this.deps.clock.now()
-          const row = await endSourceLook(tx, { kind, source }, { at, nextAt: new Date(at.getTime() + LOOK_AGAIN_AFTER_FAILURE_MS), why: failed.message })
+          const row = await endSourceLook(tx, { kind, source }, { at, nextAt: new Date(at.getTime() + LOOK_AGAIN_AFTER_FAILURE_MS), why: failed.message, isNotSetUp: NOT_SET_UP.includes(failed.code) })
           await tellUnseen(tx, row, all, at)
           return row
         }, 'map.no_look')
@@ -158,7 +160,7 @@ export class SourceWatch {
       return { ok: true, seen: await each(entries, (entry) => service.evidence(needOf(entry) as ServiceNeed)) }
     }
     const { documentsFolder } = this.deps.settingsOf(areaId)
-    const answer: DocumentLook = documentsFolder === null ? { ok: false, code: 'no_folder', message: 'The settings of the area name no folder with documents.' } : await lookAtDocument(documentsFolder, source)
+    const answer: DocumentLook = documentsFolder === null ? { ok: false, code: 'no_folder_named', message: 'The settings of the area name no folder with documents.' } : await lookAtDocument(documentsFolder, source)
     if (!answer.ok) return answer
     return { ok: true, seen: await each(entries, (entry) => ({ ok: true, evidence: documentEvidence(needOf(entry) as DocumentNeed, answer.now) })) }
   }

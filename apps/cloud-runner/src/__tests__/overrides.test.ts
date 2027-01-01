@@ -10,6 +10,7 @@ import { homedir, tmpdir } from 'node:os'
 import { dirname, basename, join } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
+import { setCloudDenyList } from '@nexgile/shared/agent/cloud-path-guard'
 import { RPC_CHANNELS, type DirectoryListingResult } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
@@ -159,6 +160,33 @@ describe.skipIf(!posix)('insideWorkspaceFolders', () => {
       expect(await insideWorkspaceFolders(paths, allowed)).toBe(expected)
     })
   }
+
+  it('refuses what the runner keeps in the temporary folder for itself or one person, a folder that holds it, and a link to it', async () => {
+    const saved = process.env.NEXGILE_SANDBOX_REQUIRED
+    const scratch = mkdtempSync(join(tmpdir(), 'overrides-closed-'))
+    const own = join(scratch, '.nexgile-own')
+    mkdirSync(own)
+    writeFileSync(join(own, 'known.json'), '{}')
+    symlinkSync(own, join(repo, 'own-link'))
+    setCloudDenyList([{ path: own, pathClass: 'run', kind: 'tree' }])
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+    try {
+      const closed = [join(own, 'known.json'), own, scratch, join(repo, 'own-link', 'known.json'), join(own, 'new.txt')]
+      for (const path of closed) expect([path, await insideWorkspaceFolders([path], allowed)]).toEqual([path, false])
+      for (const path of [join(scratch, 'a.txt'), join(repo, 'README.md'), workspace]) expect([path, await insideWorkspaceFolders([path], allowed)]).toEqual([path, true])
+      // A channel that reads a file never gets there
+      const { core, calls } = recorder()
+      const read = confinedPathOverride('file:read', { sessionManager: { getSessions: () => [] } } as never, CONFINED_PATH_CHANNELS['file:read']!)(core)
+      await expect(read(ctx(null), join(own, 'known.json'))).rejects.toThrow(OUTSIDE_WORKSPACE_REFUSED)
+      expect(calls).toEqual([])
+    } finally {
+      setCloudDenyList(null)
+      if (saved === undefined) delete process.env.NEXGILE_SANDBOX_REQUIRED
+      else process.env.NEXGILE_SANDBOX_REQUIRED = saved
+      rmSync(scratch, { recursive: true, force: true })
+      rmSync(join(repo, 'own-link'), { force: true })
+    }
+  })
 
   it('without workspace folders only the temporary folder is allowed', async () => {
     expect(await insideWorkspaceFolders([join(repo, 'README.md')], [])).toBe(false)

@@ -14,7 +14,9 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
 - **Where several sets meet, the strictest counts for each single rule.** A workspace can hold the set of its repository, one of the group of the person who
   writes, and one of the scheduled task that runs. "What holds here?" shows for each rule what counts, and which set makes it so.
 - **A set of a repository or a workspace** counts for everything in the workspace: chats, threads, sub-tasks, scheduled runs and its own machine for a thread.
-- **A set of a group** counts for the work of the people in it, in every workspace. Where several people write to one chat, the sets of all of them count. A sub-task
+- **A set of a repository or a workspace can open [a system of your own network](inner-systems.md)**, which an Owner or Admin chose under **Network access**. This is the one thing that a
+  workspace has more through a set, and it is not a rule of the set: **Network access** names the sets, and a deleted set opens nothing.
+- **A set of a [group](groups.md)** counts for the work of the people in it, in every workspace. Where several people write to one chat, the sets of all of them count. A sub-task
   and a thread have the people of the chat that started them. What nobody started counts as the work of the owner of the workspace.
 - **A set of a task, an automation or a door** counts for the work that comes from it, and for all threads and sub-tasks that it starts.
 - **A change holds within a minute**, without a restart: the runner hears of it with its next heartbeat. A turn that works with a model that is no longer allowed
@@ -34,6 +36,8 @@ It stands behind the switch [`cloud.rule_sets`](../runbooks/kill-switches.md#clo
 | `network` | only these addresses, with or without the registries of packages | what both allow | the proxy of the chat's sandbox, and the web tools |
 | `sources` | only these sources and MCP servers | what both allow | the runner, when a source is offered and at each call |
 | `skills` | only these skills | what both allow | the runner, when a skill is offered and at each use |
+| `plugins` | only these [plugins](plugin-rules.md) | what both allow | the runner, before anything of a plugin is used |
+| `givenPlugins` | these plugins are always there; each has to be on the organisation's list | all of both, but for those that the other one does not allow | the runner, in the same place |
 | `secrets` | only these of the secrets that the workspace gets otherwise | what both allow | the platform for the sets of the workspace, when it hands secrets out; the runner for those of a person, a task, an automation or a door, for each command |
 | `threadsAtOnce` | how many threads of a workspace work at the same time | the smaller number | the coordinator: the others wait and say why |
 | `threadsADay` | how many threads a workspace starts in a day | the smaller number | the coordinator, and the doors from outside |
@@ -55,6 +59,20 @@ all. Everything else that is not named is refused, also for commands of the agen
 
 Two sets stand ready to begin with: **Strict** (asks before everything, packages only, four threads, nothing is shared or merges by itself) and **Trying things out**
 (auto mode, two threads at a time and twenty a day, a small machine). They are ordinary sets: change them or delete them.
+
+## Who tried it
+
+When a rule keeps an agent, a terminal or a schedule from something, whoever wanted it reads the sentence that says so and names the set. Administrators read it in the
+[audit log](audit-log.md) as `workspace.work_refused`: when, in which workspace and chat, for whom, which rule, and for `network` which address. The same row says when a
+[right was missing](roles.md#what-the-agent-may-do-for-somebody) (`by`: `right`). No command, file name or message is in it.
+
+- An agent that is refused often tries again, and one page can ask for a hundred addresses. So the same thing stands there once an hour for a chat and its person, and at
+  most 20 things of one chat in an hour.
+- `threadsAtOnce` refuses nothing: the others wait, and the chat of the workstream says so. `mode`, `approvals`, `secrets` and `size` hold before the work begins or ask a person first.
+- What a rule for messages finds has [a list of its own](message-rules.md). What the platform refuses at a door has rows of its own ([threads-from-other-tools.md](threads-from-other-tools.md)).
+- A size or a sharing that the platform itself refuses because of a set stands there as `authz.denied`, with the person, the action `rule_set.size` or `rule_set.sharing`
+  and the reason `rule_set`. Where the organisation's own rules for apps, chats and published pages say no, the reason is `preview_rules`, `shared_chat_rule` or `reach`.
+- A workspace whose runner is older than this tells nothing until it starts with today's image. What it cannot send while the platform is away it sends later.
 
 ## How a workspace gets them
 
@@ -81,7 +99,7 @@ own that no command of an agent can reach.
 | `GET /api/v1/orgs/:orgId/rule-sets` | all sets with their rules and places, and what the organisation itself says |
 | `POST /api/v1/orgs/:orgId/rule-sets` `{ name, description?, ready?, rules }` | makes one; 409 `name_taken`, 422 `limit_reached` at 200 sets |
 | `PATCH /api/v1/orgs/:orgId/rule-sets/:setId` `{ expectedVersion, name?, description?, rules? }` | changes it; 409 `version_conflict` when somebody else was first |
-| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
+| `DELETE /api/v1/orgs/:orgId/rule-sets/:setId?expectedVersion=&evenInUse=` | deletes it, and with it the [rules for messages](message-rules.md) that hold only with it; 409 `rule_set_in_use` when it holds somewhere and `evenInUse=true` is missing |
 | `GET /api/v1/orgs/:orgId/rule-sets/:setId/places?q=&offset=` | where it holds, 50 on a page |
 | `POST /api/v1/orgs/:orgId/rule-sets/:setId/places` `{ to: [{ kind, id, workspaceId? }] }` | gives it to a `repository`, `group`, `directory` (a group of the company's directory), `workspace`, `task` (with its workspace), `automation` or `door`; up to 100 at once, all or none |
 | `DELETE /api/v1/orgs/:orgId/rule-sets/:setId/places/:placeId` | takes it away |
@@ -90,6 +108,10 @@ own that no command of an agent can reach.
 All of them need the right "Manage sets of rules" (`rules.manage`; Owners and Admins, and [own roles](roles.md) that have it), and a token the scope `rules:write`
 ([api-tokens.md](api-tokens.md)). `rules-here` and the search for places are for people only. Each change is in the [audit log](audit-log.md) as `rule_set.created`,
 `.changed`, `.deleted`, `.given` or `.taken`, with the kinds of rules and never with their content.
+
+Two things come with a set besides its rules: [systems of your network](inner-systems.md) that are open for it, and a [cloud sign-in](cloud-sign-in.md) for it. Giving such a set to
+a further place opens them there, so it needs the right for that as well: `organisation.change` for systems (a repository or a workspace), `secrets.manage` for a cloud sign-in (any
+place), and a token a scope for it. Without it the answer is 403 `right_missing` with the `rights` that are missing. Taking a set away needs neither.
 
 ## For whoever changes the code
 
@@ -104,4 +126,6 @@ All of them need the right "Manage sets of rules" (`rules.manage`; Owners and Ad
   holds what it is told: the addresses, and the secrets that a command does not get any more (`set_rules`, `chat-rules.ts` there; before its first call, at each
   change and before each answer to a call). Whatever else starts something in another process has to tell it too. `apps/web/e2e/rule-sets-in-a-workspace.e2e.ts`
   tries every kind of rule from inside a real workspace.
+- Whatever refuses something for a rule or a missing right calls `noteRefusedWork` of `@nexgile/shared/rule-sets/refused-work` where it is tried, not where it is only asked
+  (a list of what is offered). The runner makes the event `work.refused` of it (`apps/cloud-runner/src/refused-work.ts`), the platform the row (`apps/platform-api/src/cowork/refused-work.ts`).
 - Tables: `org_rule_sets`, `org_rule_set_places` and `workspace_rules_held` ([database.md](database.md)).

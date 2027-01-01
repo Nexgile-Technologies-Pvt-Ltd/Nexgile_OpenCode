@@ -41,6 +41,7 @@ import {
   selectionQuote,
   textRoot,
 } from './artifact-selection-dom'
+import { useUnchangedSince } from '@/hooks/useTypedOn'
 
 interface Picked {
   selection: ArtifactSelection
@@ -343,15 +344,17 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
   }, [picked, field, putAway])
 
   const sendAsk = useSendAskToChange(workspaceId, artifact.id, besideSessionId)
+  const askSince = useUnchangedSince(instruction)
   const send = React.useCallback(async () => {
     if (!selection || !instruction.trim() || sending) return
     setSending(true)
     try {
-      if (await sendAsk(version, selection, instruction)) close()
+      const isAskOfThen = askSince()
+      if (await sendAsk(version, selection, instruction) && isAskOfThen()) close()
     } finally {
       setSending(false)
     }
-  }, [selection, instruction, sending, version, sendAsk, close])
+  }, [selection, instruction, sending, version, sendAsk, askSince, close])
 
   // Ask agent: the part quoted in a chat's message box. The creation's popup over that chat closes,
   // so the person can type there at once.
@@ -423,7 +426,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
             aria-label={t('artifacts.ask.slideField')}
             value={field}
             onChange={(e) => setField(e.target.value as SlideField | '')}
-            className="mb-2 h-8 w-full rounded-lg border border-foreground/[0.13] bg-background px-2 text-[0.8125rem]"
+            className="mb-2 h-8 w-full rounded-lg border border-[color:var(--border-control)] bg-background px-2 text-[0.8125rem]"
             data-testid="artifact-ask-field"
           >
             <option value="">{t('artifacts.ask.wholeSlide')}</option>
@@ -451,7 +454,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
           }}
           placeholder={t('artifacts.edit.typeChange')}
           aria-label={t('artifacts.ask.instruction')}
-          className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+          className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-focus focus:bg-background"
           data-testid="artifact-ask-input"
         />
         <div className="mx-0.5 mt-1.5 truncate text-[0.75rem] text-tertiary" data-testid="artifact-ask-part">{part}</div>

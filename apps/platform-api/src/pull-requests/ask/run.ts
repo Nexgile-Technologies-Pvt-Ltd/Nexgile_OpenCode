@@ -11,13 +11,14 @@ import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { filePage } from '../../specs/repo-sync/host-pages.ts'
 import { ownerAndName } from '../../specs/repo-sync/store.ts'
-import { ModelRefused } from '../../wiki/model.ts'
+import { isKeptFrom, ModelRefused } from '../../wiki/model.ts'
 import { mayRead } from '../access.ts'
 import type { Spent } from '../explain/store.ts'
 import { ChangedLines, linesAt } from '../lines.ts'
 import { problemOf, type PullRequestReader } from '../read.ts'
 import type { PeopleReviewsEnv } from '../review/env.ts'
 import { repositoryById, type RepositoryRow } from '../store.ts'
+import { forModel } from '../explain/question.ts'
 import { answeredIn, ASK_LIMITS, askOf, sourceOf, wantedFile, type SourceFile } from './question.ts'
 import { holdOn, holdQuestion, letQuestionGo, questionsOf, saveAnswer, type HeldQuestion, type KeptAnswer, type QuestionRow } from './store.ts'
 
@@ -93,11 +94,13 @@ async function write(env: PeopleReviewsEnv, reader: PullRequestReader, orgId: st
   // of a commit that is not the newest any more only what is still in memory can be had: then it is about the newest one
   const { request } = await reader.request(orgId, repository, number)
   const head = request.headSha
-  const [{ files, groups }, commits, names] = await Promise.all([
+  const [{ files: all, groups }, commits, names] = await Promise.all([
     reader.differences(orgId, repository, number, head), reader.commits(orgId, repository, number, head).then((c) => c.commits, () => []), namesAt(env, orgId, repository, head),
   ])
   const model = await env.answers.of(orgId, null, { userId, repositoryIds: [repositoryId] })
   if (!model) throw new Ends('no_model')
+  const isKept = (path: string): boolean => isKeptFrom(model, path)
+  const files = forModel(all, isKept)
   const changed = new ChangedLines(files)
   const marked = held.place && head === headSha ? linesAt(held.place, changed) : null
   const read: SourceFile[] = []
@@ -126,7 +129,8 @@ async function write(env: PeopleReviewsEnv, reader: PullRequestReader, orgId: st
       })
       return { content: { text: said.text, places, read: [...new Set(read.map((f) => f.path))].slice(0, 40) }, model: model.name }
     }
-    await more(env, orgId, repository, head, said.read, read, missing)
+    missing.push(...said.read.filter((name) => isKept(wantedFile(name)?.path ?? '')))
+    await more(env, orgId, repository, head, said.read.filter((name) => !isKept(wantedFile(name)?.path ?? '')), read, missing)
   }
   throw new Ends('answer')
 }

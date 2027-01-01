@@ -9,7 +9,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { Download, FolderInput, Globe, Library, Send, Upload } from 'lucide-react'
+import { Download, FolderInput, Globe, Library, Link2, Send, Upload } from 'lucide-react'
 import type { ArtifactConfig } from '@nexgile/core/types'
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
 import type { ArtifactExportDestination } from '@nexgile/shared/artifacts/export-formats'
@@ -36,11 +36,13 @@ export interface ArtifactExportMenuItemsProps {
   onExport: (exporterId: string, destination: ArtifactExportDestination) => void
   /** ART-41: Send a copy… (a .nexgile-artifact file), when the policy lets copies leave */
   share?: () => void
+  /** SHW-3: gives it an address that others open while the workspace sleeps, where the host can */
+  putOnline?: () => void
   /** ART-41: Publish to Claude, for a type that draws as a page; `reason` says why it is unavailable */
   publish?: { reason?: string; published?: boolean; run: () => void }
 }
 
-export function ArtifactExportMenuItems({ parts, artifact, exporters, download, disabled, onExport, share, publish }: ArtifactExportMenuItemsProps) {
+export function ArtifactExportMenuItems({ parts, artifact, exporters, download, disabled, onExport, share, putOnline, publish }: ArtifactExportMenuItemsProps) {
   const { t } = useTranslation()
   const { Item, Separator, Sub, SubTrigger, SubContent } = parts
   const label = (exporter: ArtifactExporter) => t(exporter.labelKey, exporter.labelValues?.(artifact) ?? {})
@@ -94,7 +96,13 @@ export function ArtifactExportMenuItems({ parts, artifact, exporters, download, 
           </SubContent>
         </Sub>
       )}
-      {(share || publish) && <Separator />}
+      {(share || putOnline || publish) && <Separator />}
+      {putOnline && (
+        <Item disabled={disabled} onSelect={() => putOnline()} data-testid="artifact-put-online">
+          <Link2 />
+          {t('artifacts.share.putOnline')}
+        </Item>
+      )}
       {share && (
         <Item disabled={disabled} onSelect={() => share()} data-testid="artifact-send-copy">
           <Send />

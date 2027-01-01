@@ -13,12 +13,14 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { reasonOf } from '../../shell/errors'
 import { LoadingRows } from '../../shell/LoadingState'
+import { wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
-import { focusLater } from '../meanwhile'
+import { focusLater, type Press } from '../meanwhile'
+import { MoreNotSeen, notSeen } from '../not-seen'
 import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { useStep } from '../release/parts'
@@ -72,7 +74,7 @@ interface NewJudgeProps extends PanelProps {
   /** A judge to begin with. */
   from: Draft | null
   /** Saved. `isWanted`: the project shall have it too. */
-  onMade(judge: StudioJudge, isWanted: boolean): Promise<void>
+  onMade(judge: StudioJudge, isWanted: boolean, go: Press['go']): Promise<void>
 }
 
 export function NewJudge({ client, params, roles, heading, start, from, onCode, onMade }: NewJudgeProps) {
@@ -91,14 +93,14 @@ export function NewJudge({ client, params, roles, heading, start, from, onCode, 
     setIsSent(true)
     setRefused(NOTHING_REFUSED)
     if (problemsOf(draft).size > 0) return
-    void run('make', async () => {
+    void run('make', async ({ go }) => {
       const body = { file: cleaned(draft) as unknown as Record<string, unknown> }
       const made = await once(body, (idempotencyKey) => client.call('studio.judges.create', { params: { orgId }, body }, { idempotencyKey })).catch((caught: unknown) => {
         setRefused(wrongFields(caught))
         throw caught
       })
       keep(null)
-      await onMade(made, isWanted)
+      await onMade(made, isWanted, go)
     })
   }
   return (
@@ -142,7 +144,7 @@ interface JudgePanelProps extends PanelProps {
   onSay(words: string): void
   /** Something of this judge is another one now. */
   onChanged(): void
-  onDeleted(title: string): void
+  onDeleted(title: string, go: Press['go']): void
   /** Takes the newest version into the project. */
   onTake(name: string, version: number): void
   isTaking: boolean
@@ -167,6 +169,8 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
   /** Its text is written in a project (EVA-5), so there is no form for it here. */
   const isProgram = judge?.language != null
   const waits = value?.waits ?? null
+  /** Projects that keep it when it is deleted. */
+  const having = value ? value.uses.length + value.unseen : 0
   const title = judge ? written(judge.title) : t('studio.judges.one')
   // The heading stays while the judge is read: it has the focus
   return (
@@ -216,6 +220,7 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
             )}
             <Versions judge={judge} versions={value.versions} onLook={(version) => setDialog({ version })} />
             <Uses id={id} judge={judge} uses={value.uses} orgSlug={orgSlug} />
+            <MoreNotSeen unseen={value.unseen} seen={value.uses.length} />
             {isMine && <button type="button" onClick={() => setDialog('delete')} className="w-fit rounded-md px-2 py-1.5 text-label-sm font-medium text-destructive outline-none hover:bg-destructive/5 focus-visible:ring-2 focus-visible:ring-accent" data-delete-judge="">{t('studio.judges.delete.button')}</button>}
           </>
         )}
@@ -223,12 +228,13 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
       {value && judge && judge.counts.kind !== 'program' && !isProgram && <AsPeople client={client} params={params} orgSlug={orgSlug} judge={judge} scale={read?.kind === 'model' ? read.scale : null} mayEdit={mayEdit} onSay={onSay} onChanged={changed} />}
       {dialog === 'delete' && value && (
         <ConfirmDialog
-          danger name="delete-judge" title={t('studio.judges.delete.title', { title })} description={<p>{t('studio.judges.delete.about', { count: value.uses.length, number: formatNumber(value.uses.length) })}</p>} confirmLabel={t('studio.judges.delete.button')} busyLabel={t('studio.judges.delete.busy')} onClose={() => setDialog(null)}
+          danger name="delete-judge" title={t('studio.judges.delete.title', { title })} description={<p>{t('studio.judges.delete.about', { count: having, number: formatNumber(having) })} {notSeen(t, value.unseen, having)}</p>} confirmLabel={t('studio.judges.delete.button')} busyLabel={t('studio.judges.delete.busy')} onClose={() => setDialog(null)}
           onConfirm={async () => {
+            const go = wayFromHere()
             await untilGone(client.call('studio.judges.delete', { params: { orgId, judgeId: id } }))
             setDialog(null)
             keepUnsent(`judge.${orgId}.${id}`, null)
-            onDeleted(title)
+            onDeleted(title, go)
           }}
         />
       )}
@@ -371,7 +377,7 @@ function InProject({ has, newest, orgSlug, projectId, mayEdit, isTaking, onTake,
             </p>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               {isOld && mayEdit && <SecondaryButton disabled={isTaking} onClick={() => onTake(one.name, newest.version)} data-take-version={newest.version}>{t('studio.judges.inProject.take', { version: newest.version })}</SecondaryButton>}
-              {hrefOfProgram && <ShellLink href={hrefOfProgram(one.name)} className={LINK} data-judge-page={one.name}>{t('studio.judges.program.shown.page')}</ShellLink>}
+              {hrefOfProgram && <ShellLink href={hrefOfProgram(one.name)} aria-label={`${t('studio.judges.program.shown.page')}: ${one.name}`} className={LINK} data-judge-page={one.name}>{t('studio.judges.program.shown.page')}</ShellLink>}
               <ShellLink href={studioProjectPath(orgSlug, projectId, 'code', { file: `judges/${one.name}.yaml` })} className={LINK} data-judge-file={one.name}>{t('studio.judges.inProject.file', { file: `judges/${one.name}.yaml` })}</ShellLink>
             </div>
           </li>

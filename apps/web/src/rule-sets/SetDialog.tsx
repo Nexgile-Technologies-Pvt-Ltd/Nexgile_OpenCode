@@ -15,9 +15,10 @@ import { SettingsDialog } from '../settings/components/SettingsDialog'
 import { keepEdits } from '../settings/keep-edits'
 import { REACH_KEYS } from '../settings/pages/previews-model'
 import { apart } from '../shell/display'
+import { useFlag } from '../shell/flags'
 import { platform } from '../shell/platform'
 import {
-  changesOf, formOf, looserThan, problemsOf, READY_WORDS, rulesOf, startOf,
+  changesOf, formOf, looserThan, PLUGIN_RULES_FLAG, problemsOf, READY_WORDS, rulesOf, showsKind, startOf,
   type FormField, type FormProblems, type ListKind, type SetForm, type ThreadKind,
 } from './model'
 import { useRequest } from './use-request'
@@ -27,7 +28,7 @@ const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-
 const AREA = 'w-full min-w-0 rounded-md border bg-background px-3 py-2 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const GROUPS: ReadonlyArray<{ title: string; kinds: readonly RuleKind[] }> = [
   { title: 'web.settings.ruleSets.group.agent', kinds: ['models', 'mode', 'approvals'] },
-  { title: 'web.settings.ruleSets.group.reach', kinds: ['network', 'sources', 'skills', 'secrets'] },
+  { title: 'web.settings.ruleSets.group.reach', kinds: ['network', 'sources', 'skills', 'plugins', 'givenPlugins', 'secrets'] },
   { title: 'web.settings.ruleSets.group.work', kinds: ['threadsAtOnce', 'threadsADay', 'size'] },
   { title: 'web.settings.ruleSets.group.out', kinds: ['mergeWhenReady', 'sharing'] },
 ]
@@ -48,6 +49,7 @@ export interface SetDialogProps {
 export function SetDialog({ orgId, list, words, isPersonal, set, from = '', onSaved, onReadAgain, onClose }: SetDialogProps) {
   const { t } = words
   const id = useId()
+  const hasPlugins = useFlag(PLUGIN_RULES_FLAG, orgId)
   const [start, setStart] = useState(from)
   const [form, setForm] = useState<SetForm>(() => (set ? formOf(set) : startOf(from, list, t, isPersonal)))
   /** The set as it was read: somebody else's, when they were first. */
@@ -129,13 +131,13 @@ export function SetDialog({ orgId, list, words, isPersonal, set, from = '', onSa
         <TextField id={`${id}-name`} label={t('web.settings.ruleSets.form.name')} value={form.name} maxLength={RULE_SET_LIMITS.name} autoComplete="off" readOnly={busy} error={sayOf(problems.name, t)} onChange={(event) => change({ name: event.target.value })} data-rule-field="name" />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('web.settings.ruleSets.form.description')}</label>
-          <textarea id={`${id}-description`} dir="auto" rows={2} value={form.description} maxLength={RULE_SET_LIMITS.description} readOnly={busy} onChange={(event) => change({ description: event.target.value })} className={`min-h-16 border-border ${AREA}`} data-rule-field="description" />
+          <textarea id={`${id}-description`} dir="auto" rows={2} value={form.description} maxLength={RULE_SET_LIMITS.description} readOnly={busy} onChange={(event) => change({ description: event.target.value })} className={`min-h-16 border-[color:var(--border-control)] ${AREA}`} data-rule-field="description" />
         </div>
         <p className="text-label-sm text-secondary">{t('web.settings.ruleSets.form.help')}</p>
         {GROUPS.map(({ title, kinds }) => (
           <section key={title} aria-labelledby={`${id}-${title}`} className="flex min-w-0 flex-col gap-4 border-t border-border pt-4">
             <h3 id={`${id}-${title}`} className="text-label font-semibold">{t(title)}</h3>
-            {kinds.map((kind) => <RuleFields key={kind} id={`${id}-${kind}`} kind={kind} form={form} problems={problems} list={list} words={words} isPersonal={isPersonal} busy={busy} onChange={change} />)}
+            {kinds.filter((kind) => showsKind(kind, hasPlugins, set?.rules)).map((kind) => <RuleFields key={kind} id={`${id}-${kind}`} kind={kind} form={form} problems={problems} list={list} words={words} isPersonal={isPersonal} busy={busy} onChange={change} />)}
           </section>
         ))}
         {!problem?.isConflict && <ProblemNotice problem={problem} inline />}
@@ -201,7 +203,7 @@ function RuleFields(props: FieldsProps) {
           <Hint id={`${id}-hint`}>{hint}</Hint>
         </fieldset>
       )
-    case 'models': case 'network': case 'sources': case 'skills': case 'secrets': {
+    case 'models': case 'network': case 'sources': case 'skills': case 'plugins': case 'givenPlugins': case 'secrets': {
       const isOn = form.lists.includes(kind)
       return (
         <fieldset className="flex min-w-0 flex-col gap-1" disabled={busy} aria-describedby={`${id}-hint`}>
@@ -260,7 +262,7 @@ function Lines({ id, kind, form, problem, busy, words, onChange }: { id: string;
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${id}-hint ${id}-problem` : `${id}-hint`}
         onChange={(event) => onChange({ names: { ...form.names, [kind]: event.target.value } })}
-        className={`font-mono ${AREA} ${problem ? 'border-destructive' : 'border-border'}`}
+        className={`font-mono ${AREA} ${problem ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         data-rule-field={kind}
       />
       <Hint id={`${id}-hint`}>{t(LIST_WORDS[kind].hint)}</Hint>

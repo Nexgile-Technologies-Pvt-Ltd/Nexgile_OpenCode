@@ -5,9 +5,10 @@
  *
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
-import { Suspense, useCallback, useEffect, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioGapsGroup } from '@nexgile/platform-client'
+import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import { FeatureDisabledPage } from '../shell/FlagGate'
@@ -15,17 +16,22 @@ import { useFlagOffByDefault } from '../shell/flags'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
+import { addRouteParts } from '../shell/platform'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { watchForms } from './first-wrong'
 import { useGap } from './gaps'
 import { useKeptPlaces } from './kept-place'
 import { matchStudioRoute, studioNewSkillPath, studioSkillPath, studioSkillsPath, type StudioRoute } from './paths'
+import { STUDIO_ROUTE_PARTS } from './route-parts'
 import StudioHomePage from './StudioHomePage'
 
 /** They stand at addresses of their own and need the strings of this area. */
 export { ImproveLinkPage } from './improve/ImproveLinkPage'
 export { TryLinkPage } from './try/TryLinkPage'
+
+// before the first call of one
+addRouteParts(STUDIO_ROUTE_PARTS)
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))
 const StudioStartPage = lazy(() => import('./start/StudioStartPage'))
@@ -63,6 +69,7 @@ const PersonPage = lazy(() => import('./access/PersonPage'))
 const UnitsPage = lazy(() => import('./units/UnitsPage'))
 const ContentRulesPage = lazy(() => import('./content-rules/ContentRulesPage'))
 const TryRulesPage = lazy(() => import('./content-rules/TryRulesPage'))
+const WaysPage = lazy(() => import('./promotions/WaysPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
@@ -196,6 +203,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="saf" loading={t('studio.contentRules.reading')}><ContentRulesPage /></WithGap>
     case 'contentRulesTry':
       return <WithGap group="saf" loading={t('studio.contentRules.reading')}><TryRulesPage /></WithGap>
+    case 'ways':
+      return <WithGap group="lib" loading={t('studio.ways.reading')}><WaysPage /></WithGap>
     case 'texts':
       return <BeforeSkills to={studioSkillsPath} loading={t('studio.texts.loading')}><TextsPage /></BeforeSkills>
     case 'newText':
@@ -235,10 +244,12 @@ export function StudioArea({ params }: ShellPageProps) {
   const route = matchStudioRoute(params['*'] ?? '')
   useKeptPlaces()
   useEffect(watchForms, [])
+  const area = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => fillsFromAbove(area.current!), [])
   const hasTours = useGap('lib', useCurrentOrg().orgId)
   return (
     // A project fills the window, and what is in it scrolls by itself
-    <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="">
+    <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="" ref={area}>
       <ScrollDialogBodyContext.Provider value={true}>
         <StudioPage route={route} />
       </ScrollDialogBodyContext.Provider>

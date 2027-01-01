@@ -18,6 +18,7 @@ import { ChoiceCards } from './components/ChoiceCards'
 import { LoadFailed } from './components/LoadFailed'
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsCard } from './components/SettingsCard'
+import { SettingsGuide } from './components/SettingsGuide'
 import { SettingsLoading } from './components/SettingsLoading'
 import { reportSettingsProblem } from './settings-crash'
 
@@ -97,7 +98,7 @@ export function DictationPlaceView({ stored, place, busy, isSaved, problem, onCh
             value={place.connection}
             disabled={busy}
             onChange={(event) => onChange({ kind: 'connection', connection: event.target.value })}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-dictation-connection=""
           >
             {!isListed && <option value={place.connection}>{t('web.settings.ai.dictation.goneOption', { name: place.connection })}</option>}
@@ -185,7 +186,7 @@ function DictationCard({ orgId, reads }: { orgId: string; reads: number }) {
 
   return (
     <SettingsCard icon={Mic} id="settings-ai-dictation" title={t('web.settings.ai.dictation.title')}>
-      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.dictation.help')}</p>
+      <p className="text-label-sm leading-relaxed text-secondary">{t('web.settings.ai.dictation.help')} <SettingsGuide guide="phone-voice-languages" section="dictation" /></p>
       {failed !== null && <LoadFailed error={failed} onRetry={() => setRound((n) => n + 1)} />}
       {failed === null && !now && <SettingsLoading />}
       {failed === null && now && (

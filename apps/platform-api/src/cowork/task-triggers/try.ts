@@ -5,7 +5,7 @@
  * person's own filters.
  */
 import type { OrgTx } from '@nexgile/db'
-import { TASK_TRIGGER_LIMITS, TRIGGER_CATALOGUE, type TaskTrigger, type TaskTriggerOf, type TaskTriggerTried } from '@nexgile/platform-client'
+import { type RepositoryEventType, TASK_TRIGGER_LIMITS, TRIGGER_CATALOGUE, type TaskTrigger, type TaskTriggerOf, type TaskTriggerTried } from '@nexgile/platform-client'
 import { verbsOf } from '../../automations/triggers/activity.ts'
 import type { EventActivity } from '../../automations/triggers/store.ts'
 import { textArray } from '../../specs/requirement-sources.ts'
@@ -17,6 +17,7 @@ import { alarmRows, readAlarm } from './alarms.ts'
 import type { TaskTriggersEnv } from './env.ts'
 import { contentOf, type Happened } from './event.ts'
 import { matchAlarm, matchPush, matchTicket, starts, type Checks } from './match.ts'
+import { lastNumber } from './numbers.ts'
 import { eventOfPush, factsOf, lastPushOf } from './push.ts'
 import { checksOf, happenedIn, projectPage } from './specs.ts'
 import { eventOfTicket, factsOfTicket, newestTickets, type TicketRow } from './tickets.ts'
@@ -45,8 +46,8 @@ export const answerOf = (from: 'event' | 'example', at: Date | null, title: stri
   fields: fieldsOf(contentOf(event), FIELDS).fields.map(({ name, value }) => ({ name, value: cutTo(value, VALUE) })),
 })
 
-/** A message is asked of its chat program (`chat-rooms.ts`), with no transaction open. */
-type Known = Exclude<TaskTrigger, { type: 'chat_message' | 'chat_marked' }>
+/** A message is asked of its chat program (`chat-rooms.ts`), and an event of a repository of its host (`repository-news/try.ts`), with no transaction open. */
+type Known = Exclude<TaskTrigger, { type: 'chat_message' | 'chat_marked' | RepositoryEventType }>
 
 export async function tryTrigger(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: Known): Promise<TaskTriggerTried> {
   const found = await lastOf(tx, env, access, trigger)
@@ -60,6 +61,10 @@ export function exampleTried(trigger: TaskTrigger): TaskTriggerTried {
 
 async function lastOf(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: Known): Promise<Found | null> {
   if (trigger.type === 'code_push') return lastPush(tx, env, access, trigger)
+  if ('watchId' in trigger) {
+    const last = await lastNumber(tx, env, trigger)
+    return last && { ...last, checks: { matched: [], missed: [] } }
+  }
   if ('trackerId' in trigger) {
     const tracker = await access.tracker(trigger.trackerId)
     return tracker && lastTicket(tx, tracker, trigger)
@@ -69,7 +74,7 @@ async function lastOf(tx: OrgTx, env: TaskTriggersEnv, access: Access, trigger: 
   return trigger.type === 'alarm' ? lastAlarm(tx, env, project, trigger) : lastOfProject(tx, env, access, project, trigger)
 }
 
-async function lastOfProject(tx: OrgTx, env: TaskTriggersEnv, access: Access, project: OpenProject, trigger: Exclude<Known, { type: 'code_push' | 'alarm' } | { trackerId: string }>): Promise<Found | null> {
+async function lastOfProject(tx: OrgTx, env: TaskTriggersEnv, access: Access, project: OpenProject, trigger: Exclude<Known, { type: 'code_push' | 'alarm' | 'number_watched' } | { trackerId: string }>): Promise<Found | null> {
   const rows = await tx.named('cowork.trigger_last')<EventActivity>`
     select id::text as id, project_id as "projectId", verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", actor_user_id as "actorUserId", source,
       source_ref as "sourceRef", chain_depth as "chainDepth", data, at

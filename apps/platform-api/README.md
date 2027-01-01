@@ -3206,7 +3206,7 @@ cleanup).
 
 ### Whose access the agent reads with
 
-BRN-4 (`src/modules/git/person-access.ts`, `git-settings.ts`, `identity-handlers.ts`, `github/identity-link.ts`,
+BRN-4 (`src/modules/repository-rights/person-access.ts`, `git-settings.ts`, `identity-handlers.ts`, `github/identity-link.ts`,
 `src/specs/agent-jobs/person-scope.ts`; [docs/cloud/github-app.md](../../docs/cloud/github-app.md#a-persons-github-account),
 [docs/specs/ask-the-agent.md](../../docs/specs/ask-the-agent.md#whose-access-the-agent-reads-with)). Schemas and ids in
 `packages/platform-client/src/schemas/git-identities.ts`:
@@ -3297,7 +3297,7 @@ developers read about it in [docs/cloud/automatic-review.md](../../docs/cloud/au
 | `POST /review/repositories/:repositoryId/rules/lines` | `reviews.rules.add` | `workspace.create` |
 | `PATCH /review/repositories/:repositoryId/kinds` | `reviews.kinds.update` | `workspace.create` |
 | `GET /review/pull-request?repositoryId=\|repository=\|url=&number=` | `reviews.get` | `repo.list` |
-| `POST /review/pull-request/again` | `reviews.again` | `workspace.create` |
+| `POST /review/pull-request/again` | `reviews.again` | `cowork.threads.start` |
 | `PATCH /review/findings/:findingId` | `reviews.findings.update` | `workspace.create` |
 
 Approving small pull requests by a rule (PRQ-9, migration `0726_review_approvals.sql`, switch `cloud.auto_approve`, [docs/cloud/approval-rules.md](../../docs/cloud/approval-rules.md)):
@@ -4564,6 +4564,21 @@ Rollout flag `cloud.private_network` (off; [kill switches](../../docs/runbooks/k
 `specs.knowledge_connections`. Audit: `network.system_access_changed`. Metrics: `relay_tunnels_total`, `relay_tunnels_open`,
 `relay_tunnel_open_seconds`, `relay_tunnel_bytes_total`. Tests: `systems.integration.ts`, and `tunnels.integration.ts` with two copies of this
 service in one process.
+
+### Browser sign-ins for the whole organisation
+
+`src/modules/browser-sign-ins/` (SHW-9, #2347; migration `0772_browser_sign_ins.sql`; guide [docs/cloud/browser-sign-ins.md](../../docs/cloud/browser-sign-ins.md)) keeps the
+sign-ins at test environments that an Owner or Admin shares, and gives them to the runners whose approved project file names the same environment at the same address.
+
+- **Two steps.** A runner brings an offer (`runner.browserSignIns.offer`), sealed for 15 minutes. The person who pressed the button shares it with their own session
+  (`browserSignIns.share`): so the right, a second look at the sign-in of the person and the audit log are those of every other route, and a runner alone can never share one.
+- **`browserAddress`** (platform-client) writes an address the same way on both sides: protocol, host, port and path, without a slash at the end. An address of the machine itself has none.
+- **One at a time.** `open` locks the place (environment and address), and gives one runner the turn to sign in again for 90 seconds. An answer after that changes nothing.
+  Three tries that went wrong stop it until **Renew** or a new sign-in, and the Owners and Admins are told (`browser.sign_in_stopped`).
+- **Production.** Every question of a runner names what its file marks as production. These addresses are kept (`browser_production_places`), end a sign-in that is there, and refuse a new one.
+- **`browser_sign_ins.sweep`** (hourly) ends what is over and deletes offers, uses after 90 days, and what ended 30 days ago.
+
+Rollout flag `cloud.org_sign_ins` (off; [kill switches](../../docs/runbooks/kill-switches.md)). Audit: `browser_sign_in.shared`, `.renew_asked`, `.renewed`, `.ended`.
 
 ### Own sign-ins at sources
 

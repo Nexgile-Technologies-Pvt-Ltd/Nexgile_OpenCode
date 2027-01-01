@@ -29,6 +29,10 @@ export interface TreeQuestionRow extends Omit<RecoveryTreeQuestion, 'answer'> {
     at: string
     /** What it had the agent change (`recovery_tree_changes`); null: the tree was so already, or nothing of it could be changed any more. */
     askId: string | null
+    /** The change that it made by itself, without the agent: a feature that it asks for is no idea any more. */
+    stepId?: string
+    /** With one of the two: the answer before it, which holds again once the change is taken back. */
+    was?: TreeQuestionRow['answer']
   } | null
 }
 
@@ -188,12 +192,14 @@ async function forgetOld(tx: OrgTx, runId: string): Promise<void> {
     ) old where c.org_id = ${tx.orgId} and c.id = old.id and (old.ask is null or old.n > ${ASKS_KEPT})`
 }
 
-/** Keeps a change that somebody made by hand. */
-export async function insertChange(tx: OrgTx, run: RunRef, change: { userId: string; treeVersion: number; featureIds: readonly string[]; before: TreeBefore }, at: Date): Promise<void> {
+/** Keeps a change that somebody made by hand; the answer is its id. */
+export async function insertChange(tx: OrgTx, run: RunRef, change: { userId: string; treeVersion: number; featureIds: readonly string[]; before: TreeBefore }, at: Date): Promise<string> {
+  const id = Bun.randomUUIDv7()
   await tx.named('specs.recovery.tree_change_insert')`
     insert into recovery_tree_changes (id, org_id, project_id, run_id, tree_version, changed_by, user_id, state, feature_ids, before, created_at, ended_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${run.projectId}, ${run.id}, ${change.treeVersion}, 'person', ${change.userId}, 'made', ${uuidArray(change.featureIds)}::uuid[], ${change.before}::jsonb, ${at}, ${at})`
+    values (${id}, ${tx.orgId}, ${run.projectId}, ${run.id}, ${change.treeVersion}, 'person', ${change.userId}, 'made', ${uuidArray(change.featureIds)}::uuid[], ${change.before}::jsonb, ${at}, ${at})`
   await forgetOld(tx, run.id)
+  return id
 }
 
 /** What a person asked the agent for; false: it changes the tree for somebody already. */

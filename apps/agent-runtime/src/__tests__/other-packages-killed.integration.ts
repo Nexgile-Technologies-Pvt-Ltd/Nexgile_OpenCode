@@ -85,13 +85,15 @@ test(`two programs are killed ${KILLS} times while offers are written: each of t
       await killProcess(program)
     }
   })
-  const offers: Array<{ id: string; enquiryId: string; customerId: string; total: string }> = []
+  const offers: Array<{ id: string; enquiryId: string; customerId: string; total: string; isAfterChange: boolean }> = []
   let written = 0
   let isChanged = false
   const writing = Array.from({ length: WRITERS }, async () => {
-    for (let mine = 0; mine < 3 || kills < KILLS || !isChanged; mine++) {
+    // the last one of each writer begins with the new release
+    for (let mine = 0, isAfterChange = false; mine < 3 || kills < KILLS || !isAfterChange; mine++) {
+      isAfterChange = isChanged
       const n = offers.length + 1
-      const offer = { id: '', enquiryId: `E-${n}`, ...(n % SHARE_OF_LARGE === 0 ? LARGE : SMALL) }
+      const offer = { id: '', enquiryId: `E-${n}`, isAfterChange, ...(n % SHARE_OF_LARGE === 0 ? LARGE : SMALL) }
       offers.push(offer)
       offer.id = (await ask(bob, 'POST', '/workflows/new-offer/runs', { input: { ...ENQUIRY, customerId: offer.customerId, enquiryId: offer.enquiryId, total: offer.total } })).runId
       for (const last = Date.now() + 180_000; !isOver(await ask(bob, 'GET', `/runs/${offer.id}`)); await Bun.sleep(200)) if (Date.now() > last) throw new Error(`${offer.enquiryId} does not end: ${JSON.stringify(await ask(bob, 'GET', `/runs/${offer.id}`))}`)
@@ -129,12 +131,14 @@ test(`two programs are killed ${KILLS} times while offers are written: each of t
   const versions = new Map(((await t.owner`select id, version from releases`) as Array<{ id: string; version: string }>).map(({ id, version }) => [id, version]))
   const used = new Map(((await t.owner`select run_id, release_id from run_releases where package = 'credit-check'`) as Array<{ run_id: string; release_id: string }>).map((one) => [one.run_id, one.release_id]))
   const versionsUsed = new Set<string>()
-  for (const { id } of offers) {
+  for (const { id, isAfterChange } of offers) {
     const asked = all.filter(({ parent }) => parent === id)
     // one flow and one agent of the other package, each once, and both of the release that this offer began with
     expect(asked.map(({ package: of, workflow, step }) => [of, workflow, step]).toSorted()).toEqual([['credit-check', 'ask:credit-expert', 'write/credit-check.credit-expert/1'], ['credit-check', 'check-customer', 'check-customer']])
     expect(new Set(asked.map(({ release }) => release))).toEqual(new Set([used.get(id)!]))
-    versionsUsed.add(versions.get(used.get(id)!)!)
+    const version = versions.get(used.get(id)!)!
+    if (isAfterChange) expect(version).toBe('3.4.0')
+    versionsUsed.add(version)
   }
   expect(all).toHaveLength(offers.length * 3)
   expect([...versionsUsed].toSorted()).toEqual(['3.2.0', '3.4.0'])

@@ -20,7 +20,7 @@ import {
 } from '../store/index.ts'
 import { type DraftedFact, type DraftedThing, readDrafted } from './drafted.ts'
 import { readInstructions } from './instructions.ts'
-import { BY_HAND, type FactMap, FactMapSchema } from './map.ts'
+import { BY_HAND, type FactMap, KeptMapSchema } from './map.ts'
 import { keyOf, looseOf } from './names.ts'
 
 /** In one base, over all versions of its documents. */
@@ -329,7 +329,7 @@ export interface MapNow extends FactMap {
 /** The approved kinds as they were kept. A base without any has no kinds. */
 export function mapFrom(row: { kinds: unknown[]; links: unknown[]; trusted: string[]; trustedBy: string | null } | null): MapNow {
   if (!row) return { kinds: [], links: [], trusted: [], trustedBy: null }
-  return { ...FactMapSchema.parse({ kinds: row.kinds, links: row.links, trusted: row.trusted }), trustedBy: row.trustedBy }
+  return { ...KeptMapSchema.parse({ kinds: row.kinds, links: row.links, trusted: row.trusted }), trustedBy: row.trustedBy }
 }
 
 /** How many of these parts go to the model at once: at least one. */

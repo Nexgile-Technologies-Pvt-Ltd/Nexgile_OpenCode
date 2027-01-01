@@ -9,6 +9,7 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const isCI = !!process.env.CI
+const OLDER = process.env.NEXGILE_E2E_CHROMIUM
 
 export default defineConfig({
   testDir: import.meta.dirname,
@@ -19,6 +20,8 @@ export default defineConfig({
   timeout: 60_000,
   expect: { timeout: 10_000 },
   retries: isCI ? 1 : 0,
+  // So many failures have one reason, such as a Runtime that does not start: the machine is free at once, and not after an hour of the same words
+  maxFailures: isCI ? 40 : 0,
   workers: 2,
   fullyParallel: true,
   forbidOnly: isCI,
@@ -26,7 +29,8 @@ export default defineConfig({
   // the tests say each time as at UTC, also on a machine that is set to another time zone; the tests of time zones have their own
   use: { trace: 'retain-on-failure', locale: 'en-GB', timezoneId: 'UTC' },
   projects: [
-    { name: 'chromium', use: devices['Desktop Chrome'] },
+    // `NEXGILE_E2E_CHROMIUM=<path>`: the program of an older Chromium (docs/agents/console.md#browsers)
+    { name: 'chromium', use: { ...devices['Desktop Chrome'], ...(OLDER && { launchOptions: { executablePath: OLDER, args: ['--headless=new'] } }) } },
     // Firefox's handling of the opener policy off: Playwright's driver loses navigations with it (apps/web/e2e/support/firefox.ts)
     { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: { 'browser.tabs.remote.useCrossOriginOpenerPolicy': false } } } },
     // WebKit loses a navigation now and then when the opener policy takes the tab to a new group (https://bugs.webkit.org/show_bug.cgi?id=327297), and has no

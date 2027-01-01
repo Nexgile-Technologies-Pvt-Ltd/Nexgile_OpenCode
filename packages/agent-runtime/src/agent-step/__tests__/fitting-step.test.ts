@@ -265,10 +265,20 @@ describe('a step of a flow', () => {
   })
 
   test('numbers, codes and an empty input say nothing about a topic', async () => {
-    for (const input of [{}, { invoice: 'R-1' }, { amount: 12, ok: true, none: null }] as JsonObject[]) {
+    const names = ['file-01a2cd48-0dfc-77fd-9164-779b9bbee2aa', '4f0e8a52-1c3d-4b7e-9a60-5d2b7c1fae93', 'DE89370400440532013000', 'mia.member@acme.test', 'https://shop.acme.test/orders/latest', 'store.acme.test', 'EUROPE/BERLIN-2026/INVOICES']
+    for (const input of [{}, { invoice: 'R-1' }, { amount: 12, ok: true, none: null }, { names }, ...names.map((name) => ({ name }))] as JsonObject[]) {
       const { result, model, found } = await run(inFlow(input, only({}, {})))
-      expect([result.kind, model.asked.length, found]).toEqual(['done', 0, []])
+      expect([input, result.kind, model.asked.length, found]).toEqual([input, 'done', 0, []])
     }
+    // a word, a language without spaces and a number inside of a sentence still say something
+    for (const text of ['Holidays', '返品は14日以内にできますか', 'Is inv-1001 about holidays?']) expect((await run(inFlow({ text }, only()))).result).toMatchObject({ kind: 'failed', code: 'off_topic' })
+  })
+
+  test('a file that nobody can read goes to the agent: its id is no text about something else', async () => {
+    const archive: FileOfCase = { name: 'delivery.zip', kind: 'no_text', why: 'scan' }
+    const { result, model, found } = await run(inFlow({ number: 'L-77', archive: 'file-01a2cd48-0dfc-77fd-9164-779b9bbee2aa' }, only({}, {}), { files: [{ field: 'archive', id: 'f1' }] }), undefined, { files: new MemoryCaseFiles({ f1: archive }) })
+    expect([result.kind, model.asked.length]).toEqual(['done', 0])
+    expect(found).toMatchObject([{ sense: null, topics: { is: 'unknown', without: 'only_in_file' }, became: 'goes_on' }])
   })
 
   test('nonsense in the longest text ends it', async () => {

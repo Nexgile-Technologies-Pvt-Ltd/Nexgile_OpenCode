@@ -614,7 +614,7 @@ export function createRunnerEditorServices(options: RunnerEditorServicesOptions)
   /** Every repository's launch configurations, named with their repository when more than one has some. */
   const allLaunchConfigs = async (): Promise<DebugLaunchConfigsResult> => {
     const root = await realpath(workspaceRoot)
-    const found = await Promise.all((await workTreesBelow(root)).map(async folder => ({ name: folder.slice(root.length + 1), ...(await launchConfigs(folder)) })))
+    const found = await Promise.all((await workTreesBelow(root)).map(async folder => ({ name: folder.slice(root.length + 1).replaceAll(sep, '/'), ...(await launchConfigs(folder)) })))
     const filled = found.filter(each => each.configs.length > 0)
     const configs = filled.flatMap(each => (filled.length > 1 ? each.configs.map(config => ({ ...config, name: `${config.name} (${each.name})` })) : each.configs))
     const failed = found.find(each => each.error)

@@ -14,7 +14,8 @@
  *   invitation is still there after the next sign-in. What somebody typed into a form of Studio and did not send
  *   (`STUDIO_UNSENT_PREFIX`) goes only when the person signs out, as the drafts below; so does what stood in the fields of another page
  *   (`KEPT_TYPING_PREFIX`, `shell/kept-typing.ts`) and in the agent's box (`KEPT_CHAT_KEY`), when the session ended by itself.
- * - IndexedDB: what somebody wrote in Studio's code editor and did not save (`STUDIO_DRAFTS_DATABASE`, STU-6). Only when the
+ * - IndexedDB: what somebody wrote in Studio's code editor and did not save (`STUDIO_DRAFTS_DATABASE`, STU-6), and the files that are
+ *   on their way into a workspace (`UPLOADS_DATABASE`, SHW-8). Only when the
  *   person signs out: when the platform ended the session, the same person goes on with it after the next sign-in, and nobody
  *   else is shown it. The offline copies of spec documents (`OFFLINE_COPY_PREFIX`, SPC-02) go the same way, whichever page the
  *   person signs out on: they hold the whole text of every document opened in this browser.
@@ -32,14 +33,17 @@ import { forgetRefused } from '../shell/steady-storage'
 /** The shared app's prefix for its `localStorage` keys. */
 export const SHARED_APP_KEY_PREFIX = 'craft-'
 
-/** `localStorage` keys kept on sign-out: the theme and the web app's own per-browser choices. */
-export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
+/** `localStorage` keys kept on sign-out: the theme, the language of the last page (EVR-5, `languages/app-language.ts`) and the web app's own per-browser choices. */
+export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.language', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
 
 /** `sessionStorage` keys kept on sign-out. */
 export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY, PENDING_SETUP_STEP_KEY, PENDING_WAY_BACK_KEY]
 
 /** The database of `studio/code/kept-drafts.ts`. The name stands here, because nothing of Studio loads with the page. */
 export const STUDIO_DRAFTS_DATABASE = 'nexgile-studio-drafts'
+
+/** The database of `host/files/kept-uploads.ts`: files that are on their way into a workspace, with a copy of each (SHW-8). It goes with the drafts above. */
+export const UPLOADS_DATABASE = 'nexgile-uploads'
 
 /** The `sessionStorage` keys of `studio/unsent.ts`. The person's id follows. */
 export const STUDIO_UNSENT_PREFIX = 'nexgile.studio.unsent.'
@@ -155,7 +159,7 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
   }
   if (!deps.keepsUnsent) await forgetMessages(deps)
   const drafts = 'drafts' in deps ? deps.drafts : pageValue(() => (typeof window.indexedDB === 'undefined' ? null : window.indexedDB))
-  if (drafts) await Promise.all([STUDIO_DRAFTS_DATABASE, ...(await offlineCopies(drafts))].map(name => forget(drafts, name)))
+  if (drafts) await Promise.all([STUDIO_DRAFTS_DATABASE, UPLOADS_DATABASE, ...(await offlineCopies(drafts))].map(name => forget(drafts, name)))
   return cleared
 }
 

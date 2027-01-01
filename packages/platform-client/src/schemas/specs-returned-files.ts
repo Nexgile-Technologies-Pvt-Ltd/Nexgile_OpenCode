@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
 import { COMMENT_LIMITS } from './limits-and-names.ts'
+import { QuoteAlike } from './specs-comments.ts'
 import { DOCX_CONTENT_TYPE } from './specs-document-files.ts'
 import { SpecDocumentKindSchema } from './specs.ts'
 import { SuggestionRelativePosition, SUGGESTION_LIMITS } from './specs-suggestions.ts'
@@ -56,6 +57,7 @@ const Anchor = z.strictObject({
   start: SuggestionRelativePosition,
   end: SuggestionRelativePosition,
   quote: z.strictObject({ exact: z.string().min(1).max(COMMENT_LIMITS.quoteExact), prefix: z.string().max(SUGGESTION_LIMITS.quoteContext), suffix: z.string().max(SUGGESTION_LIMITS.quoteContext) }).nullable(),
+  alike: QuoteAlike.optional(),
 })
 
 /** What the page sends back of an item: all that is needed to add it. */

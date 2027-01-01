@@ -8,7 +8,7 @@ store, stand in [ADR 0051](../adr/0051-vs-code-in-the-browser.md).
 
 - **Open in VS Code** is in the menu of a file in a chat, of a file or folder in the tree, of a chat, a thread and the Source Control panel. Below a file in the code
   editor stands **Open this file in: VS Code in the browser**, which saves the file and goes to the line where you are.
-- It opens beside the app. Drag the edge between them, or press **Fill the window** in its bar. In a narrow window one of the two is on the page, with a line that
+- It opens beside the app. Drag the edge between them, or press **Fill the page** in its bar. In a narrow window one of the two is on the page, with a line that
   leads to the other.
 - The first time in a workspace it is fetched (about 215 MB) and starts after about 15 seconds; from then on in about 5. In a workspace with little memory the panel
   says first what it needs, about 450 MB while it is open.
@@ -28,7 +28,7 @@ the description of an extension, and signing in to other services through a page
 
 Who may change files and use the terminal of the workspace. A viewer has no menu entry and gets no address. A thread that works on
 [a machine of its own](workspaces-and-runners.md) has no entry yet, because the editor runs in the workspace. The desktop app has none: there VS Code itself is one click
-away.
+away. VS Code on your own computer reaches the workspace [with SSH](ssh.md): **Open in VS Code on your computer** stands below it in the same menus.
 
 With an API token one can ask how one's editor is and close it (`GET` and `DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/editor`). Opening one needs a browser.
 
@@ -92,7 +92,7 @@ A workspace whose runner is older than the feature says so, and gets the new run
 
 | Setting of platform-api | |
 |---|---|
-| `RUNNER_LAYERS_URL` | A mirror of the large programs that workspaces fetch, for an installation that does not reach GitHub: `<address>/<file name>`. The sums are checked all the same. Its host has to be reachable for runners |
+| `RUNNER_LAYERS_URL` | A mirror of the large programs that workspaces fetch, for an installation that does not reach GitHub, or Google for the Android tools of [phones](phone-apps.md): `<address>/<file name>`. The sums are checked all the same. Its host has to be reachable for runners |
 | `RUNNER_EXTENSION_STORE_URL` | Another store in the form of Open VSX, such as one of your own with only the extensions that you allow. Its host belongs on the organisation's list |
 
 ### On a developer's machine

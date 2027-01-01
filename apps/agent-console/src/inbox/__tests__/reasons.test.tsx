@@ -66,6 +66,15 @@ test('a rule that a model has judged comes with its own part of the page, and a 
   expect(said.join(' ')).not.toContain('double your money')
 })
 
+test('when our own check of the rules in words could not be made, its reason stands there in the language of whoever decides', () => {
+  const away = { name: 'rules in words', reason: 'The model that judges the text gave no answer.', isAway: true, judged: null }
+  expect(read('en', { askedBy: 'company-check', checks: [away] })).toEqual(['A check of your company wants that a person decides.', 'The model that judges the text gave no answer.'])
+  expect(read('de', { askedBy: 'company-check', checks: [away] })).toEqual(['Eine Prüfung Ihres Unternehmens verlangt, dass ein Mensch entscheidet.', 'Das Modell, das den Text beurteilt, hat nicht geantwortet.'])
+  expect(read('de', { askedBy: 'company-check', checks: [{ ...away, reason: null }] }).at(-1)).toBe('„Regeln in Worten“ hat nicht geantwortet, also hat es sich das nicht angesehen.')
+  // the words of a server of the company stay in its frame, and as they are
+  expect(markup('de', { askedBy: 'company-check', checks: [{ ...away, name: 'exports' }] })).toContain('The model that judges the text gave no answer.')
+})
+
 test('a name from outside turns no text around, and a file without a name is said as one', () => {
   expect(read('en', { inFiles: [file({ name: 'a\u202efdp.exe', isUnread: true })] })[0]).toContain('a[U+202E]fdp.exe')
   expect(read('en', { inFiles: [file({ name: null, isUnread: true })] })[0]).toContain('“without a name”')

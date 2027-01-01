@@ -308,7 +308,7 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
   console.log(`\nMigrations: ${migrations}`)
   console.log(`Seeds: ${seedResults.map(r => `${r.name} ${r.status}${r.detail ? ` (${r.detail})` : ''}`).join('; ') || 'none'}`)
   if (rows.get('runner')?.started) {
-    console.log(`Runner token: infra/.data/runner-1/token (try: bun run apps/cli/src/index.ts ping --url ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} --token "$(cat infra/.data/runner-1/token)")`)
+    console.log(`Runner token: infra/.data/runner-1/token (try: bun run apps/test-client/src/index.ts ping --url ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')} --token "$(cat infra/.data/runner-1/token)")`)
   }
   if (failedSeed) {
     log(`\ncloud:dev stopped: seed ${failedSeed.name} failed: ${failedSeed.detail}`)

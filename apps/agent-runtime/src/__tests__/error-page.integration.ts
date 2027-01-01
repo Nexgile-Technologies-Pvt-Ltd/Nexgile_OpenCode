@@ -65,7 +65,7 @@ describe('every address that a browser can open', () => {
         // a page of the sign-in says it itself, for a program too
         if (asProgram.headers.get('content-type')?.startsWith('text/html')) continue
         // the protocol for agents of other platforms has numbers for its errors
-        expect(asProgram.body).toMatchObject({ error: { code: id.startsWith('a2a.') && id !== 'a2a.keys' ? expect.any(Number) : expect.any(String), message: expect.any(String) } })
+        expect(asProgram.body).toMatchObject({ error: { code: /^a2a(?:_visitors)?\./.test(id) && id !== 'a2a.keys' ? expect.any(Number) : expect.any(String), message: expect.any(String) } })
         const isSignIn = opened.status === 401
         expect(page.links).toEqual([isSignIn ? ['Sign in', `/agents/sign-in?to=${encodeURIComponent(to)}`] : ['Go to the first page', '/agents/']])
         expect([to, page.text.includes(asProgram.body.error.message)]).toEqual([to, !isSignIn && asProgram.body.error.message.length <= 500])

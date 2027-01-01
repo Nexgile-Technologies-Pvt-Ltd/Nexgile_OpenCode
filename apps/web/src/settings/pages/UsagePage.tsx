@@ -3,6 +3,7 @@
  *
  * - The plan block (`plan.get`, every member): the plan's name, each limit with its value ("No limit" for none) and
  *   when the monthly limits reset.
+ * - While `cloud.adoption_numbers` is on and the page Benefit lists single people: a sentence that says so to every member (CTL-11).
  * - While `cloud.person_budgets` is on: the budgets in money for owners and admins (`BudgetsCard.tsx`, CTL-1), and for everybody the way to their own use.
  * - For owners and admins (`usage.read`):
  *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
@@ -18,15 +19,18 @@ import { lazy, Suspense, useId, useMemo, useState } from 'react'
 import { CalendarDays, ChartColumn, Download, Gauge, Layers } from 'lucide-react'
 import { serverNow } from '../../server-clock'
 import { SettingsCard } from '../components/SettingsCard'
+import { SettingsGuide } from '../components/SettingsGuide'
 import { ListEmpty } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import { memberAllows, WORKSPACE_KINDS, type UsageSummary, type Workspace } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useSetFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
+import { BENEFIT_FLAG } from '../../benefit/model'
 import { BudgetsCard } from '../../budgets/BudgetsCard'
 import { BUDGETS_FLAG } from '../../budgets/model'
 import { sizeWords } from '../../specs/knowledge/model'
@@ -67,7 +71,7 @@ import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
 
-const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export default function UsagePage() {
   const { t } = useTranslation()
@@ -76,13 +80,28 @@ export default function UsagePage() {
   const hasBudgets = useSetFlag(BUDGETS_FLAG, org.orgId)
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink></>}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.usage.title')}>{t(meters ? 'web.settings.usage.description' : 'web.settings.usage.descriptionMember')}{hasBudgets && <> <ShellLink href={`/account/usage?space=${encodeURIComponent(org.slug)}`} className="text-accent underline underline-offset-2" data-usage-own="">{t('web.budgets.ownUse')}</ShellLink> <SettingsGuide guide="company-control" section="budgets" /></>}</SettingsPageHeading>
+      <SinglePeopleShown />
       {meters && <BudgetsCard />}
       <PlanBlock />
       {meters && <MetersSection />}
       {meters && <DailySection />}
     </SettingsColumn>
   )
+}
+
+/** CTL-11: while the page Benefit has a list of single people, this page says so to every member. */
+function SinglePeopleShown() {
+  const org = useCurrentOrg()
+  return useSetFlag(BENEFIT_FLAG, org.orgId) && !org.personal ? <SinglePeopleSaid orgId={org.orgId} /> : null
+}
+
+function SinglePeopleSaid({ orgId }: { orgId: string }) {
+  const { t, i18n } = useTranslation()
+  const { state } = useLoaded(`benefit-people:${orgId}`, () => platform.call('benefit.peopleShown', { params: { orgId } }))
+  // a failed read says nothing: the page is about something else, and everybody got the notification
+  if (state.status !== 'ready' || !state.data.isShown || !state.data.since) return null
+  return <Notice tone="info"><span data-benefit-people-told="">{t('web.benefit.people.told', { date: formatShortDateTime(state.data.since, i18n.language || 'en') ?? '' })}</span></Notice>
 }
 
 function PlanBlock() {
@@ -98,7 +117,7 @@ function PlanBlock() {
       {state.status === 'ready' && (
         <div className="flex flex-col gap-3" data-usage-plan={state.data.plan.id}>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm">
-            <span className="rounded-full bg-accent-tint px-3 py-1 font-semibold text-accent" data-usage-plan-name="">{state.data.plan.name}</span>
+            <span className="rounded-full bg-accent-tint px-3 py-1 font-semibold text-accent" data-usage-plan-name="">{builtIn(state.data.plan.name)}</span>
             <span className="text-secondary">{t('web.settings.usage.plan.resets', { date: formatShortDateTime(state.data.periodEnd, locale) ?? '' })}</span>
           </p>
           <dl className="grid grid-cols-1 gap-x-8 text-label-sm sm:grid-cols-2 2xl:grid-cols-3">
@@ -181,7 +200,7 @@ export function MetersTable({ summary, personal }: { summary: Summary; personal:
   return (
     // WEB-12: a wide table scrolls inside its own region, which the keyboard reaches
     <div className="relative overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
-      <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_th]:[overflow-wrap:anywhere] max-sm:[&_td]:[overflow-wrap:anywhere]" data-usage-meters="">
+      <table className="w-full border-collapse text-left text-label-sm [&_tbody_tr:hover]:bg-fill-hover sm:[&_td]:py-3 max-sm:[&_td]:px-1.5 max-sm:[&_th]:px-1.5 max-sm:[&_tbody_th]:[overflow-wrap:anywhere] max-sm:[&_tbody_th]:hyphens-auto" data-usage-meters="">
         <caption id={`${id}-caption`} className="sr-only">{t('web.settings.usage.meters.caption', { from: formatDay(summary.period.start, locale), to: formatDay(summary.period.end, locale) })}</caption>
         <thead className="bg-sunken text-secondary">
           <tr>
@@ -214,7 +233,7 @@ export function MetersTable({ summary, personal }: { summary: Summary; personal:
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="relative h-2 w-full max-w-48 rounded-full bg-fill-selected sm:w-24 xl:w-40" aria-hidden="true">
-                        <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive' : level === 'warning' ? 'bg-info' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
+                        <div className={`h-2 rounded-full ${level === 'reached' ? 'bg-destructive-mark' : level === 'warning' ? 'bg-info-mark' : 'bg-accent'}`} style={{ width: `${barWidth(m.percent)}%` }} />
                         <span className="absolute -top-0.5 h-3 w-px bg-foreground/60" style={{ left: `${USAGE_WARNING_PERCENT}%` }} />
                       </div>
                       <span className="tabular-nums">{t('web.settings.usage.meters.percentValue', { percent: m.percent })}</span>

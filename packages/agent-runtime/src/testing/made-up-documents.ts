@@ -41,8 +41,8 @@ export interface PdfPage {
   isDamaged?: boolean
 }
 
-/** `password`: the file opens only with it. */
-export function pdfFile(pages: readonly PdfPage[], { password }: { password?: string } = {}): Uint8Array {
+/** `password`: the file opens only with it. `info`: what it says about itself, as in `/CreationDate (D:20261212)`. */
+export function pdfFile(pages: readonly PdfPage[], { password, info }: { password?: string; info?: string } = {}): Uint8Array {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n0\nendstream']
   const kids: string[] = []
   for (const { lines = [], isScan = false, photo, isDamaged = false } of pages) {
@@ -58,6 +58,10 @@ export function pdfFile(pages: readonly PdfPage[], { password }: { password?: st
   if (password !== undefined) {
     objects.push(encryption(password))
     trailer += ` /Encrypt ${objects.length} 0 R /ID [<${FILE_ID}> <${FILE_ID}>]`
+  }
+  if (info !== undefined) {
+    objects.push(`<< ${info} >>`)
+    trailer += ` /Info ${objects.length} 0 R`
   }
   return written(objects, trailer)
 }

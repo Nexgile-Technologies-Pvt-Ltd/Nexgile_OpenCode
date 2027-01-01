@@ -432,7 +432,7 @@ describe('it goes away', () => {
     expect(refusal(await ask(a))).toEqual([404, 'not_found', null])
     await watchRuntimes(w.t.db, w.clock.now)
     expect(await states(id)).toEqual({ [id]: 'key_taken_back' })
-    expect((await look(a, id)).try.runtime).toEqual({ id: program.id, name: expect.stringContaining('Machine') })
+    expect((await look(a, id)).try.runtime).toEqual({ id: program.id, name: expect.stringContaining('Machine'), console: null })
     expect((await w.call(home.members.admin, 'DELETE', runtimes(home, `/${program.id}`))).status).toBe(204)
     expect((await look(a, id)).try.runtime.name).toContain('Machine')
     program = await connect(home)

@@ -9,8 +9,8 @@
  *   changed: it is sent for a new commit, a vote, a reviewer and a new state alike, so every subscriber compares what it
  *   knows with what is there now.
  *
- * - `ms.vss-code.git-pullrequest-comment-event` (PRQ-3): `resource.comment` and `resource.pullRequest`. Only a comment that asks something of us
- *   (`/nexgile fix`) is of interest. Its thread is in the address `_links.threads.href` alone.
+ * - `ms.vss-code.git-pullrequest-comment-event` (PRQ-3): `resource.comment` and `resource.pullRequest`. Of a comment that asks something of us
+ *   (`/nexgile fix`) that line is kept, of any other only that there is one (AUT-3). Its thread is in the address `_links.threads.href` alone.
  *
  * `azureEventOf` keeps the fields named here and nothing else: no message of a commit, no person, no title. Pure.
  */
@@ -85,9 +85,10 @@ export function azureEventOf(eventType: string, body: Obj): AzureEvent | null {
     const [comment, pullRequest] = [objectOf(resource.comment), pullRequestOf(objectOf(resource.pullRequest) ?? {})]
     const thread = Number(/\/threads\/(\d{1,12})(?:[/?]|$)/.exec(textOf(objectOf(objectOf(comment?._links)?.threads)?.href) ?? '')?.[1])
     const asks = askedOf(comment?.content)
-    return pullRequest && asks && thread > 0 && typeof comment?.id === 'number' && Number.isSafeInteger(comment.id) && comment.id > 0
+    if (!pullRequest) return null
+    return asks && thread > 0 && typeof comment?.id === 'number' && Number.isSafeInteger(comment.id) && comment.id > 0
       ? { repositoryId, defaultBranch, pullRequest, comment: { id: comment.id, thread, asks, ...(isEdited(comment) ? { edited: true as const } : {}) } }
-      : null
+      : { repositoryId, defaultBranch, pullRequest }
   }
   if (!(AZURE_PULL_REQUEST_EVENTS as readonly string[]).includes(eventType)) return null
   const pullRequest = pullRequestOf(resource)

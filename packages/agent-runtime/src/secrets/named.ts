@@ -322,7 +322,8 @@ export class NamedSecrets {
   ): Promise<{ kind: 'renewed'; oldUntil: Date | null }> {
     const { clock, keys } = this.deps
     const at = clock.now()
-    const by = nameOfSecretActor(actor)
+    // whoever has given the value knows it, and whoever says that it holds from now on has not read it
+    const by = next.changedBy
     const row = rowOfNamed(name)
     const until = oldUntil > at ? oldUntil : null
     if (staysForGood) {
@@ -398,9 +399,11 @@ export class NamedSecrets {
   }
 
   /** The new value goes, and the one that holds stays. False: none waits. */
-  async dropNext(areaId: string, name: string, actor: AreaActor): Promise<boolean> {
+  async dropNext(areaId: string, name: string, actor: AreaActor, seen: string | null = null): Promise<boolean | 'other'> {
     return this.deps.store.inArea(areaId, async (tx) => {
       await holdSettings(tx)
+      const next = seen === null ? null : await getSecret(tx, rowOfNext(name))
+      if (next && idOf(next) !== seen) return 'other'
       if (!(await deleteStoredSecret(tx, rowOfNext(name)))) return false
       await setNextOfSecret(tx, name, { keepHours: null, looks: null })
       await this.note(tx, 'secret.new_dropped', actor, name)
@@ -411,6 +414,7 @@ export class NamedSecrets {
   /** The one before does not go on any more, from the next call on. False: there is none. */
   async endOld(areaId: string, name: string, actor: AreaActor): Promise<boolean> {
     return this.deps.store.inArea(areaId, async (tx) => {
+      await holdSettings(tx)
       if ((await deleteOldSecrets(tx, { name: rowOfNamed(name) })).length === 0) return false
       await this.note(tx, 'secret.old_ended', actor, name)
       return true
@@ -461,6 +465,12 @@ export class NamedSecrets {
     await addAreaEvent(tx, this.deps.clock, { type, v: 1, actor, details: { named: name, ...more } })
   }
 }
+
+/**
+ * Whether this person has given all that a place gets with this secret: the value, and the one before it, with which a system is asked that refuses the new
+ * one. Of a value in a key service nobody can say who has put it there last.
+ */
+export const isAllOf = ({ source, changedBy, old }: Pick<SecretRow, 'source' | 'changedBy' | 'old'>, by: string): boolean => source === 'stored' && changedBy === by && (old === null || old.by === by)
 
 /** Who has "changed" the row of a secret that lies outside: nobody knows since when its value is there. */
 export const OF_THE_SETTINGS = 'settings'

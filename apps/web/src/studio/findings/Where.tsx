@@ -1,14 +1,15 @@
 /** The cases of a finding (EVA-7): on which days, in which releases, and the newest ones with the way to them. What was said there stands only in the Console of the Runtime. */
-import { lazy, Suspense, useMemo } from 'react'
+import { Suspense, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioFindingLook } from '@nexgile/platform-client'
 import type { ChartSpec } from '@nexgile/ui/charts'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatDateTime, formatDay, formatNumber } from '../../format'
 import { LINK } from '../changes/parts'
 import { SUMMARY } from '../layout'
 import { SIGNS } from './words'
 
-const Chart = lazy(() => import('../../settings/pages/UsageChart'))
+const Chart = lazyPart(() => import('../../settings/pages/UsageChart'))
 const DAY_MS = 86_400_000
 /** Days that the chart shows at most, the newest of them. */
 const DAYS = 30

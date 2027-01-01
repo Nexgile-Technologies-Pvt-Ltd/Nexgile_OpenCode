@@ -333,6 +333,11 @@ describe('the bug page', () => {
 
   test('a change made meanwhile offers to reload and apply it again; another failure offers Retry', () => {
     expect(bugPage({}, { problem: { key: 'specs.tests.bugs.errors.versionConflict', conflict: true } })).toContain('data-bug-reload-apply')
+    // what was not stored stands with the reason: the field may show the words of somebody else by then
+    const refused = bugPage({}, { problem: { key: 'specs.tests.bugs.errors.versionConflict', conflict: true }, unstored: { title: 'The total is wrong', status: 'declined', declinedReason: 'Works as written' } })
+    const mine = textOf(refused.slice(refused.indexOf('data-tests-unstored'), refused.indexOf('data-bug-reload-apply')))
+    expect(mine).toContain('The total is wrong')
+    expect(mine).toContain('Works as written')
     expect(bugPage({}, { problem: { key: 'specs.project.errors.network', retryable: true } })).toContain('data-bug-retry')
     // a refused field is fixed in the field, not retried
     expect(bugPage({}, { problem: { key: 'specs.tests.errors.singleLine', faults: [{ field: 'title', key: 'specs.tests.errors.singleLine' }] } })).not.toContain('data-bug-retry')

@@ -1,7 +1,7 @@
 /** WHL-2: the tree of a product: its order and codes, each change with what it refuses, what no change may ever break, and the estimate. */
 import { describe, expect, test } from 'bun:test'
 import { ID_PREFIX_REGEX } from '../requirement-ids.ts'
-import { ASSUMED_TREE_RATES, branchesFor, branchOf, builtOf, changeTree, chosenBranches, codeFor, familiesWithin, inOrder, isToWrite, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeEstimate, isWrittenAlready, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
+import { ASSUMED_TREE_RATES, branchesFor, branchOf, builtOf, changeTree, chosenBranches, decideTree, codeFor, familiesWithin, inOrder, isToWrite, partsOf, requirementsOf, TREE_MODEL_FACTORS, treeCount, treeDecision, treeEstimate, isWrittenAlready, treeOfDraft, type DraftFeature, type ProductFeature, type ProductTreeChange, type ProductTreeContext, type ProductTreeResult } from '../product-tree.ts'
 
 let ids = 0
 const newId = () => `f${String(++ids).padStart(4, '0')}`
@@ -356,6 +356,16 @@ describe('WHL-7: what is built of the pages of the project', () => {
       Search: 'built',
     })
   })
+  test('a page whose code stands in the files of another feature is built, and partly when the comparison found something missing', () => {
+    const shared = [{ ...place('src/loans.ts', 0), alsoRead: true as const }]
+    const tree = paged('Borrowing', 'Keeping longer', 'Giving back', 'Reminders')(shop([
+      { name: 'Borrowing', files: 1, places: [place('src/loans.ts', 1)] },
+      { name: 'Keeping longer', files: 0, places: shared },
+      { name: 'Giving back', files: 0, places: shared, differences: [lacks] },
+      { name: 'Reminders', files: 0 },
+    ]))
+    expect(states(tree)).toEqual({ Borrowing: 'built', 'Keeping longer': 'built', 'Giving back': 'partly', Reminders: 'not_built' })
+  })
   test('parts without a page say that something of the page above is there; a part that is left out says nothing', () => {
     expect(states(paged('Suppliers')(shop(PLAN)))).toEqual({ Suppliers: 'built' })
     const tree = paged('Invoices', 'Approving', 'Paying')(shop(PLAN))
@@ -433,6 +443,21 @@ describe('what it will be', () => {
     expect(high(some(1, 6), 3) - high(some(1, 6))).toBeCloseTo(4 * pageUsd * wide, 1)
     expect([branchesFor(0, false), branchesFor(1, false), branchesFor(36, false), branchesFor(6, true)]).toEqual([0, 1, 8, 3])
   })
+  test('DGN-2: a run that knows which pages of the design of the system it writes counts these, and not one for each shared part', () => {
+    const tree = shop()
+    const [guess, knows, none] = [undefined, 2, 0].map((system) => treeEstimate(tree, { ...o, system }))
+    expect([guess!.designs, knows!.designs, none!.designs]).toEqual([14, 12, 10])
+    const wide = o.rates.highUsd / ((o.rates.lowUsd + o.rates.highUsd) / 2)
+    // the overview is one of those that it knows, and comes on top of a guess
+    expect(guess!.highUsd - knows!.highUsd).toBeCloseTo((4 + 1 - 2) * o.factors.strong.pageUsd * wide, 1)
+    expect(knows!.highUsd - none!.highUsd).toBeCloseTo(2 * o.factors.strong.pageUsd * wide, 1)
+    // every feature has its page: the design of the system may still be to write
+    const paged = tree.map((f) => ({ ...f, documentId: f.id }))
+    expect(treeEstimate(paged, { ...o, system: 2 })).toMatchObject({ pages: 0, designs: 2, highUsd: Math.round(2 * o.factors.strong.pageUsd * wide * 100) / 100 })
+    // a product that nobody built has none, and what a budget is enough for is counted without them
+    expect(treeEstimate(tree, { ...o, system: 2, isNew: { pages: 0 } }).designs).toBe(10)
+    expect(familiesWithin(tree, 100, { ...o, system: 200 })).toHaveLength(tree.filter((f) => f.parentId === null).length)
+  })
   test('nothing in it costs nothing; what is approved is not counted again; a quicker model costs less', () => {
     const tree = shop()
     const out = tree.filter((f) => f.parentId === null).reduce((now, f) => make(now, { do: 'leave_out', id: f.id, version: 1 }), tree)
@@ -484,6 +509,74 @@ describe('what it will be', () => {
     // the large one in the middle does not fit, the small one after it does
     expect(familiesWithin(tree, cost('Catalogue and search') + cost('Basket') + cost('Returns'), o).map((f) => f.code)).toEqual(['CAT', 'BSK', 'RET'])
     expect(familiesWithin(tree, 0.01, o)).toEqual([])
+  })
+})
+
+describe('#2421: what a person decided about a tree', () => {
+  const NEW: DraftFeature[] = [
+    { name: 'Books', code: 'BOK', sources: [{ kind: 'document', fileId: null, title: 'Brief.md', at: null }], parts: [{ name: 'Telling readers', code: 'BOK-TEL', idea: 'They wait for it' }] },
+    { name: 'Looking after it', code: 'ADM', idea: 'Somebody has to', parts: [{ name: 'Seeing who did what', code: 'ADM-LOG', idea: 'An auditor asks for it', parts: [{ name: 'Export of the list', code: 'ADM-LOG-X', idea: 'For a report' }] }, { name: 'Rights', code: 'ADM-RGT', idea: 'Not everybody may do it' }] },
+  ]
+  const ASK = 'Should people see who did what?'
+  const ideas = (tree: readonly ProductFeature[]) => tree.filter((f) => f.idea !== undefined).map((f) => f.code)
+  const sources = (tree: readonly ProductFeature[], name: string) => named(tree, name).sources.map((s) => [s.kind, s.title, s.at])
+  const decide = (tree: readonly ProductFeature[], answer: string, wants: string[] | null, ask = ASK) => decideTree(tree, treeDecision(ask, answer, wants?.map((name) => named(tree, name).id) ?? null), ctx)
+
+  test('a feature that an answer asks for is no idea any more, nor what is under it and what holds it, and the answer is what asks for it', () => {
+    const before = shop(NEW)
+    const now = decide(before, 'Yes', ['Seeing who did what'])
+    expect(ideas(now)).toEqual(['BOK-TEL', 'ADM-RGT'])
+    expect(sources(now, 'Seeing who did what')).toEqual([['decision', ASK, 'Yes']])
+    expect(sources(now, 'Export of the list')).toEqual([['decision', ASK, 'Yes']])
+    // the heading above it holds it, and nobody asked for the heading
+    expect(sources(now, 'Looking after it')).toEqual([])
+    // the features beside it are the same objects, and nothing is said of a change by hand
+    expect(['Books', 'Telling readers', 'Rights'].every((name) => named(now, name) === named(before, name))).toBe(true)
+    expect([named(now, 'Seeing who did what').version, named(now, 'Seeing who did what').changed]).toEqual([2, []])
+    // the same answer once more changes nothing
+    expect(decide(now, 'Yes', ['Seeing who did what'])).toEqual(now)
+  })
+  test('one that somebody left out before is in the tree again; one that is approved stays as it is, and one that is gone is nothing', () => {
+    const before = shop(NEW)
+    const out = make(before, { do: 'leave_out', ...of(before, 'Looking after it'), reason: 'Not now' })
+    const back = decide(out, 'Yes', ['Seeing who did what'])
+    expect(drawn(back)).toEqual(['BOK Books', '  BOK-TEL Telling readers', 'ADM Looking after it', '  ADM-LOG Seeing who did what', '    ADM-LOG-X Export of the list (out)', '  ADM-RGT Rights (out)'])
+    expect(ideas(back)).not.toContain('ADM-LOG')
+    const approved = before.map((f) => ({ ...f, approvedAt: '2027-01-01T00:00:00.000Z' }))
+    expect(decide(approved, 'Yes', ['Seeing who did what'])).toEqual(approved)
+    expect(decideTree(before, treeDecision(ASK, 'Yes', ['nobody']), ctx)).toEqual(before)
+  })
+  test('another answer takes the place of the one before: what it asks for keeps its source, and the rest is an idea again', () => {
+    const yes = decide(shop(NEW), 'Yes', ['Seeing who did what'])
+    const own = decide(yes, 'Yes, for the head  of the\nlibrary', null)
+    expect(ideas(own)).toEqual(['BOK-TEL', 'ADM-RGT'])
+    expect(sources(own, 'Seeing who did what')).toEqual([['decision', ASK, 'Yes, for the head of the library']])
+    const later = decide(yes, 'Yes, but later', ['Seeing who did what'])
+    expect([ideas(later), sources(later, 'Export of the list')]).toEqual([['BOK-TEL', 'ADM-RGT'], [['decision', ASK, 'Yes, but later']]])
+    const no = decide(yes, 'No', [])
+    expect(ideas(no)).toEqual(['BOK-TEL', 'ADM-LOG', 'ADM-LOG-X', 'ADM-RGT'])
+    expect([named(no, 'Seeing who did what').idea, sources(no, 'Seeing who did what')]).toEqual(['', []])
+    // an answer to another question leaves it alone
+    expect(decide(yes, 'No', [], 'Should there be rights?')).toEqual(yes)
+  })
+  test('a feature that a document asks for stays as it is, and one that loses its answer keeps the document', () => {
+    const before = shop(NEW)
+    expect(decide(before, 'Yes', ['Books']).map((f) => f.idea)).toEqual(before.map((f) => (f.code.startsWith('BOK') ? undefined : f.idea)))
+    expect(sources(decide(before, 'Yes', ['Books']), 'Books')).toEqual([['document', 'Brief.md', null]])
+    const both = make(decide(before, 'Yes', ['Rights']), { do: 'join', ...of(before, 'Books'), into: named(before, 'Rights').id, intoVersion: 2 })
+    expect(sources(both, 'Rights')).toEqual([['decision', ASK, 'Yes'], ['document', 'Brief.md', null]])
+    const no = decide(both, 'No', [])
+    expect([sources(no, 'Rights'), named(no, 'Rights').idea]).toEqual([[['document', 'Brief.md', null]], undefined])
+  })
+  test('what the agent adds because of a decision has it as its source, and what a person adds by hand has none', () => {
+    const decision = treeDecision(ASK, 'Yes', []).source
+    const made = changeTree(shop(NEW), { do: 'add', name: 'Undo', sentence: '', parentId: null }, { ...ctx, by: 'agent', decision })
+    expect(made.ok && sources(made.features, 'Undo')).toEqual([['decision', ASK, 'Yes']])
+    expect(sources(make(shop(NEW), { do: 'add', name: 'Undo', sentence: '', parentId: null }), 'Undo')).toEqual([])
+  })
+  test('the longest question and answer are cut to what a source holds', () => {
+    const { source } = treeDecision('q'.repeat(400), `${'a'.repeat(300)}`, null)
+    expect([source.title.length, source.at!.length, source.at!.endsWith('…')]).toEqual([300, 200, true])
   })
 })
 

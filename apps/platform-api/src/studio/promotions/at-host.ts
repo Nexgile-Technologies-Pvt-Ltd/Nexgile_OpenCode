@@ -21,12 +21,13 @@ import { hostUnavailable } from '../../specs/repo-sync/host-refusals.ts'
 import type { RequestToRead } from '../../specs/repo-sync/request-to-read.ts'
 import { findLink } from '../git/links.ts'
 import { openProject } from '../projects/service.ts'
+import type { PackagePlaces } from '../reading/places.ts'
 import { record } from './arrive.ts'
 import { askRequest } from './request.ts'
 import { mayMerge, noPromotion, refuse, type PromotionActor, type PromotionEnv } from './service.ts'
 import { findPromotion, type PromotionRequest, type PromotionRow } from './store.ts'
 
-export type AtHostEnv = PromotionEnv & Pick<PeopleReviewsEnv, 'db' | 'git' | 'people' | 'hosts' | 'requests' | 'gitHubUrl' | 'botLogin'>
+export type AtHostEnv = PromotionEnv & Pick<PeopleReviewsEnv, 'db' | 'git' | 'people' | 'hosts' | 'requests' | 'gitHubUrl' | 'botLogin'> & { places: PackagePlaces }
 
 /** So long an answer of the host is the newest one: whoever waits for the checks has the page open. */
 const GOOD_MS = 10_000
@@ -135,15 +136,16 @@ export class PromotionsAtHost {
   async merge(orgId: string, actor: PromotionActor & ProjectStanding, projectId: string, id: string, { head, way }: StudioPromotionMerge): Promise<{ state: 'merged' | 'asked' }> {
     const { env } = this
     const { userId } = actor
-    const { asked, account } = await this.inOrg(orgId, userId, 'may_merge', async (tx) => {
+    // what the step of the target asks for can need a look at the whole package
+    const { asked, account } = await env.places.hold({ orgId, userId }, () => this.inOrg(orgId, userId, 'may_merge', async (tx) => {
       const found = await this.find(tx, projectId, id)
       const { state, request } = found.row
       // pressed twice, or merged there meanwhile
       if (state === 'done' || (state === 'open' && request.isMerged)) return { asked: null, account: null }
       if (state !== 'open') throw refuse('ended', 'This does not wait any more.', { promotion: id })
-      await mayMerge(tx, actor, found.row)
+      await mayMerge(env, tx, found.row)
       return { asked: found, account: (await meAt(env, tx, userId, found.repository, { pullRequestId: id, author: null })).account }
-    })
+    }))
     if (!asked) return { state: 'merged' }
     const { row, repository } = asked
     if (account !== 'linked') throw refuse('account', 'Your own account at the Git host is not linked.', { needs: account })

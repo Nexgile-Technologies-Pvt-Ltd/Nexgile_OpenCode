@@ -14,11 +14,12 @@ import { type AlertsOfArea, ruleOf, whenTitle } from '../alerts/words.ts'
 import type { TextKey, TextValues } from '../i18n/index.ts'
 import { useSettings } from '../settings/pages/state.ts'
 import { areaPath } from '../state/address.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../state/console.tsx'
+import { AreaClock } from '../ui/AreaClock.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
-import { Page } from '../ui/Page.tsx'
+import { MayCome, Page } from '../ui/Page.tsx'
 import { Said } from '../ui/Voice.tsx'
 import type { AreaOfMe, ConsolePageProps } from './index.ts'
 
@@ -32,7 +33,7 @@ export function Alerts({ area, me, rest: [id] }: ConsolePageProps) {
 
 function All({ area, me }: { area: AreaOfMe; me: { id: string } }) {
   const known = useAnswer('alerts.list', { params: { area: area.id } })
-  return known.data?.canChange ? <Changeable area={area} me={me} known={known} /> : <Everything area={area} known={known} changing={null} />
+  return known.data?.canChange ? <Changeable area={area} me={me} known={known} /> : <Everything area={area} known={known} changing={null} ofSettings={null} />
 }
 
 /** Whoever changes an alert has to name its newest change. */
@@ -43,10 +44,11 @@ function Changeable({ area, me, known }: { area: AreaOfMe; me: { id: string }; k
     void ofSettings.refresh()
   }
   const ours = <T extends { name: string }>(all: readonly T[]): T[] => all.filter(({ name }) => name.startsWith('alerts.'))
-  return <Everything area={area} known={known} changing={{ me: me.id, settings: ours(settings), proposals: ours(proposals), at: ofSettings.at, refresh }} />
+  return <Everything area={area} known={known} changing={{ me: me.id, settings: ours(settings), proposals: ours(proposals), at: ofSettings.at, refresh }} ofSettings={ofSettings} />
 }
 
-function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; changing: Changing | null }) {
+/** `ofSettings`: until they are there, nobody knows which of the proposed alerts wait for a second person already. */
+function Everything({ area, known, changing, ofSettings }: { area: AreaOfMe; known: Known; changing: Changing | null; ofSettings: Pick<Shown<unknown>, 'data' | 'error'> | null }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const { data } = known
@@ -57,6 +59,14 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
   const here = pathTo(area.id, open)
   const said = done?.at === here ? done : null
   const go = (to: Open): void => address.go(pathTo(area.id, to))
+  const leadOn = useWayOn()
+  const nowAt = useRef(here)
+  nowAt.current = here
+  /** After an answer: whoever has opened another one by then stays with it, and reads there what was done. */
+  const goOn = (to: Open, text: TextKey): void => {
+    const path = pathTo(area.id, to)
+    setDone({ text, at: leadOn(path) ? path : nowAt.current })
+  }
   const waiting = data && changing ? changing.proposals.filter(({ name }) => !data.alerts.some(({ alert }) => name === `alerts.${alert}`)).length : 0
   /** The proposals that somebody turns on at this moment. */
   const turning = useRef<readonly string[] | null>(null)
@@ -66,7 +76,8 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     turning.current = null
     setDone(waits > 0 ? { text: 'alerts.said.proposals.wait', values: { count: waits }, at: here } : made > 0 ? { text: 'alerts.said.proposals', values: { count: made }, at: here } : { text: 'alerts.said.proposals.before', at: here })
   }
-  const hasProposals = changing !== null && data !== undefined && data.proposals.length > 0 && waiting === 0
+  const isKnown = !ofSettings || ofSettings.data !== undefined || Boolean(ofSettings.error)
+  const hasProposals = changing !== null && data !== undefined && data.proposals.length > 0 && waiting === 0 && isKnown
   useEffect(() => {
     // the answer was lost, and their box goes away because they are on or wait
     if (hasProposals || !turning.current) return
@@ -75,10 +86,11 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     turnedOn({ made: those.length - waits, waits })
   }, [hasProposals])
   const one = open.kind === 'alert' ? data?.alerts.find(({ alert }) => alert === open.alert) : undefined
-  const removed = (): void => {
-    seen.current = null
-    setDone({ text: 'alerts.said.removed', at: pathTo(area.id, { kind: 'nothing' }) })
-    go({ kind: 'nothing' })
+  const removed = (alert: string): void => {
+    // the list knew it before the answer came, and has said it
+    if (seen.current === null) return
+    if (seen.current === alert) seen.current = null
+    goOn({ kind: 'nothing' }, 'alerts.said.removed')
   }
   // when the answer was lost, the list can know that it is gone before the dialog does, and the dialog goes away with the form
   const seen = useRef<string | null>(null)
@@ -88,7 +100,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     if (one) seen.current = one.alert
   }, [one?.alert])
   useEffect(() => {
-    if (isMine) removed()
+    if (isMine) removed(seen.current!)
   }, [isMine])
   return (
     <Page
@@ -107,11 +119,12 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
       {data && (
         <div className={open.kind === 'nothing' ? 'max-w-5xl space-y-6' : 'grid items-start gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] xl:grid-rows-[auto_1fr]'}>
           {data.seesAll && (
-            <section aria-label={t('alerts.title')} className="min-w-0 space-y-4">
+            <div className="min-w-0 space-y-4">
               <Said when={said} className="empty:hidden">
                 {said && <Notice kind="good">{t(said.text, said.values)}</Notice>}
               </Said>
               {data.locked && <Notice>{t('alerts.locked.all')}</Notice>}
+              {ofSettings && <MayCome known={ofSettings} />}
               {waiting > 0 && (
                 <Notice>
                   {t('alerts.waiting', { count: waiting })}{' '}
@@ -136,18 +149,16 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                   onDone={({ made, waits }) => turnedOn({ made: made.length, waits: waits.length })}
                 />
               )}
-            </section>
+            </div>
           )}
           {open.kind !== 'nothing' && (
             <Box
               key={open.kind === 'new' ? '' : open.alert}
-              title={open.kind === 'new' ? t('alerts.new') : one ? undefined : t('alerts.title')}
+              title={open.kind === 'new' ? t('alerts.new') : one ? undefined : t('alerts.isGone')}
               one={one}
               close={() => go({ kind: 'nothing' })}
             >
-              {open.kind === 'alert' && !one ? (
-                <p className="text-label">{t('alerts.isGone')}</p>
-              ) : changing && !(one?.locked ?? false) ? (
+              {open.kind === 'alert' && !one ? null : changing && !(one?.locked ?? false) ? (
                 <AlertForm
                   area={area}
                   all={data}
@@ -155,10 +166,10 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                   changing={changing}
                   onSaved={(text, alert) => {
                     const next: Open = open.kind !== 'new' ? open : text === 'alerts.said.waits' ? { kind: 'nothing' } : { kind: 'alert', alert }
-                    setDone({ text, at: pathTo(area.id, next) })
-                    if (open.kind === 'new') go(next)
+                    if (open.kind === 'new') goOn(next, text)
+                    else setDone({ text, at: pathTo(area.id, next) })
                   }}
-                  onRemoved={removed}
+                  onRemoved={() => removed(one!.alert)}
                 />
               ) : (
                 one && <AlertFacts area={area} one={one} />
@@ -170,6 +181,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
           </div>
         </div>
       )}
+      <AreaClock timeZone={data?.timeZone} />
     </Page>
   )
 }

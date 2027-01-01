@@ -6,6 +6,7 @@
  * - What comes from above: the unit below chooses only among it, and the service says no to more.
  * - Moving and closing: the page says before what changes, two people at once, and a project, a text and a Runtime that belong to a unit.
  * - The last administrator leaves, and whoever is above hears it.
+ * - Answers that get lost, and somebody who was faster while the page has read itself again.
  * - Names of any kind at every width; slow answers, errors, a lost line and a sign-in that ends; 1,000 units and 500 projects; the whole way
  *   with the keyboard.
  * - With the switch off none of it shows, and what belongs to a unit stays its own.
@@ -21,6 +22,7 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { Hands } from './support/hands.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
@@ -181,7 +183,7 @@ test('Europe and its Finance: somebody looks after it, adds people and a budget,
     await expect(his.locator('[data-studio-home][data-ready]')).toBeVisible()
     await expect(his.locator('body')).not.toContainText('Refunds of Finance')
     await his.goto(projectPath(org, { id: projectId }))
-    await expect(his.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(his.locator('main')).toContainText(en('web.shell.notFound.description'))
     await his.goto(unitsPath(org))
     await expect(his.locator('[data-units-none]')).toContainText(en('studio.unit.none.titleOfSome'))
     await expect(his.locator('[data-unit-new]')).toHaveCount(0)
@@ -412,7 +414,7 @@ test('a project, a text and a Runtime belong to a unit: where they stand they sa
   await expect(page.locator('main')).toContainText(say('studio.unit.belongs.everyone', { name: 'Europe' }))
   await as(browser, MIA, async (hers) => {
     await hers.goto(projectPath(org, project))
-    await expect(hers.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(hers.locator('main')).toContainText(en('web.shell.notFound.description'))
     // Of a project that is not theirs nobody hears by placing it either
     const no = await put(hers.request, org, project.id, asia.id, europe.id).catch((error: unknown) => error)
     expect(no).toMatchObject({ status: 404 })
@@ -598,6 +600,202 @@ test('slow answers, errors and a lost line are said, nothing happens twice, and 
   })
 })
 
+test('answers get lost: the page reads that it is done and goes on, and nobody is asked about a change of their own', async ({ page, org, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/ERR_FAILED|status of 404/)
+  const [europe, asia] = [await makeUnit(page.request, org, 'Europe'), await makeUnit(page.request, org, 'Asia')]
+  const finance = await makeUnit(page.request, org, 'Finance', europe.id)
+  const open = page.locator('dialog[open]')
+  // the browser asks twice more by itself
+  const line = await loseAnswers(page, new RegExp(`/studio/units/${finance.id}(?:/|$)`))
+  await openUnit(page, org, finance.id)
+
+  await page.locator('[data-rule-change="monthUsd"]').click()
+  await page.locator('[data-rule-budget]').fill('4,000.50')
+  await page.locator('[data-rule-save]').click()
+  await expect(page.locator('[data-rule-said="monthUsd"]')).toBeVisible()
+  await expect(page.locator('[data-unit-rule="monthUsd"] [data-rule-here]')).toContainText('4,000.50')
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-limit-new]').click()
+  await page.locator('[data-limit-amount]').fill('20')
+  await page.locator('[data-rule-save]').click()
+  await expect(page.locator('[data-limit-said="new"]')).toBeVisible()
+  await expect(page.locator('[data-unit-limits="1"]')).toBeVisible()
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-unit-rename]').click()
+  await page.locator('[data-unit-name]').fill('Books')
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(said(page)).toHaveText(en('studio.unit.said.renamed'))
+  await expect(page.locator('[data-unit-title]')).toHaveText('Books')
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-unit-move]').click()
+  await page.locator('[data-unit-select-to]').selectOption({ label: 'Asia' })
+  await page.locator('[data-unit-move-send]').click()
+  await expect(said(page)).toHaveText(say('studio.unit.said.moved', { name: 'Books' }))
+  await expect(page.locator('[data-unit-above]')).toHaveText('Asia')
+  await expect(open).toHaveCount(0)
+
+  await page.locator('[data-unit-close]').click()
+  await page.locator('[data-unit-close-send]').click()
+  await expect(said(page)).toHaveText(say('studio.unit.said.closed', { name: 'Books' }))
+  await expect(page).toHaveURL(new RegExp(`${unitsPath(org, asia.id)}$`))
+  await expect(open).toHaveCount(0)
+  expect(line.lost()).toBe(5 * 3)
+})
+
+test('the page reads itself again while somebody changes a unit: whoever was faster keeps what they wrote until the second one was told', async ({ page, org, addMember, browser, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  await addMember(org, ADMIN, 'admin')
+  const [europe, asia] = [await makeUnit(page.request, org, 'Europe'), await makeUnit(page.request, org, 'Asia')]
+  const finance = await makeUnit(page.request, org, 'Finance', europe.id)
+  const at = { orgId: org.id, unitId: finance.id }
+  const budget = async () => (await platformClient(page.request).call('studio.units.rules', { params: { orgId: org.id, place: finance.id } })).sets.find(({ layer }) => layer === 'given')!.rules.monthUsd
+  const comesBack = async () => {
+    const read = page.waitForEvent('requestfinished', (request) => request.method() === 'GET' && request.url().endsWith(`/units/${finance.id}/rules`))
+    await page.evaluate(() => void window.dispatchEvent(new Event('focus')))
+    await read
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  await openUnit(page, org, finance.id)
+  await page.locator('[data-rule-change="monthUsd"]').click()
+  await page.locator('[data-rule-budget]').fill('4,000')
+  await as(browser, ADMIN, (theirs) => rule(theirs.request, org, finance.id, { monthUsd: '900' }))
+  await comesBack()
+  await page.locator('[data-rule-save]').click()
+  await expect(refused(page, 'meanwhile')).toBeVisible()
+  await expect(page.locator('[data-rule-budget]')).toHaveValue('4,000')
+  expect(await budget()).toBe('900')
+  await page.locator('[data-rule-save]').click()
+  await expect(page.locator('[data-rule-said="monthUsd"]')).toBeVisible()
+  expect(await budget()).toBe('4000')
+
+  // a name: the first answer is lost, and it was a no
+  await page.locator('[data-unit-rename]').click()
+  await page.locator('[data-unit-name]').fill('Books')
+  await as(browser, ADMIN, (theirs) => platformClient(theirs.request).call('studio.units.rename', { params: at, body: { name: 'Money', was: 'Finance' } }))
+  consoleGuard.allow(/ERR_FAILED/)
+  await loseAnswers(page, new RegExp(`/studio/units/${finance.id}(?:/move)?$`), 3)
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(dialog(page, 'rename').getByText(en('cloud.common.offline'))).toBeVisible()
+  await expect(page.locator('[data-unit-title]')).toHaveText('Money')
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(refused(page, 'meanwhile')).toBeVisible()
+  await expect(page.locator('[data-unit-title]')).toHaveText('Money')
+  await page.locator('[data-unit-name]').press('Enter')
+  await expect(page.locator('[data-unit-title]')).toHaveText('Books')
+
+  // a place: who loses sight of it is asked for again
+  await page.locator('[data-unit-move]').click()
+  await page.locator('[data-unit-select-to]').selectOption({ label: 'Asia' })
+  await expect(page.locator('[data-unit-changes=""]')).toBeVisible()
+  await as(browser, ADMIN, (theirs) => platformClient(theirs.request).call('studio.units.move', { params: at, body: { to: null, was: europe.id } }))
+  await page.locator('[data-unit-move-send]').click()
+  await expect(refused(page, 'meanwhile')).toBeVisible()
+  await expect(page.locator('[data-unit-above]')).toHaveCount(0)
+  await page.locator('[data-unit-move-send]').click()
+  await expect(page.locator('[data-unit-above]')).toHaveText('Asia')
+  expect((await platformClient(page.request).call('studio.units.get', { params: at })).unit.parentId).toBe(asia.id)
+})
+
+test('when the units cannot be read, each place that needs them says so, and one press brings them back', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 500/)
+  const [europe] = [await makeUnit(page.request, org, 'Europe'), await makeUnit(page.request, org, 'Asia')]
+  const project = await makeProject(page.request, org, 'Refunds', refund)
+  await put(page.request, org, project.id, europe.id)
+  await setGaps(page.request, org, 'lib', true)
+  const missing = page.locator('[data-field-missing]'), again = missing.getByRole('button', { name: en('common.retry') })
+  let isBroken = false, broken: readonly RegExp[] = []
+  await page.route(/\/api\/v1\//, (route) =>
+    isBroken && route.request().method() === 'GET' && broken.some((one) => one.test(new URL(route.request().url()).pathname))
+      ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'a word of the service', requestId: 'r-1' } } }) : route.continue())
+  const UNITS = /\/studio\/units$/, WHO = /\/studio\/access$/, TEXTS = /\/studio\/texts$/
+  const without = async (path: string, ...what: RegExp[]) => {
+    ;[isBroken, broken] = [true, what]
+    await page.goto(`/o/${org.slug}/studio${path}`)
+  }
+
+  await test.step('the projects: the choice of a unit and the way to the units', async () => {
+    await without('', UNITS)
+    await expect(missing).toContainText(en('studio.unit.filter.label'))
+    await expect(page.locator('[data-studio-project-row]')).toHaveCount(1)
+    await expect(missing).not.toContainText('a word of the service')
+    await expectAccessible(page)
+    // It fails once more, and stays said
+    await again.click()
+    await expect(again).toBeEnabled()
+    isBroken = false
+    await again.click()
+    await expect(page.locator('[data-filter-unit]')).toBeVisible()
+    await expect(missing).toHaveCount(0)
+    await expect(page.getByRole('link', { name: en('studio.unit.title') })).toBeVisible()
+  })
+
+  await test.step('everything is missing: the one button of the page brings all of it', async () => {
+    await without('', /\/studio(\/|$)/)
+    const retry = page.locator('main').getByRole('button', { name: en('common.retry') })
+    await expect(retry).toHaveCount(1)
+    isBroken = false
+    await retry.click()
+    await expect(page.locator('[data-filter-unit]')).toBeVisible()
+    await expect(page.locator('main').getByRole('button', { name: en('common.retry') })).toHaveCount(0)
+  })
+
+  await test.step('a new project: where it belongs, who sees it, and the texts that come with it', async () => {
+    isBroken = false
+    await page.goto(`/o/${org.slug}/studio`)
+    await expect(page.locator('[data-studio-project-row]')).toHaveCount(1)
+    ;[isBroken, broken] = [true, [UNITS, WHO, TEXTS]]
+    await page.locator('[data-studio-new]').click()
+    await expect(missing).toHaveCount(3)
+    for (const key of ['studio.unit.belongs.label', 'studio.access.who.label', 'studio.texts.proposed.heading'] as const) await expect(missing.filter({ hasText: en(key) })).toHaveCount(1)
+    isBroken = false
+    // the line is back for all three of them
+    await again.first().click()
+    await expect(missing).toHaveCount(0)
+    await expect(page.locator('[data-unit-select-new]')).toBeVisible()
+    await expect(page.locator('[data-new-project-access]')).toBeVisible()
+  })
+
+  for (const [name, path] of [['a first wish', '/start'], ['a new text', '/texts/new'], ['a new skill', '/skills/new']] as const) {
+    await test.step(name, async () => {
+      await without(path, UNITS)
+      await expect(missing).toContainText(en('studio.unit.belongs.label'))
+      isBroken = false
+      await again.click()
+      await expect(page.locator('[data-unit-select-new]')).toBeVisible()
+      await expect(missing).toHaveCount(0)
+    })
+  }
+
+  await test.step('to which unit a project belongs: the way to move it reads them again', async () => {
+    await without(`/projects/${project.id}/members`, UNITS)
+    const belongs = page.locator('[data-belongs]')
+    await expect(belongs).toContainText(say('studio.unit.belongs.to', { name: 'Europe' }))
+    await belongs.locator('[data-unit-place]').click()
+    await expect(missing).toContainText(en('studio.unit.move.to'))
+    isBroken = false
+    await again.click()
+    await expect(page.locator('[data-unit-select-place]')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(missing).toHaveCount(0)
+  })
+
+  await test.step('a chat that hears of findings: it would hear of all units', async () => {
+    await setGaps(page.request, org, 'qua', true)
+    await without('/findings/messages', UNITS)
+    await page.locator('[data-chat-add]').first().click()
+    await expect(missing).toContainText(en('studio.findings.chat.unit'))
+    await expect(page.locator('[data-chat-unit]')).toHaveCount(0)
+    isBroken = false
+    await again.click()
+    await expect(page.locator('[data-chat-unit]')).toBeVisible()
+    await expect(missing).toHaveCount(0)
+  })
+})
+
 test('@speed of 1,000 units and 500 projects, as many as there can be, the right ones are found, and the pages stay quick', async ({ page, org }) => {
   test.slow()
   const ofOrg = { orgId: org.id }
@@ -707,7 +905,7 @@ test('with the switch off nothing of it shows, and what belongs to a unit stays 
   await expect(page.locator('[data-studio-units]')).toHaveCount(0)
   await as(browser, EDITOR, async (his) => {
     await his.goto(projectPath(org, project))
-    await expect(his.locator('main')).toContainText(en('studio.errors.gone'))
+    await expect(his.locator('main')).toContainText(en('web.shell.notFound.description'))
   })
   await setGaps(page.request, org, 'org', true)
 })

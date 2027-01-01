@@ -1,15 +1,15 @@
 /** `--made-up` (RDY-4): the same check without an account and without a question, on the free program or on our copy of a service that is only in the cloud. */
 import type { CloudKind } from '../../../packages/agent-runtime/src/company-checks/index.ts'
 import type { StoreName } from '../../../packages/agent-runtime/src/connectors/company-index/index.ts'
-import type { SystemName } from '../../../packages/agent-runtime/src/connectors/sql/settings.ts'
-import { proofWithSetup } from '../../../packages/agent-runtime/src/connectors/sql/proof/index.ts'
+import { isApp, type SystemName } from '../../../packages/agent-runtime/src/connectors/sql/settings.ts'
+import { databasePlan, proofWithSetup } from '../../../packages/agent-runtime/src/connectors/sql/proof/index.ts'
 import { indexPlan, modelPlan, Proof, type ProofKind, type TextDoor, textPlan } from '../../../packages/agent-runtime/src/proof/index.ts'
 import type { Kind } from '../../../packages/agent-runtime/src/proof/__tests__/to-prove/models.ts'
 import { CannotSignIn } from '../cannot-sign-in.ts'
 import type { ModelKind } from './models.ts'
 import type { Prepared } from './prepared.ts'
 
-const ONLY_IN_THE_CLOUD = new Set(['snowflake', 'databricks', 'bigquery', 'redshift', 'dynamodb'])
+const ONLY_IN_THE_CLOUD = new Set(['snowflake', 'databricks', 'bigquery', 'redshift', 'dynamodb', 'salesforce', 'sap', 'servicenow', 'dynamics'])
 const NOTHING = { place: { id: 'made-up', name: 'made-up' }, says: [] }
 /** Of the kinds of a connection, those that the made-up vendors have. */
 const MODEL_OF: Readonly<Record<ModelKind, Kind>> = { 'openai-compatible': 'responses', anthropic: 'anthropic', 'azure-openai': 'azure', 'amazon-bedrock': 'bedrock', 'google-vertex': 'vertex' }
@@ -24,7 +24,11 @@ export async function prepareMadeUp(kind: ProofKind, system: string, isProgram: 
       needsPostgres(['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift'].includes(system))
       const database = await openDatabaseToProve(system as SystemName)
       const { door, close } = doorOfDatabase(database)
-      return { system, title: door.title, with: database.with, ...NOTHING, makes: true, begin: (more) => proofWithSetup({ door, setup: database.setup, ...more }), close: async () => { close(); await database.close() } }
+      const { object } = database
+      return {
+        system, title: door.title, with: database.with, ...NOTHING, makes: !isApp(system), close: async () => { close(); await database.close() },
+        begin: (more) => (object === undefined ? proofWithSetup({ door, setup: database.setup, ...more }) : new Proof(databasePlan({ door, place: { name: object, isMade: false } }), more)),
+      }
     }
     case 'index': {
       const program = isProgram ? await startIndex(system) : null

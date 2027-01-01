@@ -29,7 +29,7 @@ import { SPECS_FILTER_SELECT, SPECS_LINK_ACTION } from '../components/specs-styl
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { NothingFound } from '../help/NothingFound'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { WithProject } from '../pages/ProjectHomePage'
+import { WithProject } from '../pages/WithProject'
 import { differencesPath, projectSettingsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'

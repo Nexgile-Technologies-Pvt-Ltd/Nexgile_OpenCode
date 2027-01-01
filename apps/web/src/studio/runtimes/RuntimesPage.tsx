@@ -7,19 +7,20 @@ import { useTranslation } from 'react-i18next'
 import { serverNow } from '../../server-clock'
 import { LoadingRows } from '../../shell/LoadingState'
 import { STUDIO_PAGE } from '../layout'
-import { ArrowLeft, Cable } from 'lucide-react'
+import { guideAddress } from '@nexgile/agent-spec/guides'
+import { ArrowLeft, Cable, ExternalLink } from 'lucide-react'
 import { memberAllows, type StudioRuntime, type StudioRuntimeList } from '@nexgile/platform-client'
 import { PrimaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
-import { flagsStore } from '../../shell/flags'
+import { flagsStore, useFlagOffByDefault } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { HEADER_ACTION, PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
-import { Problem } from '../changes/parts'
+import { LINK, Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useGap } from '../gaps'
@@ -43,15 +44,15 @@ export interface RuntimesViewProps {
   offersTrial: boolean
   /** Nexgile runs one for real work (RDY-6), or offers to. */
   offersHosted?: boolean
-  /** The list of everything that a Runtime sends here (FIN-3). */
-  saysWhatIsSent?: boolean
+  /** The list of everything that a Runtime sends here (FIN-3), behind its switch. */
+  whatIsSent?: 'wait' | 'on' | 'off'
   now: number
   onRetry(): void
   onConnect(): void
   onAction(runtime: StudioRuntime, action: RuntimeAction): void
 }
 
-export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, offersHosted = false, saysWhatIsSent = false, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
+export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, offersHosted = false, whatIsSent = 'off', now, onRetry, onConnect, onAction }: RuntimesViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.runtimes.title')
@@ -76,7 +77,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
           </div>
           {list && list.runtimes.length > 0 && (connect || byUs) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{byUs}{connect}</div>}
         </div>
-        {saysWhatIsSent && <div className="mt-4"><WhatIsSent /></div>}
+        {whatIsSent !== 'off' && <div className="mt-4" data-answer-waits={whatIsSent === 'wait' ? '' : undefined}>{whatIsSent === 'on' && <WhatIsSent />}</div>}
       </header>
       {error !== null && <Problem error={error} onRetry={onRetry} />}
       {!list && error === null && <LoadingRows label={t('studio.runtimes.loading')} />}
@@ -85,6 +86,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
           <span className="grid size-14 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent"><Cable aria-hidden="true" className="size-7" strokeWidth={1.75} /></span>
           <h2 id="studio-no-runtimes" className="text-label-lg font-semibold">{t('studio.runtimes.emptyTitle')}</h2>
           <p className="max-w-md text-label text-muted-foreground">{mayManage ? t('studio.runtimes.emptyManage') : t('studio.runtimes.emptyView')}</p>
+          {mayManage && <a href={guideAddress('install')} target="_blank" rel="noreferrer noopener" className={`${LINK} inline-flex items-center gap-1`} data-how-to-install="">{t('studio.runtimes.emptyHow')}<ExternalLink aria-hidden="true" className="size-3.5" /></a>}
           {connect}
           {byUs && <p className="flex max-w-md flex-col items-center text-label text-muted-foreground">{t('studio.runtimes.noServer')}{byUs}</p>}
         </section>
@@ -104,13 +106,15 @@ function useByUs(client: StudioClient, orgId: string): { trial: boolean; hosted:
   const trial = useCallback((signal: AbortSignal) => client.call('studio.trial.get', { params: { orgId } }, { signal }), [client, orgId])
   const hosted = useCallback((signal: AbortSignal) => client.call('studio.hosted.get', { params: { orgId } }, { signal }), [client, orgId])
   const [one, other] = [useRead(isOn ? trial : null), useRead(isOn ? hosted : null)]
-  return { trial: one.value !== null, hosted: other.value !== null && (other.value.hosted !== null || other.value.offer.regions.length > 0) }
+  // Nobody knows whether it is offered: the way there stays, and its page says what there is
+  const isUnknown = (error: unknown) => error !== null && studioProblem(error).switchedOff !== true
+  return { trial: one.value !== null || isUnknown(one.error), hosted: other.value !== null ? other.value.hosted !== null || other.value.offer.regions.length > 0 : isUnknown(other.error) }
 }
 
 function Runtimes({ client }: { client: StudioClient }) {
   const org = useCurrentOrg()
   const { trial: offersTrial, hosted: offersHosted } = useByUs(client, org.orgId)
-  const saysWhatIsSent = useGap('org', org.orgId)
+  const whatIsSent = useFlagOffByDefault('studio.gaps.org', org.orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
   const { value, error, reading, again } = useRead(read)
   // What was read last stays while the list is read again, and when that fails
@@ -132,7 +136,7 @@ function Runtimes({ client }: { client: StudioClient }) {
   return (
     <>
       <RuntimesView
-        {...kept} {...common} orgSlug={org.slug} mayManage={memberAllows(org, 'studio.runtime.manage')} offersTrial={offersTrial} offersHosted={offersHosted} saysWhatIsSent={saysWhatIsSent} now={kept.at} onRetry={again}
+        {...kept} {...common} orgSlug={org.slug} mayManage={memberAllows(org, 'studio.runtime.manage')} offersTrial={offersTrial} offersHosted={offersHosted} whatIsSent={whatIsSent} now={kept.at} onRetry={again}
         onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
       />
       {open === 'connect' && <ConnectDialog {...common} runtimes={kept.list?.runtimes ?? []} />}

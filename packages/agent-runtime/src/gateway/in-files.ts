@@ -45,5 +45,5 @@ export function contentEvent(requestKey: string, place: 'to_system' | 'from_outs
   if (!saysSomething(note) && !note.raisesApproval) return null
   const what = keptNote(note)
   const digest = inputDigest(JSON.parse(JSON.stringify(what))).slice(0, 16)
-  return { eventKey: `${requestKey}/content/${place}/${digest}`, event: { type: 'content.checked', v: 1, step: null, requestKey, place, ...what } }
+  return { eventKey: `${requestKey}/content/${place}/${digest}`, event: { type: 'content.checked', v: 2, step: null, requestKey, place, ...what } }
 }

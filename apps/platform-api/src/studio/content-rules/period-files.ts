@@ -5,32 +5,33 @@
 import { AREA_FACT_IDS, hasExceptions, PROOF_IDS, wantedOf, wordsOfBound, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import { RULES_VERSION } from '@nexgile/agent-spec/studio-link'
 import type { StudioRulesPeriod } from '@nexgile/platform-client'
-import { CSV_BEGIN, csvFile, csvLines, type CsvSeparator } from '@nexgile/shared/audit/csv'
+import { CSV_BEGIN, csvFile, csvLines, type CsvSeparator, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import { type Zippable, zip } from 'fflate'
 import type { Translate } from '../../specs/doc-files/words.ts'
 import type { AreaOfPeriod, Period } from './period.ts'
-import { changeOf, evidenceOf, factOf, lawsOf, valueWords, whyInPeriod, wordsWith } from './period-json.ts'
+import { changeOf, evidenceOf, factOf, lawsOf, proofLine, valueWords, whyInPeriod, wordsWith } from './period-json.ts'
 import type { ProofDayRow } from './sets-store.ts'
 
 const SETS = 'studio.contentRules.sets'
 const encoder = new TextEncoder()
 
 /** A line for each rule in each area. A rule that a person answers has one line. */
-export function rulesCsv(period: Period, t: Translate, separator?: CsvSeparator): string {
+export function rulesCsv(period: Period, t: Translate, { separator, timeZone }: { separator?: CsvSeparator; timeZone?: string } = {}): string {
+  const time = csvTimes(timeZone)
   const w = (key: string) => t(`${SETS}.${key}`)
   const byKey = new Map(period.areas.map((area) => [area.key, area]))
-  const head = ['set', 'rule', 'point', 'words', 'state', 'why', 'wanted', 'runtime', 'area', 'right', 'wrong', 'missing', 'wrongDays', 'value', 'changed', 'proof', 'answer', 'answeredBy', 'answeredAt', 'answerWords', 'evidence'].map((column) => w(`period.csv.${column}`))
+  const head = ['set', 'rule', 'point', 'words', 'state', 'why', 'wanted', 'runtime', 'area', 'right', 'wrong', 'missing', 'wrongDays', 'value', 'changed', 'proof', 'answer', 'answeredBy', 'answeredAt', 'answerWords', 'evidence'].map((column) => csvTimeHead(w(`period.csv.${column}`), column === 'changed' || column === 'answeredAt' ? timeZone : undefined))
   const rows = period.sets.flatMap(({ id, inUse, rules }) => rules.flatMap((one) => {
     const { rule, verdict, areas } = one
     const [wanted, answer, fact] = [wantedOf(rule, inUse.answers), inUse.answers?.[rule.id], factOf(rule)]
-    const proofWords = (sums: typeof one.proof) => sums.map(({ kind, count, exceptions }) => `${w(`proof.${kind}`)}: ${count}${hasExceptions(kind) ? ` (${t(`${SETS}.period.exceptions`, { count: exceptions ?? 0, number: exceptions ?? 0 })})` : ''}`).join('; ')
+    const proofWords = (sums: typeof one.proof) => sums.map(({ kind, count, exceptions }) => proofLine(t, kind, count, exceptions)).join('; ')
     const before = [w(`of.${id}.title`), rule.id, rule.place, t(wordsOfRule(id, rule, 'title')), w(`period.verdict.${verdict}`), whyInPeriod(t, one, byKey), wanted && wordsWith(t, wordsOfBound(wanted.fact, wanted.bound))]
-    const said = answer ? [w(`says.${answer.says}`), period.nameOf(answer.by), answer.on ?? answer.at, answer.words] : [null, null, null, null]
+    const said = answer ? [w(`says.${answer.says}`), period.nameOf(answer.by), answer.on ?? time(answer.at), answer.words] : [null, null, null, null]
     if (rule.held.by === 'person' || rule.held.by === 'groups' || areas.length === 0) return [[...before, null, null, null, null, null, null, null, null, proofWords(one.proof), ...said, null]]
     return areas.map(({ area, right, wrong, missing, wrongDays, value, proof }) => {
       const of = byKey.get(area)!
       const changed = changeOf(rule, of, period)
-      return [...before, of.runtime.name, of.area, String(right), String(wrong), String(missing), wrongDays.join('; '), value && fact ? valueWords(t, fact, value) : null, changed && [changed.at, changed.by].filter(Boolean).join(', '), proofWords(proof), ...said, evidenceOf(of, period, rule.proof[0])]
+      return [...before, of.runtime.name, of.area, String(right), String(wrong), String(missing), wrongDays.join('; '), value && fact ? valueWords(t, fact, value) : null, changed && [time(changed.at), changed.by].filter(Boolean).join(', '), proofWords(proof), ...said, evidenceOf(of, period, rule.proof[0])]
     })
   }))
   return csvFile([head, ...rows], separator)
@@ -100,15 +101,16 @@ export interface EvidenceOf {
   /** The signed files of the versions, for whoever may read every word of them. Null: this reader may not. */
   signed: ReadonlyArray<{ name: string; bytes: Uint8Array }> | null
   separator: CsvSeparator | undefined
+  timeZone: string | undefined
 }
 /** Names in the archive. They stand in the document for auditors, so they do not change. */
-export function evidenceFiles({ period, report, days, pdf, signed, separator }: EvidenceOf, t: Translate): Array<{ name: string; bytes: Uint8Array }> {
+export function evidenceFiles({ period, report, days, pdf, signed, separator, timeZone }: EvidenceOf, t: Translate): Array<{ name: string; bytes: Uint8Array }> {
   const w = (key: string) => t(`${SETS}.period.readme.${key}`)
   const requests = requestsCsv(period, t, separator)
   const readme = [w('title'), '', w('pdf'), w('json'), w('rules'), w('points'), w('days'), ...(requests === null ? [] : [w('requests')]), w('versions'), signed ? w('signed') : w('notSigned'), '', w('check'), '', '    sha256sum -c SHA256SUMS', '', w('names'), ''].join('\n')
   const files = [
     { name: 'README.txt', bytes: encoder.encode(readme) }, { name: 'report.pdf', bytes: pdf }, { name: 'report.json', bytes: encoder.encode(`${JSON.stringify(report, null, 2)}\n`) },
-    { name: 'rules.csv', bytes: encoder.encode(rulesCsv(period, t, separator)) }, { name: 'points.csv', bytes: encoder.encode(pointsCsv(report, t, separator)) }, { name: 'days.csv', bytes: days.bytes() },
+    { name: 'rules.csv', bytes: encoder.encode(rulesCsv(period, t, { separator, timeZone })) }, { name: 'points.csv', bytes: encoder.encode(pointsCsv(report, t, separator)) }, { name: 'days.csv', bytes: days.bytes() },
     ...(requests === null ? [] : [{ name: 'requests.csv', bytes: encoder.encode(requests) }]),
     { name: 'versions.csv', bytes: encoder.encode(versionsCsv(report, separator)) }, ...(signed ?? []).map(({ name, bytes }) => ({ name: `signed/${name}`, bytes })),
   ]

@@ -8,6 +8,7 @@
  * Methods: conversations.replies, conversations.info, conversations.members, users.info, users.list, chat.getPermalink,
  * views.open (https://docs.slack.dev/reference/methods).
  */
+import { holdsAnswer } from '../../../cowork/chat/data/words.ts'
 import type { SafeResponse } from '../../../http/safe-fetch.ts'
 import { eachAtOnce } from '../../at-once.ts'
 import type { SessionRequest } from '../../connections/session.ts'
@@ -240,6 +241,7 @@ const byOf = (message: Json, people: ReadonlyMap<string, ThreadPerson>): ThreadP
 /** Everybody whose name the text of these messages needs. */
 export const peopleIn = (messages: readonly Json[]): string[] => [...new Set(messages.flatMap((m) => [...(textOf(m.user) ? [textOf(m.user)!] : []), ...mentionedIn(wordsOf(m))]))]
 
+/** Without what our bot counted (USE-4): a number is for who read it there, and is kept nowhere. */
 export function asThread(of: { url: string | null; channel: string | null }, read: { messages: readonly Json[]; cut: boolean }, people: ReadonlyMap<string, ThreadPerson>): Thread {
   const personOf = (id: string): ThreadPerson => people.get(id) ?? { key: id, name: '' }
   return {
@@ -247,7 +249,7 @@ export function asThread(of: { url: string | null; channel: string | null }, rea
     channel: of.channel,
     url: of.url,
     cut: read.cut,
-    messages: read.messages.map((m): ThreadMessage => {
+    messages: read.messages.filter((m) => textOf(m.bot_id) === null || !holdsAnswer(m)).map((m): ThreadMessage => {
       const files = listOf(m.files).filter((f) => f.mode !== 'tombstone').map((f) => textOf(f.title) ?? textOf(f.name) ?? 'a file')
       return { at: new Date(Number(m.ts) * 1000), by: byOf(m, people), parts: slackParts(wordsOf(m), personOf), ...(files.length > 0 ? { files } : {}) }
     }),

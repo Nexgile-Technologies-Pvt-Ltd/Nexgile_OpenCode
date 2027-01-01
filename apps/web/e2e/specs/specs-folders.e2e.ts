@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { closeDocumentMenu, inDocumentMenu } from './support/document-actions.ts'
-import { addProjectMember, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { hasTool, tool } from './support/own-bar.ts'
 
@@ -92,6 +92,23 @@ test('Set up folders makes a whole structure at once, and what is there stays', 
   await page.locator('[data-set-up-create]').click()
   await expect(page.locator('[data-folder-row]').nth(1)).toBeVisible()
   await expect(row(page, 'Refunds')).toBeVisible()
+})
+
+test('among many folders the window in which a spec goes to another one has a field to find it, as high as any other', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Many folders', key: 'MANY' })
+  await createSpec(team, project.id, { name: 'refunds', type: 'feature' })
+  for (let n = 1; n <= 9; n++) await clientOf(team).call('specs.contents.addFolder', { params: { orgId: team.orgId, projectId: project.id }, body: { name: `Folder ${n}`, parentId: null } })
+  const page = team.owner.page
+  await page.goto(listOf(team, 'MANY'))
+  await row(page, 'Refunds').locator('[data-part-select]').check()
+  await page.locator('[data-chosen-move]').click()
+  const find = page.getByRole('dialog').getByRole('searchbox')
+  expect((await find.boundingBox())!.height).toBeGreaterThanOrEqual(36)
+  await find.fill('folder 7')
+  await page.getByRole('dialog').getByRole('radio', { name: 'Folder 7' }).check()
+  await page.locator('[data-move-save]').click()
+  await expect(row(page, 'Refunds')).toHaveAttribute('data-part-number', '7.1')
 })
 
 test('the chat stands open beside the Specs tab on a wide screen until the person closes it', async ({ browser, specsTeam }) => {

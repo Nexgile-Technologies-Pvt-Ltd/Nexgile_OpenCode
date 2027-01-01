@@ -1,4 +1,5 @@
 /** After the answer to a new one got lost: whether it is there, or waits for a second administrator. */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import { useConsole } from '../../state/console.tsx'
@@ -25,7 +26,7 @@ export function useNewOne(area: string, setting: string, get: () => Promise<unkn
       return
     }
     isWanted.current = false
-    setHeard({ at: Date.now(), state })
+    setHeard({ at: serverNow(), state })
   }
   const now = useRef(ask)
   now.current = ask

@@ -187,7 +187,7 @@ export function SkillInstallActions({ detail, name, installed, hasProject, statu
           value={scope}
           disabled={busy}
           onChange={(event) => setScope(event.target.value as MarketplaceInstallScope)}
-          className="h-7 rounded-[6px] border border-border bg-background px-1.5 text-label-sm"
+          className="h-7 rounded-[6px] border border-[color:var(--border-control)] bg-background px-1.5 text-label-sm"
         >
           <option value="global">{scopeLabel('global')}</option>
           <option value="project" disabled={!hasProject}>{scopeLabel('project')}</option>

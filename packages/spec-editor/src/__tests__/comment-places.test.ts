@@ -249,6 +249,101 @@ describe('nothing is left to be about', () => {
     expect(now(doc, anchor)).toBeNull()
   })
 
+  /** `Take a bike in` twice: once with other words around it, once in a whole line that stands twice. */
+  const BIKES = `# Requirements Document
+
+## Introduction
+
+A customer gets a ticket with the number of the bike. Nobody waits.
+
+### Requirement 1: Tickets
+
+#### Acceptance Criteria
+
+1. WHEN a bike has a number THEN the workshop SHALL print the ticket with the number of the bike
+2. WHEN the printer has no paper THEN the workshop SHALL show the ticket on the screen of the counter, and print it later
+
+### Requirement 2: Labels
+
+#### Acceptance Criteria
+
+1. WHEN the printer has no paper THEN the workshop SHALL show the ticket on the screen of the counter, and print it later
+2. WHEN a label is lost THEN the workshop SHALL print it again
+
+### Requirement 3: Copies
+
+#### Acceptance Criteria
+
+1. WHEN a clerk asks for a second ticket on the same day THEN the workshop SHALL print the same ticket once more, with a mark
+2. WHEN a clerk copies THEN the workshop SHALL say so
+3. WHEN a clerk asks for a second ticket on the same day THEN the workshop SHALL print the same ticket once more, with a mark
+4. WHEN a clerk copies THEN the workshop SHALL say so
+5. WHEN a clerk asks for a second ticket on the same day THEN the workshop SHALL print the same ticket once more, with a mark
+`
+
+  test('words that stood elsewhere too: not the others, and at their own place again when they come back', () => {
+    const doc = open(BIKES)
+    const anchor = anchorOf(doc, 'the number of the bike', 'print the ticket with ')
+    expect(anchor.alike).toBe('words')
+    const { from, to } = rangeOf(doc, 'the number of the bike', 'print the ticket with ')
+    edit(doc, (tr) => tr.delete(from, to))
+    expect(now(doc, anchor)).toBeNull()
+    expect(A.resolveAnchor(doc, KIND, anchor)).toBeNull()
+    edit(doc, (tr) => tr.insertText('the number of the bike', from))
+    expect(now(doc, anchor)).toBe('the number of the bike | WHEN a bike has a number THEN the workshop SHALL print the ticket with the number of the bike')
+
+    // the whole line goes, is written again, and goes to another requirement
+    for (const text of [BIKES.replace(/1\. WHEN a bike has.*\n2\./, '1.'), BIKES, BIKES.replace(/1\. (WHEN a bike has.*)\n2\.(.*)/, '1.$2').replace('print it again', 'print it again\n3. WHEN a bike has a number THEN the workshop SHALL print the ticket with the number of the bike')]) {
+      A.applyMarkdown(doc, text, KIND, 'test')
+      const isThere = text.includes('WHEN a bike has')
+      expect(now(doc, anchor)).toBe(isThere ? '>the number of the bike | WHEN a bike has a number THEN the workshop SHALL print the ticket with the number of the bike' : null)
+    }
+  })
+
+  test('a whole line that stood twice, and one of which all around it stood twice as well', () => {
+    for (const [prefix, exact, alike] of [
+      ['number of the bike\n', 'WHEN the printer has no paper THEN the workshop SHALL show the ticket on the screen of the counter, and print it later', 'sentence'],
+      ['Acceptance Criteria\n', 'WHEN the printer has no paper THEN the workshop SHALL show the ticket on the screen of the counter, and print it later', 'sentence'],
+    ] as const) {
+      const doc = open(BIKES)
+      const anchor = anchorOf(doc, exact, prefix)
+      expect(anchor.alike).toBe(alike)
+      const line = rangeOf(doc, exact, prefix)
+      edit(doc, (tr) => tr.delete(line.from - 2, line.to + 2))
+      expect(now(doc, anchor)).toBeNull()
+      expect(A.unchangedPassages(doc, KIND, [anchor])).toEqual([null])
+      // somebody else has the text without the memory of what was undone: by all that stood around it
+      A.applyMarkdown(doc, BIKES, KIND, 'test')
+      expect(now(doc, anchor)).toBe(`>${exact} | ${exact}`)
+    }
+    const doc = open(BIKES)
+    const second = A.read(doc, KIND)
+    const at: number[] = []
+    second.descendants((node, pos) => void (node.isTextblock && node.textContent.includes('same ticket once more') && at.push(pos + 1 + node.textContent.indexOf('once more'))))
+    const anchor = JSON.parse(JSON.stringify(A.anchorAt(doc, KIND, at[0]!, at[0]! + 9))) as SpecAnchor
+    expect(anchor.alike).toBe('whole')
+    edit(doc, (tr) => tr.delete(at[0]!, at[0]! + 9))
+    expect(now(doc, anchor)).toBeNull()
+    expect(A.resolveAnchor(doc, KIND, anchor)).toBeNull()
+  })
+
+  test('words of which a copy is made later went there; of an older anchor nobody knows what stood twice', () => {
+    const doc = open()
+    const anchor = anchorOf(doc, 'Nobody else can open one.')
+    expect('alike' in anchor).toBe(false)
+    A.applyMarkdown(doc, `${TEXT}\nIn short: Nobody else can open one.\n`, KIND, 'test')
+    drop(doc, 'Nobody else can open one.', 'minutes. ')
+    expect(now(doc, anchor)).toBe('>Nobody else can open one. | In short: Nobody else can open one.')
+  })
+
+  test('a number in a cell, of which the same one stands elsewhere', () => {
+    const doc = open(TEXT.replace('They work', 'For 10 people. They work'))
+    const anchor = anchorOf(doc, '10', 'timeout\n')
+    expect(anchor.alike).toBe('words')
+    drop(doc, '10', 'timeout\n')
+    expect(now(doc, anchor)).toBeNull()
+  })
+
   test('an anchor of another document, and none at all', () => {
     const doc = open()
     const anchor = anchorOf(open('# Something else\n\nTwelve parrots.\n'), 'Twelve parrots.')

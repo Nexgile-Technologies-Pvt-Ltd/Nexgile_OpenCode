@@ -1,0 +1,14 @@
+id: into-the-minutes
+title: Writes into the minutes after the yes of the person
+action: add-to-minutes
+person: { account: mia, roles: [role:service] }
+start:
+  google-workspace:
+    did:
+      - { command: file, in: mia, name: Minutes of the desk, type: document, id: 1Minutes_of_a_test_of_the_desk_0123456789, text: Minutes of the desk }
+input: { document: 1Minutes_of_a_test_of_the_desk_0123456789, text: We send a new bulb with every new lamp. }
+answers:
+  - { step: action, by: role:service, answer: "yes" }
+expect:
+  state: done
+  actions: [{ action: add-to-minutes, times: 1 }]

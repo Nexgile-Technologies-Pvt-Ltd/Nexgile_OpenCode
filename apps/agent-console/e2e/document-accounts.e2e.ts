@@ -135,6 +135,13 @@ test('an account in each system is connected and tested on its page, and a knowl
   await expect(main(page).getByRole('tree')).toContainText('IT Service')
   await main(page).getByRole('link', { name: 'Connect an account' }).click()
   await expect(heading(page, 'Connect documents')).toBeVisible()
+
+  // whoever has connected one for this base comes back to a form that begins with it, and can still choose another one
+  await page.goto(`${bench.address}/areas/gristmill/connections/all/notion?back=knowledge-bases/${base}/sources/new`)
+  await main(page).getByRole('link', { name: 'This connection is made. Go on with the knowledge base.' }).click()
+  await expect(card(page, 'Notion')).toBeChecked()
+  await card(page, 'A website').check()
+  await expect(main(page).getByLabel('Address of the website')).toBeVisible()
 })
 
 test('a site more and another account wait for a second administrator, a wrong secret is refused at once, and whoever takes the connection away hears what stops', async ({ context, bench, browser }) => {

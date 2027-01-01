@@ -22,7 +22,7 @@
  * quitAndInstall() handles restart natively — no external scripts.
  *
  * Every download is checked against its release's signed SHA256SUMS before it can be installed
- * (DSK-15, update-verify.ts): "Restart to Update" appears only after the check passed. On Linux,
+ * (DSK-15, packages/shared version/update-verify.ts): "Restart to Update" appears only after the check passed. On Linux,
  * where the package is installed as root, quitting installs an update only once it passed
  * (autoInstallOnAppQuit stays off until then); on macOS and Windows the OS's own signing check
  * protects the install and a failed check also turns install-on-quit off. A download that fails
@@ -60,7 +60,7 @@ import type { UpdateChannel } from '@nexgile/shared/managed-settings/types'
 import { onManagedSettingsChanged } from '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
 import { reportUpdateError, reportUpdateVerifyFailure, updateErrorStage, type UpdateErrorReporter } from './update-error-report'
-import { verifyDownloadedUpdate, type VerifyResult } from './update-verify'
+import { verifyDownloadedUpdate, type VerifyResult } from '@nexgile/shared/version/update-verify'
 import { verifyUpdatePublisher } from './update-publisher'
 import type { NsisUpdater } from 'electron-updater'
 import { RPC_CHANNELS, type UpdateInfo } from '@nexgile/app-ui/shared/types'

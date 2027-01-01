@@ -5,6 +5,7 @@
 import { MOST_TERMS, type PublicChange, type PublicToSee, USUAL_TERMS, type WrongTerm } from '@nexgile/agent-runtime/public-agents'
 import { PUBLIC_COUNTS, UNANSWERED_WHY } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -72,7 +73,7 @@ const Agent = z.object({
   /** What the active release says. Null: none has this agent for people without an account. */
   release: Release.nullable(),
   /** Why nobody can talk with it, or not as it is meant. */
-  troubles: z.array(z.enum(['gone', 'not_public', 'release_revoked', 'stopped', 'no_mail', 'no_harm_check', 'few_at_once', 'plain_http', 'proxy_unsaid'])),
+  troubles: z.array(z.enum(['gone', 'not_public', 'release_revoked', 'stopped', 'no_mail', 'no_harm_check', 'few_at_once', 'plain_http', 'proxy_unsaid', 'no_a2a'])),
   /** So many answers can be written at the same time, by the budget of a day. */
   atOnce: z.int().nullable(),
   /** So many days a talk is really kept. */
@@ -128,6 +129,8 @@ export const publicAgentRoutes = [
       choices: z.array(Release),
       /** The address below which they stand: `<address>/talk/<area>/<name>`. */
       address: z.string(),
+      /** Programs of others can come over A2A: the part `a2a` of this area is on. */
+      hasA2a: z.boolean(),
       usual: z.object({ perVisitor: z.int(), perNetwork: z.int(), dayUsd: z.string(), keepDays: z.int() }),
     }),
     async handle({ runtime, area }) {
@@ -136,7 +139,7 @@ export const publicAgentRoutes = [
       const { origin, path } = runtime.settings.address
       const { perVisitor, perNetwork, dayUsd, keepDays } = USUAL_TERMS
       const names = await namesIn(runtime, area, agents.flatMap(({ openedBy, changedBy }) => [openedBy, changedBy]))
-      return { agents: agents.map((one) => agentOf(one, names)), choices, address: `${origin}${path}`, usual: { perVisitor, perNetwork, dayUsd, keepDays } }
+      return { agents: agents.map((one) => agentOf(one, names)), choices, address: `${origin}${path}`, hasA2a: hasFeature(runtime.settings, area, 'a2a'), usual: { perVisitor, perNetwork, dayUsd, keepDays } }
     },
   }),
   route({
@@ -152,7 +155,9 @@ export const publicAgentRoutes = [
     example: { body: { package: 'shop', agent: 'help', ...EXAMPLE }, answer: { id: '01991c1e' } },
     errors: ['conflict'],
     async handle({ runtime, area, caller, body: { package: name, agent, reason: why, ...terms } }) {
-      return done(await runtime.publicAgents.desk.open(area, { package: name, agent }, terms, { actor: personOf(caller), reason: why }))
+      const opened = done(await runtime.publicAgents.desk.open(area, { package: name, agent }, terms, { actor: personOf(caller), reason: why }))
+      runtime.namesGone.soon(area)
+      return opened
     },
   }),
   route({
@@ -168,7 +173,9 @@ export const publicAgentRoutes = [
     example: { body: { ...EXAMPLE, version: 3 }, answer: { id: '01991c1e' } },
     errors: ['conflict'],
     async handle({ runtime, area, caller, params: { agent }, body: { reason: why, open, ...terms } }) {
-      return done(await runtime.publicAgents.desk.change(area, agent, { ...terms, opens: open }, { actor: personOf(caller), reason: why }))
+      const changed = done(await runtime.publicAgents.desk.change(area, agent, { ...terms, opens: open }, { actor: personOf(caller), reason: why }))
+      runtime.namesGone.soon(area)
+      return changed
     },
   }),
   route({
@@ -182,7 +189,9 @@ export const publicAgentRoutes = [
     body: z.strictObject({ reason: z.string().trim().max(2000).default('') }),
     answer: Written,
     async handle({ runtime, area, caller, params: { agent }, body }) {
-      return done(await runtime.publicAgents.desk.close(area, agent, { actor: personOf(caller), reason: body.reason }))
+      const closed = done(await runtime.publicAgents.desk.close(area, agent, { actor: personOf(caller), reason: body.reason }))
+      runtime.namesGone.soon(area)
+      return closed
     },
   }),
   route({

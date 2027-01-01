@@ -2,16 +2,20 @@
  * RPL-7: the forms of the page of the places: a state for the chosen cells, places to add, their group, their name, what
  * they are called, a place that goes, and the export.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, PLACE_LIMITS, PLACE_STATES, type Places, type PlaceState, type PlatformClient } from '@nexgile/platform-client'
+import { PLACE_LIMITS, PLACE_STATES, type Places, type PlaceState, type PlatformClient } from '@nexgile/platform-client'
 import { PLACE_DAY } from '@nexgile/spec-model/places'
+import { serverNow } from '../../server-clock'
+import { unlessGone } from '../specs-errors'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useLastWords } from '../hooks/last-words'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
 import { spreadsheetQuery } from '../spreadsheet'
@@ -31,28 +35,24 @@ interface DialogProps {
   onSaved(places: Places): void
 }
 
-/** One request at a time, its problem kept for the place that asked; nothing is set once that is closed. */
+/** One request at a time, its problem kept for the place that asked, and said over the page when that is gone (`last-words.ts`). */
 export function useSend(onStale: () => void) {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<PlaceProblem | null>(null)
   const running = useRef(false)
-  const open = useRef(true)
-  useEffect(() => {
-    open.current = true
-    return () => {
-      open.current = false
-    }
-  }, [])
+  const { open, failed } = useLastWords()
   async function send(action: () => Promise<void>, names?: readonly string[]) {
     if (running.current) return
     running.current = true
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       await action()
     } catch (error) {
       const found = placesProblem(error, names)
       if (open.current) setProblem(found)
+      failed(found, error)
       if (found.stale) onStale()
     } finally {
       running.current = false
@@ -82,7 +82,7 @@ export function StateDialog({ client, params, chosen, columns, state: now, since
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [today] = useState(() => todayOf(new Date()))
+  const [today] = useState(() => todayOf(new Date(serverNow())))
   // the state they have, to change its day; from "not yet" the next one is live
   const [state, setState] = useState<PlaceState>(now === null || now === 'not_yet' ? 'live' : now)
   const [day, setDay] = useState(since ?? today)
@@ -184,7 +184,7 @@ export function AddDialog({ client, params, places, onClose, onStale, onSaved }:
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   const [text, setText] = useState('')
   const [group, setGroup] = useState('')
   const [first] = useState(places.places.length === 0)
@@ -214,7 +214,8 @@ export function AddDialog({ client, params, places, onClose, onStale, onSaved }:
       onSubmit={() => {
         setTouched(true)
         if (fault) return document.getElementById(`${id}-names`)?.focus()
-        void send(async () => onSaved(await client.call('specs.places.add', { params, body: { names, ...(group.trim() ? { group: group.trim() } : {}), ...(word.trim() ? { word: word.trim() } : {}) } }, { idempotencyKey: key })), names)
+        const body = { names, ...(group.trim() ? { group: group.trim() } : {}), ...(word.trim() ? { word: word.trim() } : {}) }
+        void send(async () => onSaved(await client.call('specs.places.add', { params, body }, { idempotencyKey: keyFor(body) })), names)
       }}
       actions={<Buttons busy={busy} onClose={onClose}><Save busy={busy}>{names.length === 0 ? t('specs.places.add.button') : t('specs.places.add.save', { count: names.length, formatted: formatNumber(names.length) })}</Save></Buttons>}
     >
@@ -310,6 +311,12 @@ export function RenameDialog({ client, params, place, name: was, onClose, onStal
 export function DeleteDialog({ client, params, place, name, states, onClose, onStale, onSaved }: DialogProps & { place: string; name: string; /** Features with a state there. */ states: number }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend(onStale)
+  const remove = async () => {
+    const now = await unlessGone(client.call('specs.places.delete', { params: { ...params, placeId: place } }))
+    if (now) return onSaved(now)
+    onStale()
+    onClose()
+  }
   return (
     <SettingsDialog
       name="places-delete"
@@ -319,7 +326,7 @@ export function DeleteDialog({ client, params, place, name, states, onClose, onS
       onClose={onClose}
       actions={
         <Buttons busy={busy} onClose={onClose}>
-          <DangerButton disabled={busy} onClick={() => void send(async () => onSaved(await client.call('specs.places.delete', { params: { ...params, placeId: place } })))} data-places-delete-confirm="">{busy ? t('specs.parity.form.saving') : t('specs.places.delete.confirm')}</DangerButton>
+          <DangerButton disabled={busy} onClick={() => void send(remove)} data-places-delete-confirm="">{busy ? t('specs.parity.form.saving') : t('specs.places.delete.confirm')}</DangerButton>
         </Buttons>
       }
     >

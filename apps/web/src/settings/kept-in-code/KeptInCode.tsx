@@ -10,9 +10,12 @@ const NOTHING = { default: () => null }
 // a page of settings stands without it
 const KeptCard = lazyCode<typeof import('./KeptCard').default>(() => import('./KeptCard').catch(() => NOTHING))
 
+/** Not to somebody who does one step of the set-up for another person: that step is all they see of the organisation. */
+export const saysIt = (org: { handedStep?: unknown } | null, isOn: boolean): boolean => org !== null && !org.handedStep && isOn
+
 /** `page`: the page as the settings API names it (`settingsApi.kinds`); `kinds`: only these of its settings. */
 export function KeptInCode({ page, kinds }: { page: string; kinds?: readonly SettingsKind[] }) {
   const org = useOptionalCurrentOrg()
   const isOn = useSetFlag(SETTINGS_API_FLAG, org?.orgId ?? null)
-  return org && !org.handedStep && isOn ? <Suspense fallback={null}><KeptCard key={`${org.orgId}/${page}`} page={page} {...(kinds && { kinds })} /></Suspense> : null
+  return org && saysIt(org, isOn) ? <Suspense fallback={null}><KeptCard key={`${org.orgId}/${page}`} page={page} {...(kinds && { kinds })} /></Suspense> : null
 }

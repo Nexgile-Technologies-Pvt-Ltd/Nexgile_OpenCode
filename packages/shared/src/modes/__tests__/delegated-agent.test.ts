@@ -8,7 +8,7 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { getPreloadedSkillsSection, mayTakeTurn, modeModelWarning, partialResultAtTurnCap, PARTIAL_TEXT_LIMIT, resolveModeModel } from '../delegated-agent.ts';
 import { getSessionModePromptSection, preloadedSkillsFor } from '../session-prompt.ts';
-import { isDelegatedTurnCapReached, noteDelegatedModelTurn, setDelegatedTurnCap } from '../../agent/session-scoped-tool-callback-registry.ts';
+import { delegatedTurnsLeft, endDelegatedTurnsWhenSpent, isDelegatedTurnCapReached, noteDelegatedModelTurn, setDelegatedTurnCap } from '../../agent/session-scoped-tool-callback-registry.ts';
 import type { ModeConfig } from '../types.ts';
 import { getGlobalCustomModesPath } from '../custom-modes-store.ts';
 
@@ -51,6 +51,16 @@ describe('maxTurns (Coding Agent turnCap.ts)', () => {
     expect(isDelegatedTurnCapReached('s-cap')).toBe(true);
     setDelegatedTurnCap('s-cap', undefined);
     expect(isDelegatedTurnCapReached('s-cap')).toBe(false);
+    // Without another request: when the tools of the last step are done, the run is over
+    let ends = 0;
+    setDelegatedTurnCap('s-cap', { maxTurns: 2, onReached: () => { ends++; } });
+    noteDelegatedModelTurn('s-cap');
+    expect([delegatedTurnsLeft('s-cap'), endDelegatedTurnsWhenSpent('s-cap'), ends]).toEqual([1, false, 0]);
+    noteDelegatedModelTurn('s-cap');
+    expect([delegatedTurnsLeft('s-cap'), endDelegatedTurnsWhenSpent('s-cap'), endDelegatedTurnsWhenSpent('s-cap'), ends]).toEqual([0, true, true, 1]);
+    expect(isDelegatedTurnCapReached('s-cap')).toBe(true);
+    setDelegatedTurnCap('s-cap', undefined);
+    expect([delegatedTurnsLeft('s-cap'), endDelegatedTurnsWhenSpent('s-cap')]).toEqual([undefined, false]);
     // A session without a limit is never counted
     noteDelegatedModelTurn('s-none');
     expect(isDelegatedTurnCapReached('s-none')).toBe(false);

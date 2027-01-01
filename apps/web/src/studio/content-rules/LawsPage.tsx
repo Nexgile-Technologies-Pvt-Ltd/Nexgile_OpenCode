@@ -2,10 +2,11 @@
  * "Laws and standards", `?view=sets` (GRD-1, docs/agents/rules-for-laws.md): every ready set with its switch and how much of it is kept, and beside it what is
  * missing in this organisation, what brings the most first, each with the button that repairs it. `&set=` says which set the table is about.
  */
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { answerOfPoint, askedTogether, findLawSet, LAW_SET_IDS, type LawRule, type LawSetId, POINT_LISTS, type PointList, setsInUse, wordsOfBound, wordsOfFact, wordsOfPoint, wordsOfRule, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import type { StudioContentRulesPage } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDate, formatList, formatNumber } from '../../format'
 import { TextField } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -13,13 +14,14 @@ import { LINK, Problem } from '../changes/parts'
 import { BADGE, Segments, Switch } from '../judges/parts'
 import { CARD, SECTION_TITLE } from '../layout'
 import { studioContentRulesPath } from '../paths'
-import { isFound, keptOf, missingOf, type PointNow, pointsNow, proofLines, shareOf } from './laws'
+import { isFound, isLeftToYou, missingOf, type PointNow, pointsNow, proofLines, setKept, shareOf } from './laws'
 import { Classes } from './Classes'
-import { type CardProps, Choice } from './parts'
+import { Card, type CardProps, Choice } from './parts'
 import { AnswerDialog, Answered, type Opened, RuleButtons, RuleDialog, State } from './RuleParts'
 import { numberOfDraft, TurnDialog } from './Sets'
 import { personIn, type RuleNow, rulesNow, type SetsSeen } from './use-sets'
 import { factWords, nameOr, setTitle } from './words'
+import { useChoiceInAddress, useFindInAddress } from '../find-in-address'
 
 export interface LawsProps extends CardProps {
   page: StudioContentRulesPage
@@ -27,21 +29,24 @@ export interface LawsProps extends CardProps {
   sets: SetsSeen
   /** Null: the first one that is on, or the first of all. */
   set: LawSetId | null
+  /** The person may read the audit log, and so the papers for an assessor. */
+  mayReport?: boolean
 }
 
 const BARS = { most: 'bg-success', some: 'bg-[color:var(--info-solid)]', few: 'bg-destructive' } as const
 
-export function LawsPage({ rules, edit, page, slug, sets, set }: LawsProps) {
+export function LawsPage({ rules, edit, page, slug, sets, set, mayReport = false }: LawsProps) {
   const open = set ?? setsInUse(rules as WrittenRules)[0] ?? LAW_SET_IDS[0]
   return (
     <div className="flex min-w-0 flex-col gap-4" data-laws="" data-seen={sets.seen ? '' : undefined}>
-      <ul role="list" className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
+      <ul role="list" className="grid min-w-0 gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 15rem), 1fr))' }}>
         {LAW_SET_IDS.map((id) => <SetCard key={id} id={id} isOpen={id === open} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />)}
       </ul>
       {sets.error !== null && <Problem error={sets.error} onRetry={sets.again} />}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
         <Missing key={open} id={open} rules={rules} edit={edit} page={page} slug={slug} sets={sets} />
         <div className="flex min-w-0 flex-col gap-4">
+          {mayReport && (open === 'irap' || open === 'ism') && <ToPapers slug={slug} />}
           <Classes rules={rules} edit={null} slug={slug} />
           <Together rules={rules} />
           <ReadBy id={open} rules={rules} slug={slug} />
@@ -52,12 +57,24 @@ export function LawsPage({ rules, edit, page, slug, sets, set }: LawsProps) {
   )
 }
 
+/** The way to what an assessor asks for (GRD-3), beside the two sets that it is about. */
+function ToPapers({ slug }: { slug: string }) {
+  const { t } = useTranslation()
+  return (
+    <Card title={t('studio.contentRules.papers.card')} name="papers">
+      <p className="text-label-sm text-secondary">{t('studio.contentRules.papers.card.about')}</p>
+      <ShellLink href={studioContentRulesPath(slug, { view: 'papers' })} className={`${LINK} inline-flex min-h-6 items-center self-start max-md:min-h-11`} {...{ 'data-laws-to-papers': '' }}>{t('studio.contentRules.papers.open')}</ShellLink>
+    </Card>
+  )
+}
+
 function SetCard({ id, isOpen, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> & { id: LawSetId; isOpen: boolean }) {
   const { t } = useTranslation()
   const [isTurning, setTurning] = useState(false)
   const about = useId()
   const isOn = rules.sets?.[id] !== undefined
-  const { kept, all } = keptOf(rulesNow(id, rules, sets.outside))
+  const lines = rulesNow(id, rules, sets.outside)
+  const { kept, all } = setKept(id, lines, pointsNow(t, id, rules, lines, answerOfPoint))
   const share = shareOf({ kept, all })
   const name = setTitle(t, id)
   return (
@@ -75,13 +92,16 @@ function SetCard({ id, isOpen, rules, edit, page, slug, sets }: Omit<LawsProps, 
 
 // ── the table ────────────────────────────────────────────────────────────────
 
-type Tab = 'missing' | 'rules' | 'points'
+const TABS = ['missing', 'rules', 'points'] as const
+type Tab = (typeof TABS)[number]
 
 const HEAD = 'px-2.5 py-2 text-start font-normal'
 const CELL = 'px-2.5 py-2.5 wrap-anywhere'
+/** Words that a person made up may break anywhere, so a browser gives a column that has them hardly any room beside long texts: a word such as "Everybody" stood in two lines in Safari. */
+const WORDS = `${CELL} min-w-32`
 /** A table that rolls sideways inside of its card on a small screen. */
 const Table = ({ name, heads, children }: { name: string; heads: string[]; children: ReactNode }) => (
-  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="region" aria-label={name} tabIndex={0}>
+  <div className="min-w-0 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent" role="group" aria-label={name} tabIndex={0}>
     <table className="w-full min-w-[36rem] border-collapse text-start text-label-sm" aria-label={name}>
       <thead><tr className="text-secondary">{heads.map((head) => <th key={head} scope="col" className={HEAD}>{head}</th>)}</tr></thead>
       <tbody>{children}</tbody>
@@ -91,16 +111,21 @@ const Table = ({ name, heads, children }: { name: string; heads: string[]; child
 
 function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> & { id: LawSetId }) {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<Tab>('missing')
-  const [typed, setTyped] = useState('')
-  const [list, setList] = useState<PointList | 'all'>('all')
+  const [tab, setTab] = useChoiceInAddress<Tab>('tab', TABS, 'missing')
+  const [typed, setTyped] = useFindInAddress('find')
+  const [list, setList] = useChoiceInAddress<PointList | 'all'>('list', POINT_LISTS, 'all')
   const [opened, setOpened] = useState<{ rule: string; what: Opened } | null>(null)
   const heading = useId()
+  const card = useRef<HTMLElement>(null)
+  // the button that led to the points has gone with what stood before
+  useEffect(() => { if (tab === 'points' && isFocusLost()) card.current?.querySelector<HTMLElement>('[data-rules-choice="laws-list"]')?.focus() }, [tab])
   const law = findLawSet(id)
   const name = setTitle(t, id)
+  const isOn = rules.sets?.[id] !== undefined
   const lines = rulesNow(id, rules, sets.outside)
   const missing = missingOf(id, rules, lines)
   const points = pointsNow(t, id, rules, lines, answerOfPoint)
+  const left = isOn ? points.filter(isLeftToYou).length : 0
   const about = opened && lines.find(({ rule }) => rule.id === opened.rule)
   const words = (key: string, count: number) => t(`studio.contentRules.sets.laws.tab.${key}`, { number: formatNumber(count) })
   const isIn = ({ rule }: RuleNow) => isFound(typed, [rule.place, t(wordsOfRule(id, rule, 'title')), t(wordsOfRule(id, rule, 'here')), ...(rule.points ?? []).map((point) => t(wordsOfPoint(id, point)))])
@@ -110,7 +135,7 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
   const title = t('studio.contentRules.sets.laws.missing', { name })
   const heads = [t('studio.contentRules.sets.laws.point'), t('studio.contentRules.sets.laws.words')]
   return (
-    <section aria-labelledby={heading} className={CARD} data-laws-set={id} data-tab={tab}>
+    <section ref={card} aria-labelledby={heading} className={CARD} data-laws-set={id} data-tab={tab}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h2 id={heading} className={`${SECTION_TITLE} min-w-0`}>{title}</h2>
         <span className={`${BADGE} bg-fill-selected text-secondary`} data-laws-as-of="">{t('studio.contentRules.sets.laws.readAsOf', { date: formatDate(`${law.asOf}T12:00:00`) })}</span>
@@ -128,11 +153,11 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
               options={[['all', t('studio.contentRules.sets.laws.allLists')], ...POINT_LISTS.map((one) => [one, t('studio.contentRules.sets.laws.count', { what: t(`studio.contentRules.sets.period.list.${one}`), number: formatNumber(points.filter((point) => point.list === one).length) })] as const)]}
             />
           )}
-          <TextField id={`${heading}-find`} type="search" label={t('studio.contentRules.sets.laws.search')} value={typed} maxLength={100} onChange={(event) => setTyped(event.target.value)} className="w-full" data-laws-search="" />
+          <TextField id={`${heading}-find`} type="search" label={t('studio.contentRules.sets.laws.search')} value={typed} maxLength={100} onLook={setTyped} className="w-full" data-laws-search="" />
         </div>
       </div>
       <p role="status" className="sr-only">{t('studio.contentRules.sets.laws.found', { count, number: formatNumber(count) })}</p>
-      {count === 0 ? <p className="text-label-sm" data-laws-nothing="">{t(tab === 'missing' && typed.trim() === '' ? 'studio.contentRules.sets.laws.nothing' : 'studio.contentRules.sets.laws.foundNone')}</p>
+      {count === 0 ? <p className="text-label-sm" data-laws-nothing="">{t(tab !== 'missing' || typed.trim() !== '' ? 'studio.contentRules.sets.laws.foundNone' : left > 0 ? 'studio.contentRules.sets.laws.everyRule' : 'studio.contentRules.sets.laws.nothing')}</p>
         : tab === 'points' ? (
           <Table name={title} heads={[...heads, t('studio.contentRules.sets.laws.whose'), t('studio.contentRules.sets.report.state')]}>
             {shownPoints.map((point) => <PointRow key={point.id} id={id} point={point} rules={rules} edit={edit} page={page} sets={sets} />)}
@@ -142,6 +167,12 @@ function Missing({ id, rules, edit, page, slug, sets }: Omit<LawsProps, 'set'> &
             {shownRules.map((line) => <RuleRow key={line.rule.id} id={id} line={line} brings={missing.find(({ rule }) => rule === line.rule)?.brings ?? null} rules={rules} edit={edit} sets={sets} onOpen={(what) => setOpened({ rule: line.rule.id, what })} />)}
           </Table>
         )}
+      {tab === 'missing' && left > 0 && (
+        <p className="text-label-sm" data-laws-left={left}>
+          {t('studio.contentRules.sets.laws.left', { count: left, number: formatNumber(left) })}{' '}
+          <button type="button" className={`${LINK} max-md:min-h-11`} onClick={() => { setList('yours'); setTyped(''); setTab('points') }} data-laws-left-show="">{t('studio.contentRules.sets.laws.leftShow')}</button>
+        </p>
+      )}
       {about && (
         <RuleDialog
           id={id} line={about} rules={rules} seen={sets.seen} edit={edit} slug={slug} open={opened.what} onOpen={(what) => setOpened({ rule: about.rule.id, what })} onClose={() => setOpened(null)}
@@ -180,12 +211,12 @@ function RuleRow({ id, line, brings, rules, edit, sets, onOpen }: Pick<LawsProps
   return (
     <tr className="border-t border-border align-top" data-laws-rule={rule.id} data-state={state} data-brings={brings ?? undefined}>
       <th scope="row" className={`${CELL} w-28 text-start font-normal`}><Points rule={rule} /></th>
-      <td className={CELL}>
+      <td className={WORDS}>
         {t(wordsOfRule(id, rule, 'title'))}
         {brings !== null && findLawSet(id).points && <span className="block text-secondary">{t('studio.contentRules.sets.laws.brings', { count: brings, number: formatNumber(brings) })}</span>}
       </td>
       <td className={`${CELL} w-36`}><State state={state} /></td>
-      <td className={CELL} data-laws-proof="">
+      <td className={WORDS} data-laws-proof="">
         {lines.map((words, at) => <span key={at} dir="auto" className={`block ${at > 0 ? 'text-secondary' : ''}`}>{words}</span>)}
         <RuleButtons id={id} line={line} rules={rules} edit={edit} onOpen={onOpen} />
       </td>
@@ -201,12 +232,12 @@ function PointRow({ id, point: { id: point, list, title, rules: held, answer, st
   return (
     <tr className="border-t border-border align-top" data-laws-point={point} data-list={list} data-state={state ?? undefined}>
       <th scope="row" className={`${CELL} w-28 text-start font-normal`}>{point}</th>
-      <td className={CELL}>
+      <td className={WORDS}>
         {title}
         {held.length > 0 && <span className="block text-secondary">{t('studio.contentRules.sets.laws.byRules', { rules: formatList(held.map(({ title: words }) => words), { style: 'narrow' }) })}</span>}
         {answer && <Answered answer={answer} by={nameOr(t, personIn(sets, page, answer.by))} />}
       </td>
-      <td className={CELL}>{t(`studio.contentRules.sets.period.list.${list}`)}</td>
+      <td className={WORDS}>{t(`studio.contentRules.sets.period.list.${list}`)}</td>
       <td className={`${CELL} w-44`}>
         {state === null ? <span className="text-secondary">{t('studio.contentRules.sets.laws.nothingToDo')}</span> : <State state={state} />}
         {state === 'outside' && <span className="block text-secondary">{t('studio.contentRules.sets.laws.outsideDo')}</span>}

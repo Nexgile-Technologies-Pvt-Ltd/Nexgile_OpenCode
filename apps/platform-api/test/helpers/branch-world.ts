@@ -20,6 +20,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import {
   SPECS_PAGES_TO_TAKE_ROUTES,
+  SPECS_RECOVERY_REPORT_ROUTES,
   SPECS_RECOVERY_ROUTES,
   SPECS_RECOVERY_TREE_ROUTES,
   type ApproveRecoveryTreeBody,
@@ -84,7 +85,7 @@ export interface JobView {
   messageId: string
 }
 
-const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES }
+const ROUTES = { ...SPECS_RECOVERY_ROUTES, ...SPECS_RECOVERY_REPORT_ROUTES, ...SPECS_RECOVERY_TREE_ROUTES, ...SPECS_PAGES_TO_TAKE_ROUTES }
 type RouteName = keyof typeof ROUTES
 
 /** Writes everything that is left. `minutes` and `costUsd`: of one page. Each page links to its neighbour in the prompt, and to one of another branch. */
@@ -120,7 +121,7 @@ export async function branchWorld(prefix: string) {
   const off = new Set<string>()
   const flag = async (on: boolean) => {
     await changeFlag(w.t.db, 'specs.full_depth', () => ({ enabled: true, percent: 100, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `${prefix} test` })
-    await w.deps.flags.refresh()
+    await w.deps.flags.reread()
   }
   await flag(true)
   await shareAiConnection(w, people.owner, A)

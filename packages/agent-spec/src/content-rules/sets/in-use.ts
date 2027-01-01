@@ -56,7 +56,7 @@ export type SetsInUse = Partial<Record<LawSetId, SetInUse>>
 
 /** The rules of an organisation as Studio keeps them: its own, and beside them the sets that are on. */
 export type WrittenRules = OrganizationRules & { sets?: SetsInUse }
-export const WrittenRulesSchema = z
+export const WrittenRulesSchema: z.ZodType<WrittenRules> = z
   .strictObject({ ...ORGANIZATION_RULES_FIELDS, sets: z.strictObject(Object.fromEntries(LAW_SET_IDS.map((id) => [id, SetInUseSchema.optional()])) as Record<LawSetId, z.ZodOptional<typeof SetInUseSchema>>).optional() })
   .refine((rules) => JSON.stringify(rules).length <= RULES_MOST, `has more than ${RULES_MOST.toLocaleString('en')} characters`)
 

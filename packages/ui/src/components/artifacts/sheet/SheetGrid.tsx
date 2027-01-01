@@ -47,6 +47,7 @@ import {
   type SheetFormat,
 } from '@nexgile/shared/artifact-types/sheet'
 import { COMMON_CURRENCIES, currencyPrefix, DEFAULT_CURRENCY } from '@nexgile/shared/utils/currency'
+import { latinOf } from '../../../lib/letter-key'
 import { useShowPart } from '../../../lib/show-part'
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
@@ -431,19 +432,19 @@ export function SheetGrid({
         e.preventDefault()
         return change(clearRange(content, activeIndex, selection))
     }
-    if (mod && !readOnly && ((e.key.toLowerCase() === 'z' && e.shiftKey) || (e.key.toLowerCase() === 'y' && !e.shiftKey))) {
+    if (mod && !readOnly && ((latinOf(e) === 'z' && e.shiftKey) || (latinOf(e) === 'y' && !e.shiftKey))) {
       e.preventDefault()
       return redo()
     }
-    if (mod && !readOnly && e.key.toLowerCase() === 'z') {
+    if (mod && !readOnly && latinOf(e) === 'z') {
       e.preventDefault()
       return undo()
     }
-    if (mod && e.key.toLowerCase() === 'd' && !readOnly) {
+    if (mod && latinOf(e) === 'd' && !readOnly) {
       e.preventDefault()
       return change(fillDown(content, activeIndex, selection))
     }
-    if (mod && e.key.toLowerCase() === 'a') {
+    if (mod && latinOf(e) === 'a') {
       e.preventDefault()
       setAnchor({ row: 0, col: 0 })
       setFocus({ row: extent.rows - 1, col: extent.cols - 1 })
@@ -623,7 +624,7 @@ export function SheetGrid({
           <input
             aria-label={t('sheet.formulaBar')}
             data-sheet-formula-bar=""
-            className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[0.75rem] outline-none focus:border-accent"
+            className="h-7 min-w-0 flex-1 rounded-sm border border-[color:var(--border-control)] bg-transparent px-2 font-mono text-[0.75rem] outline-none focus:border-focus"
             value={editing ? editing.text : cellInputText(activeCell)}
             readOnly={readOnly}
             onFocus={() => {
@@ -639,7 +640,7 @@ export function SheetGrid({
             <>
               <select
                 aria-label={t('sheet.numberFormat')}
-                className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[0.75rem]"
+                className="h-7 rounded-sm border border-[color:var(--border-control)] bg-transparent px-1 text-[0.75rem]"
                 value={activeFormat === 'currency' ? activeCurrency : activeFormat}
                 onChange={(e) => {
                   const isCurrency = currencies.includes(e.target.value)
@@ -726,7 +727,7 @@ export function SheetGrid({
               autoFocus
               aria-label={t('sheet.editCell', { cell: focusKey })}
               data-sheet-cell-editor=""
-              className="absolute z-[4] rounded-none border-2 border-accent bg-background px-1 font-mono text-[0.8125rem] outline-none"
+              className="absolute z-[4] rounded-none border-2 border-focus bg-background px-1 font-mono text-[0.8125rem] outline-none"
               style={editorStyle}
               value={editing.text}
               onChange={(e) => setEditing({ text: e.target.value, in: 'cell' })}
@@ -738,7 +739,7 @@ export function SheetGrid({
           {!editing && (
             <div
               aria-hidden
-              className="pointer-events-none absolute z-[1] border-2 border-accent"
+              className="pointer-events-none absolute z-[1] inset-ring-2 inset-ring-focus"
               style={{ left: colLefts[focus.col], top: HEADER_HEIGHT + focus.row * SHEET_ROW_HEIGHT, width: colWidth(focus.col) + 1, height: SHEET_ROW_HEIGHT + 1 }}
             />
           )}

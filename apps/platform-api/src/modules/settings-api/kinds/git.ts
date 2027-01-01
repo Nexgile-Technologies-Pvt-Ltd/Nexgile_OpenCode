@@ -1,6 +1,7 @@
 /** Settings: Git and Automatic review. */
 import { WIKI_DEFAULTS, type RouteResponse, type Routes } from '@nexgile/platform-client'
 import type { SettingsValue } from '@nexgile/platform-client/schemas/settings-kinds'
+import { lockGitSettings } from '../../git/git-settings.ts'
 import { driver, everyPage, only, those, type Calls, type Found } from '../driver.ts'
 import { sameText } from '../value.ts'
 import { afterMade, needed, refused, said } from './shared.ts'
@@ -22,7 +23,8 @@ const installation = (i: Installation): Found<SettingsValue<'git-connections'>> 
     credentialExpiresAt: i.connection?.tokenExpiresAt ?? null,
     createdAt: i.createdAt,
   },
-  stamp: i.connection?.validatedAt ?? null,
+  // not the day of the last validation: that is every day another one, without anybody's change
+  stamp: i.connection?.rotatedAt ?? null,
 })
 
 type SignIn = RouteResponse<Routes['git.signIns.list']>['servers'][number]
@@ -77,9 +79,9 @@ export const git = [
     write: 'git.settings.update',
     async get(c) {
       const s = await c.call('git.settings.get')
-      return { value: { agentReadsPersonAccess: s.agentReadsPersonAccess, commits: { identity: s.commits?.identity ?? 'bot', required: s.commits?.required ?? false }, approveOwn: s.approveOwn ?? false }, about: { people: s.commits?.people ?? null, updatedAt: s.updatedAt } }
+      return { value: { agentReadsPersonAccess: s.agentReadsPersonAccess, commits: { identity: s.commits?.identity ?? 'bot', required: s.commits?.required ?? false }, approveOwn: s.approveOwn ?? false, repositories: { by: s.repositories?.by ?? 'list' } }, about: { people: s.commits?.people ?? null, updatedAt: s.updatedAt } }
     },
-    set: (c, value, _was, changed) => c.call('git.settings.update', { body: those(value, changed, 'agentReadsPersonAccess', 'commits', 'approveOwn') }),
+    set: (c, value, _was, changed) => c.call('git.settings.update', { body: those(value, changed, 'agentReadsPersonAccess', 'commits', 'approveOwn', 'repositories') }),
   }),
   driver('git-connections', {
     routes: { read: ['git.installations.list'], create: ['git.connections.create'], change: ['git.connections.rotate', 'git.connections.repositories.add'], delete: ['git.installations.detach'] },
@@ -114,7 +116,7 @@ export const git = [
   driver('repositories', {
     routes: { read: ['repositories.list'], delete: ['git.connections.repositories.remove'] },
     async list(c) {
-      const all = await everyPage((cursor) => c.call('repositories.list', { query: { limit: 100, ...(cursor && { cursor }) } }))
+      const all = await everyPage((cursor) => c.call('repositories.list', { query: { limit: 100, whole: 'true', ...(cursor && { cursor }) } }))
       return { items: all.map((r) => ({ id: r.id, value: { fullName: r.fullName, host: r.host }, about: { provider: r.provider, connectionId: r.installationId, defaultBranch: r.defaultBranch, isPrivate: r.private, isArchived: r.archived, url: r.htmlUrl } })) }
     },
     // only of a server that cannot be asked which repositories it has: the page says so for the others
@@ -192,6 +194,6 @@ export const git = [
     write: 'specs.repositoryTemplates.rule',
     get: async (c) => ({ value: { nameRule: (await c.call('specs.repositoryTemplates.list')).nameRule } }),
     set: (c, value) => c.call('specs.repositoryTemplates.rule', { body: value }),
-    lock: (tx) => tx.named('settings_api.lock_git_settings')`select 1 from org_git_settings where org_id = ${tx.orgId} for no key update`,
+    lock: lockGitSettings,
   }),
 ]

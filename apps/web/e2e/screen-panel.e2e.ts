@@ -9,6 +9,7 @@ import { autoModeVerdict, offeredToolName } from '../../electron/e2e/support/fak
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type AddMember, type TestOrg } from './support/fixtures.ts'
 import { ConsoleGuard } from './support/guards.ts'
+import { orgsGoneElsewhere } from './support/people.ts'
 import { rescueCutLoads } from './support/load.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, gate, hasTools } from './support/scripted.ts'
@@ -28,7 +29,7 @@ async function joinAs(browser: Browser, org: TestOrg, target: Target, route: str
   await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: target.workspaceId, userId }, body: { role } }))
   const context = await browser.newContext({ viewport: WIDE })
   const page = await context.newPage()
-  const guard = new ConsoleGuard().attach(page)
+  const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
   guard.allow(/WebSocket is already in CLOSING or CLOSED state/)
   rescueCutLoads(page, { guard })
   const log = await recordScreen(page)
@@ -311,6 +312,8 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
           }
         }
         await allow.click()
+        // The next question can stand in the same place at once: it is read before anything is pressed again
+        await expect(page.locator('[data-tutorial="permission-banner"]').filter({ hasText: said, visible: true })).toHaveCount(0)
       }
       expect(steps.length).toBeGreaterThanOrEqual(count)
     }).toPass({ timeout: 180_000, intervals: [300] })

@@ -7,6 +7,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { OrgTx } from '@nexgile/db'
+import type { Measurement } from '@nexgile/shared/security-scan/measure'
 import type { WorkItemWaitReason } from '@nexgile/shared/threads/work-items'
 import {
   isEndedCoworkThread,
@@ -74,6 +75,8 @@ export interface ThreadRow {
   alarmRules: AlarmRules | null
   /** AUT-6: what it found out about its alarm. */
   incident: IncidentReport | null
+  /** SCN-5: the numbers of its repair so far, the oldest first. Null: nobody asked it for any. */
+  measured: Measurement[] | null
   errorCode: CoworkThreadError | null
   errorMessage: string | null
   runnerProjectId: string | null
@@ -119,7 +122,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   t.acts_for as "actsFor", u.display_name as "actsForName", t.door, t.door_key as "doorKey", t.is_service as "isService", t.token_id as "tokenId",
   t.from_name as "fromName", t.from_url as "fromUrl", t.title, t.workspace_choice as "workspaceChoice", t.permission_mode as "permissionMode",
   t.open_pull_request as "openPullRequest", t.base_branch as "baseBranch", t.onto_base as "ontoBase", t.landed_commit as "landedCommit", t.sources, t.budget_usd::float8 as "budgetUsd", t.spent_usd::float8 as "spentUsd", not t.without_price as "costKnown", t.level,
-  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.plan, t.alarm_rules as "alarmRules", t.incident_report as incident, t.error_code as "errorCode", t.error_message as "errorMessage",
+  t.state, t.state_at as "stateAt", t.waits_for as "waitsFor", t.pause, t.question, t.report, t.plan, t.alarm_rules as "alarmRules", t.incident_report as incident, t.measured, t.error_code as "errorCode", t.error_message as "errorMessage",
   t.runner_project_id as "runnerProjectId", t.runner_project_slug as "runnerProjectSlug", t.runner_thread_id as "runnerThreadId", t.branch,
   case when t.pr_url is null then null else json_build_object('url', t.pr_url, 'number', t.pr_number, 'state', coalesce(t.pr_state, 'open'), 'checks', coalesce(t.pr_checks, 'none')) end as "pullRequest",
   t.stopped_by as "stoppedBy", su.display_name as "stoppedByName", t.stop_asked_at as "stopAskedAt", t.work_job as "workJob", t.work_job_at as "workJobAt",
@@ -155,24 +158,33 @@ export async function lockKey(tx: OrgTx, door: string, key: string): Promise<voi
   await tx.named('cowork.threads.key_lock')`select pg_advisory_xact_lock(hashtextextended(${`cowork-thread:${tx.orgId}:${door}:${key}`}, 0))`
 }
 
+/** What its person had not pushed (CLI-2): a patch, as `git diff --binary` writes it, on a commit that the host has. */
+export interface SentChanges {
+  baseCommit: string
+  patch: Uint8Array
+}
+
 export interface NewThread extends Pick<ThreadRow, 'id' | 'workspaceId' | 'repositoryId' | 'door' | 'doorKey' | 'isService' | 'tokenId' | 'fromName' | 'fromUrl' | 'title' | 'workspaceChoice' | 'permissionMode' | 'openPullRequest' | 'baseBranch' | 'ontoBase' | 'budgetUsd' | 'waitsFor'> {
   actsFor: string
   task: string
   context: ReadonlyArray<{ title: string; text: string }>
+  changes: SentChanges | null
   /** A Postgres array literal. */
   sources: string | null
   level: number
   /** The thread that started it, when one did. */
   startedIn: string | null
   alarmRules: AlarmRules | null
+  /** An empty list: it is asked for the numbers of its repair. */
+  measured: [] | null
 }
 
 export async function insertThread(tx: OrgTx, t: NewThread, at: Date): Promise<ThreadRow> {
   await tx.named('cowork.threads.insert')`
     insert into cowork_threads (id, org_id, workspace_id, repository_id, acts_for, door, door_key, is_service, token_id, from_name, from_url, title, task, context,
-                                workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, sources, budget_usd, level, started_in, alarm_rules, state, state_at, waits_for, created_at, updated_at)
+                                workspace_choice, permission_mode, open_pull_request, base_branch, onto_base, sources, budget_usd, level, started_in, alarm_rules, measured, changes_base, changes_patch, state, state_at, waits_for, created_at, updated_at)
     values (${t.id}, ${tx.orgId}, ${t.workspaceId}, ${t.repositoryId}, ${t.actsFor}, ${t.door}, ${t.doorKey}, ${t.isService}, ${t.tokenId}, ${t.fromName}, ${t.fromUrl}, ${t.title}, ${t.task},
-            ${t.context.length > 0 ? t.context : null}::jsonb, ${t.workspaceChoice}, ${t.permissionMode}, ${t.openPullRequest}, ${t.baseBranch}, ${t.ontoBase}, ${t.sources}::text[], ${t.budgetUsd}, ${t.level}, ${t.startedIn}, ${t.alarmRules}::jsonb, 'queued', ${at}, ${t.waitsFor}, ${at}, ${at})`
+            ${t.context.length > 0 ? t.context : null}::jsonb, ${t.workspaceChoice}, ${t.permissionMode}, ${t.openPullRequest}, ${t.baseBranch}, ${t.ontoBase}, ${t.sources}::text[], ${t.budgetUsd}, ${t.level}, ${t.startedIn}, ${t.alarmRules}::jsonb, ${t.measured}::jsonb, ${t.changes?.baseCommit ?? null}, ${t.changes ? Buffer.from(t.changes.patch) : null}, 'queued', ${at}, ${t.waitsFor}, ${at}, ${at})`
   await tx.named('cowork.threads.first_state')`insert into cowork_thread_changes (org_id, thread_id, n, state, at) values (${tx.orgId}, ${t.id}, 1, 'queued', ${at})`
   const row = await readThreadRow(tx, t.id)
   if (!row) throw new Error('cowork_threads: the insert returned no row')
@@ -183,7 +195,7 @@ export async function insertThread(tx: OrgTx, t: NewThread, at: Date): Promise<T
 export type ThreadPatch = Partial<
   Pick<
     ThreadRow,
-    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'plan' | 'incident' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'landedCommit' | 'pullRequest'
+    | 'state' | 'waitsFor' | 'pause' | 'question' | 'report' | 'plan' | 'incident' | 'measured' | 'errorCode' | 'errorMessage' | 'runnerProjectId' | 'runnerProjectSlug' | 'runnerThreadId' | 'branch' | 'landedCommit' | 'pullRequest'
     | 'budgetUsd' | 'spentUsd' | 'costKnown' | 'stoppedBy' | 'stopAskedAt' | 'workJob' | 'workJobAt' | 'isFollowed' | 'isSettled' | 'lastEventAt' | 'heardAt' | 'startedAt'
   >
 >
@@ -195,9 +207,12 @@ export type ThreadPatch = Partial<
  */
 const seen = (r: ThreadRow): string =>
   JSON.stringify([
-    r.state, r.waitsFor, r.pause, r.question && [r.question.needs, r.question.text, r.question.choices], r.report, r.plan?.map(({ text, state }) => [text, state]), ...(r.incident ? [digestOf(r.incident)] : []), r.errorCode, r.errorMessage, r.branch, r.landedCommit,
+    r.state, r.waitsFor, r.pause, r.question && [r.question.needs, r.question.text, r.question.choices], r.report, r.plan?.map(({ text, state }) => [text, state]), ...(r.incident ? [digestOf(r.incident)] : []), ...(r.measured?.length ? [measuredMark(r.measured)] : []), r.errorCode, r.errorMessage, r.branch, r.landedCommit,
     r.pullRequest && [r.pullRequest.url, r.pullRequest.number, r.pullRequest.state, r.pullRequest.checks], r.budgetUsd, r.stoppedBy, r.runnerThreadId, r.startedAt,
   ])
+
+/** The same for the same numbers. */
+export const measuredMark = (measured: readonly Measurement[]): string => JSON.stringify(measured.map((one) => [one.finding, one.moment, one.way, one.value, one.unit, one.of, one.by, one.passed, one.missing, one.at]))
 
 /** The same for the same report, in whatever order the names of its parts come back. */
 export const digestOf = (report: IncidentReport): string =>
@@ -212,7 +227,7 @@ export async function saveThread(tx: OrgTx, before: ThreadRow, patch: ThreadPatc
   await tx.named('cowork.threads.save')`
     update cowork_threads set
       state = ${next.state}, state_at = ${moved ? at : before.stateAt}, ended_at = ${ended ? (moved || !before.endedAt ? at : before.endedAt) : null},
-      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, plan = ${next.plan}::jsonb, incident_report = ${next.incident}::jsonb, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
+      waits_for = ${next.waitsFor}, pause = ${next.pause}, question = ${next.question}::jsonb, report = ${next.report}, plan = ${next.plan}::jsonb, incident_report = ${next.incident}::jsonb, measured = ${next.measured}::jsonb, error_code = ${next.errorCode}, error_message = ${next.errorMessage},
       runner_project_id = ${next.runnerProjectId}, runner_project_slug = ${next.runnerProjectSlug}, runner_thread_id = ${next.runnerThreadId}, branch = ${next.branch}, landed_commit = ${next.landedCommit},
       pr_url = ${next.pullRequest?.url ?? null}, pr_number = ${next.pullRequest?.number ?? null}, pr_state = ${next.pullRequest?.state ?? null}, pr_checks = ${next.pullRequest?.checks ?? null},
       budget_usd = ${next.budgetUsd}, spent_usd = ${next.spentUsd}, without_price = ${!next.costKnown}, stopped_by = ${next.stoppedBy}, stop_asked_at = ${next.stopAskedAt}, work_job = ${next.workJob}, work_job_at = ${next.workJobAt},
@@ -242,16 +257,16 @@ export async function statesOf(tx: OrgTx, threadId: string): Promise<ThreadState
 
 // ── what came from outside, until the runner has it ─────────────────────────
 
-/** The task and the text that came along; null once the runner has them. */
-export async function readTask(tx: OrgTx, threadId: string): Promise<{ task: string; context: Array<{ title: string; text: string }> } | null> {
-  const rows = await tx.named('cowork.threads.task')<{ task: string | null; context: Array<{ title: string; text: string }> | null }>`
-    select task, context from cowork_threads where org_id = ${tx.orgId} and id = ${threadId}`
-  return rows[0]?.task ? { task: rows[0].task, context: rows[0].context ?? [] } : null
+/** The task, the text and the changes that came along; null once the runner has them. */
+export async function readTask(tx: OrgTx, threadId: string): Promise<Pick<NewThread, 'task' | 'context' | 'changes'> | null> {
+  const [row] = await tx.named('cowork.threads.task')<{ task: string | null; context: Array<{ title: string; text: string }> | null; base: string | null; patch: Uint8Array | null }>`
+    select task, context, changes_base as base, changes_patch as patch from cowork_threads where org_id = ${tx.orgId} and id = ${threadId}`
+  return row?.task ? { task: row.task, context: row.context ?? [], changes: row.base && row.patch ? { baseCommit: row.base, patch: row.patch } : null } : null
 }
 
 /** The runner has it, or nobody will want it: the words and the files that came with the start are forgotten here. */
 export async function forgetTask(tx: OrgTx, threadId: string): Promise<void> {
-  await tx.named('cowork.threads.forget_task')`update cowork_threads set task = null, context = null where org_id = ${tx.orgId} and id = ${threadId} and task is not null`
+  await tx.named('cowork.threads.forget_task')`update cowork_threads set task = null, context = null, changes_base = null, changes_patch = null where org_id = ${tx.orgId} and id = ${threadId} and task is not null`
   await tx.named('cowork.threads.forget_files')`delete from cowork_thread_files where org_id = ${tx.orgId} and thread_id = ${threadId} and message_id is null`
 }
 
@@ -343,6 +358,8 @@ export interface ThreadFilter {
   runnerThreadId?: string
   /** Its title has every one of them, in small letters. */
   titleWords?: readonly string[]
+  /** The first and the last id that are meant. */
+  ids?: readonly [string, string]
   createdAfter?: Date
   createdBefore?: Date
   /** Those that changed at this time or later. */
@@ -369,6 +386,7 @@ export async function listThreadRows(tx: OrgTx, userId: string, f: ThreadFilter,
       and (${f.tokenId ?? null}::uuid is null or t.token_id = ${f.tokenId ?? null}::uuid)
       and (${f.runnerThreadId ?? null}::text is null or t.runner_thread_id = ${f.runnerThreadId ?? null})
       and (${f.titleWords ? textArray(f.titleWords) : null}::text[] is null or not exists (select 1 from unnest(${f.titleWords ? textArray(f.titleWords) : null}::text[]) word where position(word in lower(t.title)) = 0))
+      and (${f.ids?.[0] ?? null}::uuid is null or t.id between ${f.ids?.[0] ?? null}::uuid and ${f.ids?.[1] ?? null}::uuid)
       and (${f.createdAfter ?? null}::timestamptz is null or t.created_at > ${f.createdAfter ?? null}::timestamptz)
       and (${f.createdBefore ?? null}::timestamptz is null or t.created_at < ${f.createdBefore ?? null}::timestamptz)
       and (${f.changedSince ?? null}::timestamptz is null or t.updated_at >= ${f.changedSince ?? null}::timestamptz)

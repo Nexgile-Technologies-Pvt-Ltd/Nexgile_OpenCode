@@ -107,7 +107,7 @@ test('where no code may run the form says so before somebody chooses it, the day
   await expect(main(page)).toContainText('Not judged: the judge is a program, and it runs only in a sealed box. There is none here, or nobody has allowed code in this area.')
   await expectAccessible(page)
   await main(page).getByRole('link', { name: 'To the sealed box' }).press('Enter')
-  await expect(page.getByRole('heading', { level: 1, name: 'Sealed box' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: 'Sealed box and computers' })).toBeFocused()
 })
 
 for (const [language, theme] of [['en', 'light'], ['de', 'dark']] as const) {

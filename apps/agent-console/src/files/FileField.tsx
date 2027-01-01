@@ -2,7 +2,7 @@
  * A field that takes a file, or several: drop them, choose them, or take a photo on a phone. Each stands in a row of its own, which says how far it is, what a look
  * into it has found, and why it is not taken. The page never shows what is in a file: a drawing or a web page from outside could be a program (docs/agents/files.md).
  */
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type DragEvent } from 'react'
 import type { FormField } from '@nexgile/agent-spec/answers'
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { withLateTexts } from '../i18n/index.ts'
@@ -47,6 +47,8 @@ export interface FileDesk {
   files: FilesOnTheirWay
   /** All files of the page, by their key. */
   known: ReadonlyMap<string, SentFile>
+  /** A field for files. It comes with the desk: of all the pages with a form, only the one that takes files loads it. */
+  Field: ComponentType<FileFieldProps>
 }
 
 /** The files of one form. Null: the area takes none. They go with the page, unless a run has begun with them. */
@@ -58,21 +60,15 @@ export function useFileDesk(area: string, rules: FileRules | null, classOf?: Fil
   const files = useMemo(() => new FilesOnTheirWay({ client, connection, area, classOf: () => asked.current?.() }), [client, connection, area])
   const known = useSyncExternalStore(files.subscribe, files.get, files.get)
   useEffect(() => () => files.removeAll(), [files])
-  const isOn = rules !== null
+  const isBusy = [...known.values()].some(({ state }) => state === 'waits' || state === 'sends' || state === 'broken')
   useEffect(() => {
-    if (!isOn) return
-    // a file that falls beside its field would open in the place of the page, and everything that was written would be gone
-    const stay = (event: globalThis.DragEvent): void => {
-      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
-    }
-    window.addEventListener('dragover', stay)
-    window.addEventListener('drop', stay)
-    return () => {
-      window.removeEventListener('dragover', stay)
-      window.removeEventListener('drop', stay)
-    }
-  }, [isOn])
-  return rules && { area, rules, files, known }
+    if (!isBusy) return
+    // the browser asks before the page is closed or loaded again: a large file may be almost there
+    const ask = (event: BeforeUnloadEvent): void => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [isBusy])
+  return rules && { area, rules, files, known, Field: FileField }
 }
 
 interface FileFieldProps {
@@ -151,7 +147,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
   } }
   return (
     <fieldset ref={box} data-field={place} aria-describedby={[`${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ')} aria-invalid={error !== null} className="min-w-0">
-      <legend className="mb-1 text-label font-medium break-words">
+      <legend className="mb-1 text-label font-medium wrap-anywhere">
         {title} {!field.isRequired && <span className="font-normal text-secondary">{t('inbox.field.optional')}</span>}
       </legend>
       <p id={`${id}-hint`} className="mb-1 text-label break-words text-secondary">
@@ -202,7 +198,7 @@ export function FileField({ desk: { area, rules, files, known }, field, place, c
         </ul>
       )}
       {links && (canLink ? (
-        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
+        <OpenPage page={LINK} area={area} links={rules.links} of={title} isOff={isOff} isAsked={isLinking} classOf={files.classOf} onTaken={(there: LinkedFile) => put([() => files.addLinked(there, limits)])} />
       ) : (
         <Button aria-label={t('sending.choose.of', { choose: t('sending.byLink'), title })} disabled={isOff} className="mt-2" onClick={() => setLinking(true)}>
           {t('sending.byLink')}
@@ -244,7 +240,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
           </div>
         )}
         {file.linked?.stays && <p className="text-label break-words text-secondary">{t('sending.stays', { place: visible(file.linked.place) })}</p>}
-        {state === 'sends' && file.wentOnAt !== null && <p className="text-label break-words text-secondary">{wentOnText(texts, file.wentOnAt)}</p>}
+        {state === 'sends' && file.wentOnAt !== null && <p className="text-label break-words text-secondary">{wentOnText(texts, file.wentOnAt, file.isFromBefore)}</p>}
         {state === 'broken' && (
           <div className="flex flex-wrap items-center gap-2 text-label">
             <p className="min-w-40 flex-1 break-words">{t(file.isNoRoom ? 'sending.noRoom' : 'sending.broken')}</p>

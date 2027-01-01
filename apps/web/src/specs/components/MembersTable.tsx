@@ -39,7 +39,7 @@ import { inOrderOfNames } from '../people-order'
 import { orgMembersInvitePath } from '../paths'
 import { addableRoles, canInviteToOrg, isOnlyOwner, memberControls, membersDescription, onlyViews, orgRoleNote, projectAllows, type OrgRoleNote } from '../permissions'
 import { codeOf } from '../../shell/errors'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { specsProblem, unlessGone, type SpecsProblem } from '../specs-errors'
 import { SEARCH_FROM } from './ListSearch'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from './parts'
 import { NobodyToChoose } from './PersonPicker'
@@ -337,7 +337,7 @@ export function MembersSettings({ org, project, client, onProjectChanged }: { or
           onClose={() => setRemoving(null)}
           onConfirm={async () => {
             const member = removing
-            await client.call('specs.members.remove', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId } })
+            await unlessGone(client.call('specs.members.remove', { params: { orgId: org.orgId, projectId: project.id, userId: member.userId } }))
             gone(member)
             setRemoving(null)
           }}

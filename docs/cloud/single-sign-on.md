@@ -322,6 +322,10 @@ PLT-04's `decide()` checks it for every request to the organisation's routes and
 | An owner at a verified domain, not through the provider | allowed: the break-glass, below |
 | Service tokens, PLT-12's notifier and other system principals | not affected |
 
+**What is open already** ends too. When enforcement is turned on, or a domain is verified while it is on, the lines to workspaces (4106 `sso_required`), the
+documents that are written in together (4403 `sso_required`) and the event streams of the organisation end at once for everybody at a verified domain who signed
+in elsewhere. The gateway also looks again every minute. The page asks again by itself, and hears where to sign in.
+
 `details.signInUrl` is `/api/v1/auth/sso/<slug>?returnTo=/o/<slug>/agents`: the organisation's provider, back to its
 home page. The web app shows `web.signIn.ssoRequired`, replaces `returnTo` with the page the person was on, and goes
 there ([sign-in.md](sign-in.md)). A domain is matched exactly (the part after `@` of the person's primary email,

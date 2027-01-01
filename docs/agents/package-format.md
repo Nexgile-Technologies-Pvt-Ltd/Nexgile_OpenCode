@@ -93,6 +93,8 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `workflows/<id>.yaml` | [One workflow](#workflows): what starts it, its steps, its end |
 | `ontology/objects/<id>.yaml` | [One business object](#business-objects), such as an invoice |
 | `ontology/links/<id>.yaml` | [One link](#links): how two objects belong together |
+| `ontology/things/<id>.yaml` | [One thing](#things) that lies in several sources, such as the customer of the CRM and of the ERP |
+| `ontology/words/<id>.yaml` | [One word](#words) of the company: what it means, and which thing or number it stands for |
 | `ontology/reads/<id>.yaml` | [One way to read](#reads) from a business system |
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
@@ -115,7 +117,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `wishes/<id>.yaml` | [One wish](#wishes): what simulated users want of an agent |
 | `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
-The six folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
+The nine folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
 The files are YAML in UTF-8, with one thing in each. Comments are welcome: a program that changes a file changes only the
 lines that differ, and a comment goes with the field or the step below it. Some parts of YAML are refused, because they are
@@ -499,7 +501,8 @@ Each of them may have `title`, `description` and `nullable`.
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.
 - A field that is not in `required` may be missing. A field that is not in `properties` is refused in an input, and left
   out of an output.
-- `currency_field: currency` says that the field `currency` beside this one holds the currency.
+- `currency_field: currency` says that the field `currency` beside this one holds the currency. In an object it can also be a field of another
+  table, `currency_field: order.currency` for the lines of an order ([Amounts in several currencies](questions.md#amounts-in-several-currencies)).
 
 ### What the text holds
 
@@ -987,6 +990,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `results.<name>.columns.<name>.column` |  | text | Its letter, where a heading is missing or is there twice. |
 | `results.<name>.columns.<name>.type` |  | `text`, `whole`, `decimal`, `date`, `time`, `boolean` | What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean. |
 | `results.<name>.columns.<name>.optional` |  | `true` | True: a cell may be empty. The field is left out then. |
+| `results.<name>.where` |  | by name: text | Only the rows in which each of these fields has this value, or one of this list: { part: "pick(${steps.order.output.lines}, \"part\")" }. The others are passed over while the file is read, so it can be much longer than the list that comes out. |
 
 **`kind: script`**
 
@@ -1337,7 +1341,7 @@ Every field of a form has `kind` and these fields:
 
 ### What every entry says
 
-Objects, links, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
+Objects, links, things, words, reads, rules, actions, numbers and examples are entries of the map. Each of them says where it comes from, who stands for it and
 from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
 
 <!-- fields: entry -->
@@ -1464,6 +1468,12 @@ valid: { from: 2027-01-01, until: null }
 | `table` |  | text | Where it lies in its source, exactly as it is written there: "finance.invoices". |
 | `key` | yes | list: text | The fields that make one of them different from all others. An empty list, [], only for a table that agents are asked about and that has no key. |
 | `fields` | yes | by name: fields | The fields by name. |
+| `rates` |  | fields | This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day. |
+| `rates.currency` | yes | text | The field with the currency that is changed, such as USD. |
+| `rates.since` | yes | text | The field with the first day on which the rate holds. It holds until the day of the next one. |
+| `rates.rate` | yes | text | The field with the rate: how much one of this currency is worth in the currency of "into". |
+| `rates.into` | yes | text | The currency into which amounts are changed, such as EUR. |
+| `rates.where` |  | text | Which rows are the ones that count, when the table has others too: kind == "M". |
 | `questions` |  | fields | Agents may answer questions out of this table. Without this field they may not. |
 | `questions.connection` | yes | text | A database in connections.yaml. |
 | `questions.also` |  | list: text | Other words that people use for these rows. |
@@ -1472,6 +1482,7 @@ valid: { from: 2027-01-01, until: null }
 | `questions.rows[].where` |  | text | The rows that this role sees: region == "DE", or sales_person == ${person.email}. A name without quotes is a field of this object. |
 | `questions.rows[].all` |  | `true` | This role sees every row. |
 | `questions.time_zone` |  | text | By which clock a day begins, for columns that hold a time: "Europe/Berlin". UTC when nothing stands here. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -1508,15 +1519,188 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `from` | yes | fields | The object that holds the reference, such as the invoice with the number of its customer. |
-| `from.object` | yes | text | The object on the side "from": a file in ontology/objects/. |
-| `from.fields` | yes | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `from.object` | yes, without `from.thing` | text | The object on the side "from": a file in ontology/objects/. |
+| `from.thing` |  | text | In place of an object: the thing on the side "from", a file in ontology/things/. Then the link goes across the sources in which it lies. Without "fields" it is meant with its common key. |
+| `from.fields` | yes, without `from.thing` | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `from.key_rule` |  | [key rule](#key-rules) | When the other side is a thing: how the fields here become its common key, such as { zeros: none }. Without it they are compared as they are. |
 | `to` | yes | fields | The object that is meant, such as the customer. |
-| `to.object` | yes | text | The object on the side "to": a file in ontology/objects/. |
-| `to.fields` | yes | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `to.object` | yes, without `to.thing` | text | The object on the side "to": a file in ontology/objects/. |
+| `to.thing` |  | text | In place of an object: the thing on the side "to", a file in ontology/things/. Then the link goes across the sources in which it lies. Without "fields" it is meant with its common key. |
+| `to.fields` | yes, without `to.thing` | list: text | Its fields that are equal to those of the other side, in the same order. |
+| `to.key_rule` |  | [key rule](#key-rules) | When the other side is a thing: how the fields here become its common key, such as { zeros: none }. Without it they are compared as they are. |
 | `many` | yes | `from`, `to`, `both`, `none` | Which side can have several for one of the other: many invoices ("from") for one customer. |
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+| `missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
+| `missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
+| `missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
+
+<!-- end -->
+
+A link between two objects stays inside of one database. One that goes across sources names a [thing](#things) on one side or on both. What is meant is then its common key, and
+`key_rule` says how the fields on the other side become this key. The rows of a thing that are linked by another field than its key have `fields` beside `thing`.
+
+Across two sources some rows find nobody: a plant number that the other system does not know. An answer of Cowork says how many, and `missing` says what it does then: from more than `beside` percent on it
+stands beside the number, and from more than `no_number` percent on there is no number. Without it these are 2 and 20. A part of a thing has the same field for the things that are not in that source.
+
+<!-- example: one-customer/ontology/links/customer-plant.yaml -->
+
+```yaml
+id: customer-plant
+title: gets its goods from
+from: { thing: customer, fields: [delivering_plant], key_rule: { zeros: 4 } }
+to: { thing: plant }
+many: from
+missing: { beside: 5, no_number: 40 }
+state: approved
+source: { kind: person, ref: The head of the warehouse }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+```
+
+<!-- end -->
+
+### Things
+
+The customer `C-004711` of the CRM, `0000004711` of the ERP and `c4711` of the support are one customer. A thing says so once for all of them. It names its parts, each of them an
+object in a source, and for each part the rule that makes one common key of the key that stands there. It holds no customer: the rows stay where they are.
+
+<!-- example: one-customer/ontology/things/customer.yaml -->
+
+```yaml
+id: customer
+title: Customer
+description: A company that buys from us. Each system has its own number for it, and all of them mean the same one.
+in:
+  # C-004711 becomes 4711
+  crm: { object: account, key: account_no, strip: "C-", zeros: none, fields: { name: account_name } }
+  # 0000004711 becomes 4711
+  erp: { object: kna1, key: kunnr, zeros: none }
+  # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
+  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since, missing: { beside: 10, no_number: 30 } }
+leading: crm
+leads: { name: crm, country: erp, account_manager: crm }
+company_map: 2027-01-04T09:00:00Z
+state: approved
+source: { kind: person, ref: The head of sales, quote: The CRM says who our customers are. }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: things -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `in` | yes | by name: fields | Where it lies, by the name of the connection: { crm: { object: account, key: account_no }, erp: { object: kna1, key: kunnr, zeros: none } }. |
+| `in.<name>.source` |  | text | The connection in which it lies. Only needed when the name of the part is another one, such as for two parts that lie in one source. |
+| `in.<name>.object` | yes | text | What it is there: a file in ontology/objects/. |
+| `in.<name>.key` | yes | text or list: text | Its field that holds the number or the code by which the other sources know it too. A list, when it takes several fields. |
+| `in.<name>.moved_to` |  | text | Where a row can get another number, such as a customer who was typed in twice: the field that holds the new one, such as merged_into. A row in which it is filled belongs to the thing with that number, and is none of its own. |
+| `in.<name>.first_by` |  | text | Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts, with everything that it says. |
+| `in.<name>.match` |  | text | In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part. |
+| `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
+| `in.<name>.missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
+| `in.<name>.missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
+| `in.<name>.missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
+| `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
+| `leads` |  | by name: text | Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
+
+<!-- end -->
+
+- **The parts.** `in` has a part for each source, by the name of its connection. When two parts lie in one source, or the name should be another one, `source` names the connection.
+- **The common key** is the one that comes out after the rules: `4711`. All parts have to come to the same form. A part that fills its keys up with zeros and another one that takes them off never agree, and the check says so.
+- **The fields** of a thing are those of its objects. Two parts that call a field by the same name mean the same field. Where the names differ, `fields` says how the thing calls it: `{ name: account_name }`.
+- **A row with a new number.** A customer was typed in twice, and the second row names the number that counts: `moved_to: merged_into`. A row in which this field is filled belongs to the thing with that number and is none of its own, so nobody counts the customer twice, and the orders of the old number are theirs. It is followed once: a row that names another one that moved itself is found by the check of the map.
+- **Several rows for one thing.** A claim has a row for each letter: `first_by: written_at`. Of the rows with one key only the first one counts, with its day, its stars and everything else that it says. Of two rows of the same time the key of the table decides, and a row without a day comes last. Without `first_by` a number that adds something up goes through all of the rows.
+- **No common number.** The support knows a customer only by a name and a phone number. In place of a rule, such a part names a match of the company map with `match`: `{ object: client, key: ref, match: client-account }`. The match goes from this object to the object of another part, and the pairs that it found are the way from the one key to the other ([matching](matching.md)). The leading part cannot have one.
+- **Who is not there.** A customer of the CRM whom the support does not know: `missing: { beside: 10 }` of that part says from which share on an answer names them beside the number, and not only below it.
+- **Who leads.** `leading` says which part knows which customers there are. `leads` says for a field that several parts have which one of them counts. As long as nobody decided that, an answer shows both values and says so.
+
+A Runtime from before January 2027 does not know things and words. It refuses a package that has one, and names the file.
+
+### Key rules
+
+A rule is a short list of things that can be done with a key. There is no free expression, because each database and our own process have to work the rule out in exactly the same way.
+SQL Server can do it from version 2017 on, and each other system in every version that a connection takes.
+
+<!-- fields: key-rule -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `capitals` |  | `true` | Small letters count as capital ones: "c-4711" is "C-4711". Only a to z and the letters à to þ of Western Europe. "ß" stays as it is. |
+| `strip` |  | text | What is taken off the beginning, where it stands there: "C-" makes "004711" of "C-004711". |
+| `strip_end` |  | text | What is taken off the end, where it stands there: ".0" makes "4711" of "4711.0". |
+| `after` |  | text | Only what stands behind the first of these signs: "-" makes "4711" of "DE-4711". A key without the sign stays as it is. |
+| `before` |  | text | Only what stands before the first of these signs: "/" makes "4711" of "4711/01". A key without the sign stays as it is. |
+| `only` |  | `digits`, `letters_and_digits` | "digits": everything but 0 to 9 goes, so "c 4711" is "4711". "letters_and_digits": blanks and signs go, so "AB 47.11" is "AB4711". |
+| `zeros` |  | `none` or whole number | "none": the zeros in front go, so "0000004711" is "4711", and a key of zeros alone is "0". A number: zeros are put in front until the key is so long, so with 10 "4711" is "0000004711". |
+| `values` |  | list: fields | A fixed table, for sources that name the same thing differently: [{ from: "D", to: "DE" }]. A key that is not in it stays as it is. |
+| `values[].from` | yes | text | The key as it is after all that stands above. |
+| `values[].to` | yes | text | What it counts as. |
+| `join` |  | text | For a key of several fields: what stands between them in the common key: "-" makes "4711-10" of the order "4711" and the position "10". The rule here holds for each of the fields, before they are put together. |
+| `by_field` |  | by name: [key rule](#key-rules) | For a key of several fields: a rule for one of them alone, in place of the one here. |
+
+<!-- end -->
+
+They are done in the order of this table, whatever the order in the file. Before all of them each key is read in this way, also without a rule:
+
+- A number is its digits: `4711.00` of a column with decimals is `4711`. In a column of texts, `4711.0` stays as it is, and `strip_end: ".0"` takes the ending off.
+  A number with a floating point, as a spreadsheet writes it, is a key only where it is a whole one, up to 9,007,199,254,740,991.
+- A day is `2027-03-31`. A point in time, a yes or no and a document are no part of a key.
+- Signs that nobody sees go, such as one without a width that came along with a copied text. Each kind of blank is a blank, and those at both ends go.
+- The digits of Arabic, Persian and full-width writing are 0 to 9.
+- A text of more than 200 characters is a note in the wrong column and no key. Blanks at its end do not count.
+
+A key of which nothing is left is no key, and its row belongs to no thing. The same holds for a row in which one of several key fields is empty.
+
+`capitals` changes the letters a to z and à to þ, in every language in the same way: `i` becomes `I`, in a Turkish database too. `ß`, `ı`, `İ` and `ÿ` stay as they are, and so do the letters of other
+languages. `letters_and_digits` keeps every letter and takes out the blank and the signs of a keyboard and of printed texts.
+
+Two keys of one source can become the same: with `zeros: none`, `007` and `7` are one. When they are two customers there, the rule is wrong for this source.
+
+### Words
+
+What people say, what they mean by it, and which thing or number of the map it stands for. A word belongs to one of them: when two stand for something else and share a word, the check says so.
+
+<!-- example: one-customer/ontology/words/customer.yaml -->
+
+```yaml
+id: customer
+title: Customer
+description: A company that has ordered from us at least once. Somebody who only asked for an offer is none.
+also: [client, buyer]
+avoid: [account, debtor]
+language: en
+stands_for: { thing: customer }
+company_map: 2027-01-04T09:00:00Z
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: words -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `title` | yes | text | The word, as people say it: "Turnover". |
+| `description` | yes | text | What it means, in a few sentences. |
+| `also` |  | list: text | Other words that mean the same, such as "sales" and "revenue" for turnover. |
+| `avoid` |  | list: text | Words that people should not use for it, because they mean something else or are out of date. |
+| `language` |  | text | The language of the word, such as "en" or "de". Without it, it holds in every language. |
+| `stands_for` |  | fields | What of the map it stands for. Without it the word only has a meaning. |
+| `stands_for.thing` |  | text | A thing: a file in ontology/things/. |
+| `stands_for.number` |  | text | A number: a file in ontology/numbers/. |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
@@ -2017,7 +2201,9 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables". |
+| `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables" or "things". |
+| `across` |  | list: text | The other connections that one question may ask beside "connection", by their names in connections.yaml. Each of them gets its own part of the question, and the answers are put together where the agent runs. Without it a question goes to one database. |
+| `things` |  | list: text | Only beside "across": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked. |
 | `given_tables` |  | `true` | The tables of the CSV, Excel and JSON files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
 | `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
 | `limit` | yes | whole number | The most lines of an answer. |
@@ -2040,6 +2226,12 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `where[].case` |  | text | A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched. |
 | `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
 | `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
+| `age` |  | fields | Only for a connection of the kind "knowledge": how much newer documents count more in this search. Left out, the settings of the knowledge base say it. |
+| `age.counts` |  | `not_at_all`, `a_little`, `much` | "a_little": of two parts that fit alike, the one of the newer document comes first; what is new counts up to a tenth more. "much": after two years a document counts half as much, but never less than 0.3. "not_at_all": also when the settings of the knowledge base say something else. |
+| `age.half_after_days` |  | whole number | In place of "counts": after so many days, a document counts half as much. |
+| `age.never_below` |  | number | Only beside "half_after_days": however old a document is, it counts at least so much. 0.3 when nothing is written. |
+| `age.day` |  | `changed`, `made` | Which day counts: when the document was changed, or when it was made. Without this and without "field", what the settings of the knowledge base say, and else "changed". |
+| `age.field` |  | text | In place of "day": a field of the documents that holds a day, such as "valid from". Before that day has come, a document counts as an old one. |
 | `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
 | `finds` |  | `pages`, `news`, `pictures`, `videos` | Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos". |
 | `since` |  | text | Only for the web: only what is not older, "day", "week", "month", "year" or a day such as "2027-01-31". "${input.since}" lets the agent choose. |
@@ -2147,23 +2339,30 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `object` | yes | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
-| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. |
+| `object` | yes, without `thing` | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
+| `thing` |  | text | In place of an object: a thing that lies in several sources, a file in ontology/things/. Then the formula names fields of the thing, whichever source has them. |
+| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount). |
 | `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
 | `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
-| `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". |
+| `rates` |  | fields | For amounts in several currencies: each of them is changed with the rate of its day before it is added up. Without it, amounts of two currencies are never added up. Only for a number over a thing. |
+| `rates.object` | yes | text | The table of rates: an object with "rates", a file in ontology/objects/. |
+| `rates.day` |  | text | The field with the day whose rate counts, such as the day of the order. Without it, it is the "day" of the number. |
+| `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". Over a thing it can be one of another table, with its name in front: order.ordered_on. |
 | `also` |  | list: text | Other words that people use for it, such as "sales" and "revenue" for turnover. |
 | `known` |  | fields | One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare. |
 | `known.from` |  | day | The first day of the rows that count for this answer. |
 | `known.to` |  | day | The last day. |
 | `known.where` |  | text | Only these rows, beside the days: region == "DE". |
 | `known.is` | yes | text | The right answer, in quotes: "4812330.10". |
+| `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
 A formula has the functions `sum`, `average`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
 worked out for each row, and a second value is a condition: `count(shipped_day <= promised_day) / count()`. More in
 [Questions about data](questions.md#a-number-with-one-meaning).
+
+A number can name a [thing](#things) in place of an object. Its formula then has fields of the thing, whichever source they lie in.
 
 ### Examples
 
@@ -2809,6 +3008,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `made_at` |  | moment | When it was made first, for a read whose "age" goes by that day. |
 | `base` |  | text | For a connection that searches several knowledge bases as one: in which of them it stands. In the first one when nothing is written, or in one that is called like the label. |
 | `key` |  | text | Its key, when a step "keep-in-knowledge" of this package has brought it before: "ticket-2091". The step finds it by that, and may replace it. |
 | `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
@@ -3194,7 +3394,7 @@ note whose step or workflow is gone stays, and says so.
 | Bytes of all files | 20,971,520 |
 | Agents | 50 |
 | Workflows | 100 |
-| Objects, links, reads, rules, actions, numbers and examples, each | 1,000 |
+| Objects, links, things, words, reads, rules, actions, numbers and examples, each | 1,000 |
 | Steps of a workflow, with those inside others | 200 |
 | Branches of a step | 60 |
 | Rounds of `repeat` | 50 |
@@ -3214,6 +3414,9 @@ note whose step or workflow is gone stays, and says so.
 | Example values of a column | 20 |
 | Words for the values of a column | 100 |
 | Roles with rows of a table | 50 |
+| Parts of a thing | 20 |
+| Fields of a key | 10 |
+| Lines of the table of a key rule | 200 |
 
 <!-- end -->
 

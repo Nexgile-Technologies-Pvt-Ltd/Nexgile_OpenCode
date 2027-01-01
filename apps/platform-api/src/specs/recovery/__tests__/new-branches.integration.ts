@@ -98,6 +98,16 @@ describe('the pages of a product without code (WHL-7)', () => {
     expect(areas.slice(7).map((a) => [a.page?.kind, a.state, a.documents])).toEqual(Array(6).fill(['features', 'done', 3]))
   })
 
+  test('WLK-1: whoever writes the pages of the product, and whoever writes a feature, is told what people decided before', async () => {
+    const ids = await made(families(1, 1))
+    await b.w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, decision, decided_by, decided_at, source, created_by)
+      values (${Bun.randomUUIDv7()}, ${b.A}, ${ids.projectId}, 41, 'contradiction', 'decided', 'Who may open the back door?', 'Only the night porter', ${b.people.owner.userId}, ${new Date(b.w.clock.now)}, 'person', ${b.people.owner.userId})`
+    b.ok(await b.approve(ids))
+    await b.go(ids)
+    const told = b.turns.filter((t) => t.kind === 'branch').map((t) => [isProduct(t), t.req.prompt.includes('## What people decided') && t.req.prompt.includes('Only the night porter')])
+    expect(told).toEqual([[true, true], [false, true]])
+  })
+
   test('an agent that plans its pages with the marks of their headings, and has no rule to write, is not asked for them again', async () => {
     const answered: string[] = []
     b.agent.script = async (t) => {
@@ -238,6 +248,32 @@ describe('the pages of a product without code (WHL-7)', () => {
     // nobody thinks of how it could be built either
     expect((await b.documents(ids)).filter((d) => d.kind === 'system_design').map((d) => d.title)).toEqual([`${titleOf('NOW')} design`])
     expect(await b.run(ids)).toMatchObject({ state: 'done', areas: { failed: 0 } })
+  })
+
+  // a real model named 62 sources for 59 criteria, was told that a page has at most 50, and called 26 criteria its own conclusions that the brief says
+  test('a long page keeps the source of each of its seventy criteria', async () => {
+    const ids = await made([{ code: 'ONE' }])
+    for (const name of PAGES) await has(ids, name, `# Page\n\nWhat a person wrote on ${name}.\n`)
+    b.ok(await b.approve(ids))
+    const numbers = Array.from({ length: 7 }, (_, r) => r + 1)
+    const criteria = numbers.flatMap((r) => Array.from({ length: 10 }, (_, c) => `AC-ONE-00${r}.${c + 1}`))
+    b.agent.script = async (t) => {
+      if (t.kind === 'designs') return writesAll()(t)
+      await t.work(1, 0.05)
+      const taken = await t.propose({
+        title: t.left[0]!.title,
+        markdown: `## Overview\n\nWhat it does.\n\n## Requirements\n\n${numbers.map((r) => `### REQ-ONE-00${r}: Part ${r} of it\n\n**User Story:** As a clerk, I want part ${r}, so that I have it.\n\n#### Acceptance Criteria\n\n${criteria.slice(0, 10).map((_, c) => `${c + 1}. WHEN a clerk does step ${c + 1} of part ${r} THEN THE system SHALL show it.`).join('\n')}`).join('\n\n')}\n`,
+        sources: criteria.map((anchor) => ({ anchor, written: 'page:problem', quote: 'What a person wrote on problem.' })),
+      })
+      if (taken.isError) throw new Error(said(taken))
+      t.end()
+    }
+    await b.go(ids)
+    expect(b.problems).toEqual([])
+    const page = (await b.documents(ids)).find((d) => d.kind === 'feature')!
+    const [card] = (await b.w.t.admin`select p -> 'sources' as sources, p -> 'concludedCount' as concluded from spec_agent_chat_messages m, jsonb_array_elements(m.proposals) p where m.id = ${page.messageId}`) as Array<{ sources: Array<{ anchor: string }>; concluded: number | null }>
+    expect(card!.concluded).toBeNull()
+    expect(card!.sources.map((s) => s.anchor)).toEqual(criteria)
   })
 
   test('DGN-3: how a feature could work is a proposal with choices: what nobody decided stands first, and no answer reads code for it', async () => {

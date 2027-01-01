@@ -10,7 +10,7 @@
  * Every entry of the browser's history has a name in `history.state`; what is kept is in the tab only (`sessionStorage`), and gone when the
  * person signs out. It holds numbers, ids and addresses, and no text of anybody.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LISTS } from '../steady-place'
 import { keepPlaces } from './router'
@@ -279,6 +279,42 @@ export function useKeepPlace(name: string, value: unknown): void {
       if (values.get(name) === get) values.delete(name)
     }
   }, [name])
+}
+
+/** How many lines of a list are shown that grows with a button: as many as there were for whoever comes back. Another question (`of`) begins with `first` again. */
+export function useKeptMost(name: string, first: number, of = ''): [most: number, setMost: (next: number) => void] {
+  const [now, setNow] = useState(() => ({ of, most: Math.max(first, keptCount(name)) }))
+  const most = now.of === of ? now.most : first
+  useKeepPlace(name, most > first ? most : undefined)
+  return [most, useCallback((next: number) => setNow({ of, most: next }), [of])]
+}
+
+/** What the person opened (true) and closed in a list, by the ids of its lines. */
+export function useKeptTurned(name: string): [turned: ReadonlyMap<string, boolean>, setTurned: (next: ReadonlyMap<string, boolean>) => void] {
+  const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(() => {
+    const kept = keptPlace(name)
+    return new Map(Array.isArray(kept) ? (kept as [string, boolean][]) : [])
+  })
+  useKeepPlace(name, turned.size > 0 ? [...turned] : undefined)
+  return [turned, setTurned]
+}
+
+/**
+ * For a list that asks for its next part itself: whoever comes back gets as many lines as there were, one part after the other. `count`: the lines that stand
+ * there, null before the first answer. `more`: asks for the next part; null while there is none, or while one is on its way.
+ */
+export function useMoreAgain(name: string, count: number | null, more: (() => void) | null): void {
+  const wanted = useRef(keptCount(name))
+  const isShort = count === null || (count < wanted.current && count > 0)
+  useKeepPlace(name, isShort && wanted.current > 0 ? wanted.current : count)
+  const ask = useRef(more)
+  useLayoutEffect(() => { ask.current = more })
+  const isFree = more !== null
+  useEffect(() => {
+    if (count === null) return
+    if (!isShort) wanted.current = 0
+    else ask.current?.()
+  }, [count, isShort, isFree])
 }
 
 /** Something that was opened, such as a row of a list. */

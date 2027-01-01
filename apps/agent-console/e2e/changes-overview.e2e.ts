@@ -135,6 +135,32 @@ test('an auditor sees the numbers of thirty days beside those before, and a pres
   await context.close()
 })
 
+test('a name of 200 characters leaves the button beside it in sight, and no two dates under the bars touch', async ({ browser, bench }) => {
+  const context = await browser.newContext({ ...WIDE, viewport: { width: 1280, height: 900 } })
+  const { page } = await open(bench, context, AREA)
+  const dates = await chart(page, 'times').locator('button > span:last-child').evaluateAll((spans) => spans.filter((span) => span.textContent !== '').map((span) => {
+    const words = document.createRange()
+    words.selectNodeContents(span)
+    return [words.getBoundingClientRect().left, words.getBoundingClientRect().right] as const
+  }))
+  expect(dates.length).toBeGreaterThan(4)
+  for (const [at, [left]] of dates.entries()) if (at > 0) expect(left - dates[at - 1]![1]).toBeGreaterThan(4)
+
+  const long = `Ada ${'Donaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenfabrik_ohne_eine_einzige_Lücke'.repeat(2)} Okoro`
+  await page.route(/\/changes\/looks/, async (route) => {
+    const response = await route.fetch()
+    return route.fulfill({ response, body: (await response.text()).replaceAll('Ada Okoro', long) })
+  })
+  await page.reload()
+  const line = looks(page).getByRole('row').filter({ hasText: 'Omar Pahl' })
+  await expect(line).toContainText(long)
+  const table = (await looks(page).getByRole('table').locator('..').boundingBox())!
+  const button = (await line.getByRole('button', { name: /^Seen …/ }).boundingBox())!
+  expect(button.x + button.width).toBeLessThanOrEqual(table.x + table.width)
+  await fits(page)
+  await context.close()
+})
+
 test('worth a look: each line says why, one person has seen it with a note, and whoever wrote it takes it back', async ({ browser, bench }) => {
   const [context, other] = [await browser.newContext(WIDE), await browser.newContext(WIDE)]
   const { page } = await open(bench, context, AREA)
@@ -245,6 +271,18 @@ test('the paper: who made it, when, for which area, time and filters, and every 
   expect(await page.evaluate(() => (window as { wasPrinted?: boolean }).wasPrinted)).toBe(true)
   await main(page).getByRole('link', { name: 'Back to the page' }).click()
   await expect(value(page, 'all')).toContainText(/^5/)
+  await context.close()
+})
+
+test('the paper says that the Runtime does not answer, and is there as soon as it does', async ({ browser, bench }) => {
+  const context = await browser.newContext(WIDE)
+  const { page } = await open(bench, context, AREA)
+  await page.route(/\/api\/v1\/.*\/changes/, (route) => route.abort('connectionrefused'))
+  await page.goto(`${bench.address}/areas/${AREA}/changes/print`)
+  await expect(main(page)).toContainText('Nothing came yet. It goes on when the Runtime answers.')
+  await expect(main(page).getByRole('button', { name: 'Print or save as PDF' })).toBeDisabled()
+  await page.unroute(/\/api\/v1\/.*\/changes/)
+  await expect(main(page).locator('[data-paper]')).toContainText('Nobody has changed or taken out a line.', { timeout: 45_000 })
   await context.close()
 })
 

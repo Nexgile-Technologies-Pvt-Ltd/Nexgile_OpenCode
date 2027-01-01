@@ -76,6 +76,7 @@ their next call. When it was the policy's default connection, the default is cle
 | Default permissions | not managed, or one of the engine's permission levels (`safe`, `ask`, `accept-edits`, `guarded`, `allow-all`) | new sessions start with them; a person may choose another level in a chat, and the small chats behind **Add Source** and the other **Add** and **Edit** buttons of the settings start with Bypass permissions, as they are there to make that one change. The steps of a task or a workflow run with nobody at hand to answer, so they start with Bypass permissions too, unless **Permissions** in the task's form (`defaults.permissionMode` in its `task.yaml`) says otherwise |
 | Sessions may run with Bypass permissions | yes (default) or no | with no, nobody can choose the level, and whatever asks for it (an open or saved chat, a project, a task, an automation, the small chats and the steps above) runs in Auto, where a reviewer model checks each action that reaches outside the session's folders. Where nobody is at hand to answer, what the reviewer blocks is refused and the agent looks for another way. The default permissions cannot be Bypass permissions then |
 | Members may add their own AI connections | yes (default) or no | with no, nobody adds a connection in a workspace (set up, save of a new one, duplicate: "Your organisation only allows its shared AI connections."); the workspace's existing ones stay and can still be changed or deleted |
+| Chats can be looked back at | yes (default) or no | shown while `cloud.look_back` is on ([look-back.md](look-back.md)); with no, no chat of the organisation has **Look back**, nothing is kept of the steps, and no model is asked about them |
 | Default shared connection | none, or a shared connection's slug | a workspace whose default is unset, gone or a shared connection uses it; a workspace's own default stays |
 
 The first four reach a workspace as its managed settings (Settings > Enterprise), the way an organisation's policies
@@ -120,7 +121,7 @@ service. They see beside each how much of it is used now. Limits for each person
 | Number | Standard | At most | What happens when it is reached |
 |---|---|---|---|
 | **Specs and Studio in a day** (`specsDayUsd`): what [agent jobs](../specs/agent-jobs.md), Ask the agent, Studio's assistant, [runs of test cases](../specs/tests.md#running-cases-with-the-agent) and walks through [programs whose source is lost](../specs/lost-programs.md) cost, with the cap of each that is not finished | 25 USD | 1,000 USD | The next request is refused (402 `quota_exceeded`, `details.limitKey: 'specs.agent.daily_cost'`); the message says who can raise it (`details.raisable`), and to try again in a few minutes while only work that goes on now holds the rest of the day (`details.held`): each answer and job holds what it may cost at most until it ends. An automation then tries again every minute for half an hour. A run of test cases ends before its next case, and waits a minute instead while only other work holds the rest |
-| **One request to write** (`requestUsd`): what one request in a chat may cost in all when its answer goes on over several parts ([Longer work](../specs/ask-the-agent.md#longer-work)), only with `specs.full_depth` | 10 USD | 200 USD | The work stops with what is written; the chat says how much the rest needs and who can allow it, with **Go on** |
+| **One request to write** (`requestUsd`): what one request in a chat may cost in all when its answer goes on over several parts ([Longer work](../specs/ask-the-agent.md#longer-work)) | 10 USD | 200 USD | The work stops with what is written; the chat says how much the rest needs and who can allow it, with **Go on** |
 | **Reading old systems in a day** (`recoveryDayUsd`): the [long recovery runs](../specs/recovery-runs.md), apart from the number above | 25 USD | 1,000 USD | The runs pause and go on by themselves when there is room again |
 | **Cloud runs in a day** (`runsDayUsd`): what finished [cloud runs](../specs/run-in-cloud.md) spent, with the budget of each that started | 200 USD | 5,000 USD | The next run waits for its turn; an automation's is refused |
 | **One cloud run** (`runUsd`): the largest budget somebody can give one run | 50 USD | 500 USD | 422 `budget_invalid` |
@@ -169,7 +170,7 @@ What **Recommended** takes, once an admin has chosen the models:
 | Sorting [feedback](../specs/feedback.md), what a theme says, the summary of a long chat | Quick |
 | Everything else that an automation does | The one between |
 
-With `specs.full_depth` the project's agent has the words too, in a chat, in a draft beside a page, in an automation and in a skill. What it does
+The project's agent has the words too, in a chat, in a draft beside a page, in an automation and in a skill. What it does
 decides, in one answer:
 
 | Work of the project's agent | Model |
@@ -188,7 +189,7 @@ is taken as *every other question* unless it asks to write).
 - **A start.** While nobody has chosen, the card shows a start that is worked out from the names of the models on offer: the largest for
   Strong, a small one for Quick, one between them for Recommended, and the default model wherever its size fits. An admin takes it as it is
   or changes it. Until then **Recommended leaves everything as it was**: each run, job and answer works with the model it always took.
-  **Strong** and **Quick**, where somebody chooses them, take the models of the start. With `specs.full_depth` the project's agent takes the
+  **Strong** and **Quick**, where somebody chooses them, take the models of the start. The project's agent takes the
   start for Recommended too; a cloud run does not.
 - **What can be chosen.** Every model of a shared connection that the policy *Allowed models* lets through.
 - **One model.** Where the connections offer one model, all three words mean it, and nobody is asked to choose.
@@ -207,7 +208,7 @@ chat.
 
 ### The picker with prices
 
-With `specs.full_depth` there is one picker for all of these places, for the chat, for a draft beside a page and for a
+There is one picker for all of these places, for the chat, for a draft beside a page and for a
 [long run](../specs/recovery.md): one word, and behind it "How strong shall the model be?" with what each word is good for and about what
 it costs. Names of models are seen only under **Details**, of the picker and of an answer.
 
@@ -565,6 +566,7 @@ details):
 | `ai_hosted_model.updated` | `enabled`: an owner turned Nexgile's model on or off |
 | `ai_model_words.updated` | the connection and the model behind each word, or that the choice was removed |
 | `ai_dictation.updated` | where speech is turned into text ([dictation.md](dictation.md)): `place`, and the `connection` when it is one |
+| `ai_talk.updated` | who speaks the answers in a [talk with the agent](talk-with-the-agent.md): `place`, the `connection` when it is one, and `minutesPerDay`, how long each person may talk in a day |
 
 No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
@@ -572,7 +574,7 @@ No audit row holds a key. [audit-log.md](audit-log.md) has the catalogue.
 
 `org_ai_connections` (the key encrypted, its last four characters, the last error a workspace reported: its code,
 time and workspace), `org_ai_connection_workspaces`, `org_ai_policies`
-(with `hosted_model_enabled`, the owners' switch for Nexgile's model, `uses_ai`, whether the organisation uses AI at all, `model_words`, the models behind the three words, and `dictation`, where speech is turned into text) and `org_ai_settings` (the version, and
+(with `hosted_model_enabled`, the owners' switch for Nexgile's model, `uses_ai`, whether the organisation uses AI at all, `model_words`, the models behind the three words, `dictation`, where speech is turned into text, and `talk`, who speaks in a talk with the agent) and `org_ai_settings` (the version, and
 `hosted_delivered`: a fingerprint of the Nexgile's model settings the agent workspaces were last told, never the key)
 belong to the organisation: row-level security keeps each organisation's rows its
 own, they go when the organisation is deleted, and the organisation's export holds the connections without key data,

@@ -97,10 +97,11 @@ test('GRN-8: Are the requirements done? is a chip on requirements and feature do
   await editor.keyboard.press('Enter')
   await expect(chip(editor)).toHaveAttribute('aria-pressed', 'false')
   await expect(drawer(editor).locator('[data-chat-skill]')).toHaveCount(0)
-  // a double click chooses and removes it again: the state follows the presses
+  // a double click: a chosen chip moves up, so the second click takes the choice back only when it is quicker than that. The chip that
+  // stands at that place by then is never chosen instead
   await chip(editor).dblclick()
-  await expect(chip(editor)).toHaveAttribute('aria-pressed', 'false')
-  await chip(editor).click()
+  await expect(drawer(editor).locator('[data-chat-skill-suggestion]:not([data-chat-skill-suggestion="requirements-done"])[aria-pressed="true"]')).toHaveCount(0)
+  if ((await chip(editor).getAttribute('aria-pressed')) === 'false') await chip(editor).click()
   await expect(drawer(editor).locator('[data-chat-skill="requirements-done"]')).toBeVisible()
   await expectNoSeriousViolations(editor, { include: '[data-agent-drawer]' })
   await closeDrawer(editor)

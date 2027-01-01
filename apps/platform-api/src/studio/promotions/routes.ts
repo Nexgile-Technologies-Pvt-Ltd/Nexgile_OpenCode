@@ -34,14 +34,14 @@ const by = (ctx: RequestContext): PromotionActor => ({ ...actorOf(ctx), ...stand
 
 export function studioPromotionHandlers(deps: AppDeps, own: Partial<AtHostEnv> = {}): Handlers<typeof STUDIO_PROMOTION_ROUTES> {
   const env: PromotionEnv = releaseEnvOf(deps)
-  const atHost = new PromotionsAtHost({ ...peopleReviewsEnv(deps), ...env, ...own })
+  const atHost = new PromotionsAtHost({ ...peopleReviewsEnv(deps), ...env, places: deps.packagePlaces, ...own })
   return {
     'studio.promotions.list': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => promotionsOf(orgScope(ctx).tx, params.projectId, query) },
     'studio.promotions.look': { authz: VIEW, rateLimit: LOOKS, audit: NO_CHANGE, handle: (ctx, { params, body }) => lookAtPromotion(env, orgScope(ctx).tx, by(ctx), params.projectId, body) },
     'studio.promotions.compare': { authz: VIEW, rateLimit: LOOKS, audit: NO_CHANGE, handle: (ctx, { params, body }) => comparePromotion(orgScope(ctx).tx, by(ctx), params.projectId, body) },
     'studio.promotions.files': { authz: VIEW, rateLimit: LOOKS, audit: NO_CHANGE, handle: (ctx, { params, body }) => filesOfPromotion(orgScope(ctx).tx, params.projectId, body) },
     'studio.promotions.bring': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => bringInto(env, orgScope(ctx).tx, by(ctx), params.projectId, body) },
-    'studio.promotions.get': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => detailsOfPromotion(orgScope(ctx).tx, by(ctx), params.projectId, params.promotionId) },
+    'studio.promotions.get': { authz: VIEW, rateLimit: LOOKS, audit: null, handle: (ctx, { params }) => detailsOfPromotion(env, orgScope(ctx).tx, by(ctx), params.projectId, params.promotionId) },
     'studio.promotions.answer': { authz: APPROVE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => answerPromotion(env, orgScope(ctx).tx, by(ctx), params.projectId, params.promotionId, body) },
     'studio.promotions.renew': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => renewWaiting(env, orgScope(ctx).tx, by(ctx), params.projectId, params.promotionId, body) },
     'studio.promotions.withdraw': { authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params }) => withdrawPromotion(env, orgScope(ctx).tx, by(ctx), params.projectId, params.promotionId) },

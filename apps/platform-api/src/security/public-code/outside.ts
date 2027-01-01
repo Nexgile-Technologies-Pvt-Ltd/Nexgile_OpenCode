@@ -77,7 +77,7 @@ function partsOf(wfp: string): string[] {
   return parts
 }
 
-export async function askService(rules: Omit<SafeFetchOptions, 'headers' | 'method' | 'body'>, service: { address: string; key: string | null }, wfp: string, lastLine: (file: number) => number): Promise<ServiceAnswer> {
+export async function askService(rules: Omit<SafeFetchOptions, 'headers' | 'method' | 'body' | 'out'>, service: { address: string; key: string | null }, wfp: string, lastLine: (file: number) => number): Promise<ServiceAnswer> {
   const url = new URL(service.address)
   url.pathname = `${url.pathname.replace(/\/(?:scan\/direct\/?)?$/, '')}/scan/direct`
   const until = AbortSignal.timeout(SERVICE_MS)
@@ -90,6 +90,7 @@ export async function askService(rules: Omit<SafeFetchOptions, 'headers' | 'meth
       const edge = `nexgile-${crypto.randomUUID()}`
       try {
         const answer = await safeFetch(url.href, {
+          out: 'public_code',
           ...rules, method: 'POST', maxBytes: ANSWER_BYTES, timeoutMs: SERVICE_MS, signal: until, sensitiveHeaders: ['x-api-key', 'x-session'],
           headers: { accept: 'application/json', 'user-agent': 'code-check', 'content-type': `multipart/form-data; boundary=${edge}`, ...(service.key ? { 'x-api-key': service.key, 'x-session': service.key } : {}) },
           body: `--${edge}\r\nContent-Disposition: form-data; name="format"\r\n\r\nplain\r\n--${edge}\r\nContent-Disposition: form-data; name="file"; filename="code.wfp"\r\nContent-Type: text/plain\r\n\r\n${part}\r\n--${edge}--\r\n`,

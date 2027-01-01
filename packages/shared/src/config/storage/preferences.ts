@@ -16,6 +16,7 @@ import {
 import { loadConfigDefaults, loadStoredConfig, saveConfig, type OfficeAddinsSettings } from './config-file.ts';
 import { getManagedSettings } from '../../managed-settings/loader.ts';
 import { artifactsPromptPolicy, normalizeKeepVersions, resolveArtifactsPolicy, type ArtifactsPolicyState } from '../../artifacts/policy.ts';
+import type { CodeCompletionSettings } from '@nexgile/protocol';
 import { ARTIFACT_TYPES } from '@nexgile/core/types';
 import {
   NOTIFICATION_KINDS,
@@ -563,6 +564,34 @@ export function setHookModel(model: HookModel | null): void {
   if (!config) return;
   if (model === 'session') config.hookModel = model;
   else delete config.hookModel;
+  saveConfig(config);
+}
+
+/**
+ * Suggestions while somebody types (SHW-7), as they were set; what nobody set is `undefined`. The desktop app waits until a person turns them on, because
+ * they cost money; in the web app the switch of the organisation does that.
+ */
+export function getCodeCompletion(): Partial<CodeCompletionSettings> {
+  const { isOn, connection, model, dayUsd, inComments } = loadStoredConfig()?.codeCompletion ?? {};
+  return {
+    ...(typeof isOn === 'boolean' ? { isOn } : {}),
+    ...(connection && model ? { chosen: { connection, model } } : {}),
+    ...(typeof dayUsd === 'number' && dayUsd >= 0 ? { dayUsd } : {}),
+    ...(typeof inComments === 'boolean' ? { inComments } : {}),
+  };
+}
+
+export function setCodeCompletion(changes: Partial<CodeCompletionSettings>): void {
+  const config = loadStoredConfig();
+  if (!config) return;
+  const { chosen, ...rest } = changes;
+  const next = { ...config.codeCompletion, ...rest };
+  if (chosen) Object.assign(next, chosen);
+  else if (chosen === null) {
+    delete next.connection;
+    delete next.model;
+  }
+  config.codeCompletion = next;
   saveConfig(config);
 }
 

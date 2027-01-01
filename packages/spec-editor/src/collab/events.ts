@@ -111,6 +111,11 @@ export interface SubscribeProjectEventsOptions {
    * page said that it is about (`notePageIsAbout`), and everything for a page that said nothing, such as a list.
    */
   isAbout?: (e: ProjectEvent) => boolean
+  /**
+   * When the server was asked for what this subscriber shows (`now`), where that was before it could listen. A stream that does not
+   * tell all that came since then says 'reconnecting' before 'open', as after a drop, and the page reads once more.
+   */
+  readAt?: number
   /** The EventSource class (default: `globalThis.EventSource`). */
   EventSource?: EventSourceFactory
   /** Backoff between new connections after an error (default 1 s to 30 s, with jitter). */
@@ -223,6 +228,17 @@ export function noteOwnRole(projectId: string, role: string): void {
   rolesRead.set(projectId, role)
 }
 
+/** When the server was asked for what the page shows, by the project's id, where that was before the page was there. */
+const pagesRead = new Map<string, number>()
+
+/**
+ * A page says so before anything on it opens the project's stream, which tells what came since then. It holds for that stream only: the
+ * subscriber with the same `readAt` takes it away.
+ */
+export function notePageRead(projectId: string, at: number): void {
+  pagesRead.set(projectId, at)
+}
+
 /** What the open page shows, by the project's id: the ids of its document, feature or work item. */
 const pagesAbout = new Map<string, Set<readonly string[]>>()
 
@@ -327,7 +343,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
   /** Events may have been missed since the page read what it shows. */
   let missed = asleep
   const now = opts.now ?? Date.now
-  const began = now()
+  const began = Math.min(now(), opts.readAt ?? Infinity)
   let reopening: ReturnType<typeof setTimeout>[] = []
 
   const connect = () => {
@@ -433,6 +449,8 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
 
 interface SharedStream {
   listeners: Set<StreamListener>
+  /** Its first answer tells all that came since then. */
+  began: number
   status: ProjectEventsStatus
   stream: { close(): void } | null
 }
@@ -496,14 +514,18 @@ export function subscribeProjectEvents(orgId: string, projectId: string, onEvent
   let byUrl = shared.get(ES)
   if (!byUrl) shared.set(ES, (byUrl = new Map()))
   let entry = byUrl.get(key)
+  const began = Math.min((opts.now ?? Date.now)(), opts.readAt ?? Infinity, pagesRead.get(projectId) ?? Infinity)
+  if (!entry || opts.readAt !== undefined) pagesRead.delete(projectId)
   if (entry) {
     entry.listeners.add(me)
+    // the others have heard what this one missed
+    if (opts.readAt !== undefined && (entry.status === 'open' || opts.readAt < entry.began)) status('reconnecting')
     status(entry.status)
   } else {
-    const made: SharedStream = { listeners: new Set([me]), status: 'connecting', stream: null }
+    const made: SharedStream = { listeners: new Set([me]), began, status: 'connecting', stream: null }
     entry = made
     byUrl.set(key, made)
-    made.stream = openStreamFor(ES, orgId, projectId, opts, made.listeners, (s) => {
+    made.stream = openStreamFor(ES, orgId, projectId, { ...opts, readAt: began }, made.listeners, (s) => {
       made.status = s
       tellEach(made.listeners, (l) => l.onStatus(s))
     })

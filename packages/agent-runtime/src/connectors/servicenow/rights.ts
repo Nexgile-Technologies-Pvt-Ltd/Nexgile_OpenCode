@@ -7,6 +7,13 @@ import { CallFailure } from '../failure.ts'
 import type { ColumnKind, Dictionary } from './columns.ts'
 import type { Instance } from './instance.ts'
 
+/** What the rights are looked up with. */
+export interface Searching {
+  instance: Pick<Instance, 'name' | 'finds'>
+  place: string
+  account: string
+}
+
 /** `query_match` is for exact values, `query_range` for everything else and for sorting. */
 export type SearchRight = 'query_match' | 'query_range'
 export interface SearchedColumn {
@@ -48,7 +55,7 @@ export class SearchRights {
   constructor(private readonly now: () => Date) {}
 
   /** After an answer without a record: rejects with `not_allowed` when this account would get none in any case. */
-  async checkEmpty(at: Place, table: string, searched: readonly Searched[]): Promise<void> {
+  async checkEmpty(at: Searching, table: string, searched: readonly Searched[]): Promise<void> {
     const askable = searched.map(([column, right]): Searched => [column, BOUNDS[column.kind] ? right : 'query_match'])
     const unseen = [...new Map(askable.map((one) => [this.keyOf(at, table, one, 'finds'), one])).entries()].filter(([key]) => !this.isFresh(key))
     if (unseen.length === 0) return
@@ -68,19 +75,24 @@ export class SearchRights {
   }
 
   /** The first of these columns by which the account may not sort, or null. */
-  async unsorted(at: Place, table: string, order: readonly SearchedColumn[]): Promise<string | null> {
-    for (const column of order) {
-      const bounds = BOUNDS[column.kind]
-      const key = this.keyOf(at, table, [column, 'query_range'], 'sorts')
-      if (!bounds || this.isFresh(key)) continue
-      // holds for no record: what comes back was not asked for
-      if (await at.instance.finds(table, `${column.path}<=${bounds[0]}^${column.path}>=${bounds[1]}`)) return column.path
-      this.keep(key)
-    }
+  async unsorted(at: Searching, table: string, order: readonly SearchedColumn[]): Promise<string | null> {
+    for (const column of order) if (await this.isIgnored(at, table, [column, 'query_range'])) return column.path
     return null
   }
 
-  private keyOf({ place, account }: Place, table: string, [{ path }, right]: Searched, what: string): string {
+  /** Whether a condition on this column is left out without a word, so that it finds too much, or too little when it stands behind an "or". */
+  async isIgnored(at: Searching, table: string, searched: Searched): Promise<boolean> {
+    const [{ path, kind }, right] = searched
+    const bounds = BOUNDS[kind]
+    const key = this.keyOf(at, table, searched, 'sorts')
+    if ((right === 'query_range' && !bounds) || this.isFresh(key)) return false
+    // holds for no record: what comes back was not asked for
+    if (await at.instance.finds(table, right === 'query_match' ? `${path}ISEMPTY^${path}ISNOTEMPTY` : `${path}<=${bounds![0]}^${path}>=${bounds![1]}`)) return true
+    this.keep(key)
+    return false
+  }
+
+  private keyOf({ place, account }: Searching, table: string, [{ path }, right]: Searched, what: string): string {
     return JSON.stringify([place, account, table, path, right, what])
   }
 

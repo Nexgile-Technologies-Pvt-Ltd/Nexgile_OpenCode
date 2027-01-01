@@ -84,7 +84,7 @@ async function heldInFolder(tx: OrgTx, projectId: string | null, folderId: strin
     select ${heldColumns(tx)} from ${heldTables(tx)}
     where f.org_id = ${tx.orgId} and f.${placeIs(tx, projectId)} and f.folder_id is not distinct from ${folderId}::uuid and f.status <> 'deleted'
       and f.kind = 'file' and f.source_id is null and f.attached_to is null and coalesce(f.added_as, f.name) in (${name.normalize('NFC')}, ${name.normalize('NFD')})
-    order by f.id limit 1 ${opts.lock ? tx.fragment`for update of f` : tx.fragment``}`
+    order by f.id limit 1 ${opts.lock ? tx.fragment`for no key update of f` : tx.fragment``}`
   return row ?? null
 }
 

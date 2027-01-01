@@ -271,19 +271,19 @@ describe('deliveries', () => {
     expect((await deliver(s, gitlabWebhook({ event: 'Push Hook', body: push(s), signingKey: second.key, timestamp: nowS() }))).status).toBe(401)
   })
 
-  test('a merge request is published with its action; an issue and a push of another project end ignored', async () => {
+  test('a merge request is published with its action, and an issue; a job and a push of another project end ignored', async () => {
     const s = await setup()
     const signing = newSigningToken()
     secrets.push(signing.text)
     await setupHook(s, { signingToken: signing.text })
     const mr = { object_kind: 'merge_request', project: { id: s.projectId }, object_attributes: { iid: 7, action: 'open', source_branch: 'feature', target_branch: 'main' } }
-    for (const [event, body] of [['Merge Request Hook', mr], ['Issue Hook', { object_kind: 'issue', project: { id: s.projectId } }], ['Push Hook', push(s, 99_999)]] as const) {
+    for (const [event, body] of [['Merge Request Hook', mr], ['Issue Hook', { object_kind: 'issue', project: { id: s.projectId } }], ['Job Hook', { object_kind: 'build', project: { id: s.projectId } }], ['Push Hook', push(s, 99_999)]] as const) {
       expect((await deliver(s, gitlabWebhook({ event, body, signingKey: signing.key, timestamp: nowS() }))).status).toBe(202)
     }
-    const rows = await until(() => deliveries(s), (r) => r.length === 3 && r.every((x) => x.status === 'done' || x.status === 'ignored'))
-    expect(rows.map((r) => [r.event, r.status]).sort()).toEqual([['Issue Hook', 'ignored'], ['Merge Request Hook', 'done'], ['Push Hook', 'ignored']])
+    const rows = await until(() => deliveries(s), (r) => r.length === 4 && r.every((x) => x.status === 'done' || x.status === 'ignored'))
+    expect(rows.map((r) => [r.event, r.status]).sort()).toEqual([['Issue Hook', 'done'], ['Job Hook', 'ignored'], ['Merge Request Hook', 'done'], ['Push Hook', 'ignored']])
     const mine = published.filter((e) => e.orgId === s.org.id)
-    expect(mine.map((e) => [e.event, e.action, e.repositoryId])).toEqual([['Merge Request Hook', 'open', s.repositoryId]])
+    expect(mine.map((e) => [e.event, e.action, e.repositoryId]).sort()).toEqual([['Issue Hook', null, s.repositoryId], ['Merge Request Hook', 'open', s.repositoryId]])
   })
 
   test('over 1 MiB 413 and no row; not JSON or no webhook id 400; the 21st delivery of a second is answered 202 and dropped', async () => {

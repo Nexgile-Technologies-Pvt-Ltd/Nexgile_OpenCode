@@ -40,7 +40,8 @@ beforeAll(async () => {
   receiver = new Receiver(certificates.server)
   stranger = new Receiver(certificates.server)
   service = await TokenService.start()
-  w = await askedWorld((text) => `${service.settings(text)}network: { insideHosts: [localhost], certificates: ["${ca}"] }\n`, { ...ASKED, ...MUCH }, ['a2a', 'files', 'programs'], certificates.server)
+  const withClasses = (text: string) => text.replace('  finance:\n', `  finance:\n    content: ${JSON.stringify({ classes: [{ scheme: 'pspf', rules: [{ from: 'protected', systems: [] }] }] })}\n`)
+  w = await askedWorld((text) => `${withClasses(service.settings(text))}network: { insideHosts: [localhost], certificates: ["${ca}"] }\n`, { ...ASKED, ...MUCH }, ['a2a', 'files', 'programs', 'organization_rules'], certificates.server)
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   lead = await addPerson(w.program, 'Lena', { finance: ['finance-lead', 'operator'] })
   partner = await callerKey(w.program)
@@ -135,6 +136,15 @@ describe('whoever wants to be called', () => {
       expect(['content-type', 'x-a2a-notification-token', 'authorization', 'user-agent'].map((name) => got.headers.get(name))).toEqual(['application/a2a+json', 'made-up-token', 'Bearer made-up-credentials', 'nexgile-agent-runtime'])
     }
     expect(waits.id).not.toBe(over.id)
+  })
+
+  test('hears only that something changed once the case has a class that may not leave (GRD-3): no question, no answer and no result', async () => {
+    const { result: { task } } = await begin('asks', { url: at(), token: 'made-up-token' })
+    await until('the first call is here', () => heard().length === 1)
+    expect((await call(w.program, lead, 'POST', `${AREA}/runs/${task.id}/class`, { class: 'protected' })).status).toBe(200)
+    await answer(task.id)
+    await until('the second call is here', () => heard().length === 2)
+    expect(heard()[1]!.body as unknown).toEqual({ statusUpdate: { taskId: task.id, contextId: task.contextId, status: { state: 'TASK_STATE_COMPLETED', timestamp: expect.any(String) } } })
   })
 
   test('hears of a task that is over at once, and one that was given nothing to be known by gets nothing of that kind', async () => {

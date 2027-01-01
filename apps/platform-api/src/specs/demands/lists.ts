@@ -177,6 +177,8 @@ export async function readSections(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   if (body.take === 'none') {
     for (const row of rows) await markRead(tx, actor, row.id, 'person', new Date(ctx.now()))
   } else {
+    // the files before their sections, as for whoever deletes one: each demand names its file
+    await tx.readFilesAs('platform', () => tx.named('specs.demands.hold_files')`select 1 from knowledge_files where org_id = ${tx.orgId} and id = any(${uuids(list.fileIds)}::uuid[]) order by id for key share`)
     const read = sectionReader(tx, actor.userId, projectId)
     for (const row of rows) {
       const source = await read(row)

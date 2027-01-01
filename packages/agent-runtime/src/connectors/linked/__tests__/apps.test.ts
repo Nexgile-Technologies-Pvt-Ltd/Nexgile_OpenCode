@@ -165,6 +165,8 @@ describe('Box', () => {
     expect(await why('https://box.com.evil.test/file/1')).toBe('not_there')
     expect((await refused(linked().find(BY, { below: 'Halls', at: 'a.csv' }))).why).toBe('wrong_place')
     const file = await linked().find(BY, place)
+    // it lies in another folder than the one that was looked at when it was handed in
+    expect((await refused(linked().look(BY, { ...file, key: { ...file.key, base: w.idOf('Salaries') } }))).why).toBe('not_below')
     await w.tell('not_ready', { item: 'Halls/Hall 2/measurements.csv', times: 1 })
     expect((await refused(linked().read(BY, file, 0, 10))).why).toBe('away')
     expect(text(await linked().read(BY, file, 0, 3))).toBe('row')

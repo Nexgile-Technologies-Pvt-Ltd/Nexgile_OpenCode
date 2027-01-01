@@ -108,8 +108,9 @@ describe('the list', () => {
 
   test('says how much room the files take, and how many a filter finds', async () => {
     const [time, sizes, links] = [{ days: null, next: null, recordDays: null }, { file: 50 * 1024 * 1024, start: null }, { places: [], over: [] }]
-    expect((await shop.ask('GET', '/files-space')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: null, time, sizes, links, timeZone: 'Europe/Berlin' })
-    expect((await shop.ask('GET', '/files-space?only=bank')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: { files: 1, bytes: 50 }, time, sizes, links, timeZone: 'Europe/Berlin' })
+    const reading = expect.arrayContaining([{ kind: 'pdf', memory: 300 * 1024 * 1024, pages: null, inside: null }, { kind: 'scan', memory: 300 * 1024 * 1024, pages: 30, inside: null }, { kind: 'zip', memory: 350 * 1024 * 1024, pages: null, inside: 1024 ** 3 }])
+    expect((await shop.ask('GET', '/files-space')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: null, time, sizes, reading, links, timeZone: 'Europe/Berlin' })
+    expect((await shop.ask('GET', '/files-space?only=bank')).body).toEqual({ files: 3, bytes: 90, most: null, state: 'free', found: { files: 1, bytes: 50 }, time, sizes, reading, links, timeZone: 'Europe/Berlin' })
     // whoever sets the time sees how much there is, and not what
     expect((await shop.ask('GET', '/files-space', undefined, shop.ada)).body).toMatchObject({ files: 3 })
     expect((await shop.ask('GET', '/files-space?search=M%C3%BCller', undefined, shop.ada)).status).toBe(403)
@@ -270,7 +271,10 @@ describe('a deletion', () => {
     expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200])
     expect(answers.flatMap(({ body }) => body.deleted).sort()).toEqual([...files].sort())
     expect(answers.flatMap(({ body }) => body.left)).toHaveLength(6)
-    expect((await shop.objects()).filter((key) => files.some((file) => key.includes(file)))).toEqual([])
+    // an answer waits a moment until their bytes have gone, and on a busy machine they go a little later
+    const there = async (): Promise<string[]> => (await shop.objects()).filter((key) => files.some((file) => key.includes(file)))
+    for (const until = Date.now() + 15_000; (await there()).length > 0 && Date.now() < until; ) await Bun.sleep(50)
+    expect(await there()).toEqual([])
     await other.stop()
   })
 

@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { Waiting } from '../../ui/Page.tsx'
+import { Failed, Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
@@ -30,7 +30,7 @@ export function MailDesigns({ area, mayChange }: { area: string; mayChange: bool
         <p className="mt-1 max-w-3xl text-label text-secondary">{t('outside.design.what')}</p>
       </div>
       {!data ? (
-        <div className="px-4 pb-4">{known.error ? <ErrorNotice error={known.error} /> : <Waiting />}</div>
+        <div className="px-4 pb-4">{known.error ? <Failed error={known.error} /> : <Waiting />}</div>
       ) : (
         <>
           <Listed area={area} data={data} known={known} mayChange={mayChange} />
@@ -62,7 +62,7 @@ function Listed({ area, data, known, mayChange }: DesignsPart) {
       )}
       {isWaiting && <NotHereYet area={area} mayChange={mayChange} studio={data.studio!} />}
       {designs.length === 0 ? (
-        <p className="max-w-3xl px-4 pb-4">{t(isWaiting ? 'outside.design.none.waits' : data.studio ? 'outside.design.none.studio' : 'outside.design.none')}</p>
+        <p className="max-w-3xl px-4 pb-4">{t(isWaiting ? 'outside.design.none.waits' : data.studio ? 'outside.design.none.studio' : data.mayBring ? 'outside.design.none' : 'outside.design.none.others')}</p>
       ) : (
         <ul className="divide-y divide-subtle border-t border-subtle">
           <li className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -155,7 +155,7 @@ function One({ design: one, isUsed, onLate, ...part }: DesignsPart & { design: D
 const Colours = ({ look: { colours } }: { look: NonNullable<Design['look']> }) => (
   <span aria-hidden className="mt-0.5 flex shrink-0 overflow-hidden rounded-md border border-subtle">
     {[colours.header, colours.button].map((colour, index) => (
-      <span key={index} className="block size-6" style={{ background: colour }} />
+      <span key={index} className="block size-6 forced-color-adjust-none" style={{ background: colour }} />
     ))}
   </span>
 )
@@ -208,7 +208,7 @@ function Choose({ area, data, known, design, onLate }: Omit<DesignsPart, 'mayCha
 }
 
 /** `before`: which versions were here when the file was sent. */
-type Sent = 'idle' | 'missing' | 'sends' | { taken: string } | ApiError | { lost: Lost; before: string }
+type Sent = 'idle' | 'missing' | 'empty' | 'sends' | { taken: string } | ApiError | { lost: Lost; before: string }
 const versionsOf = (data: Designs | undefined): string => JSON.stringify((data?.designs ?? []).map(({ name, number }) => [name, number]))
 
 /** For a Runtime that is not connected with Studio, or not yet: the signed file of a version. */
@@ -226,7 +226,7 @@ function Bring({ area, known }: Pick<DesignsPart, 'area' | 'known'>) {
     event.preventDefault()
     const chosen = file.current?.files?.[0]
     if (!chosen || chosen.size === 0) {
-      setState('missing')
+      setState(chosen ? 'empty' : 'missing')
       file.current?.focus()
       return
     }
@@ -249,7 +249,7 @@ function Bring({ area, known }: Pick<DesignsPart, 'area' | 'known'>) {
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('outside.design.bring.file')}</span>
-          <input ref={file} type="file" accept=".json,application/json" aria-invalid={state === 'missing'} aria-describedby={`${id}-said`} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1.5 file:font-medium" />
+          <input ref={file} type="file" accept=".json,application/json" aria-invalid={state === 'missing' || state === 'empty'} aria-describedby={`${id}-said`} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1.5 file:font-medium" />
         </label>
         <Button type="submit" disabled={state === 'sends'}>
           {t('outside.design.bring.now')}
@@ -259,7 +259,7 @@ function Bring({ area, known }: Pick<DesignsPart, 'area' | 'known'>) {
         {taken !== null && <Notice kind="good">{taken}</Notice>}
       </Said>
       <div id={`${id}-said`} role="alert" className="empty:hidden">
-        {state === 'missing' && <p className="text-label font-medium text-destructive">{t('outside.design.bring.missing')}</p>}
+        {(state === 'missing' || state === 'empty') && <p className="text-label font-medium text-destructive">{t(state === 'empty' ? 'outside.design.bring.empty' : 'outside.design.bring.missing')}</p>}
         {state instanceof ApiError && <NotTaken error={state} />}
         {lost !== null && taken === null && <Notice kind="bad">{t(isKnown ? 'shell.notDone' : 'box.unsure')}</Notice>}
       </div>

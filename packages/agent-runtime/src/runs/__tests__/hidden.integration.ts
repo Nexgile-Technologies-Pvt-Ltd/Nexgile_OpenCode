@@ -68,7 +68,7 @@ test('it decides about the true value, hears its event by the true key, and no t
   // the list of the runs does not show the digest as if it were the key
   expect(await w.t.store.inArea('finance', (tx) => listWaitsFor(tx, [runId]))).toMatchObject([{ about: 'event', name: 'paid', key: null }])
   expect(await placesWith(IBAN)).toEqual([])
-  const event = { areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'digest-of-the-key-and-more' }
+  const event = { areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'digest-of-the-key-and-more', by: { kind: 'person', id: 'person-2' } as const }
   expect(await w.waits.tell({ ...event, key: IBAN.toLowerCase() })).toBe(0)
   expect(await w.waits.tell(event)).toBe(1)
   // whoever tries accounts would know its number again
@@ -86,7 +86,7 @@ test('its key is found again after the Runtime has got a new key, and nobody fin
   const runId = await w.start(flow(PAYS), { invoiceId: IBAN }, { isLookedAt: true })
   await comes(runId)
   const withKeys = (keys: RuntimeKeys) => new StoredEventWaits({ store: w.t.store, engine: w.engine, clock: w.clock, content: w.services.content, keys })
-  const event = { areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'e-4' }
+  const event = { areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'e-4', by: { kind: 'person', id: 'person-2' } as const }
   const another = { current: 'new', keys: new Map([['new', new Uint8Array(32).fill(8)]]) }
   expect(await withKeys(another).tell(event)).toBe(0)
   expect(await withKeys({ current: 'new', keys: new Map([...another.keys, ...KEYS.keys]) }).tell(event)).toBe(1)
@@ -105,7 +105,7 @@ test('the process stops again and again: the same steps, each once', async () =>
   for (let round = 0; (await w.engine.result(runId)) === null; round++) {
     if (round < 12) await w.restart()
     await Bun.sleep(round * 5)
-    if (!isTold && (await w.states(runId)).money === 'waiting') isTold = (await w.waits.tell({ areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'e-2' })) === 1
+    if (!isTold && (await w.states(runId)).money === 'waiting') isTold = (await w.waits.tell({ areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'e-2', by: { kind: 'person', id: 'person-2' } })) === 1
   }
   expect((await w.over(runId)).result).toBe('done')
   expect(await w.states(runId)).toEqual({ is: 'done', here: 'done', money: 'done', last: 'done' })
@@ -122,7 +122,7 @@ test('a run from before this goes on as it began, and its wait with a plain key 
   const plain = await w.start(flow(`- ${waits}`), { invoiceId: 'R-7' })
   await comes(plain)
   expect([...(await w.sql`select key from event_waits where run_id = ${plain}`)]).toMatchObject([{ key: 'R-7' }])
-  expect(await w.waits.tell({ areaId: 'finance', event: 'paid', key: 'R-7', value: { amount: '1.00' }, eventId: 'e-3' })).toBe(1)
+  expect(await w.waits.tell({ areaId: 'finance', event: 'paid', key: 'R-7', value: { amount: '1.00' }, eventId: 'e-3', by: { kind: 'person', id: 'person-2' } })).toBe(1)
   expect((await w.over(plain)).result).toBe('done')
 })
 
@@ -134,7 +134,7 @@ describe('what comes in later is looked at before it is kept', () => {
   const SIGNS = { iban: expect.stringMatching(/^\[iban 1 \w{5}\]$/), note: expect.stringMatching(/^Card \[card 1 \w{5}\], key \[key 1 \w{5}\]$/) }
   const noted = async (runId: string) => (await w.events(runId, 'content.checked')).map(({ step, place, found, marks, raisesApproval }) => ({ step, place, found: found.map(({ kind }) => kind).sort(), marks: marks.map(({ kind }) => kind), raisesApproval }))
   const answer = async (runId: string, given: JsonObject) => w.questions.answer({ areaId: 'finance', questionId: (await w.question(runId)).questionId, person: 'lea', answer: given })
-  const event = (invoiceId: string, value: Json, eventId = invoiceId) => ({ areaId: 'finance', event: 'paid', key: invoiceId, value, eventId })
+  const event = (invoiceId: string, value: Json, eventId = invoiceId) => ({ areaId: 'finance', event: 'paid', key: invoiceId, value, eventId, by: { kind: 'person', id: 'person-2' } as const })
 
   test('the answer of a person: no table holds it, the record has its signs, and the steps after it decide about the true value', async () => {
     const runId = await w.start(ASKS, {}, { isLookedAt: true })

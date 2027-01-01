@@ -29,8 +29,10 @@ export interface TemplatePageProps {
 }
 
 export function TemplatePage({ markdown, onChange, label, describedBy, invalid }: TemplatePageProps) {
-  /** The Markdown of what stands on the page: another text than this one came from outside. */
+  /** The Markdown of what stands on the page. */
   const shown = useRef(markdown)
+  /** What `onChange` was told and does not come back as `markdown` yet, the newest last. */
+  const told = useRef<string[]>([])
   const change = useRef(onChange)
   change.current = onChange
   const extensions = useMemo<AnyExtension[]>(() => [...specEditorExtensions(KIND), ...aloneExtensions(KIND)], [])
@@ -52,6 +54,7 @@ export function TemplatePage({ markdown, onChange, label, describedBy, invalid }
       shouldRerenderOnTransaction: false,
       onUpdate: ({ editor: now }) => {
         shown.current = serializeSpecDoc(now.state.doc)
+        told.current.push(shown.current)
         change.current?.(shown.current)
       },
     },
@@ -65,7 +68,10 @@ export function TemplatePage({ markdown, onChange, label, describedBy, invalid }
 
   // Saved by somebody else, discarded, taken back, or written in the Markdown view
   useEffect(() => {
-    if (markdown === shown.current) return
+    // On a busy machine the text of a moment ago is drawn when somebody has typed on: put on the page, it would take their last letters
+    const own = told.current.indexOf(markdown)
+    told.current = own < 0 ? [] : told.current.slice(own + 1)
+    if (own >= 0 || markdown === shown.current) return
     const page = pageOf(markdown, KIND)
     if (!page) return
     shown.current = markdown

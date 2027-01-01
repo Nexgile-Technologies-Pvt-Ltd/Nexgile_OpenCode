@@ -127,9 +127,10 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
     return timer
   }
   let pushLooks: ReturnType<typeof setTimeout>[] = []
+  let isStopped = false
 
   /** Adds what is new since the last time to what waits. */
-  async function read(turn: Turn): Promise<void> {
+  async function read(sessionId: string, turn: Turn, isOver: () => boolean): Promise<void> {
     const until = seconds()
     const seen: string[] = []
     for (const folder of turn.folders) {
@@ -153,10 +154,13 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
         if (name) found.push({ sha, at: at * 1000, ...name, git: place.stdout.trim(), repositoryId: repository.id, chat: turn.chat })
       }
       const signed = await signedOf(folder, found.map((one) => one.sha))
+      if (isOver()) return
       kept.waiting.push(...found.map((one) => ({ ...one, ...(signed.has(one.sha) && { signed: true }) })))
     }
+    if (isOver()) return
     kept.waiting.splice(0, kept.waiting.length - WAITING_KEPT)
-    Object.assign(turn, { since: Math.max(turn.since, until), seen })
+    // when its chat has begun its next turn meanwhile, that one goes on from here, and tells nothing a second time
+    Object.assign(kept.turns[sessionId] ?? turn, { since: Math.max(turn.since, until), seen })
   }
 
   /** Which of these commits have a signature. Whether it is a good one is the Git server's to say. */
@@ -179,7 +183,7 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
     return { as: 'bot', ...(why && { why }) }
   }
 
-  async function tell(): Promise<void> {
+  async function tell(isOver: () => boolean): Promise<void> {
     kept.waiting = kept.waiting.filter((one) => now() - one.at < WAITS_MS)
     const there = new Set<Commit>()
     for (const [git, commits] of Map.groupBy(kept.waiting, (one) => one.git)) {
@@ -188,7 +192,7 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
       if (nowhere.code !== 0 || unpushed.length >= UNPUSHED_READ) continue
       for (const one of commits) if (!unpushed.includes(one.sha)) there.add(one)
     }
-    if (there.size === 0) return
+    if (there.size === 0 || isOver()) return
     const events: RunnerEventEntry[] = []
     for (const same of Map.groupBy(there, (one) => JSON.stringify([one.repositoryId, one.as, one.personId, one.why, one.chat.id])).values()) {
       for (let i = 0; i < same.length; i += SESSION_COMMITTED_MAX) {
@@ -212,14 +216,19 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
   }
 
   async function lookNow(): Promise<void> {
+    const book = kept
+    /** A look that is still at work when `clear` or `stop` comes tells and keeps nothing more: after a stop the next runner reads it again. */
+    const isOver = (): boolean => isStopped || kept !== book
+    if (isOver()) return
     for (const [id, turn] of Object.entries(kept.turns)) {
       if (turn.endedAt === null) continue
-      await read(turn)
+      await read(id, turn, isOver)
+      if (isOver()) return
       // not when its chat works again
       if (kept.turns[id] === turn && now() - turn.endedAt >= options.graceMs) delete kept.turns[id]
     }
-    await tell()
-    save()
+    await tell(isOver)
+    if (!isOver()) save()
   }
 
   let work: Promise<void> = Promise.resolve()
@@ -270,6 +279,7 @@ export function createCommitBook(options: CommitBookOptions): CommitBook {
       save()
     },
     stop() {
+      isStopped = true
       for (const timer of timers) clearTimeout(timer)
       timers.clear()
     },

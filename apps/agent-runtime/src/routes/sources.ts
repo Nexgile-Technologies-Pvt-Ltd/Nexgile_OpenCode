@@ -12,7 +12,7 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { runsOf } from '../runs/may-see.ts'
+import { runsOf, seesAllRuns } from '../runs/may-see.ts'
 import { personOf } from './people.ts'
 
 /** A new version of a business system changes hundreds of entries at once. */
@@ -76,19 +76,21 @@ export const sourceRoutes = [
     path: '/api/v1/areas/:area/source-changes',
     who: { kind: 'any_role' },
     summary: `The entries of the business map whose source is not as it was: those of the caller first, then the newest, ${MOST} at most. And the sources that could not be read at the last look.`,
-    answer: z.object({ changes: z.array(Changed), more: z.boolean(), unseen: z.array(Source.extend({ /** The last look that saw it, or the first try. */ since: Time, tries: z.int() })) }),
+    answer: z.object({ changes: z.array(Changed), more: z.boolean(), unseen: z.array(Source.extend({ /** The last look that saw it, or the first try. */ since: Time, tries: z.int(), /** Why, in the Runtime's own words. Null for whoever has no role of the Runtime here. */ why: z.string().nullable(), /** Nobody has said where it can be looked at, such as the address of the OpenAPI file of a service. That is no failure. */ isNotSetUp: z.boolean() })) }),
     handle: ({ runtime, area, caller }) =>
       runtime.store.inArea(area, async (tx) => {
         const names = await namesNow(tx, caller)
         const findings = await listFindings(tx, { ownersFirst: names, limit: MOST + 1 })
         const unseen = (await listSourceLooks(tx)).filter(({ failures }) => failures > 0)
+        // whoever looks after the area can do something about it
+        const looksAfterIt = seesAllRuns(caller, area)
         return {
           changes: findings.slice(0, MOST).map((finding) => {
             const { package: name, entry, title, owner, state, foundAt, until } = finding
             return { package: name, entry: entryOf(entry), title, owner, source: sourceOf(finding), state, why: reasonOfFinding(finding), foundAt, until, mayConfirm: mayConfirm(finding, names) }
           }),
           more: findings.length > MOST,
-          unseen: unseen.map(({ kind, source, unseenSince, failures }) => ({ kind, name: source, since: unseenSince, tries: failures })),
+          unseen: unseen.map(({ kind, source, unseenSince, failures, why, isNotSetUp }) => ({ kind, name: source, since: unseenSince, tries: failures, why: looksAfterIt ? why : null, isNotSetUp })),
         }
       }, 'sources.list_changes'),
   }),

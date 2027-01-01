@@ -4,8 +4,9 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { EDDIE } from '../../knowledge-bases/__tests__/world.ts'
-import { deleteOldPersonRequests, endLegalHold, putLegalHold } from '../../store/index.ts'
+import { deleteOldPersonRequests, endLegalHold, FIND_PLACES, type FindPlace, putLegalHold } from '../../store/index.ts'
 import { type RequestRefusal, RequestRefused } from '../index.ts'
+import { todayIn } from '../times.ts'
 import { AREA, asAda, asOperator, DAY, PETRA, type RequestsWorld, requestsWorld } from './world.ts'
 
 let x: RequestsWorld
@@ -19,12 +20,13 @@ const refusal = async (work: Promise<unknown>): Promise<RequestRefusal | null> =
   return err.code
 }
 const ACTOR = PETRA
-const today = () => new Date(x.w.clock.now()).toISOString().slice(0, 10)
+/** The day where the area is (`world.ts`): between 22:00 or 23:00 and midnight in UTC it is another one there. */
+const today = () => todayIn('Europe/Berlin', new Date(x.w.clock.now()))
 const seen = async (number: number) => ({ version: await x.version(number) })
 const prove = async (number: number) => x.desk.prove(AREA, number, { ...(await seen(number)), how: 'known_contact' }, ACTOR)
 /** Says yes to everything that was found, in every place. */
 const deleteAll = async (number: number) => {
-  for (const place of ['cases', 'memory', 'kept', 'bases', 'channels'] as const) await x.desk.decide(AREA, number, { ...(await seen(number)), place, ids: null, as: 'delete' }, asAda, ACTOR)
+  for (const place of FIND_PLACES) await x.desk.decide(AREA, number, { ...(await seen(number)), place, ids: null, as: 'delete' }, asAda, ACTOR)
 }
 const closeByHand = async (number: number) => {
   for (const place of ['connection:crm', 'studio', 'copies']) await x.desk.place(AREA, number, { ...(await seen(number)), place, state: 'nothing' }, ACTOR)
@@ -98,6 +100,18 @@ describe('a request about the data of a person', () => {
     // of the others nothing went
     expect([await rows('kept_values'), await rows('channel_people'), await rows('agent_memory_state'), await rows('kept_entries'), await rows('knowledge_questions'), await rows('knowledge_marks')]).toEqual([2, 1, 1, 1, 1, 1])
   }, 60_000)
+
+  test('an address and a name that were copied with signs that nobody sees find the same, also what is kept only as a digest', async () => {
+    await everywhere()
+    const first = await x.add()
+    const number = await x.add({ who: { name: 'Ada Example', contact: null, texts: ['ada@exam\u{200B}ple.test\u{FEFF}', 'Ada\u{A0}Exam\u{AD}ple'] } })
+    await prove(first)
+    await prove(number)
+    await x.round()
+    const found = await x.finds(first)
+    expect(found).toContain('kept found: seen: ada@example.test')
+    expect((await x.finds(number)).map((one) => one.replace(/\p{Cf}/gu, ''))).toEqual(found)
+  })
 
   test('nothing is looked for, copied or deleted before somebody wrote down how they know who asks', async () => {
     await everywhere()
@@ -272,7 +286,7 @@ describe('a request about the data of a person', () => {
     await prove(number)
     await x.round()
     const [first] = (await x.desk.finds(AREA, number, { place: 'cases', state: null, after: null, limit: 10 }, asAda))!
-    const decide = async (place: 'cases' | 'memory' | 'kept' | 'bases' | 'channels', as: 'delete' | 'stays' | 'not_them' | 'right', ids: string[] | null = null) => x.desk.decide(AREA, number, { ...(await seen(number)), place, ids, as }, asAda, ACTOR)
+    const decide = async (place: FindPlace, as: 'delete' | 'stays' | 'not_them' | 'right', ids: string[] | null = null) => x.desk.decide(AREA, number, { ...(await seen(number)), place, ids, as }, asAda, ACTOR)
     expect(await refusal(decide('cases', 'right'))).toBe('not_for_this')
     expect(await decide('cases', 'stays', [first!.id])).toEqual({ decided: 1, left: 0 })
     for (const place of ['memory', 'kept', 'bases', 'channels'] as const) await decide(place, 'not_them')
@@ -403,5 +417,85 @@ describe('a request about the data of a person', () => {
     expect(JSON.stringify(other.lines)).not.toContain('neighbour')
     expect(JSON.stringify(other.lines)).not.toContain('letters/ada')
     expect((await x.events()).filter(({ type }) => type === 'request.copied').map(({ details }) => details)).toEqual([{ request: number, things: 11 }, { request: number, things: 7, left: 3 }])
+  }, 60_000)
+
+  test('a document that nobody could read, or that is not read yet, is found by its name and what came with it, and goes', async () => {
+    await x.addDocument('help', 'letters/bo', 'Letter to Bo Example of May.')
+    // one in which nothing stands, and one that the program has not read yet
+    await x.addDocument('help', 'scans/ada-example', '   ')
+    await x.w.bases.change(AREA, EDDIE, 'help', { put: [{ key: 'orders/7', text: 'An order.', fields: { customer: ['Ada Example'] } }, { key: 'orders/8', text: 'An order.', fields: { customer: ['Bo Example'] } }], remove: [] })
+    const names = async () => ((await x.w.sql`select name from knowledge_items where area_id = ${AREA} and what = 'put' order by name`) as Array<{ name: string }>).map(({ name }) => name)
+    expect(await names()).toEqual(['orders/7', 'orders/8', 'scans/ada-example'])
+
+    const number = await x.add()
+    await prove(number)
+    await x.round()
+    expect((await x.finds(number)).toSorted()).toEqual(['bases found: orders/7', 'bases found: scans/ada-example'])
+    // who looks after no knowledge base sees that something is there, and not how it is called
+    expect(await x.finds(number, asOperator)).not.toContain('bases found: orders/7')
+    await x.desk.decide(AREA, number, { ...(await seen(number)), place: 'bases', ids: null, as: 'delete' }, asAda, ACTOR)
+    await x.round()
+    expect((await x.finds(number)).toSorted()).toEqual(['bases gone: orders/7', 'bases gone: scans/ada-example'])
+    expect(await names()).toEqual(['orders/8'])
+    await x.w.read()
+    expect(((await x.w.sql`select name from search_documents where area_id = ${AREA} order by name`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(['letters/bo', 'orders/8'])
+  }, 60_000)
+
+  test('what other systems have sent is found, also when no case came of it and when the case took only a part of it, and goes', async () => {
+    const [took, held] = [await x.addCase({ order: 'R-7' }), await x.addCase({ order: 'R-8' })]
+    await x.addMessage('m-1', { body: { order: 'R-7', customer: { name: 'Ada Example', street: 'Long street 3' } } }, took)
+    await x.addMessage('m-2', { text: 'order=&name=Ada+Example', type: 'application/x-www-form-urlencoded' })
+    await x.addMessage('m-3', { headers: { 'x-sender': 'ada@example.test' }, body: { order: null } })
+    await x.addMessage('m-4', { body: { order: 'R-8', customer: 'Ada Example' } }, held)
+    await x.addMessage('m-5', { body: { order: 'R-9', customer: 'Bo Example' } })
+    // its key is lost: nobody knows what is in it
+    await x.addMessage('m-6', { body: { customer: 'Ada Example' } })
+    await x.w.sql`update event_messages set key_id = 'lost' where id = 'm-6'`
+    await x.w.t.store.inArea(AREA, (tx) => putLegalHold(tx, { id: 'hold-1', kind: 'case', target: held.caseId, reason: 'A court has asked for it.', person: 'olga', at: x.w.clock.now() }))
+
+    const number = await x.add()
+    await prove(number)
+    await x.round()
+    expect(await x.finds(number)).toEqual(Array.from({ length: 4 }, () => 'messages found: shop'))
+    expect((await x.get(number)).places!.looked.messages).toMatchObject({ state: 'looked', notRead: 1 })
+
+    const lines: Array<Record<string, unknown>> = []
+    await x.desk.copy(AREA, number, asAda, ACTOR, (line) => void lines.push(JSON.parse(line) as Record<string, unknown>))
+    expect(lines.filter(({ kind }) => kind === 'message').map(({ headers, body, text }) => [headers, body, text])).toEqual([
+      [{}, { order: 'R-7', customer: { name: 'Ada Example', street: 'Long street 3' } }, null], [{}, null, 'order=&name=Ada+Example'],
+      [{ 'x-sender': 'ada@example.test' }, { order: null }, null], [{}, { order: 'R-8', customer: 'Ada Example' }, null],
+    ])
+
+    await deleteAll(number)
+    await x.round()
+    // what belongs to a legal case stays as long as that
+    expect((await x.finds(number)).toSorted()).toEqual(['messages delete held: shop', 'messages gone: shop', 'messages gone: shop', 'messages gone: shop'])
+    const left = async () => ((await x.w.sql`select id from event_messages order by id`) as Array<{ id: string }>).map(({ id }) => id)
+    expect(await left()).toEqual(['m-4', 'm-5', 'm-6'])
+    await x.w.t.store.inArea(AREA, (tx) => endLegalHold(tx, 'hold-1', { person: 'olga', reason: 'It is over.', at: x.w.clock.now() }))
+    x.w.later(DAY)
+    await x.round()
+    expect(await left()).toEqual(['m-5', 'm-6'])
+    // that something came, and what became of it, stays without what the other system called it
+    expect((await x.w.sql`select message_id as message, event_id as name, outcome from event_arrivals order by id`) as unknown[]).toEqual([
+      { message: null, name: null, outcome: 'started' }, { message: null, name: null, outcome: 'refused' }, { message: null, name: null, outcome: 'refused' }, { message: null, name: null, outcome: 'started' },
+      { message: 'm-5', name: 'what the shop calls m-5', outcome: 'refused' }, { message: 'm-6', name: 'what the shop calls m-6', outcome: 'refused' },
+    ])
+    expect((await x.events()).filter(({ type }) => type === 'event_address.message_deleted').map(({ actor, details }) => [actor, details.address, details.message, details.reason]).toSorted()).toEqual(
+      ['m-1', 'm-2', 'm-3', 'm-4'].map((id) => ['petra', 'shop', id, `request ${number}`]))
+  }, 60_000)
+
+  test('a request that is older than a place in which the program looks is looked for there too, before it can be done', async () => {
+    const number = await x.add()
+    await prove(number)
+    await x.round()
+    await x.addMessage('m-1', { body: { customer: 'Ada Example' } })
+    // as a version left it that knew no messages, and what the step to this version does
+    await x.w.sql`update person_requests set places = places #- '{looked,messages}', work = 'look' where number = ${number}`
+    expect((await x.get(number)).places!.looked).toMatchObject({ channels: { state: 'looked' }, messages: { state: 'waits' } })
+    await closeByHand(number)
+    expect(await refusal(answer(number))).toBe('not_looked')
+    await x.round()
+    expect(await x.finds(number)).toEqual(['messages found: shop'])
   }, 60_000)
 })

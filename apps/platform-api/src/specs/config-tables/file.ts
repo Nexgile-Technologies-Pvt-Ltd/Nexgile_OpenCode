@@ -6,6 +6,7 @@
 import { CONFIG_TABLE_LIMITS, type ConfigTableRefusal } from '@nexgile/platform-client'
 import { columnLetters } from '@nexgile/shared/personal-data'
 import { ApiError } from '../../http/errors.ts'
+import { isPowerOfTen } from '@nexgile/file-readers/long-numbers'
 import { readTableSheets, TableFileFault, type RawRow, type RawSheet } from '@nexgile/file-readers/table-file'
 
 const L = CONFIG_TABLE_LIMITS
@@ -40,6 +41,8 @@ export interface ReadTable {
   columns: string[]
   /** Each with a cell for every column, and its number in the file. */
   rows: Array<{ number: number; cells: string[] }>
+  /** The columns with long numbers whose last digits a spreadsheet has dropped. */
+  rounded?: string[]
 }
 
 const isBlank = (cells: readonly string[]) => cells.every((cell) => cell === '')
@@ -76,7 +79,7 @@ function rowsOf(bytes: Uint8Array, wanted: string | undefined, fits: (headings: 
 export function readTableFile(bytes: Uint8Array, sheet?: string, cellChars: number = L.cellChars, fits: (headings: string[]) => boolean = (headings) => headings.length > 1): ReadTable {
   if (bytes.length > L.fileBytes) throw new ConfigTableRefused('too_large')
   const file = rowsOf(bytes, sheet, fits)
-  const [heading, ...rows] = file.rows.map((row) => ({ number: row.number, cells: row.cells.map((c) => c.trim()) })).filter((row) => !isBlank(row.cells))
+  const [heading, ...rows] = file.rows.map((row) => ({ ...row, cells: row.cells.map((c) => c.trim()) })).filter((row) => !isBlank(row.cells))
   if (!heading) throw new ConfigTableRefused('empty')
   if (rows.length === 0) throw new ConfigTableRefused('no_rows')
   if (rows.length > L.rows) throw new ConfigTableRefused('too_many_rows', { count: rows.length, max: L.rows })
@@ -97,10 +100,12 @@ export function readTableFile(bytes: Uint8Array, sheet?: string, cellChars: numb
   }
   if (columns.length > L.columns) throw new ConfigTableRefused('too_many_columns', { count: columns.length, max: L.columns })
   if (columns.length < 2) throw new ConfigTableRefused('one_column')
+  const rounded = columns.filter((_, i) => rows.some((row) => row.rounded?.includes(at[i]!) || isPowerOfTen(row.cells[at[i]!] ?? '')))
   return {
     sheets: file.sheets,
     sheet: file.sheet,
     columns,
+    ...(rounded.length > 0 && { rounded }),
     rows: rows.map((row) => ({
       number: row.number,
       cells: at.map((column, i) => {

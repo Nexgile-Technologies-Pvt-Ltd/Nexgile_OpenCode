@@ -299,11 +299,11 @@ export interface CallOutcome {
 /** The receiver has it. What waits for an address that had a rest goes out at once. */
 export async function endWebhookCall(tx: AreaTx, call: Pick<WebhookCallRow, 'id' | 'webhookId'>, { status, code, tookMs }: CallOutcome, at: Date): Promise<void> {
   const sql = sqlOf(tx)
+  // an address that has failed comes before its call, as with whoever changes it, or notes that another call of it failed: then none of them waits for the other
+  const before = one(await sql<{ fails: number }>`select fails from webhooks where area_id = ${tx.area} and id = ${call.webhookId} and fails > 0 for no key update`)?.fails ?? 0
   await sql`update webhook_calls set state = 'sent', next_at = null, taken_until = null, status = ${status}, code = ${code}, took_ms = ${tookMs}, ended_at = ${at} where area_id = ${tx.area} and id = ${call.id} and state = 'waits'`
-  const before = one(await sql<{ fails: number }>`
-    with old as (select fails from webhooks where area_id = ${tx.area} and id = ${call.webhookId} for no key update)
-    update webhooks w set fails = 0, failing_since = null, rest_until = null from old where w.area_id = ${tx.area} and w.id = ${call.webhookId} and w.fails > 0 returning old.fails`)
-  if (before && before.fails >= REST_AFTER_FAILS) await sql`update webhook_calls set next_at = ${at} where area_id = ${tx.area} and webhook_id = ${call.webhookId} and state = 'waits' and next_at > ${at}`
+  if (before > 0) await sql`update webhooks set fails = 0, failing_since = null, rest_until = null where area_id = ${tx.area} and id = ${call.webhookId}`
+  if (before >= REST_AFTER_FAILS) await sql`update webhook_calls set next_at = ${at} where area_id = ${tx.area} and webhook_id = ${call.webhookId} and state = 'waits' and next_at > ${at}`
 }
 
 /** It failed. `nextAt` null: it is given up. Answers how often the address has failed in a row now, and since when. */

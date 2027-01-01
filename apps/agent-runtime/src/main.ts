@@ -38,11 +38,13 @@ import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command
 import { readRecoveryCommand, RECOVERY_USAGE, recoveryCommand } from './recovery-command.ts'
 import type { Environment } from './models-part.ts'
 import { readRulesCommand, RULES_USAGE, rulesCommand } from './rules-command.ts'
-import { DEFAULT_SETTINGS, readSettings, type Settings, SettingsError } from './settings.ts'
+import { DEFAULT_SETTINGS, readSettings, sayProblem, type Settings, SettingsError, settingsText } from './settings.ts'
 import { readSettingsCommand, SETTINGS_USAGE, settingsCommand } from './settings-command.ts'
+import { doubtsIn } from './settings-doubts.ts'
 import { readStopsCommand, STOPS_USAGE, stopsCommand } from './stops-command.ts'
 import { readStudioCommand, STUDIO_USAGE, studioCommand } from './studio-command.ts'
 import { readSimulateCommand, SIMULATE_USAGE, simulateCommand } from './simulate-command.ts'
+import { onTerminal } from './terminal.ts'
 import { readTestCommand, TEST_USAGE, testCommand } from './test-command.ts'
 import { tryModels } from './try-models.ts'
 import { tryRead } from './try-read.ts'
@@ -122,15 +124,15 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
   test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
-    return testCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return testCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
   simulate: withArguments(SIMULATE_USAGE, readSimulateCommand, (command, settings, output, env) => {
     const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
-    return simulateCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return simulateCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
   improve: withArguments(IMPROVE_USAGE, readImproveCommand, (command, settings, output, env) => {
     const stopped = untilStopped(true)
-    return improveCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+    return improveCommand(command, settings, output, env, stopped, command.pagesOnInput ? lineOfInput(stopped) : null)
   }),
 }
 
@@ -179,6 +181,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
     if (own) return await own.run(settings, output, env)
     if (command === 'check') {
       output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)
+      const doubts = doubtsIn(settingsText(path), { folder: settings.folder, env })
+      if (doubts.length > 0) output.out(`\nLook at ${doubts.length === 1 ? 'this' : 'these'} once more: the program starts with ${doubts.length === 1 ? 'it' : 'them'}, and it is hardly what you mean.\n${doubts.map(sayProblem).join('\n')}`)
       return 0
     }
     if (command === 'try-models') return await tryModels(settings, output, env, untilStopped())
@@ -197,6 +201,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
       program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS }) })
     } catch (err) {
       if (told.aborted) return 0
+      // it names its setting, which can be about a certificate too: that of a proxy or of the store of files, and not that of the database
+      if (err instanceof SettingsError) throw err
       // a part of it may be the first that finds no free connection, and its library says so in its own words
       throw openingError(err, 'the start of the program')
     }
@@ -217,5 +223,5 @@ export async function main(args: string[], output: Output, env: Record<string, s
 }
 
 if (import.meta.main) {
-  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(text), err: (text) => console.error(text) })
+  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(onTerminal(text)), err: (text) => console.error(onTerminal(text)) })
 }

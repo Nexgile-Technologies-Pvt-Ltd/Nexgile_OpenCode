@@ -46,7 +46,7 @@ import {
   type BuildStatus,
   type PullRequestText,
 } from './bitbucket-host-client.ts'
-import { bitbucketServerReviewersOf, checkOf, fileOf, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestToRead } from './request-to-read.ts'
+import { bitbucketServerReviewersOf, checkOf, fileOf, madeBy, personOf, summaryOf, type CommitToRead, type FileToRead, type OpenRequest, type RequestToRead } from './request-to-read.ts'
 import { unifiedDiff } from './unified-diff.ts'
 
 /** The largest file of which a diff is made, before or after. */
@@ -326,10 +326,10 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
 
   /** `GET /pull-requests`, pages of 100, the newest first. */
   async followedRequests(wanted: RequestsWanted, max: number): Promise<ListedRequest[]> {
-    const list = await this.pages('pull_requests.list', `/pull-requests?state=${wanted.state === 'open' ? 'OPEN' : 'MERGED'}&order=NEWEST&limit=${REQUESTS_PAGE}`, max, { scope: READ })
+    const list = await this.pages('pull_requests.list', `/pull-requests?state=${{ open: 'OPEN', merged: 'MERGED', closed: 'DECLINED' }[wanted.state]}&order=NEWEST&limit=${REQUESTS_PAGE}`, max, { scope: READ })
     return (list?.items ?? []).flatMap((item) => {
       const pr = serverPullRequestOf(item)
-      if (!pr || (wanted.state === 'merged' && (pr.mergedAt?.getTime() ?? 0) < wanted.since.getTime())) return []
+      if (!pr || (wanted.state !== 'open' && ((wanted.state === 'merged' ? pr.mergedAt : whenOf(item.closedDate))?.getTime() ?? 0) < wanted.since.getTime())) return []
       return [{ number: pr.number, title: pr.title, body: pr.description, headRef: pr.sourceBranch }]
     })
   }
@@ -375,6 +375,8 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
       files: files.length,
       commits: null,
       mergedAt: pr.mergedAt?.toISOString() ?? null,
+      closedAt: pr.state === 'closed' ? (whenOf(found.closedDate)?.toISOString() ?? null) : null,
+      mergeCommit: pr.mergeCommit,
     }
   }
 
@@ -383,7 +385,7 @@ export class BitbucketServerHostClient extends BitbucketHostClient {
     const commits = (list?.items ?? []).flatMap((c) => {
       const id = text(c.id)
       const by = obj(c.author)
-      return id ? [{ sha: id, title: (text(c.message) ?? '').split('\n')[0]!, author: text(by.displayName) ?? text(by.name), at: whenOf(c.authorTimestamp)?.toISOString() ?? null }] : []
+      return id ? [{ sha: id, title: (text(c.message) ?? '').split('\n')[0]!, author: text(by.displayName) ?? text(by.name), at: whenOf(c.authorTimestamp)?.toISOString() ?? null, ...madeBy(c.message) }] : []
     })
     return { commits: commits.reverse(), isMore: list?.more ?? false }
   }

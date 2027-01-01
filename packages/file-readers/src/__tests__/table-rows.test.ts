@@ -23,6 +23,10 @@ describe('a cell', () => {
     expect(one(formatted(1234.5, 0), { formats: ['#,##0'] })).toEqual({ kind: 'number', shown: '1,235', exact: '1234.5' })
     // 15 digits, as Excel has them: no trace of how a computer keeps 0.3
     expect(one(0.1 + 0.2)).toEqual({ kind: 'number', shown: '0.3', exact: '0.3' })
+    // other spreadsheets keep a 16th digit of a whole number: that of a card loses nothing. Of more digits nobody has the last ones
+    expect(one(4012345678901234)).toEqual({ kind: 'number', shown: '4012345678901234', exact: '4012345678901234' })
+    expect(one(formatted(-4012345678901234, 0), { formats: ['0.00'] })).toEqual({ kind: 'number', shown: '-4012345678901234.00', exact: '-4012345678901234' })
+    expect(one(40123456789012345)).toMatchObject({ exact: '40123456789012300' })
     expect(one(-1.5e-7)).toEqual({ kind: 'number', shown: '-0.00000015', exact: '-0.00000015' })
     // hidden by its format, and there all the same
     expect(one(formatted(12, 0), { formats: [';;;'] })).toEqual({ kind: 'number', shown: '12', exact: '12' })

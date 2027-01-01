@@ -162,7 +162,7 @@ export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions)
 
 // ---- moves ----
 
-export type MoveRefusal = 'first' | 'last' | 'noPrevious' | 'top' | 'tooDeep' | 'cycle' | 'self' | 'notInTree' | 'readOnly'
+export type MoveRefusal = 'first' | 'last' | 'noPrevious' | 'top' | 'tooDeep' | 'cycle' | 'self' | 'gone' | 'notInTree' | 'readOnly'
 export type MovePlan = { ok: true; featureId: string; body: MoveFeatureBody } | { ok: false; featureId: string; reason: MoveRefusal }
 
 /** How many levels a feature and its sub-features take (1 for one without). */
@@ -190,7 +190,7 @@ const refuse = (featureId: string, reason: MoveRefusal): MovePlan => ({ ok: fals
 /** The move Alt with an arrow asks for. */
 export function keyMove(nodes: readonly PlacedFeature[], id: string, arrow: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', shown: ReadonlySet<string> | null = null): MovePlan {
   const me = nodes.find((n) => n.id === id)
-  if (!me) return refuse(id, 'notInTree')
+  if (!me) return refuse(id, 'gone')
   const ids = new Set(nodes.map((n) => n.id))
   const parentId = treeParent(ids, me)
   // with a filter the move is among the siblings the tree shows: Alt+Up passes the one shown above
@@ -227,7 +227,7 @@ export function dropZoneAt(offset: number, height: number): DropZone {
 /** The move a drop of `draggedId` on `targetId`'s row asks for. */
 export function dropMove(nodes: readonly PlacedFeature[], draggedId: string, targetId: string, zone: DropZone): MovePlan {
   const target = nodes.find((n) => n.id === targetId)
-  if (!target || !nodes.some((n) => n.id === draggedId)) return refuse(draggedId, 'notInTree')
+  if (!target || !nodes.some((n) => n.id === draggedId)) return refuse(draggedId, 'gone')
   if (draggedId === targetId) return refuse(draggedId, 'self')
   if (isWithin(nodes, targetId, draggedId)) return refuse(draggedId, 'cycle')
   const ids = new Set(nodes.map((n) => n.id))

@@ -28,6 +28,7 @@
 import { GitCredentialsResponse, type GitCredential, type GitTokenCredential } from '@nexgile/platform-client/internal'
 import { azureAddressOf } from '@nexgile/shared/threads/azure-devops'
 import { BITBUCKET_CLOUD_HOST, bitbucketAddressOf } from '@nexgile/shared/threads/bitbucket'
+import { isHttpAllowed, type PlainHttp } from '../github/plain-http.ts'
 import { logEvent, registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
 
@@ -88,8 +89,7 @@ export type GitLookup =
 export interface GitHostTokensOptions {
   api: PlatformApi
   sessionToken: () => string
-  /** Plain HTTP only in development and test (the fake GitLab). */
-  allowHttp: boolean
+  allowHttp: PlainHttp
   now?: () => number
   random?: () => number
   /** After each answer whose hosts changed (`~/.gitconfig` names each host). */
@@ -118,14 +118,14 @@ function apiBaseOf(provider: HostTokenProvider, host: string, webBase: string): 
 }
 
 /** One `git-credentials` entry as the runner keeps it, or null when its URL cannot be used. */
-export function hostTokenOf(c: GitTokenCredential, allowHttp: boolean): HostToken | null {
+export function hostTokenOf(c: GitTokenCredential, allowHttp: PlainHttp): HostToken | null {
   let base: URL
   try {
     base = new URL(c.baseUrl ?? `https://${c.host}`)
   } catch {
     return null
   }
-  const protocol = base.protocol === 'https:' ? 'https' : base.protocol === 'http:' && allowHttp ? 'http' : null
+  const protocol = !isHttpAllowed(allowHttp, base) ? null : base.protocol === 'https:' ? 'https' : 'http'
   if (!protocol || base.username || base.password || base.search || base.hash) return null
   if (base.host.toLowerCase() !== c.host.toLowerCase()) return null
   const prefix = base.pathname.replace(/^\/+/, '').replace(/\/+$/, '')
@@ -197,11 +197,10 @@ export class GitHostTokens {
   /** Refreshes when due (see the file's comment); entries still valid are kept when the platform does not answer. */
   async refreshIfDue(): Promise<void> {
     if (!this.due()) return
-    if (this.inflight) return this.inflight
-    if (this.now() < this.nextTryAt) return
-    const run = this.refresh().finally(() => { this.inflight = null })
-    this.inflight = run
-    return run
+    if (!this.inflight && this.now() < this.nextTryAt) return
+    await (this.inflight ??= this.refresh().finally(() => { this.inflight = null }))
+    // A repository was opened while the entries were on their way: they are read once more
+    if (this.stale) return this.refreshIfDue()
   }
 
   /** The next lookup reads the entries again (a host refused a token). */
@@ -218,8 +217,13 @@ export class GitHostTokens {
     if (added) this.stale = true
   }
 
-  /** An answer read by someone else (the GitHub broker's refresh): taken as if this class had asked. */
-  accept(answer: GitCredentialsResponse): void {
+  /** What is connected now: what a question that begins at this moment is answered for. */
+  asking(): ReadonlySet<string> {
+    return this.connected
+  }
+
+  /** An answer, also one read by someone else (the GitHub broker's refresh); `asked`: what was connected when it was asked for. */
+  accept(answer: GitCredentialsResponse, asked: ReadonlySet<string> = this.connected): void {
     for (const c of answer.credentials) registerSecretValue(c.token)
     const entries = answer.credentials.filter((c): c is GitTokenCredential => c.provider !== 'github').map(c => hostTokenOf(c, this.opts.allowHttp))
     const usable = entries.filter((e): e is HostToken => e !== null)
@@ -227,7 +231,7 @@ export class GitHostTokens {
     this.entries = usable
     this.problems = (answer.unavailable ?? []).map(u => ({ provider: u.provider, host: u.host.toLowerCase(), repositories: [...u.repositories], message: u.message, passing: u.reason !== 'credential_invalid' }))
     this.fetchedAt = this.now()
-    this.stale = false
+    this.stale = [...this.connected].some(k => !asked.has(k))
     this.failures = 0
     this.nextTryAt = 0
     this.lastFailed = false
@@ -258,7 +262,8 @@ export class GitHostTokens {
     const onHost = this.entries.filter(e => e.host === h)
     const problemsOnHost = this.problems.filter(p => p.host === h)
     if (onHost.length === 0 && problemsOnHost.length === 0) return this.lastFailed ? { kind: 'unavailable', message: HOST_TOKENS_UNAVAILABLE_MESSAGE, repository: null } : { kind: 'not_connected', reason: 'host', repository: null }
-    if (proto !== 'https' && !(proto === 'http' && this.opts.allowHttp)) return { kind: 'not_connected', reason: 'protocol', repository: null }
+    const address = `${proto}://${h}`
+    if (!URL.canParse(address) || !isHttpAllowed(this.opts.allowHttp, new URL(address))) return { kind: 'not_connected', reason: 'protocol', repository: null }
     let named: string | null = null
     for (const e of onHost) {
       if (e.protocol !== proto) continue
@@ -351,6 +356,7 @@ export class GitHostTokens {
   }
 
   private async refresh(): Promise<void> {
+    const asked = this.connected
     let answer: GitCredentialsResponse
     try {
       answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: this.repositoryIds ? { repositoryIds: this.repositoryIds } : {}, schema: GitCredentialsResponse })
@@ -371,7 +377,7 @@ export class GitHostTokens {
       }, 'warn')
       return
     }
-    this.accept(answer)
+    this.accept(answer, asked)
   }
 }
 

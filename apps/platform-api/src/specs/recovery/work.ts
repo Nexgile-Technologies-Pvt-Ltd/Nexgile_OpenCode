@@ -68,7 +68,7 @@ import { AREA_GOES_ON_TEXT, AREA_TEXT, BRANCH_GOES_ON_TEXT, COMPARE_TEXT, MERGE_
 import { workReading, type ReadingEnv } from './reading.ts'
 import { COMPARISONS_MOST, textsToCompare } from './compare.ts'
 import { branchesNow, inTurn, mayBegin, moneyOf, mostOf, neededBy, pagesNow, pageUsd, readyBranches, settleBranch, tryOf, type BranchEnv } from './branch-work.ts'
-import { budgetLeft, keptBack, leastOf, shareOf } from './course.ts'
+import { budgetLeft, enoughForPages, keptBack, leastOf, shareOf } from './course.ts'
 import { isAnythingLeft, leftToRead } from './source-state.ts'
 import { leaveOutInChat } from './left-out.ts'
 import { tellBudget, tellPaused, tellReady, tellReadyLater } from './notices.ts'
@@ -256,11 +256,13 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
   // a run that began with the switch ends without them once it is off
   let pages = isDeep ? all.filter((a) => a.page !== null) : []
   const toDo = areas.filter((a) => a.state === 'waiting')
-  const { waiting, written } = isTree ? await readyBranches(tx, run, toDo, at) : { waiting: toDo, written: [] }
+  const { waiting, written, toWrite } = isTree ? await readyBranches(tx, run, toDo, at) : { waiting: toDo, written: [], toWrite: new Map<string, number>() }
   const rules = env.verdicts ? await checksLeft(env.verdicts, tx, run, at) : { left: false, reservedUsd: 0, running: 0 }
   // DPH-5: a second agent looks at what its answers wrote
   const depth = await checksOfRun(tx, run.id, at)
-  const checks = { left: rules.left || depth.running > 0, reservedUsd: rules.reservedUsd + depth.reservedUsd, running: rules.running + depth.running }
+  // one that waits for room in the budget begins as soon as something ends, so the run waits for it, too
+  const looks = depth.running + depth.putOff
+  const checks = { left: rules.left || looks > 0, reservedUsd: rules.reservedUsd + depth.reservedUsd, running: rules.running + looks }
   // it costs nothing, so no budget and no limit of the day holds it up
   if (map === 'draw') return { ...plan, draws: true }
   const isWritten = !map && waiting.length === 0 && running.length === 0
@@ -319,9 +321,13 @@ async function lookAt(env: RecoveryWorkEnv, tx: OrgTx, runId: string, at: Date):
       const needed = neededBy(area, pages, jobs, page)
       const money = moneyOf(run, reserved, day, needed)
       const most = Math.min(work === 'map' ? MAP_MAX_USD : Infinity, mostOf(area, day.areaUsd))
-      const share = shareOf(money, Math.min(atOnce - atWork, next.length - i), most)
+      const starting = Math.min(atOnce - atWork, next.length - i)
       // what works now, and a check of what is written, may leave some of its money: it is looked at again when that ended, or in a minute
-      if (share === null) return atWork > 0 || checks.running + depth.coming > 0 ? plan : pause(budgetLeft(money) < leastOf(needed, most) ? 'budget' : 'daily_limit')
+      const isHeld = atWork > 0 || checks.running + depth.coming > 0
+      // until then a branch does not begin with less than its pages need: it would stop in the middle of them. When nothing else holds any, it writes what the rest is enough for
+      const enough = area ? enoughForPages(toWrite.get(area.id) ?? 0, page) : null
+      const share = shareOf({ ...money, pageUsd: Math.max(enough ?? 0, needed ?? 0) || null }, starting, most) ?? (isHeld ? null : shareOf(money, starting, most))
+      if (share === null) return isHeld ? plan : pause(budgetLeft(money) < leastOf(needed, most) ? 'budget' : 'daily_limit')
       cap = share
     } else {
       const day = await dayHasRoom(env, tx, run, at)

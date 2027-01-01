@@ -1,0 +1,10 @@
+id: invoice-order
+title: is for
+description: "The number of the invoice has the same name in the ERP, VBELN. The order stands in AUBEL."
+from: { object: invoice, fields: [order_no] }
+to: { object: order, fields: [order_no] }
+many: from
+state: approved
+source: { kind: database, ref: erp, place: dbo.VBRK.AUBEL }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

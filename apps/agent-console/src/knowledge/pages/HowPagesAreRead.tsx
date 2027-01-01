@@ -1,5 +1,6 @@
 /** How the pages of a website are read (KNW-3): as the site gives them, or in a browser that runs their scripts, and one page to try it with before anything is saved. */
 import { useId, useState } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { failureOf, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -37,7 +38,7 @@ export function WayFields({ written: { read, waitsFor, leavesOut, places }, wron
       </div>
       {noBrowser !== null && (
         <Notice title={t('bases.sources.noBrowser')} data-no-browser={noBrowser.why}>
-          {t(NO_BROWSER_WHYS[noBrowser.why])}
+          {inWords(t, NO_BROWSER_WHYS, noBrowser.why)}
         </Notice>
       )}
       {read !== 'plain' && (

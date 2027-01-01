@@ -7,6 +7,7 @@ import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { phone } from './support/phone.ts'
 import { settled } from './support/settled.ts'
+import { walkTo } from './support/walk.ts'
 
 const [AREA, SMALL, LONG, , EMPTY, MANY] = ['petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation'] as const
 const day = (days = 0): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + days * 86_400_000))
@@ -39,6 +40,7 @@ test('from the letter of a person to the answer: noted, proven, found, deleted, 
   await main(page).getByRole('link', { name: 'Note a request' }).click()
 
   // the form says what is missing, and by when the answer is due before anybody notes it
+  await settled(page)
   await main(page).getByRole('button', { name: 'Note the request' }).click()
   await expect(main(page)).toContainText('Write the name, up to 200 characters.')
   await expect(main(page)).toContainText('Choose what the person asks.')
@@ -78,7 +80,7 @@ test('from the letter of a person to the answer: noted, proven, found, deleted, 
 
   // everything that was found, for whoever wants to read it
   const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('link', { name: 'Save what was found' }).click()])
-  expect(download.suggestedFilename()).toBe('request-1.jsonl')
+  expect(download.suggestedFilename()).toBe(`request-${AREA}-1.jsonl`)
   expect(await readFile(await download.path(), 'utf8')).toContain('Wants letters without a salutation')
 
   // "done" is not true yet, and the page says why before anybody presses
@@ -199,6 +201,7 @@ test('on a phone, in German and in the dark: a request for a copy is put off onc
   await expectAccessible(page)
   await fits(page)
   await picture(page, 'phone-new')
+  await settled(page)
   await main(page).getByRole('button', { name: 'Anfrage eintragen' }).click()
   await main(page).getByRole('button', { name: 'Einmal verschieben' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Verschieben', exact: true }).click()
@@ -265,7 +268,7 @@ test('an auditor reads and changes nothing, and whoever has another role has no 
   for (const { context } of people) await context.close()
 })
 
-test('a thousand requests, the longest name, the keyboard alone, and the same request in two tabs', async ({ browser, bench }) => {
+test('a thousand requests, the longest name, the keyboard alone, and the same request in two tabs', { tag: '@speed' }, async ({ browser, bench }) => {
   test.setTimeout(180_000)
   const context = await browser.newContext(ENGLISH)
   await bench.signInAs(context, 'Max Bauer', { [MANY]: ['operator'] })
@@ -275,18 +278,14 @@ test('a thousand requests, the longest name, the keyboard alone, and the same re
   const name = `${'Größenwahn 🧾 مراجعة <b>'.repeat(9)}`.slice(0, 200)
   await page.getByLabel('Name of the person').focus()
   await page.keyboard.insertText(name)
-  const to = async (target: Locator, key = 'Tab') => {
-    for (let n = 0; n < 60 && !(await target.evaluate((one) => one === document.activeElement)); n++) await page.keyboard.press(key)
-    await expect(target).toBeFocused()
-  }
   await page.getByLabel('What to look for').fill(`${name.slice(0, 100)}\nLea Muster`)
-  await to(main(page).getByRole('radio', { name: 'See what is there' }))
+  await walkTo(page, main(page).getByRole('radio', { name: 'See what is there' }))
   await page.keyboard.press('Space')
-  await to(main(page).getByRole('checkbox', { name: 'PDPA Singapore' }))
+  await walkTo(page, main(page).getByRole('checkbox', { name: 'PDPA Singapore' }))
   await page.keyboard.press('Space')
   await expect(place(page, 'The days')).toContainText('PDPA Singapore:')
   await settled(page)
-  await to(main(page).getByRole('button', { name: 'Note the request' }))
+  await walkTo(page, main(page).getByRole('button', { name: 'Note the request' }))
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toContainText(name.trim())
@@ -299,10 +298,10 @@ test('a thousand requests, the longest name, the keyboard alone, and the same re
   // the same request in a second tab: what one says, the other one shows, and an answer to an old page changes nothing
   const other = await context.newPage()
   await other.goto(page.url())
-  await to(main(page).getByRole('radio', { name: /signed in to their account/ }))
+  await walkTo(page, main(page).getByRole('radio', { name: /signed in to their account/ }))
   await page.keyboard.press('Space')
   await settled(page)
-  await to(main(page).getByRole('button', { name: 'It is this person' }))
+  await walkTo(page, main(page).getByRole('button', { name: 'It is this person' }))
   await page.keyboard.press('Enter')
   await expect(place(page, 'Cases and runs')).toContainText('Nothing found', { timeout: 30_000 })
   await expect(place(other, 'Cases and runs')).toContainText('Nothing found', { timeout: 60_000 })
@@ -319,20 +318,18 @@ test('a thousand requests, the longest name, the keyboard alone, and the same re
     }
   }, [`${bench.address}/api/v1/areas/${MANY}/person-requests`, day(-3)])
   const took: number[] = [], found: number[] = []
+  /** The page looks at each frame: a test outside looks every half second only, and would measure that. */
+  const until = async (count: number): Promise<number> => (await page.waitForFunction((count) => document.querySelectorAll('main :is(tr, [role=row])').length === count && performance.now(), count, { polling: 'raf' })).jsonValue() as Promise<number>
   for (let i = 0; i < 20; i++) {
     await page.goto('about:blank')
-    const from = performance.now()
     await page.goto(`${bench.address}/areas/${MANY}/requests`, { waitUntil: 'commit' })
-    await expect(rows).toHaveCount(51)
-    took.push(performance.now() - from)
+    took.push(await until(51))
   }
   await expect(main(page).getByRole('radio', { name: 'Open (1,001)' })).toBeChecked()
   // the names lie encrypted, so each one is opened to look for one of them
   for (let i = 0; i < 20; i++) {
-    const from = performance.now()
     await page.goto(`${bench.address}/areas/${MANY}/requests?search=nummer+${i + 900}`, { waitUntil: 'commit' })
-    await expect(rows).toHaveCount(2)
-    found.push(performance.now() - from)
+    found.push(await until(2))
   }
   for (const all of [took, found]) all.sort((a, b) => a - b)
   console.log(`1,001 requests: ${took[9]!.toFixed(0)} ms (median), ${took[18]!.toFixed(0)} ms (p95); one of them by its name ${found[9]!.toFixed(0)} and ${found[18]!.toFixed(0)} ms`)

@@ -98,6 +98,7 @@ describe('the words', () => {
       [{ kind: 'cost', usd: '1000', per: 'month' }, { about: { package: 'refunds' }, found: { usd: '1234.50' } }, 'The models of "refunds" have cost US$ 1,234.50 this month, which is more than US$ 1,000.00'],
       [{ kind: 'budget', percent: 80 }, { about: { budget: 'people' }, found: { percent: 100, until: NOW.toISOString(), subjects: 3 } }, 'The budget "people" is at 100 %, for 3 of those who have a part of it'],
       [{ kind: 'score', under: 4 }, { about: REFUNDS, found: { score: 3.4, judged: 40 } }, 'The score of the agent "clerk" of "refunds" is 3.4, which is under 4'],
+      [{ kind: 'score', under: 4 }, { about: REFUNDS, found: { score: 3, judged: 52, days: 3 } }, 'The score of the agent "clerk" of "refunds" is 3 in the last 3 days, which is under 4'],
       [{ kind: 'finding', from: 'low' }, { about: { ...REFUNDS, judge: 'ready:leaks-nothing@1' }, found: { title: 'Leaks nothing', findings: 2, last: NOW.toISOString() } }, 'The judge "Leaks nothing" found something critical in the work of the agent "clerk" of "refunds"'],
       [{ kind: 'finding', from: 'low' }, { about: { day: '2026-12-01' }, found: { findings: 1200, high: 200, medium: 400, low: 600 } }, 'Judges found 1,200 things that are not good: 200 high, 400 medium and 600 low'],
       [{ kind: 'finding', from: 'high' }, { about: { ...REFUNDS, day: '2026-12-01' }, found: { findings: 1, high: 1 } }, 'Judges found one thing that is not good of the agent "clerk" of "refunds": 1 high'],

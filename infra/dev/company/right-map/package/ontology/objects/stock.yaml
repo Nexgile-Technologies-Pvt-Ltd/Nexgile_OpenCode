@@ -1,0 +1,16 @@
+id: stock
+title: Stock
+description: "The pieces of each product at each of our three sites, today."
+table: dbo.MARD
+key: [product_no, site]
+fields:
+  product_no: { type: string, title: Product number, column: MATNR, agents_may: [show, join] }
+  site: { type: string, title: Site, column: LGORT, value_words: [{ word: Hamburg, values: [HAM] }, { word: Lyon, values: [LYS] }, { word: Poznan, values: [POZ] }], agents_may: [show, group] }
+  pieces: { type: integer, title: Pieces, column: LABST, agents_may: [show, add_up] }
+questions:
+  connection: erp
+  rows: [{ who: role:staff, all: true }]
+state: approved
+source: { kind: database, ref: erp, place: dbo.MARD }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

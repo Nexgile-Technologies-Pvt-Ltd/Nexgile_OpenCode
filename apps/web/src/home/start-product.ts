@@ -13,6 +13,12 @@ import { handOver, type HomeDraft } from './draft'
 import { startPath } from './products'
 import type { HomeProduct } from './suggest-product'
 
+/** A question for a number goes to Ask of the company map (USE-10), which needs no workspace: its page asks it at once. */
+export function startAsk(slug: string, text: string) {
+  handOver('map', slug, { text })
+  navigateShell(`/o/${encodeURIComponent(slug)}/map/ask`)
+}
+
 /** Both Enter and the product cards go through the same explicit user action. */
 export function startProduct(slug: string, product: HomeProduct, draft: HomeDraft) {
   if (product === 'agents' && (draft.text.trim() || draft.files?.length || draft.repository || draft.isWhereAsked)) {

@@ -10,6 +10,8 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { KNOWLEDGE_REMOVAL_PLACE_KINDS, type KnowledgeRemovalPlaceKind } from '@nexgile/platform-client'
+import { entryDigest } from '@nexgile/agent-ontology/entry'
+import { beginWrite, type CompanyEntry, countFrom, endWrite, lockMap, writeEntries } from '../../../company-map/store.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../../config.ts'
 import { processExtractor } from '../../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../../ingest.ts'
@@ -77,11 +79,13 @@ const GOES = [
   'recovery_promises',
   // and what in it tells an agent what to do (WLK-2)
   'recovery_orders',
+  // that a draft of the company map reads it (DRF-3)
+  'company_draft_papers',
   'objects',
 ]
 
 /** What others quote of it: the row stays, its words go. */
-const CLEARED = ['requirement_sources', 'meeting_arrivals', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes', 'vendor_upgrade_findings', 'spec_held_texts']
+const CLEARED = ['requirement_sources', 'meeting_arrivals', 'open_point_sides', 'spec_past_versions', 'demand_sections', 'knowledge_source_nodes', 'vendor_upgrade_findings', 'spec_held_texts', 'company_map_papers', 'company_map_watched', 'company_draft_questions', 'company_draft_work']
 
 /** Made from texts that the report reads: they change when a person changes those. */
 const FROM_REPORTED = [
@@ -102,26 +106,29 @@ const SHORT_LIVED = ['approval_signing_requests', 'idempotency_keys', 'jobs', 'n
 
 /** Tables that hold no sentence of a file, by what they hold instead. */
 const HOLDS_NONE: Record<string, string> = {
-  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_grants
+  'who may do what, and how people sign in': `api_tokens ended_api_tokens beta_allowlist first_owner_links email_sign_in_codes email_suppressions guest_invitations invitations legal_acceptances memberships oauth_clients oauth_codes oauth_device_codes oauth_grants
     join_requests role_requests org_directory_people org_directory_groups oauth_requests oauth_tokens org_domains org_guest_grants org_guest_settings org_guests org_identity_providers setup_handovers sign_in_attempts signing_keys source_sign_ins sso_break_glass_uses sso_saml_assertions
-    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access restricted_finding_people spec_review_requests
-    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_rule_sets org_rule_set_places settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
-  'settings and names that people choose': `meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
+    user_identities user_sessions users waitlist user_git_identities user_git_link_attempts spec_project_members spec_project_area_members spec_document_shares spec_collab_tickets workspace_access workspace_access_held repository_rights repository_rights_looks restricted_finding_people spec_review_requests
+    spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists org_groups org_roles org_customer_keys object_seals org_rule_sets org_rule_set_places identity_keys identity_names cloud_sign_ins cloud_sign_in_uses personal_secrets personal_secret_rules settings_marks workspace_rules_held org_studio_parts studio_skill_addresses studio_skill_sources studio_skill_follows org_unit_people org_unit_rules studio_project_people studio_access_settings`,
+  'settings and names that people choose': `studio_ways studio_step_values meeting_choices user_tours knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences notification_rules studio_finding_choices studio_finding_chats org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans code_sorts old_systems organizations plans platform_settings design_standard_settings feedback_forms feedback_senders feedback_alarm_addresses repository_templates spec_work_item_statuses work_item_labels spec_saved_views parity_records
     tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files old_system_publications old_system_publication_files
     spec_folders spec_folder_items spec_put_offs automation_offers automation_offer_views automation_chances spec_alert_answers document_summaries spec_review_walks spec_review_passes project_places feature_place_states project_topic_checks connection_tries connection_try_steps connection_refusals connection_proofs knowledge_connection_tools publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `connected_system_people connected_system_sign_ins tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
-  'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spend_budgets spend_buckets spend_entries spend_group_budgets spend_group_notices spend_groups spend_notices spend_orgs spend_places spend_purses spend_requests spec_skill_uses abuse_signals subprocessor_notices`,
+  'money, use and limits': `benefit_days benefit_orgs benefit_people benefit_repositories benefit_requests benefit_sums benefit_threads billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events spend_budgets spend_buckets spend_entries spend_group_budgets spend_group_notices spend_groups spend_notices spend_orgs spend_places spend_purses spend_requests spec_skill_uses abuse_signals subprocessor_notices`,
   'what happened, by ids and codes': `activity_events work_item_label_starts spec_agent_chat_steps audit_anchors audit_chain_heads audit_day_actors audit_day_counts audit_events audit_export_locks audit_looks_seen audit_month_actors audit_person_countries audit_person_quarters audit_proofs data_exports deletion_requests spec_activity spec_github_deliveries runner_deliveries workspace_events workspace_line
     schema_migrations design_standard_checks drift_checks drift_difference_asks drift_difference_findings spec_project_copies spec_migration_rehearsals spec_workflow_runs tracker_runs feedback_counters feedback_told test_counters spec_exports knowledge_removals knowledge_removal_places
     knowledge_never_copied feature_place_changes parity_runs parity_run_sums parity_run_rows control_states spec_impact_approvals lost_program_sessions`,
-  'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes cowork_thread_callbacks cowork_thread_calls cowork_callback_hosts`,
+  'what a person asks for from outside of the app, with the files that they send along, and what became of it, and no knowledge file': `cowork_threads cowork_thread_messages cowork_thread_files cowork_thread_changes cowork_thread_callbacks cowork_thread_calls cowork_callback_hosts cowork_closed_doors`,
   'the machines of threads and what is kept of a workspace, by ids and states': `thread_machines workspace_copies workspace_containers`,
   'the accounts of people on a Git host, and the app with which they connect one, with their keys encrypted': `git_person_apps person_git_accounts person_git_sign_ins`,
   'which comments of pull requests were taken as commands, by the numbers that the code host gave them, without their words': `comment_commands`,
   'the keys that sign commits, with the private halves encrypted': `commit_signing_keys`,
   'the sources that people sign in to with their own account, where they are and who is signed in, with the tokens encrypted': `person_sources person_source_places person_source_sign_ins person_source_tries`,
+  'the sign-ins of the browser at test environments that hold for the whole organisation, with the cookies and the test accounts encrypted, which workspace used them, and which addresses are production': `browser_sign_ins browser_sign_in_offers browser_production_places`,
+  'what an installation for one organisation lets out, and which newer versions of the product it heard of': `org_outgoing org_update_looks`,
   'the addresses from which an organisation is reached, who came from another one, and the way back of an Owner': `org_address_lists org_address_ranges org_address_refusals org_address_ways_back`,
+  'which plugins an organisation allows, the ones that it gives out with what they bring, and what is wrong with one in a workspace': `org_plugins org_plugin_marketplaces org_plugin_versions org_plugin_rules org_plugin_troubles`,
   'what is looked for in messages before a model gets them, and what was found, without the text; an excerpt has only signs where something was hidden, and is encrypted': `org_message_rules org_message_rules_for_all message_rule_hits`,
   'which actions in other systems an organisation allows, and the accounts of people there, with their tokens encrypted': `outside_action_kinds outside_action_accounts`,
   'the settings files and the extensions that a person has in the editor in the browser, encrypted': `web_editor_profiles`,
@@ -141,6 +148,7 @@ const HOLDS_NONE: Record<string, string> = {
   'what no agent of the organisation may take in or give out: rules and lists of words that a person writes, encrypted, and no knowledge file': `studio_content_rules`,
   'how emails of the organisation look: colours, a logo and HTML that a person writes, and no knowledge file': `studio_mail_designs studio_mail_design_versions studio_mail_fronts`,
   'texts that a person keeps as examples for these rules, encrypted, and no knowledge file': `studio_rule_examples`,
+  'how it stands with the controls of a standard, with the reasons of people, encrypted, and which files show it to an assessor, which are files of their own and no knowledge file': `studio_control_states studio_paper_files`,
   'cases that a person writes or takes over to set the scores of a step right, encrypted, and no knowledge file': `studio_class_cases studio_class_measurements`,
   'answers of a try of a draft that a person keeps for the next tries, encrypted, and no knowledge file': `studio_try_pins`,
   'whether an answer of a try of a draft was right, with its question and what a person wrote about it, encrypted, and no knowledge file': `studio_answer_marks`,
@@ -156,19 +164,41 @@ const HOLDS_NONE: Record<string, string> = {
       pull_request_repairs`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
+  'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
+  'which entry of the company map a place of the product works with, by its id, and no knowledge file': `company_map_uses`,
+  'which entries of the company map a document of Specs uses, by their ids, with the numbers of the requirements, and no knowledge file': `spec_map_reads`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
-    `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs`,
+    `data_connections data_tables data_questions data_questions_across data_turns data_source_load data_notes data_pages data_schedules data_schedule_runs data_people data_person_accounts data_person_tries`,
+  'which numbers of the company map a person watches and the values that were found, and no knowledge file': `company_map_number_watches company_map_number_looks`,
+  'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
+  'what a word with several meanings in the company map means for a person, and no knowledge file': `company_map_word_choices`,
+  'questions whose answer somebody knows, the answer that they wrote down, and whether it came out, and no knowledge file': `company_map_questions company_map_measures company_map_measured company_map_gates`,
+  'answers about data that somebody called wrong, what they wrote of it and the change of the map that was proposed, and no knowledge file': `company_wrong_answers company_wrong_said`,
+  'the sources of the company map: how people call the systems of the company, who reaches them, and the names of the tables that a Runtime told of, and no knowledge file':
+    `company_sources company_source_keys company_source_ways company_sources_apart company_source_secrets studio_runtime_source_areas studio_runtime_sources studio_runtime_source_tables`,
+  'what the lists of known weaknesses say of packages that anybody can get, and no knowledge file': `advisories advisory_ranges advisory_reads`,
+  'which packages the code uses, in which files they are named, and who was told of a weakness, and no knowledge file': `security_packages security_package_files security_package_places security_package_notices`,
+  'tests that attack a running copy of the product: its address, who agreed, and what got in, and no knowledge file': `attack_tests attack_test_targets attack_test_agreements attack_test_requests attack_test_findings`,
+  'what an agent that drafts the company map did and left out, and no knowledge file': `company_draft_entries company_draft_runs company_draft_sources`,
+  'which models of other programs came into the company map, and no knowledge file': `company_map_models`,
+  'what became of a note or a term in the company map, and no knowledge file': `company_map_notes`,
+  'where the boxes of the graph of the company map stand, and no knowledge file': `company_map_places`,
+  'the repository that is the home of the company map, and which entry each file there is, and no knowledge file': `company_map_homes company_map_home_files`,
+  'for which numbers of the company map a token is, and by what they may be split, and no knowledge file': `api_token_numbers`,
+  'what changed in a source of the company map since an entry was right with it: the names of tables and columns, and no knowledge file': `company_map_looks company_map_table_prints company_map_key_counts`,
+  'which lists of two databases were compared, what came out in numbers, the keys of the pairs, encrypted, what people said about them, and no knowledge file': `company_match_answers company_match_keeps company_match_pairs company_match_runs`,
   'what is weak in the code of a repository: words of whoever read the code, lines of it, and why a person closed it, and no knowledge file':
     `security_findings security_finding_places security_finding_events security_takes security_settings security_repairs`,
   'other scanners that are read, their projects and entries, and which groups of findings are repaired: names of files and packages of the code, and no knowledge file': `security_sources security_source_projects security_source_pages security_source_entries security_batches security_batch_pieces`,
   'which agents look into alarms, what they found out about incidents in words of an agent, what a channel was told, and a report that people write, and no knowledge file': `incident_agents incidents incident_alarms incident_events incident_messages`,
   'searches of the code of a repository: what a program lists of it and agents say about it, and what the team tells them about their code, and no knowledge file': `code_searches code_search_settings code_search_parts`,
   'which new lines of a branch are like public code, two lines of each of them, and what the organisation wants to happen then, and no knowledge file': `public_code_checks public_code_settings`,
-  'what another program sent to the address of a scheduled task, without its keys, which task it is for, and what became of it, and no knowledge file':
-    `cowork_tasks cowork_task_starts cowork_task_messages cowork_task_queues`,
+  'what another program sent to the address of a scheduled task, without its keys, which task it is for, what is asked about it first, and what became of it, and no knowledge file':
+    `cowork_tasks cowork_task_starts cowork_task_checks cowork_task_messages cowork_task_queues`,
+  'when a repository was looked at for the tasks that listen to it, and which commits and reviews of its open pull requests were there, by their ids': `cowork_repository_looks`,
   'which tickets start an agent, what a webhook said of them by ids, and the comments of the agent there with its own questions, and no knowledge file':
     `ticket_agent_projects ticket_agent_news ticket_agent_runs ticket_agent_comments`,
-  'which chat programs an organisation connected, who writes to the bot there, and what the bot says about threads, without a file': `cowork_chat_programs cowork_chat_installs cowork_chat_rooms cowork_chat_accounts cowork_chat_conversations cowork_chat_events cowork_chat_messages`,
+  'which chat programs an organisation connected, who writes to the bot there, and what the bot says about threads, without a file': `cowork_chat_programs cowork_chat_installs cowork_chat_rooms cowork_chat_homes cowork_chat_accounts cowork_chat_conversations cowork_chat_events cowork_chat_messages`,
   'how far the tickets and change requests of a project are compared with its rules, and what that cost':
     `rule_reason_checks rule_reason_repositories rule_reason_rules rule_reason_jobs`,
   'numbers of tests, with their titles': `studio_test_numbers`,
@@ -186,6 +216,8 @@ const HOLDS_NONE: Record<string, string> = {
   'the addresses of a project for emails, and that an email came, by a digest of its id': `knowledge_mail_addresses feedback_mail_addresses knowledge_mails`,
   'the relays of a company: their names, their public keys, the sources that their own file names, and the marks of requests they sent': `relays relay_nonces`,
   'what the code of a team needs, as the files of its repositories or a text of the organisation say, and what the builds of it printed, and no knowledge file': `environments environment_builds environment_build_log environment_proposals`,
+  'which repositories have a code index on the platform, how each build goes, and the keys of its files': `hosted_code_indexes hosted_code_files`,
+  'the copies of this service that answer questions to those indexes': `code_index_copies`,
   'the machines that a company connects for its workspaces: their names, what they have, how busy they are, the public halves of their keys, and ids of ours that are to be deleted on one': `own_machines own_machine_keys own_machine_certificates own_machine_leftovers own_machine_pools`,
   'the Runtimes of the agents that are connected with Studio: their names, their public keys, the ids of their areas, packages and agents, how many runs those had, how many wait for people, what each may use of a limit, and how their settings stood on each day': `studio_runtimes studio_runtime_use studio_runtime_nonces studio_runtime_numbers studio_runtime_agent_numbers studio_runtime_agents studio_runtime_areas studio_limit_shares studio_proof_days`,
   'the systems in the network of a company that its relays offer: their names and addresses, for which workspaces each is open, and who used which one how much': `relay_systems relay_system_uses`,
@@ -193,7 +225,11 @@ const HOLDS_NONE: Record<string, string> = {
   'how bad a finding of a judge that comes with the program is in the organisation: its name and up to four numbers': `studio_judge_severities`,
   'how a chat went from a computer into a workspace or back: who sent it, how large it was and which chat it is there': `chat_moves`,
   'the chats and threads of workspaces as their runners say they are now, each with its name, its question and its last words, and only for as long as the workspace has it': `work_entries`,
+  'creations that somebody published at an address: the versions, whom they are for, who came, what visitors wrote, and how far an organisation lets its people publish': `publications publication_versions publication_rows publication_rules`,
   'the addresses of apps that run in a workspace: the name of the chat, how the app is started, who made each and who has one open, and how far an organisation lets its people share': `previews preview_passes preview_guest_passes preview_rules`,
+  'the copy of a chat that people of a workspace share with others, encrypted, only for as long as they share it, and with whom: what a chat says is in its workspace, where the report names it':
+    `shared_chats shared_chat_people shared_chat_entries shared_chat_files shared_chat_words shared_chat_rules`,
+  'the computers whose folders their people let their chats use: the name of each, never a folder or a file of it, and how far an organisation lets that go': `computers computer_rules`,
   'the trials that Nexgile runs: when each was made and ended, what it cost, who asked for it, who may open it, and which releases were sent to it': `studio_trials studio_trial_passes studio_trial_releases`,
   'the Runtimes for real work that Nexgile runs: their region, size, keys, settings and steps, the addresses that they may reach, and their own names with the certificates': `studio_hosted studio_hosted_addresses studio_hosted_domains studio_hosted_challenges`,
   'the whole copies of its database by when and how much, never what is in one, each time that one was brought back and why, its versions, and its exports': `studio_hosted_copies studio_hosted_restores studio_hosted_updates studio_hosted_exports`,
@@ -357,9 +393,31 @@ async function fileEverywhere(mark: string) {
   await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
     values (gen_random_uuid(), ${org}, ${project}, ${P.admin.userId}, 'program', 'token:x', 'add_comment', ${{ arguments: { text: sentence } }}::jsonb, array[${file}]::uuid[], now() + interval '30 days')`
 
+  // DRF-3: a draft of the company map reads it; what it says is in a word that counts since yesterday and is changed today
+  const draft = Bun.randomUUIDv7()
+  await sql`insert into company_draft_runs (org_id, id, person_id, about, model, most_usd, state, phase, created_at) values (${org}, ${draft}, ${P.admin.userId}, '{"sources":[],"areas":[]}'::jsonb, null, 1, 'asking', 'read', now())`
+  await sql`insert into company_draft_papers (org_id, run_id, file_id, place, state) values (${org}, ${draft}, ${file}, 0, 'read')`
+  await sql`insert into company_draft_work (org_id, run_id, part, data) values (${org}, ${draft}, ${`paper ${file}`}, ${{ name: `${mark} closure.md`, meanings: [{ sentences: [{ text: sentence }] }] }}::jsonb), (${org}, ${draft}, ${`piece ${file} abc 0000`}, ${{ text: sentence }}::jsonb), (${org}, ${draft}, 'paper other', '{"text":"something else"}'::jsonb)`
+  await sql`insert into company_draft_questions (org_id, run_id, id, place, asks, question, asked_at) values (${org}, ${draft}, gen_random_uuid(), 0, 'which_table', ${{ text: 'Which one counts?', options: [], papers: [{ fileId: file, quote: sentence, place: 'page 1' }, { fileId: Bun.randomUUIDv7(), quote: 'Something else.', place: null }] }}::jsonb, now())`
+  const ref = `${mark} closure.md`
+  const word = (also: string[]) => ({ kind: 'word' as const, state: 'approved' as const, content: { id: `deal-${n}`, title: 'Deal', also, description: sentence, source: [{ kind: 'document', ref, quote: sentence, place: `The ${mark} deal`, digest: `sha256:${KEY}` }, { kind: 'person', ref: 'Adam Admin' }] } }) as unknown as CompanyEntry
+  await w.t.db.withOrg(org, async (tx) => {
+    const write = beginWrite(await lockMap(tx), now().getTime())
+    const [was, is] = [word([]), word(['contract'])]
+    const proposal = { ...is.content, avoid: ['sale'] }
+    await writeEntries(tx, write, [{ entry: { ...is, proposals: [{ digest: await entryDigest({ kind: 'word', content: proposal }), content: proposal, found_at: now().toISOString() }] } as unknown as CompanyEntry, area: null, documents: { [ref]: file } }])
+    await countFrom(tx, write, [{ key: { kind: 'word', id: `deal-${n}` }, area: null, text: { entry: was, state: 'approved', revision: 1, approved: { by: 'Adam Admin', at: now().toISOString(), digest: await entryDigest({ kind: 'word', content: was.content }) } as never, approvers: [P.admin.userId], documents: { [ref]: file } } }])
+    await endWrite(tx, write, { by: P.admin.userId, decision: 'approve', entries: 1, note: '' })
+  })
+
+  // and the file says something else since then, which a person is asked about
+  await sql`insert into company_map_watched (org_id, kind, entry_id, source, digest, state, seen, found_at, changes)
+    values (${org}, 'word', ${`deal-${n}`}, ${`paper ${file}`}, ${`sha256:${KEY}`}, 'asked', 'x', now(), ${[{ code: 'words', place: 'x', is: `${sentence} Or not.` }]}::json)`
+
   const before = await tablesWith(mark)
+  for (const table of ['company_map_entries', 'company_map_texts']) expect(before).toContain(table)
   // each table of the lists has the words now (or a row of the file, where it keeps no words)
-  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files', 'spec_meeting_readings', 'recovery_reads']
+  const wordless = ['knowledge_chunk_vectors', 'knowledge_fingerprints', 'knowledge_links', 'knowledge_recordings', 'design_standards', 'design_standard_results', 'vendor_upgrade_notes', 'old_spec_files', 'spec_meeting_readings', 'recovery_reads', 'company_draft_papers']
   expect([...GOES, ...CLEARED].filter((t) => !before.includes(t) && !wordless.includes(t))).toEqual([])
   for (const t of wordless.filter((x) => x !== 'design_standard_results')) expect([t, Number(((await sql.unsafe(`select count(*)::int as n from ${t} where org_id = $1`, [org])) as Array<{ n: number }>)[0]!.n) > 0]).toEqual([t, true])
   const keys = (await sql`select o.id, o.key, o.bucket from knowledge_versions v join objects o on o.id = v.object_id where v.file_id = ${file}`) as Array<{ id: string; key: string; bucket: 'objects' }>
@@ -391,6 +449,17 @@ describe('a file whose words stand everywhere', () => {
     expect(report.places).toMatchObject([{ kind: 'document', objectId: doc, title, current: true, gone: false }])
     for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).toBeNull()
 
+    // the word stands in the map with everything that is not out of the file, and is still what was approved
+    const inMap = (await sql`select 'entry' as of, content, about, digest, sources::text as sources from company_map_entries where org_id = ${A} and entry_id like 'deal-%' union all select 'text', content, about, digest, sources::text from company_map_texts where org_id = ${A} and entry_id like 'deal-%' order by 1`) as Array<{ of: string; content: Record<string, unknown>; about: { approved?: { digest: string }; documents: object; proposals?: Array<{ digest: string; content: never }> }; digest: string; sources: string }>
+    const gone = Object.values(inMap[0]!.about.documents)[0] as string
+    expect(gone).not.toBe(file)
+    expect(inMap.map((row) => [row.of, Object.keys(row.content), row.about.documents, row.sources])).toEqual(['entry', 'text'].map((of) => [of, ['id', 'title', 'also', 'source'], { [`deleted ${gone}`]: gone }, `{"document deleted ${gone}"}`]))
+    for (const { content, digest } of inMap) expect([(content.source as unknown[]).length, digest]).toEqual([2, await entryDigest({ kind: 'word', content: content as never })])
+    expect(inMap[1]!.about.approved!.digest).toBe(inMap[1]!.digest)
+    for (const { digest, content } of inMap[0]!.about.proposals!) expect(digest).toBe(await entryDigest({ kind: 'word', content }))
+    expect(((await sql`select jsonb_array_length(question -> 'papers') as n from company_draft_questions where org_id = ${A}`) as Array<{ n: number }>).map(({ n }) => n)).toEqual([1])
+    expect(((await sql`select part from company_draft_work where org_id = ${A}`) as Array<{ part: string }>).map(({ part }) => part)).toEqual(['paper other'])
+
     // no row points at the file, in any table with a key to it
     const pointing = (await sql`
       select k.conrelid::regclass::text as "table", a.attname as "column" from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any(k.conkey)
@@ -413,7 +482,7 @@ describe('a file whose words stand everywhere', () => {
     expect(await tablesWith(sentenceOf(mark).slice(0, 60))).toEqual(['spec_documents'])
     expect(await tablesWith(`${mark} deal`)).toEqual([])
     // (of a thread that somebody saved, `knowledge_threads` has the link only: the next sync looks at it again; of a meeting its name, as here)
-    expect((await tablesWith(mark)).filter((t) => !['knowledge_files', 'knowledge_versions', 'knowledge_sync_items', 'knowledge_source_nodes', 'knowledge_threads', 'knowledge_meetings', 'meeting_arrivals', 'spec_documents'].includes(t))).toEqual([])
+    expect((await tablesWith(mark)).filter((t) => !['knowledge_files', 'knowledge_versions', 'knowledge_sync_items', 'knowledge_source_nodes', 'knowledge_threads', 'knowledge_meetings', 'meeting_arrivals', 'company_map_entries', 'company_map_papers', 'company_map_texts', 'spec_documents'].includes(t))).toEqual([])
     for (const k of keys) expect(await w.deps.objectStore.head(k.bucket, k.key)).toBeNull()
     expect((await files(source)).map((f) => f.id)).toEqual([file])
     const [row] = (await w.t.admin`select status, refused_reason as reason, (select count(*)::int from knowledge_versions v where v.file_id = f.id) as versions from knowledge_files f where id = ${file}`) as Array<{ status: string; reason: string; versions: number }>
@@ -600,6 +669,11 @@ describe('what the report reads', () => {
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
+    // the title, the owner, the names of the sources and the words for the search are in the content too
+    // of each change that waits beside an entry, `beside` has the sources and the names of other entries, as `own` and `names` have them of the entry itself
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own beside needs needs_before',
+    company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before meaning',
+    company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     // TOL-3: the id of the call is in what it said before too

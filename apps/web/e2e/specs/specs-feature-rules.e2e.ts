@@ -96,7 +96,7 @@ test('IMP-3: a live, a changing and a retired rule; What is live today; linking 
   await expect(editor.locator('[data-rule-field="rule"]')).toBeFocused()
   // nothing picked yet: it says so and sends nothing
   await editor.locator('[data-rule-save]').press('Enter')
-  await expect(editor.getByText(en('specs.rules.link.ruleNeeded'))).toBeVisible()
+  await expect(editor.getByText(en('specs.rules.link.ruleNeeded')).first()).toBeVisible()
   await editor.locator('[data-rule-field="rule"]').selectOption({ label: `REQ-PAY-001 ${LIMIT}` })
   await expectNoSeriousViolations(editor, { include: '[data-rule-form]' })
   await editor.locator('[data-rule-save]').press('Enter')

@@ -11,7 +11,7 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { N } from '@nexgile/spec-editor/nodes'
 import { SPEC_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
-import { isUnsettledHeading, questionKey, settledHeading, settledMarkdown, unsettledHeading, unsettledIn, type UnsettledParagraph } from '@nexgile/spec-model/unsettled'
+import { askedIn, isUnsettledHeading, questionKey, settledHeading, settledMarkdown, unsettledHeading, unsettledIn, type UnsettledParagraph } from '@nexgile/spec-model/unsettled'
 import { ApiError } from '../../http/errors.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -92,9 +92,10 @@ interface Settled {
 
 /** What of the paragraphs is decided by now, and whether nothing of them is open any more. Pure. */
 export function settledOf(paragraphs: readonly UnsettledParagraph[], flags: readonly FeatureFlag[]): { settled: Settled[]; isAll: boolean } {
+  const asked = askedIn(paragraphs, flags)
   const settled = paragraphs.flatMap((paragraph): Settled[] => {
     // the same question can stand at two lines: as long as one of them is open, it is open
-    const same = flags.filter((f) => questionKey(f.question) === paragraph.key)
+    const same = asked.get(paragraph)!
     const last = same.every((f) => f.decision !== null) ? same.toSorted((a, b) => b.decision!.at.getTime() - a.decision!.at.getTime())[0] : undefined
     return last ? [{ paragraph, flag: last as Settled['flag'] }] : []
   })

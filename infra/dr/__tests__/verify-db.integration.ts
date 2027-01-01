@@ -240,6 +240,8 @@ describe('the release the restore must match', () => {
   test('the database matches the release it was taken from, and not an older one', async () => {
     const t = await restoredCopy()
     const repo = releasesRepo()
+    // What git holds reads the same as the files: every one, in their order, with every letter of theirs.
+    expect(releaseMigrations(repo.full, repo.root)).toEqual(releaseMigrations(undefined))
     const at = (release: string) => verifyDatabase({ endpoint: t.url, tables: fixtureList(), smoke: false, release, repoRoot: repo.root }).then((r) => byName(r.checks).migrations!)
     expect((await at(repo.full)).ok).toBe(true)
     const older = await at(repo.older)

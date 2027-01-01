@@ -24,7 +24,7 @@ import { personScopeCheck } from '../agent-jobs/person-scope.ts'
 import { specsCheckOf } from '../authz.ts'
 import { deputiesNow, standsInFor } from '../deputies/store.ts'
 import { coverageEnv } from '../design-docs/routes.ts'
-import { CATCH_UP_IN_REQUEST, catchUpDocumentFacts, hasFactsBehind } from '../document-facts.ts'
+import { catchUpInRequest, hasFactsBehind } from '../document-facts.ts'
 import { designsByFeature } from '../feature-designs/places.ts'
 import { fullDepthOn } from '../full-depth.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from '../http.ts'
@@ -101,7 +101,7 @@ export function designMapHandlers(deps: AppDeps): Handlers<typeof SPECS_DESIGN_M
         let now = await read()
         if (now.isBehind) {
           // the criteria of a text that was written a moment ago, and that a feature has one
-          await catchUpDocumentFacts(deps.db, params.orgId, { projectId: params.projectId }, CATCH_UP_IN_REQUEST)
+          await catchUpInRequest(deps.db, params.orgId, params.projectId)
           now = await read()
         }
         if (!now.level) throw new ApiError('not_found', 'The map has no such part. It may have another name by now: open the whole system.')

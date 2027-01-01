@@ -19,6 +19,9 @@ export const lampFiles = (): Map<string, Uint8Array> => new Map([...new Bun.Glob
 export const SHOP_SITE = 'https://shop.example'
 
 export class LampWorld {
+  /** `more`: parts of the area beside those that visitors need. */
+  constructor(private readonly more: Parameters<typeof withFeatures> = []) {}
+
   readonly model = new HelpdeskWorld()
   readonly orders = new Map([
     ['L-1001', { orderId: 'L-1001', status: 'sent', arrives: '2027-01-04', email: 'nora@visitor.test' }],
@@ -41,7 +44,7 @@ export class LampWorld {
   /** `proxies`: so many write down who has come, so that a test can come from many networks. */
   settings = (text: string): string => {
     const model = `{ connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } }`
-    return withFeatures('chat', 'public_agents')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:\n      shop: { kind: http, settings: { url: "${this.server.url.origin}", sign_in: none } }\n$&`)
+    return withFeatures('chat', 'public_agents', ...this.more)(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:\n      shop: { kind: http, settings: { url: "${this.server.url.origin}", sign_in: none } }\n$&`)
       + `models:\n  exchangeRates: { EUR: "1.10" }\n  connections:\n    own: { kind: openai-compatible, address: "${this.model.origin}/v1", key: none }\n  areas:\n    finance: { main: ${model} }\nnetwork: { noProxy: [127.0.0.1] }\nproxies: 1\n`
   }
 

@@ -23,6 +23,8 @@ export const STARTS = {
   one: START,
   /** Several repositories, one of them of an old system, and documents. */
   several: { ...START, repositories: [APP_CODE, OLD_CODE, SHOP_CODE], read: [DESCRIPTION, ...DOCUMENTS, SCAN] },
+  /** Its only repository is no longer in its Git connection. */
+  gone: { ...START, repositories: [{ ...SHOP_CODE, isGone: true }], read: DOCUMENTS },
   many: { ...START, read: manyDocuments(30) },
   /** As many as the answer holds. */
   most: { ...START, read: manyDocuments(RECOVERY_TREE_LIMITS.read) },
@@ -31,6 +33,8 @@ export const STARTS = {
   /** Pages of an earlier run that nobody took over. */
   waiting: { ...START, waiting: { runId: treeId(0xd8), pages: 1_037 } },
   new: { ...START, repositories: [], read: [DESCRIPTION, ...DOCUMENTS], language: 'de', hasMachines: false },
+  /** A brief in German in a project whose documents are written in English. */
+  otherLanguage: { ...START, repositories: [], read: [DESCRIPTION, ...DOCUMENTS], sourcesLanguage: 'de', hasMachines: false },
   nothing: { ...START, repositories: [], hasSource: false },
   noAgent: { ...START, agent: 'no_default_connection' },
   noMachines: { ...START, hasMachines: false },

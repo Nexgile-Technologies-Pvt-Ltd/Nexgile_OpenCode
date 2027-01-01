@@ -489,6 +489,29 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   return
 })
 
+test('a colleague deletes the feature while the question stands here: Delete ends it all the same, and the keyboard is back in the tree', async ({ browser, specsTeam, consoleGuard }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Gone', key: 'GONE' })
+  const client = clientOf(team)
+  const make = (name: string, title: string) => client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'feature', name, title } })
+  await make('basket', 'Basket')
+  const payments = await make('payments', 'Payments')
+  consoleGuard.allow(payments.id)
+  team.owner.consoleGuard.allow(payments.id)
+  const page = team.owner.page
+  await page.goto(featuresPage(team, 'GONE'))
+  await row(page, 'payments').focus()
+  await page.locator('[data-feature-delete]').click()
+  const confirm = page.locator('[data-delete-feature-confirm]')
+  await expect(confirm).toBeVisible()
+  await client.call('specs.projectDocs.delete', { params: { orgId: team.orgId, documentId: payments.id } })
+  await expect(row(page, 'payments')).toHaveCount(0)
+  await expect(confirm).toBeVisible()
+  await confirm.click()
+  await expect(confirm).toHaveCount(0)
+  await expect(row(page, 'basket')).toBeFocused()
+})
+
 /** What the feature update's prompt holds: the feature document, or null for any other request. */
 function featureAsked(body: unknown): string | null {
   const text = lastUserText(body)

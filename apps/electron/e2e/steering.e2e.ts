@@ -21,6 +21,7 @@ import {
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, composer, openCustomizeEntry, sendPrompt } from './support/setup'
 import { isWritten } from './support/files'
+import { steeringRow } from './support/steering'
 
 const REPLY = 'Noted.'
 const FOLDER_TOOL_PROMPT = 'Remember that this folder builds with make all'
@@ -213,16 +214,16 @@ test('steering files reach the agent by inclusion mode and are managed in the St
 
   // KR-18: the Steering panel lists Workspace and Global files with their inclusion mode
   await openCustomizeEntry(window, 'Steering')
-  const list = window.getByRole('list', { name: 'Steering files' })
+  const list = window.getByRole('group', { name: 'Steering files' })
   await expect(list).toBeVisible()
   await expect(list.getByText('Workspace', { exact: true })).toBeVisible()
   await expect(list.getByText('Global', { exact: true })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'tech (Workspace, Always)' })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'react (Workspace, File match)' })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'release (Workspace, Manual)' })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'database (Workspace, Auto)' })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'folder-instructions (Workspace, Always)' })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'tone (Global, Always)' })).toBeVisible()
+  await expect(steeringRow(window, 'tech', 'Always')).toBeVisible()
+  await expect(steeringRow(window, 'react', 'File match')).toBeVisible()
+  await expect(steeringRow(window, 'release', 'Manual')).toBeVisible()
+  await expect(steeringRow(window, 'database', 'Auto')).toBeVisible()
+  await expect(steeringRow(window, 'folder-instructions', 'Always')).toBeVisible()
+  await expect(steeringRow(window, 'tone', 'Always', 'global')).toBeVisible()
 
   // Create a steering file through the panel: manual, in the workspace
   await window.getByRole('button', { name: 'New steering file' }).click()
@@ -236,7 +237,7 @@ test('steering files reach the agent by inclusion mode and are managed in the St
   const created = join(steeringDir, 'ui-copy.md')
   await expect.poll(() => isWritten(created)).toBe(true)
   expect(readFileSync(created, 'utf-8')).toContain('inclusion: manual')
-  await expect(window.getByRole('button', { name: 'ui-copy (Workspace, Manual)' })).toBeVisible()
+  await expect(steeringRow(window, 'ui-copy', 'Manual')).toBeVisible()
 
   // The detail page shows the content; switch it to fileMatch with a pattern and edit the body
   const content = window.getByRole('textbox', { name: 'Content' })
@@ -252,7 +253,7 @@ test('steering files reach the agent by inclusion mode and are managed in the St
   expect(saved).toContain('inclusion: fileMatch')
   expect(saved).toContain('fileMatchPattern: "**/*.tsx"')
   expect(saved).toContain('description: "UI copy rules"')
-  await expect(window.getByRole('button', { name: 'ui-copy (Workspace, File match)' })).toBeVisible()
+  await expect(steeringRow(window, 'ui-copy', 'File match')).toBeVisible()
 
   // The edited file applies to the chat: a .tsx file is involved
   await window.locator('[data-session-id] > button').first().click()
@@ -261,7 +262,7 @@ test('steering files reach the agent by inclusion mode and are managed in the St
 
   // Delete it from its detail page
   await openCustomizeEntry(window, 'Steering')
-  await window.getByRole('button', { name: 'ui-copy (Workspace, File match)' }).click()
+  await steeringRow(window, 'ui-copy', 'File match').click()
   await window.getByRole('button', { name: 'Delete steering file' }).click()
   await window.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect.poll(() => existsSync(created)).toBe(false)

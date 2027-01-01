@@ -5,7 +5,7 @@
 import i18n from 'i18next'
 import { formatDate, formatDateTime } from '../format'
 import { apart } from '../shell/display'
-import { tellTwins } from './by-name'
+import { NAMES, tellTwins } from './by-name'
 
 interface Named {
   displayName: string | null
@@ -17,7 +17,7 @@ const named = (person: Named): string => person.displayName || person.email || '
 export function byPersonName(a: Named, b: Named): number {
   const [one, other] = [named(a), named(b)]
   if (one === '' || other === '') return Number(one === '') - Number(other === '')
-  return one.localeCompare(other, undefined, { sensitivity: 'base', numeric: true })
+  return NAMES.compare(one, other)
 }
 
 /** The same people, by name. */

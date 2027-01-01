@@ -6,6 +6,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { looksRight } from './support/looks-right.ts'
+import { seen } from './support/opens-in.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -132,7 +133,7 @@ test('where both are connected, everything can be checked, and a board is closed
   expect((await inTrello(bench)).boards.find((one) => one.name === name)!.closed).toBe(true)
 })
 
-test('a board with 1,000 cards: they are there on the page in a second after the answer, and the page of the two and those of each open in a second', async ({ page, context, bench }) => {
+test('a board with 1,000 cards: they are there on the page in a second after the answer, and the page of the two and those of each open in a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   const name = `Big ${crypto.randomUUID().slice(0, 8)}`
   await bench.tell('inProjects', { system: 'trello', command: 'new_board', input: { name, person: 'olivia', lists: 2, cards: 1_000 } })
   await open(page, bench, context, 'trello', 'find-cards')
@@ -144,7 +145,7 @@ test('a board with 1,000 cards: they are there on the page in a second after the
   for (let time = 0; time < 21; time++) {
     const began = performance.now()
     await page.goto(`${bench.address}/areas/visits/${time % 3 === 0 ? TOGETHER : `connections/ready/${time % 3 === 1 ? 'asana' : 'trello'}`}`)
-    await expect(main(page).getByRole('link', { name: /^(?:Find boards|Find projects)$/ }).first()).toBeVisible()
+    await seen(main(page).getByRole('link', { name: /^(?:Find boards|Find projects)$/ }).first())
     took.push(performance.now() - began)
   }
   took.sort((a, b) => a - b)

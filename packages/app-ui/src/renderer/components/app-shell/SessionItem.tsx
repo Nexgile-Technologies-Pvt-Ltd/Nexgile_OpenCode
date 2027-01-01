@@ -302,7 +302,7 @@ export function SessionItem({
                 data-session-mode={sessionModeSlug}
                 title={t("modes.picker.label")}
               >
-                {modeNameForSlug(sessionModeSlug)}
+                <span translate="no">{modeNameForSlug(sessionModeSlug)}</span>
               </span>
             )}
             {projectName && (
@@ -334,7 +334,7 @@ export function SessionItem({
       ) : hasMatch ? (
         <span
           className="inline-flex h-[18px] min-w-6 items-center justify-center rounded-xs px-1 text-caption tabular-nums bg-info-tint text-info"
-          title={`Matches found (${nextHotkey} next, ${prevHotkey} prev)`}
+          title={t('sessionFilter.matchesFoundNextPrev', { nextHotkey, prevHotkey })}
         >
           {chatMatchCount}
         </span>

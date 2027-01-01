@@ -111,7 +111,7 @@ const fileOf = (raw: string, part: Part, field: string, index: number): SentFile
   ({ field, name: part.filename || 'file', type: mediaTypeOf(part) ?? 'application/octet-stream', bytes: Buffer.from(raw, raw.includes('-') || raw.includes('_') ? 'base64url' : 'base64'), at: placeIn(index) })
 
 /** A text that is a JSON object. Many callers have no other way than texts. */
-function objectIn(text: string): Record<string, unknown> | null {
+export function objectIn(text: string): Record<string, unknown> | null {
   if (!/^\s*\{/.test(text)) return null
   try {
     const value: unknown = JSON.parse(text)

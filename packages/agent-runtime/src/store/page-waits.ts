@@ -19,13 +19,18 @@ export async function putPageWait(tx: AreaTx, { id, fileId, runId, pages, askedA
   return row!.id
 }
 
-/** Of the runs that go on, the longest first; also those whose signal was on its way before `tellAgain` and never came. Whoever's run has ended goes here. */
-export async function listPageWaits(tx: AreaTx, { tellAgain, limit }: { tellAgain: Date; limit: number }): Promise<PageWait[]> {
+/**
+ * Of the runs that go on, the longest first; also those whose signal was on its way before `tellAgain` and never came. Whoever's run has ended goes here.
+ * `without`: these runs.
+ */
+export async function listPageWaits(tx: AreaTx, { tellAgain, limit, without = [] }: { tellAgain: Date; limit: number; without?: readonly string[] }): Promise<PageWait[]> {
   const sql = sqlOf(tx)
   await sql`delete from page_waits w using runs r where w.area_id = ${tx.area} and r.area_id = w.area_id and r.id = w.run_id and r.ended_at is not null`
   const rows = await sql<PageWait>`
     select id, file_id as "fileId", run_id as "runId", pages, asked_at as "askedAt" from page_waits
-    where area_id = ${tx.area} and (told_at is null or told_at < ${tellAgain}) order by asked_at, id limit ${limit}`
+    where area_id = ${tx.area} and (told_at is null or told_at < ${tellAgain})
+      and run_id not in (select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb))
+    order by asked_at, id limit ${limit}`
   return rows.map((row) => ({ ...row, pages: [...row.pages] }))
 }
 

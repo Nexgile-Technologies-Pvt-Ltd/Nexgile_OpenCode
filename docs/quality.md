@@ -303,6 +303,9 @@ manual checks run before each release.
 | No serious or critical violation on every screen below | axe-core, put into the page by Playwright (the app's policy blocks `eval`) | `apps/web/e2e/accessibility.e2e.ts` |
 | No raw `web.…`, `cloud.…` or `specs.…` key shown on those screens | the same scan reads `document.body.innerText` | same file (`support/axe-report.ts`) |
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
+| No bar that stays in the window lies over what the keyboard is on (2.4.11): the page moves it clear by itself (`packages/ui/src/lib/focus-clear.ts`) | Tab and Shift+Tab through a page, `expectNoBarOver` | `packages/ui/src/lib/__tests__/focus-clear.browser.test.ts`, `apps/web/e2e/studio/members-use.e2e.ts`, `judged-rules.e2e.ts` |
+| Why something was not done is in the window after the press, also where it stands below a long form: the page brings a box with `role="alert"` into sight by itself (`packages/ui/src/lib/answer-in-sight.ts`), and once more when the keyboard goes back to the button, as after a new sign-in | a press on a button at the lower edge of the window, in a page of its own and with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
+| What came out of a press is in the window too: of a try, a test or a comparison, whose result can stand below the button. Such a place has `data-press-result`, and in the Console `<Said isResult>`. It also holds for whoever presses a slow button again, and nothing moves for whoever has gone on to write in a field | what stands in the window before and after the press, with every button of the Console that changes something | `packages/ui/src/lib/__tests__/answer-in-sight.browser.test.ts`, `apps/agent-console/e2e/buttons.e2e.ts` |
 | Every address of Cowork at 360 and 390 px: nothing past the edge of the window, everything that is pressed at least 40 px high and wide; a question answered, a step refused and allowed, a thread stopped, its changes looked at and merged with the thumb (EVR-2) | `support/phone.ts` in a touch browser | `apps/web/e2e/cowork-phone.e2e.ts` (phones only) |
 | Code has a contrast of 4.5:1 or more in an answer, in the preview of a file, in a difference and in a creation, in light and in dark (#2413) | axe in the default theme; every other theme measured on the same parts in Chromium | `apps/web/e2e/code-colors.e2e.ts`, `packages/ui/src/components/code-viewer/__tests__/code-contrast.browser.test.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
@@ -348,6 +351,19 @@ Conventions for web pages, on top of the desktop's above:
 - **A sentence about a press stands in `role="status"`.** The page gets it read out (`src/shell/voice.ts`). `aria-live` is only for what comes
   sentence by sentence.
 - **A button of `page-parts.tsx` keeps the focus when its press locks it.** A page that has something better gives the focus to that.
+- **The second click of a double click presses only what the first one pressed.** Many people double click everything.
+  `packages/ui/src/lib/second-click.ts` drops a second click where another button has come or moved to that place since the first (Undo goes,
+  **New item** moves up), and where the same button has other words by then (**Close the note** turns into **Open it again**), in the whole web
+  app and the whole Console. Enter that is held down stops there too. What a button does when it is pressed twice itself (**Save**) stays the button's affair: it locks, or the second press finds it done.
+- **A press means what stood there a third of a second ago.** When a line comes into a list by itself, a colleague takes one away, or a button
+  turns into another one in that moment, `packages/ui/src/lib/moved-under.ts` drops the press of a mouse, a finger or the keyboard. It is off where
+  `navigator.webdriver` says that a program presses, as in our browser tests; the tests for it take that away.
+- **A shortcut asks for the letter of a key with `latinOf(event)`** (`packages/ui/src/lib/letter-key.ts`), never with `event.key === 'j'`, which nobody
+  with a Russian or Greek keyboard can press. `letter-key.test.ts` finds a bare comparison in the web app, the Console and Cowork.
+- **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
+  with **Load more** or **Show all** therefore keeps how much it had. In the web app `useKeptMost` (so many are shown), `useMoreAgain` (so many parts
+  were asked for) and `useKeptTurned` (what is unfolded) of `apps/web/src/shell/kept-place.ts` do it, below a page that calls `useKeptPlaces`, and in the
+  Console `useOpened` (`src/state/use-opened.ts`) instead of `useState`. A `<details>` is open again without more.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the
@@ -357,10 +373,37 @@ Conventions for web pages, on top of the desktop's above:
   and `label` values. Dates, numbers and money come from `apps/web/src/format.ts`.
 - **Text fields are 16 px below 768 px**, so phones do not zoom into them, and
   every target is at least 24 × 24 px.
+- **Nothing is lost with wider spaces** between lines, letters and words (WCAG
+  1.4.12), **or in a contrast theme of the system**: `every-page.e2e.ts` of
+  Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
+  320 px. Every other test can ask too (`apps/web/e2e/README.md`).
+- **What has no words can be seen** (WCAG 1.4.11, 3 to 1): the edge of a field, a
+  box to tick, a switch, the sign on a button, a bar, a dot and the line of the
+  focus. axe looks only at words, so the same two tests ask each page, and
+  `specs-every-page.e2e.ts` each page of Specs, in light and in dark
+  (`packages/ui/src/lib/pale-parts.ts`). In the theme's colours a bar or a dot is
+  `bg-accent`, `bg-info-mark`, `bg-success-mark` or `bg-destructive-mark`. The colours come out of
+  `packages/shared/src/config/theme-roles.ts`, which holds them for every theme, on
+  every surface and on a card in the tint of a status. The entry on which one
+  stands in a menu or in a list to choose from has a line at its beginning
+  (`packages/ui/src/styles/base.css`): a ring of its own hides that line, so it may
+  only be there under the mouse.
+- **What is chosen can be told from what is not**, also without seeing colours
+  well: a tab, a filter, a view and the page one is on (`aria-selected`,
+  `aria-pressed`, `aria-checked`, `aria-current` on a button or a link) have a line
+  under them from the same file. A pale ground and words in another colour are not
+  enough. An element that shows it in a way of its own, such as a drawn circle, says
+  `inset-shadow-none`. A row or a card that is open says `chosen-row`, or has
+  `border-accent` as its edge. `palePartsOf(page, { chosen: true })` compares each
+  with one beside it; `specs-every-page.e2e.ts` asks it on every page of Specs.
+- **A line takes the colour of the focus** (`border-accent`, `ring-accent`,
+  `outline-accent`, `var(--focus-ring)`), never the one of a filled button
+  (`--accent-solid`), which is under 3 to 1 on a dark page in six of the themes.
+  `scripts/__tests__/color-classes.test.ts` is red for a new one.
 
-Screen readers, real phones, the shortcut table, text spacing and contrast in
-custom themes are checked by hand before each release (the checklist in
-`docs/cloud/supported-browsers.md`).
+Screen readers, real phones, the shortcut table, text spacing outside Studio and
+the Console, and contrast in custom themes are checked by hand before each
+release (the checklist in `docs/cloud/supported-browsers.md`).
 
 ### Bundle budgets (`bun run perf:bundle:web`)
 
@@ -374,7 +417,7 @@ request over a budget fails with the table.
 |---|---|---|
 | Shell initial JavaScript, gzip (without the locale chunk) | 250 KB | ~231 KB |
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~143 KB |
-| Shell initial CSS | 300 KB | ~288 KB (31 Dec) |
+| Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,340 KB |
 
 The shell's JavaScript holds the definitions of the few API routes it calls
@@ -388,11 +431,17 @@ that is not in its part.
 Making the schemas of all 2,700 routes takes the browser a third of a second. So
 an area can say where its routes are (`ROUTES_OF` and `addRouteParts` of
 `apps/web/src/shell/platform.ts`), and the client loads the file of schemas that
-has the route it calls. For the Specs area the build writes that list from the
-schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. What a
-file of schemas imports comes with it, so take a limit or a list of names from a
-small file and not from that of another area: `specs-menu.ts` holds what the menu
-of a project asks for, apart from the hundred files behind the home.
+has the route it calls. For Specs and for Studio the build writes that list from
+the schema files (`apps/web/build/route-parts.ts`): a new route needs nothing. A
+route of another area that one of their pages calls stands there too, by the
+beginning of its name; `build/__tests__/route-parts.test.ts` names each that is
+missing, since one such call loads the whole table.
+What a file of schemas imports comes with it, so take a limit or a list of names
+from a small file and not from that of another area: `specs-menu.ts` holds what
+the menu of a project asks for, apart from the hundred files behind the home, and
+`specs-agent-questions.ts` what Studio's assistant has in common with that of
+Specs. The list of all ready connections has 800 KB. A page that wants to know
+about one of them takes `factsFor` or `loadApp` of `@nexgile/agent-connectors/late`.
 
 The code of a page of Specs is asked for as the app starts, together with that of
 the area (`startSpecsCode` of `apps/web/src/shell/routes.tsx`). Where it is stands
@@ -401,6 +450,24 @@ The schemas that every page loads are one file, `schemas-shell`
 (`apps/web/build/schema-chunk.ts`). The first budget counts the files without the
 lists of what is fetched with a page; those lists are bytes too, so a page with
 hundreds of files of its own is better asked for from a file of its area.
+
+Each part of a page asks for its own answer, and one that comes late would push down what
+stands below it: the button that somebody is about to press would be somewhere else. In
+Studio and in the Console, what comes together with a part that waits and stands below it
+is therefore not seen yet, for two seconds at the most and until the person does something
+(`packages/ui/src/lib/from-above.ts`). `LoadingRows` and `LoadingStatus` say that they wait.
+A part that shows with a switch has nothing in its place before the switches have come: give
+that place `data-answer-waits` while `useFlagOffByDefault` says `wait`. `studio/jumps.e2e.ts` and the
+Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
+that nothing moves. [What jumps](../apps/web/e2e/README.md#what-jumps) tells it for any other page.
+
+What opens over or beside a page with a press (the connections of a project, a work
+item beside its list, a box of the design map, the form for an AI provider) can be as
+much code as the page itself. Such a part comes with
+`partCode` and `useOnDemand` (`apps/web/src/specs/components/on-demand.tsx`), and
+`useFetchedAhead` fetches it a moment after the page, so that the press does not wait. `specs/__tests__/first-load.test.ts` names
+these parts and shows the import that brings one of them to a page. A single helper is
+enough for that: it belongs in a small file, not in that of the part.
 
 `packages/shared/src/i18n/locales/en.json` holds the desktop's, the shared
 app's and the web's strings: about 27,400 of them and 452 KB gzip on
@@ -421,6 +488,8 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
   (`studioAtStart` in `apps/web/build/guards.ts`).
 - `locale-en-cowork-<hash>.js`, the same for those pages of Cowork
   (`COWORK_BOUNDARIES`; they are loaded with `withCoworkStrings`).
+- `locale-en-map-<hash>.js`, the same for the company map (`MAP_BOUNDARIES`;
+  loaded with `withMapStrings`). Its texts begin with `companyMap.`.
 - `locale-en-settings-<hash>.js`, the same for the settings of an organisation
   and the account (`SETTINGS_BOUNDARIES`; loaded with `withSettingsStrings`). A
   new page among the settings is named in that list.
@@ -440,16 +509,20 @@ two is missing.
 The styles of the documents' editor are not in the shell's CSS either. They come
 with the Specs area and a guest's pages, and stand right behind the shell's
 whatever was opened before (`apps/web/src/specs/editor/editor-styles.ts`).
-The rules for paper are a stylesheet for `print` alone, which the browser loads
-behind the first page (`apps/web/src/paper-styles.ts`).
+The rules for paper are a stylesheet for `print` alone, those for a contrast
+theme of the system one for `(forced-colors: active)`, and how an open list to
+choose from looks is one of its own (`shell/select-list.css`): the browser loads
+them behind the first page (`apps/web/src/seldom-styles.ts`).
 
 Tailwind writes every colour with `color-mix()` behind an `@supports` of its
 own. The page asks for a browser that has it, so the build takes these
-conditions away (`apps/web/build/color-mix.ts`): 17 KB less. The step of the
+conditions away (`apps/web/build/color-mix.ts`): 17 KB less, and with them
+the plain colour for other browsers that stands before each: 8 KB. The step of the
 sizes (`p-3`, `gap-2`) is written out in each rule instead of
 `calc(var(--spacing) * 3)`, because `tokens.css` names it in `@theme inline`:
 another 17 KB less. `--spacing` itself is in no built stylesheet; write
-`p-3` or `--spacing(3)` in a stylesheet, not `var(--spacing)`.
+`p-3` or `--spacing(3)` in a stylesheet, not `var(--spacing)`. The variant
+`rtl:` asks for the attribute `dir="rtl"` alone (`tokens.css`): 2 KB less.
 
 A key the shell asks for and does not have loads the other strings too, shows
 once they arrive, and is logged as an error, which fails the end-to-end

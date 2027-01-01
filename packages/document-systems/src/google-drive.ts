@@ -295,7 +295,7 @@ export function googleDriveReader(host: SystemHost, reader: ConnectionReader, gi
       const { leftOut, exportAs, contentType } = copyOf(file)
       if (leftOut) throw new ConnectorError(leftOut)
       const body = await drive.download(exportAs === null ? `/files/${part(externalId)}?alt=media&${ALL_DRIVES}` : `/files/${part(externalId)}/export?mimeType=${part(exportAs)}`, signal)
-      return { body, version: versionOf(file), modifiedAt: momentOf(file.modifiedTime), modifiedBy: textOf(recordOf(file.lastModifyingUser).displayName), contentType }
+      return { body, version: versionOf(file), modifiedAt: momentOf(file.modifiedTime), createdAt: momentOf(file.createdTime), modifiedBy: textOf(recordOf(file.lastModifyingUser).displayName), contentType }
     },
 
     async whyGone({ externalId }, { signal }) {

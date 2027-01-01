@@ -1,0 +1,244 @@
+2026-12-31T19:19:46.822Z load:run S1 (Specs: forty people in a very large product, with three kills) --env local --scale 1 for 3600 s against an installation of its own at 653f742d772d
+2026-12-31T19:19:46.822Z server metrics: not collected (the scenario measures its own installation)
+2026-12-31T19:19:56.659Z filling the product: 1000 features, 1000 designs, 100 specs, 1000 files, 20000 messages, 5000 items
+2026-12-31T19:21:07.196Z filled in 20 s; the runs write 80, 40, 40 pages
+2026-12-31T19:21:23.216Z platform-api answers at http://127.0.0.1:43971
+2026-12-31T19:21:37.042Z everybody has looked around; 7 routes answered something else than a page expects
+2026-12-31T19:42:41.272Z all opened one page (40, the last one had it after 8613 ms), and 34 moved features of one family at the same moment (1364 ms)
+2026-12-31T19:52:32.051Z everything was exported in 757 ms (2 MiB)
+2026-12-31T20:22:32.260Z the program of the role api is killed at 20:22:32.260
+2026-12-31T20:23:42.047Z the program of the role worker is killed at 20:23:42.047
+2026-12-31T20:24:50.962Z the database is away for 30 s from 20:24:50.962
+2026-12-31T20:26:20.968Z the parts are there again; the runs go on to their end
+2026-12-31T20:56:32.248Z another product 2: done after 2992 s, 40 pages, 4 branches at once; another product 1: done after 3646 s, 40 pages, 4 branches at once; the very large product: done after 5590 s, 80 pages, 6 branches at once; 160 pages were taken over
+2026-12-31T20:57:25.412Z note: page all at once: /features/*: p50 7144 ms, p95 7643 ms, p99 8611 ms of 40, OVER the budget
+2026-12-31T20:57:25.412Z note: page neighbour: /s/*/design: p50 182 ms, p95 1852 ms, p99 1852 ms of 18, OVER the budget
+2026-12-31T20:57:25.412Z note: page /settings/urgent-fixes: p50 93 ms, p95 1172 ms, p99 1331 ms of 29, OVER the budget
+2026-12-31T20:57:25.412Z note: page /s/*: p50 415 ms, p95 1116 ms, p99 1148 ms of 32, OVER the budget
+2026-12-31T20:57:25.412Z note: page /s/*/design: p50 362 ms, p95 1026 ms, p99 1420 ms of 180, OVER the budget
+2026-12-31T20:57:25.412Z note: page /s/*/requirements: p50 365 ms, p95 961 ms, p99 1503 ms of 419
+2026-12-31T20:57:25.412Z note: page /recovery: p50 430 ms, p95 911 ms, p99 4650 ms of 36
+2026-12-31T20:57:25.412Z note: page /features/*: p50 362 ms, p95 848 ms, p99 1372 ms of 810
+2026-12-31T20:57:25.412Z note: page /: p50 324 ms, p95 847 ms, p99 1363 ms of 466
+2026-12-31T20:57:25.412Z note: page /progress/tests: p50 204 ms, p95 790 ms, p99 790 ms of 32
+2026-12-31T20:57:25.412Z note: page /s/*/tasks: p50 354 ms, p95 776 ms, p99 2026 ms of 168
+2026-12-31T20:57:25.412Z note: page neighbour: /features/*: p50 273 ms, p95 728 ms, p99 1068 ms of 64
+2026-12-31T20:57:25.412Z note: page /design: p50 323 ms, p95 693 ms, p99 1154 ms of 247
+2026-12-31T20:57:25.412Z note: page /design/*: p50 268 ms, p95 657 ms, p99 951 ms of 195
+2026-12-31T20:57:25.412Z note: page neighbour: /s/*/requirements: p50 259 ms, p95 651 ms, p99 833 ms of 55
+2026-12-31T20:57:25.412Z note: page /ask: p50 103 ms, p95 635 ms, p99 894 ms of 204
+2026-12-31T20:57:25.412Z note: page /contents: p50 160 ms, p95 628 ms, p99 1612 ms of 39
+2026-12-31T20:57:25.412Z note: page /s/*/impact: p50 237 ms, p95 618 ms, p99 914 ms of 40
+2026-12-31T20:57:25.412Z note: page neighbour: /s/*/tasks: p50 367 ms, p95 615 ms, p99 615 ms of 9
+2026-12-31T20:57:25.412Z note: page /knowledge/*: p50 205 ms, p95 612 ms, p99 1427 ms of 121
+2026-12-31T20:57:25.412Z note: page /design/*/*: p50 175 ms, p95 583 ms, p99 873 ms of 31
+2026-12-31T20:57:25.412Z note: page /s/*/plan: p50 225 ms, p95 583 ms, p99 708 ms of 25
+2026-12-31T20:57:25.412Z note: page /progress/requirements: p50 120 ms, p95 561 ms, p99 616 ms of 37
+2026-12-31T20:57:25.412Z note: page /automations: p50 158 ms, p95 535 ms, p99 771 ms of 31
+2026-12-31T20:57:25.412Z note: page /requirements: p50 122 ms, p95 510 ms, p99 833 ms of 434
+2026-12-31T20:57:25.412Z note: route all at once: specs.contents.tree: p50 2389 ms, p95 3401 ms, p99 3512 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.differences.counts: p50 2617 ms, p95 3051 ms, p99 3090 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.projects.firstSteps: p50 674 ms, p95 2944 ms, p99 2990 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.valueChanges.list: p50 1895 ms, p95 2843 ms, p99 2903 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.projects.menuCounts: p50 497 ms, p95 2752 ms, p99 2802 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.features.connected: p50 2227 ms, p95 2706 ms, p99 2844 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.retirement.get: p50 1964 ms, p95 2567 ms, p99 2580 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.features.next: p50 1905 ms, p95 2556 ms, p99 2645 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.members.list: p50 485 ms, p95 2550 ms, p99 2565 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.designDocs.links: p50 1972 ms, p95 2540 ms, p99 2576 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.differences.lookedAfter: p50 445 ms, p95 2539 ms, p99 2554 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.releases.list: p50 1871 ms, p95 2532 ms, p99 2571 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.suggestions.list: p50 1947 ms, p95 2528 ms, p99 2579 ms of 120
+2026-12-31T20:57:25.412Z note: route all at once: specs.designDocs.mentions: p50 1864 ms, p95 2521 ms, p99 2608 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.designDocs.components: p50 1879 ms, p95 2520 ms, p99 2563 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.versions.list: p50 1864 ms, p95 2519 ms, p99 2571 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.agentChats.list: p50 1835 ms, p95 2517 ms, p99 2567 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.documentMarks.get: p50 1602 ms, p95 2436 ms, p99 2529 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.drawings.ofDocument: p50 1597 ms, p95 2424 ms, p99 2467 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.caseStates.get: p50 1581 ms, p95 2405 ms, p99 2441 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.documentDemands.list: p50 1581 ms, p95 2403 ms, p99 2441 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.projectDocs.list: p50 262 ms, p95 2380 ms, p99 2539 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.sources.list: p50 1580 ms, p95 2312 ms, p99 2329 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: specs.openPoints.list: p50 1274 ms, p95 2151 ms, p99 2184 ms of 40
+2026-12-31T20:57:25.412Z note: route all at once: me.notifications.unreadCount: p50 407 ms, p95 2004 ms, p99 2004 ms of 8
+2026-12-31T20:57:25.412Z note: often specs.projects.menuCounts: p50 43 ms, p95 167 ms, p99 294 ms of 19905
+2026-12-31T20:57:25.412Z note: often specs.differences.counts: p50 41 ms, p95 131 ms, p99 304 ms of 9536
+2026-12-31T20:57:25.412Z note: often specs.activity.list: p50 58 ms, p95 131 ms, p99 200 ms of 7921
+2026-12-31T20:57:25.412Z note: often specs.projects.getByKey: p50 20 ms, p95 72 ms, p99 133 ms of 6959
+2026-12-31T20:57:25.412Z note: often specs.projects.firstSteps: p50 63 ms, p95 231 ms, p99 403 ms of 6957
+2026-12-31T20:57:25.412Z note: often specs.contents.tree: p50 158 ms, p95 437 ms, p99 1015 ms of 6360
+2026-12-31T20:57:25.412Z note: often specs.contents.get: p50 67 ms, p95 180 ms, p99 274 ms of 6290
+2026-12-31T20:57:25.412Z note: often specs.designDocs.components: p50 45 ms, p95 105 ms, p99 284 ms of 6263
+2026-12-31T20:57:25.412Z note: often specs.designDocs.links: p50 67 ms, p95 175 ms, p99 410 ms of 5933
+2026-12-31T20:57:25.412Z note: often specs.designDocs.mentions: p50 51 ms, p95 135 ms, p99 379 ms of 5933
+2026-12-31T20:57:25.412Z note: often specs.differences.lookedAfter: p50 57 ms, p95 133 ms, p99 355 ms of 5933
+2026-12-31T20:57:25.412Z note: often specs.documentMarks.get: p50 51 ms, p95 133 ms, p99 379 ms of 5933
+2026-12-31T20:57:25.412Z note: often specs.alerts.get: p50 108 ms, p95 299 ms, p99 726 ms of 5932
+2026-12-31T20:57:25.412Z note: often specs.drawings.ofDocument: p50 47 ms, p95 113 ms, p99 363 ms of 5433
+2026-12-31T20:57:25.412Z note: often specs.specs.list: p50 23 ms, p95 70 ms, p99 119 ms of 5102
+2026-12-31T20:57:25.412Z note: often specs.automations.codeDriftOffer: p50 26 ms, p95 88 ms, p99 172 ms of 4504
+2026-12-31T20:57:25.412Z note: often specs.members.list: p50 28 ms, p95 95 ms, p99 168 ms of 4217
+2026-12-31T20:57:25.412Z note: often specs.suggestions.list: p50 31 ms, p95 87 ms, p99 141 ms of 3729
+2026-12-31T20:57:25.412Z note: often specs.projectDocs.list: p50 36 ms, p95 99 ms, p99 477 ms of 3711
+2026-12-31T20:57:25.412Z note: often specs.comments.listThreads: p50 26 ms, p95 92 ms, p99 176 ms of 3610
+2026-12-31T20:57:25.412Z note: often specs.workItems.list: p50 26 ms, p95 84 ms, p99 145 ms of 3547
+2026-12-31T20:57:25.412Z note: often specs.openPoints.list: p50 50 ms, p95 177 ms, p99 531 ms of 3463
+2026-12-31T20:57:25.412Z note: often specs.approvals.get: p50 106 ms, p95 280 ms, p99 502 ms of 3329
+2026-12-31T20:57:25.412Z note: often specs.projectRequests.list: p50 40 ms, p95 103 ms, p99 185 ms of 2963
+2026-12-31T20:57:25.412Z note: often specs.releases.list: p50 79 ms, p95 196 ms, p99 561 ms of 2930
+2026-12-31T20:57:25.412Z note: query other: 4324.1 s in all, 1624635 times, 3 ms each
+2026-12-31T20:57:25.412Z note: query specs.authz.project: 886.1 s in all, 399593 times, 2 ms each
+2026-12-31T20:57:25.413Z note: query specs.authz.role: 775.4 s in all, 380179 times, 2 ms each
+2026-12-31T20:57:25.413Z note: query identity.session_lookup: 506.9 s in all, 203896 times, 2 ms each
+2026-12-31T20:57:25.413Z note: query authz.membership: 410.9 s in all, 207252 times, 2 ms each
+2026-12-31T20:57:25.413Z note: query specs.menu_counts: 269.7 s in all, 13446 times, 20 ms each
+2026-12-31T20:57:25.413Z note: query rate_limit.hit: 229.1 s in all, 104889 times, 2 ms each
+2026-12-31T20:57:25.413Z note: query specs.tree.read: 171.6 s in all, 4426 times, 39 ms each
+2026-12-31T20:57:25.413Z note: query specs.connections.links: 164.5 s in all, 4172 times, 39 ms each
+2026-12-31T20:57:25.413Z note: query specs.authz.document: 149.9 s in all, 49266 times, 3 ms each
+2026-12-31T20:57:25.413Z note: query specs.home.first_steps: 126.8 s in all, 3890 times, 33 ms each
+2026-12-31T20:57:25.413Z note: query specs.activity.list: 102.3 s in all, 5608 times, 18 ms each
+2026-12-31T20:57:25.413Z note: query specs.design_map.documents: 98.3 s in all, 1035 times, 95 ms each
+2026-12-31T20:57:25.413Z note: query specs.feature_designs.by_feature: 92.4 s in all, 4985 times, 19 ms each
+2026-12-31T20:57:25.413Z note: query specs.home.stage_tests: 86.7 s in all, 1123 times, 77 ms each
+2026-12-31T20:57:25.413Z note: failed specs.features.move: 1 (e.g. 409 tree_invalid)
+2026-12-31T20:57:25.413Z note: run in another product 2: done after 2992 s with 40 pages, 4 branches at once
+2026-12-31T20:57:25.413Z note: run in another product 1: done after 3646 s with 40 pages, 4 branches at once
+2026-12-31T20:57:25.413Z note: run in the very large product: done after 5590 s with 80 pages, 6 branches at once
+2026-12-31T20:57:25.413Z note: looking around: p1: specs.standards.design answered 404
+2026-12-31T20:57:25.413Z note: looking around: p2: specs.standards.design answered 404
+2026-12-31T20:57:25.413Z note: looking around: p4: specs.standards.design answered 404
+2026-12-31T20:57:25.413Z note: looking around: p35: specs.standards.design answered 404
+2026-12-31T20:57:25.413Z note: looking around: n41: specs.standards.design answered 404
+2026-12-31T20:57:25.413Z note: looking around: n42: specs.standards.design answered 404
+2026-12-31T20:57:25.413Z note: looking around: n43: specs.standards.design answered 404
+2026-12-31T20:57:25.413Z note: looking around: the feature above the pages of a run was not moved
+2026-12-31T20:57:25.413Z note: a stranger tried 202 routes; 40 opened one page at the same moment, the last one had it after 8613 ms; 34 changed one tree in 1364 ms
+2026-12-31T20:57:25.413Z note: minute 1: 73 pages, p50 199 ms, p95 847 ms, the API has 988 MiB
+2026-12-31T20:57:25.413Z note: minute 2: 62 pages, p50 178 ms, p95 689 ms, the API has 1119 MiB
+2026-12-31T20:57:25.413Z note: minute 3: 72 pages, p50 120 ms, p95 501 ms, the API has 1009 MiB
+2026-12-31T20:57:25.413Z note: minute 4: 71 pages, p50 116 ms, p95 402 ms, the API has 1133 MiB
+2026-12-31T20:57:25.413Z note: minute 5: 71 pages, p50 170 ms, p95 478 ms, the API has 1204 MiB
+2026-12-31T20:57:25.413Z note: minute 6: 68 pages, p50 172 ms, p95 645 ms, the API has 1126 MiB
+2026-12-31T20:57:25.413Z note: minute 7: 89 pages, p50 154 ms, p95 620 ms, the API has 1086 MiB
+2026-12-31T20:57:25.413Z note: minute 8: 78 pages, p50 142 ms, p95 444 ms, the API has 1187 MiB
+2026-12-31T20:57:25.413Z note: minute 9: 70 pages, p50 252 ms, p95 677 ms, the API has 1164 MiB
+2026-12-31T20:57:25.413Z note: minute 10: 63 pages, p50 128 ms, p95 376 ms, the API has 1299 MiB
+2026-12-31T20:57:25.413Z note: minute 11: 74 pages, p50 102 ms, p95 372 ms, the API has 1091 MiB
+2026-12-31T20:57:25.413Z note: minute 12: 72 pages, p50 101 ms, p95 358 ms, the API has 1176 MiB
+2026-12-31T20:57:25.413Z note: minute 13: 71 pages, p50 83 ms, p95 316 ms, the API has 1116 MiB
+2026-12-31T20:57:25.413Z note: minute 14: 79 pages, p50 175 ms, p95 457 ms, the API has 1159 MiB
+2026-12-31T20:57:25.413Z note: minute 15: 65 pages, p50 80 ms, p95 355 ms, the API has 1272 MiB
+2026-12-31T20:57:25.413Z note: minute 16: 83 pages, p50 163 ms, p95 709 ms, the API has 1132 MiB
+2026-12-31T20:57:25.413Z note: minute 17: 74 pages, p50 186 ms, p95 690 ms, the API has 1156 MiB
+2026-12-31T20:57:25.413Z note: minute 18: 72 pages, p50 193 ms, p95 872 ms, the API has 1204 MiB
+2026-12-31T20:57:25.413Z note: minute 19: 83 pages, p50 165 ms, p95 454 ms, the API has 1162 MiB
+2026-12-31T20:57:25.413Z note: minute 20: 78 pages, p50 115 ms, p95 352 ms, the API has 1256 MiB
+2026-12-31T20:57:25.413Z note: minute 21: 69 pages, p50 272 ms, p95 5075 ms, the API has 1201 MiB
+2026-12-31T20:57:25.413Z note: minute 22: 72 pages, p50 169 ms, p95 670 ms, the API has 1160 MiB
+2026-12-31T20:57:25.413Z note: minute 23: 71 pages, p50 104 ms, p95 317 ms, the API has 1124 MiB
+2026-12-31T20:57:25.413Z note: minute 24: 58 pages, p50 153 ms, p95 546 ms, the API has 1214 MiB
+2026-12-31T20:57:25.413Z note: minute 25: 72 pages, p50 98 ms, p95 357 ms, the API has 1193 MiB
+2026-12-31T20:57:25.413Z note: minute 26: 78 pages, p50 160 ms, p95 500 ms, the API has 1161 MiB
+2026-12-31T20:57:25.413Z note: minute 27: 77 pages, p50 123 ms, p95 640 ms, the API has 1142 MiB
+2026-12-31T20:57:25.413Z note: minute 28: 76 pages, p50 115 ms, p95 492 ms, the API has 1236 MiB
+2026-12-31T20:57:25.413Z note: minute 29: 76 pages, p50 240 ms, p95 693 ms, the API has 1353 MiB
+2026-12-31T20:57:25.413Z note: minute 30: 71 pages, p50 228 ms, p95 518 ms, the API has 1232 MiB
+2026-12-31T20:57:25.413Z note: minute 31: 81 pages, p50 236 ms, p95 779 ms, the API has 1183 MiB
+2026-12-31T20:57:25.413Z note: minute 32: 66 pages, p50 196 ms, p95 496 ms, the API has 1287 MiB
+2026-12-31T20:57:25.413Z note: minute 33: 76 pages, p50 182 ms, p95 540 ms, the API has 1182 MiB
+2026-12-31T20:57:25.413Z note: minute 34: 74 pages, p50 102 ms, p95 390 ms, the API has 1155 MiB
+2026-12-31T20:57:25.413Z note: minute 35: 73 pages, p50 169 ms, p95 473 ms, the API has 1125 MiB
+2026-12-31T20:57:25.413Z note: minute 36: 82 pages, p50 176 ms, p95 664 ms, the API has 1241 MiB
+2026-12-31T20:57:25.413Z note: minute 37: 75 pages, p50 139 ms, p95 508 ms, the API has 1194 MiB
+2026-12-31T20:57:25.413Z note: minute 38: 72 pages, p50 261 ms, p95 743 ms, the API has 1204 MiB
+2026-12-31T20:57:25.413Z note: minute 39: 75 pages, p50 221 ms, p95 646 ms, the API has 1182 MiB
+2026-12-31T20:57:25.413Z note: minute 40: 85 pages, p50 213 ms, p95 1148 ms, the API has 1375 MiB
+2026-12-31T20:57:25.413Z note: minute 41: 76 pages, p50 223 ms, p95 979 ms, the API has 1229 MiB
+2026-12-31T20:57:25.413Z note: minute 42: 84 pages, p50 277 ms, p95 713 ms, the API has 1195 MiB
+2026-12-31T20:57:25.413Z note: minute 43: 74 pages, p50 235 ms, p95 770 ms, the API has 1291 MiB
+2026-12-31T20:57:25.413Z note: minute 44: 74 pages, p50 227 ms, p95 607 ms, the API has 1209 MiB
+2026-12-31T20:57:25.413Z note: minute 45: 76 pages, p50 210 ms, p95 681 ms, the API has 1307 MiB
+2026-12-31T20:57:25.413Z note: minute 46: 81 pages, p50 222 ms, p95 667 ms, the API has 1218 MiB
+2026-12-31T20:57:25.413Z note: minute 47: 64 pages, p50 147 ms, p95 840 ms, the API has 1342 MiB
+2026-12-31T20:57:25.413Z note: minute 48: 89 pages, p50 177 ms, p95 475 ms, the API has 1186 MiB
+2026-12-31T20:57:25.413Z note: minute 49: 75 pages, p50 159 ms, p95 624 ms, the API has 1297 MiB
+2026-12-31T20:57:25.413Z note: minute 50: 68 pages, p50 224 ms, p95 633 ms, the API has 1256 MiB
+2026-12-31T20:57:25.413Z note: minute 51: 79 pages, p50 228 ms, p95 1068 ms, the API has 1255 MiB
+2026-12-31T20:57:25.413Z note: minute 52: 79 pages, p50 160 ms, p95 679 ms, the API has 1393 MiB
+2026-12-31T20:57:25.413Z note: minute 53: 71 pages, p50 284 ms, p95 774 ms, the API has 1222 MiB
+2026-12-31T20:57:25.413Z note: minute 54: 75 pages, p50 161 ms, p95 635 ms, the API has 1315 MiB
+2026-12-31T20:57:25.413Z note: minute 55: 80 pages, p50 171 ms, p95 562 ms, the API has 1199 MiB
+2026-12-31T20:57:25.413Z note: minute 56: 82 pages, p50 159 ms, p95 634 ms, the API has 1311 MiB
+2026-12-31T20:57:25.413Z note: minute 57: 66 pages, p50 205 ms, p95 510 ms, the API has 1261 MiB
+2026-12-31T20:57:25.413Z note: minute 58: 77 pages, p50 214 ms, p95 621 ms, the API has 1373 MiB
+2026-12-31T20:57:25.413Z note: minute 59: 70 pages, p50 238 ms, p95 591 ms, the API has 1233 MiB
+2026-12-31T20:57:25.413Z note: minute 60: 78 pages, p50 131 ms, p95 618 ms, the API has 1297 MiB
+2026-12-31T20:57:25.413Z note: minute 61: 49 pages, p50 301 ms, p95 734 ms, the API has 996 MiB
+2026-12-31T20:57:25.413Z note: minute 62: 51 pages, p50 175 ms, p95 491 ms, the API has 1086 MiB
+2026-12-31T20:57:25.413Z note: minute 63: 25 pages, p50 111 ms, p95 273 ms, the API has 1014 MiB
+2026-12-31T20:57:25.413Z note: minute 64: 59 pages, p50 196 ms, p95 1363 ms, the API has 996 MiB
+2026-12-31T20:57:25.413Z note: minute 65: 69 pages, p50 135 ms, p95 430 ms, the API has 1092 MiB
+2026-12-31T20:57:25.413Z note: minute 66: 80 pages, p50 105 ms, p95 382 ms, the API has 1234 MiB
+2026-12-31T20:57:25.413Z note: minute 67: 79 pages, p50 176 ms, p95 422 ms, the API has 1111 MiB
+2026-12-31T20:57:25.413Z note: minute 68: 78 pages, p50 201 ms, p95 452 ms, the API has 1307 MiB
+2026-12-31T20:57:25.413Z note: minute 69: 76 pages, p50 185 ms, p95 633 ms, the API has 1170 MiB
+2026-12-31T20:57:25.413Z note: minute 70: 76 pages, p50 230 ms, p95 740 ms, the API has 1145 MiB
+2026-12-31T20:57:25.413Z note: minute 71: 79 pages, p50 151 ms, p95 674 ms, the API has 1279 MiB
+2026-12-31T20:57:25.413Z note: minute 72: 80 pages, p50 241 ms, p95 730 ms, the API has 1142 MiB
+2026-12-31T20:57:25.413Z note: minute 73: 86 pages, p50 215 ms, p95 620 ms, the API has 1260 MiB
+2026-12-31T20:57:25.413Z note: minute 74: 66 pages, p50 207 ms, p95 742 ms, the API has 1155 MiB
+2026-12-31T20:57:25.413Z note: minute 75: 82 pages, p50 176 ms, p95 658 ms, the API has 1116 MiB
+2026-12-31T20:57:25.413Z note: minute 76: 72 pages, p50 193 ms, p95 601 ms, the API has 1219 MiB
+2026-12-31T20:57:25.413Z note: minute 77: 73 pages, p50 181 ms, p95 790 ms, the API has 1118 MiB
+2026-12-31T20:57:25.413Z note: minute 78: 76 pages, p50 152 ms, p95 598 ms, the API has 1229 MiB
+2026-12-31T20:57:25.413Z note: minute 79: 70 pages, p50 156 ms, p95 667 ms, the API has 1299 MiB
+2026-12-31T20:57:25.413Z note: minute 80: 69 pages, p50 263 ms, p95 554 ms, the API has 1203 MiB
+2026-12-31T20:57:25.413Z note: minute 81: 77 pages, p50 157 ms, p95 612 ms, the API has 1163 MiB
+2026-12-31T20:57:25.413Z note: minute 82: 72 pages, p50 173 ms, p95 790 ms, the API has 1112 MiB
+2026-12-31T20:57:25.413Z note: minute 83: 81 pages, p50 187 ms, p95 466 ms, the API has 1210 MiB
+2026-12-31T20:57:25.413Z note: minute 84: 79 pages, p50 127 ms, p95 524 ms, the API has 1145 MiB
+2026-12-31T20:57:25.413Z note: minute 85: 64 pages, p50 214 ms, p95 963 ms, the API has 1268 MiB
+2026-12-31T20:57:25.413Z note: minute 86: 81 pages, p50 225 ms, p95 1011 ms, the API has 1163 MiB
+2026-12-31T20:57:25.413Z note: minute 87: 76 pages, p50 230 ms, p95 579 ms, the API has 1261 MiB
+2026-12-31T20:57:25.413Z note: minute 88: 84 pages, p50 197 ms, p95 727 ms, the API has 1210 MiB
+2026-12-31T20:57:25.413Z note: minute 89: 78 pages, p50 149 ms, p95 495 ms, the API has 1316 MiB
+2026-12-31T20:57:25.413Z note: minute 90: 85 pages, p50 135 ms, p95 442 ms, the API has 1199 MiB
+2026-12-31T20:57:25.413Z note: minute 91: 75 pages, p50 174 ms, p95 519 ms, the API has 1333 MiB
+2026-12-31T20:57:25.413Z note: minute 92: 63 pages, p50 195 ms, p95 689 ms, the API has 1198 MiB
+2026-12-31T20:57:25.413Z note: minute 93: 77 pages, p50 217 ms, p95 545 ms, the API has 1305 MiB
+2026-12-31T20:57:25.413Z note: minute 94: 80 pages, p50 417 ms, p95 1866 ms, the API has 1319 MiB
+2026-12-31T20:57:25.413Z note: minute 95: 2 pages, p50 100 ms, p95 596 ms, the API has 1105 MiB
+2026-12-31T20:57:25.413Z note: the API keeps more string: 719669, then 739108
+2026-12-31T20:57:25.413Z note: the API keeps more Object: 937591, then 943776
+2026-12-31T20:57:25.413Z note: the API keeps more FunctionCodeBlock: 13556, then 15094
+2026-12-31T20:57:25.413Z note: the API keeps more Array: 292086, then 293352
+2026-12-31T20:57:25.413Z note: the API keeps more Structure: 140037, then 140303
+2026-12-31T20:57:25.413Z note: the API keeps more FunctionExecutable: 65098, then 65286
+2026-12-31T20:57:25.413Z note: the API keeps more UnlinkedFunctionCodeBlock: 8610, then 8751
+2026-12-31T20:57:25.413Z note: the API keeps more StructureRareData: 11951, then 12064
+2026-12-31T20:57:25.413Z note: the API keeps more SymbolTable: 40000, then 40082
+2026-12-31T20:57:25.413Z note: the API keeps more AsyncFunction: 35764, then 35839
+2026-12-31T20:57:25.413Z note: the API keeps more SparseArrayValueMap: 6139, then 6201
+2026-12-31T20:57:25.413Z note: the API keeps more UnlinkedFunctionExecutable: 101222, then 101259
+2026-12-31T20:57:25.413Z result: infra/load/results/local/2026-12-31T19-19-46-821Z-S1.json
+2026-12-31T20:57:25.415Z == /home/user/wt2/infra/load/results/local/2026-12-31T19-19-46-821Z-S1.json
+2026-12-31T20:57:25.415Z fail                S1 specs-pages-over: pages whose p95 is a second or more: measured 5 count, budget == 0 count
+2026-12-31T20:57:25.415Z fail                S1 specs-routes-over: routes whose p95 is a second or more: measured 2 count, budget == 0 count
+2026-12-31T20:57:25.415Z pass                S1 specs-page-p95: a page of the large product is there, p95 of all pages: measured 650 ms, budget < 1000 ms
+2026-12-31T20:57:25.415Z fail                S1 specs-together: all forty open one page at the same moment: the last one has it: measured 8613 ms, budget < 5000 ms
+2026-12-31T20:57:25.415Z pass                S1 specs-errors: requests that ended with an error, without those during a kill: measured 0.000%, budget < 0.100%
+2026-12-31T20:57:25.415Z pass                S1 specs-memory: what the API keeps in memory at the end, beside a sixth of the time: measured 3.90%, budget < 5.00%
+2026-12-31T20:57:25.415Z pass                S1 specs-connections: connections to the database at the end, more than at a sixth of the time: measured -3 count, budget <= 2 count
+2026-12-31T20:57:25.415Z pass                S1 specs-lost: comments, items, questions and typed lines that are gone: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.415Z pass                S1 specs-doubled: the same, there twice: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.415Z pass                S1 specs-tree: mistakes in the tree of the features: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.415Z pass                S1 specs-leaks: routes that answered somebody of another organisation: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.415Z pass                S1 specs-logged: lines in the logs with a secret, or with what somebody wrote: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.415Z pass                S1 specs-answers-missing: questions to the agent without an answer: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.415Z pass                S1 specs-neighbour-p95: a page of the other organisation beside the forty people, p95: measured 422 ms, budget < 1000 ms
+2026-12-31T20:57:25.415Z pass                S1 specs-runs: long runs that came to their end beside the forty people: measured 3 count, budget == 3 count
+2026-12-31T20:57:25.415Z pass                S1 specs-run-pages: pages of these runs that are missing, there twice or at a wrong place: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.416Z pass                S1 specs-run-problems: pages of these runs that nobody could take over, and runs that stopped: measured 0 count, budget == 0 count
+2026-12-31T20:57:25.416Z S1 failed: 3 of 17 thresholds (local, scale 1)
+2026-12-31T20:57:25.416Z not annotated: no metrics store

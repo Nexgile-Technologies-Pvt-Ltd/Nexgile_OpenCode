@@ -6,7 +6,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatMessage, AgentChatProposal } from '@nexgile/platform-client'
-import { changedFeedback, PROPOSAL_APPLIED } from '../applied'
+import { changedFeedback, changedHere, PROPOSAL_APPLIED } from '../applied'
+import { StreamWay } from '../../../../notifications/stream-way'
 import { BREAK_SAID_AFTER_MS, chatTitleOf, createChatStore, RECONNECT_MAX_MS, RECONNECT_MS, STREAM_SILENCE_MS, type ChatClient } from '../store'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -88,14 +89,16 @@ function setup(answers: Record<string, (input: { params?: Record<string, string>
       return new Response((stream as Stream).body)
     },
   } as unknown as ChatClient
+  const way = new StreamWay({ greetedMs: 4_001 })
   const store = createChatStore({
     client,
     orgId: ORG,
     projectId: PROJECT,
     newKey: () => `key-${++key}`,
+    way,
     setTimer: (fn, ms) => {
       // LIV-2's watch over the stream (store-progress.test.ts) opens nothing here
-      if (ms !== BREAK_SAID_AFTER_MS && ms !== STREAM_SILENCE_MS) timers.push({ fn, ms })
+      if (ms !== BREAK_SAID_AFTER_MS && ms !== STREAM_SILENCE_MS && ms !== way.times.greetedMs) timers.push({ fn, ms })
       return timers.length
     },
     clearTimer: () => {},
@@ -444,8 +447,9 @@ describe('the open chat', () => {
     await running.cancel()
     expect(running.snapshot().problem).toEqual(inQuestion as never)
     const deleted = await open([question('Q'), message({ status: 'done', text: 'A.' })])
-    expect(await deleted.remove(CHAT)).toBe(false)
-    expect(deleted.snapshot().problem).toEqual({ key: 'specs.agent.chat.errors.chatGone' })
+    // to delete it is what was wanted, so there is nothing to say
+    expect(await deleted.remove(CHAT)).toBe(true)
+    expect(deleted.snapshot()).toMatchObject({ problem: null, chatId: null, messages: [] })
   })
 
   test('a first question refused with 404 is not a chat that is gone: there is none yet', async () => {
@@ -511,6 +515,7 @@ describe('the open chat', () => {
       globalThis.window = before
     }
     expect(heard.map((event) => [changedFeedback(event, ORG), changedFeedback(event, OTHER)])).toEqual([[true, false]])
+    expect(heard.map((event) => [changedHere(event, ORG), changedHere(event, OTHER)])).toEqual([[true, false]])
   })
 
   test('AGT-2.2: a confirmed move or delete sends confirm: true; refused without it, the sentence says to confirm', async () => {

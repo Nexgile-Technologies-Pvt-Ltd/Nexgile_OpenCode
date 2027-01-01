@@ -15,6 +15,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { savedAt } from '../support/downloads.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -109,7 +110,7 @@ test('two years beside each other under the sentence, all lines, the file, and t
   await card(page).locator('[data-answer-csv]').click()
   const saved = await file
   expect(saved.suggestedFilename()).toMatch(/\.csv$/)
-  const lines = (await readFile(await saved.path(), 'utf8')).split('\r\n')
+  const lines = (await readFile(await savedAt(saved), 'utf8')).split('\r\n')
   expect(lines[1]).toBe('2025-01,410000')
   expect(lines.filter((line) => line !== '')).toHaveLength(25)
 
@@ -256,7 +257,7 @@ test('one figure, no line, a list with text from outside, a part only, and a rea
   const file = page.waitForEvent('download')
   await last.locator('[data-answer-csv]').click()
   // a program for tables would run a cell that begins with "="
-  expect(await readFile(await (await file).path(), 'utf8')).toContain("'=1+1")
+  expect(await readFile(await savedAt(await file), 'utf8')).toContain("'=1+1")
   await expectAccessible(page)
 
   // the agent asked twice, and the second time it failed: the table of the first one stands there

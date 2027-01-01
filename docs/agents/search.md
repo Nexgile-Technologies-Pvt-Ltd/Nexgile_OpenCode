@@ -28,7 +28,7 @@ In Studio, the page **Documents** of a project has the choice as "How a question
 - What an agent gets for each part is the same as with words: title, place, version and text, through the same rules, limits, [checks of the content](content-checks.md) and the same record.
 - An older Runtime does not know `by`, and refuses the package.
 
-**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, the model does not answer, or the rules of the area keep the question from it. A search never fails because of this. The note stands in the record of the run.
+**When the meaning cannot be compared, the words are,** and the agent gets a note with its result that says so and why: no model is set up, the documents are still being read, the model does not answer, somebody has stopped it, or the rules of the area keep the question from it. A search never fails because of this. The note stands in the record of the run.
 
 A [test of the package](tests.md) has no index and no model: it compares words and gives the same note. Try a search by meaning in a Runtime for tests.
 
@@ -136,7 +136,7 @@ Until then the release answers with its words, and says so. A release that was a
 - A document that did not change since another release takes over the vectors of that one.
 - **When a release is deleted, its index goes in the same step.**
 - **Another model** in the settings means that everything is read again. As long as that takes, the vectors of the old model answer, when its connection is still in the settings. Then the new ones do, and the old ones are deleted. A [knowledge base](knowledge-bases.md#measure-a-base) with known questions is measured then by itself, and its owner hears when it finds less than before.
-- While the area or the whole Runtime [is stopped](stops.md), no document is read.
+- While the area, the whole Runtime, the model or its connection [is stopped](stops.md), no document is read and no question goes to the model. The words are compared, and whoever asks hears that somebody has stopped it. At most 15 seconds after the stop is over, the reading goes on by itself.
 
 ## When something is wrong
 
@@ -167,6 +167,8 @@ On a machine in the cloud with four virtual processors (Intel Xeon, 2.1 GHz), 16
 | **All 60** | **21** | **58** | **58 (97 %)** |
 
 No question was worse off with `both` than with words. Of 20 questions that the documents do not answer, 15 found nothing by meaning.
+
+**And in another store?** The same 60 questions, with the vectors in each [vector store of your company](knowledge-bases.md): 58 in every one in which the Runtime keeps the index. In an index that a company fills itself, where the store looks for the words in its own way, 55 or 56. Vertex AI RAG Engine and Neptune Database compare no vectors of ours in an index that a company fills. What these two find by themselves is not measured, because the made-up services know only words. All stores but the databases in PostgreSQL were made-up services here (`own-index-everywhere.integration.ts`). In 10,292 tries, nobody found a part that was not for them.
 
 **What do the settings of a knowledge base change?** The same 60 questions, and 20 that no document answers:
 
@@ -235,6 +237,22 @@ TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/knowledge
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts [--parts 100000] [--without-pgvector]
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts --read docs --pages 1000
 ```
+
+### Newer documents first
+
+[Newer documents count more](knowledge-bases.md#newer-documents-count-more) in a base that says so. 40 pairs of an old and a new text about the same thing, five to ten years apart, and a question to each (`scripts/knowledge-search-eval/newest.json`). How often is the new one the first part that is found? And for how many of the 60 questions above does the right part stand lower than before, when their documents have made-up days of the last ten years that say nothing about what is right?
+
+| Setting | The new one stands first, of 40 | Of 60 other questions are worse off |
+| --- | --- | --- |
+| Not at all | 1 | 0 |
+| `a_little` (730 days, never below 0.9) | 11 | **0** |
+| 90 days, never below 0.3 | 13 | 3 |
+| 400 days, never below 0.3 | 30 | 16 |
+| `much` (730 days, never below 0.3) | **38 (95 %)** | 22 |
+
+A short time is no stronger setting: after 90 days, a text of one year and one of three have both reached the floor, and nothing tells them apart but the last look at two that fit alike.
+
+**What it costs.** In 100,000 parts of 1,000 documents a search took 85 to 89 ms in the middle without the age and 86 to 90 ms with it: between 1.3 and 1.6 ms more. `apps/agent-runtime/scripts/measure-search.ts` measures it too, and fails at 5 ms.
 
 ### Several bases as one
 

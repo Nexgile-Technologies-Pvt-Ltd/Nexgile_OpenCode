@@ -31,7 +31,7 @@ test.beforeEach(async ({ page, org, consoleGuard, requestGuard }) => {
 })
 test.afterEach(async ({ page, org }) => {
   await page.goto('about:blank').catch(() => {})
-  await signInAs(page, org.owner.email, '/account')
+  await signInAs(page, org.owner.email, '/unsubscribe')
   await setIncidents(page.request, org, false)
   await deleteWorkspaces(org)
 })

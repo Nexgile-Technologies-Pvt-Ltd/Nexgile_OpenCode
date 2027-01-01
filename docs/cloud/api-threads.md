@@ -147,13 +147,19 @@ Each begins with `/api/v1/orgs/:orgId/threads`, where `:orgId` is the id of your
 | Call | What it does | Right |
 | --- | --- | --- |
 | `POST` | Starts a thread. Answers 202 at once; the thread is `queued` | `threads:write` |
-| `GET` | Lists threads, those that changed last first. `state` and `door` take one or several values with commas, `workspaceId`, `person` takes `me` or an id, `since` a time | `threads:read` |
+| `GET` | Lists threads, those that changed last first. `state` and `door` take one or several values with commas, `workspaceId`, `person` takes `me` or an id, `since` a time, `id` the first characters of an id, at least 4 | `threads:read` |
 | `GET /:id` | How it stands. With `waitFor=change` it waits for the next change | `threads:read` |
 | `POST /:id/messages` | `answer` answers its question, `text` gives it more work, also after it ended | `threads:write` |
-| `GET /:id/messages` | What was written in it, the oldest first. `after` takes the id of the last message that you have | `threads:read` |
+| `GET /:id/messages` | What was written in it, the oldest first. `after` takes the id of the last message that you have. With `steps=true` also what the agent does in between: `from` is `step`, `tool` names what it used, `step` says how far it is, and `text` with what | `threads:read` |
 | `GET /:id/changes` | The files that its branch changes, with the number of lines | `threads:read` |
+| `GET /:id/patch` | The changes as `git apply` takes them, see [below](#changes-that-you-did-not-push) | `threads:read` |
+| `GET /:id/asks` | What it asks to be allowed, such as a command. `mayAnswer` says whether you may answer it | `threads:read` |
+| `POST /:id/asks/:askId` | `answer` is `approve`, `allow_thread` or `deny` | none: only a person who is signed in, in the app or in the terminal with `nexgile cloud watch` |
 | `POST /:id/stop` | Stops it | `threads:write` |
 | `GET /:id/calls` | What was sent to its `callbackUrl`, and what your address answered | `threads:read` |
+
+`GET /api/v1/threads/places` tells where you may start threads: your organisations, and with `remote` (`owner/name`, or an address as Git knows it) the
+repository that it names there. `refused` says why an organisation does not let you.
 
 `GET /api/v1/openapi.json` has every field, and generators of clients read it.
 
@@ -168,11 +174,29 @@ Each begins with `/api/v1/orgs/:orgId/threads`, where `:orgId` is the id of your
 | `permissionMode` | `safe` changes nothing, `ask` asks before each change, `guarded` works as the threads of the workspace do. It only takes rights away |
 | `budgetUsd` | What it may spend. Without one it has the usual budget of your organisation |
 | `baseBranch` | The branch it starts from. Without one it is the default branch |
-| `openPullRequest` | `true`: it opens a pull request when it is done. It never merges one |
+| `openPullRequest` | `false`: its changes stay on its branch. Without it, or with `true`, it opens a pull request when it changed something. It never merges one |
+| `changes` | Changes that are at no host yet, see [below](#changes-that-you-did-not-push) |
 | `callbackUrl` | An address that hears of each change, see below |
 
 A new workspace waits until its owner opened it and trusted the repository: `needs_you`, with `trust` in `question.needs`. Use a
 workspace that worked with the repository before, or name it with `workspaceId`.
+
+## Changes that you did not push
+
+A thread can begin with changes that are only in your folder. Send them with the start: `baseCommit` is the whole id of a commit that your Git host
+has, and `patch` is what `git diff --binary --full-index` with that id prints, up to 5 MB.
+
+```json
+{ "repository": "acme/shop", "task": "…", "changes": { "baseCommit": "6f1c…", "patch": "diff --git a/…" } }
+```
+
+- The folder of the thread begins at that commit, with your changes in it and not committed. They become part of what the thread changes.
+- A patch that is not UTF-8 goes in base64, with `"encoding": "base64"`.
+- Whoever starts it needs the right to change files in the workspace. The platform keeps the changes only until the workspace has them.
+- A workspace that is too old for it does not start the thread without them: it ends with `workspace_too_old`.
+
+`GET /:id/patch` gives back what the thread changed. `patch` goes onto `baseCommit`, or, when you sent changes, onto those: `sent` are they. With
+`tooLarge` there are more than 8 MB, and its branch has them. The workspace is not woken for it: `state` is `asleep` then.
 
 ## The states
 
@@ -191,7 +215,8 @@ code host does not answer for 20 seconds does it come later, as a change of its 
 
 `version` rises with each change. Give it with `waitFor=change`, and nothing is missed between two calls: when the thread is newer
 already, the answer comes at once. Only what the thread cost (`costUsd`) grows without a new version. Do not ask in a loop
-without `waitFor`; a token makes at most 300 reading calls in a minute.
+without `waitFor`: a token of the organisation makes at most 300 reading calls in a minute, and so does a person with all their tokens together.
+Starts, messages, answers and stops are 60 in a minute each for a token, and 120 for the tokens that the same person made.
 
 With `costKnown: false` the AI model of the thread has no price. Then nobody knows what the thread cost, `costUsd` is 0, and its budget does not stop
 it. An administrator gives the model a price under **Settings, AI**.
@@ -271,11 +296,11 @@ Every refusal has `error.code` and a sentence in `error.message`. For limits, `e
 | 400 | A field is missing, unknown or wrong. `details` names it |
 | 401 | The token is wrong, revoked or ended |
 | 402 | The organisation spent its budget of the day for threads, or too many threads wait |
-| 403 | The token lacks the right (`details.requiredScopes`), your role does not allow it, no workspace was named for the service token, or the switch is off |
+| 403 | The token lacks the right (`details.requiredScopes`), your role does not allow it, no workspace was named for the service token, the switch is off, or an administrator closed the API as a way in (`details.reason` is `door_closed`). A closed way in refuses a start, a message and an answer; you can still read threads and stop them |
 | 404 | The thread, the workspace or the repository is not there, or you may not see it |
 | 409 | It is not possible now. `details.reason` says why, such as `no_question` for an answer when the thread asks nothing any more |
 | 422 | The budget is over what one thread may have |
-| 429 | Too many threads in an hour or a day, or too many calls in a minute. Wait for `Retry-After` seconds |
+| 429 | Too many threads in an hour or a day, too many calls in a minute, or very many that start in the same moment. Wait for `Retry-After` seconds |
 
 The numbers of your organisation can be asked from an owner. The usual ones: 30 threads an hour and 200 a day for one token, and 20 threads an
 hour for one person.

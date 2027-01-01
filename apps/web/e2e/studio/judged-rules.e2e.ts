@@ -14,6 +14,7 @@ import type { z } from 'zod'
 import { digestOfRule, toMeasure } from '../../../../packages/agent-runtime/src/content-checks/judged/texts.ts'
 import { MadeUpRuntime, REAL_AREA, TEST_AREA } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { expectNoBarOver } from '../support/bars.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
@@ -318,6 +319,10 @@ test('what goes wrong is said where it happened, and nothing that somebody wrote
   await judge.tries({ rules: [], asked: 3, without: { why: 'too_slow', then: 'ask' }, calls: 1, costUsd: '0', tookMs: 10_000 }, { verdict: 'ask', found: [{ what: 'mark', mark: 'speaks_to_model', words: 'x', places: ['to_system'], then: 'note', count: 1 }] })
   await expect(page.locator('[data-judged-without="too_slow"]')).toHaveText('The model needed longer than the rules allow. A person decides.')
   await expect(card(page, 'judged-try')).toContainText('The other content rules found 1 more thing.')
+  // an area that does not have the part: that nothing was found would say too little
+  await page.locator('[data-judged-check]').click()
+  await judge.tries(undefined, { gaps: [{ gap: 'rule', name: 'content.judged', why: 'no_part' }] })
+  await expect(page.locator('[data-judged-found="none"]')).toHaveText('The rule “Checks by a model”: this area does not have the part “Rules of the organization” switched on.')
   await page.locator('[data-judged-check]').click()
   await judge.takes()
   await page.locator('[data-judged-stop-try]').click()
@@ -392,7 +397,7 @@ test('with the keyboard alone', async ({ page, org }) => {
   await expect.poll(focused).not.toBe('nothing')
 })
 
-test('thirty rules with a hundred texts each, all standards and two hundred areas are there at once', async ({ page, org }) => {
+test('@speed thirty rules with a hundred texts each, all standards and two hundred areas are there at once', async ({ page, org }) => {
   test.slow()
   await makeProject(page.request, org, 'Refunds', PACKAGE)
   const own = Array.from({ length: 30 }, (_, n) => ({
@@ -431,4 +436,8 @@ test('thirty rules with a hundred texts each, all standards and two hundred area
     await expectNoSidewaysScroll(page, name)
   }
   await shot(page, 'many')
+  // the head of the long table stays above its lines, and nobody presses a button that it hides
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.locator('[data-judged-start]').last().focus()
+  await expectNoBarOver(page, 'Shift+Tab', 20)
 })

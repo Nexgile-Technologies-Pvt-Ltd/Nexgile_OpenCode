@@ -34,7 +34,10 @@ export interface CaseCourse {
   claim?: QuotedWords | null;
   /** The reader finds it not needed (`why`), and the words of the requirement bring it up: it counts when the writer says so too. */
   doubt: boolean;
-  /** What a reader said and another one refused (`why`): the writer decides between them. */
+  /**
+   * What a reader said and another one refused (`why`): the writer decides between them. Without a `why` nobody refused it, and only its words say nothing of
+   * the case: it counts when the writer says nothing either.
+   */
   first?: FirstSaid | null;
   /** What a person is asked. */
   question: AskedQuestion | null;
@@ -95,9 +98,15 @@ function leftOver(ask: string, one: CaseCourse, key: string): AskedQuestion {
   return { question: ask, why: one.why, answers: [], who: null, key, reasons: writer ? { writer: cut(writer, DEPTH_CHARS.why), reader: one.why } : null };
 }
 
+/** A gap of which the readers did not say that it is one, when nobody closes it: it is what they said. Null: it is a gap. */
+function asTheySaid(one: CaseCourse): CaseCourse | null {
+  if (one.doubt) return { ...one, is: 'not_needed', doubt: false };
+  return one.first?.is === 'answered' && one.why === '' ? { ...one, is: 'answered', at: one.first.at, first: null } : null;
+}
+
 /** What nobody closed after the last round: a question for each case, and a word to a person for each finding. */
 function leaveToPeople(c: RequirementCourse, askOf: (caseId: string) => string): RequirementCourse {
-  const left = (id: string, one: CaseCourse): CaseCourse => (one.doubt ? { ...one, is: 'not_needed', doubt: false } : { ...one, is: 'question', question: leftOver(askOf(id), one, `left:${id}`) });
+  const left = (id: string, one: CaseCourse): CaseCourse => asTheySaid(one) ?? { ...one, is: 'question', question: leftOver(askOf(id), one, `left:${id}`) };
   const cases = Object.fromEntries(Object.entries(c.cases).map(([id, one]) => [id, one.is === 'gap' ? left(id, one) : one]));
   return { ...c, step: 'done', tries: 0, cases, findings: c.findings.map((f) => (f.is === 'gap' ? { ...f, is: 'told' } : f)) };
 }
@@ -228,7 +237,7 @@ export function afterFill(c: RequirementCourse, fill: RequirementFill | null, o:
 
 /** A check that ends early (stopped, no budget, an error): what nobody looked at is said to be so, and what is missing stays missing. */
 export function endedEarly(c: RequirementCourse): RequirementCourse {
-  return { ...c, step: 'done', tries: 0, cases: Object.fromEntries(Object.entries(c.cases).map(([id, one]) => [id, one.is === 'look' ? { ...one, is: 'not_looked' as const } : one.is === 'gap' && one.doubt ? { ...one, is: 'not_needed' as const, doubt: false } : one])), findings: c.findings.map((f) => (f.is === 'gap' ? { ...f, is: 'told' as const } : f)) };
+  return { ...c, step: 'done', tries: 0, cases: Object.fromEntries(Object.entries(c.cases).map(([id, one]) => [id, one.is === 'look' ? { ...one, is: 'not_looked' as const } : one.is === 'gap' ? (asTheySaid(one) ?? one) : one])), findings: c.findings.map((f) => (f.is === 'gap' ? { ...f, is: 'told' as const } : f)) };
 }
 
 /** What the line of an answer says. */

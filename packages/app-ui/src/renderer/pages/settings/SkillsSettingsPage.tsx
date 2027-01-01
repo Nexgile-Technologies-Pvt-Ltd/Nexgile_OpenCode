@@ -19,6 +19,7 @@
  */
 
 import * as React from 'react'
+import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, FileText, FolderOpen, GitBranch, Library, Pencil, Plus, RefreshCw, Settings2, Store, Trash2, XCircle } from 'lucide-react'
@@ -37,6 +38,7 @@ import {
   type SkillOverrideState,
 } from '@nexgile/shared/skills/overrides'
 import type { OrgSkillsError, OrgSkillsRepositoryState, OrgSkillsState } from '@nexgile/shared/skills/org-skills-types'
+import { builtIn } from '@nexgile/shared/i18n/built-in'
 import {
   sortSkillRows,
   unusedSkillsToNameOnly,
@@ -57,7 +59,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { navigate, routes } from '@/lib/navigate'
 import { isReadOnlySkill } from '@/lib/read-only-skills'
 import { closeSettings, openFileFromSettings, openReadOnlyFileInWorkbench } from '@/atoms/workbench'
-import { useHostCapabilities } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
@@ -66,8 +68,10 @@ import { useCustomModes } from '@/hooks/useCustomModes'
 import { useListedModes } from '@/hooks/useListedModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
 import { SKILL_MCP_STATE_LABEL_KEYS } from '@/components/mcp/SkillMcpServers'
-import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
+import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle, useSettingOff } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
+import { unlessTypedOn, useSameOpening } from '@/hooks/useTypedOn'
+import { SavingFields } from '@/components/ui/saving-fields'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -151,16 +155,17 @@ function SkillSuggestions({ view, onSaved }: { view: SkillsSettingsView; onSaved
 
 // ── Skill list size ─────────────────────────────────────────────────────
 
-const DIGIT_GROUP_SEPARATOR = new Intl.NumberFormat().formatToParts(10000).find(part => part.type === 'group')?.value ?? ','
+const digitGroupSeparator = () => new Intl.NumberFormat(shownLocale()).formatToParts(10000).find(part => part.type === 'group')?.value ?? ','
 
 function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: () => void }) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const [text, setText] = useState(view.listSize.setting === null ? '' : String(view.listSize.setting))
   useEffect(() => {
     setText(view.listSize.setting === null ? '' : String(view.listSize.setting))
   }, [view.listSize.setting])
   // The limits are shown with toLocaleString(), so read the same locale's digit grouping back
-  const value = parseSkillListBudgetInput(text, DIGIT_GROUP_SEPARATOR)
+  const value = parseSkillListBudgetInput(text, digitGroupSeparator())
   const invalid = value !== null && !isValidSkillListBudget(value)
   const save = async () => {
     if (invalid || value === view.listSize.setting) return
@@ -184,6 +189,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
               className="w-44"
               inputMode="numeric"
               placeholder={t('settings.skills.listSize.automatic')}
+              readOnly={isOff}
               value={text}
               onChange={(e) => setText(e.target.value)}
               onBlur={() => { void save() }}
@@ -194,7 +200,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
           </div>
           {invalid && (
             <div role="alert" className="text-label-sm text-destructive">
-              {t('settings.skills.listSize.invalid', { min: SKILL_LIST_BUDGET_MIN.toLocaleString(), max: SKILL_LIST_BUDGET_MAX.toLocaleString() })}
+              {t('settings.skills.listSize.invalid', { min: SKILL_LIST_BUDGET_MIN.toLocaleString(shownLocale()), max: SKILL_LIST_BUDGET_MAX.toLocaleString(shownLocale()) })}
             </div>
           )}
           <div className="text-label-sm text-secondary" data-testid="skill-list-counts">
@@ -203,7 +209,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
               full: summary.full,
               nameOnly: summary.nameOnly,
               notListed: summary.notListed,
-              budget: summary.budget.toLocaleString(),
+              budget: summary.budget.toLocaleString(shownLocale()),
             })}
           </div>
         </div>
@@ -373,15 +379,18 @@ function mcpLine(t: (key: string, options?: Record<string, unknown>) => string, 
 
 function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeName }: SkillRowProps) {
   const { t } = useTranslation()
-  const readOnly = isReadOnlySkill(row)
-  const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : t('settings.skills.editSkill')
+  const isOff = useSettingOff()
+  const mayWrite = useRoleAllows('skills:setModes')
+  const readOnly = isReadOnlySkill(row) || !mayWrite
+  const viewLabel = row.source === 'builtin' ? t('settings.skills.builtin.view') : row.source === 'org' ? t('settings.skills.org.view') : mayWrite ? t('settings.skills.editSkill') : t('agents.new.openFile')
   const offeredFor = pathsLine(t, row)
   const mcp = mcpLine(t, row)
   // In the cloud the computer belongs to this one workspace, so there is nothing to choose between
   const ownComputer = useHostCapabilities().kind === 'web'
   return (
-    <li className="flex items-start gap-3 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
-      <div className="min-w-0 flex-1">
+    // on a phone the choice stands below the text: beside it only a few letters of a line have room
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3.5 py-2.5" data-skill-row={row.slug} data-skill-state={row.state}>
+      <div className="min-w-0 flex-1 basis-56">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-label font-medium text-primary">{row.name}</span>
           <span className="text-label-sm text-tertiary">/{row.slug}</span>
@@ -410,7 +419,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             </span>
           )}
         </div>
-        <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{row.description}</div>
+        <div className="mt-0.5 line-clamp-2 text-label-sm text-secondary">{builtIn(row.description)}</div>
         {offeredFor && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-paths>{offeredFor}</div>}
         {mcp && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-mcp={row.mcp?.state}>{mcp}</div>}
         {row.mcp?.problem && (
@@ -420,8 +429,8 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
           {t('settings.skills.usage.uses', { count: row.usesInWindow, days: windowDays })}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Select value={row.state} onValueChange={(state) => onChange(row, state as SkillOverrideState, row.scope)}>
+      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
+        <Select disabled={isOff} value={row.state} onValueChange={(state) => onChange(row, state as SkillOverrideState, row.scope)}>
           <SelectTrigger className="h-control-sm w-[220px] text-label-sm" aria-label={t('settings.skills.overrides.stateLabel', { name: row.slug })} data-skill-state-select={row.slug}>
             <SelectValue />
           </SelectTrigger>
@@ -433,7 +442,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
             ))}
           </SelectContent>
         </Select>
-        {!ownComputer && <Select value={row.scope} onValueChange={(scope) => onChange(row, row.state, scope as SkillOverrideScope)}>
+        {!ownComputer && <Select disabled={isOff} value={row.scope} onValueChange={(scope) => onChange(row, row.state, scope as SkillOverrideScope)}>
           <SelectTrigger className="h-control-sm w-[130px] text-label-sm" aria-label={t('settings.skills.overrides.scopeLabel', { name: row.slug })} data-skill-scope-select={row.slug}>
             <SelectValue />
           </SelectTrigger>
@@ -525,7 +534,7 @@ function BuiltinSkills({ rows, replaced, ...rowProps }: { rows: SkillSettingsRow
                     {t('settings.skills.builtin.replaced')}
                   </span>
                 </div>
-                <div className="mt-0.5 line-clamp-2 text-label-sm text-tertiary">{item.skill!.description}</div>
+                <div className="mt-0.5 line-clamp-2 text-label-sm text-tertiary">{builtIn(item.skill!.description)}</div>
                 <div className="mt-0.5 text-label-sm text-tertiary">{t('settings.skills.builtin.replacedTooltip', { name: item.skill!.slug })}</div>
               </div>
               <IconButton
@@ -558,13 +567,14 @@ function namesLine(t: Translate, names: string[]): string {
 
 function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepositoryState; onRemove: (repo: OrgSkillsRepositoryState) => void; onReload: () => Promise<void> }) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   // A Skills Library entry (SAG-03): its organisation, no branch or commit to show, and Install for me
   const library = repo.kind === 'library'
   const libraryOrg = library && repo.setBy === 'account' ? libraryOrgId(repo.id) : null
   const synced = repo.sha && repo.syncedAt
     ? library
-      ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString() })
-      : t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString() })
+      ? t('settings.skills.library.syncedAt', { time: new Date(repo.syncedAt).toLocaleString(shownLocale()) })
+      : t('settings.skills.org.syncedAt', { sha: repo.sha.slice(0, 7), time: new Date(repo.syncedAt).toLocaleString(shownLocale()) })
     : null
   const status = repo.status === 'ok' ? synced
     : repo.status === 'never' ? t('settings.skills.org.never')
@@ -614,7 +624,7 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
         )}
         {libraryOrg && repo.status !== 'notAllowed' && <LibraryInstallList orgId={libraryOrg} orgName={repo.orgName ?? ''} onChanged={onReload} />}
       </div>
-      {repo.setBy === 'you' && (
+      {repo.setBy === 'you' && !isOff && (
         <IconButton
           aria-label={t('settings.skills.org.remove')}
           title={t('settings.skills.org.remove')}
@@ -628,6 +638,7 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
 
 function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkillsState; rows: SkillSettingsRow[]; onReload: () => Promise<void> } & Omit<SkillRowProps, 'row'>) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const [syncing, setSyncing] = useState(false)
   const [url, setUrl] = useState('')
   const [ref, setRef] = useState('')
@@ -664,7 +675,8 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
         ...(requireSigned && allowedSigners.trim() ? { allowedSigners: allowedSigners.trim() } : {}),
       })
       if (result.ok) {
-        setUrl(''); setRef(''); setPath(''); setRequireSigned(false); setAllowedSigners('')
+        setUrl(unlessTypedOn(url, '')); setRef(unlessTypedOn(ref, '')); setPath(unlessTypedOn(path, ''))
+        setRequireSigned(unlessTypedOn(requireSigned, false)); setAllowedSigners(unlessTypedOn(allowedSigners, ''))
       } else {
         setAddError(orgErrorText(t, result.error))
       }
@@ -691,7 +703,7 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
     <SettingsSection
       title={t('settings.skills.org.title')}
       description={org.policySetsList ? t('settings.skills.org.policySetsList') : undefined}
-      action={org.repositories.length > 0 ? (
+      action={org.repositories.length > 0 && !isOff ? (
         <Button variant="secondary" size="sm" disabled={busy} onClick={() => { void syncNow() }} data-testid="org-skills-sync">
           {busy ? <Spinner className="size-3.5" /> : <RefreshCw className="size-4" />}
           {busy ? t('settings.skills.org.syncing') : t('settings.skills.org.syncNow')}
@@ -727,7 +739,7 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
           </ul>
         </SettingsCard>
       )}
-      {!org.policySetsList && (
+      {!org.policySetsList && !isOff && (
         <SettingsCard divided={false}>
           <form
             className="space-y-2 px-3.5 py-3"
@@ -838,7 +850,7 @@ function SkillModesDialog({ row, modes, onOpenChange, onSave }: {
             {listed.map(mode => (
               <label key={mode.slug} className="flex items-center gap-3 rounded-md p-1 text-label hover:bg-fill-selected">
                 <input type="checkbox" checked={selected.includes(mode.slug)} onChange={event => toggleMode(mode.slug, event.target.checked)} data-skill-mode-option={mode.slug} />
-                {mode.name}
+                <span translate="no">{mode.name}</span>
               </label>
             ))}
           </div>
@@ -858,7 +870,8 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   hasFolder: boolean
-  onCreated: (file: string) => void
+  /** `isThisOne`: the dialog that made it is still open. */
+  onCreated: (file: string, isThisOne: boolean) => void
 }) {
   const { t } = useTranslation()
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
@@ -872,17 +885,19 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
 
   useEffect(() => {
     if (!open) return
-    setChoice('stub'); setName(''); setDescription(''); setLocation('workspace'); setPurpose(''); setError(null)
+    setChoice('stub'); setName(''); setDescription(''); setLocation('workspace'); setPurpose(''); setError(null); setBusy(false)
   }, [open])
 
+  const sameOpening = useSameOpening(open)
   const create = async () => {
     const problem = validateNewSkill(name, description)
     if (problem) { setError(t(`settings.skills.validation.${problem}`)); return }
     if (!activeWorkspaceId) return
     setBusy(true)
+    const isThisOne = sameOpening()
     try {
       const { file } = await window.electronAPI.createSkill(activeWorkspaceId, { name: name.trim(), description: description.trim(), location, workingDirectory: activeSessionWorkingDirectory })
-      onCreated(file)
+      onCreated(file, isThisOne())
     } catch (e) {
       const code = e instanceof Error ? e.message.replace(/^.*Error invoking remote method '[^']+': (Error: )?/, '') : ''
       setError(code === 'alreadyExists'
@@ -909,7 +924,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
           <DialogTitle>{t('settings.skills.createDialog.title')}</DialogTitle>
           <DialogDescription>{t('settings.skills.createDialog.choiceLabel')}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
+        <SavingFields saving={busy} className="flex flex-col gap-3">
           <div role="radiogroup" aria-label={t('settings.skills.createDialog.choiceLabel')} className="flex flex-col gap-2">
             {(['stub', 'agent'] as const).map((value) => (
               <label key={value} className="flex cursor-pointer items-start gap-2 rounded-md border border-subtle px-3 py-2">
@@ -950,7 +965,7 @@ function CreateSkillDialog({ open, onOpenChange, hasFolder, onCreated }: {
               <Textarea value={purpose} rows={4} onChange={(e) => setPurpose(e.target.value)} placeholder={t('settings.skills.createDialog.agentPlaceholder')} />
             </label>
           )}
-        </div>
+        </SavingFields>
         <DialogFooter>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           {choice === 'stub'
@@ -992,6 +1007,8 @@ function ConfirmDialog({ open, onOpenChange, title, description, confirm, destru
 
 export default function SkillsSettingsPage() {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
+  const mayCreate = useRoleAllows('skills:create')
   const ownComputer = useHostCapabilities().kind === 'web'
   const [showMarketplace, setShowMarketplace] = useState(false)
   const { activeWorkspaceId, activeSessionWorkingDirectory } = useAppShellContext()
@@ -1134,10 +1151,12 @@ export default function SkillsSettingsPage() {
           <Store className="size-4" />
           {t('skillsMarketplace.browseButton')}
         </Button>
-        <Button size="md" onClick={() => setCreating(true)} disabled={!activeWorkspaceId}>
-          <Plus className="size-4" />
-          {t('settings.skills.addSkill')}
-        </Button>
+        {mayCreate && (
+          <Button size="md" onClick={() => setCreating(true)} disabled={!activeWorkspaceId}>
+            <Plus className="size-4" />
+            {t('settings.skills.addSkill')}
+          </Button>
+        )}
       </div>
 
       {/* The organisation's skills policy (SKL-04): what it turns off and keeps out */}
@@ -1172,9 +1191,11 @@ export default function SkillsSettingsPage() {
               </SelectContent>
             </Select>
             <div className="flex-1" />
-            <Button variant="secondary" size="sm" disabled={unusedNames.length === 0} onClick={() => setConfirmNameOnly(true)}>
-              {t('settings.skills.usage.nameOnly.button')}
-            </Button>
+            {!isOff && (
+              <Button variant="secondary" size="sm" disabled={unusedNames.length === 0} onClick={() => setConfirmNameOnly(true)}>
+                {t('settings.skills.usage.nameOnly.button')}
+              </Button>
+            )}
           </div>
           <div className="-mt-3 text-label-sm text-tertiary">{t(ownComputer ? 'settings.skills.overrides.helpCloud' : 'settings.skills.overrides.help')}</div>
 
@@ -1203,14 +1224,16 @@ export default function SkillsSettingsPage() {
                           })}
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        title={t('settings.skills.overrides.notInstalled.forgetTooltip', { name: entry.name })}
-                        onClick={() => { void setOverride(entry.name, null, entry.scope) }}
-                      >
-                        {t('settings.skills.overrides.notInstalled.forget')}
-                      </Button>
+                      {!isOff && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title={t('settings.skills.overrides.notInstalled.forgetTooltip', { name: entry.name })}
+                          onClick={() => { void setOverride(entry.name, null, entry.scope) }}
+                        >
+                          {t('settings.skills.overrides.notInstalled.forget')}
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -1241,10 +1264,11 @@ export default function SkillsSettingsPage() {
         open={creating}
         onOpenChange={setCreating}
         hasFolder={Boolean(activeSessionWorkingDirectory)}
-        onCreated={(file) => {
-          setCreating(false)
+        onCreated={(file, isThisOne) => {
           toast.success(t('settings.skills.created'))
           void load()
+          if (!isThisOne) return
+          setCreating(false)
           openSkillFile(file)
         }}
       />

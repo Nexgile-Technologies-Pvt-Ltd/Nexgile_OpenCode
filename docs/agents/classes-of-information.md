@@ -44,6 +44,7 @@ for PROTECTED too.
 | the kind of a memory service, such as `mem0` | A memory outside of the Runtime |
 | a site, such as `api.example.com` | What a program in a sealed box reaches, as its step or its tool names it under `sites` |
 | `e2b` | The service outside of your network in which code may run ([places outside](outside-places.md)) |
+| `browserbase` | The service outside of your network in which browsers of agents may run ([places outside](outside-places.md)). A browser that is open there when its case gets such a class is ended, and the step goes on in your own box |
 | `mail` | Mails that the Runtime sends |
 | `webhooks` | Programs of yours that are told of a run |
 | `telemetry` | Your monitoring |
@@ -63,6 +64,7 @@ A case gets the **highest** class that anything in it has. It never goes down by
 | What a person or a program says when they start | The field **Class of information** of the form, `class` in the request, or a field `class` beside the files of a form. An area without rules for classes refuses it with 400: it would hold nothing back |
 | A file | The same, in its text, its head and foot and its properties. **A file that nobody can read** counts as the highest class that your rules name, until a person has looked. Whoever hands a file in can say its class: `class` in the address of the upload, or the same field of the form |
 | A document of a knowledge base | It is looked at once when it comes in. `class` in its head, or what somebody says when they add it, counts too. A case that reads a passage of it has its class from then on |
+| A document of a package | `class` in its head, which Studio shows and sets on the page of the [document](knowledge.md#documents-of-a-package), or a marking in its text |
 | A copy of something | A part of a letter that somebody puts into another case is known again, also without its marking: the Runtime keeps prints of the texts with a class, and not the texts |
 | A further run | A run that a case begins, repeats or goes on with has the class of that case |
 
@@ -71,7 +73,8 @@ Markings of before 2020 count too: `HIGHLY PROTECTED` and `CONFIDENTIAL` as SECR
 ## What it holds back
 
 **Models.** When the model of a role may not read the class, the next one of its list that may answers in its place, and else the reserve. It needs the same [tests](models.md) as when the first model
-is away: a test of its own, and tests of the package that ran with it. When none may, the step ends and says so, and an administrator sees it under Problems. This holds for every model: the one of the
+is away: a test of its own, and tests of the package that ran with it. When none may, the step waits, and an administrator sees it under Problems: it
+goes on when a model for the class is there, and else it ends with the time of the run. This holds for every model: the one of the
 agent, of a helper, of a judge, of a check, for the search by meaning, for sound and for pictures.
 
 **Systems.** The gateway refuses the call with `not_for_class` before anything leaves. The person reads *The class of this case does not let it go to this system.*
@@ -110,7 +113,12 @@ A document of a knowledge base goes down only with a new version of it that has 
 - Cases of before the first rule get no class when a rule comes. Their files and texts are looked at when something new is written in them.
 - What has gone to a chat before the class went up stays there. Nothing more goes there.
 - A new document of a knowledge base is not found by people with fewer rights until it was looked at. That takes 30 seconds at most.
-- A knowledge base with one document of a restricted class is kept in no index outside of the Runtime, unless your rules name that service.
+- A knowledge base with one document of a restricted class is kept in no index and no graph outside of the Runtime, unless your rules name that service. What lies there already is taken away as soon as a
+  document gets such a class, and questions are answered from the database of the Runtime. Older versions count too, because they are searched for runs that began with them. When nobody needs the document any
+  more, **Delete for ever** takes it out of every version, and the index is made again.
+- What was said about a class goes with the case: when the data of a case is deleted, the reasons that people have written are deleted too. That there was a class, and since when, stays with the record until
+  the record itself goes.
+- No test and no set of tests for Studio is made of a case with a restricted class. One that was made before goes out no more, and says why.
 - A model on the machine of the Runtime itself ([small models](harmful-content.md)) sends nothing to anybody, so no rule is about it.
 
 ## For whoever runs the Runtime

@@ -1,0 +1,114 @@
+/**
+ * ACR-3 (#2458): what of the company map an agent is told before it asks (docs/cloud/questions-over-several-sources.md): how a question is written, the tables that fit, and what people say about
+ * their words. Everything that gives the map to a model takes this one, so that a chat and a tool of another program hear the same.
+ *
+ * It is what this person may ask about today, as `askAcross` has it (map.ts): a draft and a source that they may not ask are not there, and nothing says so. What was approved and gives no
+ * answer now, because its source changed, is told with the reason (`away`), so that nobody works it out in another way. The notes are those of CMP-6 (notes/meanings.ts), of the sources whose tables are told. No value of a source is in it, apart from the ones that people wrote into the map.
+ */
+import { type AskableTable, type ChosenWords, meantBy, type Meant, rulesFor, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
+import { wordsOf } from '@nexgile/agent-ontology/sayings'
+import type { OrgTx } from '@nexgile/db'
+import type { DataEnv } from '../../data-connections/env.ts'
+import { fits, type KeptNote } from '../../data-connections/notes.ts'
+import type { ConnectionRow } from '../../data-connections/store.ts'
+import type { Viewer } from '../access.ts'
+import { mapFor, meaningsOn } from '../notes/meanings.ts'
+import type { MapAt } from '../tried.ts'
+import { placeFor } from './ask.ts'
+import { type OpenMap, openMap, stoppedIn } from './map.ts'
+
+/** So many letters about the tables go to a model for one question: about 4,000 tokens. It stays in the chat from then on, and the others are looked up by their names. */
+const MOST_TOLD = 16_000
+/** The names of so many others. */
+const MOST_NAMED = 40
+const MOST_NOTES = 20
+
+export type LooksFor = { words: string } | { names: readonly string[] }
+export interface ToldMap {
+  /** So many tables of the map may be asked about. */
+  tables: number
+  /** How a question is written: words of the product. Empty for a look at single tables. */
+  rules: string
+  /** Words of people. */
+  text: string
+  /** Of the names that were asked for, those that are not there. */
+  unknown: string[]
+  notes: { items: KeptNote[]; isMore: boolean }
+  /** What of it cannot be asked from here, with the reason. */
+  away: Array<{ tables: string[]; why: string }>
+  /** Which approved numbers the words name, and which of the words mean several things (#2465). Nothing for a look at single tables. */
+  meant: Meant
+}
+const NOTHING_MEANT: Meant = { numbers: [], several: [], settled: [] }
+
+const connectionsOf = ({ connection, thing }: AskableTable): string[] => [...new Set(thing ? thing.parts.map(({ table }) => table.connection) : [connection])]
+const partsOf = (table: AskableTable): readonly AskableTable[] => table.thing?.parts.map((part) => part.table) ?? [table]
+
+/** Null: there is nothing for them to ask about. `mapAt`: with the map of that moment, as `askAcross` takes it. `chosen`: what words mean for this person (chosen.ts); a measurement goes without it. */
+export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: string; manages: boolean }, looksFor: LooksFor, { mapAt, chosen }: { mapAt?: MapAt | undefined; chosen?: ChosenWords | undefined } = {}): Promise<ToldMap | null> {
+  const map = await openMap(tx, who, env.now(), mapAt)
+  const { askable } = map
+  const stopped = await stoppedFor(tx, who, map, looksFor)
+  if (askable.tables.length === 0) return stopped.length === 0 ? null : { tables: 0, rules: '', text: '', unknown: [], notes: { items: [], isMore: false }, away: whyEach(stopped), meant: NOTHING_MEANT }
+  const meant = 'words' in looksFor ? meantBy(askable, [looksFor.words], chosen) : NOTHING_MEANT
+  const told = 'words' in looksFor ? { ...tellTables(askable, [looksFor.words], MOST_TOLD, MOST_NAMED, meant), unknown: [], rules: rulesFor(askable) } : { ...tellNamed(askable, looksFor.names), rules: '' }
+  const inFull = 'inFull' in told ? new Set(told.inFull) : new Set((looksFor as { names: readonly string[] }).names.map((name) => name.trim()))
+  const tables = askable.tables.filter(({ id, name }) => inFull.has(name) || (!('inFull' in told) && inFull.has(id)))
+
+  const places = new Map<string, { name: string; row: ConnectionRow | null }>()
+  for (const key of new Set(tables.flatMap(connectionsOf))) places.set(key, await placeFor(env, tx, key, who))
+  const away = Map.groupBy(tables.flatMap((table) => connectionsOf(table).flatMap((key) => { const { name, row } = places.get(key)!; return row === null ? [{ table: table.name, why: name }] : [] })), ({ why }) => why)
+  const isStopped = new Set(stopped.map(({ name }) => name))
+  return {
+    tables: askable.tables.length, rules: told.rules, text: told.text, unknown: told.unknown.filter((name) => !isStopped.has(name.trim())),
+    notes: await notesFor(env, tx, who, tables, places, 'words' in looksFor ? looksFor.words : '', mapAt),
+    away: [...whyEach(stopped), ...[...away].map(([why, all]) => ({ tables: all.map(({ table }) => table), why }))],
+    meant,
+  }
+}
+
+interface Stopped { name: string; why: string }
+const whyEach = (stopped: readonly Stopped[]): ToldMap['away'] => [...Map.groupBy(stopped, ({ why }) => why)].map(([why, all]) => ({ tables: all.map(({ name }) => name), why: `${why} So there is no number from it now: say this, and do not work it out in another way.` }))
+/** More of them are told only when they have the words of the question. */
+const FEW_STOPPED = 5
+const MOST_STOPPED = 40
+/** The tables and numbers that give no answer now, with the names that a question has for them. */
+async function stoppedFor(tx: OrgTx, who: Viewer, map: OpenMap, looksFor: LooksFor): Promise<Stopped[]> {
+  const stopped = await stoppedIn(tx, who, map)
+  if (!stopped) return []
+  const { tables, numbers, overThings } = stopped.askable
+  const named = [
+    ...tables.map(({ id, name, title, also, thing }) => ({ name, words: [name, title, ...also], why: stopped.why.get(`${thing ? 'thing' : 'object'}/${id}`) })),
+    ...[...numbers, ...(overThings?.numbers ?? [])].map(({ id, name, title, also }) => ({ name, words: [name, title, ...also], why: stopped.why.get(`number/${id}`) })),
+  ]
+  const all = named.flatMap(({ why, ...one }) => (why === undefined ? [] : [{ ...one, why }]))
+  if ('names' in looksFor) { const wanted = new Set(looksFor.names.map((name) => name.trim())); return all.filter(({ name }) => wanted.has(name)) }
+  const said = wordsOf(looksFor.words)
+  const fitting = all.length <= FEW_STOPPED ? all : all.filter(({ words }) => words.some((word) => fits({ schema: null, table: null, term: word.replaceAll('_', ' ') }, { words: said, tables: [] })))
+  return fitting.slice(0, MOST_STOPPED)
+}
+
+/** Seen from one source an entry is about another one, and seen from that one it is not. And at one of them somebody may have written something else. */
+const saysMore = ({ isDisputed, stopped, scope }: KeptNote): number => (isDisputed || stopped !== undefined ? 2 : scope === undefined ? 1 : 0)
+
+/** What people say about these tables, each by the name that it has in a question, and about the words. */
+async function notesFor(env: DataEnv, tx: OrgTx, { userId, readers }: Viewer & { userId: string }, tables: readonly AskableTable[], places: ReadonlyMap<string, { row: ConnectionRow | null }>, words: string, mapAt?: MapAt): Promise<ToldMap['notes']> {
+  const map = await mapFor(tx, env.mapIsOn(tx.orgId), userId, env.now(), readers, mapAt)
+  const said = wordsOf(words)
+  const found = new Map<string, KeptNote>()
+  for (const [key, { row }] of places) {
+    if (row === null) continue
+    const here = new Map(tables.flatMap((table) => partsOf(table).flatMap(({ connection, place }) => (connection === key ? [[place.toLowerCase(), table.name] as const] : []))))
+    for (const note of await meaningsOn(tx, map, row.id)) {
+      // how a number is worked out stands beside its table
+      if (note.entry?.startsWith('number/') && !note.isDisputed && note.stopped === undefined) continue
+      const name = note.term === null ? here.get(`${note.schema}.${note.table}`.toLowerCase()) : undefined
+      if (note.term === null ? name === undefined : said.length === 0 || !fits(note, { words: said, tables: [] })) continue
+      const before = found.get(note.id)
+      if (before && saysMore(before) >= saysMore(note)) continue
+      found.set(note.id, name === undefined ? note : { ...note, schema: null, table: name })
+    }
+  }
+  const all = [...found.values()]
+  return { items: all.slice(0, MOST_NOTES), isMore: all.length > MOST_NOTES }
+}

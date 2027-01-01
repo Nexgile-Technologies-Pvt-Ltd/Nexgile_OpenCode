@@ -13,7 +13,7 @@ import { LoadFailed } from '../settings/components/LoadFailed'
 import { ProblemNotice } from '../settings/components/ProblemNotice'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
-import { usePagedList } from '../settings/components/use-paged-list'
+import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { serverNow } from '../server-clock'
@@ -26,7 +26,6 @@ import { BOX } from './parts'
 const REFRESH_MS = 15_000
 const SEARCH_FROM = 8
 
-type Head = Pick<BudgetAskList, 'waiting' | 'timeZone'>
 
 /** `whenSome`: nothing is shown while nobody asks, on a page that is about something else. `onOpened`: how many wait, once, when they are first read. */
 export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: { orgId: string; whenSome?: boolean; onAnswered?(): void; onOpened?(waiting: number): void }) {
@@ -34,16 +33,12 @@ export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: 
   const id = useId()
   const [search, setSearch] = useState('')
   const q = useSettled(search.trim(), 250)
-  const [head, setHead] = useState<Head | null>(null)
-  const [snapshot, list] = usePagedList<BudgetAskToAnswer>(
+  const [snapshot, list] = usePagedList<BudgetAskToAnswer, BudgetAskList>(
     `budget-requests:${orgId}:${q}`,
-    async cursor => {
-      const page = await platform.call('budgets.requests', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } })
-      setHead({ waiting: page.waiting, timeZone: page.timeZone })
-      return page
-    },
+    cursor => platform.call('budgets.requests', { params: { orgId }, query: { ...(q ? { q } : {}), ...(cursor ? { cursor } : {}) } }),
     { keyOf: request => request.id, quiet: true },
   )
+  const head = useSaidBeside(snapshot)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const isOpened = useRef(false)
   useEffect(() => {
@@ -98,7 +93,7 @@ function Asked({ request: r, timeZone }: { request: BudgetAskToAnswer; timeZone:
   return (
     <>
       <p className="wrap-anywhere whitespace-pre-line" data-ask-words="">
-        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">“{r.reason}”</span></>}
+        {t('web.budgets.asks.more', { amount: budgetAmount(r.amountUsd, locale), until })}{r.reason !== '' && <> <span dir="auto">{t('web.budgets.asks.quoted', { text: r.reason })}</span></>}
       </p>
       <p className="text-secondary wrap-anywhere">
         {t('web.budgets.asks.for', { whose: whoseWords(r, t), period: t(PERIOD_KEYS[r.period].name) })}

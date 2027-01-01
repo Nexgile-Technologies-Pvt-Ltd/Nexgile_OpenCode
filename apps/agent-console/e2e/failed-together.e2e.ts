@@ -129,7 +129,7 @@ test('what has to wait: a run around another one, a no of a person, a result tha
   await expect(no.getByRole('link', { name: 'To the run INV-much' })).toBeVisible()
   const lost = pays.filter({ hasText: 'Nobody knows yet whether its action has happened.' })
   await expect(lost.getByRole('button')).toHaveCount(0)
-  await expect(main(page)).toContainText('1 more run of this time cannot go on: its time is over, its data was deleted, or it ended so by itself.')
+  await expect(main(page)).toContainText('1 more run of this time cannot go on: its time is over, its data was deleted, it was repeated already, or it ended so by itself.')
   await expectAccessible(page)
 
   // the one inside goes on, and then the page offers the one around it by itself

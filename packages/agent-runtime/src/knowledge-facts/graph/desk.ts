@@ -85,9 +85,10 @@ export class FactGraphDesk {
         const rows = await listDifferences(tx, graph.id, { after: last, limit: LISTED })
         for (const row of rows) {
           const view = await this.seen(tx, who, graph, row, may.set)
+          // the page is full, and only now it is sure that another one comes: it is the first of the next page
+          if (view && differences.length === LISTED) return { differences, hidden, next: last }
           view ? differences.push(view) : hidden++
           last = { at: row.seenAt, what: row.what, id: row.id }
-          if (differences.length === LISTED) return { differences, hidden, next: last }
         }
         if (rows.length < LISTED) return { differences, hidden, next: null }
         seen += rows.length

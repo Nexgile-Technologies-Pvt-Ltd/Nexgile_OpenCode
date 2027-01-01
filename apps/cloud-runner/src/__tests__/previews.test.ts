@@ -16,6 +16,7 @@ import {
 } from '@nexgile/platform-client/internal'
 import type { PortRouterOrder, PortRouterOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import { WsRpcServer } from '@nexgile/server-core/transport'
+import { lineIn } from './helpers/line-in.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import type { JwksCache } from '../jwks.ts'
@@ -434,7 +435,7 @@ describe("a person's own editor (SHW-6)", () => {
   /** The sandbox of an editor: its bridge, and behind it something that says who asked. */
   const editor = async () => {
     const folder = mkdtempSync(join(tmpdir(), 'editor-way-'))
-    const path = join(folder, 'in.sock')
+    const path = lineIn(folder, 'in.sock')
     const bridge = net.createServer((socket) => {
       socket.on('error', () => undefined)
       socket.once('data', () => {
@@ -602,6 +603,17 @@ describe('sharing an app (SHW-2)', () => {
     expect(new Set(folders)).toEqual(new Set(['/data/workspace/shop']))
     code = null
     expect(await said()).toEqual([null, null])
+  })
+
+  it('says the branch of the chat\'s folder for an app that somebody typed into a terminal', async () => {
+    const folders: string[] = []
+    const apps = { folderOf: async () => null, portOf: (_owner: string, port: number) => port, keep: async () => {}, forget: () => {}, start: async () => ({ state: 'running' as const }) }
+    const w = await start({
+      apps: apps as unknown as RunnerPreviewsOptions['apps'], gitOf: (folder) => { folders.push(folder); return { branch: 'main', commit: COMMIT } },
+      chatFolder: id => (id === CHAT ? '/data/workspace' : undefined),
+    })
+    expect((await call(w, '/x')).headers.get(PREVIEW_CALL_COMMIT_HEADER)).toBe(COMMIT)
+    expect(new Set(folders)).toEqual(new Set(['/data/workspace']))
   })
 
   it('starts an app again for a visitor, and says when its chat is gone or the switch is off', async () => {

@@ -38,6 +38,8 @@ describe('the weight of an entry', () => {
     expect(said({ kind: 'agreement' })).toEqual(['high', 'year', 'kind'])
     expect(said({ kind: 'date' })).toEqual(['low', 'month', 'kind'])
     expect(said({ kind: 'date', importance: 'usual' })).toEqual(['usual', 'month', 'person'])
+    // a word that only a newer version of the Runtime knows counts as nothing said
+    expect(said({ kind: 'date', importance: 'vital' as 'high', fades: 'decade' as 'year' })).toEqual(['low', 'month', 'kind'])
     expect(said({ kind: 'agreement', fades: 'never' })).toEqual(['high', 'never', 'person'])
     // a rule that says nothing about the weight, a kind without a rule, and one that the area does not have any more
     for (const kind of ['contact', 'person', 'gone']) expect(said({ kind })).toEqual(['low', 'year', 'area'])

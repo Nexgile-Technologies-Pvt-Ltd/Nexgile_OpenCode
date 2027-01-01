@@ -55,11 +55,25 @@ export function overBudget(budget: BudgetStopTold): Pick<HttpError['more'], 'bud
   return { budget, headers: { 'retry-after': wait === undefined ? new Date(until).toUTCString() : String(wait), ...(own && limitHeaders({ ...own, seconds: wait! })) } }
 }
 
+/**
+ * Writes down that somebody has used a session or a key. A database that takes no changes for a while, or whose disk is full, can still be read: then the use
+ * is not written down, and the request goes on.
+ */
+export async function noteUse(write: () => Promise<unknown>): Promise<void> {
+  try {
+    await write()
+  } catch (thrown) {
+    const err = asStoreError(thrown)
+    if (!(err instanceof StoreError && (err.takesNoChanges || err.code === 'full'))) throw thrown
+  }
+}
+
 /** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
 export function httpError(thrown: unknown): HttpError {
   if (thrown instanceof HttpError) return thrown
   const err = asStoreError(thrown)
   if (err instanceof StoreError) {
+    if (err.takesNoChanges) return new HttpError('unavailable', 'The database of the Runtime takes no changes now, so this was not done, or not to its end. Everything can still be read. Look at what holds, and try again in a moment.', { reason: 'no_changes', headers: { 'retry-after': '5' } })
     if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${err.objectStore === undefined ? 'database' : 'object store'} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'login_refused' || err.code === 'certificate_refused') return new HttpError('unavailable', `The database ${err.code === 'login_refused' ? 'refuses the login of the Runtime, as after its password was changed' : 'shows a certificate that the Runtime does not trust'}. Nothing was done now. Try again when an operator has given it the new one.`, { headers: { 'retry-after': '5' } })
     // more than one thing can be written for a request, so this does not say that nothing was

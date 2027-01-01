@@ -169,8 +169,8 @@ export async function saySettings(tx: OrgTx, env: FindingsEnv, actor: FindingAct
 /** Accepted ones whose last day is over: open again when a source still sees them, repaired when none does. Called by the hourly job, and before anybody reads the list. */
 export async function endAccepted(tx: OrgTx, env: Pick<FindingsEnv, 'now' | 'tell' | 'said'>): Promise<number> {
   const now = new Date(env.now())
-  const over = await tx.named('security.accepted_over')<{ id: string; openState: 'new' | 'confirmed'; severity: CodeFindingSeverity; isThere: boolean; repositoryId: string; repositoryName: string }>`
-    select f.id, f.open_state as "openState", f.severity, f.repository_id as "repositoryId", r.full_name as "repositoryName",
+  const over = await tx.named('security.accepted_over')<{ id: string; openState: 'new' | 'confirmed'; severity: CodeFindingSeverity; area: string; isThere: boolean; repositoryId: string; repositoryName: string }>`
+    select f.id, f.open_state as "openState", f.severity, f.area, f.repository_id as "repositoryId", r.full_name as "repositoryName",
       exists (select 1 from security_finding_places p where p.org_id = f.org_id and p.finding_id = f.id and p.gone_at is null) as "isThere"
     from security_findings f join repositories r on r.org_id = f.org_id and r.id = f.repository_id
     where f.org_id = ${tx.orgId} and f.state = 'accepted' and f.accepted_ends_at <= ${now} order by f.id limit 500 for update of f skip locked`
@@ -183,6 +183,6 @@ export async function endAccepted(tx: OrgTx, env: Pick<FindingsEnv, 'now' | 'tel
   await writeEvents(tx, over.map((f) => newEvent(f.id, now, 'state', { because: 'accepted_over' }, { from: 'accepted', to: f.isThere ? f.openState : 'repaired' })))
   await env.said?.(tx, over.map(({ id }) => id))
   const again = Map.groupBy(over.filter((f) => f.isThere), (f) => f.repositoryId)
-  for (const [id, findings] of again) await env.tell(tx, { why: 'accepted_over', by: null, repository: { id, fullName: findings[0]!.repositoryName }, findings: findings.map((f) => ({ id: f.id, severity: f.severity })) })
+  for (const [id, findings] of again) await env.tell(tx, { why: 'accepted_over', by: null, repository: { id, fullName: findings[0]!.repositoryName }, findings: findings.map((f) => ({ id: f.id, severity: f.severity, area: f.area })) })
   return over.length
 }

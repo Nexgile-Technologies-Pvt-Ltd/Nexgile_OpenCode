@@ -151,6 +151,13 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
   await startThreadsWithoutAsking(window)
 
+  // A goal that is a number is worked on in a workspace in the cloud only (AUT-7): nothing here speaks of it
+  await expect(window.getByTestId('project-goal-button')).toHaveCount(0)
+  expect(await window.evaluate(async () => {
+    const api = (window as any).electronAPI
+    return api.threads.getGoal((await api.getWorkspaces())[0].id, 'shop')
+  })).toBeNull()
+
   const input = window.getByTestId('project-chat-input')
   const menu = window.getByTestId('project-chat-commands')
 

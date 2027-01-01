@@ -13,6 +13,7 @@ import { BY_AREA, FitOfStep, whyHeld } from '../FitOfStep'
 import { Held } from '../Held'
 import { ListsOfStep } from '../ListsOfStep'
 import { Memory, Opens, QUIET, Tool } from '../StepCard'
+import { runsAtOf, WrittenFiles } from '../WrittenFiles'
 import { isOpen } from '../steps'
 import { TableOfTool, tableIn } from '../TableOfTool'
 import type { Say } from '../use-saying'
@@ -108,6 +109,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
         </ul>
       )}
       <CodeRuns runs={code} />
+      <WrittenFiles files={steps.flatMap((step) => step.written ?? [])} runsAt={runsAtOf(tried)} />
       {lists && !isWritten && <ListsOfStep lists={lists} model={model} />}
       {(answer.leftOut > 0 || seen.isCut) && <p className="text-secondary">{t('studio.try.chat.leftOut')}</p>}
       {!isLast && !isWritten && <p className="text-label-sm text-secondary" data-answer-numbers="">{numbersOf(t, one, answer)}</p>}

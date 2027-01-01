@@ -2,9 +2,10 @@
  * The workflows of a project as pictures (STU-4). The address keeps the workflow and the step that are open (`?workflow=&step=`), so a
  * link shows the same to everybody, and another view can lead to a step.
  */
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef } from 'react'
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { lazyCode } from '@nexgile/ui/lazy-part'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -34,8 +35,8 @@ import { usePinMarks } from '../try/Pins'
 import { NEW_CHAT, queryOf } from '../try/place'
 import { usePins } from '../try/use-pins'
 
-const EditWorkflows = lazy(() => import('../edit/EditWorkflows'))
-const ModelPage = lazy(() => import('../pick-model/ModelPage'))
+const EditWorkflows = lazyCode(() => import('../edit/EditWorkflows'))
+const ModelPage = lazyCode(() => import('../pick-model/ModelPage'))
 
 /** Who may change the project gets the same picture with the forms (STU-5). The proposal of a model for one of its agents is a page of this step (BLD-2). */
 export default function WorkflowsView(props: ProjectViewProps) {
@@ -92,14 +93,16 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
       <EmptyState icon={Workflow} data-no-workflow="">
         <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.canvas.noWorkflowTitle')}</h2>
         <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
-        <InCode hrefOf={hrefOfLine}><Findings findings={findings} /></InCode>
+        <InCode hrefOf={hrefOfLine} rules={studioProjectPath(org.slug, project.id, 'map')}><Findings findings={findings} /></InCode>
       </EmptyState>
     )
   }
   return (
-    <InCode hrefOf={hrefOfLine}>
+    <InCode hrefOf={hrefOfLine} rules={studioProjectPath(org.slug, project.id, 'map')}>
       <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
       <WorkflowCanvas links={<UseItLink projectId={project.id} kind="workflow" id={shown.id} className={BAR_LINK} />} key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep} others={others} notes={notes?.canvas} {...(marks && { marks })}>
+        {/* Between the title of the project and the one of a step at the side. In the picture, so that the focus finds the step behind it when somebody comes from its line */}
+        <h2 className="sr-only">{t('studio.canvas.workflow')}</h2>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">
             <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>

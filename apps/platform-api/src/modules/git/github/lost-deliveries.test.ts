@@ -51,8 +51,8 @@ describe('what is asked for again', () => {
   test('one that goes on failing waits longer each time, and is given up', () => {
     const failed = (times: number, minutesAgo: number) => [attempt('newest', 0, ok), ...Array.from({ length: times }, (_, i) => attempt('a', minutesAgo + i * 100))]
     const isAsked = (times: number, minutesAgo: number) => lostOf(failed(times, minutesAgo), none, NOW).ask.length === 1
-    expect([isAsked(1, 1), isAsked(2, 14), isAsked(2, 15), isAsked(3, 29), isAsked(3, 30), isAsked(8, 719), isAsked(8, 720), isAsked(9, 720)]).toEqual([true, false, true, false, true, false, true, true])
-    expect(isAsked(10, 3000)).toBe(false)
+    expect([isAsked(1, 1), isAsked(2, 2), isAsked(2, 3), isAsked(3, 5), isAsked(3, 6), isAsked(10, 719), isAsked(10, 720), isAsked(11, 720)]).toEqual([true, false, true, false, true, false, true, true])
+    expect(isAsked(12, 3000)).toBe(false)
   })
 
   test('of the events of an installation only the last says how it is now, also when that one arrived', () => {

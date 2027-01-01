@@ -134,7 +134,7 @@ test('RUL-9: from Knowledge by keyboard to a comparison that costs nothing yet, 
   // nothing is chosen: it says so, and the field has the focus
   await button(editor, 'look').focus()
   await editor.keyboard.press('Enter')
-  await expect(editor.getByText(w('place.missing'))).toBeVisible()
+  await expect(editor.getByText(w('place.missing')).first()).toBeVisible()
   await expect(place).toBeFocused()
   await place.selectOption({ label: w('place.option_other', { name: FOLDER, number: 3 }) })
   await place.press('Tab')

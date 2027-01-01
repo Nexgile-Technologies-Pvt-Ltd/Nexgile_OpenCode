@@ -8,7 +8,7 @@ import { idFrom, rightOf, type Command } from '@nexgile/agent-spec/edit'
 import { divide } from '@nexgile/agent-spec/documents'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { filePath, PACKAGE_LIMITS, SEARCH_WAYS, type Agent, type Json, type PackageDocument, type Read, type SearchWay } from '@nexgile/agent-spec/schema'
-import { ownerOf } from '../edit/new-things'
+import { ownerOf } from '../edit/owner'
 
 type Fields = { [name: string]: Json }
 

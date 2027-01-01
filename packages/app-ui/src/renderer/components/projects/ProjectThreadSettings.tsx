@@ -37,6 +37,7 @@ import { slideThere } from '@nexgile/ui/reduced-motion'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { thinkingLevelsForModel } from '@nexgile/shared/agent/thinking-levels'
 import { THREADS_SETTING_LIMITS } from '@nexgile/shared/threads/settings'
+import type { StackUpdate } from '@nexgile/shared/threads/stacks'
 import type { ProjectThreadsSettingsInfo } from '@nexgile/shared/threads/types'
 import { ProjectSettingsBlock as Block } from './ProjectSettingsBlock'
 import { ThreadsWorkOnSetting } from './threads/ThreadOwnMachine'
@@ -438,6 +439,19 @@ function LandingSetting({ landing, landingPrompt, onSave }: {
   )
 }
 
+/** PRQ-10: how the parts of a stack of pull requests follow a change of the one below them. */
+function StackUpdateSetting({ value, onChange }: { value: StackUpdate; onChange: (value: StackUpdate) => void }) {
+  const { t } = useTranslation()
+  return (
+    <Block label={t('projectSettings.stackUpdate.legend')} hint={t('projectSettings.stackUpdate.hint')} testId="project-settings-stack-update">
+      <SettingsRadioGroup<StackUpdate> value={value} onValueChange={onChange}>
+        <SettingsRadioOption value="merge" label={t('projectSettings.stackUpdate.merge')} description={t('projectSettings.stackUpdate.mergeHint')} />
+        <SettingsRadioOption value="rebase" label={t('projectSettings.stackUpdate.rebase')} description={t('projectSettings.stackUpdate.rebaseHint')} />
+      </SettingsRadioGroup>
+    </Block>
+  )
+}
+
 /** SHW-2: where apps can be shared, a thread's pull request can say where its app is seen. */
 function PreviewSetting({ isOn, onChange }: { isOn: boolean; onChange: (isOn: boolean) => void }) {
   const { t } = useTranslation()
@@ -482,6 +496,7 @@ export function ProjectThreadGeneralSettings({ workspaceId, project }: { workspa
       </Group>
       <Group title={t('projectSettings.presentation.workflow')} testId="project-settings-workflow">
         <LandingSetting landing={settings.landing} landingPrompt={settings.landingPrompt} onSave={save} />
+        {info?.stacks && <StackUpdateSetting value={settings.stackUpdate} onChange={(stackUpdate) => { void save({ stackUpdate }) }} />}
         <PreviewSetting isOn={settings.previewInPullRequest} onChange={(previewInPullRequest) => { void save({ previewInPullRequest }) }} />
         {/* A cloud workspace never stops for being idle while a thread works, whatever is chosen here */}
         {filesAreHere() && (
@@ -787,6 +802,7 @@ const NOTIFY_SWITCHES = ['needsYou', 'coordinatorPosts', 'threadTurns'] as const
 export function ProjectNotificationsSection({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
   const { settings, save } = useProjectThreadSettings(workspaceId, project)
+  const channels = useSettingsInfo(workspaceId, project)?.channels
   const notifications = settings.notifications
   const store = (change: Partial<ProjectNotifications>) => save({ notifications: { ...notifications, ...change } })
   const allOff = NOTIFY_SWITCHES.every(key => !notifications[key]) && notifications.finished === 'never'
@@ -838,6 +854,11 @@ export function ProjectNotificationsSection({ workspaceId, project }: { workspac
           </Button>
           {allOff && <div className="text-label-sm text-tertiary" role="status">{t('projectSettings.notifications.allOffNow')}</div>}
         </div>
+        {channels && (
+          <Block label={t('projectSettings.notifications.channels')} hint={t('projectSettings.notifications.channelsHint')} testId="project-settings-channels">
+            <ul className="space-y-1 text-label text-foreground wrap-anywhere">{channels.map((room, index) => <li key={index}>{room}</li>)}</ul>
+          </Block>
+        )}
       </div>
     </Info_Section>
   )

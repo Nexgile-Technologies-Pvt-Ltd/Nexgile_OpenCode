@@ -8,7 +8,7 @@ import type { RunScope } from '../../contracts/index.ts'
 import type { PostgresQuestions } from '../../people/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import {
-  addAccessQuestion, type AreaTx, changePersonAccess, deleteAccessOfGone, getConnection, getPersonAccess, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, putPersonAccess,
+  addAccessQuestion, type AreaTx, changePersonAccess, deleteAccessOfGone, getConnection, getPersonAccess, holdArea, listAccessQuestions, listAccessQuestionsOfGone, listConnections, listPersonAccess, putPersonAccess,
 } from '../../store/index.ts'
 import { type AccessState, type Came, type ConsentDeps, Consents, type GivenAccount, type Holder, type Kept, NoAccess } from '../consent.ts'
 import { CallFailure, NO_PERSON_ACCESS } from '../failure.ts'
@@ -79,12 +79,12 @@ export class PersonAccess {
   /** The person has agreed, and the browser brought this code back. The runs that wait for it go on. */
   async complete(areaId: string, connection: string, personId: string, came: Came): Promise<Connected> {
     const found = await this.found(areaId, connection, 'complete')
-    if (!found) return { kind: 'gone', message: `Nobody connects an account of their own to "${connection}".` }
+    if (!found) return gone(connection)
     const given = await this.consents.exchange(areaId, found, came)
     if (given.kind !== 'given') return given
     const lacks = rightsLacking(found.row.settings, given.kept.scope ?? null)
     if (lacks) return { kind: 'lacks', lacks, message: `The person did not agree to ${lacks.rights.map(({ right }) => right).join(', ')}.` }
-    await this.keep(areaId, connection, personId, given.kept)
+    if (!(await this.keep(areaId, connection, personId, given.kept))) return gone(connection)
     await this.tellRuns(areaId, connection, personId)
     return { kind: 'connected' }
   }
@@ -92,27 +92,35 @@ export class PersonAccess {
   /** For a test of a package: its made-up person has agreed, without a page. False: nobody connects an account of their own to this. */
   async give(areaId: string, connection: string, personId: string, given: GivenAccount): Promise<boolean> {
     const found = await this.found(areaId, connection, 'give')
-    if (found) await this.keep(areaId, connection, personId, this.consents.keptOf(found, given))
-    return found !== null
+    return found !== null && this.keep(areaId, connection, personId, this.consents.keptOf(found, given))
   }
 
   private found(areaId: string, connection: string, why: string) {
     return this.deps.store.inArea(areaId, (tx) => this.consents.find(tx, { connection, signInOf: personSignInOf }), `person_access.${why}`)
   }
 
-  private async keep(areaId: string, connection: string, personId: string, kept: Kept): Promise<void> {
+  /** False: somebody has taken the connection away since it was asked for. */
+  private async keep(areaId: string, connection: string, personId: string, kept: Kept): Promise<boolean> {
     const { store, clock } = this.deps
-    await store.inArea(areaId, async (tx) => {
+    return store.inArea(areaId, async (tx) => {
+      // before the connection, as whoever takes that one away does
+      await holdArea(tx)
+      if (!(await getConnection(tx, connection))) return false
       await putPersonAccess(tx, { connection, personId, sealed: this.consents.sealed(areaId, holderOf(connection, personId), kept), at: clock.now() })
       await addAreaEvent(tx, clock, { type: 'access.connected', v: 1, actor: { kind: 'person', id: personId }, details: { connection } })
+      return true
     }, 'person_access.connected')
   }
 
   /** From now on nothing leaves for this person. False: there was no access. What the service itself keeps, the person ends there. */
   async takeBack(areaId: string, connection: string, personId: string): Promise<boolean> {
     const { store, clock } = this.deps
+    // a renewal that is on its way ends first, and nobody else of the area waits for it
+    await store.inArea(areaId, (tx) => getPersonAccess(tx, connection, personId, { hold: true }), 'person_access.settled')
     return store.inArea(areaId, async (tx) => {
-      // it waits for a renewal that is on its way, so that no new token comes after this
+      // before the access, as whoever takes the connection away does
+      await holdArea(tx)
+      // it waits for a renewal that came in between, so that no new token comes after this
       if (!(await changePersonAccess(tx, connection, personId, { end: 'taken_back' }, clock.now()))) return false
       await addAreaEvent(tx, clock, { type: 'access.taken_back', v: 1, actor: { kind: 'person', id: personId }, details: { connection } })
       return true
@@ -191,6 +199,8 @@ const WHY_NOT: Record<NoAccess['state'], (connection: string) => string> = {
   over: (connection) => `The access of this person to "${connection}" is over. They have to connect their account again.`,
   taken_back: (connection) => `This person has taken back the access to "${connection}".`,
 }
+
+const gone = (connection: string): Connected => ({ kind: 'gone', message: `Nobody connects an account of their own to "${connection}".` })
 
 const holderOf = (connection: string, personId: string): Holder => ({
   connection,

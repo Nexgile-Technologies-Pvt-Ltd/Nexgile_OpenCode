@@ -103,6 +103,7 @@ export interface CallLook {
   state: RunRow['state']
   /** What the system gave, as the area lets a person see it. Null: nothing yet, or nothing at all. */
   output: TryValue | null
+  /** Why it was not done, or what the system said for which it waits. */
   problem: { code: string; message: string } | null
   /** What a person has to say yes to before it goes out. Null: nothing now. */
   asks: TryAsk | null
@@ -241,29 +242,36 @@ export class Tries {
     const { state, output, error, createdAt, endedAt } = run
     // the output of the workflow is that of its one step
     const [step] = steps
+    const asks = step?.asks.find((one) => one.state === 'open') ?? null
+    // one that waits for its system, such as for the next day of a plan, says what the system said
+    const problem = error ?? (asks === null && (state === 'waiting' || state === 'paused') ? step?.tools.findLast((one) => one.state === 'failed')?.problem : null)
     return {
-      state, output: output === undefined ? null : (step?.output ?? null), problem: error && { code: error.code.slice(0, 100), message: error.message.slice(0, TRY_LIMITS.text) },
-      asks: step?.asks.find((one) => one.state === 'open') ?? null, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
+      state, output: output === undefined ? null : (step?.output ?? null), problem: problem ? { code: problem.code.slice(0, 100), message: problem.message.slice(0, TRY_LIMITS.text) } : null,
+      asks, startedAt: createdAt.toISOString(), endedAt: endedAt?.toISOString() ?? null,
     }
   }
 
-  /** What the person who tries it says to what it asks. Null: it is done, or this is no try of this connection (`isThere: false`). */
-  async say(areaId: string, connection: string, runId: string, what: TrySaid): Promise<{ isThere: boolean; problem: string | null }> {
+  /**
+   * What the person who tries it says to what it asks. Null: it is done, or this is no try of this connection (`isThere: false`). Nobody else says it for
+   * them: a made-up person of the try says yes in the record, and only who began the run stands there by name.
+   */
+  async say(areaId: string, connection: string, runId: string, what: TrySaid, by: string): Promise<{ isThere: boolean; problem: string | null }> {
     const there = await this.callOf(areaId, connection, runId)
     if (!there) return { isThere: false, problem: null }
+    if (there.startedBy.kind !== 'person' || there.startedBy.id !== by) return { isThere: true, problem: 'Somebody else began this try, and only they answer what it asks. Try the action yourself.' }
     await there.steps.news()
     return { isThere: true, problem: await this.hear(there.begun, there.steps, new Map(), 1, what, () => Promise.resolve(null)) }
   }
 
-  private async callOf(areaId: string, connection: string, runId: string): Promise<{ begun: Begun; steps: TrySteps } | null> {
+  private async callOf(areaId: string, connection: string, runId: string): Promise<{ begun: Begun; steps: TrySteps; startedBy: RunRow['startedBy'] } | null> {
     const found = await this.options.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       return run && run.package === CALL_PACKAGE && (await isTryCase(tx, run.caseId)) ? { run, digest: (await getRunFacts(tx, runId))!.release.digest } : null
     }, 'tries.call')
     if (!found) return null
-    const { run: { caseId, workflow }, digest } = found
+    const { run: { caseId, workflow, startedBy }, digest } = found
     const pkg = await this.options.releases.open(areaId, digest)
-    return isCallOf(pkg, connection) ? { begun: { areaId, runId, caseId, workflow, pkg, pins: undefined }, steps: new TrySteps(this.options, pkg, { areaId, runId, workflow }) } : null
+    return isCallOf(pkg, connection) ? { begun: { areaId, runId, caseId, workflow, pkg, pins: undefined }, steps: new TrySteps(this.options, pkg, { areaId, runId, workflow }), startedBy } : null
   }
 
   // --- Begin ------------------------------------------------------------------------------------------------------------------------------

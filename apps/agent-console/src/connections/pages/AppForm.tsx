@@ -6,17 +6,17 @@ import { type ComponentType, useEffect, useId, useMemo, useRef, useState } from 
 import { type Draft, linesOf } from '../../http-services/form.ts'
 import { ConnectionForm, type ConnectionFormProps } from '../../http-services/pages/ConnectionForm.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { useTexts } from '../../state/console.tsx'
+import { useConsole, useTexts } from '../../state/console.tsx'
 import { OverThere } from '../../systems/pages/OverThere.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { LongText } from '../../http-services/pages/Fields.tsx'
-import { allowedBy, asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, listOfAll, type Rules, rulesIn, sharedBy, toBeNamed, waitingIn, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { allowedBy, asksFewer, asksNobodyIn, type Bound, boundsOf, draftForApp, formOfApp, heldAlike, isAlike, isUnmarkedCopy, listOf, listOfAll, neededIn, type Rules, rulesIn, sharedBy, toBeNamed, waitingIn, withListFor, withNobodyAsked, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 import { freeName } from '../names.ts'
 import { type Entry, TickList } from './TickList.tsx'
 
-type AppFormProps = Omit<ConnectionFormProps, 'kind' | 'words' | 'of' | 'lacks' | 'looser' | 'before' | 'more' | 'proposed'> & { app: string }
+type AppFormProps = Omit<ConnectionFormProps, 'kind' | 'words' | 'of' | 'lacks' | 'looser' | 'before' | 'more'> & { app: string }
 
 /** How many of the actions that have to be ticked are named beside "everything". */
 const MOST_NAMED = 3
@@ -41,11 +41,14 @@ function Unknown() {
   return <Notice>{t('connections.none.here.more')}</Notice>
 }
 
-function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'> & { app: AppDescription }) {
+function Known({ app, form: ofKind, start, proposed, ...props }: Omit<AppFormProps, 'app'> & { app: AppDescription }) {
   const { t, language } = useTexts()
   const form = useMemo(() => formOfApp(ofKind, app), [ofKind, app])
   const words = useMemo(() => wordsOfApp(app, language), [app, language])
-  const draft = useMemo(() => draftForApp(form, app), [form, app])
+  const { address } = useConsole()
+  // only a new one begins with what the release needs from which somebody came
+  const [needed] = useState(() => (start ? null : neededIn(address.query())))
+  const draft = useMemo(() => draftForApp(form, app, needed), [form, app, needed])
   return (
     <ConnectionForm
       {...props}
@@ -53,11 +56,11 @@ function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'>
       kind="app"
       of={app.id}
       words={words}
-      start={start ?? { name: freeName(app.id, props.taken ?? []), draft }}
+      start={start ?? { name: proposed ?? freeName(app.id, props.taken ?? []), draft }}
       lacks={(draft) => new Map(isUnmarkedCopy(draft) ? [['test', t('connect.app.madeUp.test')]] : [])}
       looser={(before, now) => (worksForMore(before, now) ? 'connect.app.second' : asksFewer(before, now) ? 'connect.app.nobody.second' : null)}
       before={(draft) => <PageOver app={app} draft={draft} />}
-      more={(draft, set) => <Allowed app={app} draft={draft} set={set} />}
+      more={(draft, set) => <Allowed app={app} draft={draft} set={set} isNeeded={needed !== null} />}
     />
   )
 }
@@ -73,11 +76,13 @@ function PageOver({ app, draft }: { app: AppDescription; draft: Draft }) {
 }
 
 /** Which actions the area allows, what may start work, and to which values a field is held. */
-function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(next: Draft): void }) {
+function Allowed({ app, draft, set, isNeeded }: { app: AppDescription; draft: Draft; set(next: Draft): void; /** A release said what it needs. */ isNeeded: boolean }) {
   const { t, language } = useTexts()
   const id = useId()
   const rules = rulesIn(draft)
   const isAll = rules.actions === null && rules.starts === null
+  // what somebody ticks does not move while they tick
+  const [needed] = useState(() => (isNeeded ? { actions: new Set(rules.actions), starts: new Set(rules.starts) } : null))
   const named = toBeNamed(app)
   /** All of them stand in the list, with a note each. */
   const firstOf = (titles: string[]): string => (titles.length <= MOST_NAMED + 1 ? titles.join(', ') : t('connect.list.users.more', { names: titles.slice(0, MOST_NAMED).join(', '), count: titles.length - MOST_NAMED }))
@@ -99,8 +104,9 @@ function Allowed({ app, draft, set }: { app: AppDescription; draft: Draft; set(n
         ))}
       </div>
       {isAll && named.length > 0 && <p className="text-label break-words text-secondary">{t('connect.app.all.but', { actions: firstOf(named.map((one) => app.actions[one]!.title[language])), some: t('connect.app.some') })}</p>}
-      {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} set={(next) => allow({ actions: next })} />}
-      {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} set={(next) => allow({ starts: next })} />}
+      {!isAll && isNeeded && <p className="text-label break-words text-secondary">{t('connect.app.needed')}</p>}
+      {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} needed={needed?.actions} set={(next) => allow({ actions: next })} />}
+      {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} needed={needed?.starts} set={(next) => allow({ starts: next })} />}
       {waiting.length > 0 && (
         <TickList
           label={t('connect.app.nobody')}

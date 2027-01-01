@@ -151,8 +151,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(id)) say('its id is not like access_keys.create')
     if (ids.has(id)) say('there are two with this id')
     ids.add(id)
-    // below /a2a a protocol says how its addresses are written
-    if (!/^(?:\/(?::[a-z][A-Za-z]*|[a-z0-9][a-z0-9.-]*))+$/.test(path) && !/^\/a2a(?:\/(?::[a-z][A-Za-z]*|\.?[a-z][A-Za-z0-9.:-]*))+$/.test(path)) say(`its path ${path} is not like /api/v1/areas/:area/runs`)
+    // where somebody speaks A2A, the protocol says how its addresses are written
+    if (!/^(?:\/(?::[a-z][A-Za-z]*|[a-z0-9][a-z0-9.-]*))+$/.test(path) && !/^(?:\/talk\/:place\/:name)?\/a2a(?:\/(?::[a-z][A-Za-z]*|\.?[a-z][A-Za-z0-9.:-]*))+$/.test(path)) say(`its path ${path} is not like /api/v1/areas/:area/runs`)
     const shape = `${method} ${segments(path).map((s) => (isParam(s) ? ':' : s)).join('/')}`
     if (shapes.has(shape)) say(`has the path of ${shapes.get(shape)}`)
     shapes.set(shape, id)

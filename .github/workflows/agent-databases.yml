@@ -23,6 +23,7 @@ on:
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
       - "apps/agent-runtime/src/__tests__/killed-reads/**"
       - "apps/agent-runtime/src/__tests__/sqlserver-identity.container.ts"
+      - "apps/platform-api/src/data-connections/**"
   push:
     branches:
       - main
@@ -42,6 +43,7 @@ on:
       - "apps/agent-runtime/src/__tests__/command-line-map/**"
       - "apps/agent-runtime/src/__tests__/killed-reads/**"
       - "apps/agent-runtime/src/__tests__/sqlserver-identity.container.ts"
+      - "apps/platform-api/src/data-connections/**"
   schedule:
     # Monthly: a new image of a database may change what it answers
     - cron: "17 5 4 * *"
@@ -50,9 +52,10 @@ on:
 permissions:
   contents: read
 
+# A run by the clock has a place of its own, so that no push cancels it, and on main a run goes to its end while the newest push waits
 concurrency:
-  group: agent-databases-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: agent-databases-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   read:
@@ -62,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        database: [dynamodb, mongodb, mysql, mariadb, oracle, sqlserver]
+        database: [dynamodb, mongodb, mysql, mariadb, oracle, postgresql, sqlserver]
         image: [""]
         # The tests start the oldest version that a connection takes, and of SQL Server 2022. A company that installs today has
         # the newest one, and MySQL 9.7 described its plans in another way, so that the limit on what a question reads was not
@@ -160,7 +163,9 @@ jobs:
           POSTGRES_DB: nexgile
         ports:
           - 5432:5432
+        # Several processes make an index for vectors together, in shared memory: a container has 64 MB of it, and the tests need more.
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U nexgile -d nexgile"
           --health-interval 2s
           --health-timeout 5s

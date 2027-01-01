@@ -18,7 +18,9 @@ import type { OrgTx } from '@nexgile/db'
 import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type PullRequestState, type RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { approvedIn } from '../promotions/along.ts'
 import { refuseProtected } from '../branches/check.ts'
-import { endWithout, letInBy, settle } from '../promotions/arrive.ts'
+import { findBranch } from '../branches/store.ts'
+import { endWithout, settle, yesOf } from '../promotions/arrive.ts'
+import { conditionsOf, placeOf } from '../ways/conditions.ts'
 import { Branches } from '../promotions/branches.ts'
 import { requestsInto, type PromotionRequest, type PromotionRow } from '../promotions/store.ts'
 import { holdProject, saveVersion, type Change, type StudioActor } from '../projects/service.ts'
@@ -26,8 +28,7 @@ import type { ClassEnv } from '../classes/cases.ts'
 import { keepVersions } from '../projects/sittings.ts'
 import { findProject, findVersion, findVersions, versionNumbers } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
-import type { PackagePlaces } from '../reading/places.ts'
-import { PLACE_WAIT_MS } from './env.ts'
+import { PLACE_WAIT_MS, type StudioGitEnv } from './env.ts'
 import { commitOn, folderAt, freeName, writing } from './commit.ts'
 import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
 import { beginningOf, keepRead, keepStep, keepWritten, putStart, versionAt, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
@@ -45,7 +46,7 @@ export class HandOver extends Error {
 }
 
 export interface RoundOptions {
-  env: ClassEnv & { places: PackagePlaces }
+  env: ClassEnv & Pick<StudioGitEnv, 'places' | 'notifier'>
   inOrg: InOrg
   host: GitHostClient
   ref: RepoRef
@@ -507,13 +508,21 @@ export class Round {
 
   /**
    * A yes in Studio holds for what stood in the pull request then. With a commit of somebody else on top nobody has said yes to what is there now, not even whoever
-   * asked for it: a protected branch waits until a person who may release the project merges it with their own account, or decides about this commit.
+   * asked for it, and no tests have seen it: a protected branch waits until a person who may release the project merges it with their own account, or decides about this
+   * commit. What the step of the target asks for is asked here once more, because the host knows nothing of it (../ways/conditions.ts).
    */
   private async saveBrought(tx: OrgTx, { row, headSha }: NonNullable<Round['bringing']>, by: StudioActor, wanted: Change): ReturnType<typeof saveVersion> {
     const { env, link } = this.o
     const isSeen = headSha !== null && headSha === row.request?.commit
     const writers = await (await Branches.of(tx, row.projectId)).writers({ branch: link.projectId, version: this.newest }, { branch: row.sourceId, version: row.sourceVersion })
-    const decidedBy = by.decidedBy ?? (await letInBy(tx, isSeen ? row : { targetId: row.targetId, askedBy: null, answers: [] }, by.userId))
+    const letIn = async (): Promise<string | null> => {
+      const { letInBy } = await conditionsOf(env, tx, {
+        mainId: row.projectId, source: { ...(await placeOf(tx, row.projectId, row.sourceId, row.sourceName)), version: row.sourceVersion }, target: (await findBranch(tx, link.projectId))!,
+        sayers: [...(isSeen ? [row.askedBy, ...yesOf(row)] : []), by.userId], askedBy: isSeen ? row.askedBy : by.userId, writers: async () => [...writers, ...row.deciders, ...(isSeen ? [] : [null])], isChanged: false,
+      }, isSeen ? undefined : null)
+      return letInBy
+    }
+    const decidedBy = by.decidedBy ?? (await letIn())
     await refuseProtected(tx, link.projectId, { userId: null, decidedBy })
     return saveVersion(env, tx, { ...by, userId: row.askedBy, decidedBy }, link.projectId, wanted, 'git', [...new Set([...writers, ...row.deciders])])
   }

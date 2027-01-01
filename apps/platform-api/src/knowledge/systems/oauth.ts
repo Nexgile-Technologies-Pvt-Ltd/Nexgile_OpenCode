@@ -103,6 +103,7 @@ export const guarded =
   async (url: string | URL, init: RequestInit = {}): Promise<Response> => {
     const rules = rulesOf(options, url)
     const res = await safeFetch(String(url), {
+      out: 'sources',
       ...rules,
       method: (init.method ?? 'GET') as 'GET' | 'POST',
       headers: Object.fromEntries(new Headers(init.headers)),
@@ -126,6 +127,7 @@ const isAddress = (address: unknown, development?: string, isDevelopment?: (url:
 async function refusalOf(address: string, options: OAuthRules, signal: AbortSignal): Promise<ReturnType<typeof extractWWWAuthenticateParams>> {
   const rules = rulesOf(options, address)
   const res = await safeFetch(address, {
+    out: 'sources',
     ...rules,
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },

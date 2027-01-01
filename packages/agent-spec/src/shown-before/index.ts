@@ -23,6 +23,16 @@ export type ShownFact = (typeof SHOWN_FACTS)[number]
 const SHOWN_TIMES: readonly string[] = ['at', 'until', 'begins', 'ends'] satisfies ShownFact[]
 export const isShownMoment = (kind: string, value: string): boolean => SHOWN_TIMES.includes(kind) && !Number.isNaN(Date.parse(value))
 
+/**
+ * The values of `seen_by` that are no name. They stand in the record as this sentence, and what a person agreed to is compared with it, so a sentence never
+ * changes. A page says it in the language of whoever reads.
+ */
+export const SEEN_BY = {
+  everybody: 'Everybody', from_then_on: 'Everybody, from this time on', with_the_address: 'Everybody who has the address', with_the_goal: 'Everybody who sees the goal', in_asana: 'Everybody in Asana',
+  contacts: 'Your contacts', let_in: 'The people whom the account lets in', only_you: 'Only you', only_the_channel: 'Only the channel itself', nobody: 'Nobody', nobody_any_more: 'Nobody any more',
+} as const
+export type SeenBy = keyof typeof SEEN_BY
+
 /** In a list of rights, one that is not simply a person. `everybody`: all who may open the thing that `who` names, such as a space. `us`: the account of the connection. */
 export const STANDS_FOR = ['everybody', 'us', 'group'] as const
 export type StandsFor = (typeof STANDS_FOR)[number]

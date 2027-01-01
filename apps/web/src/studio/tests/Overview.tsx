@@ -1,13 +1,15 @@
 /** All tests of a project at a glance (EVL-4): those of the package, the sets of settled cases, and what no test touches. */
-import { lazy, Suspense, useState, type RefObject } from 'react'
+import { Suspense, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioTests, StudioTestsMade, StudioTestSet } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { useOnce } from '../once'
 import { Waiting } from '../proposed/Waiting'
 import { LINK, SaidHere } from '../changes/parts'
 import { Refused, resultWords, Section, SUMMARY } from './parts'
@@ -15,8 +17,8 @@ import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { Untouched } from './Untouched'
 
-const FitHint = lazy(() => import('../judges/Fit').then((module) => ({ default: module.FitHint })))
-const Trend = lazy(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
+const FitHint = lazyPart(() => import('../judges/Fit').then((module) => ({ default: module.FitHint })), { isQuiet: true })
+const Trend = lazyPart(() => import('../trend/Trend').then((module) => ({ default: module.Trend })))
 
 interface OverviewProps {
   client: StudioClient
@@ -25,6 +27,8 @@ interface OverviewProps {
   hrefOf(to: Partial<TestsPlace>): string
   /** Where somebody checks a rule or an action, named as in `made_from`: `rule:refund-allowed`. */
   checkHref(entry: string): string
+  /** Where the tests run. */
+  runHref: string
   onMove(): void
   heading: RefObject<HTMLHeadingElement>
   tests: StudioTests
@@ -40,11 +44,16 @@ interface OverviewProps {
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, place, hrefOf, checkHref, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, place, hrefOf, checkHref, runHref, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
+  const hasTests = tests.package.byHand + tests.package.made + tests.sets.length > 0
   return (
     <>
-      <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tests.title')}</h2>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.tests.title')}</h2>
+        {/* they run where the release asks for their report: whoever has tests finds the way there first */}
+        {hasTests && <ShellLink href={runHref} className={SECONDARY_BUTTON_CLASS} data-to-run-tests="">{t('studio.trend.toRelease')}</ShellLink>}
+      </div>
       <Section title={t('studio.tests.sets.title')} name="sets">
         <p className="text-secondary">{t('studio.tests.sets.about')}</p>
         {tests.sets.length === 0 && <p className="text-label-sm text-secondary" data-no-sets="">{t('studio.tests.sets.none')}</p>}
@@ -65,7 +74,7 @@ export function Overview({ client, params, place, hrefOf, checkHref, onMove, hea
           <Waiting client={client} params={params} hrefOf={hrefOf} onMove={onMove} />
           <Section title={t('studio.judges.title')} name="judges">
             <p className="text-secondary">{t('studio.judges.overview')}</p>
-            <Suspense fallback={null}><FitHint client={client} params={params} version={version} /></Suspense>
+            <Suspense fallback={<div data-answer-waits="" />}><FitHint client={client} params={params} version={version} /></Suspense>
             <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
           </Section>
           <Section title={t('studio.rounds.users')} name="simulate">
@@ -139,13 +148,14 @@ function OfPackage({ client, params, checkHref, tests, mayEdit, onChanged, onRel
   const [made, setMade] = useState<StudioTestsMade | null>(null)
   const { byHand, made: byProgram, old, without, unreadable } = tests.package
   const press = usePress(testsProblem)
+  const once = useOnce()
   const make = async () => {
     const now = press()
     setBusy(true)
     setError(null)
     setMade(null)
     try {
-      const report = await client.call('studio.tests.make', { params, body: { base: tests.version } })
+      const report = await once(tests.version, (idempotencyKey) => client.call('studio.tests.make', { params, body: { base: tests.version } }, { idempotencyKey }))
       setMade(report)
       if (report.saved) await onReload()
     } catch (caught) {

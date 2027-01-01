@@ -88,7 +88,7 @@ describe.skipIf(!binary)('the update check under Electron (ELECTRON_RUN_AS_NODE=
   it('signs and checks with node:crypto Ed25519 under BoringSSL: a good download passes, a changed or foreign one fails', async () => {
     const entry = join(dir, 'entry.ts')
     writeFileSync(entry, [
-      `export { verifyDownloadedUpdate } from ${JSON.stringify(join(REPO, 'apps/electron/src/main/update-verify.ts'))}`,
+      `export { verifyDownloadedUpdate } from ${JSON.stringify(join(REPO, 'packages/shared/src/version/update-verify.ts'))}`,
       `export { signUpdateSums, updateKeyId, updateSigningKey } from ${JSON.stringify(join(REPO, 'packages/shared/src/version/update-signature.ts'))}`,
     ].join('\n'))
     const built = await Bun.build({ entrypoints: [entry], outdir: join(dir, 'out'), target: 'node', format: 'cjs', naming: 'update-check.cjs' })

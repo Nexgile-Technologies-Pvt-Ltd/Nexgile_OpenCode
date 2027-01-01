@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS, type PushTarget } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
+import type { CodeCompletion } from '@nexgile/server-core/services/code-completion'
 
 const configDir = mkdtempSync(join(tmpdir(), 'nexgile-browser-panel-'))
 const previousConfigDir = process.env.NEXGILE_CONFIG_DIR
@@ -90,10 +91,11 @@ async function setup(answers: Record<string, (...args: unknown[]) => unknown> = 
   const { createHeadlessPlatform } = await import('@nexgile/server-core/runtime')
   const server = fakeServer()
   const fake = fakeHost(answers)
-  const sessionManager = new Proxy({}, { get: (_t, p) => (p === 'waitForInit' ? () => new Promise(() => {}) : () => undefined) })
+  const sessionManager = new Proxy({}, { get: (_t, p) => (p === 'waitForInit' || p === 'waitForSessionsLoaded' ? () => new Promise(() => {}) : () => undefined) })
   const deps = { sessionManager, platform: createHeadlessPlatform(), oauthFlowStore: {} } as unknown as Parameters<typeof handlers.registerRunnerHandlers>[2]
   handlers.registerRunnerHandlers(handlers.createRunnerGuard(false), server, deps, {} as Parameters<typeof handlers.registerRunnerHandlers>[3], {
     testHandlers: false,
+    codeCompletion: { forget: () => {} } as unknown as CodeCompletion,
     browser: fake.host as Parameters<typeof handlers.registerRunnerHandlers>[4]['browser'],
   })
   const call = async (ctx: RequestContext, channel: string, ...args: unknown[]) => {
@@ -185,7 +187,7 @@ describe('the Browser panel and the live view through the runner\'s guard', () =
     const caller = { clientId: 'client-a', sub: 'member-a', name: 'Member A', role: 'editor' }
     expect(calls).toEqual([
       { method: 'checkPanelCall', args: ['browser-1', browserPane.SIGN_IN, caller] },
-      { method: 'signInAction', args: ['browser-1', 'save'] },
+      { method: 'signInAction', args: ['browser-1', 'save', caller] },
     ])
   })
 

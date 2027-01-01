@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { StudioLinkAgents } from '@nexgile/agent-spec/studio-link'
 import type { Actor, Clock, Json, RunEvent, RunScope } from '../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
-import { addStudioLink, deleteOldAgentDays, deleteOldStudioDays, deleteStudioLink, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, putReceivers, type StudioDay } from '../../store/index.ts'
+import { addSignCost, addStudioLink, addStudioScore, deleteOldAgentDays, deleteOldStudioDays, deleteStudioLink, holdDueSign, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, putReceivers, type StudioDay } from '../../store/index.ts'
 import { Follower } from '../../telemetry/index.ts'
 import { dayCounter } from '../days.ts'
 
@@ -237,7 +237,7 @@ test('an agent of another kit asks no model of ours: its tools say that it worke
   const [other, trial, parent, inner] = [await w.newRun('sales'), await w.newRun('sales'), await w.newRun('sales'), await w.newRun('sales')]
   await w.sql`update runs set is_test = true where id = ${trial.runId}`
   await w.sql`update runs set parent_run_id = ${parent.runId} where id = ${inner.runId}`
-  const said: RunEvent = { type: 'content.checked', v: 1, step: 'read', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false }
+  const said: RunEvent = { type: 'content.checked', v: 2, step: 'read', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false }
   await then(other, said, at('2027-02-06T12:00:00Z'), undefined, { kind: 'agent', id: 'guest' })
   await by(trial, 'reader', '1')
   await by(parent, 'reader', '1')
@@ -267,4 +267,67 @@ test('the numbers of agents are told once each time that they change, and all of
   expect(await agentDays()).toHaveLength(1)
   await w.t.store.asAdministrator((tx) => deleteStudioLink(tx, key.publicKey))
   expect([await w.t.store.asAdministrator((tx) => deleteOldAgentDays(tx, '2027-02-07')), await w.t.store.asAdministrator((tx) => deleteOldAgentDays(tx, '2027-02-08'))]).toEqual([0, 1])
+})
+
+test('a program that stood still for longer than it may take counts nothing that another one has counted meanwhile', async () => {
+  const noon = at('2027-02-10T12:00:00Z')
+  const run = await w.newRun()
+  await by(run, 'reader', '0.1', noon)
+  await by(run, 'reader', '0.2', noon)
+  const [read, goesOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const receiver = dayCounter()
+  const slow = new Follower({
+    store: w.t.store, clock: w.clock as unknown as Clock, program: 'slow', onAway: () => {}, onBack: () => {}, onGivenUp: () => {}, onError: () => {},
+    receiver: { ...receiver, send: async (...given) => (read.resolve(), await goesOn.promise, await receiver.send(...given)) },
+  })
+  const counted = slow.sendAll()
+  await read.promise
+  w.clock.at = noon + 61_000
+  expect(await counter('fast').sendAll()).toBe(true)
+  // it is there for nobody but the one that goes on
+  await by(run, 'reader', '0.4', noon + 61_000)
+  goesOn.resolve()
+  expect(await counted).toBe(false)
+  expect([slow.isTaken, await days(), await agentDays()]).toEqual([
+    false, ['2027-02-10 finance refunds: 0 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0.3'], ['2027-02-10 finance refunds/reader: 0 runs, 0 failed, $0.3'],
+  ])
+  await counter('fast').sendAll()
+  expect(await days()).toEqual(['2027-02-10 finance refunds: 0 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0.7'])
+})
+
+const somebodyWaits = async () => {
+  while ((await w.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(5)
+}
+
+test('the calls of an agent are counted while somebody pays for a question to it: one waits for the other, and nobody in a circle', async () => {
+  const one = { package: 'refunds', agent: 'reader' }
+  const asked = at('2027-02-09T12:00:00Z')
+  await by(await w.newRun(), 'reader', '0.25', asked)
+  const [holds, goesOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const pays = w.t.store.inArea('finance', async (tx) => {
+    expect(await holdDueSign(tx, { ...one, now: new Date('9999-01-01') })).not.toBeNull()
+    holds.resolve()
+    await goesOn.promise
+    await addSignCost(tx, { ...one, at: new Date(asked), costUsd: '0.5' })
+  })
+  await holds.promise
+  const counted = counter().sendAll()
+  await somebodyWaits()
+  goesOn.resolve()
+  await Promise.all([pays, counted])
+  expect(await agentDays()).toEqual(['2027-02-09 finance refunds/reader: 0 runs, 0 failed, $0.75'])
+  expect(await days()).toEqual(['2027-02-09 finance refunds: 0 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0.75'])
+
+  // and the work of the agent is judged while its day is held
+  const day = '2027-02-09'
+  let judged: Promise<unknown> = Promise.resolve()
+  await w.sql.begin(async (theirs) => {
+    await theirs`set local lock_timeout = '700ms'`
+    await theirs`update studio_agent_days set version = version where area_id = 'finance' and day = ${day}::date`
+    judged = w.t.store.inArea('finance', (tx) => addStudioScore(tx, { ...one, day, score: '4' }))
+    await somebodyWaits()
+    await theirs`update studio_days set version = version where area_id = 'finance' and day = ${day}::date`
+  })
+  await judged
+  expect((await untold()).map(({ judged: works, scoreSum }) => [works, scoreSum])).toEqual([[1, '4']])
 })

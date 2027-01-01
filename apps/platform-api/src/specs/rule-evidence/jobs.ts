@@ -15,7 +15,7 @@ import { REQUIREMENT_SOURCE_LIMITS } from '@nexgile/platform-client'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { checkCodeSources, type CodeCheckEnv, type CodeOutcome, type NamedCode, type TryLater } from './check.ts'
-import { codeIdentity, codeLabel, type CheckedCode } from './rows.ts'
+import { codeIdentity, codeLabel, lockSourcesOfCode, type CheckedCode } from './rows.ts'
 
 export const EVIDENCE_CHECK_JOB = 'specs.evidence.check'
 /** With the worker's backoff (20 s, doubled each time, at most an hour) about four hours. */
@@ -103,6 +103,7 @@ export async function checkWaitingEvidence(env: CodeCheckEnv, orgId: string, doc
   await env.db.withOrg(
     orgId,
     async (tx) => {
+      await lockSourcesOfCode(tx, found.map((f) => f.sourceId))
       await followNamedCode(tx, projectId, outcomes.flatMap((o) => ('refused' in o ? [] : [o.code])), env.now())
       for (const [i, o] of outcomes.entries()) {
         const id = found[i]!.sourceId

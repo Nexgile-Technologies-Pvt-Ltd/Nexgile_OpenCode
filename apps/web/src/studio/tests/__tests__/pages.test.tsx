@@ -37,16 +37,19 @@ const shared = { client, params, hrefOf: (to: object) => `/tests?${JSON.stringif
 const fields = fieldsOf(REFUND_MODEL, { kind: 'rule', id: 'refund-allowed' })
 
 describe('all tests of a project', () => {
-  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} checkHref={(entry) => `/map?entry=${entry.replace(':', '/')}`} tests={tests(more)} mayEdit={mayEdit} hasQuality={false} classSteps={0} onChanged={() => {}} onReload={async () => {}} />))
+  const show = (more: Partial<StudioTests> = {}, mayEdit = true) => whole(html(<Overview {...shared} checkHref={(entry) => `/map?entry=${entry.replace(':', '/')}`} runHref="/releases" tests={tests(more)} mayEdit={mayEdit} hasQuality={false} classSteps={0} onChanged={() => {}} onReload={async () => {}} />))
 
   test('the sets with what they test, who answers, and how many cases pass', () => {
     const text = words(show())
     for (const part of ['Refunds of 2027', 'Tests the rule “When a refund is allowed”.', 'Olivia Owner answers its questions.', '12 cases are ready, 1 waits for an answer', 'With the newest version: 11 pass, 1 fails.', 'Written by hand: 4. Made from the rules and the limits of actions: 18.', 'At least one test touches each rule']) expect(text, part).toContain(part)
     expect(text).not.toContain('locked')
+    // where they run is one press away, and with none there is nothing to run (#2211)
+    expect(show()).toMatch(/<a href="\/releases"[^>]*data-to-run-tests/)
   })
   test('an empty project, and a set whose rule is gone', () => {
     const empty = show({ sets: [], tested: [], package: { byHand: 0, made: 0, old: [], without: [], unreadable: 0 }, untouched: { rules: [], actions: [], agents: [], workflows: [], all: { rules: 0, rows: 0, actions: 0, agents: 0, workflows: 0, steps: 0 } } })
     expect(empty).toContain('data-no-sets')
+    expect(empty).not.toContain('data-to-run-tests')
     expect(words(empty)).toContain('The project has no rules, workflows, actions or agents yet.')
     const gone = show({ sets: [set({ isThere: false, owner: null })], tested: [] })
     expect(words(gone)).toContain('Nobody answers its questions.')

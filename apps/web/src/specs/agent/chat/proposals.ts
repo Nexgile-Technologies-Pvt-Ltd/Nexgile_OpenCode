@@ -337,12 +337,13 @@ export function takenBackLine(p: AgentChatProposal, t: T, locale: string): strin
 }
 
 /** WI-2: the note before Apply changes, saying only what this plan does: phases, cancels, merges, lines for a Done when. */
-export function itemChangesNote(p: Extract<AgentChatProposal, { kind: 'work_item_changes' }>, t: T): string {
+export function itemChangesNote(p: Extract<AgentChatProposal, { kind: 'work_item_changes' }>, t: T, locale?: string): string {
   const phases = p.changes.some((c) => c.phase !== undefined)
   const cancels = p.changes.some((c) => c.cancel === true)
   const lead = phases && cancels ? 'specs.agent.chat.proposal.itemChangesNoteBoth' : cancels ? 'specs.agent.chat.proposal.itemChangesNoteCancels' : phases ? 'specs.agent.chat.proposal.itemChangesNotePhases' : null
   return [
     lead ? t(lead) : '',
+    p.newPhases ? t('specs.agent.chat.proposal.itemChangesNoteNewPhases', { count: p.newPhases.length, names: formatList(p.newPhases.map((n) => n.name), { locale }) }) : '',
     p.changes.some((c) => c.addDoneWhen) ? t('specs.agent.chat.proposal.itemChangesNoteLines') : '',
     p.changes.some((c) => c.duplicateOf) ? t('specs.agent.chat.proposal.itemChangesNoteMerge') : '',
     cancels ? t('specs.agent.chat.proposal.itemChangesNoteRestore') : '',

@@ -30,7 +30,7 @@ beforeAll(async () => {
       store: { kind: http, settings: { url: "${away.url}", sign_in: bearer }, secret: { env: STORE_KEY } }
       second-store: { kind: http, settings: { url: "${away.url}", sign_in: bearer }, secret: { env: STORE_KEY } }
 `
-  t = await createInstallation((text) => text.replace('    timeZone: Europe/Berlin\n', `    timeZone: Europe/Berlin\n${inArea}`).replace('    timeZone: America/New_York\n', '    timeZone: America/New_York\n    features: [files]\n'))
+  t = await createInstallation((text) => text.replace('    timeZone: Europe/Berlin\n', `    timeZone: Europe/Berlin\n${inArea}`).replace('    timeZone: America/New_York\n', '    timeZone: America/New_York\n    features: [files]\n'), undefined, { off: ['event_addresses'] })
   program = await t.start({ env: { ...t.env, STORE_KEY: away.key.replace('Bearer ', '') } })
   ada = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
   max = await addPerson(program, 'Max', { finance: ['administrator'] })

@@ -11,6 +11,7 @@ import { inputOf, placeFor, placesOf, type Draft } from '../../starts/input.ts'
 import { InputFields } from '../../starts/pages/InputFields.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { isGone } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -28,17 +29,6 @@ import { fieldsIn, inOneLine, keptName, workflowName, type OneKept } from '../wo
 type Change = OneKept['changes'][number]
 const MOST_ENTRY = 10_000
 
-/** What was to be deleted is gone, whoever did it. `onLost`: no answer came, and it is gone then, or still there. */
-async function isGone(work: Promise<unknown>, onLost: () => void): Promise<void> {
-  try {
-    await work
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'not_found') return
-    if (!(error instanceof ApiError)) onLost()
-    throw error
-  }
-}
-
 const shapeOf = ({ shape }: OneKept): DataSchema | null => (shape?.schema ?? null) as DataSchema | null
 
 export function KeptPage({ area: { id: area, roles }, id }: { area: AreaOfMe; id: string }) {
@@ -51,26 +41,26 @@ export function KeptPage({ area: { id: area, roles }, id }: { area: AreaOfMe; id
   const mayChange = (API_ROUTES['kept.correct'].roles as readonly string[]).some((role) => roles.includes(role))
   const refresh = (): void => void known.refresh()
   const toList = (): void => address.go(areaPath(area, 'memory', 'values'))
-  const [isUnsure, setUnsure] = useState(false)
-  // the answer to a deletion got lost, and nothing is there any more: it was done
-  const wasDeleted = isUnsure && known.error?.code === 'not_found'
+  const [isLeaving, setLeaving] = useState(false)
+  // this person deletes it, and the news comes before the answer, or instead of it
+  const wasDeleted = isLeaving && known.error?.code === 'not_found'
   useEffect(() => {
     if (wasDeleted) toList()
   }, [wasDeleted])
   // it was on this page a moment ago: its last entry is taken out, its time is over, or somebody has deleted it
   const wasThere = useRef(false)
   if (data) wasThere.current = true
-  const isGoneNow = wasThere.current && known.error?.code === 'not_found'
+  const isGoneNow = wasThere.current && !wasDeleted && known.error?.code === 'not_found'
   const isLong = data !== undefined && data.entries !== null
   return (
     <Page
       title={data ? keptName(texts, data) : t('keeps.title')}
-      known={isGoneNow ? undefined : known}
+      known={isGoneNow || wasDeleted ? undefined : known}
       actions={
         data && mayChange ? (
           <div className="flex flex-wrap gap-3">
             {!isLong && data.shape !== null && <Correct key={id} params={params} kept={data} at={known.at} refresh={refresh} />}
-            <Delete params={params} kept={data} at={known.at} refresh={refresh} onLost={() => setUnsure(true)} onDone={toList} />
+            <Delete params={params} kept={data} at={known.at} refresh={refresh} onLeave={setLeaving} onDone={toList} />
           </div>
         ) : undefined
       }
@@ -175,7 +165,7 @@ function LongList({ params, kept, mayChange, at, refresh }: { params: { area: st
       <p id={`${id}-hint`} className="text-label text-secondary">
         {t('keeps.look.hint')}
       </p>
-      <Said when={found} className="font-medium break-words empty:hidden">
+      <Said isResult when={found} className="font-medium break-words empty:hidden">
         {found && t(found.wasThere ? 'keeps.look.there' : 'keeps.look.not', { entry: visible(found.entry) })}
       </Said>
       <div role="alert" className="empty:hidden">
@@ -287,7 +277,7 @@ function Correct({ params, kept, at, refresh }: ChangeProps) {
   )
 }
 
-function Delete({ params, kept, at, refresh, onLost, onDone }: ChangeProps & { onLost(): void; onDone(): void }) {
+function Delete({ params, kept, at, refresh, onLeave, onDone }: ChangeProps & { onLeave(isLeaving: boolean): void; onDone(): void }) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -302,7 +292,7 @@ function Delete({ params, kept, at, refresh, onLost, onDone }: ChangeProps & { o
       confirm={t('memory.delete.now')}
       reasonLabel={t('memory.reason')}
       onOpen={() => setVersion(kept.version)}
-      send={(reason) => isGone(client('kept.delete', { params, body: { version: isLong ? null : version, reason } }), onLost)}
+      send={(reason) => isGone(client('kept.delete', { params, body: { version: isLong ? null : version, reason } }), onLeave)}
       failed={(failure) => <NotDone failure={failure} />}
       refresh={refresh}
       at={at}

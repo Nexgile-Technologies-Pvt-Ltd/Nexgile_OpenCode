@@ -10,6 +10,8 @@
  * - When the job is over (stopped, the switch went off) or another instance goes on with it, the turns that run are stopped and every question
  *   ends in `TurnsOver`. What is finished by then must be stored already: the next instance begins `converse` anew.
  * - A runner whose memory is taken by other turns begins none. That is no answer: the question waits for its room, as an answer in a chat does.
+ *   That wait is not time of the job ({@link ROOM_AT_MOST_MS}): three agents that write take the room of the check of what they wrote, and a
+ *   check that waited its ten minutes away had closed no gap.
  * - NXT-2: a question may name its own model and its own time (`askOne`). One that is silent past its time is given up alone; the others go on.
  * - The instance that works on the job has a watchdog of its own, which it puts off again and again ({@link signOfLife}). When it is gone
  *   without a word (killed, no memory left), that comes after `STILL_THERE_MS` and gives the job to the next instance, `LOST_AT_MOST` times.
@@ -29,7 +31,9 @@ const TRIES = 3
 const TRY_AGAIN_MS = 3_000
 /** With less than this a turn does not begin: it would end without an answer, and cost what it cost. */
 const LEAST_USD = 0.002
-const LEAST_MS = 10_000
+export const LEAST_MS = 10_000
+/** The time in which questions wait for the runner's memory does not count for the job, up to so much in all: something that never gives it back must not hold the job for ever. */
+export const ROOM_AT_MOST_MS = 20 * 60_000
 /** An instance that gave no sign of life for this long is gone. The database may be away for a minute without that. */
 export const STILL_THERE_MS = 120_000
 /** Whoever takes the instance down each time is not tried for ever. */
@@ -164,11 +168,20 @@ const PROBLEMS: Readonly<Record<string, TurnProblem>> = { cost_limit: 'cost_limi
 /** How the job ends, or null when that is somebody else's: it ended already, or another instance goes on with it. */
 export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: TurnRunner, hold: TurnsHold, converse: (turns: JobTurns) => Promise<AgentJobOutcome>): Promise<{ outcome: AgentJobOutcome } | { end: FinishInput } | null> {
   const attempt = crypto.randomUUID().slice(0, 8)
-  const deadline = Date.now() + env.config.jobTimeoutMs
+  const begunAt = Date.now()
   const running = new Map<string, Waiting & { mostUsd: number }>()
   const line: Array<() => void> = []
   // `converse` begins anew after a restart: the turns of the instance before count
   const state: { taken: number; asked: number; spentUsd: number; over: Error | null; end: FinishInput | null; isDone: boolean } = { taken: 0, asked: 0, spentUsd: job.costUsd ?? 0, over: null, end: null, isDone: false }
+
+  /** Questions that wait for their room now, since when, and how long somebody waited before. */
+  const room = { waiting: 0, since: 0, beforeMs: 0 }
+  const waitForRoom = (isWaiting: boolean) => {
+    if (isWaiting && room.waiting++ === 0) room.since = Date.now()
+    if (!isWaiting && --room.waiting === 0) room.beforeMs += Date.now() - room.since
+  }
+  /** When the job's time is over, as it looks now: it does not run while a question waits for its room. */
+  const deadline = () => begunAt + env.config.jobTimeoutMs + Math.min(ROOM_AT_MOST_MS, room.beforeMs + (room.waiting > 0 ? Date.now() - room.since : 0))
 
   const leave = (error: Error) => {
     if (state.over) return
@@ -190,24 +203,32 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
     const given = [...running.values()].reduce((sum, t) => sum + t.mostUsd, 0)
     return roundUsd((job.maxCostUsd - state.spentUsd - given) / Math.max(1, TURNS_AT_ONCE - running.size))
   }
-  const begin = async (turn: Parameters<TurnRunner['begin']>[0]) => {
-    const endsAt = Date.now() + turn.timeoutMs
-    for (let n = 1; ; ) {
-      try {
-        return void (await runner.begin({ ...turn, timeoutMs: Math.min(turn.timeoutMs, Math.max(LEAST_MS, endsAt - Date.now())) }))
-      } catch (err) {
-        if (state.over) throw state.over
-        if (err instanceof RunnerCallError && err.message.includes(SPEC_AGENT_CHAT_NO_ROOM)) {
-          // nobody waits for it any more, or it would have no time left to answer
-          if (!running.has(turn.jobId) || endsAt - Date.now() < LEAST_MS) throw new TurnNotAnswered('timeout', 'no_room')
+  /** `ownMs`: the question has a time of its own, which goes on while it waits. */
+  const begin = async (turn: Omit<Parameters<TurnRunner['begin']>[0], 'timeoutMs'>, ownMs: number | undefined) => {
+    const ownEnd = ownMs === undefined ? Number.POSITIVE_INFINITY : Date.now() + ownMs
+    const leftMs = () => Math.min(ownEnd, deadline()) - Date.now()
+    // from the first try on: the runner looks for room by itself for a while before it says that there is none
+    waitForRoom(true)
+    try {
+      for (let n = 1; ; ) {
+        try {
+          return void (await runner.begin({ ...turn, timeoutMs: Math.min(ownMs ?? Number.POSITIVE_INFINITY, Math.max(LEAST_MS, leftMs())) }))
+        } catch (err) {
+          if (state.over) throw state.over
+          if (err instanceof RunnerCallError && err.message.includes(SPEC_AGENT_CHAT_NO_ROOM)) {
+            // nobody waits for it any more, or it would have no time left to answer
+            if (!running.has(turn.jobId) || leftMs() < LEAST_MS) throw new TurnNotAnswered('timeout', 'no_room')
+            await Bun.sleep(env.waitPollMs ?? TRY_AGAIN_MS)
+            continue
+          }
+          const isAway = err instanceof RunnerCallError && err.reason !== 'runner_error' && err.reason !== 'refused'
+          if (!isAway) throw new TurnNotAnswered('turn_failed', err instanceof RunnerCallError ? (err.detail ?? err.reason) : 'begin')
+          if (n++ >= TRIES) throw new TurnNotAnswered('runner_unavailable', err.detail ?? err.reason)
           await Bun.sleep(env.waitPollMs ?? TRY_AGAIN_MS)
-          continue
         }
-        const isAway = err instanceof RunnerCallError && err.reason !== 'runner_error' && err.reason !== 'refused'
-        if (!isAway) throw new TurnNotAnswered('turn_failed', err instanceof RunnerCallError ? (err.detail ?? err.reason) : 'begin')
-        if (n++ >= TRIES) throw new TurnNotAnswered('runner_unavailable', err.detail ?? err.reason)
-        await Bun.sleep(env.waitPollMs ?? TRY_AGAIN_MS)
       }
+    } finally {
+      waitForRoom(false)
     }
   }
   const spend = async (usage: NonNullable<FinishInput['usage']>) => {
@@ -224,16 +245,15 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
       if (signal?.aborted) throw new TurnNotAnswered('timeout', 'not_waited_for')
       const mostUsd = shareUsd()
       if (mostUsd < LEAST_USD) throw new TurnNotAnswered('cost_limit')
-      const leftMs = deadline - Date.now()
+      const leftMs = deadline() - Date.now()
       if (leftMs < LEAST_MS) throw new TurnNotAnswered('timeout')
-      const timeoutMs = Math.min(leftMs, ownMs ?? leftMs)
       const id = `${job.id}-${attempt}-${++state.asked}`
       turnId = id
       const answered = new Promise<SpecAgentJobResult>((answer, fail) => running.set(id, { answer, fail, mostUsd }))
       answered.catch(() => {})
       signal?.addEventListener('abort', giveUp)
-      if (ownMs !== undefined) late = setTimeout(() => running.get(id)?.fail(new TurnNotAnswered('timeout', 'no_answer')), timeoutMs + (env.waitPollMs ?? SILENT_MS))
-      const [result] = await Promise.all([answered, Promise.race([begin({ jobId: id, prompt, maxCostUsd: mostUsd, timeoutMs, ...model, ...(thinking ? { thinking } : {}) }), answered])])
+      if (ownMs !== undefined) late = setTimeout(() => running.get(id)?.fail(new TurnNotAnswered('timeout', 'no_answer')), Math.min(leftMs, ownMs) + (env.waitPollMs ?? SILENT_MS))
+      const [result] = await Promise.all([answered, Promise.race([begin({ jobId: id, prompt, maxCostUsd: mostUsd, ...model, ...(thinking ? { thinking } : {}) }, ownMs), answered])])
       turnId = null
       running.delete(id)
       const usage = turnUsage(result.usage)
@@ -266,7 +286,7 @@ export async function runTurns(env: AgentJobsEnv, job: AgentJobRow, runner: Turn
     while (!state.isDone && !state.over) {
       await Bun.sleep(env.waitPollMs ?? 2_000)
       if (state.isDone || state.over || hold.handedOn) return
-      if (Date.now() > deadline + LATE_MS) return leave(new TurnNotAnswered('timeout', 'no_answer'))
+      if (Date.now() > deadline() + LATE_MS) return leave(new TurnNotAnswered('timeout', 'no_answer'))
       const what = await watch()
       if (!what) continue
       if (what === 'feature_disabled') state.end = { status: 'canceled', errorCode: 'feature_disabled' }

@@ -16,6 +16,7 @@
  *
  * One request at a time for each button (a double click sends one); a refusal (403) reads the project again.
  */
+import { KEY_FIELD } from '@nexgile/ui/key-field'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -38,6 +39,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useUnsavedSettings } from '../hooks/useUnsaved'
@@ -190,6 +192,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
   const locale = i18n.language || 'en'
   const params = { orgId: org.orgId, projectId: project.id }
   const [accounts, setAccounts] = useState<Load<TestAccountsAnswer>>({ status: 'loading' })
+  const order = useAnswerOrder()
   const [file, setFile] = useState<FileLoad>({ status: 'idle' })
   const [approving, setApproving] = useState<{ busy: boolean; problem: TestAccountsProblem | null }>({ busy: false, problem: null })
   const [revoking, setRevoking] = useState(false)
@@ -210,14 +213,16 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
   }
 
   const loadAccounts = useCallback(async () => {
+    const counts = order.ask()
     try {
       const answer = await client.call('specs.testAccounts.get', { params: { orgId: org.orgId, projectId: project.id } })
+      if (!counts()) return
       setAccounts({ status: 'ready', value: answer })
       setFile((f) => (f.status === 'ready' ? { status: 'ready', value: withApproval(f.value, answer.approval) } : f))
     } catch (error) {
       setAccounts((s) => (s.status === 'ready' ? s : { status: 'error', error }))
     }
-  }, [client, org.orgId, project.id])
+  }, [client, order, org.orgId, project.id])
   useEffect(() => {
     void loadAccounts()
   }, [loadAccounts])
@@ -249,6 +254,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
   }
 
   const answered = (answer: TestAccountsAnswer) => {
+    order.changed()
     setAccounts({ status: 'ready', value: answer })
     if (!answer.mayManage) onNotAllowed()
   }
@@ -676,8 +682,7 @@ function SecretForm({ name, fixedKey, initialKey = '', focus = null, submitLabel
         hint={valueError ? undefined : t('specs.tests.accounts.valueHint', { max })}
         error={valueError}
         value={value}
-        autoComplete="new-password"
-        spellCheck={false}
+        {...KEY_FIELD}
         disabled={busy}
         onChange={(event) => setValue(event.target.value)}
         data-test-account-field="value"

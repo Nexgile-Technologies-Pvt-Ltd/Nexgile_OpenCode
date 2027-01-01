@@ -14,19 +14,20 @@ import {
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { DecryptForOrg } from '../../notifications/email-data.ts'
-import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
+import { type BranchActor, type BranchEnv, holdBranch, holdMain, makeBranch } from '../branches/service.ts'
+import { holdProject, knownVersion, openProject, saveVersion, type StudioActor } from '../projects/service.ts'
 import { person, readFiles, type ProjectRow } from '../projects/store.ts'
 import { runRelease } from '../releases/run.ts'
 import { lastReport } from '../releases/store.ts'
 import { LINK_OF_FINDINGS, makeOrder, readOrder, stopOrder, type OrderEnv, type OrderFailure } from '../runtimes/orders.ts'
 import { runTests } from '../tests/run.ts'
-import { changeDecided, knownTo } from './findings.ts'
+import { changeArrived, changeDecided, knownTo, type OtherBranch } from './findings.ts'
 import { findFinding, findingsOfGroups, NAME_LABEL } from './findings-store.ts'
 import { open, seal } from './sealed.ts'
 import * as db from './store.ts'
 import { openState } from './told.ts'
 
-export interface ImproveEnv extends OrderEnv, StudioEnv {
+export interface ImproveEnv extends OrderEnv, BranchEnv {
   decryptForOrg: DecryptForOrg
 }
 type Person = StudioActor & { userId: string }
@@ -73,9 +74,11 @@ async function changeJson(env: ImproveEnv, tx: OrgTx, row: db.ChangeRow, message
   return { change: { ...db.orderJson(row, message), version, group: about.group, ways, isOwn, isByItself, ended, verdict, decision }, about }
 }
 
-async function decisionJson(env: ImproveEnv, tx: OrgTx, { id, changeId, decision, version, body, by, byName, at }: db.DecisionRow): Promise<StudioImproveDecision> {
-  const { group, edits, missing, reason } = await open<db.DecisionBody>(env, tx, db.DECISION_LABEL, id, body)
-  return { id, changeId, group, decision, edits, missing, reason, version, by: person(by, byName), at: at.toISOString() }
+async function decisionJson(env: ImproveEnv, tx: OrgTx, { id, changeId, decision, version, branchId, isBranchThere, arrivedIn, body, by, byName, at }: db.DecisionRow): Promise<StudioImproveDecision> {
+  const { group, edits, missing, reason, branch } = await open<db.DecisionBody>(env, tx, db.DECISION_LABEL, id, body)
+  return {
+    id, changeId, group, decision, edits, missing, reason, version, branch: branchId === null ? null : { id: isBranchThere ? branchId : null, name: branch ?? '', arrivedIn }, by: person(by, byName), at: at.toISOString(),
+  }
 }
 
 export async function improvePage(env: ImproveEnv, tx: OrgTx, projectId: string): Promise<StudioImprove> {
@@ -162,7 +165,7 @@ async function saidBefore(env: ImproveEnv, tx: OrgTx, projectId: string, area: s
     // that no document is wanted for one group says nothing about another one
     refused: bodies.filter(({ row, body }) => body.edits !== null || row.groupId === groupId).slice(0, IMPROVE_LIMITS.refused)
       .map(({ body: { edits, missing, reason } }) => ({ edits, ...(edits === null && missing && { missing }), why: reason ?? '' })),
-    others: [...new Set(rows.flatMap((row) => (row.decision === 'taken' && row.groupId !== groupId ? [row.groupId] : [])))].slice(0, IMPROVE_LIMITS.others),
+    others: [...new Set(rows.flatMap((row) => (db.isHere(row) && row.groupId !== groupId ? [row.groupId] : [])))].slice(0, IMPROVE_LIMITS.others),
   }
 }
 
@@ -242,13 +245,13 @@ export async function lookAtChange(env: ImproveEnv, tx: OrgTx, projectId: string
   const { change } = await changeJson(env, tx, row, message)
   const decided = await db.decisionOf(tx, projectId, changeId)
   const edits = proposalOf(state)?.edits ?? null
-  // the version that it became has it, so it is shown beside the one before
-  const inNewest = edits && !decided?.version ? await changedIn(tx, projectId, project.version, edits) : null
+  // the version that it became has it, so it is shown beside the one before. While only another branch has it, the newest version of this one is without it
+  const inNewest = edits && !(decided && db.isHere(decided)) ? await changedIn(tx, projectId, project.version, edits) : null
   return {
     change, tried: state as unknown as Record<string, unknown> | null, models,
     decision: decided && (await decisionJson(env, tx, decided)),
     files: inNewest ?? (edits && (await changedIn(tx, projectId, row.version, edits))),
-    isOutdated: edits !== null && !decided?.version && inNewest === null,
+    isOutdated: edits !== null && (!decided?.version || db.isLost(decided)) && inNewest === null,
     newestVersion: project.version,
   }
 }
@@ -271,38 +274,73 @@ async function toDecide(env: ImproveEnv, tx: OrgTx, projectId: string, changeId:
   return { project, row, way, group: (await changeJson(env, tx, row)).about.group }
 }
 
-async function decide(env: ImproveEnv, tx: OrgTx, by: Person, projectId: string, { row, way, group }: { row: OneChange; way: Way; group: db.GroupOfChange }, said: { decision: 'taken'; version: number } | { decision: 'refused'; reason: string }): Promise<StudioImproveDecision> {
+async function decide(env: ImproveEnv, tx: OrgTx, by: Person, projectId: string, { row, way, group }: { row: OneChange; way: Way; group: db.GroupOfChange }, said: { decision: 'taken'; version: number; branch: OtherBranch | null } | { decision: 'refused'; reason: string }): Promise<StudioImproveDecision> {
   const id = Bun.randomUUIDv7()
-  const body: db.DecisionBody = { group, edits: way.edits, missing: way.missing, reason: said.decision === 'refused' ? said.reason : null }
+  const body: db.DecisionBody = { group, edits: way.edits, missing: way.missing, reason: said.decision === 'refused' ? said.reason : null, ...(said.decision === 'taken' && said.branch && { branch: said.branch.name }) }
   await db.insertDecision(tx, projectId, {
-    id, changeId: row.id, area: row.area, groupId: row.groupId, decision: said.decision, version: said.decision === 'taken' ? said.version : null, body: await seal(env, tx, db.DECISION_LABEL, id, body), by: by.userId, at: new Date(env.now()),
+    id, changeId: row.id, area: row.area, groupId: row.groupId, decision: said.decision, version: said.decision === 'taken' ? said.version : null, branchId: said.decision === 'taken' ? (said.branch?.id ?? null) : null, body: await seal(env, tx, db.DECISION_LABEL, id, body), by: by.userId, at: new Date(env.now()),
   })
   // what only says what is missing cannot be taken over
   const verdict = row.verdict === 'missing' ? null : row.verdict
-  if (said.decision === 'taken') await record(env, tx, by, 'studio.improvement.taken', projectId, { changeId: row.id, version: said.version, verdict: verdict ?? 'unknown' })
+  if (said.decision === 'taken') await record(env, tx, by, 'studio.improvement.taken', projectId, { changeId: row.id, version: said.version, verdict: verdict ?? 'unknown', ...(said.branch && { branchId: said.branch.id }) })
   else await record(env, tx, by, 'studio.improvement.refused', projectId, { changeId: row.id })
-  await changeDecided(env, tx, by, { projectId, runtimeId: row.runtimeId, area: row.area }, row.groupId, row.id, said.decision === 'taken' ? { version: said.version } : { why: said.reason })
+  await changeDecided(env, tx, by, { projectId, runtimeId: row.runtimeId, area: row.area }, row.groupId, row.id, said.decision === 'taken' ? { version: said.version, branch: said.branch } : { why: said.reason })
   return decisionJson(env, tx, (await db.decisionOf(tx, projectId, row.id))!)
 }
 
-export async function takeChange(env: ImproveEnv, tx: OrgTx, by: Person, projectId: string, changeId: string, newestVersion: number): Promise<StudioImproveDecision> {
+/** What somebody has said already. One that went into a branch that is gone by now counts for nothing, so that somebody can decide again. */
+async function decidedBefore(tx: OrgTx, projectId: string, changeId: string): Promise<db.DecisionRow | null> {
+  const before = await db.decisionOf(tx, projectId, changeId)
+  if (!before || !db.isLost(before)) return before
+  await db.forgetDecision(tx, before.id)
+  return null
+}
+
+/** Into which branch a change goes in place of the project itself: a new one that begins with the version that the person sees, or one that is there. */
+export type TakeInto = { name: string } | { branchId: string; version: number }
+async function branchFor(env: ImproveEnv, tx: OrgTx, by: Person & BranchActor, project: ProjectRow, into: TakeInto): Promise<OtherBranch & { version: number }> {
+  if ('name' in into) return makeBranch(env, tx, by, project.id, { name: into.name, version: project.version })
+  const branch = await holdBranch(tx, await holdMain(tx, by, project.id), into.branchId)
+  if (branch.version !== into.version) throw conflict('changed', `Somebody has saved another version of the branch "${branch.name}" since. Look at it again.`)
+  return branch
+}
+
+export async function takeChange(env: ImproveEnv, tx: OrgTx, by: Person & BranchActor, projectId: string, changeId: string, { newestVersion, into }: { newestVersion: number; into?: TakeInto | undefined }): Promise<StudioImproveDecision> {
+  // whoever changes branches holds the main one first
+  if (into) await holdMain(tx, by, projectId)
   const found = await toDecide(env, tx, projectId, changeId)
   const { project, row, way, group } = found
-  const before = await db.decisionOf(tx, projectId, changeId)
+  const before = await decidedBefore(tx, projectId, changeId)
   if (before?.decision === 'taken') return decisionJson(env, tx, before)
   if (before) throw conflict('refused', 'Somebody has said no to this change. It can be allowed again first.')
   if (!way.edits) throw conflict('missing', 'This proposal changes nothing by itself: a person has to add what is missing.')
   if (project.version !== newestVersion) throw conflict('changed', 'Somebody has saved another version since. Look at the change again.')
-  const files = await changedIn(tx, projectId, project.version, way.edits)
+  const place = into && !('branchId' in into && into.branchId === projectId) ? await branchFor(env, tx, by, project, into) : null
+  const [target, base] = place ? [place.id, place.version] : [projectId, project.version]
+  const files = await changedIn(tx, target, base, way.edits)
+  if (!files && place && into && 'branchId' in into) throw conflict('outdated', `This change does not fit into the branch "${place.name}": it says something else in this place. Make a new branch, or let one be tried there.`)
   if (!files) throw conflict('outdated', `The project was changed since version ${row.version}, and this change does not fit any more. Let one be tried with the newest version.`)
   const message = `Better after real work: ${group.name.replace(/\p{Cc}+/gu, ' ')}`.slice(0, STUDIO_PROJECT_LIMITS.message)
-  const { version } = await saveVersion(env, tx, by, projectId, { base: project.version, message, files: files.map(({ path, after }) => ({ path, content: after })), deleted: [] }, row.isOwn ? 'person' : 'assistant')
-  return decide(env, tx, by, projectId, found, { decision: 'taken', version: version.version })
+  const { version } = await saveVersion(env, tx, by, target, { base, message, files: files.map(({ path, after }) => ({ path, content: after })), deleted: [] }, row.isOwn ? 'person' : 'assistant')
+  return decide(env, tx, by, projectId, found, { decision: 'taken', version: version.version, branch: place && { id: place.id, name: place.name } })
+}
+
+/**
+ * Something came into this branch with this version (`settle` in ../promotions/arrive.ts): what was taken over into another branch, and is here now, repairs its finding. `has`: up to which
+ * version of a branch this one has its changes now.
+ */
+export async function changesArrived(env: Pick<ImproveEnv, 'now' | 'encryptForOrg' | 'decryptForOrg'>, tx: OrgTx, by: StudioActor, projectId: string, version: number, has: (branchId: string) => Promise<number>): Promise<void> {
+  for (const { id, changeId, runtimeId, area, groupId, ...went } of await db.waitingInBranches(tx, projectId)) {
+    if ((await has(went.branchId)) < went.version) continue
+    await db.putArrived(tx, id, version, new Date(env.now()))
+    const { branch } = await open<db.DecisionBody>(env, tx, db.DECISION_LABEL, id, (await db.decisionOf(tx, projectId, changeId))!.body)
+    if (runtimeId !== null) await changeArrived(env, tx, by, { projectId, runtimeId, area }, groupId, changeId, { version, branch: branch ?? '' })
+  }
 }
 
 export async function refuseChange(env: ImproveEnv, tx: OrgTx, by: Person, projectId: string, changeId: string, reason: string): Promise<StudioImproveDecision> {
   const found = await toDecide(env, tx, projectId, changeId)
-  const before = await db.decisionOf(tx, projectId, changeId)
+  const before = await decidedBefore(tx, projectId, changeId)
   if (before?.decision === 'taken') throw conflict('taken', 'Somebody has taken this change over already.')
   if (before) {
     // a request that was sent a second time. What another person says, or the same one in other words, would be lost

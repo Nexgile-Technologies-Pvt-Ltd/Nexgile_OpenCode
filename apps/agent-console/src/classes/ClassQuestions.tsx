@@ -19,7 +19,7 @@ export function ClassQuestions({ area }: { area: AreaOfMe }) {
   const times = useTimes(changes.at(-1)?.asked.at, changes[0]?.asked.at)
   return (
     <Page title={t('classes.questions')} known={known}>
-      <p className="mb-4 max-w-3xl text-label text-secondary">{t(changes.length === 0 ? 'classes.questions.none' : 'classes.questions.more')}</p>
+      <p className="mb-4 max-w-3xl text-label text-secondary">{t(changes.length === 0 ? 'classes.questions.none' : 'classes.questions.more')}{known.data?.more && ` ${t('classes.questions.newest', { count: changes.length })}`}</p>
       <ul className="max-w-3xl space-y-3 text-label">
         {shown.map(({ change, ...held }) => (
           <li key={change.id} data-change={change.id} className="space-y-2 rounded-lg border bg-paper px-4 py-3">

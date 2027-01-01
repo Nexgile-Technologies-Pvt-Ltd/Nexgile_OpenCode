@@ -87,6 +87,10 @@ async function count(tx: OrgTx, f: AuditFilters, { days, parts, moved }: Pieces,
       select e.actor_type, e.actor_id from counted_days w join (select d.*, null::text as target_id from audit_day_actors d) e on e.org_id = ${tx.orgId} and e.day = w.day
       where date_trunc('month', w.day)::date not in (select month from months) and ${matching(tx, f)}
     ),
+    -- whom a workspace names for what happened there (isPerson of search.ts) is a person, and the same one as at the pages
+    named as materialized (
+      select u.id::text as id from users u where u.id = any (array(select a.actor_id::uuid from actors a where a.actor_type = 'runner' and a.actor_id ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'))
+    ),
     -- hours of a day of UTC that are another day for whoever asks: taken from the one step, given to the other
     moved as materialized (
       select m.step, m.not_step, count(*) as events, count(*) filter (where e.outcome <> 'success') as not_well
@@ -97,8 +101,9 @@ async function count(tx: OrgTx, f: AuditFilters, { days, parts, moved }: Pieces,
     )
     select 'outcome' as what, null::int as step, outcome as name, events::text as events, not_well::text as not_well from sums where no_outcome = 0
     union all
-    select 'actors', null, case when actor_type = 'user' then 'people' else 'programs' end, count(*)::text, '0'
-    from actors where coalesce(actor_id, '') <> '' and actor_type in ('user', 'api_token', 'runner', 'webhook') group by 3
+    select 'actors', null, case when actor_type = 'user' or named.id is not null then 'people' else 'programs' end, count(distinct lower(actor_id))::text, '0'
+    from actors left join named on actor_type = 'runner' and named.id = lower(actor_id)
+    where coalesce(actor_id, '') <> '' and actor_type in ('user', 'api_token', 'runner', 'webhook') group by 3
     union all select 'step', step, null, events::text, not_well::text from sums where no_step = 0 and ${isAll}::boolean
     union all select 'step', step, null, events::text, not_well::text from moved
     union all select 'step', not_step, null, (-events)::text, (-not_well)::text from moved

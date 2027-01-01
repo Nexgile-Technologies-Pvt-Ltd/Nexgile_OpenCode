@@ -11,6 +11,7 @@ import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isMeetingKind, isTrackerKind, KNO
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { relayProblemKey } from '../../shell/relay-state'
 import { ShellLink } from '../../specs/components/parts'
 import { isBusy, signInKey } from '../../system-sign-in/SystemSignInParts'
@@ -927,7 +928,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
           <TextArea {...props} field="privateKey" isSecret rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {way !== 'certificate' && way !== 'open' && (way !== 'people' || isMeetingKind(form.kind)) && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
+      {way !== 'certificate' && way !== 'open' && (way !== 'people' || isMeetingKind(form.kind)) && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date(serverNow())) })}
     </>
   )
 }

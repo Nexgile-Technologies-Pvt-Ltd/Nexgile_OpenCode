@@ -22,10 +22,13 @@ export const COMPOSER_CHIP = [
 
 /**
  * The message box's material, wherever one is drawn (desktop card, compact box, playground):
- * a single 1px border that turns teal on focus. No ring and no elevation hairline on top of it,
- * or the box shows two or three lines when clicked.
+ * a single border that can be seen (3 to 1) and turns teal on focus, two pixels wide while somebody writes: the outline lies on the
+ * border, so that the box shows one line and not two or three.
  */
-export const COMPOSER_SURFACE = 'border border-default bg-raised focus-within:border-focus/55'
+export const COMPOSER_SURFACE = [
+  'border border-[color:var(--border-control)] bg-raised focus-within:border-focus',
+  'has-[:is(textarea,input,[contenteditable=true]):focus-visible]:outline-2 has-[:is(textarea,input,[contenteditable=true]):focus-visible]:-outline-offset-1 has-[:is(textarea,input,[contenteditable=true]):focus-visible]:outline-focus',
+].join(' ')
 
 /** The box of the panel in use lifts with a soft shadow (no ring); other panels' boxes sit flat. */
 export const COMPOSER_LIFT = 'shadow-lift-1'

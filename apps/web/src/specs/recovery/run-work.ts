@@ -29,7 +29,7 @@ export interface RunWorkView {
   pages: RecoveryWorkPages | null
   /** When it was last heard of (the clock of this computer), once it is not any more. */
   goneSince: number | null
-  /** The first look failed for a reason that another look does not change. */
+  /** What the last look found in place of an answer: the first one, or one that `goneSince` counts from. */
   error: unknown
 }
 
@@ -90,7 +90,7 @@ export class RunWorkStore {
     } catch (error) {
       this.fails += 1
       if (this.view.work === null) this.set({ error })
-      else if (this.fails >= FAILS_BEFORE_SAID && this.view.goneSince === null) this.set({ goneSince: this.heard ?? this.now() })
+      else if (this.fails >= FAILS_BEFORE_SAID) this.set({ goneSince: this.view.goneSince ?? this.heard ?? this.now(), error })
     }
   }
 }

@@ -301,6 +301,35 @@ describe('how long the models of an area take', () => {
     expect(await perDay(1, '2026-03-29T12:00:00Z')).toEqual([[null, 1], ['2026-03-29', 1]])
   })
 
+  test('calls that no page shows any more go, a page at a time, in their area alone, and what the run has used stays', async () => {
+    await inArea(async (tx) => store.deleteOldModelCalls(tx, new Date('2100-01-01')))
+    const [id, other] = [await addRun('old-calls', '2026-04-01T09:00:00Z'), await addRun('old-calls-sales', '2026-04-01T09:00:00Z', { area: 'sales' })]
+    for (const hour of ['09', '10', '11', '12']) await tell(id, `call-${hour}`, `2026-04-01T${hour}:00:00Z`, called(measured(`2026-04-01T${hour}:00:00Z`)))
+    await tell(other, 'call-09', '2026-04-01T09:00:00Z', called(measured('2026-04-01T09:00:00Z')), 'sales')
+    const used = await usedBy(id)
+    const remove = (before: string, limit?: number) => inArea((tx) => store.deleteOldModelCalls(tx, new Date(before), limit))
+    const left = async () => (await rowsOf(id)).map(({ at }: { at: Date }) => at.toISOString().slice(11, 13))
+
+    expect(await remove('2026-04-01T09:00:00Z')).toBe(0)
+    expect(await remove('2026-04-01T12:00:00Z', 2)).toBe(2)
+    expect(await left()).toEqual(['11', '12'])
+    expect(await remove('2026-04-01T12:00:00Z', 2)).toBe(1)
+    expect(await remove('2026-04-01T12:00:00Z', 2)).toBe(0)
+    expect(await left()).toEqual(['12'])
+    expect(await usedBy(id)).toEqual(used)
+    expect(await rowsOf(other)).toHaveLength(1)
+
+    // one that another program is deleting just now is left to it, and nobody waits
+    await owner.begin(async (held) => {
+      await held`select 1 from model_calls where run_id = ${id} for update`
+      expect(await remove('2100-01-01')).toBe(0)
+    })
+    expect(await remove('2100-01-01')).toBe(1)
+    // the run goes on, and its next call is counted with those that are gone
+    await tell(id, 'call-13', '2026-04-01T13:00:00Z', called(measured('2026-04-01T13:00:00Z')))
+    expect((await usedBy(id)).input).toBe(500)
+  })
+
   test(`is there in under a second for ${CALLS} calls of a week`, async () => {
     const id = await addRun('many', '2026-06-01T09:00:00Z')
     await owner`insert into model_calls (area_id, run_id, number, at, role, connection, model, ms, first_word_ms, writing_ms, words, thinking)

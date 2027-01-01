@@ -28,7 +28,7 @@ import { askedBy } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { sideways } from './support/sideways.ts'
 import { stack } from './support/stack.ts'
-import { addressPart, askedWith, dialogOf, doneAtOnce, hex, makeTask, openTask, overviewOf, pageOf, row, taskId, test, type StartsWorkspace } from './support/task-starts.ts'
+import { T, add, addressPart, askedWith, dialogOf, doneAtOnce, field, find, form, hex, makeTask, offer, openTask, overviewOf, pageOf, placeOf, row, saveNew, search, start, taskId, test, when, type StartsWorkspace } from './support/task-starts.ts'
 import { asOwner } from './support/workspace.ts'
 import { connected, copied, inStep, order, ownJira } from './specs/support/own-jira.ts'
 import type { SpecsTeam } from './specs/support/specs-fixtures.ts'
@@ -36,16 +36,6 @@ import type { SpecsTeam } from './specs/support/specs-fixtures.ts'
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 test.setTimeout(180_000)
 
-const T = 'cloud.taskStarts.triggers.'
-const when = (page: Page) => page.locator('[data-task-when]')
-const search = (page: Page) => page.locator('[data-start-search]')
-const offer = (page: Page, type: string) => page.locator(`[data-start-offer="${type}"]`)
-const start = (page: Page, type: string) => page.locator(`[data-start="${type}"]`)
-const form = (page: Page) => dialogOf(page, 'trigger')
-const field = (page: Page, name: string) => form(page).locator(`[data-trigger-field="${name}"]`)
-const saveNew = (page: Page) => form(page).getByRole('button', { name: en(`${T}add`), exact: true })
-const placeOf = (ws: StartsWorkspace, id: string) => ({ orgId: ws.org.id, workspaceId: ws.workspace.id, taskId: id })
-const add = (ws: StartsWorkspace, id: string, trigger: TaskTrigger): Promise<ShownTaskTrigger> => asOwner(ws.org, async (client) => (await client.call('tasks.triggers.add', { params: placeOf(ws, id), body: { trigger } })).trigger)
 const TASK_PAGE = /automations.*scheduled/
 
 /** A private project of Specs of the owner, made anew for a test. */
@@ -74,14 +64,6 @@ async function alarmsOf(ws: StartsWorkspace, projectId: string): Promise<(messag
 }
 const item = (ws: StartsWorkspace, projectId: string, title: string, labels: string[] = []) =>
   asOwner(ws.org, (client) => client.call('specs.workItems.create', { params: { orgId: ws.org.id, projectId }, body: { title, status: 'ready', labels } }, { idempotencyKey: randomUUID() }))
-
-/** Finds a start by words and opens its form. */
-async function find(page: Page, words: string, type: string): Promise<void> {
-  await search(page).click()
-  await search(page).fill(words)
-  await offer(page, type).click()
-  await expect(form(page)).toBeVisible()
-}
 
 test('the normal way: a task without times gets an alarm of Grafana, is tried, starts, says why, and is changed, switched off and removed', async ({ page, startsWorkspace: ws, consoleGuard }) => {
   // the page is there a moment before the platform heard of the task from its workspace, and asks again
@@ -152,6 +134,8 @@ test('the normal way: a task without times gets an alarm of Grafana, is tried, s
 
   // changed: the milder ones too
   const menu = async (words: string) => {
+    // the one before it is gone: a press while it closes would close the next one with it
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await start(page, 'alarm').locator('[data-start-menu]').click()
     await page.getByRole('menuitem', { name: en(words), exact: true }).click()
   }
@@ -420,7 +404,7 @@ function tenStarts(real: TaskOverview): ShownTaskTrigger[] {
 }
 
 for (const look of [{ colorScheme: 'light', width: 1280 }, { colorScheme: 'dark', width: 1440 }, { colorScheme: 'light', width: 390 }, { colorScheme: 'dark', width: 360 }] as const) {
-  test(`long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
+  test(`@speed long names, lists of a thousand and ten starts, ${look.colorScheme}, ${look.width} pixels wide: soon there, nothing cut and nothing sideways`, async ({ page, startsWorkspace: ws }) => {
     const id = await makeTask(page, ws, `Many ${hex()}`, 'Take note.')
     // one real project, so that what happens in one is offered
     await project(ws, 'Shop')

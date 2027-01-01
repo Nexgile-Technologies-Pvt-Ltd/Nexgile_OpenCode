@@ -1,0 +1,52 @@
+# Ten mistakes in the map of Lumina Lamps, as people make them, for `bun run map:wrong` (DRF-5, #2450). `entry`: where it stands. `set`: what stands there in place of what is right. `question`: one of
+# infra/dev/company/questions.yaml whose answer is wrong with it. `said`: what somebody writes who knows that it is wrong, in their words.
+- id: letters-for-claims
+  entry: number/open-claims
+  set: { formula: 'count()' }
+  question: open-claims
+  said: This counts the letters. One claim can have several of them, and it is one claim.
+- id: cancelled-orders
+  entry: number/turnover
+  set: { where: 'not customer.is_test' }
+  question: turnover-november
+  said: The cancelled orders are in there, and nobody pays them.
+- id: orders-for-customers
+  entry: number/active-customers
+  set: { formula: 'count()' }
+  question: active-customers
+  said: We do not have that many customers. It counts each of their orders.
+- id: the-late-ones
+  entry: number/orders-on-time
+  set: { formula: '100 * count(sent_on > promised_on) / count()' }
+  question: orders-on-time-december
+  said: That is the share of the orders that were late.
+- id: cancelled-invoices
+  entry: number/overdue
+  set: { where: 'is_missing(invoice.paid_on) and invoice.due_on < today() and not customer.is_test' }
+  question: overdue-invoices
+  said: Invoices that we cancelled ourselves are in there.
+- id: price-for-cost
+  entry: number/margin
+  set: { formula: 'sum(net_amount) - sum(order_line.pieces * product.price)' }
+  question: margin-third-quarter
+  said: The margin is what is left after what a lamp costs us, and not after its list price.
+- id: three-days
+  entry: number/returns-paid-back-on-time
+  set: { formula: '100 * count(days_between(arrived_at, paid_back_on) <= 3) / count()' }
+  question: returns-paid-on-time-third-quarter
+  said: On time means within 5 days after the goods arrived.
+- id: another-day
+  entry: number/orders
+  set: { day: 'sent_on' }
+  question: orders-on-30-september
+  said: It counts the orders that left our house on that day. I mean the day on which the customer ordered.
+- id: another-number-of-the-client
+  entry: link/claim-letter-client
+  set: { from: { object: claim-letter, fields: [claim_no] } }
+  question: claims-of-key-accounts
+  said: None? Our key accounts write to us every week. It looks for a claim's client under the wrong number.
+- id: sites-mixed-up
+  entry: object/parcel
+  set: { fields.site.value_words: [{ word: Hamburg, values: [LYS] }, { word: Lyon, values: [HAM] }, { word: Poznan, values: [POZ] }] }
+  question: parcels-from-hamburg-december
+  said: That is the number of Lyon and not of Hamburg.

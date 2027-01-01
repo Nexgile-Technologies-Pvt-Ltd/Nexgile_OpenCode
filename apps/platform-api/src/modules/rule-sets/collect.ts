@@ -95,6 +95,18 @@ export async function meeting(tx: OrgTx, { workspaceId = null, repositoryIds = [
   return out
 }
 
+/** The sets that were given to these repositories themselves, for each list of sets the repositories that have it. */
+export async function setsOfRepositories(tx: OrgTx, repositoryIds: readonly string[]): Promise<Array<{ sets: HeldSet[]; ids: string[] }>> {
+  const rows = await tx.named('rule_sets.of_repositories')<{ setIds: string[]; ids: string[] }>`
+    select s."setIds", array_agg(s.id order by s.id) as ids
+    from (select repository_id::text as id, array_agg(distinct set_id::text order by set_id::text) as "setIds" from org_rule_set_places
+      where org_id = ${tx.orgId} and repository_id = any(${ids(tx, repositoryIds)}) group by repository_id) s
+    group by s."setIds"`
+  if (rows.length === 0) return []
+  const sets = new Map((await heldSets(tx, [...new Set(rows.flatMap((row) => row.setIds))], null)).map((set) => [set.id, set]))
+  return rows.map((row) => ({ ids: row.ids, sets: row.setIds.flatMap((id) => sets.get(id) ?? []) }))
+}
+
 async function heldSets(tx: OrgTx, setIds: readonly string[], workspaceId: string | null): Promise<HeldSet[]> {
   const rows = await tx.named('rule_sets.rules')<{ id: string; name: string; rules: unknown }>`
     select id::text as id, name::text as name, rules from org_rule_sets where org_id = ${tx.orgId} and id = any(${ids(tx, setIds)}) order by lower(name::text), id`

@@ -6,7 +6,7 @@ import { SystemMark } from '../../knowledge/pages/SystemMark.tsx'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Page } from '../../ui/Page.tsx'
-import { addPath } from '../address.ts'
+import { addPath, cameFrom } from '../address.ts'
 import { moreOf } from '../document-systems.ts'
 import { About, Choose } from './AddConnection.tsx'
 import { DocumentSystemForm } from './DocumentSystemForm.tsx'
@@ -32,7 +32,7 @@ export function NewDocumentSystem({ area, me, above }: Pick<ConsolePageProps, 'a
           cards={cards}
           titles={titles}
           chosen={form && asked}
-          onChoose={(system) => address.go(addPath(area.id, { kind: 'document_system', system }), { replace: true })}
+          onChoose={(system) => address.go(addPath(area.id, { kind: 'document_system', system, back: cameFrom(area.id, address.query())?.back }), { replace: true })}
           label={t('connect.documents.which')}
           mark={(system) => <SystemMark system={system} />}
         />

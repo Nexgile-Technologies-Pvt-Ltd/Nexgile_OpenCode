@@ -2,6 +2,7 @@
  * `areas/<area>/new-parts`: what an administrator turns on and off for this area alone, with what each part needs and how it was tried; and `new-parts/<part>`, everything
  * that is known of one of them (RDY-1, #2127; docs/agents/new-parts.md). It has no switch itself: it is the switch.
  */
+import { serverNow } from '@nexgile/ui/server-clock'
 import { useRef } from 'react'
 import { AllOn } from '../new-parts/pages/AllOn.tsx'
 import { AllParts, type AllPartsProps } from '../new-parts/pages/AllParts.tsx'
@@ -43,7 +44,7 @@ export function NewParts({ area, me, rest: [name] }: ConsolePageProps) {
   const mayChange = maySee({ needs: 'new_parts.turn' }, area.roles)
   const shared: AllPartsProps = { area, me, all, waiting, timeZone, mayChange, at: known.at, refresh }
   const open = name === undefined ? undefined : all.get(name)
-  const now = new Date().toISOString()
+  const now = new Date(serverNow()).toISOString()
   const times = timesIn(language, timeZone, waiting[0]?.at ?? now, now)
   const lastChange = Math.max(0, ...parts.filter((one) => name === undefined || one.name === name).map(({ change }) => change?.number ?? 0))
   const waits = waiting.filter((one) => name === undefined || one.part === name)

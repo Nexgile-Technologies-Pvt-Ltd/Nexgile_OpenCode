@@ -54,12 +54,16 @@ an agent said or a credential.
 | `thread.reminder` | agents | PLT-15 | the workspace's owner and editors | on | on | Once for each wait, also when the workspace starts again. Not its viewers. |
 | `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
 | `workspace.asked_for` | agents | TIM-4 | whoever's work has the workspace: a workspace's owner, or the person who asked the agent | on | off | All workspaces are busy, somebody waits for one and asks whether this one can be stopped ([who is busy](workspaces-and-runners.md#who-is-busy)). It says who asks, and stops nothing. Once an hour for each person who asks and workspace. |
+| `chat.shared` | agents | SHW-4 | the person with whom somebody shared a chat | on | on | Who shared it, what it is called, and whether they may write in it ([share one chat](share-a-chat.md)). Not for the people of a group, nor when it is changed or ends. |
 | `workspace.task_full` | agents | AUT-5 | the workspace's owner | on | on | A [limit of a scheduled task](task-limits.md) skipped starts: which limit, how many, and when there is room again. Once a day for each task, a minute after the first one. |
 | `workspace.task_off` | agents | AUT-5 | the workspace's owner | on | on | A scheduled task switched itself off, because so many starts in a row were skipped by its limits or failed. Each time. |
+| `workspace.task_asks` | agents | AUT-4 | the workspace's owner | on | on | Messages for a scheduled task wait until a person says whether they run, because [its check](start-a-task.md#only-when) was not sure or could not answer. Once an hour for each task, a minute after the first one. |
+| `workspace.task_check_failed` | agents | AUT-4 | the workspace's owner | on | on | The check of a scheduled task cannot answer (its script is gone, its model does not answer, its money for the month is used up), and messages are skipped because of that. Once a day for each task. |
 | `workspace.transferred` | agents | PLT-07 | the workspace's new owner | on | on | An owner or admin of the organisation gave them a workspace whose owner left. Nothing is sent to somebody who took it over themselves. |
 | `quota.warning` | billing | PLT-11 | owners and admins | on | on | At 80% and 100% of a monthly limit, and a final notice past the grace before running workspaces stop ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)); once per period, limit and threshold. |
 | `api_token.expiring` | security | PLT-14 | the owner of a personal token; for a service token its creator (while a member) and the owners and admins; for the token of the [company's directory](directory.md) the owners | on | on | Mandatory. Once per token, 7 days before it expires (a token made for 7 days or less, at the next hourly run); a token cannot be extended ([api-tokens.md](api-tokens.md)). |
 | `org.suspended` | security | OPS-13 | owners | on | on | Mandatory. Sent when an operator suspends the organisation (`bun run admin suspend --org`, [abuse.md](../runbooks/abuse.md)); says when, never why, and points to support. While suspended the organisation's pages answer 403, so the email is what reaches the owners. |
+| `customer_key.locked` | security | CTL-9 | owners | on | on | Mandatory. The key in the organisation's own account at a cloud said no twice, or did not answer for ten minutes, so nobody is let in ([customer-keys.md](customer-keys.md)). Says since when, and what to do in that cloud. It is the one mail that goes out while the organisation is locked; the others wait |
 | `git.token_expiring` | security | PLT-06 | owners and admins | on | on | A GitLab or generic connection's token expires within 14 days, then within 3 (the daily `git.token.validate`); once each for each token ([git-hosts.md](git-hosts.md#the-daily-validation)). |
 | `git.account_needed` | agents | PRQ-6 | the person | on | on | They link their account at a Git server for commits in their name ([person-git-tokens.md](../security/person-git-tokens.md)): the organisation chose that, or an owner or admin reminds those who have not (at most once a day for each person), or the server takes their access no more. |
 | `git.token_invalid` | security | PLT-06 | owners and admins | on | on | The host refused a connection's token (revoked, expired, scopes removed) or its expiry passed; once when it stops working (at most once a day for one token). For a server behind a relay the text says that the relay needs the new token, not Nexgile. |
@@ -68,12 +72,23 @@ an agent said or a credential.
 | `environment.builds_failing` | agents | MCH-4 | who may look after environments (`environment.manage`) | on | on | Two builds of an environment failed one after the other; once until one ends well. New workspaces go on with the version of before ([environments.md](environments.md)). |
 | `data.answer` | agents | WIS-5 | who ordered it | on | on | An answer from a database that was asked by the clock ([questions about data](data-questions.md)): the number, the change and whether two ways of counting agree. Its email is encrypted while it waits. |
 | `data.answer_missing` | agents | WIS-5 | who ordered it | on | on | There is no such answer, with why: the database is away (once for each time), it has no number, the question cannot be asked any more, or the order stopped. |
+| `company_map.changed` | agents | CMP-7 | who uses the entry, or one that rests on it | on | off | An entry of the [company map](company-map-versions.md#who-hears-of-a-change) gives other numbers now, or none: what became of it, where this person uses it, and the two versions. Once for all changes since they were told last, two minutes after the last one or a quarter of an hour after the first; not to whoever decided it, and not about an entry or a place that the person may not see. |
+| `company_map.note_asked` | agents | CMP-6 | whoever wrote the note or the term | on | on | Somebody asks whether a [note on a database or a term of Specs](company-map-notes.md#when-two-say-something-else) is still right, because the company map says something else. The same note once a day. The link leads to the entry, for whoever may see it |
+| `company_map.note_decided` | agents | CMP-6 | whoever wrote the note or the term, and whoever wrote the entry or is responsible for it | on | off | Somebody decided which of the two is right, or that both are. Nobody hears of an entry that they may not see, and not whoever decided |
+| `company_map.number_told` | agents | USE-6 | whoever somebody chose to hear of a [number that they watch](company-map-watched-numbers.md), and the watcher | on | on | The number is not as it should be: under or over its limit, changed a lot, or without a value. The value is there only for people who may ask for the number themselves. In phones' messages and in chats it stands without words |
+| `company_map.watch_stopped` | agents | USE-6 | whoever watches the number | on | on | The watch does not go on, and why: the right is gone, the number does not count or means something else, or each person sees their own rows. Also, once, that a source gave no answer |
+| `company_map.worse` | agents | PRV-2 | who may approve in the company map, and sees one of the questions | on | on | A new version of the company map, or a new model, answers questions wrong that were right before, so it [does not count](company-map-quality.md#before-something-new-counts): how many of those that the person sees, and no question by its words. Once for each measurement that ends so |
+| `company_map.wrong_found` | agents | DRF-5 | who may approve in the company map, and may ask the sources of the answer; not who said it, unless nobody else is there | on | on | Somebody called an answer wrong, and the agent [proposes a change](company-map-wrong-answers.md#decide) or found nothing. Once for each. Nothing of what the person wrote, and not the question |
+| `company_map.wrong_answered` | agents | DRF-5 | who said that an answer is wrong | on | off | What became of it: the map is better, the answer was right, or the map stays as it is. Once, and only as long as they may ask its sources |
+| `company_map.source_changed` | agents | CMP-8 | who is responsible for the entry; without such a person who approved it; without one of them who may approve | on | on | A source of the company map has changed: entries give no answer any more, wait for a word, or can count again ([the source changed](company-map-changes.md)). One for each person and look at a source, however many entries it is about, and only about entries that the person may see. |
+| `company_map.source_repaired` | agents | CMP-8 | the same, without who did it | on | off | Entries that gave no answer after their source had changed give answers again. |
 | `machine.away` | agents | MCH-10 | who may look after the organisation's machines | on | on | Nothing was heard of an own machine for ten minutes; once for each absence and at most once an hour, from `machines.watch` every minute. Not of a paused one. What several machines have at the same time is one notice ([own-machines.md](own-machines.md#when-something-is-wrong)). |
 | `machine.disk_full` | agents | MCH-10 | the same | on | on | More than 85 % of its disk is in use; again only after it was under 80 %. |
 | `machine.outdated` | agents | MCH-10 | the same | on | on | The program there is older than what the platform works with; once until a newer one ran. |
 | `sso.break_glass_used` | security | PLT-18 | the other owners | on | on | An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token); once per session or token ([single-sign-on.md](single-sign-on.md#enforcement)). |
 | `sso.certificate_expiring` | security | PLT-18 | owners | on | on | The signing certificate of the organisation's SAML identity provider (the one that expires last) does so within 30 days, then within 7; once each, from the daily `sso.certificates.check` ([single-sign-on.md](single-sign-on.md#certificates)). |
 | `ai.connection_failing` | agents | QAL-1 | owners and admins | on | on | A shared AI connection of the organisation stopped working and does not start again by itself: the provider refuses the key, reports a billing problem, no longer offers the model, or its data policy refuses the requests. Once, then once a week while it lasts, and again when a connection that was repaired stops anew ([organisation-ai.md](organisation-ai.md#when-a-shared-connection-fails)). |
+| `browser.sign_in_stopped` | agents | SHW-9 | owners and admins | on | on | A [sign-in of the browser](browser-sign-ins.md) that holds for the whole organisation needs a person: signing in again with its test account went wrong three times, or it has none and the site did not take it any more before its time was over. Once for each of its versions |
 | `security.findings.new` | agents | SCN-1 | owners and admins who may open the repository | on | on | Findings came into the [list of security findings](security-findings.md) that are at least as bad as the organisation chose there, or accepted ones are open again because their last day is over. One message for all that came at once. How many there are and how bad the worst is, in the app only; never what they are. |
 | `security.finding.assigned` | agents | SCN-1 | whoever is to look after a finding | on | on | Not when they took it themselves. |
 | `sso.domain_lapsed` | security | PLT-18 | owners | on | on | A verified domain's TXT record was missing at 7 daily checks in a row, so it is no longer verified and single sign-on no longer applies to its addresses; once when it lapses ([single-sign-on.md](single-sign-on.md)). |
@@ -236,7 +251,8 @@ with the first thing and `more`, the number of the others.
 ### How an email is sent
 
 `notify()` only queues: an `email_outbox` row per address, in the event's transaction. The worker's `email.send` job
-(every 5 seconds) sends them. Each run claims due rows (`for update skip locked`, with a 60-second lease) and for each:
+(every 5 seconds) sends them. Each run claims ten due rows at a time (`for update skip locked`, with a lease of five
+minutes) and for each, after it has made sure that no other run has taken the row since:
 
 1. **Checks it again.** The address is not on the suppression list. For a person: they are still a member of the
    organisation, the address is still their verified primary address, email is still on for the type (their
@@ -248,11 +264,14 @@ with the first thing and `more`, the number of the others.
 2. **Applies the limits** (below).
 3. **Takes a digest** for a batched row: every pending batched row of the same person and organisation joins it.
 4. **Renders** the email now (so it shows the organisation's current name and detail setting), and hands it to the
-   provider with a 10-second limit and the outbox id as the idempotency key.
+   provider with the outbox id as the idempotency key. A send may take four minutes: a mail server looks for viruses
+   and spam before it says yes, and whoever goes away before that has to send the email again, and the person has it
+   twice. The job has a quarter of the worker's places at most, so a slow mail server holds up no other job.
 5. **Records the result.** Sent: `sent`, the provider's message id, and the data cleared. `EmailPermanentError`:
    `failed` (a `bounced` one also suppresses the address). Anything else (`EmailTransientError`, a timeout, a
    database error): back to `pending` after PLT-02's backoff, `min(2^attempts × 10 s, 1 h)` (or the provider's own
-   wait), and `failed` after 8 attempts.
+   wait), and `failed` after 32 attempts, which is about a day: a mail server that is away for the night loses no
+   email.
 
 A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
 claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`
@@ -282,6 +301,16 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
+- The layout is made for the mail programs that read little of a style: the classic Outlook on Windows draws with Word,
+  which knows neither a greatest width nor room around a link. So the text stands in a table of 560 points for it, and
+  the button is the cell of a table (`inMailWidth` and `mailButton` in `packages/agent-spec/src/mails/form.ts`; the
+  emails of the Runtime and the designs of Studio use the same two). Every other program gets a width that fits a
+  telephone. Before the heading stands the first sentence, hidden: lists of emails show it beside the subject.
+- `Auto-Submitted` and `X-Auto-Response-Suppress` say that a program wrote the email, so nobody's holiday reply comes back.
+- A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
+  organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
+  puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
+  sees. A verified domain (`domain`, `host`) stays as it is, so that it can be copied.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.
 - An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the
@@ -301,7 +330,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
-`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
+`specs.test_bug.assigned`, `studio.answer.not_right`, `studio.note.named`, `studio.promotion.decided`, `studio.release.decided`, `studio.rules.decided`) waits 10 minutes in the outbox. When the
 first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
 goes out with it as one email: the first 20 (oldest first) listed by their subjects, with the document where one is
 about a document, each with its link, then "and N more", and a link
@@ -332,7 +361,10 @@ the default limits in the time `email-outbox.integration.ts` prints (the fake cl
   sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
   TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
   for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
-  `production` accepts only `smtp`.
+  `production` accepts only `smtp` and `none`.
+- `none`: an installation of its own [without a mail server](single-customer.md#without-a-mail-server). No email is
+  put into `email_outbox`, so none waits, and whatever asks for one says that none goes out. The same happens while
+  an administrator has the outgoing connection `mail` switched off.
 
 The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
 
@@ -350,7 +382,10 @@ interface EmailProvider {
 - Throw `EmailPermanentError(kind)` when the provider refuses the message for good (`invalid_address`, `rejected`,
   `bounced`), `EmailTransientError(message, retryAfterSeconds?)` when it may work later; never put the address or
   the content in the message.
-- Honour `signal` (10 seconds).
+- Honour `signal` (four minutes, `EMAIL_SEND_TIMEOUT_MS`).
+- Throw `EmailUnansweredError` when the provider has the whole message and gives no answer. The job sends it again later;
+  a page on which somebody waits (the sign-in code, the code for an address, the test email of a design) goes on,
+  because the email has most likely gone out.
 - Its bounce and complaint webhook must check the provider's signature before calling
   `recordEmailEvent({ db, auditSink }, { type, address, providerMessageId })`.
 
@@ -480,6 +515,10 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
 - Streams close when the instance shuts down; clients reconnect to another.
 - A proxy in front of platform-api must not buffer `text/event-stream` (platform-api sends `X-Accel-Buffering: no`
   and `Cache-Control: no-store`).
+- A proxy on the side of the person, such as the one of a company, may hold a stream back all the same. The pages notice it: when
+  nothing came after 4 seconds (each stream begins with a line), the bell asks for the unread count every 60 seconds, and the
+  chats with an agent in Specs and in Studio ask how their answer is now every second. After 5 minutes they try a stream again
+  (`apps/web/src/notifications/stream-way.ts`).
 
 `notification-stream.integration.ts` prints the time from the producing commit to the event (p95 over 100
 notifications) and the time to `resync` after the listener's connection is terminated.

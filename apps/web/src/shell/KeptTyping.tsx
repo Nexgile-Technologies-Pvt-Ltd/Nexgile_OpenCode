@@ -1,5 +1,5 @@
 /**
- * Gives back what somebody typed and did not send before their sign-in ended by itself (`kept-typing.ts`). The card with the words is loaded when there are some:
+ * Gives back what somebody typed and did not send before their sign-in ended by itself (`kept-typing.ts`), and before a form closed without them (`closed-typing.ts`). The card with the words is loaded when there are some:
  * hardly any visit has them, and this stands on every page.
  */
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -16,6 +16,19 @@ export function KeptTyping() {
   useEffect(() => watchTyping(), [])
   useLeftTyping(userId ?? null)
   useEffect(() => setKept(userId ? readKeptTyping(userId) : null), [userId])
+  useEffect(() => {
+    if (!userId) return
+    let stop: (() => void) | null = null
+    let isOver = false
+    // Not with the first page; without it a form closes as it did before
+    void import('./closed-typing').then(({ keepClosed, watchClosed }) => {
+      if (!isOver) stop = watchClosed((page, fields) => setKept(keepClosed(userId, page, fields)))
+    }, () => {})
+    return () => {
+      isOver = true
+      stop?.()
+    }
+  }, [userId])
   if (!kept || !userId) return null
   const keep = (next: Kept | null) => {
     writeKeptTyping(userId, next)

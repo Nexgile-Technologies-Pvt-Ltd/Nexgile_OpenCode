@@ -69,7 +69,8 @@ const wrongArabic = (page: Page, names: Names): Promise<string[]> =>
       if (!found || !seen(el) || el.closest('option, script, style, svg')) continue
       const [what, name] = found
       if (text.trim() === name) {
-        if (getComputedStyle(el).direction !== 'rtl') wrong.push(`from left to right, the ${what}: ${say(el)}`)
+        // `plaintext`: each line goes by its own first letter, whatever the box says
+        if (getComputedStyle(el).direction !== 'rtl' && getComputedStyle(el).unicodeBidi !== 'plaintext') wrong.push(`from left to right, the ${what}: ${say(el)}`)
         // the line that is cut begins at the left for everybody else: such a name would lose its beginning
         for (let box: Element | null = el; box && box !== document.body; box = box.parentElement) {
           const style = getComputedStyle(box)

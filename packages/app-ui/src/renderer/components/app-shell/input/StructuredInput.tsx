@@ -10,7 +10,7 @@ import { UserQuestionRequest } from './structured/UserQuestionRequest'
 import type { McpElicitationRequest, UserQuestionRequest as UserQuestionRequestData } from '@nexgile/shared/protocol'
 import type { AnswerSent } from '@/lib/request-answer'
 import type { StructuredInputState, StructuredResponse } from './structured/types'
-import { useRightsAllow } from '@/host'
+import { useRoleAllows } from '@/host'
 import { MayDecideContext } from './structured/DecisionCard'
 
 interface StructuredInputProps {
@@ -36,7 +36,7 @@ const ANSWERED_BY: Record<StructuredInputState['type'], string> = {
 
 /** The question of the agent, and its buttons for whoever may answer it (CTL-3): for others its fields are off and its foot says who can. */
 export function StructuredInput(props: StructuredInputProps) {
-  const mayDecide = useRightsAllow(ANSWERED_BY[props.state.type])
+  const mayDecide = useRoleAllows(ANSWERED_BY[props.state.type])
   if (mayDecide) return <StructuredQuestion {...props} />
   return (
     <MayDecideContext.Provider value={false}>

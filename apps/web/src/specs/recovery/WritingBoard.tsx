@@ -20,6 +20,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SheetLink } from '../components/SideSheet'
 import { useSheet } from '../components/sheet-address'
 import { SPECS_LINK, SPECS_LINK_ACTION, SPECS_PANEL } from '../components/specs-styles'
+import { isOutOfReach } from '../hooks/use-comes-back'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ownDocPath, takeOverPath } from '../paths'
 import type { RunParams } from './dialogs'
@@ -68,7 +69,7 @@ const percentOf = (n: number, all: number) => formatPercent(share(n, all))
 function Bar({ percent, className = '' }: { percent: number; className?: string }) {
   return (
     <span aria-hidden="true" className={`block h-1.5 w-full overflow-hidden rounded-full bg-foreground/10 ${className}`}>
-      <span className="block h-full rounded-full bg-accent-solid motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
+      <span className="block h-full rounded-full bg-accent motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${percent}%` }} />
     </span>
   )
 }
@@ -261,6 +262,8 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
   }, [shown])
   const rest = rows.length - shown
   const isElses = rows.some(({ page }) => !page.mayRead && page.state !== 'gone')
+  // every feature had a page: it only compares what is new with them (#2420)
+  const writesNothing = run.treeVersion !== undefined && !run.pages && Object.values(run.areas).every((n) => n === 0)
   const NUMBER = 'hidden px-2 py-2.5 text-start tabular-nums @2xl:table-cell'
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-work-ready={rows.length + pages.more}>
@@ -269,7 +272,7 @@ function Ready({ run, pages, place }: { run: RecoveryRun; pages: RecoveryWorkPag
         {rows.length > 1 && <p className="text-label-sm text-foreground/70">{t('specs.recovery.work.ready.sorted')}</p>}
       </div>
       {rows.length === 0 ? (
-        <p className="text-label-sm text-foreground/70" data-work-ready-none="">{t('specs.recovery.work.ready.empty')}</p>
+        <p className="text-label-sm text-foreground/70" data-work-ready-none="">{t(writesNothing ? 'specs.recovery.work.ready.compares' : 'specs.recovery.work.ready.empty')}</p>
       ) : (
         <table className="w-full min-w-0 table-auto text-label-sm" aria-labelledby={id}>
           <thead>
@@ -429,6 +432,8 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
     return new RunWorkStore({ work: () => client.call('specs.recovery.work.get', at), pages: () => client.call('specs.recovery.work.pages', at) }, Date.now, () => void reports.read())
   }, [client, orgId, projectId, runId, reports])
   const { work, pages, goneSince, error } = useSyncExternalStore(store.subscribe, store.get, store.get)
+  // a run that somebody may not read any more is another thing than a server that does not answer
+  const lost = goneSince === null ? null : recoveryProblem(error)
   const readAgain = useCallback(() => void store.read(), [store])
   useEffect(readAgain, [readAgain, seq])
   usePeriodicRefresh(readAgain, run.state === 'running' || run.areas.running > 0 ? WORK_REFRESH_MS : PAUSED_WORK_REFRESH_MS)
@@ -472,7 +477,8 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
         </div>
       </header>
       {notices}
-      {goneSince !== null && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
+      {lost && !isOutOfReach(lost) && <SpecsProblemNotice problem={lost} onRetry={readAgain} />}
+      {goneSince !== null && isOutOfReach(lost) && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
       <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
       <SaidOnceAMinute words={words} />
       {!work ? (

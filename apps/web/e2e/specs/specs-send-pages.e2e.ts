@@ -55,9 +55,9 @@ test('three pages go to Eddie, who finds them, reads and accepts one; Olivia see
   await page.locator('[data-take-over-send="8"]').click()
   await expect(dialog(page).locator('[data-send-chosen="3"]')).toBeVisible()
   // Victor may only read, and Mia is not in the project
-  const names = await page.locator('[data-send-to] option:not([disabled])').allTextContents()
-  expect(names).toContain('Eddie Editor')
-  expect(names.join()).not.toContain('Victor')
+  const names = page.locator('[data-send-to] option:not([disabled])')
+  await expect(names.filter({ hasText: 'Eddie Editor' })).toHaveCount(1)
+  expect((await names.allTextContents()).join()).not.toMatch(/Victor|Mia/)
   await expect(page.locator('[data-send-pages]')).toBeDisabled()
   await page.locator('[data-send-to]').selectOption({ label: 'Eddie Editor' })
   await expectNoSeriousViolations(page, { include: 'dialog[open]' })
@@ -100,6 +100,26 @@ test('three pages go to Eddie, who finds them, reads and accepts one; Olivia see
   const refused = await globex.evaluate(async ([org, id]) => (await fetch(`/api/v1/orgs/${org}/spec-projects/${id}/sent-pages`)).status, [team.orgId, project.id])
   expect([403, 404]).toContain(refused)
   await globex.context().close()
+})
+
+test('somebody who is alone in the project is led to where a colleague is added, and then sends the pages to them', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { project, list } = await shop(team)
+  await page.goto(list)
+  await page.locator('[data-take-over-send="8"]').click()
+  // Eddie is in the organisation and may only read this project
+  await expect(dialog(page).locator('[data-send-nobody]')).toContainText(en('specs.takeOver.send.nobodyThere'))
+  await expect(page.locator('[data-send-pages]')).toBeDisabled()
+  await expectNoSeriousViolations(page, { include: 'dialog[open]' })
+  await dialog(page).locator('[data-add-somebody]').click()
+  await expect(page).toHaveURL(new RegExp(`/specs/${KEY}/settings/members$`))
+  await expect(dialog(page)).toHaveCount(0)
+  await addProjectMember(team, project.id, EDDIE, 'editor')
+  await page.goBack()
+  await page.locator('[data-take-over-send="8"]').click()
+  await page.locator('[data-send-to]').selectOption({ label: 'Eddie Editor' })
+  await expect(dialog(page).locator('[data-send-nobody]')).toHaveCount(0)
 })
 
 test('changes of pages go into their text with the press and out again; one of a page that Eddie changed today has a flag with his name', async ({ page, browser, specsTeam }) => {

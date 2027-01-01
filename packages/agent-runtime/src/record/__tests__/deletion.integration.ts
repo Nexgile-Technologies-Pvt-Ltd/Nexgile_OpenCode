@@ -1,9 +1,10 @@
 /** What goes from the record, and what stays (RTM-8): the personal data of a case, and the records whose time is over. */
+import type { SQL } from 'bun'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { RunScope } from '../../contracts/index.ts'
+import type { RunEvent, RunScope } from '../../contracts/index.ts'
 import { type Body, closeBody } from '../../case-tests/body.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
@@ -31,6 +32,7 @@ import {
   addSheetVersion,
   addSummary,
   addTurn,
+  addWrittenFile,
   answerTurn,
   askWorkers,
   changeKept,
@@ -69,6 +71,7 @@ import {
   talkBecame,
   waitForConnection,
   waitForTalk,
+  raiseClass, askLowerClass, endClassChange,
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, deleteValuesOfRuns, type ForgettingEngine, setRecordDays } from '../deletion.ts'
 import { TalkTexts } from '../../conversations/texts.ts'
@@ -171,6 +174,21 @@ async function talk(scope: RunScope, number: number, said: string, answered: str
   })
 }
 
+/** A letter and a list for Ada, and the letter once more: what a step that writes files keeps (FIL-4). */
+async function wroteFiles({ areaId, runId, caseId }: RunScope): Promise<void> {
+  const { store } = w.t
+  for (const [number, name] of [`Letter to ${ADA}.docx`, `Orders of ${ADA}.xlsx`, `Letter to ${ADA}.docx`].entries()) {
+    const [id, bytes] = [`file-${crypto.randomUUID()}`, new TextEncoder().encode(`${ADA} ${number}`)]
+    const part = { name: `written-${id}`, size: bytes.length }
+    await store.objects.put(`${areaId}/files/${id}/${part.name}`, bytes)
+    const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, {
+      id, name, type: 'application/octet-stream', size: bytes.length, hasPassword: false, lookedBy: null, givenBy: { kind: 'workflow', id: 'refund' }, addedAt: w.clock.now(), digest: sha256(bytes), parts: [part],
+      dataKey: { ciphertext: new Uint8Array(60), keyId: 'test' }, runId, caseId, step: `write-${number}`, requestKey: `write-${number}`, template: null, madeFrom: null, holds: null, told: null,
+    }, { files: 9, bytes: 10_000 }))
+    expect(kept).toMatchObject({ kind: 'kept', isNew: true, file: { version: number === 2 ? 2 : 1 } })
+  }
+}
+
 /** What a judge wrote about a call in a run, and in a round. */
 const ABOUT = { call: 'It asked for Hal Lamont', round: 'It never greets Ida Lamont' }
 /** A judge and a person have written about a run that is over. */
@@ -260,7 +278,7 @@ async function fullRun(): Promise<RunScope> {
       said: [{ title: 'A', address: null, owner: 'support', quote: '14 days' }, { title: 'B', address: null, owner: 'support', quote: '30 days' }],
     })
     await startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', input: letter, at })
-    await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at } })
+    await addObservation(tx, { id: `seen-${runId}`, runId, tool: { kind: 'read', id: 'get-customer' }, input: { name: ADA }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k', until: at }, documents: [{ page: `knowledge/letters/${ADA}`, version: '3', holdsFor: null }] })
     const talk = { id: `talk-${runId}`, turn: 1 }
     await beginTalk(tx, { ...talk, connection: 'freight', skill: 'find-shipment', agent: 'Freight agent', runId, work: `work-${runId}`, isWrite: false, messageId: `said-${runId}`, address: { url: 'https://freight.partner.test/a2a', binding: 'JSONRPC', version: '1.0', tenant: null }, endsAt: at, callBackDigest: null }, at)
     await talkBecame(tx, talk, { state: 'at_work', taskId: `the shipment of ${ADA}`, contextId: ADA }, at)
@@ -273,6 +291,10 @@ async function fullRun(): Promise<RunScope> {
     await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())
     await putPageWait(tx, { id: `pages-${runId}`, fileId: `letter-${runId}`, runId, pages: [1, 2], askedAt: at }, 'draft/letter')
     await addAskedRound(tx, { runId, requestKey: 'read/1', retries: 0 }, { round: 1, asks: { requests: { who: { method: 'elicitation/create', params: { message: `Is it ${ADA}?` } } }, digests: { who: 'd' }, state: `about ${ADA}` }, at })
+    // a text has said a class, and somebody wants a lower one
+    await raiseClass(tx, caseId, { mark: `text ${sha256(file)}`, class: 'protected', rank: 3, source: 'text', runId }, at)
+    await askLowerClass(tx, { id: `lower-${runId}`, of: { caseId }, runId, from: 'protected', to: null, reason: `${ADA} is made up`, askedBy: 'sam', at })
+    await endClassChange(tx, `lower-${runId}`, { decision: 'rejected', by: 'ada', note: `Who says that of ${ADA}?`, at })
     await hideValues(tx, { caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'k' }], at })
     await addApproval(tx, { ...times, id: `approval-${runId}`, runId, requestKey: 'refund/1', digest: 'd', rule: 'r', title: `Refund to ${ADA}`, effect: 'final', amount: null, request: letter, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
     await addDecision(tx, { id: `no-${runId}`, approvalId: `approval-${runId}`, person: 'sam', answer: 'no', reason: `${ADA} has it already`, wanted: null, role: 'operator', ownReason: null, saw: `Refund to ${ADA}`, seenDigest: 'd', asStandIn: false, at })
@@ -321,6 +343,9 @@ async function fullRun(): Promise<RunScope> {
 const TABLES: Record<string, string> = {
   cases: 'x.id = $case',
   hidden_values: 'x.case_id = $case',
+  case_classes: 'x.case_id = $case',
+  class_marks: 'x.run_id = $run',
+  class_changes: 'x.run_id = $run',
   case_signs: 'x.case_id = $case',
   runs: 'x.id = $run',
   run_steps: 'x.run_id = $run',
@@ -424,6 +449,16 @@ async function filesWith(text: string, folder = w.t.folder): Promise<string[]> {
 
 /** Columns that no person's data is in, and why. A new column of a table above is either emptied or gets a line here. */
 const NOT_PERSONAL: Record<string, string> = {
+  'case_classes.*': 'a class such as PROTECTED, and since when',
+  'class_marks.class': 'a class',
+  'class_marks.before': 'a class',
+  'class_marks.source': 'a word of ours: what has said it',
+  'class_marks.set_aside_by': 'an id',
+  'class_changes.from_class': 'a class',
+  'class_changes.to_class': 'a class',
+  'class_changes.asked_by': 'who did something',
+  'class_changes.decided_by': 'who did something',
+  'class_changes.decision': 'a word of ours',
   'source_answers.package': 'of the package',
   'case_tests.package': 'of the package',
   'wrong_cases.package': 'of the package',
@@ -518,7 +553,6 @@ const NOT_PERSONAL: Record<string, string> = {
   'action_attempts.waits_for': 'the number of a task of ours',
   'asked_back.request_key': 'names the step and the call',
   'asked_back.observation_id': 'the number of a read',
-  'observations.documents': 'numbers and versions of pages, and the cases for which they hold',
   'observations.decided_in': 'names the step',
   'observations.tool_kind': 'a word of ours',
   'observations.tool': 'of the package',
@@ -592,7 +626,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'class_marks.mark', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
@@ -780,6 +814,16 @@ describe('the personal data of a case', () => {
     }
   })
 
+  test('goes with the files that the program has written itself: several names, each in several versions', async () => {
+    const scope = await fullRun()
+    await wroteFiles(scope)
+    expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
+    // a second time there is nothing left to do, and nothing in the way
+    expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
+    expect(await w.sql`select 1 from files where case_id = ${scope.caseId} and version is not null`).toHaveLength(0)
+    expect((await readdir(join(w.t.folder, 'finance'), { recursive: true })).filter((name) => /written-/.test(name))).toEqual([])
+  })
+
   test('stays while a run of the case or one of its actions is open', async () => {
     const scope = await w.newRun()
     await w.record.append(finished(scope, 'read', ADA))
@@ -891,6 +935,30 @@ describe('the personal data of a case', () => {
     expect(await ledger.claim({ ...claim, scope: later })).toMatchObject({ kind: 'key_reused', attempt: { state: 'done', input: {}, output: null, key: [] } })
   })
 
+  test('takes the sentence with it that a rule in words has quoted, and the reason of a server of the company: which rule it was stays', async () => {
+    const scope = await fullRun()
+    const judged = (sentence: string, words: string | null) => ({ question: null, rule: 'No discount over 20 percent.', sets: ['orders'], severity: 'high' as const, path: '/letter', sentence, words })
+    const checked = (checks: Extract<RunEvent, { type: 'content.checked' }>['checks']) => ({
+      type: 'content.checked', v: 2, step: null, requestKey: null, place: 'input', verdict: 'ask', found: [], ...(checks && { checks }), marks: [], gaps: [], raisesApproval: true,
+    }) satisfies RunEvent
+    const write = (eventKey: string, event: RunEvent) => w.record.append({ scope, eventKey, actor: { kind: 'system' }, event })
+    const said = [{ check: 'exports', says: 'note' as const, reason: `${ADA} lives there` }, { check: 'Discounts', says: 'ask' as const, reason: null, judged: judged(`${ADA} gets 40 percent off.`, `${ADA} gets 40 percent`) }]
+    await write('with', checked(said))
+    await write('without', checked(undefined))
+    const stored = async () => (await w.sql`select key, details::text as details, private is not null as has_private from run_events where run_id = ${scope.runId} and type = 'content.checked' order by number`) as Array<{ key: string; details: string; has_private: boolean }>
+    // it never stands in the half that stays, and an event that quotes nothing has no other half
+    expect((await stored()).map(({ key, details, has_private }) => [key, details.includes('Ada'), has_private])).toEqual([['with', false, true], ['without', false, false]])
+    const read = async () => (await w.record.read({ ...scope, after: 0, limit: 100 })).flatMap(({ event, personalDataDeleted = false }) => (event.type === 'content.checked' ? [{ event, personalDataDeleted }] : []))
+    expect(await read()).toEqual([{ event: checked(said), personalDataDeleted: false }, { event: checked(undefined), personalDataDeleted: false }])
+    await deletePersonalData(options, 'finance', scope.caseId, by)
+    expect(await read()).toEqual([
+      { event: checked([{ check: 'exports', says: 'note', reason: null }, { check: 'Discounts', says: 'ask', reason: null, judged: judged('', null) }]), personalDataDeleted: true },
+      { event: checked(undefined), personalDataDeleted: false },
+    ])
+    expect(JSON.stringify(await rowsOf(scope))).not.toContain('Ada')
+    expect(await verifyRecord(check, scope)).toMatchObject({ problem: null })
+  })
+
   test('leaves of the details of a problem only who said it and at which step', async () => {
     const scope = await fullRun()
     const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
@@ -955,7 +1023,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])
@@ -1001,6 +1069,16 @@ describe('the time that records stay', () => {
     expect((await ledger.claim({ ...claim, scope: await w.newRun() })).kind).not.toBe('claimed')
   })
 
+  test('the records of a case go whose files the program has written itself: several names, each in several versions', async () => {
+    await setDays(30)
+    const [old, beside] = [await fullRun(), await fullRun()]
+    await wroteFiles(old)
+    w.clock.at = Date.now()
+    // one case that does not go would hold back every other one of its area
+    expect((await keep()).deletedRuns).toBe(2)
+    for (const scope of [old, beside]) expect((await rowsOf(scope)).run_events).toEqual([])
+  })
+
   test('a case stays as long as another run of it does', async () => {
     await setDays(30)
     const scope = await fullRun()
@@ -1044,6 +1122,25 @@ describe('the time that records stay', () => {
     expect((await keep()).deletedRuns).toBe(1)
     expect(await left()).toEqual([[], []])
   })
+
+  test('the record of a run stays while somebody holds its case or its conversation: nobody waits for anybody', async () => {
+    await setDays(30)
+    const first = await fullRun()
+    w.clock.at = Date.now()
+    await signed()
+    const runs = async () => (await w.sql`select number from conversation_turns`).length
+    for (const hold of [
+      (sql: SQL) => sql`select 1 from conversations where case_id = ${first.caseId} for update`,
+      // as another run does it that names the case
+      (sql: SQL) => sql`select 1 from cases where id = ${first.caseId} for key share`,
+    ]) await w.sql.begin(async (sql) => {
+      await hold(sql)
+      expect(await deleteOldRecords(options, 'finance')).toBe(0)
+    })
+    expect(await runs()).toBe(1)
+    expect(await deleteOldRecords(options, 'finance')).toBe(1)
+    expect(await runs()).toBe(0)
+  }, 20_000)
 
   /** One transaction with the rights of the program, not those of the owner. */
   const asProgram = (statements: string[], area = 'finance') => w.sql.begin(async (sql) => {

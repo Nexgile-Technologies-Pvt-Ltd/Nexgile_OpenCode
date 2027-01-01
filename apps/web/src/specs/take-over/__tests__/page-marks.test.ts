@@ -10,11 +10,11 @@ import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { placeAnchors } from '../../sources/source-marks'
 import { withoutRequirements } from '../model'
-import { blocksOf, drawPageMarks, pageMarksKey, pageMarksPlugin, showPageMarks, type MarkWords } from '../page-marks'
+import { blocksOf, drawPageMarks, pageMarksKey, pageMarksPlugin, showPageMarks, sourceMarkOf, type MarkWords } from '../page-marks'
 import { FIRST, SECOND, text } from './fixtures'
 
 const SCHEMA = specSchema('feature')
-const words: MarkWords = { leaveOut: 'Leave out', putBack: 'Put back', leftOut: 'left out', leaveOutOf: String, putBackOf: String, kind: String, flag: (f) => f.text, sources: String, concluded: 'concluded', concludedOf: String, sourceKind: (s) => s.kind }
+const words: MarkWords = { leaveOut: 'Leave out', putBack: 'Put back', leftOut: 'left out', leaveOutOf: String, putBackOf: String, kind: String, flag: (f) => f.text, sources: String, concluded: 'concluded', concludedOf: String, beside: (n) => `${n} · concluded`, besideOf: (n, place) => `${n} · concluded: ${place.id} goes further`, sourceKind: (s) => s.kind }
 const stateOf = (markdown: string) => EditorState.create({ schema: SCHEMA, doc: SCHEMA.nodeFromJSON(parseSpecMarkdown(markdown, 'feature').doc), plugins: [pageMarksPlugin()] })
 const placesOf = (state: EditorState) => placeAnchors(sourceAnchorsOf(serializeSpecDoc(state.doc), 'feature'), { doc: state.doc, ...serializeSpecDocWithLines(state.doc) })
 const flag = (anchor: string | null): PageFlag => ({ kind: 'contradicts', reason: 'point', anchor, text: 'Until when?' })
@@ -57,6 +57,18 @@ describe('the marks of a page that waits', () => {
     expect(closed.filter((k) => k.startsWith('flag:'))).toEqual([`flag:${first}:0:contradicts`])
     expect(closed.some((k) => k.startsWith('source-list:'))).toBe(false)
     expect(drawn(state, { sources: here, open: new Set([first]) }).keys).toContain(`source-list:${first}`)
+  })
+  test('a place that the agent concluded says so, also beside a source that says less than it', () => {
+    const place = placesOf(state)[0]!.anchor
+    const marks = { ...words, sources: (n: number) => `${n} sources`, concludedOf: () => 'only concluded' }
+    const of = (...kinds: PageToTakeSource['kind'][]) => sourceMarkOf(kinds.map((kind) => ({ kind })), place, marks)
+    expect(of('knowledge', 'code')).toEqual({ count: 2, label: '2 sources' })
+    expect(of('conclusion')).toEqual({ count: 0, text: 'concluded', label: 'only concluded', doubtful: true })
+    expect(of('knowledge', 'conclusion')).toEqual({ count: 1, text: '1 · concluded', label: `1 · concluded: ${place.id} goes further`, doubtful: true })
+    // drawn anew when only that changes
+    const first = placesOf(state).find((p) => p.anchor.kind === 'criterion')!.anchor.id
+    const keyOf = (kind: PageToTakeSource['kind']) => drawn(state, { sources: [source(first), source(first, { kind })] }).keys.find((k) => k.startsWith('sources:'))
+    expect(keyOf('knowledge')).not.toBe(keyOf('conclusion'))
   })
   test('the marks leave the text and what can be undone as they are, and follow what is typed', () => {
     const shown = state.apply(showPageMarks(state, drawn(state).set))

@@ -1,5 +1,5 @@
 /** The program of the check beside the page (STU-6). */
-import { factsFor } from '@nexgile/agent-connectors/catalogue'
+import { factsFor } from '@nexgile/agent-connectors/late'
 import { appsNamed } from '@nexgile/agent-spec/apps'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { cedarFor } from './cedar'

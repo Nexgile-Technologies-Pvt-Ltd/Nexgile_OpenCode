@@ -13,7 +13,7 @@ import { shortName } from '../repositories'
 import { StatusMark } from './parts'
 import { REASON_KEYS } from './problems'
 import { isAtWork } from './use-searches'
-import { byWords, KIND_KEYS, leftOutWords, notReadKey, resultWords, SCOPE_KEYS, stageNumbers, stageWords, statusWords, whereWords } from './words'
+import { byWords, KIND_KEYS, leftOutWords, notReadKey, resultWords, SCOPE_KEYS, stageNumbers, stageWords, statusWords, testsWords, unknownWords, whereWords } from './words'
 
 const NOT_READ_SHOWN = 3
 const DOT = { works: 'bg-info', waits: 'bg-foreground/25' } as const
@@ -55,7 +55,7 @@ function NotReadParts({ search }: { search: CodeSearch }) {
   const { notReadParts: parts, notRead } = search
   if (notRead === 0) return null
   const line = (part: CodeSearch['notReadParts'][number], n: number) => {
-    if (part.why === 'too_many_files') return <li key={n} data-part-not-read={part.why}>{t(notReadKey(part), { count: part.files, number: formatNumber(part.files) })}</li>
+    if (part.title === '') return <li key={n} data-part-not-read={part.why}>{t(part.why === 'too_much' ? 'web.searches.notRead.tooManyPieces' : notReadKey(part), { count: part.files, number: formatNumber(part.files) })}</li>
     const [before, after] = t(notReadKey(part), { part: '\u0000' }).split('\u0000')
     return <li key={n} className="wrap-anywhere" data-part-not-read={part.why}>{before}<code className="font-mono">{written(part.title)}</code>{after}</li>
   }
@@ -72,6 +72,18 @@ function NotReadParts({ search }: { search: CodeSearch }) {
         </details>
       )}
     </div>
+  )
+}
+
+/** What this search knows of the repository before anybody reads: languages that it does not know, and the tests that are there. */
+function Known({ search }: { search: CodeSearch }) {
+  const { t } = useTranslation()
+  const unknown = unknownWords(t, search)
+  return (
+    <>
+      {search.tests && <p className="text-label-sm text-secondary wrap-anywhere" data-tests={search.tests.files}>{testsWords(t, search.tests)}</p>}
+      {unknown && <p className="text-label-sm text-secondary wrap-anywhere" data-unknown-languages={search.unknownLanguages.length}>{unknown}</p>}
+    </>
   )
 }
 
@@ -143,6 +155,7 @@ export function SearchCard({ search, busy, isOther, findingsHref, aiSettingsHref
       <ol role="list" aria-label={t('web.searches.stage.label')} className="flex flex-col">{search.stages.map((stage) => <Stage key={stage.stage} stage={stage} isOver={isOver || status === 'stopped'} />)}</ol>
       <Cost search={search} />
       <NotReadParts search={search} />
+      <Known search={search} />
       {isAtWork(search) && search.counts.holds > 0 && <p className="text-label-sm text-secondary" data-holds-so-far={search.counts.holds}>{t('web.searches.result.soFar', { count: search.counts.holds, number: formatNumber(search.counts.holds) })}</p>}
       <About search={search} />
       {refused}

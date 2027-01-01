@@ -7,8 +7,8 @@ import { actingPerson, actsAsPerson } from '../http/acting.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { orgGitSettings } from '../modules/git/git-settings.ts'
-import { personRepositoryAccess } from '../modules/git/person-access.ts'
+import { isReadByPerson } from '../modules/git/git-settings.ts'
+import { personRepositoryAccess } from '../modules/repository-rights/person-access.ts'
 import { cut } from '../modules/identity/store.ts'
 import { openOf, type OpenRepositories } from '../security/findings/access.ts'
 import { canBeReviewed } from './hosts.ts'
@@ -33,7 +33,7 @@ export async function readableRepository(deps: AppDeps, ctx: RequestContext, org
     orgId,
     async (tx) => {
       const id = 'repositoryId' in which ? which.repositoryId : 'url' in which ? await idByUrl(tx, which.url) : await idByName(tx, which.fullName)
-      return { repository: id === null ? null : await reviewRepository(tx, id), isLimited: (await orgGitSettings(tx)).agentReadsPersonAccess }
+      return { repository: id === null ? null : await reviewRepository(tx, id), isLimited: await isReadByPerson(tx) }
     },
     { ...(person ? { userId: person } : {}), name: 'review.readable' },
   )
@@ -70,20 +70,23 @@ async function idByUrl(tx: OrgTx, url: string): Promise<string | null> {
 
 /**
  * The repositories whose numbers somebody sees: whoever says which repositories are reviewed (`git.installation.manage`) all of them; everybody else those of the workspaces that they may open, and of these only the
- * ones that they can open on the code host, where the organisation says that the host decides (BRN-4). A service token stands for the organisation; where
+ * ones that they can open on the code host, where the organisation says that the host decides (BRN-4). Where each person sees what they may read there (CTL-5), that holds for whoever
+ * says which ones are reviewed too. A service token stands for the organisation; where
  * the host decides there is nobody whom it could ask about, so only public ones are left.
  */
 export async function numberedRepositories(deps: AppDeps, ctx: RequestContext, orgId: string, who: Who): Promise<OpenRepositories> {
   const person = personOf(ctx)
   // CLI-10: a service token that keeps the settings in code says it for the organisation
-  if ((person !== null || actsAsPerson(ctx)) && memberAllows(who, 'git.installation.manage')) return { ids: null, problem: null }
+  const isAll = (person !== null || actsAsPerson(ctx)) && memberAllows(who, 'git.installation.manage')
+  if (isAll && (person === null || !(await deps.rights.byPerson(orgId)))) return { ids: null, problem: null }
   const ids = await deps.db.withOrg(
     orgId,
     async (tx) => {
       if (person === null) {
-        if (!(await orgGitSettings(tx)).agentReadsPersonAccess) return null
+        if (!(await isReadByPerson(tx))) return null
         return (await tx.named('review.public_repositories')<{ id: string }>`select id from repositories where org_id = ${tx.orgId} and removed_at is null and not private`).map((r) => r.id)
       }
+      if (isAll) return (await tx.named('review.every_repository')<{ id: string }>`select id from repositories where org_id = ${tx.orgId}`).map((r) => r.id)
       const rows = await tx.named('review.workspace_repositories')<{ id: string }>`
         select distinct r.repository_id as id from workspace_access a join workspaces w on w.org_id = a.org_id and w.id = a.workspace_id and w.kind = 'interactive' and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted'
           join workspace_repositories r on r.org_id = w.org_id and r.workspace_id = w.id

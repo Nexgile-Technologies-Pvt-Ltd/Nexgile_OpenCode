@@ -3,6 +3,7 @@
  * its text was all there, and its slowest answer. A page is there when nothing that it asked for is still on its way. Call `watchOpening` once for a page of the browser, then `openedIn` for each address.
  */
 import type { Page } from '@playwright/test'
+import { en } from '../../support/session-checks.ts'
 
 export interface Opened {
   /** Milliseconds after the address was asked for. */
@@ -52,6 +53,8 @@ export async function openedIn(page: Page, address: string): Promise<Opened> {
     const seen = (window as unknown as { __opened: { largest: number; whole: number; waits: number } }).__opened
     return seen.largest > 0 && seen.whole > 0 && seen.waits === 0 && performance.now() - seen.whole > 1_500
   }, null, { timeout: 60_000 })
+  // where nothing is, a page is there at once too
+  if ((await page.title()).startsWith(en('web.titles.notFound'))) throw new Error(`nothing is at ${address}`)
   return page.evaluate(() => {
     const { largest, whole } = (window as unknown as { __opened: { largest: number; whole: number } }).__opened
     const answers = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])

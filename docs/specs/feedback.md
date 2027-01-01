@@ -207,6 +207,9 @@ the theme for all of them) and its links.
 - **Create work item** makes a work item in the project whose description lists the theme's item keys and links back
   to the theme ([Work items](work-items.md)).
 - **Create spec** makes a feature spec named after the theme, linked to it.
+- If somebody else has made or linked a work item (a spec) for the theme since you opened it, neither button makes a second one:
+  the page says so and shows it, and another press makes a further one. In the API this is the optional `seen` of `POST
+  …/themes/:themeId/work-items` and `…/specs`: the ids of the theme's links that you know (409 `conflict`, `reason: made_meanwhile`).
 - **Edit** changes the title and description; the status select changes the status. **Live** says what **Mark as live** says
   ([When it is live](#when-it-is-live)), and nobody is told of it before somebody sends the message. Archived themes are not offered
   when triaging items.

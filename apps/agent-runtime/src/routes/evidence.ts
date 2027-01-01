@@ -9,6 +9,7 @@ import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { type AreaTx, countProofDays, getArea, listAreaChanges, listExceptions, listRuns, type ProofException } from '@nexgile/agent-runtime/store'
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
+import { download } from '../http/downloads.ts'
 import { Cursor, cursorOf, Day, RunNames, runNames, Time } from '../http/fields.ts'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
@@ -175,21 +176,7 @@ export const evidenceRoutes = [
         runPage: (run) => `${origin}${path}/areas/${encodeURIComponent(area)}/runs/${encodeURIComponent(run)}`,
       })
       log.info('evidence_saved', { area, from, to, by: caller.kind === 'nobody' ? null : caller.id })
-      return new Response(streamOf(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="evidence-${area}-${from}-${to}.zip"` } })
+      return new Response(download(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="evidence-${area}-${from}-${to}.zip"` } })
     },
   }),
 ]
-
-/** Each piece is made when somebody takes it. */
-function streamOf(pieces: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
-  return new ReadableStream({
-    async pull(stream) {
-      const next = await pieces.next()
-      if (next.done) stream.close()
-      else stream.enqueue(next.value)
-    },
-    async cancel() {
-      await pieces.return(undefined)
-    },
-  })
-}

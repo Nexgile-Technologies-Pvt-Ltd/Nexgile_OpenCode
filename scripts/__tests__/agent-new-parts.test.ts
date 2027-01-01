@@ -32,7 +32,8 @@ describe.each([
       expect(said).toHaveLength(places.length)
       for (const [index, { file }] of places.entries()) expect(said[index]).toStartWith(`"${name}" is missing in ${file}: `)
     }
-  })
+    // the first one that reads all of them
+  }, 20_000)
 
   test('is named again when a kind that it knows is taken out of it', () => {
     for (const place of places) {
@@ -43,7 +44,7 @@ describe.each([
         expect([place.file, kind, forgotten([place], kind, () => without).length]).toEqual([place.file, kind, 1])
       }
     }
-  })
+  }, 20_000)
 
   test('is there, and what has nothing to do is a kind of the format that the place does not know', () => {
     for (const { file, knows, nothing } of places) {
@@ -61,7 +62,8 @@ describe('every place that has to know a field', () => {
   test('knows each field of the format', () => {
     expect(names.length).toBeGreaterThan(200)
     expect(names.flatMap((name) => forgotten(FIELD_PLACES, name, read).map(({ file, what }) => `the field "${name}" is missing in ${file}: ${what}`))).toEqual([])
-  })
+    // it looks for each field in each place: 2.6 of the usual 5 seconds on a machine that does nothing else
+  }, 20_000)
 
   test('is named when a field is added and nothing else is written', () => {
     for (const name of ['ring_twice', 'keep_for_days']) expect(forgotten(FIELD_PLACES, name, read)).toEqual([...FIELD_PLACES])

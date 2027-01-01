@@ -46,10 +46,13 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
   const onlyOnce = async (thread: ThreadRecord) => {
     const messages = await world.messages(thread.sessionId!)
     expect(new Set(messages.map(m => m.id)).size).toBe(messages.length)
-    const said = messages.filter(m => m.role === 'user').map(m => m.content)
-    expect(new Set(said).size).toBe(said.length)
+    const said = messages.filter(m => m.role === 'user')
+    if (new Set(said.map(m => m.content)).size !== said.length) throw new Error(`a message is there twice: ${JSON.stringify(said, null, 1)}\n${world.howItIs(thread)}`)
     return messages
   }
+
+  /** Also the one that was killed last, and still starts again: it would take a place. */
+  const allSleep = async () => { for (const [id, { state }] of world.machines) if (state === 'running' || state === 'starting') await world.sleep(id) }
 
   beforeAll(async () => {
     world = await ThreadMachinesWorld.start({ respond: doesWhatIsWritten })
@@ -241,7 +244,7 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
           await call('threads:resumeThreads', [first.id])
           await world.until('Killed', th => !!th.running || !th.stopped, `that it goes on (${where})`)
         }
-        if (Date.now() > end) throw new Error(`${where}: no report\n${JSON.stringify(thread, null, 1)}`)
+        if (Date.now() > end) throw new Error(`${where}: no report\n${world.howItIs(thread)}`)
         await Bun.sleep(100)
       }
       // What was reported is in the workspace, whatever becomes of the machine
@@ -251,13 +254,13 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     const thread = (await world.thread('Killed'))!
     const messages = (await onlyOnce(thread)).filter(m => m.role === 'user').map(m => /^RUN grep -qx (\d+)/.exec(m.content)?.[1]).filter(Boolean)
     expect(messages).toEqual(said)
-    expect(await reportsOf(thread)).toEqual(['0', ...said])
+    expect([seed, await reportsOf(thread)]).toEqual([seed, ['0', ...said]])
     expect(thread.personSaid?.map(words => /\d+/.exec(words.text)?.[0])).toEqual(said.slice(-THREAD_PERSON_SAID_KEPT))
   }, 60_000 + KILLS * 60_000)
 
   it('five threads with three places: all five open their pull request, two after they waited', async () => {
     // The machines of the threads before are over or asleep
-    for (const [id, machine] of world.machines) if (machine.state === 'running') await world.sleep(id)
+    await allSleep()
     world.max = 3
     const names = ['alpha', 'beta', 'gamma', 'delta', 'epsilon']
     await world.settings({ threadsAtOnce: 5 })
@@ -278,7 +281,7 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     expect(new Set(world.gh.state.pullsOf(REPO).map(p => p.head)).size).toBe(world.gh.state.pullsOf(REPO).length)
   }, 240_000)
   it(`five threads work at the same time with ${STEPS} steps each, and the page has each step once and within two seconds`, async () => {
-    for (const [id, machine] of world.machines) if (machine.state === 'running') await world.sleep(id)
+    await allSleep()
     world.max = 8
     const names = ['one', 'two', 'three', 'four', 'five'].map(name => `Steps ${name}`)
     await world.say(`Please.\n${names.map(name => `START ${name} :: STEPS ${STEPS} by 3 // REPORT ${name} is done.`).join('\n')}`)

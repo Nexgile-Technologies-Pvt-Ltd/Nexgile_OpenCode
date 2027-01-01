@@ -84,4 +84,8 @@ export function placeHref(place: Pick<OwnUsePlace, 'workspace' | 'opens' | 'coor
   return chatPath(orgSlug, { workspaceId: place.workspace.id, runnerProjectId, threadId, sessionId: (threadId && runnerProjectId) || place.coordinatorOf ? null : sessionId })
 }
 
-export const workspaceHref = (workspace: OwnUse['workspaces'][number], orgSlug: string): string | null => (workspace.id === null || workspace.isGone ? null : workspacePath(orgSlug, workspace.id))
+/** A workspace without a name for the person: it is gone, or somebody else's, where they wrote in a chat that was shared with them. */
+export const namelessWorkspace = (workspace: { isGone: boolean }, say: Say): string => say(workspace.isGone ? 'web.account.usage.goneWorkspace' : 'web.account.usage.othersWorkspace')
+
+export const workspaceHref = (workspace: OwnUse['workspaces'][number], orgSlug: string): string | null =>
+  workspace.id === null || workspace.isGone || workspace.name === null ? null : workspacePath(orgSlug, workspace.id)

@@ -25,6 +25,7 @@ describe('who may give it work', () => {
   test('an account that nobody is linked to and a member without the right read the same sentence, once, and nothing starts', async () => {
     const s = await shop()
     const key = s.p.addTicket({ title: 'The total is wrong', by: s.ann })
+    await T.refusals()
     await assign(s, key, s.agent, s.stranger)
     await assign(s, key, null, s.stranger)
     await assign(s, key, s.agent, s.vic)
@@ -37,6 +38,9 @@ describe('who may give it work', () => {
     expect(told[0]!.replace(s.stranger.name, 'NAME')).toBe(told[1]!.replace(s.vic.name, 'NAME'))
     expect(told[0]).toContain(MAY_NOT)
     expect(await results()).toEqual(['assignee: refused', 'assignee: refused', 'comment: refused', 'comment: refused'])
+    // administrators read each try: of the member with their name, of the account that nobody knows with the tracker
+    const [stranger, vic] = [{ said: 'ticket start not_known', by: expect.stringMatching(/^jira/), threadId: null }, { said: 'ticket start rights', by: P.viewer.userId, threadId: null }]
+    expect(await T.refusals()).toEqual([stranger, vic, vic, stranger] as never)
     // nothing of it hangs on what the ticket says of them: an account with the same name as an editor is nobody
     const twin = s.jira.person(s.ann.name, 'ann.2@elsewhere.test', { editor: true })
     await comment(s, key, ['', s.agent, ' do it'], twin)
@@ -47,6 +51,7 @@ describe('who may give it work', () => {
     const s = await shop()
     const key = await assigned(s)
     const before = lastThread().told.length
+    await T.refusals()
     await comment(s, key, ['', s.agent, ' do something else'], s.stranger)
     await comment(s, key, ['', s.agent, ' now!'], s.stranger)
     await comment(s, key, ['', s.agent, ' add a voucher'], s.vic)
@@ -55,7 +60,8 @@ describe('who may give it work', () => {
     expect(ours(s, key)[0]!.split(MAY_NOT)).toHaveLength(3)
     for (const name of [s.stranger.name, s.vic.name]) expect(ours(s, key)[0]).toContain(`@<${name}>`)
     expect(lastThread().told).toHaveLength(before)
-    // people who talk with each other are left alone
+    expect((await T.refusals()).map((one) => [one.said, one.threadId])).toEqual(['not_known', 'not_known', 'rights'].map((reason) => [`ticket message ${reason}`, lastThread().outside.id]))
+    // people who talk with each other are left alone, and are refused nothing
     await comment(s, key, 'I think it is the VAT.', s.stranger)
     await comment(s, key, 'It is the VAT.', s.ann)
     await later(60_000)

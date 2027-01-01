@@ -285,7 +285,7 @@ test('two kinds on one line, overlapping passages, a heading, a table, a block o
   })
   await page.reload()
   await openPanel(page, 'comments')
-  await expect(page.locator('[data-findings-none]')).toHaveText(/Nothing that stands in the way of building\.\s*Reviewed on .*2026/, { timeout: 30_000 })
+  await expect(page.locator('[data-findings-none]')).toHaveText(/Nothing that stands in the way of building\.\s*Reviewed on .*20\d\d/, { timeout: 30_000 })
   // The list is read again and again: one of these requests may be under way when the test ends
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

@@ -3,6 +3,8 @@ import { copy, swap, write, type Example } from './example.ts'
 
 const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
+const [CHECK_CUSTOMER, CREDIT_EXPERT] = ['workflows/check-customer.yaml', 'agents/credit-expert.yaml']
+const MOVE_DELIVERY = 'ontology/actions/move-delivery.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 const PRICES = 'workflows/prices.yaml'
@@ -832,7 +834,11 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
   },
   {
     code: 'PUBLIC_HAND_OVER', name: 'the-case-needs-a-number-too', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.hand_over.workflow' },
-    changes: [swap('workflows/service.yaml', '  required: [contact, message]', '  required: [contact, message, talk]'), swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+    changes: [swap(LAMPS, 'message: message, talk: talk }', 'message: message }')],
+  },
+  {
+    code: 'PUBLIC_TALK_NOT_SHOWN', name: 'nobody-sees-what-was-said-before', base: 'lamp-help', at: { file: 'workflows/service.yaml', path: 'steps[0].question' },
+    changes: [swap('workflows/service.yaml', '\n      What was said before:\n\n      ${input.talk}\n', '')],
   },
   {
     code: 'PUBLIC_WORDS_MISSING', name: 'no-questions-in-german', base: 'lamp-help', at: { file: LAMPS, path: 'chat.public.texts.de' },
@@ -998,6 +1004,23 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(READER, 'output:\n', 'calculate: { seconds: 60 }\noutput:\n')],
   },
   {
+    code: 'APPROVAL_BY_A_WORD', name: 'only-for-one-reason', base: 'parcels', at: { file: MOVE_DELIVERY, path: 'approval.when' },
+    changes: [
+      swap(MOVE_DELIVERY, 'approval: { when: always,', 'approval: { when: "${input.reason} == \'strike\'",'),
+      swap(MOVE_DELIVERY, '  required: [number, day]\n', '    reason: { type: string, title: Why, maxLength: 200 }\n  required: [number, day, reason]\n'),
+      swap(MOVE_DELIVERY, 'day: "${input.day}" }\n  asks_back', 'day: "${input.day}", reason: "${input.reason}" }\n  asks_back'),
+    ],
+    repair: [swap(MOVE_DELIVERY, '    reason: { type: string, title: Why, maxLength: 200 }\n', '    reason: { type: string, title: Why, enum: [strike, holiday, other] }\n')],
+  },
+  {
+    code: 'BRANCH_BY_A_WORD', name: 'bad-in-other-letters', base: 'credit-check', at: { file: CHECK_CUSTOMER, path: 'steps[1].branches[0].when' },
+    changes: [
+      swap(CREDIT_EXPERT, 'enum: [good, unsure, bad] }', 'maxLength: 20 }'),
+      swap(CHECK_CUSTOMER, "${steps.assess.output.reliable} != 'good'\n", "${steps.assess.output.reliable} == 'bad'\n"),
+    ],
+    repair: [swap(CREDIT_EXPERT, 'maxLength: 20 }', 'enum: [good, unsure, bad] }')],
+  },
+  {
     code: 'NO_SENTENCES_TO_HOLD', name: 'an-amount-and-one-of-four-words', base: 'refund', at: { file: READER, path: 'sources' },
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: true }\nbudget:\n')],
   },
@@ -1010,6 +1033,11 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     code: 'TEXT_IN_BOTH_LISTS', name: 'always-and-when-needed', base: 'refund', at: { file: READER, path: 'skills[0]' },
     changes: [swap(READER, 'skills:\n  - refund-letters\n', 'skills:\n  - refund-letters\nalways_read: [refund-letters]\n')],
     repair: [swap(READER, 'skills:\n  - refund-letters\nalways_read', 'always_read')],
+  },
+  {
+    code: 'NO_TOOL_CALLS', name: 'a-skill-that-nobody-opens', base: 'refund', at: { file: READER, path: 'max_tool_calls' },
+    changes: [swap(READER, 'max_tool_calls: 5\n', 'max_tool_calls: 0\n')],
+    repair: [swap(READER, 'max_tool_calls: 0\n', 'max_tool_calls: 5\n')],
   },
   {
     code: 'ALWAYS_READ_TOO_LONG', name: 'a-handbook-at-every-call', base: 'refund', at: { file: READER, path: 'always_read' },

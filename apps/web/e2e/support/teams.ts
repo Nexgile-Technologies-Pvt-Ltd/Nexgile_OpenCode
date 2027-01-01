@@ -1,7 +1,10 @@
 /** DOR-6: the made-up Microsoft Teams of the stack (`made-up-chats.ts`), as its people use it, and the pages of Microsoft on which a company makes its bot. */
-import { expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { savedAt } from './downloads.ts'
 import { type CardButton, shownIn, type TeamsMessage } from '../../../../infra/dev/fake-apps/card-words.ts'
 import { DEV_ENTRA } from '../../../../infra/dev/fake-apps/microsoft/entra.ts'
+import type { TestOrg } from './fixtures.ts'
 import { inChats } from './made-up-chats.ts'
 
 /** What stands on the page Configuration of the bot, and its client secret. */
@@ -39,4 +42,36 @@ export const teams = {
     if (!message.buttons.some((one) => one.label === label)) throw new Error(`the card has no button "${label}": ${message.buttons.map((one) => one.label).join(', ')}`)
     await teams.does('press', { person, id: message.id, button: label, before: true, inputs: Object.fromEntries(Object.entries(inputs).map(([name, value]) => [`field:${name}`, value])) })
   },
+}
+
+/** Settings, Chat programs: the bot gets the address from the form, the form what stands on the pages of Microsoft, and Teams the file of the card. `first`: what is tried before the right secret. */
+export async function connectTeams(page: Page, org: TestOrg, first?: (form: Locator) => Promise<void>): Promise<void> {
+  await page.goto(`/o/${org.slug}/settings/chat-programs`)
+  await page.locator('[data-chat-connect]').click()
+  const form = page.getByRole('dialog')
+  await form.locator('[data-choice="kind:teams"]').check()
+  const address = /https?:\/\/\S+\/api\/v1\/webhooks\/chat\/[0-9a-f-]{36}/
+  await expect(form.locator('[data-told="chat-endpoint"]')).toContainText(address)
+  await teams.does('bot', { messaging_endpoint: address.exec(await form.locator('[data-told="chat-endpoint"]').innerText())![0] })
+  await form.locator('[data-chat-field="appId"]').fill(BOT.appId)
+  await form.locator('[data-chat-field="tenant"]').fill(BOT.tenant)
+  await first?.(form)
+  await form.locator('[data-chat-field="secret"]').fill(BOT.secret)
+  await form.locator('[data-chat-connect-now]').click()
+  await expect(form).toHaveCount(0)
+  const card = page.locator('[data-chat-program="teams"]')
+  await expect(card).toHaveAttribute('data-state', 'works')
+  const coming = page.waitForEvent('download')
+  await card.locator('[data-chat-app-file] [data-chat-file]').click()
+  await teams.does('app_file', { base64: readFileSync(await savedAt(await coming)).toString('base64') })
+}
+
+/** Opens the link that the bot sent to somebody alone, and gives the number of the page to the bot: the account is theirs. */
+export async function linkTeamsAccount(page: Page, person: string): Promise<void> {
+  const offer = await teams.waitFor(person, null, /Connect|Open the link/)
+  await page.goto(offer.buttons.find((one) => one.link)!.link!)
+  await page.locator('[data-chat-claim]').click()
+  const number = (await page.locator('main p.font-mono').innerText()).trim()
+  await teams.does('say', { person, text: number })
+  await expect(page.locator('[data-chat-linked]')).toBeVisible()
 }

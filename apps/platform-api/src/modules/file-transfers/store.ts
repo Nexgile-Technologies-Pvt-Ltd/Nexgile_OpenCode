@@ -210,9 +210,10 @@ export interface SweepCounts {
 export async function sweepTransfers(tx: Tx, now: Date, batch = 1000): Promise<SweepCounts> {
   // `old` is the row before the update (a self-join in the update keeps the upload id the update clears).
   const expired = (await tx.named('file_transfers.sweep_expire')`
-    update file_transfers t set state = 'expired', finished_at = ${now}, upload_id = null
-    from (select id, upload_object_id, upload_id from file_transfers
-          where expires_at <= ${now} and state in ('awaiting_upload', 'stored') limit ${batch} for update) old
+    with old as materialized (
+          select id, upload_object_id, upload_id from file_transfers
+          where expires_at <= ${now} and state in ('awaiting_upload', 'stored') limit ${batch} for update)
+    update file_transfers t set state = 'expired', finished_at = ${now}, upload_id = null from old
     where t.id = old.id
     returning t.id, t.org_id, old.upload_object_id, old.upload_id`) as Raw[]
   const cutoff = new Date(now.getTime() - TRANSFER_ROW_RETENTION_MS)

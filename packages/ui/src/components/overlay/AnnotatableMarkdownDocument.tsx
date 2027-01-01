@@ -44,6 +44,7 @@ import { useAnnotationCancelRestore } from '../annotations/use-annotation-cancel
 import { canAnnotateMessage, shouldRenderAnnotationIslandInPortal } from '../annotations/annotation-host-config'
 import { clearDomSelection } from '../annotations/selection-restore'
 import { applyBlockAnnotationMarker, clearBlockAnnotationMarkers } from '../annotations/block-markers'
+import { useTranslation } from 'react-i18next'
 
 export interface AnnotatableMarkdownDocumentProps {
   content: string
@@ -81,6 +82,7 @@ export function AnnotatableMarkdownDocument({
   commentMode = false,
   annotationPortal,
 }: AnnotatableMarkdownDocumentProps) {
+  const { t } = useTranslation()
   const canAnnotate = canAnnotateMessage({
     hasAddAnnotationHandler: !!onAddAnnotation,
     hasMessageId: !!messageId,
@@ -681,7 +683,7 @@ export function AnnotatableMarkdownDocument({
         />
       </div>
       {commentMode && canAnnotate && hoveredBlock && !isSelectionMenuVisible && (
-        <button type="button" aria-label="Comment this line" title="Comment this line"
+        <button type="button" aria-label={t('preview.document.commentThisLine')} title={t('preview.document.commentThisLine')}
           className="absolute right-0 z-[3] flex size-7 items-center justify-center rounded border border-subtle bg-background text-foreground hover:bg-foreground/10"
           style={{ top: hoveredBlock.top }}
           onMouseDown={event => event.preventDefault()}

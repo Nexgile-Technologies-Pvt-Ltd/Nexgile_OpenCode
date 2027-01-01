@@ -33,6 +33,18 @@ export interface OutsideThreadChanged {
   change: OutsideThreadChange
 }
 
+/** What of a workstream's threads somebody outside is told, and how: threads that came from outside, or all of a workstream that lives in a channel (AUT-8). */
+export interface ThreadTelling<Change extends TellsThread> {
+  /** Null: nobody is told of this thread. */
+  changeOf(project: { id: string; slug: string }, thread: ThreadRecord, at: Date): Change | null
+  /** Two changes with the same key say the same, but for the cost. */
+  keyOf(change: Change): string
+  /** What it spent alone is told too. */
+  tellsCost: boolean
+}
+type TellsThread = Pick<OutsideThreadChange, 'state' | 'stopReason' | 'pr' | 'spentUsd'>
+const FROM_OUTSIDE: ThreadTelling<OutsideThreadChange> = { changeOf: outsideThreadChange, keyOf: outsideThreadChangeKey, tellsCost: true }
+
 interface Told {
   /** What was sent last. */
   last?: { key: string; state: OutsideThreadChange['state']; at: number; spentUsd: number }
@@ -54,7 +66,7 @@ const realTimers: WorkItemEventTimers = {
 const finishedUnsaid = (thread: ThreadRecord, lastSent: OutsideThreadChange['state'] | undefined): boolean =>
   thread.resolvedBy === 'auto' && !!thread.resolvedAt && thread.lastReport?.report.outcome === 'finished' && lastSent !== 'finished' && lastSent !== 'resolved'
 
-export class OutsideThreadEvents {
+export class ThreadEvents<Change extends TellsThread> {
   private readonly told = new Map<string, Told>()
   private readonly timers: WorkItemEventTimers
 
@@ -62,10 +74,11 @@ export class OutsideThreadEvents {
     private readonly deps: {
       /** The workstream's workspace folder and slug, or null when it is gone. */
       project(workspaceId: string, projectId: string): { root: string; slug: string } | null
-      emit(changed: OutsideThreadChanged): void
+      emit(changed: { workspaceId: string; change: Change }): void
       log?: { warn(message: string): void }
       timers?: WorkItemEventTimers
     },
+    private readonly telling: ThreadTelling<Change>,
   ) {
     this.timers = deps.timers ?? realTimers
   }
@@ -83,16 +96,16 @@ export class OutsideThreadEvents {
 
   private read(project: { root: string; slug: string }, projectId: string): ThreadRecord[] {
     try {
-      return readThreadsIndex(project.root, project.slug).threads.filter(th => th.outside)
+      return readThreadsIndex(project.root, project.slug).threads
     } catch (error) {
-      this.deps.log?.warn(`[threads] threads from outside of ${projectId} not read: ${error instanceof Error ? error.message : String(error)}`)
+      this.deps.log?.warn(`[threads] the threads of ${projectId} not read: ${error instanceof Error ? error.message : String(error)}`)
       return []
     }
   }
 
   private consider(workspaceId: string, projectId: string, slug: string, thread: ThreadRecord): void {
     const now = this.timers.now()
-    let change = outsideThreadChange({ id: projectId, slug }, thread, new Date(now))
+    let change = this.telling.changeOf({ id: projectId, slug }, thread, new Date(now))
     if (!change) return
     const id = `${workspaceId}/${projectId}/${thread.id}`
     const entry: Told = this.told.get(id) ?? {}
@@ -101,9 +114,9 @@ export class OutsideThreadEvents {
     if (!last && thread.resolvedAt && Date.parse(thread.resolvedAt) < now - OUTSIDE_RESOLVED_TOLD_MS) return
     const finishedFirst = finishedUnsaid(thread, last?.state)
     if (finishedFirst) change = { ...change, state: 'finished' }
-    const key = outsideThreadChangeKey(change)
+    const key = this.telling.keyOf(change)
     const spend = last?.key === key
-    if (spend && change.spentUsd === last.spentUsd) return
+    if (spend && (!this.telling.tellsCost || change.spentUsd === last.spentUsd)) return
 
     const isCutOff = change.state === 'stopped' && change.stopReason === 'app_closed'
     entry.cutOffAt = isCutOff ? entry.cutOffAt ?? now : undefined
@@ -137,5 +150,12 @@ export class OutsideThreadEvents {
     }
     // The Resolved that comes after it waits its two seconds
     if (finishedFirst) this.consider(workspaceId, projectId, slug, thread)
+  }
+}
+
+/** Those of the threads that somebody started from outside. */
+export class OutsideThreadEvents extends ThreadEvents<OutsideThreadChange> {
+  constructor(deps: ConstructorParameters<typeof ThreadEvents<OutsideThreadChange>>[0]) {
+    super(deps, FROM_OUTSIDE)
   }
 }

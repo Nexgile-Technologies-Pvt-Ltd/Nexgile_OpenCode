@@ -12,8 +12,9 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { slideThere } from '@nexgile/ui/reduced-motion'
 import { onLinkWithin } from '../../shell/router'
+import { scrollerOf } from '../editor/open-at-text'
 import { showSpecSidePanel } from '../editor/registries'
-import { showPlace } from '../editor/reveal'
+import { keepInSight, showPlace } from '../editor/reveal'
 import { installCommentHighlights, selectionAnchor } from './CommentHighlights'
 import { threadOfSearch, type Translate } from './model'
 import { commentStoreFor, type CommentStore, type NewThreadDraft } from './store'
@@ -115,7 +116,11 @@ export function attachComments(editor: Editor, options: AttachCommentsOptions): 
       openThread(store, id, true)
     }
     // its text is placed once the editor has the document: then go there (a thread without text: nothing to go to)
-    if (thread.anchor.type !== 'range' || thread.orphanedAt || showThreadText(editor, store, id, 'auto')) pending = null
+    const isShown = thread.anchor.type === 'range' && !thread.orphanedAt && showThreadText(editor, store, id, 'auto')
+    if (isShown || thread.anchor.type !== 'range' || thread.orphanedAt) pending = null
+    // and stay there: what comes into the text later, such as the tests below each criterion, would push it out of the window. Where the
+    // text does not scroll in a box of its own, the thread itself can stand below it, and the page goes there
+    if (isShown && scrollerOf(editor.view.dom)) keepInSight(editor, undefined, { placeOf: () => store.placed().get(id)?.from ?? null })
   }
   const readLinked = () => {
     openLinked()
