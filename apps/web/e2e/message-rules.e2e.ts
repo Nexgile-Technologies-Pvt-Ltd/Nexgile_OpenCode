@@ -543,7 +543,7 @@ test.describe('on a phone', () => {
     test.info().annotations.push({ type: 'page with 1,000 entries, ms', description: times.join(', ') })
     if (await budgetCounts(page)) expect(percentile(times, 95)).toBeLessThan(1_000)
     const search = card(page).getByRole('searchbox', { name: words('search') })
-    for (const [text, count] of [['site 1', 3], ['heron', 1], ['*.p12', 11], ['nothing like it', 0]] as const) {
+    for (const [text, count] of [['site-1', 3], ['11 files', 1], ['heron', 1], ['*.p12', 11], ['nothing like it', 0]] as const) {
       await search.fill(text)
       await expect(card(page).locator(`[data-rules-found="${count}"]`)).toBeVisible()
     }
