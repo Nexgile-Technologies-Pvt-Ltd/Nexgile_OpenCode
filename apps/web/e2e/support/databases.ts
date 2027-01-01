@@ -34,6 +34,8 @@ export const closeShop = ({ name }: Shop): Promise<string> => script('drop', nam
 /** Something in the shop changes, by whoever owns it. */
 export const inShop = ({ name }: Shop, statement: string): Promise<string> => script('sql', name, statement)
 export const fillRecord = (connectionId: string, questions: number): Promise<string> => script('questions', connectionId, String(questions))
+/** Questions of whoever connected it, on their page Ask (USE-10). */
+export const fillAsked = (connectionId: string, questions: number): Promise<string> => script('asked', connectionId, String(questions))
 
 export const bodyOf = (shop: Shop, over: Partial<DataConnectionBody> = {}): DataConnectionBody => ({
   name: 'sales', system: 'postgresql', way: 'password', settings: { host: shop.host, port: shop.port, database: shop.database, user: shop.user, tls: 'off' }, secret: { password: shop.password }, ...over,

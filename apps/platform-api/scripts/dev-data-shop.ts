@@ -5,6 +5,7 @@
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts company <name>                       puts the company with 12 tables and 40 questions in the place of the shop (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts drop <name>
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts questions <id of a connection> <n>    writes so many made-up questions into its record
+ *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts asked <id of a connection> <n>        puts so many made-up questions of whoever connected it on their page Ask (USE-10)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts pages <id of a connection> <n>        keeps its first kept answer so many times more (WIS-5)
  *   bun --env-file=../../infra/.env.local scripts/dev-data-shop.ts sql <name> <statement>                 changes something in the shop, as its owner
  *
@@ -89,6 +90,14 @@ else if (command === 'make') {
     select gen_random_uuid(), c.org_id, c.id, c.name, c.created_by, 'Question ' || n, 'SELECT ' || n || ' FROM sales.orders', case when n % 5 = 0 then 'refused' else 'ok' end, case when n % 5 = 0 then 'writes' end, '["sales.orders"]'::jsonb,
       case when n % 5 = 0 then null else n end, 1000 * n, 1000 * n, 20, now() - n * interval '7 minutes', now() - n * interval '7 minutes'
     from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
+} else if (command === 'asked') {
+  const platform = new URL(adminUrl)
+  platform.pathname = new URL(process.env.DATABASE_URL!).pathname
+  await withClient(platform.toString(), (client) => client.query(`
+    insert into company_map_asked (org_id, id, person_id, question, question_key, state, reasons, created_at, ended_at)
+    select c.org_id, gen_random_uuid(), c.created_by, 'How many lamps did we sell in week ' || n || '?', encode(sha256(convert_to('made up ' || n, 'UTF8')), 'hex'), 'none', '[{"why": "other"}]'::jsonb,
+      now() - n * interval '9 minutes', now() - n * interval '9 minutes'
+    from data_connections c, generate_series(1, $2::int) n where c.id = $1`, [given, Number(options[0])]))
 } else if (command === 'pages') {
   const platform = new URL(adminUrl)
   platform.pathname = new URL(process.env.DATABASE_URL!).pathname
@@ -100,4 +109,4 @@ else if (command === 'make') {
   const url = new URL(adminUrl)
   url.pathname = `/${name}`
   await withClient(url.toString(), (client) => client.query(options.join(' ')))
-} else throw new Error('Say make, company, drop, questions, pages or sql.')
+} else throw new Error('Say make, company, drop, questions, asked, pages or sql.')

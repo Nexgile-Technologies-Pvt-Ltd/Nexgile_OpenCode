@@ -97,8 +97,9 @@ test(`${KILLS} kills while a question is answered: each has one answer, stands o
     const [kept] = (await w.rows()).filter((row) => row.id === id)
     if (!before) {
       cut += 1
-      // twenty seconds later
+      // twenty seconds later, for the question and for what the program that is gone was asking the source
       await w.w.t.admin`update company_map_asked set held_until = now() - interval '1 second' where held_until is not null`
+      await w.w.t.admin`update data_questions set seen_at = seen_at - interval '20 seconds' where state = 'running'`
     }
     const got = await ask(other.port, id, question)
     expect([round, got?.answer?.card?.value ?? got]).toEqual([round, PAIRS])

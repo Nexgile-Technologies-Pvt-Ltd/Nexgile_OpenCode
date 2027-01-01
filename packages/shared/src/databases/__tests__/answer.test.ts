@@ -37,6 +37,13 @@ describe('the card', () => {
     expect([made.value, made.points, made.change, made.check.state]).toEqual(['12345678901234567890.12', null, null, 'same'])
     expect(problem(make({}, source(['total'], [['12345678901234567890.12']]), second(['total'], [['12345678901234567891.12']])))).toContain('differ')
   })
+  test('one row that no label names is the number, also when a model says that all rows are the answer', () => {
+    const made = card(make({ row: 'all', unit: 'orders' }, source(['n'], [['548']]), second(['n'], [['548']])))
+    expect([made.kind, made.value, made.unit, made.points, made.check.state]).toEqual(['number', '548', 'orders', null, 'same'])
+    expect(problem(make({ row: 'all' }, source(['n'], [['548']]), second(['n'], [['549']])))).toContain('548 and 549')
+    expect(problem(make({ row: 'all' }, source(['n'], [['548'], ['7']]), second(['n'], [['555']])))).toContain('label_column')
+    expect(problem(make({ row: 'all' }, source(['n'], [[null]]), second(['n'], [['1']])))).not.toBe('')
+  })
   test('a change from zero has no percent, and one from NULL is none', () => {
     const only = { labelColumn: 'w', because: 'It is a try' }
     expect(card(make(only, source(['w', 'n'], [['1', '0'], ['2', '5']]))).change).toEqual({ percent: null, value: '0', label: '1' })

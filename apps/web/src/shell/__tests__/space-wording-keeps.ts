@@ -211,6 +211,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The assistant: what a viewer is told
   'studio.assistant.notForRole': 'team',
   // The business map: what somebody below admin is told
+  // what somebody reads who cannot connect a source or a model themselves, or may not ask: the person of a personal space can do all of it
+  'companyMap.ask.waits.model.others': 'team',
+  'companyMap.ask.waits.right.others': 'team',
+  'companyMap.ask.waits.source.others': 'team',
   'companyMap.refused.no_right': 'team',
   'studio.map.refused.no_right': 'team',
   'studio.map.start.waitingView_one': 'team',

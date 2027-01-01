@@ -30,20 +30,21 @@ const COUNT: Tool = {
     type: 'object',
     properties: {
       source: text('The source, by its name.'),
+      leaves_out: text('Before you write sql: which rows do not count here, and the note that says so. Go through all notes, also those about tables that yours only lead to, such as the customer of an order, of a parcel or of a ticket.'),
       sql: text('One statement that only reads, in the SQL of this source. It gives the number, or one row for each period or part, the newest or the largest where `row` says.'),
       check_sql: textOrNull('A second statement that counts the same number in another way, that could go wrong in another way: from another table, as a sum of parts, with the conditions written differently and without the same join. One row with one number, or the same label column with the same rows. null only when there is no second way.'),
       no_check: textOrNull('Without check_sql: why there is no second way, in a few words without numbers.'),
       value_column: textOrNull('The column of sql with the number. null: the only one with numbers.'),
       label_column: textOrNull('The column of sql that says what each row is, such as its month or its country. null: there is one row.'),
-      row: { type: 'string', enum: ['last', 'first', 'all'], description: 'Which row has the number: the last (the newest period), the first (the largest), or all when several numbers were asked for.' },
+      row: { type: 'string', enum: ['last', 'first', 'all'], description: 'Which row has the number: the last (the newest period), the first (the largest), or all when several numbers were asked for and label_column says which is which. One row: last.' },
       check_column: textOrNull('The column of check_sql with the number. null: the only one with numbers.'),
-      unit: textOrNull('What is counted, as one or two words: "customers", "orders", "%", "days", or the code of a currency such as "EUR". Without a number.'),
+      unit: textOrNull('What is counted, as one or two words in the language of the question: "customers", "Kunden", "%", "days", or the code of a currency such as "EUR". Without a number.'),
       period: textOrNull('The time that the number is about, in the language of the question, for example "November 2026". null: it is about now, or a label says it.'),
       checked_how: textOrNull('How check_sql counts, in a few words without numbers.'),
       whole_question: textOrNull('Only when the question goes on from an earlier one: what is asked now, as a whole question in the same language.'),
       notes: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes that you went by, as they stand in square brackets.' },
     },
-    required: ['source', 'sql', 'check_sql', 'row'],
+    required: ['source', 'leaves_out', 'sql', 'check_sql', 'row'],
   },
 }
 const CANNOT: Tool = {
@@ -95,11 +96,11 @@ const ABOUT = [
   'You answer one question about the numbers of an organisation, for somebody who wants a number in seconds and who will decide something with it. A number that is wrong and looks right is the worst answer. That it cannot be answered is a good one when it is so.',
   'You only use the tools. Never answer in text: nobody sees it. Every question ends with one of the three tools count, cannot_answer and ask_back.',
   `HOW YOU WORK
-1. Read the notes first. People of the organisation wrote them: they say which table is the right one and what a word means. Go by every one that is about your tables or your words, and name those that you used.
+1. Read the notes first. People of the organisation wrote them: they say which table is the right one and what a word means. Go by every one that is about your tables or your words, and name those that you used. A note about one table can hold for others: when it says that the rows of some customers count nowhere, they are left out of everything that belongs to them, and you join that table for it, also when the question does not name it.
 2. Write the statement with the columns that stand in your instructions. Most questions need nothing else: call count at once. Use the other tools only when you really lack something, and several of them in one step.
 3. Look out for what makes numbers wrong: rows of tests, deleted or cancelled ones; a join that brings a row back several times (count the key once) or that loses rows without a word (a table of rates often has no line for the own currency: use a left join); NULL in a comparison, a NOT IN and an average; amounts in several currencies or in cents; a day that is not over yet.
-4. Each condition comes from the question or from a note. When the person names a time, the statement has its days. When the time moves ("last week", "this month"), count it from the date of today in the statement, in whole days, weeks or months that are over. A week begins on Monday. Days are those of the person's time zone unless a note says otherwise; give both statements the same ones.
-5. For "by month", "by country" or "which ... the most", give one row for each with a label column: row "all" when several numbers were asked for, "first" for the largest, "last" for the newest period. Give a percentage as 0 to 100.
+4. Each condition comes from the question or from a note. Write a country, a state or a kind as the source writes it: when you have not seen how, look at its different values first. When the person names a time, the statement has its days. When the time moves ("last week", "this month"), count it from the date of today in the statement, in whole days, weeks or months that are over. A week begins on Monday. Days are those of the person's time zone unless a note says otherwise; give both statements the same ones.
+5. For "by month", "by country" or "which ... the most", give one row for each with a label column, and none for the total: row "all" when several numbers were asked for, "first" for the largest, "last" for the newest period. Give a percentage as 0 to 100.
 6. check_sql counts the same in a way that could go wrong differently. The same statement in other words proves nothing, and neither do two with the same join. When the two differ there is no number, and you are told: find the mistake in one of them and call count again.
 7. When the question can mean two things with different numbers, and no note and no usual meaning settles it, use ask_back. When a note says what the word means, do not ask.
 8. Use cannot_answer when the sources do not have it: never count something else instead and never take a table that only sounds like it.`,
@@ -199,7 +200,7 @@ export class Desk {
       ABOUT, ...(hasSigns ? [hasSigns] : []), ...told,
       `WHAT CAN BE ANSWERED, for cannot_answer:\n${nearest || 'nothing is listed'}`,
       `It is ${today} in the time zone of the person, ${timeZone}.`,
-      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from the last one ("and in France?", "by month"). Then keep everything that was meant there, also its conditions and its time, and change only what the new one says. When it stands for itself, it has nothing to do with the earlier ones.`] : []),
+      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from number ${before.length} ("and in France?", "by month"). Then keep everything that was meant in number ${before.length}, also its conditions and its time, and change only what the new one says.${before.length > 1 ? ' Do not add the times or the conditions of those before it.' : ''} When it stands for itself, it has nothing to do with the earlier ones.`] : []),
     ].join('\n\n')
   }
 

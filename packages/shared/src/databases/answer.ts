@@ -179,7 +179,8 @@ function read(source: AnswerSource, look: Pick<AnswerLook, 'valueColumn' | 'labe
 
   const points = label === null ? null : pointsOf(source.rows, label, value, series);
   if (points && 'problem' in points) return points;
-  if (look.row === 'all') return { value: null, points, change: null };
+  // one row that no label names is the number, also when a model calls it "all"
+  if (look.row === 'all' && label !== null) return { value: null, points, change: null };
   const at = look.row === 'first' ? 0 : rows.length - 1;
   const number = rows[at]![value]!;
   if (number === null) return { problem: 'The number is NULL, so the database has none: for example there is nothing to divide by, or nothing to add up. Ask in another way, or say with does_not_say what is missing.', code: 'no_value' };

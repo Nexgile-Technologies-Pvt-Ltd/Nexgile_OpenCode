@@ -30,7 +30,7 @@ import { usageOf } from '../../cowork/code-questions/answer.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, notesMark, type Offer, offersFor, type Source, sourcesFor } from './sources.ts'
 import * as asked from './store.ts'
-import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown } from './words.ts'
+import { claimedIn, daysIn, inventedIn, isOfOneDay, isWrittenDown, Known, partOf, shown, unseenIn } from './words.ts'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 7
@@ -256,6 +256,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const noteTexts = sources.flatMap(({ notes }) => notes.map(({ note }) => note))
     /** Numbers that may stand in a statement. */
     const given = new Known().add(chain, ...earlier.map(({ plan }) => plan?.statement), ...noteTexts, ...sources.flatMap(({ tables }) => tables.flatMap(({ about, columns }) => [about, ...columns.map((column) => column.about)])))
+    /** What the source itself or its people have written: a word of it is spelled as the source does. */
+    const seen = [...noteTexts, ...sources.flatMap(({ tables }) => tables.flatMap(({ about, columns }) => [about ?? '', ...columns.map((column) => column.about ?? '')]))]
     const nearestOnes = offers.slice(0, OFFERED)
     const desk = new Desk({
       db: deps.db, orgId, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
@@ -263,6 +265,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       async ask(source, title, statement) {
         const answer = await ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: title.replace(/\s+/g, ' ').slice(0, DATA_LIMITS.titleChars), statement, waitsForPlaceMs: 10_000 }, signal)
         given.add(...(answer.answer?.rows.slice(0, 50).flat() ?? []))
+        seen.push(...(answer.answer?.rows.flat().filter((value) => value !== null) ?? []))
         return answer
       },
       clean: async (texts) => (rules ? rules.clean(texts, signal) : [...texts]),
@@ -278,6 +281,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let chars = instructions.length + question.length + 6_000
     let isUnsure = false
     let isToldOfTools = false
+    let isToldOfZero = false
     let isCut = false
     for (let round = 1; round <= ROUNDS; round++) {
       if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
@@ -413,6 +417,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const { card } = counted
       const made = problemOf(card, statement)
       if (made !== null) { isUnsure = true; return { tell: made } }
+      const unseen = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? unseenIn(statement, seen) : []
+      if (unseen.length > 0) {
+        isToldOfZero = true
+        return { tell: `It counts to 0. That can be right. It also comes out when the source writes ${unseen.map((word) => `"${word}"`).join(', ')} in another way. Look at the different values of that column, then call count again, with the same statements when 0 is right.` }
+      }
       // from now on it is asked for by the names of its columns
       await inOrg('plan_look', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan: { ...plan, look: card.look ?? look }, notes: notesMark(source.notes) }))
       return { ending: { result: 'card', card, connection: placeOf(source) } }

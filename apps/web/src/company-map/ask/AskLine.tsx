@@ -6,7 +6,7 @@ import { MAP_ASK_LIMITS } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 
-export function AskLine({ label, placeholder, isBig = false, field, onAsk }: { label: string; placeholder: string; isBig?: boolean; field?: RefObject<HTMLTextAreaElement | null>; onAsk(question: string): void }) {
+export function AskLine({ label, placeholder, isBig = false, field, onAsk }: { label: string; placeholder: string; isBig?: boolean; field?: RefObject<HTMLTextAreaElement>; onAsk(question: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   const own = useRef<HTMLTextAreaElement>(null)

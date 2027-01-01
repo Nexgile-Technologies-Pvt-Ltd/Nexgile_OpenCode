@@ -153,7 +153,8 @@ describe('what somebody does meanwhile', () => {
     const id = book.ask('How many?')
     book.last = id
     book.forget([id])
-    expect([book.snapshot().size, book.last]).toEqual([0, null])
+    expect(book.snapshot().size).toBe(0)
+    expect(book.last).toBeNull()
   })
   test('a follow-up goes on from the one before; the chain of both is what the page shows', async () => {
     const { book, sent, end } = bookOf([({ body }) => response(line({ answer: answer(body.id) })), ({ body }) => response(line({ answer: answer(body.id, { question: 'And in France?', follows: body.follows ?? null }) }))])
