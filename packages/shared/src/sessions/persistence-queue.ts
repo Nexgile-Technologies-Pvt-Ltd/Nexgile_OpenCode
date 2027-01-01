@@ -292,6 +292,16 @@ class SessionPersistenceQueue {
   }
 
   /**
+   * For a chat that is deleted: nothing of it is written any more once this is over. A write that is under way puts the folder and the whole chat back when the
+   * folder is removed in the middle of it, so that one ends first.
+   */
+  async drop(sessionId: string): Promise<void> {
+    this.cancel(sessionId)
+    await this.writeChains.get(sessionId)
+    this.cancel(sessionId)
+  }
+
+  /**
    * Flush all pending sessions. Call this on app quit.
    */
   async flushAll(): Promise<void> {

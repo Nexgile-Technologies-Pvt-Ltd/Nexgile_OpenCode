@@ -734,7 +734,8 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
     automationSystem.removeSessionMetadata(sessionId)
   }
 
-  // Delete from disk too
+  // Delete from disk too, once what is being written of it is over
+  await sessionPersistenceQueue.drop(sessionId)
   deleteStoredSession(workspaceRootPath, sessionId)
 
   // Notify all windows for this workspace that the session was deleted
