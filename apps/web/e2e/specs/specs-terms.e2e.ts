@@ -151,6 +151,11 @@ test('the list: add, refuse, change, define an organisation term for the project
     // the owner has the term open meanwhile, and saves after the Editor did
     await page.locator('[data-term-edit="customer"]').click()
     await field(page, 'meaning').fill('Whoever pays.')
+    // looking another word up meanwhile takes nothing of it away
+    await page.locator('[data-terms-query]').fill('no such word')
+    await expect(page.locator('[data-terms-count]')).toHaveAttribute('data-terms-count', '0')
+    await page.locator('[data-terms-query]').fill('')
+    await expect(field(page, 'meaning')).toHaveValue('Whoever pays.')
     await editor.page.locator('[data-term-edit="customer"]').click()
     await field(editor.page, 'allowed').fill('buyer')
     await editor.page.locator('[data-term-save="customer"]').click()

@@ -22,8 +22,8 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsProblem } from '../specs-errors'
 import { DEFAULTS, inOrder, isWhole, KNOWLEDGE_LABELS_FLAG, LABEL_SEARCH_FROM, labelName, labelProblem, LABELS_ANCHOR, ORIGINS, placeAfterMove, ruleBody, RULES, takesContents, undecidedOf, type LabelDraft } from './label-model'
 import { useFocusWhenFree } from './useRowForm'
-import { holdsWords } from '../../shell/find-words'
 import './knowledge-labels.css'
+import { holdsWords } from '../../shell/find-words'
 
 const ICON_BUTTON = 'inline-flex size-7 items-center justify-center rounded-md border border-border disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -169,7 +169,11 @@ export function LabelList({ list, canAdd, ...on }: LabelListProps) {
   const labels = inOrder(list.labels)
   const hasSearch = labels.length >= LABEL_SEARCH_FROM
   const wanted = hasSearch ? search.trim() : ''
-  const shown = labels.filter((l) => holdsWords(wanted, labelName(l.name, t), l.seenAs ?? ''))
+  const found = labels.filter((l) => holdsWords(wanted, labelName(l.name, t), l.seenAs ?? ''))
+  /** The labels whose form is open: each stays in the list with what was typed, whatever is searched. */
+  const [changing, setChanging] = useState<readonly string[]>([])
+  const onForm = useCallback((labelId: string, isOpen: boolean) => setChanging((all) => [...all.filter((one) => one !== labelId), ...(isOpen ? [labelId] : [])]), [])
+  const shown = labels.filter((l) => found.includes(l) || changing.includes(l.id))
   /** One change at a time: the next one starts from what the last one left. */
   const run = async (call: () => Promise<Saved>): Promise<Saved | null> => {
     if (busy) return null
@@ -187,13 +191,13 @@ export function LabelList({ list, canAdd, ...on }: LabelListProps) {
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('specs.knowledge.labels.search')}</label>
           <input id={`${id}-search`} type="search" className={SPECS_FIELD} value={search} onChange={(event) => setSearch(event.target.value)} data-knowledge-labels-search="" />
-          {wanted && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.labels.found', { count: shown.length })}</p>}
+          {wanted && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.labels.found', { count: found.length })}</p>}
         </div>
       )}
       {shown.length > 0 && (
         <ul className="flex min-w-0 flex-col divide-y divide-border border-y border-border" data-knowledge-labels="">
           {shown.map((label) => (
-            <LabelRow key={label.id} label={label} list={list} canMove={list.mayDecide && !wanted} locale={locale} busy={busy} run={run} onChange={on.onChange} onMove={on.onMove} onDelete={on.onDelete} />
+            <LabelRow key={label.id} label={label} list={list} canMove={list.mayDecide && !wanted} locale={locale} busy={busy} run={run} onForm={onForm} onChange={on.onChange} onMove={on.onMove} onDelete={on.onDelete} />
           ))}
         </ul>
       )}
@@ -235,11 +239,15 @@ interface LabelRowProps extends Pick<LabelListProps, 'list' | 'onChange' | 'onMo
   locale: string
   busy: boolean
   run(call: () => Promise<Saved>): Promise<Saved | null>
+  /** Somebody opened the form of the label, or closed it. */
+  onForm(labelId: string, isOpen: boolean): void
 }
 
-function LabelRow({ label, list, canMove, locale, busy, run, onChange, onMove, onDelete }: LabelRowProps) {
+function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, onMove, onDelete }: LabelRowProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<'form' | 'delete' | null>(null)
+  const isForm = open === 'form'
+  useEffect(() => onForm(label.id, isForm), [onForm, label.id, isForm])
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const change = useRef<HTMLButtonElement>(null)
   const up = useRef<HTMLButtonElement>(null)
