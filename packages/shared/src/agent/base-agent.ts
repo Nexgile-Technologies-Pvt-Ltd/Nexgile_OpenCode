@@ -26,6 +26,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath, sep as pathSep } from 'node:path';
 import { homedir } from 'node:os';
 
+import { unseenNoted } from '@nexgile/spec-model/untrusted';
 import type { AgentEvent, SkillCommandsRan } from '@nexgile/core/types';
 import type { FileAttachment } from '../utils/files.ts';
 import { expandPath } from '../utils/paths.ts';
@@ -2309,7 +2310,8 @@ ${formattedMessages}
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
     const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
-    const effectiveMessage = messageParts.join('\n\n');
+    // words in signs that no program shows, copied from a page or sent by another program: see unseen-words.ts
+    const effectiveMessage = unseenNoted(messageParts.join('\n\n'));
 
     // Capture the raw user message for source-activation auto-retry. `cleanMessage`
     // has skill paths stripped but otherwise matches what the user typed — exactly

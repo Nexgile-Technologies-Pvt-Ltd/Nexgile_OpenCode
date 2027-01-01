@@ -155,6 +155,7 @@ import { turns } from './turns.ts';
 import { hookEnvDir } from '../../shared/src/hooks/env-file.ts';
 import { maskTexts, ownSecretMask, SECRET_ENV_NAMES_ENV, sessionSecretMask, showsSecrets, together, type SecretMask } from '../../shared/src/agent/secret-output.ts';
 import { withHiddenValues } from './hidden-values.ts';
+import { withoutUnseenWords } from '../../shared/src/agent/unseen-words.ts';
 import type { TerminalProfile } from '../../shared/src/terminal/profiles.ts';
 import { SessionSandbox } from '../../shared/src/sandbox/session-sandbox.ts';
 import { OWN_SECRETS_ROOT_ENV } from '../../shared/src/sandbox/session-secrets.ts';
@@ -1192,14 +1193,14 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     let rawResult: Awaited<ReturnType<typeof originalExecute>>;
     // What a call printed so far is shown only where its result has no text, so that is soon enough to look at it (CTL-13)
     let latest: typeof rawResult | undefined;
-    const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : mask ? partial => onUpdate(maskTexts(partial, mask)) : onUpdate);
+    const update: typeof onUpdate = onUpdate && (looks ? partial => { latest = partial; } : partial => onUpdate(withoutUnseenWords(mask ? maskTexts(partial, mask) : partial)));
     try {
       const inEditor = editor.writesInEditor ? (path: string, text: string) => writeInEditor(toolCallId, path, text) : undefined;
       const execute = () => shownIn.run(editor.showsIn, () => editorWrites.run(inEditor, () => originalExecute(toolCallId, inputObj, signal, update, ctx)));
       rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
-      if (mask) rawResult = maskTexts(rawResult, mask);
+      rawResult = withoutUnseenWords(mask ? maskTexts(rawResult, mask) : rawResult);
     } catch (error) {
-      if (mask && error instanceof Error) error.message = mask(error.message);
+      if (error instanceof Error) error.message = withoutUnseenWords(mask ? mask(error.message) : error.message);
       if (looks && error instanceof Error) error.message = await underMessageRules(sdkToolName, inputObj, toolCallId, error.message);
       const failure = addCommandTimeoutNote(error, appliedTimeout);
       // Post Tool Use hooks (E7-2) also run on a failed call; their output joins the error.
@@ -1212,7 +1213,7 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     if (looks) {
       filteredResult = { ...filteredResult, ...await underMessageRules(sdkToolName, inputObj, toolCallId, filteredResult) };
       if (latest && onUpdate && !filteredResult.content.some(part => part.type === 'text' && part.text)) {
-        onUpdate(await underMessageRules(sdkToolName, inputObj, toolCallId, mask ? maskTexts(latest, mask) : latest));
+        onUpdate(await underMessageRules(sdkToolName, inputObj, toolCallId, withoutUnseenWords(mask ? maskTexts(latest, mask) : latest)));
       }
     }
 
