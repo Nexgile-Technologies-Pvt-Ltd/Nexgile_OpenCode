@@ -1,5 +1,5 @@
 /** One source of the company map (CMP-3): how a question gets there now, who is responsible, who sees it, and what is in it. Whoever looks after the databases changes it here. */
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Route, Waypoints } from 'lucide-react'
 import { createIdempotencyKey, type CompanySource, type CompanySourcePatch, type CompanySourceWay, type DataSystem } from '@nexgile/platform-client'
@@ -28,6 +28,9 @@ import { SeparateDialog } from './SeparateDialog'
 import { REREAD_MS } from './SourceList'
 import { TablesCard } from './TablesCard'
 import { isForCowork, isInCowork, isInRuntime, placeOfWay, sourceProblem, stateOf, stateOfWay, systemWords, titleOfSystem } from './words'
+
+/** Only for whoever looks after the databases. */
+const SourceRows = lazy(() => import('./SourceRows'))
 
 const SMALL = 'min-h-8 px-3 pointer-coarse:min-h-11'
 
@@ -134,6 +137,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
           <p className="pt-2 text-label-sm text-secondary">{t('companyMap.sources.rowsStay')}</p>
         </section>
       </div>
+      {manage && isInCowork(source) && <Suspense fallback={null}><SourceRows source={source} /></Suspense>}
       <TablesCard source={source} />
       {dialog === 'change' && <ChangeDialog source={source} onClose={close} onSave={save} />}
       {dialog === 'join' && (

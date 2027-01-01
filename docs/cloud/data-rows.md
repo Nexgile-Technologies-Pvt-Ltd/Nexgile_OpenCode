@@ -3,7 +3,8 @@
 [A database that a chat can ask](data-connections.md) has one account, so at first a question gives everybody the same rows. An organisation can bind the rows
 to the person who asks: a salesperson of the region North gets the orders of North, in a chat, on a page and in an automation, and never a row of another region.
 
-The choice stands in **Settings**, **Databases**, on each database, for whoever has the right **Connect databases**. It is offered while the company map
+The choice stands in **Settings**, **Databases**, on each database, and in the [company map](company-map-sources.md) under **Map**, **Sources**, on each source, for
+whoever has the right **Connect databases**. Both are the same: what is saved at one place holds at the other. It is offered while the company map
 (`cloud.company_map`) is turned on. A choice that was made **stays in force when the switch is turned off**, and it can still be changed then: no switch opens rows.
 
 ## The four choices
