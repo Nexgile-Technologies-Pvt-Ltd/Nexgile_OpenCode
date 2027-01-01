@@ -153,6 +153,8 @@ const READERS: Record<string, string> = {
   'company-map/notes/shown.ts': 'no place: a term of Specs is one from the moment that it belongs to the entry (notes/term-uses.ts)',
   'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
+  'company-map/wrong/count.ts': 'no place: an answer that somebody called wrong is counted again with what counts today, and nothing of it is kept',
+  'company-map/wrong/view.ts': 'no place: what counts today stands beside what the agent proposes for an answer that somebody called wrong',
   'cowork/chat/data/env.ts': 'no place: the names of numbers say whether a message in Slack or Teams asks for one, and are forgotten with it',
   'mcp/company-map/ask.ts': 'no place: a question of another AI tool, and the entries of its answer stand in its own record',
   'mcp/company-map/find.ts': 'no place: another AI tool looks at what counts today',
