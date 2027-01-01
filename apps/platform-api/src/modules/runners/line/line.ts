@@ -65,6 +65,9 @@ export function plainRequest(ws: Pick<WorkspaceRow, 'id' | 'kind' | 'ownerUserId
   return { subject: workspaceSubject(ws.id), kind: 'cowork', rank, userId: person ?? ws.ownerUserId, reason, actor }
 }
 
+/** Whom the audit log names when the workspace starts for this request. */
+const starterOf = ({ reason, actor }: LineRequest) => ({ startReason: reason, actorType: actor.type, actorId: actor.id })
+
 /** What a caller is told that does not wait in line: the refusal of before, with the same code. */
 export function busyError(answer: Extract<LineAnswer, { state: 'waiting' }>, maxRunners: number): WorkspaceUnavailableError {
   if (answer.blockedBy === 'capacity') {
@@ -259,7 +262,7 @@ export function createLine(deps: LineDeps): Line {
   async function enter(tx: OrgTx, ws: WorkspaceRow, request: LineRequest, now: Date): Promise<LineRow> {
     await insertWaiting(tx, {
       workspaceId: ws.id, projectId: request.projectId ?? ws.specProjectId, kind: request.kind, rank: request.rank, subject: request.subject, userId: request.userId,
-      resume: request.resume ?? null, startReason: request.reason, actorType: request.actor.type, actorId: request.actor.id, askedAt: request.since && request.since < now ? request.since : now, at: now,
+      resume: request.resume ?? null, ...starterOf(request), askedAt: request.since && request.since < now ? request.since : now, at: now,
     })
     return (await openRow(tx, request.subject))!
   }
@@ -326,11 +329,11 @@ export function createLine(deps: LineDeps): Line {
       if (max !== null && max <= 0) throw quotaExceeded('running', max)
       const open = await openRow(tx, request.subject)
       if (open?.state === 'started' && runs) {
-        await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: false })
+        await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: null })
         await isUsed()
         return { state: 'started', isNew: false }
       }
-      if (open) await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: open.state === 'started' })
+      if (open) await askedAgain(tx, open.id, { workspaceId: ws.id, at: now, waitsAgain: open.state === 'started' ? starterOf(request) : null })
       else {
         const row = await enter(tx, ws, request, now)
         if (runs && isOfPerson(request.kind)) {

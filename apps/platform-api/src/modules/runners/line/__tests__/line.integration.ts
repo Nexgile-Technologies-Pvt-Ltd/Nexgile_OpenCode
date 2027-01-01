@@ -5,6 +5,7 @@ import { WorkspaceUnavailableError } from '../../errors.ts'
 import type { LineRank } from '../order.ts'
 import { MOVES_UP_AFTER_MS } from '../order.ts'
 import { FORGOTTEN_MS, leaveLine, NOT_BEGUN_MS } from '../store.ts'
+import { getWorkspace } from '../../store.ts'
 import { lineWorld, WORK_JOB, type LineWorld } from './line-world.ts'
 
 let l: LineWorld
@@ -82,6 +83,22 @@ describe('a workspace that is asked for with every message', () => {
     await l.w.t.admin`update workspaces set state = 'running' where id = ${agents[0]!}`
     for (const subject of ['first', 'while it starts', 'another']) expect(await ask(server, 0, subject)).toEqual({ state: 'started', isNew: false })
     expect(await looks()).toBe(0)
+  })
+})
+
+describe('a workspace that somebody stops and something wakes before it has stopped', () => {
+  test('the audit log names who woke it, and not who had started it before', async () => {
+    const { runners } = { runners: l.services() }
+    const [id, orgId] = [agents[0]!, acme.orgId]
+    expect(await runners.wake(orgId, id, 'scheduled', { actor: { type: 'system', id: 'first' } })).toBe('woken')
+    await l.w.t.admin`update workspaces set state = 'running' where id = ${id}`
+    await l.w.t.db.withOrg(orgId, async (tx) => runners.requestStop(tx, (await getWorkspace(tx, id))!, 'api_stop'), { name: 'test' })
+    await runners.wake(orgId, id, 'github_event', { actor: { type: 'webhook', id: 'second' } })
+    const started = (await l.w.t.admin`select actor_type, actor_id, details from audit_events where action = 'workspace.started' and target_id = ${id} order by occurred_at, id`) as Array<{ actor_type: string; actor_id: string; details: unknown }>
+    expect(started.slice(-2)).toEqual([
+      { actor_type: 'system', actor_id: 'first', details: { reason: 'scheduled', from_state: 'stopped' } },
+      { actor_type: 'webhook', actor_id: 'second', details: { reason: 'github_event', from_state: 'running' } },
+    ])
   })
 })
 
