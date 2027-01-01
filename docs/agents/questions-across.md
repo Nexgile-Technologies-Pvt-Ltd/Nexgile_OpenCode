@@ -160,6 +160,8 @@ Measured with `bun packages/data-across/bench/join/speed.ts` on a machine with 4
 
 One process waits for the next question for 5 minutes. It holds about 90 MB. When the machine is short of memory, it is ended first.
 
+What a machine carries when many people ask all the time, and how much memory to give it: [the company map](sizing.md#the-company-map).
+
 ## Numbers that are made of several sources
 
 "Claims for each 1,000 orders" is a [number of the company map](questions.md#a-number-over-several-sources). A question about it has no single plan: each of its sums is a question of its own, with its own table, its own day and its own way to what the lines are split by. So no row of one sum meets a row of another one before both are added up. Amounts in several currencies need a second look: first which currencies and months there are, then the rates for just these. The first look goes to the rows of the amounts alone, without what other tables say about them: a currency too many does no harm, and no other source has to give a row for each amount.
