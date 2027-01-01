@@ -173,6 +173,19 @@ somewhere else (`@nexgile/ui/jumps`). With this switch each page of the web app 
 after it had stood in its place for 0.4 seconds: `what`, `from` where `to` where, how long it `stood` there, and what `came` or had `gone` just
 before. What moves in the half second after a press is the answer to it and is left out. Chromium alone measures it.
 
+### Whoever goes on writing
+
+```bash
+NEXGILE_E2E_WRITES_ON=/tmp/writes-on.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+Somebody presses "Save" and writes on in the next field. The page asks what holds now, and a form that puts itself back to that answer takes
+the words of this moment away; on a fast computer nobody sees it (`@nexgile/ui/writes-on`). With this switch each page of the web app and of the
+Console writes a letter into one of its fields while a change is on its way, and another one right after it, before the next answers come. Where
+the letter is not there any more afterwards, a line of the file says so: the `request`, the `field`, and `how` it went (`back`: the field shows
+something else, `new`: another field stands in its place, `gone`: there is none). Then the letter is taken away. A field of a form that closes
+with the change is `gone` rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
+
 ### Wider spaces, a contrast theme, and what is too pale
 
 ```bash

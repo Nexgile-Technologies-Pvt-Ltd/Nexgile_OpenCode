@@ -107,6 +107,7 @@
     "./looks-at-end": "./src/lib/looks-at-end.ts",
     "./pale-parts": "./src/lib/pale-parts.ts",
     "./jumps": "./src/lib/jumps.ts",
+    "./writes-on": "./src/lib/writes-on.ts",
     "./from-above": "./src/lib/from-above.ts",
     "./wide-text": "./src/lib/wide-text.ts",
     "./strict-browser": "./src/lib/strict-browser.ts",

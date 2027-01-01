@@ -17,7 +17,7 @@ import { Said } from '../../ui/Voice.tsx'
 import { useSaw } from '../../ui/use-saw.ts'
 import { ageText, type Days } from '../age.ts'
 import { LONGEST_LIST, LONGEST_NAME } from '../fields.ts'
-import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
+import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, writtenSince, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
 import { makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { AgeFields } from './AgeFields.tsx'
@@ -154,7 +154,7 @@ export interface WrittenHow {
   /** What somebody else has changed since this person began. */
   others: SettingName[]
   takeNew(): void
-  /** They were kept: from now on the page shows what holds. */
+  /** They were kept: from now on the page shows what holds, and what somebody has written since. */
   kept(): void
 }
 
@@ -162,21 +162,22 @@ export function useWrittenHow(how: How): WrittenHow {
   /** What the person began with. */
   const [first, setFirst] = useState(how)
   const [written, setWritten] = useState<WrittenSettings>(() => writtenOf(wantedOf(how)))
-  const [isKept, setIsKept] = useState(false)
+  /** What was written when it was kept, until the page knows what holds since then. */
+  const [kept, setKept] = useState<WrittenSettings | null>(null)
   const [wrong, setWrong] = useState<WrongSettings>({})
   const isWrong = Object.keys(wrongSettings(written)).length > 0
   const [before, now] = [wantedOf(first), wantedOf(how)]
   const changed = isWrong ? null : changedIn(before, written)
   const isDirty = changed === null || Object.keys(changed).length > 0
-  const takeNew = (): void => {
+  const takeNew = (since = written): void => {
     setFirst(how)
-    setWritten(writtenOf(now))
+    setWritten({ ...writtenOf(now), ...writtenSince(since, written) })
     setWrong({})
-    setIsKept(false)
+    setKept(null)
   }
   // this person has just changed them, or has not begun to: the page shows what holds
-  if (first.seen !== how.seen && (isKept || !isDirty)) takeNew()
-  return { written, change: (more) => setWritten({ ...written, ...more }), wrong, setWrong, now, changed, isDirty, others: differentIn(before, now), takeNew, kept: () => setIsKept(true) }
+  if (first.seen !== how.seen && (kept !== null || !isDirty)) takeNew(kept ?? written)
+  return { written, change: (more) => setWritten({ ...written, ...more }), wrong, setWrong, now, changed, isDirty, others: differentIn(before, now), takeNew: () => takeNew(), kept: () => setKept(written) }
 }
 
 function Form({ area, base, how, known, refresh }: { area: string; base: OneBase; how: How; known: Shown<How>; refresh(): Promise<void> }) {
