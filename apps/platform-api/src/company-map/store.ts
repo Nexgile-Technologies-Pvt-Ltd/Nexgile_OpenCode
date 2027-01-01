@@ -473,14 +473,15 @@ export async function readText(tx: OrgTx, { kind, id }: CompanyMapKey, open?: Op
 
 /**
  * The same for several, or for all. `today`: only those that count on this day. `version`: what counted in this version of the map, so that what belongs to one number is read, also while
- * somebody approves.
+ * somebody approves. `sources`: only those that rest on one of them, by themselves or through an entry that they name.
  */
-export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, today, version }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; today?: string; version?: number } = {}): Promise<TextRow[]> {
+export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number } = {}): Promise<TextRow[]> {
   if (keys?.length === 0) return []
   const rows = await tx.named('company_map.texts')<TextDbRow>`
     select ${textsWith(tx)} where t.org_id = ${tx.orgId} and ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)}
       and ${version === undefined ? tx.fragment`t.to_version is null` : tx.fragment`t.from_version <= ${version} and (t.to_version is null or t.to_version > ${version})`}
       and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`t`)} and ${kinds === null ? tx.fragment`true` : tx.fragment`t.kind = any(${textList(tx, kinds)})`}
+      and ${sources === null ? tx.fragment`true` : tx.fragment`exists (select 1 from unnest(t.needs) condition where string_to_array(condition, '|') && ${textList(tx, sources)})`}
       and ${today === undefined ? tx.fragment`true` : tx.fragment`t.state = 'approved' and coalesce(t.valid_from <= ${today}::date, true) and coalesce(t.valid_until >= ${today}::date, true)`}
     order by t.kind, t.entry_id`
   return rows.map(fromText)
@@ -489,6 +490,15 @@ export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kin
 const dayIn = (valid: unknown, side: 'from' | 'until'): string | null => {
   const day = isGroup(valid) ? valid[side] : null
   return typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null
+}
+
+/** Which of the texts that count, as far as this person sees them, name one of these entries (`object/invoice`): what rests on something that changed. */
+export async function namingThese(tx: OrgTx, open: OpenSources, names: readonly string[]): Promise<Array<{ name: string; by: string }>> {
+  if (names.length === 0) return []
+  const rows = await tx.named('company_map.naming')<{ name: string; by: string }>`
+    select n.name, x.kind || '/' || x.entry_id as by from company_map_texts x, unnest(x.names) n(name)
+    where x.org_id = ${tx.orgId} and x.to_version is null and n.name = any(${textList(tx, names)}) and ${isVisible(tx, open, 'texts', tx.fragment`x.needs`)}`
+  return rows.map((row) => ({ ...row }))
 }
 
 /** What counts of these entries from the version of this write on: another text, one that is outdated, or nothing any more (`text` null). */

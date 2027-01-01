@@ -2771,6 +2771,9 @@ The base tables:
   `day_calls` say how often such a system is called for a question and in a day, `calls_on` and `calls_used` count them, and `reading_confirmed_by` with `reading_confirmed_at` is who said
   that its account can only read, where the system does not tell it. `data_questions.calls` is how many calls a question took. Expand only: a wider check, and columns that are null or have
   a default. `0799_data_apps_index.sql` adds the index for who confirmed it, without holding up the table.
+- `0800_company_map_watch.sql` (CMP-8, [when a source changes](company-map-changes.md)) adds three tables on the tenant convention with `guest_limit`. `company_map_looks`: the last look at a
+  source of the company map. `company_map_watched`: what each entry was right with and what changed for it, gone with the entry. `company_map_table_prints`: the tables as they were then, once
+  for all entries. `studio_runtime_sources` gets `wanted_at`, empty at first, and the check of `company_map_decisions` one more word. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

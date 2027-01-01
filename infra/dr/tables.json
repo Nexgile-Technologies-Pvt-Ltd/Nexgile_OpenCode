@@ -2765,6 +2765,12 @@
   "company_map_entries": {
     "optional": true
   },
+  "company_map_looks": {
+    "optional": true
+  },
+  "company_map_table_prints": {
+    "optional": true
+  },
   "company_map_texts": {
     "optional": true
   },
@@ -2772,6 +2778,9 @@
     "optional": true
   },
   "company_map_versions": {
+    "optional": true
+  },
+  "company_map_watched": {
     "optional": true
   },
   "company_maps": {

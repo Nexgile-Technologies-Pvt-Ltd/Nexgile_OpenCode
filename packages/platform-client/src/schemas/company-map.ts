@@ -180,7 +180,7 @@ export const CompanyMapList = z.strictObject({
 export type CompanyMapList = z.infer<typeof CompanyMapList>
 
 /** `outdated`: no person, but the daily look at the sources stopped it, because a source is not as the entry says any more. */
-export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'outdated', 'take_out', 'bring_back', 'back', 'want_out', 'keep'] as const
+export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'outdated', 'again', 'take_out', 'bring_back', 'back', 'want_out', 'keep'] as const
 export type CompanyMapDecisionKind = (typeof COMPANY_MAP_DECISIONS)[number]
 
 export const CompanyMapDecision = z.strictObject({

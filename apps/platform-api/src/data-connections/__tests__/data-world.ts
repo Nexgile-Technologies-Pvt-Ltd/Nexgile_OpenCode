@@ -109,7 +109,9 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}, more: (dep
 
   // ── jobs, by hand ──
   const registry = new JobRegistry()
-  registerDataJobs(registry, () => env)
+  /** What the service does after a check, for a test that needs it. */
+  const hooks: { afterCheck?: (orgId: string, connectionId: string) => Promise<unknown> } = {}
+  registerDataJobs(registry, () => env, async (orgId, connectionId) => hooks.afterCheck?.(orgId, connectionId))
   const queue = createJobQueue(w.t.db)
   const runJob = async (kind: string, orgId: string | null, payload: Record<string, unknown>) =>
     registry.get(kind)!.handler(payload as never, { jobId: Bun.randomUUIDv7(), kind, orgId, attempt: 1, maxAttempts: 3, log: w.deps.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) } as JobContext)
@@ -154,7 +156,7 @@ export async function dataWorld(config: Partial<PlatformConfig> = {}, more: (dep
     app.request(`/internal/v1/runner/${path}`, { listener: 'internal', method: 'POST', headers: { authorization: `Bearer runner-session:${orgId}:${workspaceId}`, 'content-type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) })
   const audits = async (id: string) => ((await w.t.admin`select action, actor_type as actor, outcome, details from audit_events where target_id = ${id} and action like 'data.%' order by occurred_at, id`) as Array<{ action: string; actor: string; outcome: string; details: Record<string, unknown> }>).map((row) => ({ ...row }))
   return {
-    w, c, A, P, api, env, makeApp, flag, work, at, call, get, change, connected, ask, audits, workspace, runner, due: () => runJob(DATA_DUE_JOB, null, {}), runJob, outsider: c.members.B.owner,
+    w, c, A, P, api, env, makeApp, flag, hooks, work, at, call, get, change, connected, ask, audits, workspace, runner, due: () => runJob(DATA_DUE_JOB, null, {}), runJob, outsider: c.members.B.owner,
     close: async () => {
       for (const { sessions } of envs) sessions.close()
       await w.close()

@@ -117,6 +117,8 @@ function longDate(iso: string): string {
 }
 
 /** WIS-5: the page of a kept answer. */
+/** CMP-8: the sources of the company map, at the box of this one. */
+const mapSourcesPath = (ctx: PathContext, source: string) => `${orgPath(ctx)}/map/sources/${enc(source)}`
 const dataPagePath = (ctx: PathContext, pageId: string) => `${orgPath(ctx)}/agents/data/${enc(pageId)}`
 /** WIS-5: the number first, as the card of the page has it, and whether two ways of counting say the same. */
 function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext): EmailBody {
@@ -718,6 +720,36 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   },
   // CMP-7: what changed, where the reader uses it, and the page that shows both texts
   'company_map.changed': mapChangedEmail,
+  // CMP-8: the name of a source, of an entry and of a column are left out of a short email
+  'company_map.source_changed': (data, ctx) => {
+    const isShort = ctx.detail === 'minimal'
+    const base = `${P}.company_map.source_changed`
+    const params = { source: data.name, title: data.title, count: data.more }
+    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        ...(isShort ? [] : [{ key: `${base}.${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.reason === '' || data.what === 'back' ? [] : [{ key: `${P}.data.answer.line`, params: { text: data.reason } }])]),
+        { key: `${base}.${data.what}.body` },
+      ],
+      action: { label: { key: `${base}.action` }, href: mapSourcesPath(ctx, data.source) },
+      reason: reason(ctx),
+    }
+  },
+  'company_map.source_repaired': (data, ctx) => {
+    const isShort = ctx.detail === 'minimal'
+    const base = `${P}.company_map.source_repaired`
+    const params = { source: data.name, title: data.title, count: data.more, name: data.actorName ?? '' }
+    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
+      action: { label: { key: `${P}.company_map.source_changed.action` }, href: mapSourcesPath(ctx, data.source) },
+      reason: reason(ctx),
+    }
+  },
   // MCH-10: which machine it is about and, of several, how many more
   'machine.away': (data, ctx) => aboutMachines(ctx, 'machine.away', { name: data.name, date: longDate(data.since), time: `${data.since.slice(11, 16)} UTC` }, data.more),
   'machine.disk_full': (data, ctx) => aboutMachines(ctx, 'machine.disk_full', { name: data.name, percent: data.percent }, data.more),

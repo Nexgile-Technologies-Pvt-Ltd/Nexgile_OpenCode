@@ -152,6 +152,13 @@ registerNotificationLink('data.', (item, org) => {
   const id = payloadString(item, 'pageId')
   return id ? orgPath(org, `/agents/data/${enc(id)}`) : orgPath(org, '/agents/data')
 })
+// CMP-8: the source of the company map that changed, with what is different there
+for (const type of ['company_map.source_changed', 'company_map.source_repaired']) {
+  registerNotificationLink(type, (item, org) => {
+    const source = payloadString(item, 'source')
+    return orgPath(org, `/map/sources${source ? `/${enc(source)}` : ''}`)
+  })
+}
 registerNotificationLink('machine.', (_item, org) => orgPath(org, '/settings/machines'))
 // MCH-4: the build that failed, with why
 registerNotificationLink('environment.', (item, org) => {

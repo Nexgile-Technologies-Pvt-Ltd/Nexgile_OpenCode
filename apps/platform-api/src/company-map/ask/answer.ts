@@ -188,7 +188,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       q.emit({ step: { do: 'count', source: before.source.row.name } })
       const counted = await countPlan(before.source, before.plan, { isAgain: before.isOld })
       if ('card' in counted) return finish(row, { result: 'card', card: counted.card, connection: placeOf(before.source), isAgain: true })
-      if ('no' in counted && ((counted.no.why !== 'other' && counted.no.why !== 'closed') || counted.reason?.startsWith('rows_'))) return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
+      // what was there when it was counted before and is not any more is counted anew, with what is there now. That it has gone just now is said
+      if ('no' in counted && ((counted.hasChanged || !['other', 'closed', 'changed'].includes(counted.no.why)) || counted.reason?.startsWith('rows_'))) return finish(row, { result: 'no', no: counted.no, connection: placeOf(before.source), isAgain: true })
     }
     return byModel(row, { sources, offers, earlier, putBack, hasSigns })
   }
@@ -419,9 +420,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       q.emit({ step: { do: 'count', source: source.row.name } })
       const counted = await countPlan(source, plan, { isAgain: false })
       if ('no' in counted) {
-        const { no, reason } = counted
+        const { no, reason, hasChanged } = counted
         // ACR-5: what this person may see of a table is not for the model to get around, and the sentence says it better
-        if (no.why === 'away' || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no, connection: placeOf(source) } }
+        if (no.why === 'away' || hasChanged || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no, connection: placeOf(source) } }
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         return { tell: told ?? 'It could not be counted.' }

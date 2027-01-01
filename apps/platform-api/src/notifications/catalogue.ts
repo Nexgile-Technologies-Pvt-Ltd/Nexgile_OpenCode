@@ -1976,6 +1976,22 @@ export const NOTIFICATION_TYPES = {
     }),
     defaults: { inApp: true, email: false },
   },
+  // CMP-8: a source of the company map has changed (docs/cloud/company-map-changes.md), to whoever is responsible for the entries that rest on it: they give no answer any more (`stopped`), somebody
+  // has to say whether they are still right (`asked`), or the source is as it was and one press lets them count again (`back`). `title` is the first entry, `more` how many others there are.
+  'company_map.source_changed': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'CMP-8',
+    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
+    defaults: { inApp: true, email: true },
+  },
+  // CMP-8: somebody has put it right, to the same people without the one who did it
+  'company_map.source_repaired': {
+    category: 'agents',
+    owner: 'CMP-8',
+    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, title: Display, more: Counted, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: false },
+  },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {
     category: 'agents',

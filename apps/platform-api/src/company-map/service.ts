@@ -303,7 +303,7 @@ function rewritten(now: Situation, row: MapRow, entry: MapEntry, ...writers: Rea
   return { ...rest, entry: fromEntry(entry), restart: true, ...(entry.state !== 'approved' && { writers: wrote(row, now.act.person.userId, ...writers) }) }
 }
 
-const auditOf = (now: Situation, key: CompanyMapKey, action: 'company_map.entry_written' | 'company_map.entry_changed' | 'company_map.entry_given' | 'company_map.proposal_turned_down' | 'company_map.entry_stopped' | 'company_map.entry_taken_out' | 'company_map.entry_brought_back' | 'company_map.entry_wanted_out' | 'company_map.entry_kept', digest: string | null, digestAfter: string | null) =>
+const auditOf = (now: Situation, key: CompanyMapKey, action: 'company_map.entry_written' | 'company_map.entry_changed' | 'company_map.entry_given' | 'company_map.proposal_turned_down' | 'company_map.entry_stopped' | 'company_map.entry_taken_out' | 'company_map.entry_brought_back' | 'company_map.entry_wanted_out' | 'company_map.entry_kept' | 'company_map.entry_again', digest: string | null, digestAfter: string | null) =>
   (version: number | null) => record(now.env, now.tx, now.act, action, { entry: nameOf(key), digest, digestAfter, version })
 
 export const needs = (now: Situation, right: 'company_map.write' | 'company_map.approve'): void => {
@@ -454,6 +454,82 @@ export const outdatedText = (counted: NonNullable<Awaited<ReturnType<typeof read
   entry: { kind: counted.kind, content: counted.content, state: 'outdated' } as CompanyEntry, state: 'outdated', revision, approved: counted.approved, writers: counted.writers, approvers: counted.approvers,
   ...(counted.documents && { documents: counted.documents }), ...(counted.checks && { checks: counted.checks }), outdated: why,
 })
+
+/** An entry that a program stopped because its source changed, or one in use whose table has another name now. */
+export interface CountsAgain {
+  key: CompanyMapKey
+  /** Of the text that counted until then. */
+  digest: string
+  /** Puts the new names of tables and columns into a text. The same text: the source is as it was, or the entry is right as it is. */
+  rename: (content: EntryContent) => EntryContent
+  /** What the source did, in a sentence for people. */
+  note: string
+}
+/**
+ * Entries count again after a change of their source (CMP-8). One that says what it said before has the approval that it had. One with a new name of a table or a column has that of the person who
+ * confirmed the name, and where several people have to approve it, it waits for them (`waiting`). All of them or none, and one version for all.
+ */
+export async function countAgain(env: MapEnv, tx: OrgTx, act: Decider, entries: readonly CountsAgain[]): Promise<{ version: CompanyMapVersionMark | null; counting: Array<CompanyMapKey & { digest: string }>; waiting: CompanyMapKey[] }> {
+  const now = await begin(env, tx, act)
+  needs(now, 'company_map.approve')
+  const outcomes: Outcome[] = []
+  const waiting: CompanyMapKey[] = []
+  const reasons: Array<CompanyMapKey & { reason: CompanyMapRefusal }> = []
+  for (const entry of entries) {
+    try {
+      const outcome = await again(now, entry)
+      if (outcome) outcomes.push(outcome)
+      if (!outcome?.text) waiting.push(entry.key)
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error
+      reasons.push({ ...entry.key, reason: error.details.reason })
+    }
+  }
+  if (reasons.length > 0) throw new MapRefused('some', { reason: 'some', entries: reasons.slice(0, L.together) })
+  const version = outcomes.length > 0 ? await settle(act.person, now, 'again', outcomes, '') : null
+  return { version: madeBy(now, version), counting: outcomes.flatMap(({ key, text, digestAfter }) => (text ? [{ ...key, digest: digestAfter! }] : [])), waiting }
+}
+
+/** Null: it has the new names already, in the draft that waits for other people. */
+async function again(now: Situation, { key, digest, rename, note }: CountsAgain): Promise<Outcome | null> {
+  const { tx, act, at } = now
+  const row = await readEntry(tx, key, now.open)
+  const counted = await readText(tx, key)
+  if (!row || row.removed || counted?.digest !== digest) return refuse('changed')
+  const [cut, cutDraft] = await withoutClosedParts(tx, now.open, 'entries', [counted.content, row.entry.content].map((content) => ({ kind: key.kind, content })))
+  if (cut!.more || cutDraft!.more) refuse('more')
+  const content = rename(counted.content)
+  const isSame = contentText(content) === contentText(counted.content)
+  const { outdated: _outdated, ...entry } = row.entry
+  const after = { ...entry, content } as CompanyEntry
+  const digestAfter = await digestOf(asEntry(after))
+  const outcome = { key, before: { ...row, digest }, digestAfter, note: note.slice(0, L.note), area: row.area, audit: auditOf(now, key, 'company_map.entry_again', digest, digestAfter) }
+  let [approved, approvers] = [counted.approved, counted.approvers]
+  if (!isSame) {
+    const problems = await problemsOf(tx, now.open, after)
+    if (problems.length > 0) refuse('not_complete', { problems })
+    // somebody else has to approve it too: the new name stands in it, and it waits on its page
+    if (neededHere(after, now) > 1) return contentText(row.entry.content) === contentText(content) ? null : { ...outcome, row: { ...bare(row), entry: { ...row.entry, content }, restart: true } }
+    const done = await approve(asEntry({ ...after, state: 'outdated' }), { by: { ...me(now), roles: [content.owner!] }, at: at.toISOString(), today: earliestToday(now.now), seen: digestAfter! })
+    if (!done.ok) return refuse(done.code === 'last_day_is_over' ? 'last_day_is_over' : 'changed')
+    approved = done.entry.approved!
+    approvers = [act.person.userId]
+  }
+  // what somebody has written since stays beside it as a draft, with the new names too
+  const draft = contentText(row.entry.content) === contentText(counted.content) ? null : rename(row.entry.content)
+  const { writers: _writers, ...rest } = bare(row)
+  const { inUse: _inUse, ...own } = entry
+  return {
+    ...outcome,
+    row: draft
+      ? { ...bare(row), entry: { ...own, content: draft, state: entry.state === 'outdated' ? 'draft' : entry.state, inUse: { content, approved } } as CompanyEntry, approvers: [...approvers], restart: true }
+      : { ...rest, entry: { ...own, content, state: 'approved', approved } as CompanyEntry, approvers: [...approvers], restart: true },
+    text: {
+      entry: { kind: key.kind, content, state: 'approved' } as CompanyEntry, state: 'approved', revision: row.revision + 1, approved, approvers: [...approvers], ...(isSame && { writers: counted.writers }),
+      ...(counted.documents && { documents: counted.documents }), ...(isSame && counted.checks && { checks: counted.checks }),
+    },
+  }
+}
 
 /** It is a draft again, whatever somebody approved before. Whoever brought it back has written it, as everybody who wrote it before. */
 async function broughtBack(now: Situation, row: MapRow): Promise<Outcome> {

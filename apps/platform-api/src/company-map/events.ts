@@ -26,7 +26,7 @@ export const COMPANY_MAP_CHANNEL = 'company_map_changed'
 export const EVENTS_AT_ONCE = 100
 
 const utf8 = new TextEncoder()
-const DECIDED: ReadonlySet<string> = new Set(['approve', 'reject', 'stop', 'outdated', 'take_out', 'bring_back', 'back'])
+const DECIDED: ReadonlySet<string> = new Set(['approve', 'reject', 'stop', 'outdated', 'again', 'take_out', 'bring_back', 'back'])
 
 export interface CompanyMapStreamsDeps {
   db: Db

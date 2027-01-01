@@ -213,6 +213,7 @@ import { opsHandlers } from './admin/ops-handlers.ts'
 import { companyMapHandlers } from './company-map/routes.ts'
 import { companyMapGraphHandlers } from './company-map/graph/handlers.ts'
 import { companyMapValueHandlers, companyMapVersionHandlers } from './company-map/versions/routes.ts'
+import { mapChangeHandlers } from './company-map/watch/handlers.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { sourceHandlers } from './company-map/sources/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
@@ -377,6 +378,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...companyMapVersionHandlers(deps),
     ...companyMapValueHandlers(deps),
     ...companyModelHandlers(deps),
+    ...mapChangeHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),

@@ -142,6 +142,7 @@ asking the next one after 30 seconds.
 | The relay does not name it any more, or has another address for it | Look at the relay's file with whoever looks after it. Then open **Change**, choose the database again and save. |
 | The relay may not call it | Its address is missing under `"hosts"` in the relay's file. |
 | The question would read more than the limit | Ask for fewer days or fewer columns, or raise the limit of the connection. |
+| A table or a column is gone | The database was read again at once, and the question says what the name probably is now. Did the account lose a right, give it back. What the [company map](company-map-changes.md) says with the old name gives no answer until somebody puts it right there. |
 | Nobody has shown yet that the account can only read | The last check failed. Open the connection to see its step. |
 
 A warehouse that sleeps is waited for: up to a minute on top of the time of the question.

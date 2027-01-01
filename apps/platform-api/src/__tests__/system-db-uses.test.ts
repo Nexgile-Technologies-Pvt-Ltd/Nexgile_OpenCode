@@ -43,6 +43,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'company.lookup',
       'company_map.match_due',
       'company_map.tell',
+      'company_map.watch_due',
       'company_sources.due',
       'computers.line',
       'computers.sweep',

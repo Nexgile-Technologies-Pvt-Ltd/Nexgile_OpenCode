@@ -409,6 +409,8 @@ import { registerMatchExportParts } from './company-map/matches/privacy.ts'
 import { registerCompanyModelExportParts } from './company-map/models/privacy.ts'
 import { registerCompanyMapExportParts } from './company-map/privacy.ts'
 import { registerCompanyMapTellJob, tellEnv } from './company-map/versions/tell.ts'
+import { watchEnv as mapWatchEnv } from './company-map/watch/env.ts'
+import { lookAfterRead, registerMapWatchJobs } from './company-map/watch/jobs.ts'
 import { PULL_REQUESTS_FLAG } from './pull-requests/env.ts'
 import { registerPullRequestEvents } from './pull-requests/events.ts'
 import { registerAllPullRequestJobs } from './pull-requests/index.ts'
@@ -1570,13 +1572,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioRegistryJobs(registry, studioRegistryOn)
     // BLD-7: is there a newer version of a skill where it came from
     // WIS-4: the databases that a chat can ask: their checks, and what is over
-    registerDataJobs(registry, () => dataEnv(deps))
+    registerDataJobs(registry, () => dataEnv(deps), (orgId, connectionId) => lookAfterRead(mapWatchEnv(deps), orgId, connectionId))
     // CMP-3: the databases of Cowork come into the list of sources of the company map
     registerCompanySourceJobs(registry, () => companySourcesEnv(deps))
     // ONE-3: lists of the company map without a common number are matched, those that somebody keeps each night
     registerMatchJobs(registry, () => matchEnv(deps))
     // CMP-7: who uses an entry of the company map hears that it gives other numbers
     registerCompanyMapTellJob(registry, () => tellEnv(deps))
+    // CMP-8: what changed in a source stops the entries of the map that rest on it
+    registerMapWatchJobs(registry, () => mapWatchEnv(deps))
     // PRQ-4, PRQ-5: the list of pull requests is read from the Git hosts when somebody looks at it, and reviews of people go there; what happens there is noted
     registerAllPullRequestJobs(registry, () => deps)
     const removePullRequestEvents = registerPullRequestEvents({ bus: deps.git.bus, db, now: deps.now, isOn: (orgId) => deps.flags.isEnabled(PULL_REQUESTS_FLAG, { orgId }) })

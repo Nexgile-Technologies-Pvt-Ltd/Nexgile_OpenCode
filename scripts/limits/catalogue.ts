@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
+  COMPANY_MAP_CHANGE_LIMITS, COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, COMPANY_MODEL_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS, MAP_MATCH_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -2779,7 +2779,9 @@ function dataArea(): LimitArea {
 /** CMP-3's sources of the company map (docs/cloud/company-map-sources.md). */
 function sourcesArea(): LimitArea {
   const s = COMPANY_SOURCE_LIMITS
+  const c = COMPANY_MAP_CHANGE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CMP-3' })
+  const change = (...[what, key, limit, over]: Parameters<typeof row>): Limit => ({ ...row(what, key, limit, over), owner: 'CMP-8' })
   return {
     title: 'Sources of the company map',
     intro: 'CMP-3 ([company-map-sources.md](company-map-sources.md)): the systems of a company that can be asked, whoever reaches them.',
@@ -2789,6 +2791,10 @@ function sourcesArea(): LimitArea {
       row('Name and sentence of a source', 'source', `${num(s.nameChars)} and ${num(s.aboutChars)} characters`, '400 `validation_failed`'),
       row('People who see a source that only Runtimes reach', 'source', num(s.people), '400 `validation_failed`'),
       row('What waits for a word, in one answer', 'organisation', num(s.found), 'the first ones are given, and how many there are'),
+      change('Changes of one source, in one answer', 'source', num(c.changes), 'the first ones are given, and how many there are'),
+      change('Entries that are named at a change', 'source', num(c.hits), 'the first ones are given, and how many there are'),
+      change('New tables that are named', 'source', `${num(c.tables)}, for ${num(c.newDays)} days`, 'the first ones are given, and how many there are; after that time a table is not new any more'),
+      change('How long an entry stays in use while somebody is asked about a type', 'entry', '7 days', 'it is outdated, and gives no answer ([when a source changes](company-map-changes.md))'),
     ],
   }
 }

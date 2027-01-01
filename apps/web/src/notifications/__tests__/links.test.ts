@@ -61,6 +61,12 @@ describe('linkFor', () => {
     expect(new URL(linkFor(item(1, { type: 'company_map.changed', payload: { since: null, at } }), ORG)!, 'https://app.example.test').search).toBe(`?to=${encodeURIComponent(at)}`)
     expect([...new URL(linkFor(item(1, { type: 'company_map.changed', payload: { since: '1&to=2', at } }), ORG)!, 'https://app.example.test').searchParams]).toEqual([['from', '1&to=2'], ['to', at]])
     expect(linkFor(item(1, { type: 'company_map.changed', payload: { since } }), ORG)).toBeNull()
+    // CMP-8: a source that changed, or was put right, opens the source
+    for (const type of ['company_map.source_changed', 'company_map.source_repaired']) {
+      expect(linkFor(item(1, { type, payload: { source: 'erp' } }), ORG)).toBe(`/o/${ORG.slug}/map/sources/erp`)
+      expect(linkFor(item(1, { type, payload: { source: '../settings?x=1' } }), ORG)).toBe(`/o/${ORG.slug}/map/sources/..%2Fsettings%3Fx%3D1`)
+      expect(linkFor(item(1, { type, payload: {} }), ORG)).toBe(`/o/${ORG.slug}/map/sources`)
+    }
   })
 
   test('a task that is full, that switched itself off, that asks or whose check fails opens its own page (AUT-5, AUT-4)', () => {

@@ -25,6 +25,7 @@ import { memberAllows } from '../authz/policy.ts'
 import { ApiError } from '../http/errors.ts'
 import { beginCheck, isUnsaid } from './check.ts'
 import { type DataEnv, isThere, openPlace, openWithOwn } from './env.ts'
+import { wasThere, whatChanged } from './gone.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type RowsFor, seesAsMuch } from './rows-of-person.ts'
 import { MayWrite, type OpenPlace, WAKE_MS } from './sessions.ts'
@@ -62,6 +63,8 @@ export interface Asking {
 export interface Asked {
   question: store.QuestionRow
   answer: DataRows | null
+  /** It was asked, and something that it names is gone from the database since it was read last. `question.message` says what. */
+  hasChanged?: boolean
 }
 
 /** Questions of one person at one connection at the same time. */
@@ -109,6 +112,7 @@ function failed(error: unknown, statedBytes: number | null, limit: number, isOwn
     if (error.code === 'too_expensive') return new NoAnswer('over_limit', 'bytes', `This question would read more than ${bytesInWords(limit)}, which is the limit of the connection for one question. It was not asked.`, statedBytes)
     // counted before one of its records was read, or while the last of its calls were used up
     if (error.code === 'needs_calls') return new NoAnswer('over_limit', 'calls', error.message, statedBytes)
+    if ((error.code === 'no_table' || error.code === 'no_column') && isOwn) return new NoAnswer('failed', 'no_right', `${error.message} Perhaps your own account may not read it.`, statedBytes)
     return new NoAnswer('failed', REASONS[error.code] ?? 'database', BY_ZERO.test(error.message) ? 'Something in this question is divided by zero, so the database gave no answer. Leave those rows out, or divide by NULLIF(…, 0).' : error.message, statedBytes)
   }
   if (error instanceof ConnectionLost) return new NoAnswer('failed', 'connection_lost', error.message, statedBytes)
@@ -176,6 +180,9 @@ function whyClosed(tables: readonly store.TableRow[]): NoAnswer | null {
 
 interface Read {
   row: store.ConnectionRow
+  /** As somebody wrote it, and the tables that it names, as they were when the database was read last. */
+  statement: string
+  used: store.TableRow[]
   sql: string
   names: string[]
   notes: string[]
@@ -201,7 +208,7 @@ async function readStatement(row: store.ConnectionRow, tables: readonly store.Ta
     const isWithOwn = row.rowRules.by === 'own_account' && own.length > 0
     if (isWithOwn && who.own === null) throw new NoAnswer('refused', 'rows_own_account', 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.')
     return {
-      row, sql, paths: used.map(({ path }) => [...path]), names: used.map(({ path }) => path.slice(-2).join('.')),
+      row, statement, used: used.map(({ path }) => looked.tables.get(path)!), sql, paths: used.map(({ path }) => [...path]), names: used.map(({ path }) => path.slice(-2).join('.')),
       notes: [
         ...(isWithOwn ? [`${OWN_ROWS}: it was asked with your own account of this database.`] : []),
         ...(row.rowRules.by === 'database' && own.length > 0 ? [`${OWN_ROWS}: ${own.map(({ path }) => path.at(-1)).join(', ')}. The database itself says which ones they are. There can be others, and nothing here counts them.`] : []),
@@ -337,21 +344,46 @@ async function closeForWriting(env: DataEnv, orgId: string, row: store.Connectio
 
 /** After so long without an answer from there, a question that did not get through is a reason to look anew. */
 const LOOK_ANEW_MS = 60_000
+/** A table or a column is not there: what was read just before that says nothing about it, unless it is as new as this. */
+const READ_ANEW_MS = 10_000
 /**
  * CMP-3: the database did not answer, or refused the account, or it answers again. The check says it to everybody within a minute, and not only with the next one that is due. One
- * that runs, or has just said it, is enough, however many ask.
+ * that runs, or has just said it, is enough, however many ask. CMP-8: the same when a table or a column is not there that was there when the database was read last.
  */
-export async function lookAnew(env: Pick<DataEnv, 'db' | 'queue' | 'now'>, orgId: string, { id, placeVersion }: Pick<store.ConnectionRow, 'id' | 'placeVersion'>): Promise<void> {
+export async function lookAnew(env: Pick<DataEnv, 'db' | 'queue' | 'now'>, orgId: string, { id, placeVersion }: Pick<store.ConnectionRow, 'id' | 'placeVersion'>, enough = LOOK_ANEW_MS): Promise<void> {
   await env.db.withOrg(orgId, async (tx) => {
     await store.lockConnection(tx, id)
     const now = await store.connectionById(tx, id)
     const at = env.now()
-    if (!now || now.placeVersion !== placeVersion || now.isPaused || (now.checkUntil !== null && now.checkUntil.getTime() > at) || (now.proof !== null && at - Date.parse(now.proof.at) < LOOK_ANEW_MS)) return
+    if (!now || now.placeVersion !== placeVersion || now.isPaused || (now.checkUntil !== null && now.checkUntil.getTime() > at) || (now.proof !== null && at - Date.parse(now.proof.at) < enough)) return
     await beginCheck(env, tx, id)
   }, { name: 'data.look_anew' })
 }
 /** `isOwn`: with the account of one person. That it is refused says nothing about the connection. */
 const isNoWay = ({ reason }: NoAnswer, isOwn: boolean): boolean => reason === 'not_reachable' || (reason === 'sign_in' && !isOwn)
+
+/** So long a question waits until the database was read again. A warehouse with many tables can take longer. */
+const READ_WAIT_MS = 20_000
+/**
+ * CMP-8: the database refused a name that it had when it was read last, or the account lost a right, of which it says no name. It is read again, and the question waits for that and says itself what is gone: whoever looks after the connection, and the
+ * entries of the company map that rest on it, know it from then on. Null: it is as it was, so the mistake is in the statement.
+ */
+async function whyGone(env: DataEnv, orgId: string, { row, statement, used, own }: Pick<Read, 'row' | 'statement' | 'used' | 'own'>, no: NoAnswer, signal: AbortSignal): Promise<{ no: NoAnswer; isSure: boolean } | null> {
+  if (own !== null || no.state !== 'failed' || !(no.reason === 'no_right' || ((no.reason === 'no_table' || no.reason === 'no_column') && wasThere(no.message, used)))) return null
+  try {
+    await lookAnew(env, orgId, row, READ_ANEW_MS)
+    for (const until = performance.now() + READ_WAIT_MS; performance.now() < until && !signal.aborted; await Bun.sleep(250)) {
+      const now = await env.db.withOrg(orgId, async (tx) => ((await store.connectionById(tx, row.id))?.checkId === null ? store.allTables(tx, row.id) : null), { name: 'data.why_gone' })
+      if (now === null) continue
+      const gone = whatChanged(row.system, statement, used, now)
+      return gone === null ? null : { no: new NoAnswer('failed', no.reason, gone, no.statedBytes), isSure: true }
+    }
+  } catch (error) {
+    // the database of the platform is away for a moment: the question ends with what is known
+    if (!isDbUnavailable(error)) throw error
+  }
+  return { no: new NoAnswer('failed', no.reason, `${no.message} Perhaps the database has changed since it was read last. It is read again now.`, no.statedBytes), isSure: false }
+}
 
 /** Whoever looks after the connection sees the exact numbers. */
 const saidTo = ({ rowRules }: store.ConnectionRow, manages: boolean): Said => (manages || rowRules.by === 'everyone' ? (bytes) => bytes : inSteps)
@@ -381,7 +413,7 @@ export async function estimate(env: DataEnv, asking: Pick<Asking, 'orgId' | 'con
     if (error instanceof MayWrite && !read?.own) await closeForWriting(env, orgId, row)
     const no = failed(error, null, row.limits.bytes, read?.own != null)
     if (isNoWay(no, read?.own != null)) await lookAnew(env, orgId, row)
-    return said(no, no.statedBytes)
+    return said((read && (await whyGone(env, orgId, read, no, signal))?.no) ?? no, no.statedBytes)
   } finally {
     // to count the records of a system is a call too
     if (taken?.calls) await env.db.withOrg(orgId, (tx) => store.countCalls(tx, row.id, { at, calls: taken.calls }), { name: 'data.estimate_calls' })
@@ -446,7 +478,8 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
     if (error instanceof MayWrite && !isOwn()) await closeForWriting(env, orgId, row)
     const no = failed(error, null, row.limits.bytes, isOwn())
     if (isNoWay(no, isOwn())) await lookAnew(env, orgId, row)
-    return notAsked(no, names)
+    const gone = await whyGone(env, orgId, read, no, signal)
+    return { ...(await notAsked(gone?.no ?? no, names)), hasChanged: gone?.isSure ?? false }
   }
   const over = overQuestion(row, bytes, inWords)
   if (over) return notAsked(over, names)
@@ -483,6 +516,7 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
   const begun = performance.now()
   let answer: RawAnswer | null = null
   let no: NoAnswer | null = null
+  let gone: Awaited<ReturnType<typeof whyGone>> = null
   let ms = 0
   try {
     answer = await env.sessions.read(placeFor(env, orgId, read), { sql, rows: row.limits.rows, questionId, taken, person: person && { id: person.id, hasRowRules: true, everyTable: person.tables } }, AbortSignal.any([signal, stop.signal]))
@@ -495,14 +529,17 @@ export async function ask(env: DataEnv, asking: Asking, signal: AbortSignal): Pr
         await ended(new NoAnswer('failed', 'database', 'The question could not be asked, because of a mistake here.', bytes), null)
         throw unknown
       })
+      ms = Math.round(performance.now() - begun)
+      gone = await whyGone(env, orgId, read, no, signal)
+      no = gone?.no ?? no
     }
   } finally {
     clearInterval(seen)
-    ms = Math.round(performance.now() - begun)
+    ms ||= Math.round(performance.now() - begun)
   }
   const asked = await ended(no, answer)
   if (no ? isNoWay(no, isOwn()) : row.proof?.steps.some(({ state }) => state === 'no')) await lookAnew(env, orgId, row)
-  return asked
+  return gone?.isSure ? { ...asked, hasChanged: true } : asked
 
   async function ended(why: NoAnswer | null, given: RawAnswer | null): Promise<Asked> {
     return insist(() => env.db.withOrg(orgId, async (tx) => {

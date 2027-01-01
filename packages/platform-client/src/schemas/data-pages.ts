@@ -70,9 +70,9 @@ export type DataAnswerCard = z.infer<typeof DataAnswerCard>
 
 /**
  * Why there is no number. `away`: the database did not answer, and it can be tried again. `limit`: the question or the day is over a limit. `closed`: something in it may
- * not be seen any more, or is gone. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
+ * not be seen any more. `changed`: a table or a column is not there any more, or has another name (CMP-8); `message` says which. `no_rows`, `no_value`: it was asked and has no number. `other`: `message` says it.
  */
-export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'no_rows', 'no_value', 'other'] as const
+export const DATA_NO_ANSWERS = ['away', 'limit', 'closed', 'changed', 'no_rows', 'no_value', 'other'] as const
 export const DataNoAnswer = z.strictObject({ why: z.enum(DATA_NO_ANSWERS), message: Text })
 export type DataNoAnswer = z.infer<typeof DataNoAnswer>
 

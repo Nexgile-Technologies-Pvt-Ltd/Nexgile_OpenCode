@@ -10856,6 +10856,12 @@ export const AUDIT_ACTIONS = {
     description: 'A program (`from`) found that a source is not as an entry of the company map says any more. Nobody gets an answer out of the entry until it is approved again.',
     sample: { entry: 'number/net-sales', digest: SAMPLE_MAP_DIGEST, version: 44, from: 'watch' },
   },
+  'company_map.entry_again': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person let an entry of the company map count again that was stopped because its source changed: as it was, or with the new name of a table or a column that they confirmed (`digestAfter` is another one then). `version` is null while somebody else still has to approve it.',
+    sample: { entry: 'number/net-sales', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: 45 },
+  },
   'company_map.entry_taken_out': {
     targetType: 'organization',
     details: CompanyEntryChanged,
@@ -10879,6 +10885,18 @@ export const AUDIT_ACTIONS = {
     details: CompanyEntryChanged,
     description: 'A person brought an entry back that was out of the company map. It is a draft again.',
     sample: { entry: 'object/invoice', digest: null, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
+  'company_map.changes_answered': {
+    targetType: 'organization',
+    details: z.strictObject({ source: SourceKey, same: Count, right: Count, again: Count, entries: Count, version: Count.nullable() }),
+    description: 'A person said what changes of a source mean for the company map: so many things are the `same` under another name, for so many the entries are `right` as they are, and so many were taken back in the source (`again`). `entries` give an answer because of it; each of them that had been stopped has a row `company_map.entry_again` of its own.',
+    sample: { source: 'erp', same: 1, right: 0, again: 0, entries: 3, version: 45 },
+  },
+  'company_map.source_looked_at': {
+    targetType: 'organization',
+    details: z.strictObject({ source: SourceKey }),
+    description: 'A person had the tables of a source read again before their turn, to see whether the entries of the company map are still right.',
+    sample: { source: 'erp' },
   },
   'company_map.entry_tried': {
     targetType: 'organization',

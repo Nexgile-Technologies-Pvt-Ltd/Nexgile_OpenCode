@@ -8,6 +8,7 @@ export const COMPANY_MAP_ORG_COLUMNS = {
   company_map_uses: ['org_id', 'part', 'target_id', 'kind', 'entry_id', 'version_at', 'used_at'],
   company_map_versions: ['org_id', 'version', 'decision', 'made_by', 'made_at', 'entries', 'note'],
   company_map_decisions: ['id', 'org_id', 'kind', 'entry_id', 'decision', 'digest', 'digest_after', 'revision', 'person_id', 'decided_at', 'note', 'version'],
+  company_map_watched: ['org_id', 'kind', 'entry_id', 'source', 'digest', 'right_at', 'state', 'until', 'found_at', 'changes', 'answers'],
 } as const satisfies Record<string, readonly string[]>
 
 export const COMPANY_MAP_PERSONAL_COLUMNS = {

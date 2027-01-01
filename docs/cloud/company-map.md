@@ -31,7 +31,7 @@ An organisation can put both rights into roles of its own ([roles](roles.md)).
 1. **Draft.** Somebody writes it, or a program finds it. It counts for nobody. People who only read do not know that it is there.
 2. **Tested.** Its checks ran: are its table and its fields in the list that was read from the source, is the right answer of an example still right?
 3. **Approved.** A person who did not write it has said that it is right. From this moment it counts for everybody who may see it, and the map has a new version. A version is named by the moment in which it was made, which is the same for everybody. Its number is there only for people who may ask every source, because to anybody else the gaps would say how often something was approved that is not for them.
-4. **Outdated.** Somebody stopped it, or the daily look at the sources found that a table or a field is not there any more. Nobody gets an answer out of it until somebody approves it again. It stays readable, with the reason.
+4. **Outdated.** Somebody stopped it, or the daily look at the sources found that a table or a field is not there any more. Nobody gets an answer out of it until somebody approves it again, or says that [the change of the source](company-map-changes.md) is put right. It stays readable, with the reason.
 5. **Taken out.** It is gone for everybody who reads. People who write can bring it back, as a draft. An entry that names it, such as a link with this table at one end, says so, gives no answer, and cannot be approved again before the other one is back or the entry names something else.
 
 **Taking out** what counts is a decision about what counts, so it needs the right to approve. Whoever only writes proposes it, with a reason: the entry stands under *To decide* with who wants it
@@ -55,7 +55,7 @@ They put in drafts, and nothing else. A file that says "approved" gives a draft.
 - What somebody took out stays out. The entry says that it was found again.
 - Without a source, with values that no entry can have, or about a source that the sender may not ask, and everything that names such a find: it is not taken, and the answer says how many and why.
 
-The daily look at the sources can stop an entry. It can approve none.
+The [daily look at the sources](company-map-changes.md) can stop an entry. It can approve none.
 
 ## Through the API
 
@@ -74,6 +74,7 @@ All routes are below `/api/v1/orgs/{orgId}/company-map`. The [API reference](res
 | `POST /entries/{kind}/{id}/try` | runs the checks and keeps what came out | write | no |
 | `POST /entries/{kind}/{id}`, `POST /decisions` | decides about one entry, or about up to 50 | by the decision | no |
 | `POST /graph/changes` | saves everything that somebody changed [in the graph](company-map-graph.md#changing-the-map), all of it or nothing | write | no |
+| `GET /source-changes` and below | [what changed in the sources](company-map-changes.md), and what people say to it | by the route | `company_map:read` |
 | `PATCH /` | how many people an action needs that cannot be taken back | approve | no |
 
 **A token never decides.** Those routes need a person who is signed in. A token also never gets a draft: it reads what counts, with the rights of its person at this moment. A token of a service reads what is open for everybody.
@@ -101,6 +102,7 @@ Everything is in `apps/platform-api/src/company-map/`, and the shapes are in `pa
 | `entriesOfSources(tx, keys)` | a program that looks after a source. Ask `seenEntry` before you tell somebody a name |
 | `putDrafts(…)` in `drafts.ts` | a program or an agent that found something |
 | `outdate(…)` in `service.ts` | the daily look at the sources. It names the text that it looked at, so an entry that was approved again in the meantime goes on |
+| `countAgain(…)` in `service.ts` | a person who says what a change of a source means: the entry has the approval that it had, or that of this person where it got a new name |
 
 A `Viewer` is a person with their rights of this moment. `isPerson` is false for a token, a job and an agent, and then no draft comes out, whoever they work for.
 
