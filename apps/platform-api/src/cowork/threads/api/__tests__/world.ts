@@ -53,6 +53,9 @@ export interface ApiWorld extends ThreadsWorld {
   turn(isOn: boolean): Promise<void>
 }
 
+/** What was called, by its name: without a proxy a call goes to the address that was looked up, and the name stands beside it. */
+const byName = (url: string, host: string | undefined): string => (host ? url.replace(new URL(url).host, host) : url)
+
 const isToken = (who: Who): who is Token => who !== null && !('cookie' in who)
 
 export async function apiWorld(tag: string): Promise<ApiWorld> {
@@ -110,7 +113,7 @@ export async function apiWorld(tag: string): Promise<ApiWorld> {
   t.callbacks.fetch = async (url, init) => {
     const headers = init.headers as Record<string, string>
     const text = String(init.body)
-    world.heard.push({ url, id: headers['webhook-id']!, headers, text, body: CoworkThreadCallBody.parse(JSON.parse(text)) })
+    world.heard.push({ url: byName(url, headers.Host), id: headers['webhook-id']!, headers, text, body: CoworkThreadCallBody.parse(JSON.parse(text)) })
     const next = world.answers.shift() ?? 200
     return typeof next === 'number' ? new Response('ok', { status: next }) : next(url)
   }

@@ -154,7 +154,8 @@ export interface Writer {
 export const OTTO: Writer = { id: '7001', name: 'octo-owner' }
 
 const written = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, parent: string | null, force = false): void => {
-  if (!git.write(branch, files, { parent, force })) throw new Error('the commit is empty')
+  // two pull requests with the same change are two commits, also within one second
+  if (!git.write(branch, files, { parent, force, message: `A change on ${branch}` })) throw new Error('the commit is empty')
 }
 const pushed = (git: FakeGitRepository, branch: string, files: Record<string, FileContent>, o: { force?: boolean }): void => written(git, branch, files, o.force ? git.mergeBase('main', git.head(branch)!) : git.head(branch), o.force)
 const lineOf = (spot: Partial<FakeSpot> | undefined) => ({ side: spot?.side ?? 'new', line: spot?.line ?? null, startLine: spot?.startLine ?? null, text: spot?.text ?? null, commit: spot?.commit })
