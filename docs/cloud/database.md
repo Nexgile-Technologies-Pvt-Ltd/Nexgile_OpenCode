@@ -3287,6 +3287,10 @@ Channels in use:
 - Each transaction sets `statement_timeout` to `DATABASE_STATEMENT_TIMEOUT_MS` (15 s). A cancelled statement
   (SQLSTATE `57014`) is `DbStatementTimeoutError`. The request answers 503 `unavailable` and logs
   `db_statement_timeout` with the query name.
+- Every connection says when it opens what it depends on: the time zone (UTC), the forms of dates, bytes and numbers, and that a transaction
+  sees what others have finished (`read committed`). So the administrator of the server may give the database the time zone of the company or
+  a stricter order of transactions (`OWN_SETTINGS` in `packages/db/src/pool.ts`). Migrations say the same. A connection that you open yourself,
+  with `psql` or a tool for reports, has the settings of the server.
 - Two transactions that each wait for a row that the other holds: PostgreSQL ends one of them (SQLSTATE `40P01`), and that is
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The

@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
-import type { OrgTx } from '@nexgile/db'
+import { createDb, type OrgTx } from '@nexgile/db'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { MetricsRegistry } from '../src/observability/metrics.ts'
 import { insertWorkspace } from '../src/modules/runners/store.ts'
@@ -58,6 +58,25 @@ describe('usage.reconcile', () => {
     const found = await reconcileRollups({ db: w.t.db, log: capture.logger, metrics }, new Date(w.clock.now))
     expect(found.filter((d) => d.orgId === o.id)).toEqual([])
     expect(await stored(o.id, dayOf(new Date(w.clock.now)), '')).toBe(100)
+  })
+
+  test('a database in the time zone of the company, west or east of ours, changes no sum of a day', async () => {
+    const { org: o } = await org()
+    // the hours at both ends of the first day that is looked at, and of the day before it
+    const hours = [3, 2].flatMap((daysBack) => [-11, 11].map((hour) => new Date(noonOf(daysBack).getTime() + hour * 3_600_000)))
+    for (const at of hours) await inOrg(o.id, (tx) => recorder.record(tx, input({ occurredAt: at, quantity: 10 })))
+    for (const zone of ['America/Los_Angeles', 'Asia/Kolkata']) {
+      await w.t.admin.unsafe(`do $$ begin execute format('alter database %I set timezone = %L', current_database(), '${zone}'); end $$`)
+      const theirs = await createDb({ url: w.t.url, env: 'test', poolMax: 1 })
+      try {
+        const found = await reconcileRollups({ db: theirs, log: capture.logger, metrics }, new Date(w.clock.now))
+        expect(found.filter((d) => d.orgId === o.id), zone).toEqual([])
+      } finally {
+        await theirs.close()
+        await w.t.admin.unsafe(`do $$ begin execute format('alter database %I reset timezone', current_database()); end $$`)
+      }
+    }
+    for (const daysBack of [3, 2]) expect(await stored(o.id, dayOf(noonOf(daysBack)), ''), `${daysBack} days back`).toBe(20)
   })
 
   test('a changed, a missing and an invented rollup of the last 3 days are corrected, counted and logged; 4 days back is left alone', async () => {
