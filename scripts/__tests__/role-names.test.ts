@@ -93,6 +93,7 @@ const ALLOWED: Record<string, { count: number; why: string }> = {
   'packages/app-ui/src/renderer/pages/settings/ai-settings-roles.ts': { count: 3, why: PLACE },
   'packages/app-ui/src/renderer/components/app-shell/AppShell.tsx': { count: 3, why: 'the editor of files, a part of the window' },
   'packages/shared/src/artifacts/frame-policy.ts': { count: 1, why: 'who made the scripts of a page' },
+  'packages/shared/src/mcp/mcp-pool.ts': { count: 1, why: 'who brought a server along: a skill, or the editor in which the chat is open' },
   'packages/shared/src/slash-commands/command-names.ts': { count: 1, why: 'a reserved name of a command' },
   'packages/ui/src/components/artifacts/renderers/slides-and-data.tsx': { count: 1, why: 'where slides are shown' },
   'apps/web/src/host/shared-app-host.ts': { count: 1, why: PLACE },
