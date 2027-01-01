@@ -10,6 +10,7 @@
  *
  * When the page gives the keyboard back to the button, such as after a question to sign in again, the browser brings that one into the window,
  * and the sentence above a long form leaves it. Then the sentence is brought back: the button is pressed again once it has been read.
+ * While it is pressed the page holds still: a button that leaves from under the mouse gets no click.
  */
 
 /** No answer takes longer: after it, a sentence that comes is about something else. */
@@ -31,6 +32,8 @@ export function installAnswerInSight(): () => void {
   /** The sentences among it, the first one first. */
   let told: HTMLElement[] = []
   let press: { on: Element; at: number; page: string } | null = null
+  /** A mouse or a finger is down, and not yet up again. */
+  let isDown = false
 
   const isOfOpened = (box: Element): boolean => {
     for (let one = box.parentElement; one; one = one.parentElement) if (added.has(one) && one.textContent!.length - box.textContent!.length > MUCH) return true
@@ -82,14 +85,20 @@ export function installAnswerInSight(): () => void {
   }
 
   // the browser moves the page only after it has told of the focus
-  document.addEventListener('focusin', ({ target }) => { if (target === press?.on) queueMicrotask(() => { if (press) show() }) }, { capture: true, signal })
-  document.addEventListener('pointerdown', (event) => { if (!isOnSame(event)) goneOn() }, { capture: true, passive: true, signal })
+  document.addEventListener('focusin', ({ target }) => { if (target === press?.on && !isDown) queueMicrotask(() => { if (press) show() }) }, { capture: true, signal })
+  document.addEventListener('pointerdown', (event) => {
+    isDown = true
+    if (!isOnSame(event)) goneOn()
+  }, { capture: true, passive: true, signal })
+  for (const end of ['pointerup', 'pointercancel'] as const) document.addEventListener(end, () => { isDown = false }, { capture: true, passive: true, signal })
   for (const sign of ['wheel', 'touchmove'] as const) document.addEventListener(sign, goneOn, { capture: true, passive: true, signal })
   // Enter in a field sends too, and not every form has a button that is pressed with it
   document.addEventListener('keydown', ({ key, target }) => {
     if (key === 'Enter') pressed(target)
     else if (key !== ' ' || target !== press?.on || isWritten(target)) goneOn()
   }, { capture: true, signal })
+  // what is dictated, or filled in by a tool, comes without a key
+  document.addEventListener('input', ({ target }) => { if (isWritten(target)) goneOn() }, { capture: true, signal })
   document.addEventListener('drop', ({ target }) => pressed(target), { capture: true, signal })
   // whoever clicks into a field goes on to write
   document.addEventListener('click', ({ target }) => (isWritten(target) ? goneOn() : pressed(target)), { capture: true, signal })

@@ -71,6 +71,32 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     })
   }, 30_000)
 
+  /** The sentence and its field stand at the top, where the form leads to, and the button far below. */
+  const LONG = '<div id="why" role="alert"></div><input id="name"><div class="far">Much more</div><button id="go">Go</button>'
+  const LEADS = `${SAYS}; window.clicks = 0
+    document.getElementById('go').addEventListener('click', () => { window.clicks++; setTimeout(() => document.getElementById('name').focus(), 50) })`
+  test('the page holds still while the same button is pressed again, so that the press counts', async () => {
+    await on(page(LONG, LEADS), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      expect((await at(tab)).isSeen).toBe(true)
+      // `click` brings the button into the window without the wheel, as a bar at the side does
+      await tab.click('#go')
+      expect(await tab.evaluate(() => (window as unknown as { clicks: number }).clicks)).toBe(2)
+    })
+  }, 30_000)
+
+  test('whoever fills in the field without a key has gone on', async () => {
+    await on(page(LONG, LEADS), async (tab) => {
+      await tab.click('#go')
+      await rest(tab)
+      await tab.fill('#name', 'Ana')
+      await tab.focus('#go')
+      await rest(tab)
+      expect((await at(tab)).isSeen).toBe(false)
+    })
+  }, 30_000)
+
   test('and after Enter on the button, and Enter in a field without any button', async () => {
     await on(page(FORM), async (tab) => {
       await tab.focus('#go')
