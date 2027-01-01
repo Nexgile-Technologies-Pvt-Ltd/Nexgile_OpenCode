@@ -4,6 +4,7 @@
  */
 import { isUnclear } from '@nexgile/agent-spec/answers'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { inWords } from '../../i18n/in-words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { type Shown, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -182,7 +183,7 @@ function UnderWay({ area, old, job, act, mayGive }: PartProps & { job: Work; act
       ) : (
         job.restsUntil && <p className="font-medium">{t('oldKinds.rests', { time: clockIn(language, Date.parse(job.restsUntil), old.timeZone) })}</p>
       )}
-      {job.why && <p className="font-medium">{t(WHY[job.why])}</p>}
+      {job.why && <p className="font-medium">{inWords(t, WHY, job.why)}</p>}
       {mayGive && isOfMoney && (
         <Amount label={t('oldKinds.newMost')} hint={t('oldKinds.newMost.more', { usd: dollarsIn(language, job.usd) })} value={written} wrong={isWrong ? isUnclear(written.trim()) ? t('inbox.field.unclear') : t('oldKinds.wrongMore', { least: dollarsIn(language, job.mostUsd), most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setMore} />
       )}

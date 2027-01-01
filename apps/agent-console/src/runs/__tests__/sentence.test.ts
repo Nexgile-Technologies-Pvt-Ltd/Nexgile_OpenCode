@@ -521,6 +521,20 @@ describe('every event has a sentence in every language', () => {
   })
 })
 
+test('a page that was opened before the Runtime was replaced tells an event, a way to start and an end that it does not know as what they are, and goes on', () => {
+  const newer = [
+    { type: 'weather.asked', v: 1, step: 'look', town: 'Exampletown' },
+    { type: 'run.started', v: 1, workflow: 'refund', release: 'release-1', startedBy: { kind: 'weather', id: 'storm' }, input: {} },
+    { type: 'run.finished', v: 1, result: 'rained_off', output: null, problem: null },
+  ] as unknown as RunEvent[]
+  for (const language of LANGUAGES) {
+    const events = views(newer)
+    const index = indexRun(events, NAMES)
+    const words = wordsFor(language, events)
+    expect(newer.map((event) => sentenceOf({ event, actor: person, at: deadline }, index, words))).toEqual(['weather.asked', 'run.started', 'run.finished'].map((type) => ({ text: makeTexts(language, LOCALES[language]).t('runs.story.newer', { type }), tone: 'plain', facts: [] })))
+  }
+})
+
 test('whoever is asked by name stands there with the name, and with the address when nobody knows one', () => {
   const asked = (role: string) => sentenceOf(views([{ type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Connect your account', role, deadline }])[0]!, other, wordsFor('en', events)).text
   expect(asked('person:person-3')).toStartWith(`${NAMES.people['person-3']} was asked a question`)

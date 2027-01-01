@@ -96,6 +96,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
   const { event, actor } = view
   const { fact, facts, sentence } = bound(words)
   const say = (tone: Tone, text: string, ...more: Said): Sentence => ({ text, tone, facts: facts(...more) })
+  /** Does not compile when a type of an event, or a way in which one ends, has no sentence. Only a Runtime that was replaced while the page was open sends another one. */
+  const newer = (_: never): Sentence => say('plain', sentence('runs.story.newer', { type: event.type }))
   /** The tool that a request was about. An event can come without the request, when only a part of the record is there. */
   const toolOf = (requestKey: string): string => {
     const request = asked.action(requestKey)
@@ -129,7 +131,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
           return say('plain', sentence('runs.story.startedByPackage', { who: words.workflow(id, of), package: words.package(of), workflow }), ...given)
         }
       }
-      return missing(kind)
+      return newer(kind)
     }
     case 'file.given': {
       const { field, name, mediaType, size, lookedBy } = event
@@ -279,7 +281,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'skipped': return say('plain', sentence('runs.story.stepSkipped', { step }))
         case 'canceled': return say('plain', sentence(goesBack(event) ? 'runs.story.stepBack' : 'runs.story.stepCanceled', { step }), words.problemFacts(event.problem))
       }
-      return missing(event)
+      return newer(event)
     }
     case 'helper.asked':
       return say('plain', sentence('runs.story.helperAsked', { agent: words.agent('id' in actor ? actor.id : ''), helper: words.agent(event.helper) }), fact('runs.fact.input', event.input), event.handsOver.length > 0 ? fact('runs.fact.handsOver', event.handsOver) : null, startedRun(event.step, words))
@@ -392,7 +394,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'lost': return say('bad', sentence('runs.story.codeLost'), at)
         case 'refused': return say('bad', sentence('runs.story.codeRefused', { why: words.t(`runs.code.refusal.${event.refusal ?? 'no_box'}`) }))
       }
-      return missing(event)
+      return newer(event)
     }
     case 'computer.opened':
       return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites), fact('runs.fact.runsAt', event.place === undefined ? null : words.t('runs.value.outside', { place: placeName(event.place) })))
@@ -548,7 +550,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'over': return say('bad', sentence('runs.story.approvalOver', { tool }), said, rest)
         case 'withdrawn': return say('plain', sentence('runs.story.approvalWithdrawn', { tool }), said, rest)
       }
-      return missing(event)
+      return newer(event)
     }
     case 'question.asked': {
       // without any time for the first ones, the others were asked at the same moment: the owners of two pages that disagree
@@ -561,7 +563,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'over': return say('bad', sentence('runs.story.questionOver'))
         case 'withdrawn': return say('plain', sentence('runs.story.questionWithdrawn'))
       }
-      return missing(event)
+      return newer(event)
     case 'outside.asked': {
       const who = words.person(`outside:${event.outsideId}`)
       const about = [fact('runs.fact.address', event.address), fact('runs.fact.group', event.v === 2 ? event.group : null)]
@@ -620,18 +622,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         case 'canceled': return say('bad', sentence('runs.story.runCanceled'), problem, output)
         case 'overdue': return say('bad', sentence('runs.story.runOverdue'), problem, output)
       }
-      return missing(event)
+      return newer(event)
     }
     // the program went back to an older version, or both run side by side: only that it happened can be said
     case 'newer': return say('plain', sentence('runs.story.newer', { type: event.wrote.type }))
     default:
-      return missing(event)
+      return newer(event)
   }
-}
-
-/** Does not compile when a type of an event, or a way in which one ends, has no sentence. */
-function missing(event: never): never {
-  throw new Error(`There is no sentence for ${JSON.stringify(event)}`)
 }
 
 const filesFact = (label: TextKey, files: ReadonlyArray<{ name: string }>, words: Words): Fact | null => words.fact(label, files.length === 0 ? null : files.map(({ name }) => name))

@@ -162,7 +162,8 @@ const FEW_PEOPLE = 2
 export function wayWords(texts: Texts, way: Way): string {
   const { t, language } = texts
   if (way.by === 'webhook') return t('alerts.tells.webhook', { host: hostOf(way.address) })
-  if (way.by !== 'email') return t(`alerts.tells.${way.by}`, { name: quoted(texts, way.name) })
+  // a way that is newer than this page may have no name
+  if (way.by !== 'email') return t(`alerts.tells.${way.by}`, { name: quoted(texts, (way.name as string | undefined) ?? way.by) })
   const people = way.people ?? []
   const who = [
     ...(way.owner ? [t('alerts.tells.owner')] : []), ...(way.group ? [t('alerts.tells.group')] : []), ...(way.roles ?? []).map((role) => roleTitle(texts, role)), ...people.slice(0, FEW_PEOPLE).map(visible),

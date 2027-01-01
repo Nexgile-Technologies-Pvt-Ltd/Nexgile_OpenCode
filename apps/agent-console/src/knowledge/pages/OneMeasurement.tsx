@@ -1,6 +1,7 @@
 /** One measurement of a knowledge base (KBS-5): its numbers, and what each question has found with each of the settings. The same as a table, so that everybody can count again. */
 import { useId } from 'react'
 import { addressOf } from '../../api/client.ts'
+import { inWords } from '../../i18n/in-words.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { ButtonLink } from '../../ui/Button.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -166,7 +167,7 @@ function Place({ way }: { way: MeasuredQuestion['ways'][number] }) {
   const texts = useTexts()
   const { t } = texts
   if (way === null) return <span className="text-secondary">{t('bases.measured.notYet')}</span>
-  if (way.why !== null) return <span className="text-secondary">{t(WHY_NOT[way.why])}</span>
+  if (way.why !== null) return <span className="text-secondary">{inWords(t, WHY_NOT, way.why)}</span>
   return (
     <>
       <span className={way.place === null ? 'font-medium text-destructive' : ''}>{way.place === null ? t('bases.measured.notFound') : t('bases.measured.place', { place: way.place })}</span> <span className="whitespace-nowrap text-secondary">{msText(texts, way.ms)}</span>
