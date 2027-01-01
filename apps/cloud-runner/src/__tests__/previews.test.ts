@@ -16,6 +16,7 @@ import {
 } from '@nexgile/platform-client/internal'
 import type { PortRouterOrder, PortRouterOutcome } from '@nexgile/server-core/dev-servers/port-router'
 import { WsRpcServer } from '@nexgile/server-core/transport'
+import { lineIn } from './helpers/line-in.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import type { JwksCache } from '../jwks.ts'
@@ -434,7 +435,7 @@ describe("a person's own editor (SHW-6)", () => {
   /** The sandbox of an editor: its bridge, and behind it something that says who asked. */
   const editor = async () => {
     const folder = mkdtempSync(join(tmpdir(), 'editor-way-'))
-    const path = join(folder, 'in.sock')
+    const path = lineIn(folder, 'in.sock')
     const bridge = net.createServer((socket) => {
       socket.on('error', () => undefined)
       socket.once('data', () => {

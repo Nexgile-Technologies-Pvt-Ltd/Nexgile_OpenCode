@@ -117,6 +117,13 @@ const NOT_THERE: Record<string, string> = {
   'src/layers/': 'the editor in the browser and the phones with Android, which come in layers, need Linux',
   'src/web-editor/': 'the editor in the browser needs a sandbox for each person',
   'src/tunnels/__tests__/shells.test.ts': 'SSH into the workspace needs a sandbox for each person',
+  // these pass on a Mac, although they are not there either
+  ...(isWindows && {
+    'src/cloud-sign-in/': 'nothing keeps the sign-ins of one person from the commands of another',
+    'src/own-secrets/': 'nothing keeps the secrets of one person from the commands of another',
+    'src/phone/__tests__/program.test.ts': 'a phone with Android needs Linux',
+    'src/phone/__tests__/ios.test.ts': 'an iPhone needs a Mac',
+  }),
 }
 /** These measure how long something takes, so nothing runs beside them. */
 const ALONE = ['src/__tests__/runner-boot.test.ts']

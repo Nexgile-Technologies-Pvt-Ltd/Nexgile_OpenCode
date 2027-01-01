@@ -19,6 +19,7 @@ import { BrowserMetrics } from '@nexgile/browser-host'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
 import { startEgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import { setTryOutBrowsing } from '@nexgile/server-core/browser/try-out-sessions'
+import { lineIn } from './helpers/line-in.ts'
 import { startRunnerBrowserNetwork, type RunnerBrowserNetwork } from '../browser.ts'
 import type { RunnerBrowserConfig } from '../config.ts'
 import {
@@ -274,7 +275,7 @@ describe('the route of a command that asked for the dev servers', () => {
       })
       client.on('error', () => undefined)
     })
-    const socket = join(folder, 'in.sock')
+    const socket = lineIn(folder, 'in.sock')
     await new Promise<void>(resolve => bridge.listen(socket, resolve))
     const { router, asked } = fakeRouter(new Map([[8123, terminal.port], [4000, terminal.port]]))
     const refused: unknown[] = []

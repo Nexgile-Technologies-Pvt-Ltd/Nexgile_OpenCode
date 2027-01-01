@@ -6,7 +6,8 @@ import { filesHolding, walk } from './helpers/files-holding.ts'
 
 let dir: string
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'files-holding-')) })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+// Windows holds a folder for a moment after the program in it has ended
+afterEach(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
 
 test('finds each file that holds one of the texts, in every folder below', () => {
   mkdirSync(join(dir, 'a', 'b'), { recursive: true })

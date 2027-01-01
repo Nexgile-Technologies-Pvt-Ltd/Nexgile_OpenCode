@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { readRunnerConfig, RunnerConfigError } from '../config.ts'
 import { WITHOUT_PLATFORM, WorkspaceMachine } from '../containers/index.ts'
@@ -27,8 +27,8 @@ describe('the folders that the platform names', () => {
       count: 3, none: null, missing: undefined, isOn: true, nested: { deep: ['/data/workspace/a b/c.ts'] },
     }
     expect(ownPaths(sent, to)).toEqual({
-      cwd: to, repos: [{ path: `${to}/shop`, branch: 'main' }, { path: '/data/workspaces/other', branch: '/data/home' }],
-      count: 3, none: null, missing: undefined, isOn: true, nested: { deep: [`${to}/a b/c.ts`] },
+      cwd: to, repos: [{ path: join(to, 'shop'), branch: 'main' }, { path: '/data/workspaces/other', branch: '/data/home' }],
+      count: 3, none: null, missing: undefined, isOn: true, nested: { deep: [join(to, 'a b/c.ts')] },
     })
   })
 
@@ -43,7 +43,7 @@ describe('the folders that the platform names', () => {
   })
 
   it('leads nowhere out of the workspace that the same path did not lead to before', () => {
-    expect(ownPaths('/data/workspace/../config', to)).toBe('/opt/nexgile-machine/w/one/config')
+    expect(ownPaths('/data/workspace/../config', to)).toBe(normalize('/opt/nexgile-machine/w/one/config'))
   })
 
   it('in a container is the same value, not a copy', () => {

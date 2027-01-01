@@ -123,7 +123,7 @@ export class ThreadMachinesWorld {
         PATH: `${dirname(unprivilegedBun())}${delimiter}${unprivilegedPath()}`,
         NEXGILE_WORKSPACE_ID: platform.workspaceId, NEXGILE_RUNNER_ID: platform.runnerId, NEXGILE_PLATFORM_URL: platform.url, NEXGILE_RUNNER_TOKEN_ISSUER: platform.issuer, NEXGILE_RUNNER_JWKS_URL: platform.jwksUrl,
         NEXGILE_RUNNER_CREDENTIAL_FILE: join(credentials, 'runner-credential'),
-        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock'),
+        GITHUB_API_URL: gh.apiUrl, GITHUB_WEB_URL: gh.webUrl, NEXGILE_DEV_GH_HOST: gh.ghHost!, NEXGILE_DEV_GH_CA_FILE: caFile, ...(process.platform !== 'win32' && { NEXGILE_GIT_CREDENTIAL_SOCKET: join(tmp, 'git.sock') }),
         NEXGILE_RUNNER_TEST_TIME_SCALE: String(this.options.timeScale ?? 0.05),
         NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1', TMPDIR: tmp, ...devEndpointEnv(this.llm.baseUrl),
         ...(workspaceId ? { NEXGILE_RUNNER_COPY_OF: workspaceId } : {}),
