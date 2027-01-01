@@ -115,8 +115,8 @@ function withoutRunningLines(pages: readonly string[]): string[] {
   })
 }
 
-/** The marks of Studio's converter for Word files, "[deleted: 5 days]", and the ones that `pandoc --track-changes=all` writes. */
-const OPENINGS = /~~|\[(deleted|inserted|moved away from here|moved here|Comment \d+|Reply to comment \d+): |<span class="(deletion|insertion|comment-start|comment-end|paragraph-deletion|paragraph-insertion)"[^<>]*>|\\(?=[^\w\s]|_)/g
+/** The marks of Studio's converter for Word files, "[deleted: 5 days]", the ones that `pandoc --track-changes=all` writes, and a comment of Markdown, which no page shows. */
+const OPENINGS = /~~|<!--|\[(deleted|inserted|moved away from here|moved here|Comment \d+|Reply to comment \d+): |<span class="(deletion|insertion|comment-start|comment-end|paragraph-deletion|paragraph-insertion)"[^<>]*>|\\(?=[^\w\s]|_)/g
 const SPANS: Record<string, string> = { deletion: 'deleted', insertion: 'inserted', 'comment-start': 'comment' }
 const FOLLOWING_WORDS = /^(?:\[inserted: | ?<span class="insertion")/
 /** A bracket that nobody closed within so many characters is a bracket and no mark. */
@@ -165,6 +165,14 @@ function takeApart(raw: string): Pick<ReadDocument, 'text' | 'changes' | 'struck
     if (!found) return { text, changes, struck, comments }
     at = found.index + found[0].length
     if (found[0] === '\\') continue
+    // no page shows it, and somebody can have written a whole order into it
+    if (found[0] === '<!--') {
+      const end = raw.indexOf('-->', at)
+      if (end === -1) { text += found[0]; continue }
+      comments.push({ at: text.length, text: plain(raw.slice(at, end)) })
+      skipTo(end + 3)
+      continue
+    }
     if (found[0] === '~~') {
       const end = raw.indexOf('~~', at)
       if (end === -1 || end - at > LONGEST_MARK || end === at) { text += '~~'; continue }

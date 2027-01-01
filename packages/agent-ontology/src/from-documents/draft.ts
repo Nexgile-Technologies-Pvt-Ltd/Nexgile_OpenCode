@@ -82,7 +82,7 @@ export function readDocuments(documents: readonly WrittenDocument[]): ReadDocume
 }
 
 function partsOf(documents: readonly ReadDocument[]): DocumentPart[] {
-  const parts = documents.flatMap(documentParts)
+  const parts = documents.flatMap((document) => documentParts(document))
   const questions = parts.length + estimatedRounds(textOf(parts)).rounds
   if (questions > MOST_QUESTIONS) throw new TooMuchText(`These documents would need ${questions} questions to the model, and ${MOST_QUESTIONS} are possible at once. Give fewer of them.`)
   return parts

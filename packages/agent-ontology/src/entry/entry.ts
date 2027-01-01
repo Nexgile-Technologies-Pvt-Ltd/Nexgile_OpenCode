@@ -70,6 +70,8 @@ export interface MapEntry {
   origin?: string
   /** What the machine found last, as text. The same find again is no news. */
   lastFound?: string
+  /** The sentences of papers that were offered last for an entry of a person, as a digest: what somebody turned down does not come back. */
+  offered?: string
   proposals?: Proposal[]
 }
 
