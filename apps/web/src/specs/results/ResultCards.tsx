@@ -44,11 +44,12 @@ export function ResultCards({ shown = RESULT_NUMBERS, numbers, points, linkOf, i
   )
 }
 
-const CARD = `${SPECS_PANEL} relative flex h-full min-w-0 flex-col gap-1.5 px-4 py-3`
+/** As high before its number is there as after: a card with little to say would pull up what stands below it. */
+const CARD = `${SPECS_PANEL} relative flex h-full min-h-47 min-w-0 flex-col gap-1.5 px-4 py-3`
 
 function Skeleton() {
   const bar = (size: string) => <span className={`block max-w-full rounded bg-foreground/[0.07] motion-safe:animate-pulse ${size}`} />
-  return <div aria-hidden="true" className={`${CARD} min-h-47 gap-3`}>{bar('h-4 w-44')}{bar('h-7 w-24')}{bar('h-5 w-20')}{bar('h-3 w-52')}{bar('h-3 w-64')}</div>
+  return <div aria-hidden="true" className={`${CARD} gap-3`}>{bar('h-4 w-44')}{bar('h-7 w-24')}{bar('h-5 w-20')}{bar('h-3 w-52')}{bar('h-3 w-64')}</div>
 }
 
 function Card({ name, n, points, linkOf, isCounting, onRetry }: { name: ResultNumberName; n: ResultNumber } & Omit<ResultCardsProps, 'numbers' | 'shown'>) {

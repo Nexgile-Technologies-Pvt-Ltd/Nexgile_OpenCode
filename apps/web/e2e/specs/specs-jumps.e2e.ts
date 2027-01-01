@@ -9,7 +9,7 @@ const WINDOWS = [
   {
     window: 'on a computer',
     size: { width: 1440, height: 900 },
-    pages: (home: string, project: string): string[] => [home, `${home}/results`, `${project}/knowledge`, `${project}/results`, `${project}/changes/new`, `${project}/settings/members`, `${project}/feedback/connect?open=form`],
+    pages: (home: string, project: string): string[] => [home, `${home}/results`, `${project}/knowledge`, `${project}/results`, `${project}/changes/new`, `${project}/settings/members`, `${project}/tools`, `${project}/feedback/connect?open=form`],
   },
   {
     window: 'on a phone',
