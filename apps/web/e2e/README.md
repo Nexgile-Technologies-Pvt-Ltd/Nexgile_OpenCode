@@ -76,6 +76,20 @@ focus to a button that is still locked or not there yet, the focus is lost, and 
 the top of the page again. Run a changed page once with it when its code moves the focus after an answer. A test that
 measures time fails with it, and that says nothing.
 
+### Every press once more
+
+```bash
+NEXGILE_E2E_PRESS_AGAIN=twice NEXGILE_E2E_PRESS_AGAIN_LOG=/tmp/again.jsonl bun run test:e2e:web -- studio/branches.e2e.ts --project=chromium
+```
+
+For the tests of Studio (`support/press-again.ts`). Every button that changes something is pressed a second time by itself: with `twice`
+while the service still works on the first press, with `lost` after the answer to the first one got lost. The person of the test
+then has to get to the same end as without it, so the tests stay as they are. Each press is a line of the log: the route,
+whether it was sent with a key, and what the second press did. `locked`, `gone` and `same key` are right. `another key` or
+`no key` means that the service did it twice, or refused the second one: look whether the page then says the truth.
+
+A test that counts requests, or that holds or refuses an answer itself, can fail with it, and that says nothing.
+
 ## Fixtures
 
 Import `test` and `expect` from `support/fixtures.ts`, never from `@playwright/test`:
