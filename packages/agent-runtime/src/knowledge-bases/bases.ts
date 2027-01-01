@@ -196,7 +196,10 @@ export class KnowledgeBases {
 
   /** `withoutDays`: the field by whose day the documents should count, when none of them has one in the newest version. For whoever changes the base. */
   async get(areaId: string, asker: Asker, id: string): Promise<BaseView & { withoutDays: string | null }> {
-    const users = await this.parts.usersOf(areaId)
+    return this.withUsers(areaId, asker, id, await this.parts.usersOf(areaId))
+  }
+
+  private withUsers(areaId: string, asker: Asker, id: string, users: ReadonlyMap<string, BaseUser[]>): Promise<BaseView & { withoutDays: string | null }> {
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
       const rows = await listBases(tx, [id])
@@ -229,13 +232,15 @@ export class KnowledgeBases {
   async make(areaId: string, asker: Asker, { id, ...settings }: NewBaseSettings & { id: string }): Promise<BaseView> {
     if (!mayMake(asker)) throw new BaseRefused('not_allowed', 'This needs the role administrator or builder in this area.')
     const { store, clock } = this.parts
+    // what the answer needs of the object store comes first: where that is away, nobody hears "not done" about a base that is there, and "the name is taken" when they ask again
+    const users = await this.parts.usersOf(areaId)
     await store.inArea(areaId, async (tx) => {
       await lockBases(tx)
       if ((await listBases(tx)).length >= MOST_BASES) throw new BaseRefused('too_many', `This area has ${MOST_BASES} knowledge bases, and there can be no more.`)
       if (!(await addBase(tx, { ...settings, id, madeBy: madeByOf(asker), settings: USUAL_SETTINGS }, clock.now()))) throw new BaseRefused('exists', `There is a knowledge base with the name "${id}" already. Choose another one.`)
       await addAreaEvent(tx, clock, { type: 'base.made', v: 1, actor: actorOf(madeByOf(asker)), details: { base: id, ...saidOf({ ...settings, writers: settings.writers ?? [], labels: settings.labels ?? [], examples: settings.examples ?? [], reading: settings.reading ?? null }) } })
     }, 'bases.make')
-    return this.get(areaId, asker, id)
+    return this.withUsers(areaId, asker, id, users)
   }
 
   /**
