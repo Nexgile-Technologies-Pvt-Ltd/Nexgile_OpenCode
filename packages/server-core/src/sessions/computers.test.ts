@@ -166,6 +166,16 @@ describe('the computers of a person in a chat', () => {
       expect(words).toContain('.xlsx: open')
       for (const path of ['/a/..', '/a/x\u0000y', '/']) expect(await use(chat(), 'computer_read', { path })).toContain('copy is at')
     })
+    it('comes without a copy when the disk of the workspace takes no more', async () => {
+      mkdirSync(join(root, 'sessions', 'chat', 'data'), { recursive: true })
+      // nothing can be written where a file stands in the way of the folder
+      writeFileSync(join(root, 'sessions', 'chat', 'data', 'computer'), '')
+      const words = await use(chat(), 'computer_read', { path: FILE })
+      expect(words).toContain('a;1200')
+      expect(words).not.toContain('copy')
+      answers = () => ({ said: read({ isText: false }), content: Buffer.from([0, 1, 2]) })
+      expect(await use(chat(), 'computer_read', { path: FILE })).toEndWith('the copy of it could not be kept in the workspace. Look whether its disk is full.')
+    })
     it('some lines of it leave no copy, and say whether there are more', async () => {
       answers = () => ({ said: read({ version: null, lines: { from: 5, count: 2, isMore: true } }), content: Buffer.from('e\nf\n') })
       const words = await use(chat(), 'computer_read', { path: FILE, from_line: 5, lines: 2.7 })
