@@ -188,6 +188,8 @@ async function erpOfBoth(page: Page, org: TestOrg, run: (runtime: Awaited<Return
     await toldOf(page.request, org, ['erp'])
     await open(page, org)
     await found(page, 'erp').locator('[data-found-yes]').click()
+    // the way of Cowork is ready before the answer is here: who leaves the page earlier takes the press with them
+    await expect(found(page, 'erp')).toHaveCount(0)
     await expect(row(page, 'erp')).toHaveAttribute('data-source-state', 'ready')
     await run(runtime, id)
   } finally {
