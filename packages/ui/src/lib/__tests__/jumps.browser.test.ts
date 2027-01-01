@@ -138,6 +138,36 @@ describe.skipIf(typeof browser === 'string')('NEXGILE_E2E_JUMPS', () => {
     expect(jump!.from - jump!.to!).toBe(150)
   })
 
+  test('a box that begins somewhere else is no jump while what is read in it stays', async () => {
+    const box = (page: Page, inIt: string) => page.evaluate((html) => { document.body.innerHTML = `<h1 style="margin:0;height:50px">Basket</h1><section style="height:300px">${html}</section>` }, inIt)
+    const facts = '<p id="facts" style="margin:0;height:50px">You look after it</p>'
+    /** The name above the box goes, and this comes into the box. */
+    const nameGoes = (page: Page, html: string, where: InsertPosition = 'afterbegin') =>
+      page.evaluate(([words, at]) => {
+        document.querySelector('h1')!.remove()
+        document.querySelector('section')!.insertAdjacentHTML(at, words)
+      }, [html, where] as const)
+    const empty = await jumpsOf(async (page) => {
+      await box(page, '')
+      await page.waitForTimeout(600)
+      await nameGoes(page, '<h1>Basket</h1><p>The text</p>')
+    })
+    expect(empty).toEqual([])
+    const name = '<h1 style="margin:0;height:50px">Basket</h1>'
+    const inIt = await jumpsOf(async (page) => {
+      await box(page, facts)
+      await page.waitForTimeout(600)
+      await nameGoes(page, name)
+    })
+    expect(inIt).toEqual([])
+    const without = await jumpsOf(async (page) => {
+      await box(page, facts)
+      await page.waitForTimeout(600)
+      await nameGoes(page, '<p>The text</p>', 'beforeend')
+    })
+    expect(without.map(({ from, to }) => [from, to])).toEqual([[50, 0]])
+  })
+
   test('without a file the browser stays as it is', () => {
     const one = { newContext: async () => { throw new Error('not asked') } }
     expect(withJumps(one, '').newContext).toBe(one.newContext)
