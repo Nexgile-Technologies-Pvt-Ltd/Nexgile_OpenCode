@@ -207,6 +207,17 @@ describe('who sees what', () => {
     expect((await m.source('board-numbers', m.P.owner)).ways).toHaveLength(2)
   })
 
+  test('one system that Cowork has twice, once for one person: nobody else hears that there is a second way, and nobody is told that it is gone', async () => {
+    await m.connect('CRM', CRM)
+    const second = await m.connect('CRM with salaries', CRM, { people: [m.P.owner] })
+    expect((await m.join('crm', cowork(second))).ways).toHaveLength(2)
+    const before = m.answers.length
+    expect(await m.source('crm', m.P.editor)).toMatchObject({ state: 'ready', tables: 1, ways: [{ name: 'CRM', state: 'ready' }] })
+    expect((await m.list(m.P.editor)).items[0]!.ways).toHaveLength(1)
+    expect(m.answers.slice(before).join()).not.toContain('salaries')
+    expect((await m.source('crm', m.P.owner)).ways).toHaveLength(2)
+  })
+
   test('what only a Runtime reaches is for those who look after the databases, until they open it, and closes when Cowork loses its way', async () => {
     const house = await m.runtime('House')
     const told = await m.tells(house, 'mes', place(`mes.${NETWORK}`, 'mes'))
