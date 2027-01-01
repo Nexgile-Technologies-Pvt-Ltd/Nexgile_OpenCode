@@ -27,11 +27,11 @@ export function UnderLoad({ client, orgId }: { client: LoadClient; orgId: string
       <h2 id={id} className="text-title font-semibold">{t('companyMap.quality.load.title')}</h2>
       {value === null ? <NotRead error={load.error} reading={load.reading} onRetry={load.again} /> : (
         <>
-          <dl className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] text-label-sm [&_dd]:border-b [&_dd]:border-border [&_dd]:py-2 [&_dt]:border-b [&_dt]:border-border [&_dt]:py-2 [&_dt]:pr-3 [&_dt]:text-secondary">
+          <dl className="grid min-w-0 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] text-label-sm">
             {loadLines(value).map(({ name, label, text, hint }) => (
               <div key={name} className="contents">
-                <dt className="wrap-anywhere">{t(label.key, label.with)}</dt>
-                <dd className="wrap-anywhere tabular-nums" data-load={name} title={hint}>{t(text.key, text.with)}</dd>
+                <dt className="border-b border-border py-2 pr-3 wrap-anywhere text-secondary">{t(label.key, label.with)}</dt>
+                <dd className="border-b border-border py-2 wrap-anywhere tabular-nums" data-load={name} title={hint}>{t(text.key, text.with)}</dd>
               </div>
             ))}
           </dl>

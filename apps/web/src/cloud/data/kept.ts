@@ -15,7 +15,6 @@ export interface KeptPlace {
   slug: string
 }
 
-export const keptPagesPath = (orgSlug: string, pageId: string | null = null): string => `/o/${encodeURIComponent(orgSlug)}/agents/data${pageId === null ? '' : `/${encodeURIComponent(pageId)}`}`
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** What stands behind `/agents/data/`. `isWrong`: it can be no page. */
 export function pageOf(rest: string): { pageId: string | null; isWrong: boolean } {
