@@ -1,7 +1,7 @@
 /** Loads the code of a page, or of a large part of one, and shows it. A mistake in one page leaves the frame around it, with the way to the other pages. */
 import { Component, useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { ConsolePage, ConsolePageProps } from '../pages/index.ts'
-import { useConnection, useConsole, useTexts } from '../state/console.tsx'
+import { FromHere, useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Waiting } from '../ui/Page.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
@@ -60,7 +60,9 @@ function Opened<Props extends object>({ page, onShown, ...rest }: Opens<Props>) 
   if (!Loaded) return hasFailed ? <NotLoaded again={load} /> : <Waiting />
   return (
     <PageGuard fallback={<Broken />}>
-      <Loaded {...props} />
+      <FromHere>
+        <Loaded {...props} />
+      </FromHere>
     </PageGuard>
   )
 }

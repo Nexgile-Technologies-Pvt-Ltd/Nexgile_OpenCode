@@ -684,6 +684,8 @@ An answer can get lost, a request may never arrive, and a session can be over at
 | Then the Runtime answers, and it was done | Sees it in what it has read, and goes on as after an answer. For a row that is gone then, `useLostRemoval` in the list says it: the row calls its first function when the answer came, and the second when it got lost |
 | Then the Runtime answers, and it was not done | `NoAnswer` says so. Everything that was written is still there |
 | The session was over | Shows `ErrorNotice`. After the person has signed in again, it says that nothing was done and that it can be sent now |
+| The page hears that it is done before the answer comes, such as of a deletion | Says it once, and never that the thing "does not exist": it remembers at the press that its person is leaving (`isGone` in `src/state/lost.ts`) |
+| The person has gone on to another page before the answer came | Takes nobody away: `address.go` of a page works only while that page is open. Where one page shows one of several things, such as the alert that is open, what leads on goes over `useWayOn()`, which also knows whether the person is still there. |
 
 - `Button` keeps the keyboard at its place: a button that is `disabled` while its request is on its way gets the focus back afterwards. Nobody has to write this again (`src/ui/use-kept-focus.ts`).
 - `ReasonDialog` does all of it for a button with a reason: give it `at`, `refresh` and `hasArrived`, or `goesAway` when the button is not there any more after it was done, and in `said` the sentence that is read out when it is closed. When somebody else can change the thing meanwhile, `onOpen` is the moment to remember what the person has before them: send that version, and never put a newer text over what they write.

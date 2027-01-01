@@ -18,6 +18,24 @@ export const failureOf = (error: unknown): ApiError | Lost => (error instanceof 
 export const isHeard = (at: number | null | undefined, since: number): boolean => (at ?? 0) > since
 
 /**
+ * For the page of what a person deletes: it is gone then, whoever did it. `onLeave`: from now on, "it does not exist" is no mistake, because the news can come before the
+ * answer, or instead of it. False: the Runtime said no, or the answer is here, and the page goes on by itself.
+ */
+export async function isGone(work: Promise<unknown>, onLeave: (isLeaving: boolean) => void): Promise<void> {
+  onLeave(true)
+  try {
+    await work
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    if (error.code !== 'not_found') {
+      onLeave(false)
+      throw error
+    }
+  }
+  onLeave(false)
+}
+
+/**
  * For what a person takes away: its row, with the button, is gone when it was done, so the page has to say it, in `onGone`. Of the two functions that come back, call the first
  * when the answer says that it was done, and the second when the answer got lost: as soon as an answer has it no more, `onGone` runs too. It runs once, also when the
  * person has pressed again in between. `question`: what the page asks for now. Another search does not show it either, which says nothing.

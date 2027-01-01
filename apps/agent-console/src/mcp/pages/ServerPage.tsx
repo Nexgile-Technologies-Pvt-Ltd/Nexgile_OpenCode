@@ -24,14 +24,15 @@ export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string
   const leadOn = useWayOn()
   const connection = known.data?.connections.find((one) => one.name === name)
   const isGone = known.data !== undefined && !connection
-  const [isUnsure, setUnsure] = useState(false)
-  // this person has taken it away, and only the answer got lost
-  const wasRemoved = isGone && isUnsure
+  const [isLeaving, setLeaving] = useState(false)
+  // this person has taken it away, and the answer comes later than the news, or never
+  const wasRemoved = isGone && isLeaving
   useEffect(() => {
     if (!wasRemoved) return
     voice.say(t('mcp.removed', { name: visible(name) }))
     leadOn(serversPath(area.id))
   }, [wasRemoved])
+  if (wasRemoved) return null
   if (isGone) {
     return (
       <>
@@ -46,13 +47,13 @@ export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string
     <>
       <BackToList area={area.id} />
       <Page title={visible(name)} known={known}>
-        {known.data && connection && <One key={name} area={area} connection={connection} servers={known.data} known={known} onUnsure={() => setUnsure(true)} />}
+        {known.data && connection && <One key={name} area={area} connection={connection} servers={known.data} known={known} onLeave={setLeaving} />}
       </Page>
     </>
   )
 }
 
-function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; connection: Connection; servers: Servers; known: Shown<Servers>; onUnsure(): void }) {
+function One({ area, connection, servers, known, onLeave }: { area: AreaOfMe; connection: Connection; servers: Servers; known: Shown<Servers>; onLeave(is: boolean): void }) {
   const { t } = useTexts()
   const { voice, client } = useConsole()
   const leadOn = useWayOn()
@@ -92,12 +93,13 @@ function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; c
               title={t('mcp.remove.title', { name: visible(connection.name) })}
               confirm={t('mcp.remove')}
               reasonLabel={t('changes.reason')}
-              send={(reason) =>
-                client('settings.back', { params: { area: area.id, name: `connections.${connection.name}` }, body: { to: 0, replaces: connection.change, reason } }).catch((error: unknown) => {
-                  if (!(error instanceof ApiError)) onUnsure()
+              send={(reason) => {
+                onLeave(true)
+                return client('settings.back', { params: { area: area.id, name: `connections.${connection.name}` }, body: { to: 0, replaces: connection.change, reason } }).catch((error: unknown) => {
+                  if (error instanceof ApiError) onLeave(false)
                   throw error
                 })
-              }
+              }}
               failed={(failure) => <Refused failure={failure} />}
               refresh={() => void known.refresh()}
               at={known.at}

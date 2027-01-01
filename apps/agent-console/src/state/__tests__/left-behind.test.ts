@@ -44,13 +44,24 @@ test('whoever is still there reads it in its place: another search of the same p
 
 test('nothing is told of what only looked, of what was broken off, and of a session that is over: every page says that', () => {
   const { address, left, told } = person()
-  const quiet = (['connections.test', 'runs.use_computer', 'my_tours.keep', 'changes.see', 'files.go_on', 'mcp_servers.look_again'] as const).map((route) => left.sends(route))
+  const quiet = (['connections.test', 'runs.use_computer', 'my_tours.keep', 'changes.see', 'files.go_on', 'mcp_servers.look_again', 'runs.program_again', 'rule_measures.go'] as const).map((route) => left.sends(route))
   const [aborted, signedOut] = [left.sends('approvals.decide'), left.sends('approvals.decide')]
   address.go('areas/finance/runs')
   for (const failed of quiet) failed(no())
   aborted(new DOMException('gone', 'AbortError'))
   signedOut(no(401, 'not_signed_in'))
   expect(told()).toEqual([])
+})
+
+test('what somebody deletes that is gone already is deleted, and any other answer to it is told', () => {
+  const { address, left, told } = person()
+  const [gone, other, changed] = [left.sends('releases.delete'), left.sends('releases.delete'), left.sends('secrets.drop')]
+  address.go('areas/finance/runs')
+  gone(no(404, 'not_found'))
+  expect(told()).toEqual([])
+  other(no())
+  changed(no(404, 'not_found'))
+  expect(told().map(([, , code]) => code)).toEqual(['conflict', 'not_found'])
 })
 
 test('the last three are kept, and whoever listens hears of each change', () => {

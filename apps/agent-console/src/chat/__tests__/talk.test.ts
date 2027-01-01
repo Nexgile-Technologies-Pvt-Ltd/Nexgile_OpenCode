@@ -211,7 +211,8 @@ describe('a conversation on a page', () => {
     const again = made({ messages: [...old, ...at(1, turn(3))], events: 40 }, { messages: at(2, turn(3)), events: 30 }, { messages: [...old, ...at(2, turn(3))], events: 30 })
     await until(() => again.talk.get().messages.length === 6)
     again.back()
-    await until(() => again.talk.get().messages.at(-1)!.at.startsWith('2027-01-02'))
+    // the other messages are there a moment before it knows that they stand in the place of these
+    await until(() => again.talk.get().cutAfter !== null)
     expect(again.talk.get()).toMatchObject({ messages: [...old, ...at(2, turn(3))], cutAfter: 6 })
   })
 

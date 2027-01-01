@@ -104,14 +104,15 @@ function Shown({ area, name, settings }: { area: AreaOfMe; name: string; setting
   const id = useId()
   // the answer to it can get lost: then the page knows that the policy is gone before its question does, which has to say it
   const [isTaking, setTaking] = useState(false)
+  const isGoing = isTaking && known.error?.code === 'not_found'
   return (
     <Page
-      title={t('guard.policy', { title })} known={known} above={<ToAll area={area} />}
+      title={t('guard.policy', { title })} known={isGoing ? { ...known, error: null } : known} above={<ToAll area={area} />}
       actions={
         settings && setting && (setting.value !== null || isTaking) && (
           <div className="flex flex-wrap gap-2">
             {setting.value !== null && <LinkButton to={guardPath(area.id, 'policies', name, 'change')}>{t('changes.change')}</LinkButton>}
-            <TakeAway area={area} name={name} setting={setting} settings={settings} onOpen={() => setTaking(true)} />
+            <TakeAway area={area} name={name} setting={setting} settings={settings} onTaking={setTaking} />
           </div>
         )
       }
@@ -227,7 +228,7 @@ function Rules({ policy }: { policy: unknown }) {
   )
 }
 
-function TakeAway({ area, name, setting, settings, onOpen }: { area: AreaOfMe; name: string; setting: Setting; settings: PolicySettings; onOpen(): void }) {
+function TakeAway({ area, name, setting, settings, onTaking }: { area: AreaOfMe; name: string; setting: Setting; settings: PolicySettings; onTaking(is: boolean): void }) {
   const { client, texts: { t } } = useConsole()
   const leadOn = useWayOn()
   const sending = useSending({ ...settings, setting })
@@ -236,9 +237,10 @@ function TakeAway({ area, name, setting, settings, onOpen }: { area: AreaOfMe; n
     <ReasonDialog
       label={t('guard.takeAway')} title={t('guard.takeAway.title', { name: visible(name) })} confirm={t('guard.takeAway.now')} offBecause={sending.offBecause} confirmLook="danger" leave={t('changes.back.leave')} reasonLabel={t('changes.reason')}
       onOpen={() => {
-        onOpen()
+        onTaking(true)
         sending.open()
       }}
+      onClose={() => onTaking(false)}
       send={(reason) => sending.send((replaces) => client('settings.back', { params: { area: area.id, name: setting.name }, body: { to: 0, replaces, reason } }))}
       failed={sending.failed} refresh={settings.refresh} at={settings.at} hasArrived={sending.hasArrived}
       // the page that comes says it

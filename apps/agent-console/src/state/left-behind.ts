@@ -3,7 +3,7 @@
  * was done: a yes to an approval, for which a run still waits. It stands over every page until they close it or go back there (`shell/LeftBehind.tsx`).
  */
 import { ApiError, Unreachable } from '../api/client.ts'
-import type { RouteId } from '../api/routes.ts'
+import { API_ROUTES, type RouteId } from '../api/routes.ts'
 import type { Address } from './address.ts'
 
 export interface Left {
@@ -22,8 +22,8 @@ const MOST = 3
 const QUIET = new RegExp(
   [
     String.raw`^(?:sign_in|my_tours|outside_page)\.`,
-    String.raw`^(?:files\.(?:begin|go_on|drop|read_page)|(?:knowledge_facts|guard)\.ask|changes\.check_seal|runs\.use_\w+)$`,
-    String.raw`\.(?:look\w*|see|unsee|search|find|draft|try(?!_now)\w*|test\w*|list_indexes|service_tools|compare|keep|for_package|begin_file|go_on_with_file|drop\w*)$`,
+    String.raw`^(?:files\.(?:begin|go_on|drop|read_page|link)|(?:knowledge_facts|guard)\.ask|changes\.check_seal|connections\.check\.account|case_sets\.open|rule_measures\.go|runs\.(?:use_\w+|program_again))$`,
+    String.raw`\.(?:look\w*|see|unsee|search|find|draft|try(?!_now)\w*|test\w*|list_indexes|service_tools|compare|keep|for_package|begin_file|go_on_with_file|drop_file)$`,
   ].join('|'),
 )
 
@@ -52,6 +52,8 @@ export class LeftBehind {
     const title = this.headingNow()
     return (error) => {
       const isNo = error instanceof ApiError
+      // what somebody deletes that is not there any more is deleted
+      if (isNo && error.code === 'not_found' && (API_ROUTES[route].method === 'DELETE' || /\.(?:delete|remove)/.test(route))) return
       if (this.address.pages === pages || title === '' || !(isNo ? error.status !== 401 : error instanceof Unreachable)) return
       this.set([...this.all, { id: ++this.count, title, to, error: isNo ? error : null }].slice(-MOST))
     }

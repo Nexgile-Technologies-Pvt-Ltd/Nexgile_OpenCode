@@ -4,6 +4,7 @@ import { ApiError } from '../../api/client.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
+import { isGone } from '../../state/lost.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -17,17 +18,6 @@ import { fromProgram, kindText } from '../words.ts'
 import { SetKind, type SetKindProps, WeightLines } from './Weight.tsx'
 
 const MOST_TEXT = 2000
-
-/** What was to be deleted is gone, whoever did it. `onLost`: no answer came, and it is gone then, or still there. */
-export async function isGone(work: Promise<unknown>, onLost: () => void): Promise<void> {
-  try {
-    await work
-  } catch (error) {
-    if (error instanceof ApiError && error.code === 'not_found') return
-    if (!(error instanceof ApiError)) onLost()
-    throw error
-  }
-}
 
 interface Version {
   version: number
@@ -84,11 +74,11 @@ export interface EntryCardProps {
   at: number | null
   refresh(): void
   /** No answer came to a deletion. */
-  onLost?(): void
+  onLeave?(isLeaving: boolean): void
   onDeleted(): void
 }
 
-export function EntryCard({ area, timeZone, number, versions, until, isHeld, weight = null, children, change, at, refresh, onLost = () => undefined, onDeleted }: EntryCardProps) {
+export function EntryCard({ area, timeZone, number, versions, until, isHeld, weight = null, children, change, at, refresh, onLeave = () => undefined, onDeleted }: EntryCardProps) {
   const { t, language } = useTexts()
   const id = useId()
   const [now, ...before] = versions as [OneText, ...OneText[]]
@@ -133,7 +123,7 @@ export function EntryCard({ area, timeZone, number, versions, until, isHeld, wei
               confirm={t('memory.delete.now')}
               reasonLabel={change.reasonLabel}
               onOpen={look}
-              send={(reason) => isGone(change.delete({ version: seen.version }, reason), onLost)}
+              send={(reason) => isGone(change.delete({ version: seen.version }, reason), onLeave)}
               failed={failed}
               refresh={refresh}
               at={at}

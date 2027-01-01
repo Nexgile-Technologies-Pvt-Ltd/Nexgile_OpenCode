@@ -84,8 +84,10 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     turnedOn({ made: those.length - waits, waits })
   }, [hasProposals])
   const one = open.kind === 'alert' ? data?.alerts.find(({ alert }) => alert === open.alert) : undefined
-  const removed = (): void => {
-    seen.current = null
+  const removed = (alert: string): void => {
+    // the list knew it before the answer came, and has said it
+    if (seen.current === null) return
+    if (seen.current === alert) seen.current = null
     goOn({ kind: 'nothing' }, 'alerts.said.removed')
   }
   // when the answer was lost, the list can know that it is gone before the dialog does, and the dialog goes away with the form
@@ -96,7 +98,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
     if (one) seen.current = one.alert
   }, [one?.alert])
   useEffect(() => {
-    if (isMine) removed()
+    if (isMine) removed(seen.current!)
   }, [isMine])
   return (
     <Page
@@ -164,7 +166,7 @@ function Everything({ area, known, changing }: { area: AreaOfMe; known: Known; c
                     if (open.kind === 'new') goOn(next, text)
                     else setDone({ text, at: pathTo(area.id, next) })
                   }}
-                  onRemoved={removed}
+                  onRemoved={() => removed(one!.alert)}
                 />
               ) : (
                 one && <AlertFacts area={area} one={one} />

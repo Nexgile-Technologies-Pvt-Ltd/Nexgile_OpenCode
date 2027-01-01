@@ -162,16 +162,26 @@ export class Address {
   /**
    * `go` for what leads on when an answer comes, such as to what was made, or back to the list after a deletion. Taken at the press, it goes only as long as the person is
    * still there: whoever went on to another page before the answer came stays on that page. Only from what is gone they are led to its list, also when they went away and came
-   * back. It says whether it went.
+   * back; from a form for a new one they are not, because they may have begun with the next. It says whether it went.
    */
   wayOn(): (path: string, options?: Going) => boolean {
     const [visits, from] = [this.visits, withoutQuestion(this.here())]
     return (path, options) => {
-      const isGone = withoutQuestion(this.here()) === from && from.startsWith(`/${withoutQuestion(path)}/`)
+      const isGone = withoutQuestion(this.here()) === from && !from.endsWith('/new') && from.startsWith(`/${withoutQuestion(path)}/`)
       if (this.visits !== visits && !isGone) return false
       this.go(path, options)
       return true
     }
+  }
+
+  /**
+   * The address as the page that is open has it: its `go` leads on only from there, whoever calls it and however late. So nobody is taken away who is on another page by
+   * then. Where one page shows one of several things, `wayOn` also knows whether the same one is still open.
+   */
+  ofPage(): Address {
+    const [pages, leadOn] = [this.pages, this.wayOn()]
+    const go: Address['go'] = (to, how) => void (this.pages === pages ? this.go(to, how) : leadOn(to, how))
+    return Object.create(this, { go: { value: go } }) as Address
   }
 
   close(): void {

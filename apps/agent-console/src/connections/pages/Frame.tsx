@@ -57,7 +57,7 @@ function PanelHead({ title, about, actions, isNew, id }: Head & { id?: string })
     const [isFirst, on] = [isNew.current, document.activeElement]
     isNew.current = false
     if (address.hasMoved && (on === document.body || (isFirst && !on?.matches('select, input, textarea')))) heading.current?.focus()
-  }, [address, isNew])
+  }, [isNew])
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <h2 ref={heading} id={id} tabIndex={-1} className="min-w-0 text-title wrap-anywhere">

@@ -107,6 +107,7 @@ export const LATE = [
   'inbox.together',
   'inbox.unknown',
   'inbox.when',
+  'inbox.why',
   'inside',
   'judged',
   'keeps',

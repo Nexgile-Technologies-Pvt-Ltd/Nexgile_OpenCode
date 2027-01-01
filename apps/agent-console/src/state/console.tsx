@@ -148,6 +148,15 @@ export function InOtherWords({ words, children }: { words(texts: Texts): Texts; 
   return <Context.Provider value={own}>{children}</Context.Provider>
 }
 
+/** What a page does later than its person leads nowhere once they are on another page (`Address.ofPage`). */
+export function FromHere({ children }: { children: ReactNode }) {
+  const shared = useConsole()
+  usePlace()
+  const { pages } = shared.address
+  const own = useMemo<Shared>(() => ({ ...shared, address: shared.address.ofPage() }), [shared, pages])
+  return <Context.Provider value={own}>{children}</Context.Provider>
+}
+
 export function useConsole(): Shared {
   const shared = useContext(Context)
   if (!shared) throw new Error('A page of the Console stands outside of its ConsoleProvider')
