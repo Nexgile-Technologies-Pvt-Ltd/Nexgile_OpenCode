@@ -187,8 +187,12 @@ async function expectRight(program: OwnProcess, months: readonly string[]): Prom
 test(`two programs are killed at random places while the files of ${MONTHS} months come in: each is opened, locked and confirmed once`, async () => {
   const falling = new Programs(() => t, () => settings)
   const months = monthsOf(2031, MONTHS)
-  /** One of three lives is long enough to take over what another one has left: it has to see it stand still for ten seconds. */
-  const lifeMs = () => (Math.random() < 0.65 ? 200 + Math.random() * 1800 : 11_000 + Math.random() * 4000)
+  /**
+   * Each third life is long enough to take over what another one has left, which it has to see stand still for ten seconds, and to get on with it, also on a slow
+   * machine. By turns and not by luck: with many short ones in a row, or long ones that end as soon as the ten seconds are over, nothing gets done.
+   */
+  let lives = 0
+  const lifeMs = () => (++lives % 3 !== 0 ? 200 + Math.random() * 1800 : 11_000 + Math.random() * 12_000)
   const falls = await falling.while([...months.map(async (month) => { await Bun.sleep(Math.random() * 10_000); await begins(falling, month) }), untilSame('the runs', () => runsOf(t, WORKFLOW, '203'), allDone(months), 180_000)], 12, lifeMs)
   for (const program of [...falling.running]) await falling.end(program, 'SIGTERM')
   const program = await falling.start()
