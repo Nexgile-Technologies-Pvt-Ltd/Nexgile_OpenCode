@@ -136,8 +136,8 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const asked = place.show === 'features' ? 'state' : place.show
   const system = useMapLevel(client, org.orgId, project.id, SYSTEM, asked)
   const part = useMapLevel(client, org.orgId, project.id, place.part, asked)
-  // the view Text has its documents first: where the features live stands above them, and is asked when the map is there
-  const features = useMapFeatures(client, org.orgId, project.id, isFull && (view !== 'text' || system.map !== null))
+  // also for the view Text at once: where they live stands above the documents, which wait for it for a moment (`holdsText`)
+  const features = useMapFeatures(client, org.orgId, project.id, isFull)
   const at = useMemo(() => ({ orgSlug: org.slug, projectKey: project.key }), [org.slug, project.key])
   const isPartly = seesLess(project)
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
