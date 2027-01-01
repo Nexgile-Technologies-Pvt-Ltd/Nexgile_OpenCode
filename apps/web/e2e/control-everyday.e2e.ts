@@ -193,6 +193,8 @@ test('somebody who may decide nothing of it: an Editor and a Viewer are offered 
       for (const [name] of SETTINGS) {
         await own.goto(`/o/${org.slug}/settings/${name}`)
         await hasLoaded(own)
+        // on a busy machine the page can still be empty here, and an empty page would count as one that opens
+        await expect(own.locator('main h1').first()).toBeVisible({ timeout: 60_000 })
         const closed = own.getByText(german['web.settings.notAllowedTitle']!, { exact: true })
         if (await closed.count() > 0) continue
         opens.push(name)

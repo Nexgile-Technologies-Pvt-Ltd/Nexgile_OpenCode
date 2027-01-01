@@ -88,7 +88,7 @@ test('@slow a chat asks two sources with one question, and the panel beside it s
 
   // beside the chat stands the last one; the button at the card brings its own
   await expect(panel(page)).toBeVisible()
-  await expect(plan(page).locator('[data-step]')).toHaveCount(4, { timeout: 15_000 })
+  await expect(plan(page).locator('[data-step]')).toHaveCount(5, { timeout: 15_000 })
   await page.getByRole('button', { name: words('plan.title') }).click()
   await expect(plan(page).getByRole('heading', { name: words('plan.title') })).toBeFocused()
   const id = await answer.locator('[data-worked-out-of]').getAttribute('data-worked-out-of')
@@ -98,9 +98,12 @@ test('@slow a chat asks two sources with one question, and the panel beside it s
   await expect(step(page, 2)).toContainText(`Support: Account, for the ${WITH_COMPLAINT} values of “Customer number” that step 1 found`)
   await expect(step(page, 3)).toContainText(`ERP: Invoice, for the ${WITH_COMPLAINT} values of “Customer number” that step 2 found`)
   await expect(step(page, 3).locator('[data-step-took]')).toContainText(/\d+ rows?.*(ms|s).*read/)
-  await expect(step(page, 4)).toContainText('Here: put together by Customer number')
-  await expect(step(page, 4)).toContainText(words('plan.nothingKept'))
-  // the invoice knows the number of its customer, so the table of the customers of the ERP was not asked: the line goes to the customer all the same
+  // the invoice knows the number of its customer, so the answer does not need the customers of the ERP: they are asked only to count what finds no partner there
+  await expect(step(page, 4)).toContainText(`ERP: ${words('plan.partners', { what: 'Debtor' })}`)
+  await expect(step(page, 4)).toContainText(words('end.ok'))
+  await expect(step(page, 5)).toContainText('Here: put together by Customer number')
+  await expect(step(page, 5)).toContainText(words('plan.nothingKept'))
+  // the line goes to the customer all the same
   await expect(panel(page).locator('[data-counted-links="2"] li')).toHaveText(['Complaint is about Customer', 'Invoice is for Customer'])
   await shot(page, 'plan-light', false)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -135,7 +138,7 @@ test('@slow a chat asks two sources with one question, and the panel beside it s
   await plan(page).locator('[data-choose-answer]').selectOption({ index: 0 })
   await expect(plan(page).locator('[data-plan="failed"], [data-plan="refused"]')).toBeVisible({ timeout: 15_000 })
   await expect(plan(page).locator('[data-plan-message]')).toContainText('ERP')
-  await expect(step(page, 4)).toContainText(words('plan.notDone'))
+  await expect(step(page, 5)).toContainText(words('plan.notDone'))
   await shot(page, 'plan-no', false)
   // ERP said no before the first source was asked, so Support was not asked either
   await expect(asked(page, 'Turnover of customers').first()).toBeVisible()

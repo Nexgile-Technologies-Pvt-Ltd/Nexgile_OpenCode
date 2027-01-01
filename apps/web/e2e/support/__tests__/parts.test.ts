@@ -1,6 +1,6 @@
 /** Which switches are left to a test while every part is on (parts.ts): those that its file or a helper names, and no others. */
 import { afterAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { partsNamedBy } from '../parts.ts'
@@ -26,6 +26,10 @@ test('not what every file imports, not a text that only looks like a switch, and
 test('a switch that the client of the platform names for everybody, by its word', () => {
   const own = file('words.e2e.ts', "import { PERSONAL_SECRETS_FLAG } from '@nexgile/platform-client'\nconst OTHER_FLAG = en('cloud.look_back.title')\n")
   expect(partsNamedBy(own, [...PARTS, 'cloud.personal_secrets'])).toEqual(['cloud.personal_secrets'])
+})
+test('a file that asks whether the parts are on is about none of them, whatever `parts.ts` has as its example', () => {
+  file('support/parts.ts', readFileSync(join(import.meta.dir, '../parts.ts'), 'utf8'))
+  expect(partsNamedBy(file('asks.e2e.ts', "import { COWORK_PARTS_ON } from './support/parts.ts'\n"), [...PARTS, 'cloud.personal_secrets'])).toEqual([])
 })
 test('nothing at all in an ordinary run', () => {
   delete process.env.NEXGILE_TEST_PARTS_ON
