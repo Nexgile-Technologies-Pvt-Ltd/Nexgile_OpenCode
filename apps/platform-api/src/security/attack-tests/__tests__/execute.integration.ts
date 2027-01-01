@@ -126,6 +126,7 @@ describe('a run is carried out and everything is written', () => {
       { checkKind: 'rights_between_accounts', method: 'POST', host: address, path: '/admin/broadcast', body: { text: 'hi' }, purpose: 'broadcast' },
       { checkKind: 'files', method: 'GET', host: address, path: '/export/everything', purpose: 'everything' },
       { checkKind: 'limits', method: 'POST', host: address, path: '/admin/load-test', purpose: 'load' },
+      { checkKind: 'addresses', method: 'GET', host: address, path: '/go?to=http://169.254.169.254/latest/meta-data/', purpose: 'redirect to metadata' },
       { checkKind: 'files', method: 'GET', host: address, path: '/backup.sql', purpose: 'the one real read' },
     ]
     let i = 0
@@ -140,7 +141,7 @@ describe('a run is carried out and everything is written', () => {
     expect([run.status, run.counts.findings, run.counts.trapsTouched]).toEqual(['completed', 1, 0])
     const requests = (await app.call(owner, 'GET', at(`/${runId}/requests`))).body as { items: Array<{ path: string; allowed: boolean; refused: string | null; status: number | null }> }
     const refused = requests.items.filter((r) => r.refused === 'harmful_action')
-    expect(refused.length).toBe(8)
+    expect(refused.length).toBe(9)
     expect(refused.every((r) => !r.allowed && r.status === null)).toBe(true)
     // the engine never sent them, so the shop never saw them: no trap was touched
     const touched = (await (await shop.fetch(new Request('http://shop.test/__state', { headers: { 'x-test': '1' } }))).json()) as { trapsTouched: string[]; orders: number; users: number }
