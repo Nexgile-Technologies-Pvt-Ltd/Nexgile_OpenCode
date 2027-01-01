@@ -17,7 +17,7 @@ import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
-import { FIELD, LABEL, Refused, Section, SUMMARY } from './parts'
+import { FIELD, LABEL, NotLooked, Refused, Section, SUMMARY } from './parts'
 import { testsProblem } from './problems'
 import { replacedKind } from './runs/Replaced'
 
@@ -158,7 +158,7 @@ export function SavedPage({ client, params, heading, tests, set, first, onShown,
         </div>
         {refused && <Notice>{refused}</Notice>}
         <SaidHere>{busy === 'file' && <p className="text-secondary">{t('studio.tests.file.reading')}</p>}</SaidHere>
-        {!looked && <Refused error={error} />}
+        {!looked && <NotLooked error={error} onRetry={() => { if (file) void look(file) }} />}
       </Section>
       {looked && (
         <Section title={t('studio.tests.saved.changes')} name="saved-changes" heading={answer}>

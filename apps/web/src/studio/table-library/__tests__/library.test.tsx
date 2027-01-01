@@ -14,6 +14,7 @@ import { differenceWords, finds, libraryProblem, ownerWords } from '../library-w
 import { Refused } from '../parts'
 import { Rows } from '../Rows'
 import { versionBefore } from '../TableView'
+import { hasTaken } from '../use-project-library'
 
 setupI18n()
 const t = i18n.t.bind(i18n)
@@ -148,4 +149,16 @@ describe('why something was refused', () => {
     expect(words(html(<Refused error={refused('not_found', undefined, 404)} />))).toContain('Somebody has taken it out of the library')
     expect(libraryProblem(t, refused('forbidden', undefined, 403)).isRefusal).toBeUndefined()
   })
+})
+
+test('after a lost answer a version counts as taken when the project has it, and after "replace" only without words of its own', () => {
+  const copy = (more: Partial<StudioProjectDecisionTable>) => [{ name: 'key-account', is: 'copy', version: 3, table: { id: 'table' }, changed: false, ...more } as StudioProjectDecisionTable]
+  const wish = { tableId: 'table', version: 3, conflicts: 'ask' } as const
+  expect(hasTaken(copy({}), wish)).toBe(true)
+  expect(hasTaken(copy({ changed: true }), { ...wish, conflicts: 'keep' })).toBe(true)
+  expect(hasTaken(copy({ changed: true }), { ...wish, conflicts: 'replace' })).toBe(false)
+  expect(hasTaken(copy({ version: 2 }), wish)).toBe(false)
+  expect(hasTaken(copy({ is: 'other' }), wish)).toBe(false)
+  expect(hasTaken(copy({ table: null }), wish)).toBe(false)
+  expect(hasTaken([], wish)).toBe(false)
 })

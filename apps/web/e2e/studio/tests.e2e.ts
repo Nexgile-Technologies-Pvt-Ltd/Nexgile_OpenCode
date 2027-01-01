@@ -323,6 +323,14 @@ test('files that are no table, and what changes while somebody works', async ({ 
   await expect(chosen.getByRole('alert')).toContainText(/Excel|CSV/)
   await expect(page.locator('[data-show-cases]')).toHaveCount(0)
 
+  // Nobody answers, also when the page asks twice more by itself: the file is still there, and one press reads it again
+  await page.route('**/past/look', (route) => route.abort('failed'), { times: 3 })
+  await choose(page, file('cases.csv', refunds(3)))
+  await expect(chosen.locator('[data-studio-problem]')).toContainText(en('cloud.common.offline'))
+  await chosen.locator('[data-studio-problem]').getByRole('button').click()
+  await expect(page.locator('[data-file-rows="3"]')).toBeVisible()
+  await expect(chosen.locator('[data-studio-problem]')).toHaveCount(0)
+
   // Each choice of the separator reads the file again; the wrong one makes one column of it
   await choose(page, file('cases.csv', refunds(3)))
   await expect(page.locator('[data-file-rows="3"]')).toBeVisible()

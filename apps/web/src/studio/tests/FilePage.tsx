@@ -20,7 +20,7 @@ import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { ColumnsForm } from './ColumnsForm'
 import { FileCases } from './FileCases'
-import { FIELD, LABEL, Refused, Section } from './parts'
+import { FIELD, LABEL, NotLooked, Refused, Section } from './parts'
 import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
 import { formOf, readingOf, startPlaces, wrongIn, type ReadingForm } from './reading-form'
@@ -234,7 +234,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
         </div>
         {refused && <Notice>{refused}</Notice>}
         <SaidHere>{busy === 'file' && <p className="text-secondary">{t('studio.tests.file.reading')}</p>}</SaidHere>
-        {!form && <Refused error={error} />}
+        {!form && <NotLooked error={error} onRetry={() => { if (file) void open(file.name, file.bytes, file.look) }} />}
         {file && (looked || error !== null) && (
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-1">

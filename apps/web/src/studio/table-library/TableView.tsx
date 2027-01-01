@@ -85,7 +85,7 @@ function Uses({ client, table, uses, mayTake, onTaken }: { client: StudioClient;
         </ul>
       )}
       {hidden > 0 && <button type="button" onClick={goOn(() => setMost(most + LINES))} className={`${LINK} min-h-8 self-start px-1`} data-library-more-uses="">{t('studio.asFile.more', counted(hidden))}</button>}
-      {open && <TakeDialog client={client} project={open.project} table={table} mayTake={mayTake} onClose={() => setOpen(null)} onTaken={(_saved, version) => { setOpen(null); onTaken(open, version) }} />}
+      {open && <TakeDialog client={client} project={open.project} table={table} mayTake={mayTake} onClose={() => setOpen(null)} onTaken={(version) => { setOpen(null); onTaken(open, version) }} />}
     </Part>
   )
 }

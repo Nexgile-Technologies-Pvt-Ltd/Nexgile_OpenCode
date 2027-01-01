@@ -2,7 +2,7 @@
  * Above a project that was made from one of the app store (#1775): that there is a newer version of it, what is new in it, and its changes
  * for this project with one press. Where both changed the same place, the person decides, and nothing is lost on the way.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleSlash, Sparkles } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
@@ -19,6 +19,7 @@ import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { studioGivenPath, studioStoreEntryPath } from '../paths'
 import { useStep } from '../release/parts'
+import { isUnanswered } from '../studio-errors'
 import { Refused } from './parts'
 import { storeProblem } from './store-words'
 
@@ -57,8 +58,11 @@ export function OriginNote({ client, project, version, onTaken }: OriginProps) {
   const { value, again } = useRead(read)
   const [isPutOff, setIsPutOff] = useState(false)
   const once = useOnce()
-  const { busy, error, run } = useStep(undefined, storeProblem)
+  const { busy, error, run, isDone } = useStep(undefined, storeProblem)
   const origin = value?.origin
+  // what was said about one version is not about the next one
+  const waits = (origin && 'newer' in origin && origin.newer?.number) || null
+  useEffect(isDone, [isDone, waits])
   // Nobody misses this note when it could not be read: the project works as before
   if (!origin || 'ready' in origin || isPutOff) return null
   const { number, newer } = origin
@@ -69,9 +73,18 @@ export function OriginNote({ client, project, version, onTaken }: OriginProps) {
   const look = 'givenId' in origin ? studioGivenPath(slug, origin.givenId, { from }) : studioStoreEntryPath(slug, origin.entryId, { from })
   const take = (conflicts: 'ask' | 'ours') => () => void run('take', async () => {
     const body = { base: version, number: newer.number, conflicts, message: t('studio.store.newer.message', { name: title, number: newer.number }).slice(0, 500) }
-    await once(body, (idempotencyKey) => client.call('studio.store.take', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
-    await onTaken()
-    again()
+    const renew = async () => {
+      await onTaken()
+      again()
+    }
+    try {
+      await once(body, (idempotencyKey) => client.call('studio.store.take', { params: { orgId, projectId: project.id }, body }, { idempotencyKey }))
+    } catch (caught) {
+      // the project may have it: then this note goes
+      if (isUnanswered(caught)) await renew()
+      throw caught
+    }
+    await renew()
   })
   const both = placesOf(error)
   return (

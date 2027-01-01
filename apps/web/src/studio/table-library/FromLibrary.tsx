@@ -73,7 +73,7 @@ export function FromLibrary({ client, project, version, rule, library, mayEdit, 
     library.again()
     void onReload()
   }
-  const { busy, error, take } = useTakeInto(client, { orgId, projectId: project.id }, (_saved, number) => taken(number))
+  const { busy, error, take } = useTakeInto(client, { orgId, projectId: project.id }, taken)
   const { value } = library
   if (!value) {
     return (
@@ -128,7 +128,7 @@ export function FromLibrary({ client, project, version, rule, library, mayEdit, 
       )}
       {put}
       {link}
-      {dialog === 'take' && table && <TakeDialog client={client} project={project} table={table} mayTake={mayEdit} onClose={() => setDialog(null)} onTaken={(_saved, number) => taken(number)} />}
+      {dialog === 'take' && table && <TakeDialog client={client} project={project} table={table} mayTake={mayEdit} onClose={() => setDialog(null)} onTaken={taken} />}
       {dialog === 'put' && (
         <PutInDialog
           client={client} projectId={project.id} base={version} rule={rule} table={table} onClose={() => setDialog(null)} onRefused={library.again}

@@ -20,6 +20,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves, filesOf } from './support/code.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { checked, tablesPath } from './support/tables.ts'
@@ -424,6 +425,30 @@ test('what is not saved cannot go in, a refusal says why, and somebody answers f
   await page.locator('[data-owner-save]').click()
   await expect(page.locator('[data-library-about]')).toContainText(words('studio.tableLibrary.owner.role', { role: 'head-of-sales' }))
   await expect(page.locator('[data-library-entry="key-account"]')).toContainText('head-of-sales')
+})
+
+test('answers get lost: a version that the project has by then is taken, once, from the library and in the project', async ({ page, org, addMember, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/ERR_FAILED/)
+  const { second, from, other, id } = await world(page, browser, org, addMember)
+  const versionNow = async () => (await filesOf(page, org, other)).version
+  const before = await versionNow()
+  await next(page, browser, second, org, from, id, 2, OFTEN_40)
+  await openInLibrary(page, org, id)
+  const line = await loseAnswers(page, /\/decision-tables\/take$/)
+  await page.locator(`[data-library-look="${other.id}"]`).click()
+  await page.locator('[data-take-version="2"]').click()
+  await expect(page.locator('[data-library-said]')).toHaveText(words('studio.tableLibrary.uses.taken', { version: '2', project: 'Late deliveries' }))
+  await expect(dialog(page, 'take-table')).toHaveCount(0)
+  // the browser asks twice more by itself, with the same key
+  expect([line.lost(), await versionNow()]).toEqual([3, before + 1])
+
+  await next(page, browser, second, org, from, id, 3, LARGE_80)
+  await openTable(page, org, other)
+  await page.locator('[data-library-take="3"]').click()
+  await expect(page.locator('[data-library-said]')).toHaveText(words('studio.tableLibrary.panel.taken', { version: '3' }))
+  await expect(page.locator('[data-library-newest]')).toBeVisible()
+  expect([line.lost(), await versionNow()]).toEqual([6, before + 2])
 })
 
 test('from the library, somebody takes the newer version into a project; a viewer changes nothing, and another organisation finds nothing', async ({ page, org, addMember, browser }) => {
