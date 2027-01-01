@@ -24,6 +24,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
+import { isStorage } from '../support/storage.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -731,8 +732,7 @@ test('when something fails: answers that take three seconds, an upload that is s
 
   // stopped on the way: the dialog closes, and neither the set nor what was sent stays
   const held = gate()
-  const storage = (at: URL) => at.searchParams.has('X-Amz-Signature')
-  await page.route(storage, async (route) => {
+  await page.route(isStorage, async (route) => {
     await held.promise
     await route.continue().catch(() => undefined)
   })
@@ -744,13 +744,13 @@ test('when something fails: answers that take three seconds, an upload that is s
   await expect(dialog(page, 'test-data-harmless')).toHaveCount(0)
   await expect.poll(names, { timeout: 15_000 }).toEqual(['customers'])
   held.open()
-  await page.unroute(storage)
+  await page.unroute(isStorage)
 
   // the storage does not take the file: said in the dialog, nothing half is there, and the same press once more goes through
   let refused = 0
   // Firefox writes a file that the storage did not take as a request to another origin that did not succeed
   consoleGuard.allow(/Failed to load resource|ERR_FAILED|Cross-Origin Request Blocked: .+\/test_data_upload\/.+CORS request did not succeed/)
-  await page.route(storage, async (route) => {
+  await page.route(isStorage, async (route) => {
     refused++
     await route.abort()
   })
@@ -760,7 +760,7 @@ test('when something fails: answers that take three seconds, an upload that is s
   await expect(dialog(page, 'test-data-harmless').getByRole('alert').first()).toBeVisible({ timeout: 60_000 })
   expect(refused).toBeGreaterThan(0)
   expect(await names()).toEqual(['customers'])
-  await page.unroute(storage)
+  await page.unroute(isStorage)
   await page.locator('[data-upload-send]').click()
   await expect(setPage(page)).toBeVisible({ timeout: 60_000 })
   expect(await names()).toEqual(['orders', 'customers'])
