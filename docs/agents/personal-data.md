@@ -183,6 +183,8 @@ card. Each is asked only where an area has a rule for one of its kinds.
 - Whatever changes a model changes what is found. Its version belongs to the version of the Runtime, and `bun test personal-data` and `bun test places` print
   what they find.
 - **Where both speak of the same words**, one of them holds: "Weber" in "Weber GmbH" is a part of the organisation, and in "Mr Weber" the person. "Anna Essen" stays a person.
+- **A piece of an id is nobody.** In the id of a run, a commit or the digest of a file (a UUID, or at least seven digits and letters up to F that take turns) `22c` is no number of a house. Only a whole
+  one is found, where a word says whose it is: `user: 01a2…`. In the keys of other systems, which use every letter, a find stays.
 
 How they were chosen and made stands in [ADR 0038](../adr/0038-personal-data-by-meaning.md) and [ADR 0052](../adr/0052-towns-organisations-and-jobs-by-meaning.md).
 
