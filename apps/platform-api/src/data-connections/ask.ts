@@ -28,6 +28,7 @@ import { type Access, accessTo, factsOf, NOTHING_KNOWN, othersWhoRead, type Rows
 import { MayWrite, type OpenPlace, WAKE_MS } from './sessions.ts'
 import { checkStatement, type ShownTable, type Shows, StatementRefused } from './statement/check.ts'
 import { sameAddress } from './statement/rows.ts'
+import { WRITING } from './statement/systems.ts'
 import { inSteps } from './steps.ts'
 import * as store from './store.ts'
 
@@ -106,10 +107,17 @@ function failed(error: unknown, statedBytes: number | null, limit: number, isOwn
   throw error
 }
 
-const notReady = (row: store.ConnectionRow): string | null => {
+/** Null: somebody can ask it. */
+export const notReady = (row: store.ConnectionRow): string | null => {
   if (row.isPaused) return 'This connection is paused.'
   if (row.provenAt === null) return row.checkId !== null ? 'This connection is being checked. Ask again in a minute.' : 'Nobody has shown yet that the account of this connection can only read. Whoever looks after it sees why under Settings, Databases.'
   return row.cataloguePlace === null ? 'Nobody knows yet what is in this database. Whoever looks after it can check it under Settings, Databases.' : null
+}
+
+/** The question how many rows a table has. */
+export const countOf = ({ system, cataloguePlace }: Pick<store.ConnectionRow, 'system' | 'cataloguePlace'>, { schema, name }: Pick<store.TableRow, 'schema' | 'name'>): string => {
+  const { quoted } = WRITING[system]
+  return `select count(*) as rows_of_person from ${[...(cataloguePlace?.database ? [cataloguePlace.database] : []), schema, name].map(quoted).join('.')}`
 }
 
 /** What the check of a statement has to know: every table that it can be about. */

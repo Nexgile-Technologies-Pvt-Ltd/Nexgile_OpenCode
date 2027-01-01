@@ -84,6 +84,9 @@ const need = (name: string, type: DataFormField['type'] = 'text'): DataFormField
 const may = (name: string, type: DataFormField['type'] = 'text'): DataFormField => ({ name, isRequired: false, type })
 const PORT = may('port', 'number')
 const CA = may('ca', 'long')
+/** What the database calls the person who asks, for rules of its own about rows (ACR-5). Nothing is typed: `DATA_PERSON_SETTING`. */
+const PERSON = may('person_setting')
+export const DATA_PERSON_SETTING = 'nexgile.person'
 const CERTIFICATE = [need('certificate', 'long'), may('certificate_password')]
 /** What a page asks for, for each system. The words for each name are in the locale (`web.data.fields.<name>`). A test holds it against the settings that the library takes. */
 export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
@@ -104,11 +107,11 @@ export const DATA_FORMS: Readonly<Record<DataSystem, DataForm>> = {
     ],
   },
   postgresql: {
-    fields: [need('host'), PORT, need('database'), need('user'), CA],
+    fields: [need('host'), PORT, need('database'), need('user'), CA, PERSON],
     ways: [{ way: 'password', fields: [], secret: [need('password')] }, { way: 'certificate', fields: [], secret: [...CERTIFICATE, may('password')] }],
   },
   sqlserver: {
-    fields: [need('host'), PORT, need('database'), CA],
+    fields: [need('host'), PORT, need('database'), CA, PERSON],
     ways: [
       { way: 'password', fields: [need('user')], secret: [need('password')] },
       { way: 'oauth', fields: [need('tenant'), need('client_id'), may('sign_in_url')], secret: [need('client_secret')] },

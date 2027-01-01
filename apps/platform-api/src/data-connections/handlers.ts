@@ -4,7 +4,7 @@
  * them; any other one answers 404, as one that is not there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_DEFAULTS, DATA_LIMITS, type DataConnection, type DataHidden, type DataTableName, type ROUTES } from '@nexgile/platform-client'
+import { DATA_DEFAULTS, DATA_LIMITS, type DataConnection, type DataHidden, type DataRowRules, type DataTableName, ownAccountFields, type ROUTES } from '@nexgile/platform-client'
 import type { AuditAction } from '../audit/catalogue.ts'
 import type { AuditEventInput } from '../audit/sink.ts'
 import { AuthzRefusal, isServiceToken, memberIdOf } from '../authz/authorize.ts'
@@ -21,10 +21,13 @@ import { packEncrypted } from '../notifications/email-data.ts'
 import { ask, estimate } from './ask.ts'
 import { chooseAgain } from './catalogue.ts'
 import { beginCheck } from './check.ts'
-import { type DataEnv, dataEnv, SECRET_LABEL } from './env.ts'
+import { type DataEnv, dataEnv, MAP_FLAG, SECRET_LABEL } from './env.ts'
+import { dropOwnAccounts } from './own-accounts.ts'
 import { accountOf, goesToTheSame, type Place, placeBehind, placeFrom, secretFrom } from './place.ts'
 import { noteHandlers, type NoteKit } from './notes-handlers.ts'
 import { pageHandlers } from './pages-handlers.ts'
+import { checkedRowRules, rowRulesText } from './rows-choice.ts'
+import { rowHandlers } from './rows-handlers.ts'
 import { isAskedState } from './seen.ts'
 import * as store from './store.ts'
 import { connectionViews, entryView, questionView, tableView, type Viewer } from './views.ts'
@@ -109,6 +112,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
   return {
     ...noteHandlers(kit),
     ...pageHandlers(env, kit),
+    ...rowHandlers(env, kit),
     'data.list': {
       ...read,
       handle: (ctx, { params }) => inOrg(ctx, params.orgId, 'list', async (tx) => {
@@ -150,7 +154,7 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
             name: body.name ?? row.name, about: body.about ?? row.about,
             seen: body.seen ? { schemas: once(body.seen.schemas), tables: once(body.seen.tables.map(({ schema, name }): DataTableName => ({ schema, name }))) } : row.seen,
             hidden: body.hidden ? once(body.hidden.map(ruleOf)) : row.hidden, trustedViews: body.trustedViews ? once(body.trustedViews.map(({ schema, name, mark }) => ({ schema, name, mark }))) : row.trustedViews,
-            limits: body.limits ?? row.limits, price: body.price ?? row.price, audience: body.audience?.of ?? row.audience, isPaused: body.isPaused ?? row.isPaused,
+            rowRules: body.rows ? await newRowRules(tx, row, body.rows, place) : row.rowRules, limits: body.limits ?? row.limits, price: body.price ?? row.price, audience: body.audience?.of ?? row.audience, isPaused: body.isPaused ?? row.isPaused,
           }
           if (next.name.toLowerCase() !== row.name.toLowerCase()) await nameIsFree(tx, next.name, id)
           const fields = [
@@ -158,13 +162,17 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
             ...(isSame(seenOf(next.seen), seenOf(row.seen)) ? [] : ['seen' as const]), ...(isSame(next.hidden.map(ruleOf), row.hidden.map(ruleOf)) ? [] : ['hidden' as const]), ...(isSame(markedOf(next.trustedViews), markedOf(row.trustedViews)) ? [] : ['views' as const]),
             ...(isSame(limitsOf(next.limits), limitsOf(row.limits)) ? [] : ['limits' as const]), ...(next.price.perHour === row.price.perHour && next.price.perTerabyte === row.price.perTerabyte ? [] : ['price' as const]),
             ...(next.audience === row.audience && (people === null || isSame([...people].sort(), before)) ? [] : ['people' as const]), ...(next.isPaused === row.isPaused ? [] : ['paused' as const]),
+            ...(rowRulesText(next.rowRules) === rowRulesText(row.rowRules) ? [] : ['rows' as const]),
           ]
+          if (place?.isMoved && next.rowRules.by === 'own_account' && (place.signsIn || ownAccountFields(row.system, place.way) === null)) throw invalid('body.place.way', 'has no account for a person, and each person asks this database with their own. Choose first who sees which rows')
           if (fields.length === 0) return false
           await store.updateConnection(tx, id, { ...next, place: place && (place.isMoved || place.isNewSecret) ? place : null, at: now() })
           if (fields.includes('people')) await store.putPeople(tx, id, people ?? [])
-          if (fields.some((field) => field === 'seen' || field === 'hidden' || field === 'views')) await chooseAgain(tx, id, next)
+          if (fields.some((field) => field === 'seen' || field === 'hidden' || field === 'views' || field === 'rows')) await chooseAgain(tx, id, next)
+          // what somebody entered for one place goes to no other one
+          if (place?.isMoved || (row.rowRules.by === 'own_account' && next.rowRules.by !== 'own_account')) await dropOwnAccounts(tx, id)
           if (place?.isMoved || place?.isNewSecret || (row.isPaused && !next.isPaused)) await beginCheck(env, tx, id)
-          await noted(ctx, tx, 'data.connection_updated', id, { connection: next.name, fields })
+          await noted(ctx, tx, 'data.connection_updated', id, { connection: next.name, fields, ...(fields.includes('rows') ? { rows_by: next.rowRules.by } : {}) })
           return true
         }))
         if (changed) env.sessions.forget(params.orgId, id)
@@ -283,32 +291,39 @@ export function dataHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)): { [Id
     const { system, way, settings } = given
     if (relaySystemId === null || relaySystemId === undefined) {
       const place = placeFrom({ system, way, settings }, { mayBePlain, at })
-      return { place, relay: null, secret: typed && secretFrom(place, typed, at) }
+      return { place, relay: null, signsIn: false, secret: typed && secretFrom(place, typed, at) }
     }
     if (!memberAllows(ctx.org!.standing, 'org.update')) throw new AuthzRefusal('org.update', 'role', 'forbidden')
     const of = await deps.relays.systems.forDatabase(tx, relaySystemId)
     if (!of) throw invalid(`${at}.relaySystemId`, 'is no database that a relay of this organisation calls')
     const place = placeBehind({ system, way, settings }, of, at)
     const relay = { systemId: of.id, digest: of.digest }
-    if (!of.signsIn) return { place, relay, secret: typed && secretFrom(place, typed, at) }
+    if (!of.signsIn) return { place, relay, signsIn: false, secret: typed && secretFrom(place, typed, at) }
     if (typed && Object.values(typed).some((part) => part !== '')) throw invalid(`${at}.secret`, 'is not needed, because the relay signs in by itself')
-    return { place, relay, secret: null }
+    return { place, relay, signsIn: true, secret: null }
   }
 
   /** Where it is from now on. The secret of before goes along only to the same machine. */
   async function newPlace(ctx: RequestContext, tx: OrgTx, row: store.ConnectionRow, given: { way: Place['way']; settings: Place['settings']; relaySystemId: string | null; secret?: Record<string, string> | undefined }) {
     const before: Place = { system: row.system, way: row.way, settings: row.settings }
-    const { place, relay, secret } = await placeOf(ctx, tx, { system: row.system, way: given.way, settings: given.settings, relaySystemId: given.relaySystemId }, given.secret, 'body.place')
+    const { place, relay, secret, signsIn } = await placeOf(ctx, tx, { system: row.system, way: given.way, settings: given.settings, relaySystemId: given.relaySystemId }, given.secret, 'body.place')
     // another address behind the same name of the relay is another machine
     const isSameWay = (relay?.systemId ?? null) === row.relaySystemId && (relay?.digest ?? null) === row.relayDigest
     const isMoved = !isSameWay || place.way !== before.way || !isSame(Object.entries(place.settings).sort(), Object.entries(before.settings).sort())
-    const next = { way: place.way, settings: place.settings, relay, isMoved }
+    const next = { way: place.way, settings: place.settings, relay, isMoved, signsIn }
     if (secret === null) return { ...next, account: null, secret: row.secretSetAt === null ? undefined : null, isNewSecret: false }
     if (secret === undefined) {
       if (!isSameWay || !goesToTheSame(place, before) || row.secretSetAt === null) throw invalid('body.place.secret', 'is needed again, because it goes to another address now')
       return { ...next, account: accountOf({ ...place, settings: place.settings }, '{}') ?? row.account, secret: undefined, isNewSecret: false }
     }
     return { ...next, account: accountOf(place, secret), secret: await sealed(tx, row.id, secret), isNewSecret: true }
+  }
+
+  /** Somebody chooses it only while the company map is on. A rule that is there can be changed whatever the switch says, because it holds. */
+  async function newRowRules(tx: OrgTx, row: store.ConnectionRow, given: DataRowRules, place: { way: Place['way']; signsIn: boolean } | null): Promise<DataRowRules> {
+    if (row.rowRules.by === 'everyone' && given.by !== 'everyone' && !env.mapIsOn(tx.orgId)) throw new ApiError('feature_disabled', undefined, { details: { flag: MAP_FLAG } })
+    const signsIn = place ? place.signsIn : row.relaySystemId !== null && ((await store.relaysOf(tx, [row.relaySystemId])).get(row.relaySystemId)?.signsIn ?? false)
+    return checkedRowRules(tx, given, { ...row, way: place?.way ?? row.way }, { signsIn })
   }
 
   /** Those of the list who are here and may ask. One who is not is a mistake of whoever chose, and is said. */

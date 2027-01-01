@@ -49,6 +49,7 @@ import {
   DATA_LIMITS,
   DATA_QUESTION_STATES,
   DATA_REASONS,
+  DATA_ROWS_BY,
   DATA_SYSTEMS,
   DATA_WAYS,
   AGENT_LIMIT_NAMES,
@@ -739,7 +740,7 @@ const AiGlobs = z.array(z.string().max(AI_POLICY_GLOB_MAX)).max(AI_POLICY_LIST_M
 /** WIS-4: how people call a database that chats can ask, and what of it a person can change. */
 const DataName = z.string().min(1).max(DATA_LIMITS.nameChars)
 const DataPlace = z.enum(['me', 'chat', 'channel'])
-const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused'] as const
+const DATA_FIELDS = ['name', 'about', 'place', 'secret', 'seen', 'hidden', 'views', 'limits', 'price', 'people', 'paused', 'rows'] as const
 const RoleName = z.string().min(1).max(OWN_ROLE_LIMITS.name)
 const SignInName = z.string().max(60)
 const SignInDetails = { sign_in: SignInName, cloud: z.enum(CLOUDS), minutes: z.number().int(), outside: z.boolean(), repositories: z.number().int(), rule_sets: z.number().int() }
@@ -8567,8 +8568,8 @@ export const AUDIT_ACTIONS = {
   },
   'data.connection_updated': {
     targetType: 'data_connection',
-    details: z.strictObject({ connection: DataName, fields: z.array(z.enum(DATA_FIELDS)).max(DATA_FIELDS.length) }),
-    description: 'A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, or who may ask.',
+    details: z.strictObject({ connection: DataName, fields: z.array(z.enum(DATA_FIELDS)).max(DATA_FIELDS.length), rows_by: z.enum(DATA_ROWS_BY).optional() }),
+    description: 'A person changed such a connection: which of its parts, for example where it is (`place`), its secret, what may be seen, what is hidden, the limits, who may ask, or whose rows each of them gets (`rows`) and by what from now on (`rows_by`).',
     sample: { connection: 'sales', fields: ['hidden', 'people'] },
   },
   'data.connection_deleted': {
@@ -8588,6 +8589,30 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection: DataName, question: Uuid, state: z.enum(DATA_QUESTION_STATES), reason: z.enum(DATA_REASONS).nullable(), workspace: Uuid.nullable(), rows: z.number().int().min(0).nullable(), bytes: z.number().min(0).nullable() }),
     description: 'A person asked such a database, in a chat or on a page: what became of it, how many rows it gave and how much it read. The statement is in the record of the connection under the same id, never here; the rows are nowhere.',
     sample: { connection: 'sales', question: '01a2273d-97a2-7000-9e62-918f72541c96', state: 'ok', reason: null, workspace: '01a2273d-97a2-7000-9e62-918f72541c97', rows: 12, bytes: 81_000_000 },
+  },
+  'data.person_fields_changed': {
+    targetType: 'user',
+    details: z.strictObject({ fields: z.array(z.string().max(40)).max(40) }),
+    description: 'Somebody changed what is kept of a person (the target) so that a column of a database can say whose a row is, such as their region: the names of the fields, never a value. From the next question on they get other rows.',
+    sample: { fields: ['region'] },
+  },
+  'data.rows_tried': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName, person: Uuid, state: z.enum(['counted', 'same', 'may_not', 'not_ready', 'own_account']), tables: z.number().int().min(0) }),
+    description: 'Somebody who looks after such a database tried it as another person: of how many tables they saw how many rows that person gets. Never a row, and never a number here.',
+    sample: { connection: 'sales', person: '01a2273d-97a2-7000-9e62-918f72541c9b', state: 'counted', tables: 2 },
+  },
+  'data.person_account_set': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName }),
+    description: 'A person entered the account that they have in such a database themselves, which each person asks with their own. Neither its name nor its secret is here.',
+    sample: { connection: 'sales' },
+  },
+  'data.person_account_removed': {
+    targetType: 'data_connection',
+    details: z.strictObject({ connection: DataName }),
+    description: 'A person took their own account of such a database away again.',
+    sample: { connection: 'sales' },
   },
   'data.note_added': {
     targetType: 'data_connection',

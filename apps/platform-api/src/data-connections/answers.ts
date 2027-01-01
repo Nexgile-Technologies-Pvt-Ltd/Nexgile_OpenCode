@@ -4,7 +4,7 @@
  * (`@nexgile/shared/databases/answer`), so every number is one that the database gave.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
+import { DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason, type DataRowRules } from '@nexgile/platform-client'
 import { type AnswerNote, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
 import { ask, type Asked } from './ask.ts'
 import type { DataEnv } from './env.ts'
@@ -54,6 +54,13 @@ export async function notesNow(tx: OrgTx, connectionId: string, ids: readonly st
   const kept = new Map((await keptNotes(tx, connectionId)).map((note) => [note.id, note]))
   return ids.flatMap((id) => { const note = kept.get(id); return note ? [{ id, about: note.term ?? `${note.schema}.${note.table}`, note: note.note, by: note.person }] : [] })
 }
+
+/**
+ * ACR-5: what the agent said about the numbers of whoever kept a page (where a change comes from, why two ways differ, until when there is data) is about their rows. Whoever gets other rows
+ * gets the question without it. `rules`, `keptRules`: the digests of `rulesOf` (ask.ts) for whoever looks, and for whoever kept the numbers.
+ */
+export const lookFor = (look: DataAnswerLook, { rowRules, rules, keptRules }: { rowRules: DataRowRules; rules: string | null; keptRules: string }): DataAnswerLook =>
+  rowRules.by === 'everyone' || rules === keptRules ? look : { ...look, why: null, because: null, dataUntil: null }
 
 /** Throws `not_found` when the connection is not open for the person. */
 export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: AbortSignal): Promise<Answered> {

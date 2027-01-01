@@ -59,7 +59,7 @@ export interface Asker {
   manages: boolean
 }
 
-const json = (value: unknown): string => JSON.stringify(value)
+export const json = (value: unknown): string => JSON.stringify(value)
 /** A bigint comes as a text. */
 const limitsColumn = (tx: OrgTx, c: SqlFragment): SqlFragment =>
   tx.fragment`jsonb_build_object('seconds', ${c}.max_seconds, 'rows', ${c}.max_rows, 'bytes', ${c}.max_bytes, 'personDayBytes', ${c}.person_day_bytes, 'asksWithoutEstimate', ${c}.asks_without_estimate)`
@@ -198,6 +198,11 @@ export const secretOfConnection = async (tx: OrgTx, id: string, placeVersion: nu
   return row?.value ? new Uint8Array(row.value) : null
 }
 
+/** Some database of the organisation gives each person only their own rows. */
+export async function hasRowRules(tx: OrgTx): Promise<boolean> {
+  return (await tx.named('data.has_row_rules')`select 1 from data_connections where org_id = ${tx.orgId} and row_rules ->> 'by' <> 'everyone' limit 1`).length > 0
+}
+
 export async function deleteConnection(tx: OrgTx, id: string): Promise<boolean> {
   return (await tx.named('data.delete')<{ id: string }>`delete from data_connections where org_id = ${tx.orgId} and id = ${id} returning id`).length > 0
 }
@@ -247,7 +252,7 @@ export interface TableRow extends KnownTable {
 const tableColumns = (tx: OrgTx): SqlFragment => tx.fragment`t.schema_name as schema, t.name, t.kind, t.about, t.row_count as rows, t.columns, t.others, t.definition, t.uses, t.is_part_of as "isPartOf", t.state, t.hidden, t.lost`
 
 export async function allTables(tx: OrgTx, connectionId: string): Promise<TableRow[]> {
-  const rows = await tx.named('data.tables_all')<TableRow>`select ${tableColumns(tx)} from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId}`
+  const rows = await tx.named('data.tables_all')<TableRow>`select ${tableColumns(tx)} from data_tables t where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} order by t.schema_name, t.name`
   return rows.map((row) => ({ ...row }))
 }
 
