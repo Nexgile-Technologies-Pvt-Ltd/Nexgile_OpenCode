@@ -615,7 +615,7 @@ export async function listUnsentEvents(tx: AreaTx, receiver: ReceiverName, limit
 
 /** The receiver has them. Returns how many of them still waited: fewer, when another program was faster. */
 export async function deleteUnsentEvents(tx: AreaTx, receiver: ReceiverName, ids: readonly string[]): Promise<number> {
-  return (await sqlOf(tx)`delete from unsent_events where area_id = ${tx.area} and receiver = ${receiver} and id = any (string_to_array(${ids.join(',')}, ',')::bigint[])`).count
+  return (await sqlOf(tx)`delete from unsent_events where area_id = ${tx.area} and receiver = ${receiver} and id = any (string_to_array(${ids.join(',')}, ',')::bigint[]) returning 1 as ok`).length
 }
 
 /** The events of a run before one of them, the last ones first. */
