@@ -108,7 +108,8 @@ describe('the tables in the files of the person', () => {
     const hidden = services(model, new PlayedGateway({}), { files, content: checks('hide') })
     expect((await runAgentStep(asked, hidden)).kind).toBe('done')
     expect(model.requests[0]!.messages.at(-1)!.text).toMatch(/\[card 1 [a-z]{5}\]/)
-    expect(JSON.stringify([model.requests, [...hidden.record.events.values()]])).not.toContain('4111')
+    // four digits alone stand now and then in the number of an event
+    expect(JSON.stringify([model.requests, [...hidden.record.events.values()]])).not.toMatch(/4111 ?1111/)
     expect([...hidden.record.events.values()]).toContainEqual(expect.objectContaining({ type: 'content.checked', place: 'from_outside', found: [expect.objectContaining({ kind: 'card', rule: 'hide' })] }))
     const none = new PlayedModel([says('Hello.')])
     expect(await runAgentStep(asked, services(none, new PlayedGateway({}), { files, content: checks('refuse') })))
