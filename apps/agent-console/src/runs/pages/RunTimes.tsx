@@ -62,7 +62,7 @@ export function RunTimes({ area, run, events, words }: { area: AreaOfMe; run: Ru
       {models.notMeasured > 0 && <Notice>{models.notMeasured === models.calls ? t('times.notMeasured.all') : t('times.notMeasured.some', { count: models.notMeasured })}</Notice>}
       <WhereItWent times={data} names={names} words={words} />
       {calls.length > 0 && (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[1400px]:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 min-[87.5rem]:grid-cols-[minmax(0,1fr)_minmax(0,23rem)]">
           <Calls area={area.id} run={run.id} times={data} names={names} events={events} />
           <WeekOfModels area={area} asked={calls} />
         </div>
