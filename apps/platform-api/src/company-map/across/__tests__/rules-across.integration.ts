@@ -177,8 +177,6 @@ describe('the database of the platform', () => {
     await release()
     const { question, answer: got } = await answer
     expect([question.state, got?.rows]).toEqual(['ok', RIGHT()])
-    // the end of a question to a source can be written a moment after the answer, when its line broke in between
-    for (const until = Date.now() + 10_000; (await states(id)).includes('running') && Date.now() < until;) await Bun.sleep(50)
     expect([new Set(await states(id)), await told(id)]).toEqual([new Set(['ok']), ['success']])
   }, 60_000)
 })
