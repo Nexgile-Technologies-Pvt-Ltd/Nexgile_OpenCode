@@ -21,13 +21,16 @@ export const FAKE_OPEN_GIT_HOSTS = ['github.com', 'gitlab.com', 'git.northwind.t
 /** The scanners that the fake of the document systems answers for too (SCN-3, `infra/dev/fake-scanners.ts`). */
 export const FAKE_SCANNER_HOSTS = ['sonar.fabrikam.test', 'sonarcloud.io', 'api.snyk.io', 'api.eu.snyk.io'] as const
 
+/** The made-up shops that an attack test of the local stack may attack (SCN-6, `infra/dev/fake-weak-shops.ts`): each address below this name is one of its own. */
+export const WEAK_SHOP_HOSTS = (host: string): boolean => host.toLowerCase().endsWith('.weak-shop.test')
+
 /** A public address (of example.com's range, never called): the fake's own is this machine's, which the rules refuse. */
 const SHOWN_ADDRESS = '93.184.215.14'
 
 /** The fakes with the hosts that each answers for; an address alone is the document systems'. */
-export function developmentRules(fakes: string | ReadonlyArray<{ url: string; hosts: readonly string[] }>): FetchRules {
+export function developmentRules(fakes: string | ReadonlyArray<{ url: string; hosts: readonly string[] | ((host: string) => boolean) }>): FetchRules {
   const servers = (typeof fakes === 'string' ? [{ url: fakes, hosts: FAKE_DOCUMENT_HOSTS as readonly string[] }] : fakes).map((f) => ({ ...f, url: new URL(f.url) }))
-  const fakeOf = (host: string) => servers.find((f) => f.hosts.includes(host.toLowerCase()))?.url
+  const fakeOf = (host: string) => servers.find(({ hosts }) => (typeof hosts === 'function' ? hosts(host) : hosts.includes(host.toLowerCase())))?.url
   return {
     async resolve(host) {
       return fakeOf(host) ? [SHOWN_ADDRESS] : (await lookup(host, { all: true, verbatim: true })).map((a) => a.address)

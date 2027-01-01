@@ -11,7 +11,7 @@ import { Labelled, saidOf } from '../Labelled'
 import { FIELD } from '../looks'
 import { MoneyField } from '../MoneyField'
 import { useStep } from '../use-step'
-import { Refused } from './parts'
+import { attackRefusal, Refused } from './parts'
 import { RepositoryField, useChoices } from './RepositoryField'
 import { checkWords, proofWords } from './words'
 
@@ -67,13 +67,15 @@ export function AddTargetDialog({ client, orgId, onClose, onAdded }: {
 }
 
 /** Agree what the agent may reach. The signed-in person must have signed in a short while ago; the platform asks again when not. */
-export function AgreementDialog({ client, orgId, target, agreement, onClose, onSaved }: {
+export function AgreementDialog({ client, orgId, target, agreement, onClose, onSaved, onOld }: {
   client: { call: AttackClient }
   orgId: string
   target: AttackTestTarget
   agreement: AttackTestAgreement | null
   onClose(): void
   onSaved(saved: AttackTestAgreement): void
+  /** Somebody else changed it meanwhile: the page reads it again. */
+  onOld(): void
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -92,10 +94,14 @@ export function AgreementDialog({ client, orgId, target, agreement, onClose, onS
   const addressList = lines(addresses)
   const accountList = lines(accounts)
   const problem = problemOf(t, { addressList, accountList, days, contact: contact.trim(), isNever: hour(fromHour) === hour(toHour) })
+  const isOld = error !== null && attackRefusal(error).key === 'web.attackTests.refused.changed'
   const submit = () => run(async () => {
     const saved = await client.call('attackTests.agreement.accept', {
       params: { orgId, targetId: target.id },
       body: { addresses: addressList, accounts: accountList, ratePerSecond, contact: contact.trim(), window: { days: [...days].sort((a, b) => a - b), fromHour: hour(fromHour), toHour: hour(toHour), timeZone: zone.trim() || 'UTC' }, version: agreement?.version ?? 0 },
+    }).catch((problem: unknown) => {
+      if (attackRefusal(problem).isOld) onOld()
+      throw problem
     })
     onSaved(saved)
   })
@@ -140,11 +146,11 @@ export function AgreementDialog({ client, orgId, target, agreement, onClose, onS
           ))}
         </div>
       </fieldset>
-      <Labelled id={`${id}-contact`} label={t('web.attackTests.agreement.contactLabel')} hint={t('web.attackTests.agreement.contactHint')}>
+      <Labelled id={`${id}-contact`} label={t('web.attackTests.agreement.contactLabel')} hint={t('web.attackTests.agreement.contactSeen')}>
         <input {...saidOf(`${id}-contact`, true, null)} type="text" autoComplete="off" value={contact} disabled={busy} maxLength={500} onChange={({ target }) => setContact(target.value)} className={`${FIELD} h-9 w-full`} data-contact="" />
       </Labelled>
       {problem && <p role="alert" className="text-label-sm text-destructive" data-problem="">{problem}</p>}
-      <Refused error={error} />
+      {isOld ? <p role="alert" className="text-label-sm text-destructive" data-changed-meanwhile="">{t('web.attackTests.agreement.changedMeanwhile')}</p> : <Refused error={error} />}
     </SettingsDialog>
   )
 }
@@ -161,12 +167,14 @@ function problemOf(t: TFunction, { addressList, accountList, days, contact, isNe
 }
 
 /** Start a run: what to try, and how much it may spend. */
-export function StartRunDialog({ client, orgId, target, onClose, onStarted }: {
+export function StartRunDialog({ client, orgId, target, onClose, onStarted, onRefused }: {
   client: { call: AttackClient }
   orgId: string
   target: AttackTestTarget
   onClose(): void
   onStarted(run: AttackTest): void
+  /** The target is not what the page shows: its proof is gone, the agreement or its hours are others. */
+  onRefused(): void
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -179,6 +187,7 @@ export function StartRunDialog({ client, orgId, target, onClose, onStarted }: {
   const toggle = (check: AttackTestCheck) => setChecks((now) => (now.includes(check) ? now.filter((one) => one !== check) : [...now, check]))
   const submit = () => run(async () => {
     const started = await client.call('attackTests.start', { params: { orgId }, body: { targetId: target.id, checks: [...checks], limitUsd: limitUsd ?? L.usd } }, { idempotencyKey: crypto.randomUUID() })
+      .catch((problem: unknown) => { onRefused(); throw problem })
     onStarted(started)
   })
   return (

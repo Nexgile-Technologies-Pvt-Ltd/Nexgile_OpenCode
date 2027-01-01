@@ -6,16 +6,16 @@
  * that the next one goes on with (`beforeOf`). Stop now is honoured within about a second: a poll of the run's status closes the gateway.
  */
 import type { OrgTx } from '@nexgile/db'
-import { ATTACK_TEST_OPEN, type AttackTestReason } from '@nexgile/platform-client'
+import { ATTACK_TEST_OPEN, type AttackTestReason, type AttackTestRefusal } from '@nexgile/platform-client'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import { AttackGateway, type RefusedReason } from './gateway.ts'
-import { type AttackModel, type Before, buildReport, countsOf, type EngineResult, MAX_STEPS, runAttackEngine, type SeenStep, type Spent, sumOf } from './engine.ts'
+import { type AttackModel, type Before, buildReport, countsOf, type EngineResult, MAX_STEPS, onOneLine, runAttackEngine, type SeenStep, type Spent, sumOf } from './engine.ts'
 import { holeKey } from './hole-key.ts'
-import { takeHoles } from './holes.ts'
+import { takeHoles, type TriedAgain } from './holes.ts'
 import type { AttackTestEnv } from './env.ts'
-import { addRequest, addRunFinding, holesOf, listRequests, readRun, RUN_JOB, RUN_MAX_ATTEMPTS, setAnswer, setJudged, setRunStatus, type RunRow } from './store.ts'
+import { addRequest, addRunFinding, holesOf, listRequests, readRun, RUN_JOB, RUN_MAX_ATTEMPTS, setAnswer, setJudged, setRunStatus, shownBefore, type RunRow } from './store.ts'
 import { unprovenOf, windowOpen } from './service.ts'
 import { ModelAway, ModelUnavailable } from './model.ts'
 
@@ -42,14 +42,26 @@ async function haltOf(env: AttackTestEnv, tx: OrgTx, run: RunRow): Promise<Attac
   return who && memberAllows(who, 'security.manage') ? null : 'person_left'
 }
 
+const endedBy = (refusal: AttackTestRefusal | null): AttackTestReason => (refusal === 'another_owner' ? 'another_owner' : 'proof_lost')
+
 /** What was shown goes into the list. A mistake there does not keep the run from ending: its holes stand on its own page too. */
-async function listHoles(env: AttackTestEnv, orgId: string, run: RunRow): Promise<void> {
+async function listHoles(env: AttackTestEnv, orgId: string, run: RunRow): Promise<Awaited<ReturnType<typeof takeHoles>>> {
   try {
-    await env.db.withOrg(orgId, (tx) => takeHoles(tx, env.findings, run), { name: 'attack_test.run_holes' })
+    return await env.db.withOrg(orgId, (tx) => takeHoles(tx, env.findings, run, new Date(env.now())), { name: 'attack_test.run_holes' })
   } catch (err) {
     env.logger.error('The holes of an attack test were not taken into the list', { event: 'attack_test_holes_failed', run_id: run.id, err })
+    return []
   }
 }
+
+const SAYS: Readonly<Record<TriedAgain, string>> = {
+  gone: 'the same request shows nothing any more. Its finding is closed as repaired.',
+  still_there: 'it is still there. Its finding stays open.',
+  not_tried: 'the same request was not sent again, or had no answer that says anything. Its finding stays open.',
+}
+/** What a run after a repair says of each weakness that it was to try again. */
+const againReport = (again: Awaited<ReturnType<typeof takeHoles>>): string =>
+  again.length === 0 ? '' : `\n## Tried again after a repair\n${again.map(({ title, now }) => `- **${onOneLine(title)}**: ${SAYS[now]}`).join('\n')}\n`
 
 /** What a run did until now, out of what was written down. Each time it broke off, what one request brought was never looked at. */
 async function beforeOf(tx: OrgTx, run: RunRow): Promise<Before> {
@@ -70,9 +82,18 @@ async function beforeOf(tx: OrgTx, run: RunRow): Promise<Before> {
 
 type End = { status: 'stopped' | 'completed' | 'failed'; reason: AttackTestReason | null; report: string | null; spent?: Spent }
 
+/** So long may a report be (attack_tests.report). A run that shows a hundred holes is told in part: each one stands on its page and in the list. */
+const MAX_REPORT = 100_000
+const CUT = '\n\nThe report is cut here. Everything that was shown stands on the page of the run.\n'
+function reportOf(report: string, again: string): string | null {
+  const room = MAX_REPORT - again.length
+  const whole = report.length <= room ? report : `${report.slice(0, report.lastIndexOf('\n', room - CUT.length))}${CUT}`
+  return `${whole}${again}`.trimStart() || null
+}
+
 /** The end of a run: its holes go into the list, and it says why it is over. One that somebody has ended meanwhile keeps its reason and gets its report. */
 async function endRun(env: AttackTestEnv, orgId: string, run: RunRow, end: End): Promise<void> {
-  await listHoles(env, orgId, run)
+  const again = againReport(await listHoles(env, orgId, run))
   const now = new Date(env.now())
   await env.db.withOrg(
     orgId,
@@ -80,7 +101,7 @@ async function endRun(env: AttackTestEnv, orgId: string, run: RunRow, end: End):
       const row = await readRun(tx, run.id, { lock: true })
       if (!row) return
       const isOver = !ATTACK_TEST_OPEN.has(row.status)
-      await setRunStatus(tx, run.id, { ...(isOver ? { status: row.status } : { status: end.status, reason: end.reason, endedAt: now }), report: end.report, ...(end.spent && { spent: end.spent }), now })
+      await setRunStatus(tx, run.id, { ...(isOver ? { status: row.status } : { status: end.status, reason: end.reason, endedAt: now }), report: reportOf(end.report ?? '', again), ...(end.spent && { spent: end.spent }), now })
     },
     { name: 'attack_test.run_finish' },
   )
@@ -120,10 +141,11 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
   let refused = await env.db.withOrg(orgId, (tx) => haltOf(env, tx, waiting), { name: 'attack_test.run_check' })
   if (!refused) {
     const lost = await unprovenOf(env, orgId, waiting.allowedAddresses)
-    if (lost) refused = lost.refusal === 'another_owner' ? 'another_owner' : 'proof_lost'
+    if (lost) refused = endedBy(lost.refusal)
   }
   if (refused) return endEarly(env, orgId, waiting, 'stopped', refused)
-  const model = env.attackModel?.({ orgId, address: waiting.address, checks: waiting.checks, limitUsd: Number(waiting.limitUsd) }) ?? null
+  const again = waiting.recheckFindings.length > 0 ? await env.db.withOrg(orgId, (tx) => shownBefore(tx, waiting), { name: 'attack_test.run_again' }) : []
+  const model = env.attackModel?.({ orgId, address: waiting.address, checks: waiting.checks, limitUsd: Number(waiting.limitUsd), again }) ?? null
   if (!model || !env.attackFetch) return endEarly(env, orgId, waiting, 'failed', 'model_unavailable')
   const begun = await env.db.withOrg(
     orgId,
@@ -138,12 +160,16 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
   // stopped a moment ago
   if (!begun) return executeRun(env, orgId, runId, { attempt, maxAttempts, signal })
   const { run, before } = begun
-  const gateway = new AttackGateway(run.allowedAddresses, run.ratePerSecond)
-
   // the first thing that ends it closes the gateway. The hours are looked at before and after each request; Stop now, the switch and the rights of whoever
-  // started it by a poll, so they hold within about a second
+  // started it by a poll, so they hold within about a second. After Stop now not one request leaves, however fast the run is (addRequest)
   const ended: { by: AttackTestReason | null } = { by: null }
   const end = (reason: AttackTestReason) => { ended.by ??= reason; gateway.close() }
+  // a name that leads to another machine in the middle of a run may be somebody else's now: its proof is looked at before anything goes there
+  const gateway = new AttackGateway(run.allowedAddresses, run.ratePerSecond, async (host) => {
+    const lost = await unprovenOf(env, orgId, [host])
+    if (lost) end(endedBy(lost.refusal))
+    return lost === null
+  })
   const poll = setInterval(() => {
     void env.db
       .withOrg(orgId, async (tx) => {
@@ -153,9 +179,9 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
       .then((reason) => { if (reason) end(reason) })
       .catch(() => {})
   }, STOP_POLL_MS)
-  const write = async (name: string, work: (tx: OrgTx) => Promise<void>): Promise<void> => {
+  const write = async <T>(name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> => {
     signal.throwIfAborted()
-    await env.db.withOrg(orgId, work, { name })
+    return env.db.withOrg(orgId, work, { name })
   }
 
   let result: EngineResult

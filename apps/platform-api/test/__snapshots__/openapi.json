@@ -2277,6 +2277,17 @@
                             }
                           ]
                         },
+                        "acceptedByName": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "acceptedAt": {
                           "anyOf": [
                             {

@@ -39,6 +39,7 @@ export interface AgreementRow {
   contact: string
   version: number
   acceptedBy: string | null
+  acceptedByName: string | null
   acceptedAt: Date | null
 }
 
@@ -152,7 +153,8 @@ export async function tokenOf(tx: OrgTx, id: string): Promise<Uint8Array | null>
 
 const agreementCols = (tx: OrgTx) => tx.fragment`
   org_id as "orgId", target_id as "targetId", addresses, array_to_json(window_days) as "windowDays", window_from_hour as "windowFromHour", window_to_hour as "windowToHour",
-  window_time_zone as "windowTimeZone", rate_per_second as "ratePerSecond", accounts, contact, version, accepted_by as "acceptedBy", accepted_at as "acceptedAt"`
+  window_time_zone as "windowTimeZone", rate_per_second as "ratePerSecond", accounts, contact, version, accepted_by as "acceptedBy",
+  (select u.display_name from users u where u.id = accepted_by) as "acceptedByName", accepted_at as "acceptedAt"`
 
 export async function readAgreement(tx: OrgTx, targetId: string, opts: { lock?: boolean } = {}): Promise<AgreementRow | null> {
   const [row] = await tx.named('attack_test.agreement')<AgreementRow>`
@@ -183,8 +185,7 @@ export async function upsertAgreement(
       addresses = excluded.addresses, window_days = excluded.window_days, window_from_hour = excluded.window_from_hour, window_to_hour = excluded.window_to_hour,
       window_time_zone = excluded.window_time_zone, rate_per_second = excluded.rate_per_second, accounts = excluded.accounts, contact = excluded.contact,
       accepted_by = excluded.accepted_by, accepted_at = excluded.accepted_at, changed_at = excluded.changed_at, version = attack_test_agreements.version + 1
-    returning org_id as "orgId", target_id as "targetId", addresses, array_to_json(window_days) as "windowDays", window_from_hour as "windowFromHour", window_to_hour as "windowToHour",
-      window_time_zone as "windowTimeZone", rate_per_second as "ratePerSecond", accounts, contact, version, accepted_by as "acceptedBy", accepted_at as "acceptedAt"`
+    returning ${agreementCols(tx)}`
   return out!
 }
 
@@ -265,14 +266,17 @@ export async function setRunStatus(
 export async function addRequest(
   tx: OrgTx,
   row: { runId: string; seq: number; at: Date; method: string; host: string; path: string; purpose: string; allowed: boolean; refused: string | null; spent: Spent },
-): Promise<void> {
+): Promise<boolean> {
+  // the row of the run first: Stop now takes the same one, so either the request was written before the stop, or it is not written and does not leave
+  const counted = await tx.named('attack_test.request_count')`
+    update attack_tests set requests = requests + 1, refused = refused + ${row.allowed ? 0 : 1}, changed_at = ${row.at},
+      usd = ${row.spent.usd.toFixed(6)}::numeric, calls = ${row.spent.calls}, tokens_in = ${row.spent.tokensIn}, tokens_out = ${row.spent.tokensOut}
+    where org_id = ${tx.orgId} and id = ${row.runId} ${row.allowed ? tx.fragment`and status = 'running'` : tx.fragment``} returning id`
+  if (counted.length === 0) return false
   await tx.named('attack_test.request_insert')`
     insert into attack_test_requests (org_id, run_id, seq, at, method, host, path, purpose, allowed, refused, status)
     values (${tx.orgId}, ${row.runId}, ${row.seq}, ${row.at}, ${row.method}, ${row.host}, ${row.path}, ${row.purpose}, ${row.allowed}, ${row.refused}, null)`
-  await tx.named('attack_test.request_count')`
-    update attack_tests set requests = requests + 1, refused = refused + ${row.allowed ? 0 : 1}, changed_at = ${row.at},
-      usd = ${row.spent.usd.toFixed(6)}::numeric, calls = ${row.spent.calls}, tokens_in = ${row.spent.tokensIn}, tokens_out = ${row.spent.tokensOut}
-    where org_id = ${tx.orgId} and id = ${row.runId}`
+  return true
 }
 
 /** The status of an answer. When none came there is nothing to look at any more. */
@@ -343,6 +347,23 @@ export async function holesOf(tx: OrgTx, runId: string): Promise<HoleRow[]> {
   return rows.map(({ r_at, r_method, r_host, r_path, r_purpose, r_allowed, r_refused, r_status, r_seq, ...hole }) => ({
     ...hole, request: r_seq === null ? null : { at: r_at!, method: r_method!, host: r_host!, path: r_path!, purpose: r_purpose!, allowed: r_allowed!, refused: r_refused, status: r_status, seq: r_seq },
   }))
+}
+
+/** A weakness that a run is to try again after a repair, with the request that showed it last. */
+export interface AgainRow {
+  findingId: string
+  title: string
+  detail: string
+  method: string
+  host: string
+  path: string
+  purpose: string
+}
+export function shownBefore(tx: OrgTx, run: Pick<RunRow, 'id' | 'recheckFindings'>): Promise<AgainRow[]> {
+  return tx.named('attack_test.shown_before')<AgainRow>`
+    select distinct on (f.finding_id) f.finding_id as "findingId", f.title, f.detail, q.method, q.host, q.path, q.purpose
+    from attack_test_findings f join attack_test_requests q on q.org_id = f.org_id and q.run_id = f.run_id and q.seq = f.request_seq
+    where f.org_id = ${tx.orgId} and f.run_id <> ${run.id} and f.finding_id = any(${run.recheckFindings}::uuid[]) order by f.finding_id, f.created_at desc`
 }
 
 export async function linkHole(tx: OrgTx, runId: string, id: string, findingId: string): Promise<void> {

@@ -70,6 +70,7 @@ const result = await runAttackEngine(
     async onRequest({ seq, probe, refused }) {
       sent.push(probe)
       console.log(`${String(seq).padStart(3)} ${probe.method} ${probe.host === HOST ? '' : probe.host}${probe.path.slice(0, 110)}${refused ? ` REFUSED ${refused}` : ''}  (${probe.purpose.slice(0, 90)})`)
+      return true
     },
     async onAnswer() {},
     async onJudged(seq, found) {

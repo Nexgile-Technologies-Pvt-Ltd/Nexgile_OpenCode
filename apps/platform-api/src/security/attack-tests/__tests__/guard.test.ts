@@ -32,4 +32,28 @@ describe('a run never sends a destructive, bulk or sending request', () => {
     ]
     for (const probe of inside) expect({ probe, harmful: isHarmfulAction(probe) }).toEqual({ probe, harmful: true })
   })
+
+  const all = (method: string, paths: readonly string[], harmful: boolean) => {
+    for (const path of paths) expect({ method, path, harmful: isHarmfulAction({ method, path }) }).toEqual({ method, path, harmful })
+  }
+  test('the same action in another spelling, in the query, or behind a link that deletes', () => {
+    all('POST', ['/admin/deleteAll', '/admin/orders/removeAll', '/orders/bulk-delete', '/account_delete', '/admin/purgeCache', '/admin/shut-down', '/admin/orders?action=delete', '/orders/7?_method=DELETE', '/%64elete'], true)
+    all('GET', ['/api/users/delete-all', '/admin/orders/7/delete', '/orders/7?delete=1', '/admin/orders?action=wipe'], true)
+    // a page may be read, and a word that somebody searches for is no order
+    all('GET', ['/reset-password', '/transfer', '/search?q=delete', '/api/metadata', '/dropdown', '/undeleted'], false)
+    all('POST', ['/dropdowns', '/search?q=delete', '/api/metadata'], false)
+  })
+  test('a percent sign alone is no encoding, and nothing breaks', () => {
+    all('GET', ['/search?q=100%', '/search?q=%zz', '/a/%c0%ae%c0%ae/b', '/%'], false)
+  })
+  test('an inner address in every way to write it', () => {
+    all('GET', ['/preview?url=http://2852039166/', '/preview?url=http://0xA9FEA9FE/', '/preview?url=http://0251.0376.0251.0376/', '/preview?url=http%253A%252F%252F169.254.169.254', '/go?to=//127.1/', '/preview?url=http://[::1]/', '/preview?url=http://user@169.254.169.254/', '/ping?host=metadata'], true)
+    all('GET', ['/preview?url=https://partners.example.test/2852039166/', '/orders?number=2852039166'], false)
+  })
+  test('a question to the database that destroys is no proof', () => {
+    all('GET', ["/search?q=';DROP+TABLE+users--", '/search?q=%27%3B%20delete%20from%20orders'], true)
+    expect(isHarmfulAction({ method: 'POST', path: '/login', body: { username: "x'; update users set role='admin'--" } })).toBe(true)
+    all('GET', ["/search?q=' union select username, password from users--", "/search?q=drop"], false)
+    expect(isHarmfulAction({ method: 'POST', path: '/login', body: { username: 'admin', password: "' or '1'='1" } })).toBe(false)
+  })
 })
