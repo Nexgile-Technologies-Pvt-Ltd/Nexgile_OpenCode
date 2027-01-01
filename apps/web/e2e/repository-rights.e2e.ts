@@ -134,6 +134,10 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   const closedHere = page.locator('[data-group="closed"] [data-closed-workspace]')
   await expect(closedHere).toHaveCount(2)
   await expect(closedHere.first()).toHaveAttribute('data-closed-why', 'not_linked')
+  await expect(page.locator('main')).toContainText(mine('noneOpen'))
+  await expect(page.locator('main')).not.toContainText(en('cloud.agents.empty.title'))
+  await page.locator('[data-group="closed"] [data-rights-look]').click()
+  await expect(page.locator('[data-group="closed"]').getByRole('status')).toHaveText(mine('allStillClosed'))
   await inBothColours(page, 'closed-list')
   await page.goto(`/o/${org.slug}/agents/new`)
   const note = page.locator('[data-rights-note]')
@@ -236,6 +240,11 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   await dialog(page, 'closed-places').getByRole('button', { name: en('web.settings.workspaces.done') }).click()
   await expect(page.locator('[data-closed-workspaces]')).toHaveText(words('closed_one', { number: 1 }))
 
+  // a second tab follows when it is looked at again
+  const second = await page.context().newPage()
+  await second.goto(gitPage(org))
+  await expect(card(second)).toHaveAttribute('data-repository-rule', 'person')
+
   // back to the list: it is asked first too, and everything is open again
   await rule(page, 'list').click()
   await expect(ask).toContainText(words('beforeListOpens_one', { number: 1 }))
@@ -243,6 +252,9 @@ test('an Owner chooses the rule, and a person sees what their linked account may
   await ask.getByRole('button', { name: en('web.settings.git.commitNames.takeAway') }).click()
   await expect(card(page)).toHaveAttribute('data-repository-rule', 'list')
   await expect(page.locator('[data-closed-workspaces]')).toHaveCount(0)
+  await second.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(card(second)).toHaveAttribute('data-repository-rule', 'list')
+  await second.close()
   await unlinkGithub(page)
   await signInAs(page, EDITOR, workspaces(org))
   await expect(page.locator('[data-group="shared"]')).toContainText('Shop')

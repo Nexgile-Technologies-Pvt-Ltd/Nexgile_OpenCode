@@ -21,6 +21,7 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { useLoaded } from '../components/use-loaded'
+import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { reportSettingsProblem } from '../settings-crash'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { ClosedPlacesDialog } from './ClosedPlacesDialog'
@@ -64,6 +65,8 @@ export function RepositoryRightsPanel({ canEdit, connections, identity, onRule }
     const timers = LOOKS_AGAIN_MS.map(ms => setTimeout(refresh, ms))
     return () => timers.forEach(clearTimeout)
   }, [isChosen, refresh])
+  // what somebody else chose, or the same person in another tab
+  usePeriodicRefresh(refresh, LOOKS_AGAIN_MS.at(-1)!)
 
   if (state.status === 'loading') return <SettingsLoading />
   if (state.status === 'error') {

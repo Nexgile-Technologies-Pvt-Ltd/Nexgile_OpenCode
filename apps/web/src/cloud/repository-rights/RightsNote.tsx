@@ -47,8 +47,8 @@ export function RightsNote({ orgId, onlyProblems = false, onLooked }: {
         <p role="status" className="text-secondary empty:hidden">{said && t(said)}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        {rights.places.some(({ why }) => helpsToLink(why)) && <a href={GIT_ACCOUNTS_PATH} className={`${SECONDARY_BUTTON_CLASS} min-h-9`} data-rights-link="">{t('cloud.rights.link')}</a>}
-        <SecondaryButton className="min-h-9" onClick={() => void again()} disabled={isLooking} aria-busy={isLooking} data-rights-look="">{t(isLooking ? 'cloud.rights.looking' : 'cloud.rights.lookAgain')}</SecondaryButton>
+        {rights.places.some(({ why }) => helpsToLink(why)) && <a href={GIT_ACCOUNTS_PATH} className={`${SECONDARY_BUTTON_CLASS} min-h-9 pointer-coarse:min-h-11`} data-rights-link="">{t('cloud.rights.link')}</a>}
+        <SecondaryButton className="min-h-9 pointer-coarse:min-h-11" onClick={() => void again()} disabled={isLooking} aria-busy={isLooking} data-rights-look="">{t(isLooking ? 'cloud.rights.looking' : 'cloud.rights.lookAgain')}</SecondaryButton>
       </div>
     </div>
   )

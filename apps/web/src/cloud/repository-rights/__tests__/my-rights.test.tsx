@@ -58,11 +58,13 @@ describe('one reading for all pages', () => {
     expect(calls).toEqual([MINE, LOOK])
   })
 
-  test('without an answer nothing is known, and what was known stays', async () => {
+  test('without an answer nothing is known, and what was known stays on the page', async () => {
     const away = new Error('away')
-    const { rights } = store([away, ANSWER, away])
+    const { rights } = store([away, ANSWER, away, ANSWER])
     expect(await rights.read()).toEqual({ rights: null, failed: true })
     expect(await rights.read()).toEqual({ rights: ANSWER })
+    expect(await rights.look(), 'whoever pressed Look again reads that nobody answered, not that it was asked').toEqual({ rights: null, failed: true })
+    expect(rights.getSnapshot()).toEqual({ rights: ANSWER })
     expect(await rights.look()).toEqual({ rights: ANSWER })
   })
 })
