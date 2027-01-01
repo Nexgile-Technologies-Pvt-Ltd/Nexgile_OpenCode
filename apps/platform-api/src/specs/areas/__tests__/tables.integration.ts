@@ -115,6 +115,7 @@ const WITHOUT: Record<string, string> = {
   attack_tests: 'the same: one such test',
   company_map_uses: 'by id, which place works with which entry of the company map (CMP-7): what a place is called is asked of its part for each reader (company-map/versions/places.ts), and no route of the map is in AREA_ROUTES',
   company_map_notes: 'a note on a database or a term that a program read for the company map (CMP-6): the list has the terms of a project only for who reads the whole project (company-map/notes/store.ts), and no route of the map is in AREA_ROUTES',
+  company_map_number_goals: 'how the goal of a workstream stands that a number of the company map measures (USE-6): its project is a number of the workspace and no project of Specs, and only the people of the workspace see it',
   company_map_papers: 'by id, which file of Knowledge an entry of the company map names (DRF-3): whether somebody may open the file is asked before a sentence of it is shown (company-map/papers), and no route of the map is in AREA_ROUTES',
   company_draft_papers: 'the same: the files that a run of a draft reads, each by id with what became of it (DRF-3)',
   org_plugin_versions: 'a version of a plugin that the organisation allows or hands out (CTL-14): its file lies in the store of objects and belongs to no project, and no route of the plugins is in AREA_ROUTES',
