@@ -39,7 +39,7 @@ Each line has its tests. Try them by hand where you changed something near.
 | Nothing there yet, and exactly one | `company-map-first-page`, `company-map-proposals-corners`, `company-map-graph` |
 | Names of 200 letters, in Arabic, with emoji and with `<b>` | `company-map-around`, `company-map-changes`, `company-map-ask-corners`, `company-map-versions` |
 | Pressed twice, Back and Forward, a reload, two tabs | `company-map-ask-corners`, `company-map-quality-corners`, `company-map-versions` |
-| The server fails, is slow, or the line is gone. The sign-in ends while somebody types | `company-map-typed`, `company-map-ask-corners`, `company-map-proposals-corners` |
+| The server fails, is slow, or the line is gone. The sign-in ends while somebody types | `company-map-every-request` (each question of each page fails once), `company-map-typed`, `company-map-ask-corners`, `company-map-proposals-corners` |
 | Somebody loses a right or leaves in the middle | `company-map-corners`, `company-map-graph-change`, `company-map-walk-rights` |
 | Ways around what the map keeps | [The tries](../security/company-map-tries.md) |
 
