@@ -47,7 +47,7 @@ function readingOf(part: ThingPart): KeyReading {
 /** How the common key of a thing is made in a part of it. */
 export const keyOfPart = (part: ThingPart): CommonKey => ({ fields: keyFields(part), rule: readingOf(part) })
 /** The same rule for the same key, whose fields have other names in another table. */
-function renamed(rule: KeyReading, fields: readonly string[], names: readonly string[]): KeyReading {
+export function renamed(rule: KeyReading, fields: readonly string[], names: readonly string[]): KeyReading {
   if (rule.by_field === undefined) return rule
   return { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) }
 }
@@ -186,10 +186,16 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
     const names = side.fields.map((name) => nameOf(table.thing!.from, part.name, name))
     return names.includes(undefined) ? [] : [{ thing: { table: table.id, key: { fields: names as string[], rule: {} } }, other: { table: other.object, key: { fields: other.fields, rule: {} } }, isSame: true }]
   }))
+  /** Both sides are parts of things, such as a letter about a claim and the client who wrote it: the claim then leads to the customer, by what the letter says of the client. */
+  const between = ({ thing, other, isSame }: Whole): AskableLink[] => things.flatMap((table) => {
+    const part = table.id === thing.table ? undefined : table.thing!.parts.find((one) => one.table.id === from.object)
+    const names = part && other.key.fields.map((name) => nameOf(table.thing!.from, part.name, name))
+    return names === undefined || names.includes(undefined) ? [] : [made({ table: table.id, key: { fields: names as string[], rule: renamed(other.key.rule, other.key.fields, names as string[]) } }, thing, isSame)]
+  })
   return [
     ...wholeOf(to, from).map(({ thing, other, isSame }) => made(other, thing, isSame)),
     // the condition of a link speaks of the object on this side, and a thing may have another name for its field
-    ...(link.when === undefined ? wholeOf(from, to).map(({ thing, other, isSame }) => made(thing, other, isSame)) : []),
+    ...(link.when === undefined ? [...wholeOf(from, to).map(({ thing, other, isSame }) => made(thing, other, isSame)), ...wholeOf(to, from).flatMap(between)] : []),
   ]
 }
 /** What a question may write for the key of a thing: the number that any of its parts has for it. They are all the same one. */
@@ -203,6 +209,11 @@ const keyOfThing = (table: AskableTable): CommonKey => {
 
 /** The objects of these tables and of the parts of things among them, by their ids. */
 export const objectsOf = (tables: readonly AskableTable[]): Map<string, AskableTable> => new Map(tables.flatMap((table) => (table.thing ? table.thing.parts.map((part) => part.table) : [table])).map((table) => [table.id, table]))
+
+/** The id of a thing where the objects stand beside it: a thing and an object can have the same one. */
+export const idOfThing = (id: string): string => `thing/${id}`
+/** What a sum over these tables may name: every object, by its own id, and every thing by that of `idOfThing`. */
+export const tablesOfSums = (tables: readonly AskableTable[]): AskableTable[] => [...objectsOf(tables).values(), ...tables.flatMap((table) => (table.thing ? [{ ...table, id: idOfThing(table.id) }] : []))]
 
 /**
  * Of whom an answer has the value of a field, where it has to be said: several parts have it and nobody has decided which of them counts, or the one that counts is not there for whoever asks.

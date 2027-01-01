@@ -15,7 +15,7 @@
  * It is all or nothing: one part without an answer, and there is a sentence that names the source and the reason, and no number. Nothing of a question, a key or a row goes into a log.
  */
 import { NoNumber } from '@nexgile/agent-ontology/numbers'
-import { checkQuestion, type CheckedColumn, type CheckedQuestion, factsOf, objectsOf as everyObjectOf, objectsOfNumber } from '@nexgile/agent-spec/asked'
+import { checkQuestion, type CheckedColumn, type CheckedQuestion, factsOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
@@ -438,7 +438,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   const places = new Map<string, Place>()
   const placeIn = (connection: string): Place => { const { row, tables } = found.get(connection)!; return { row: row!, tables: new Map([...tables].flatMap(([id, table]) => (table ? [[id, table.described] as const] : []))) } }
   const planOf = (one: CheckedQuestion): Plan => {
-    const planned = planQuestion({ question: one, tables: !isAcross(question) ? askable.tables : [...everyObjectOf(askable.tables).values()], rowsOf })
+    const planned = planQuestion({ question: one, tables: !isAcross(question) ? askable.tables : tablesOfSums(askable.tables), rowsOf })
     if (!planned.ok) throw planned.why === 'too_many_rows' ? new No('over_limit', 'too_much', planned.message) : new No('refused', 'not_possible', planned.message)
     const { plan } = planned
     if (plan.parts.length > DATA_ACROSS_LIMITS.parts) throw tooManyParts(plan.parts.length, DATA_ACROSS_LIMITS.parts)

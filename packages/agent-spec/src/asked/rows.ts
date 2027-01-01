@@ -3,6 +3,7 @@
  * of a package, so that one program writes both for every database. A column stands in them as `t0.region`.
  */
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
+import { allOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
 import { dayIn, unitIn } from './days.ts'
@@ -390,3 +391,6 @@ export class Rows {
 }
 
 const nameIn = (path: string): string => path.slice(path.indexOf('.') + 1)
+
+/** The columns that have one and the same value in every row for which this holds, of whatever type. */
+export const onlyOneIn = (expr: Expr | null): string[] => (expr ? allOf(expr) : []).flatMap((part) => (part.kind === 'compare' && part.op === '==' && part.left.kind === 'reference' && part.left.reference.root === 'row' && part.right.kind === 'literal' ? [part.left.reference.path[0]!] : []))

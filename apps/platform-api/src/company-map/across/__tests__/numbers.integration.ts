@@ -3,7 +3,7 @@
  * How a sum is made, and what the question language allows, have their own tests; here it is the service: the plans together, the record, the rights, the limits and the middle of a question.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { type AcrossWorld, acrossWorld, accountNo, CUSTOMERS, debtorNo, euros, INVOICES, regionOf } from './across-world.ts'
+import { type AcrossWorld, acrossWorld, accountNo, COMPLAINTS, CUSTOMERS, debtorNo, euros, INVOICES, regionOf } from './across-world.ts'
 import type { AskedAcross } from '../ask.ts'
 
 const may = (...agents_may: string[]) => ({ agents_may })
@@ -93,6 +93,26 @@ describe('an answer', () => {
     const north = (n: number) => regionOf(n) === 'North'
     const asked = await a.ask('SELECT turnover_north, north_per_call')
     expect([asked.question.message, asked.answer?.rows]).toEqual([null, [[euros(centsOf(north)), shown(centsOf(north) / 100 / CALLS.length, 2)]]])
+  })
+  test('with customers who have an open complaint, and with those who have none, of rows that lie in the other source', async () => {
+    const open = new Set(COMPLAINTS.filter(({ state }) => state === 'open').map(({ customer }) => customer))
+    const WITH = "EXISTS (SELECT 1 FROM complaint t WHERE t.account_no = c.account_no AND t.state = 'open')"
+    const [isOf, isNot] = [(n: number) => open.has(n), (n: number) => !open.has(n)]
+    const line = (is: (n: number) => boolean) => [euros(centsOf(is)), String(callsOf(is)), perHundred(callsOf(is), invoicesOf(is))]
+    for (const [where, is] of [[WITH, isOf], [`NOT ${WITH}`, isNot], ["c.account_no IN (SELECT t.account_no FROM complaint t WHERE t.state = 'open')", isOf]] as const) {
+      const asked = await a.ask(`SELECT turnover, calls, calls_per_hundred FROM customer c WHERE ${where}`)
+      expect([where, asked.question.message, asked.answer?.rows]).toEqual([where, null, [line(is)]])
+    }
+    // a whole with its part beside it, by region; and two choices at once, the one in the ERP and the other in the CRM
+    const share = await a.ask(`SELECT c.region, round(100 * turnover FILTER (WHERE ${WITH}) / turnover, 4) AS share FROM customer c GROUP BY c.region ORDER BY c.region`)
+    expect(share.answer?.rows).toEqual(regions.map((region) => [region, shown((100 * centsOf((n) => regionOf(n) === region && open.has(n))) / centsOf((n) => regionOf(n) === region))]))
+    const dollars = new Set(SALES.filter(({ currency, month }) => currency === 'USD' && month <= 6).map(({ customer }) => customer))
+    const both = await a.ask(`SELECT turnover, calls FROM customer c WHERE ${WITH} AND NOT EXISTS (SELECT 1 FROM sale s WHERE s.customer_no = c.account_no AND s.currency = 'USD' AND during(s.sold_on, '2026-01 to 2026-06'))`)
+    const fits = (n: number) => open.has(n) && !dollars.has(n)
+    expect([both.question.message, both.answer?.rows]).toEqual([null, [[euros(centsOf(fits)), String(callsOf(fits))]]])
+    expect([dollars.size > 0, [...open].some((n) => dollars.has(n)), [...open].some(fits)]).toEqual([true, true, true])
+    // it rests on what only chooses too
+    expect(both.question.uses.map(({ kind, id }) => `${kind} ${id}`)).toEqual(expect.arrayContaining(['object complaint', 'object sale', 'link complaint-account', 'link sale-debtor', 'number turnover']))
   })
   test('with amounts in two currencies asks once more when it knows them, and the record has these parts too', async () => {
     const asked = await a.ask('SELECT region, abroad FROM customer GROUP BY region ORDER BY region')

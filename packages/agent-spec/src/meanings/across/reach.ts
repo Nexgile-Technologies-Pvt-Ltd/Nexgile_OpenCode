@@ -41,6 +41,25 @@ export interface Unclear { ways: readonly [readonly Step[], readonly Step[]] }
 /** What leads to several, and where: the order has several lines. */
 export interface Several { way: readonly Step[]; at: Step }
 
+/**
+ * The map for a question that takes only rows with one value in these fields, such as names in one language: of a table with a line for each language it has one line for each product then. `fixed`: for
+ * an object its fields.
+ */
+export function mapOfOne<M extends MapForReach>(map: M, fixed: ReadonlyMap<string, ReadonlySet<string>>): M {
+  const isOne = ({ object, fields = [] }: LinkEnd): boolean => {
+    const names = object === undefined ? undefined : fixed.get(object)
+    return names !== undefined && map.objects[object!]!.key.every((name) => names.has(name) || fields.includes(name))
+  }
+  let isChanged = false
+  const links = Object.fromEntries(Object.entries(map.links).map(([id, link]) => {
+    const [isManyFrom, isManyTo] = [(link.many === 'from' || link.many === 'both') && !isOne(link.from), (link.many === 'to' || link.many === 'both') && !isOne(link.to)]
+    const many = isManyFrom && isManyTo ? 'both' : isManyFrom ? 'from' : isManyTo ? 'to' : 'none'
+    isChanged ||= many !== link.many
+    return [id, { ...link, many } as Link]
+  }))
+  return isChanged ? { ...map, links } : map
+}
+
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
 /** No way of a question that somebody means is longer, and a map can have thousands of links. */
 const LONGEST_WAY = 6

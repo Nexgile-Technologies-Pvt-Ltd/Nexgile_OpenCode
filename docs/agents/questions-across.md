@@ -134,6 +134,13 @@ One process waits for the next question for 5 minutes. It holds about 90 MB. Whe
 
 "Claims for each 1,000 orders" is a [number of the company map](questions.md#a-number-over-several-sources). A question about it has no single plan: each of its sums is a question of its own, with its own table, its own day and its own way to what the lines are split by. So no row of one sum meets a row of another one before both are added up. Amounts in several currencies need a second look: first which currencies and months there are, then the rates for just these.
 
+`EXISTS` beside a number chooses which rows count, and adds none: "turnover of the customers with an open complaint" counts an order once, also when its customer has five complaints. It stands in `WHERE` for the whole question, and in `FILTER` for one of its numbers. Each sum of the number is asked with it, each on its own way through the map. Is one of them without such a way, there is no number, and the sentence names the sum.
+
+```sql
+SELECT turnover FROM customer c
+WHERE during('2026') AND EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open')
+```
+
 What the answer says by itself, without a word of a model: that amounts were changed and with which table of rates, since when a source has something, and for how many lines there is no number, and why.
 
 ## In a Runtime

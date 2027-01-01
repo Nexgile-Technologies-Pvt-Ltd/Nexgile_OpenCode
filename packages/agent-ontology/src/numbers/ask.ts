@@ -7,7 +7,7 @@
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { partsOf } from '@nexgile/agent-spec/meanings'
-import type { AcrossNumber, DaySpan, DaySplit, FieldAt, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
+import type { AcrossNumber, ChosenRows, DaySpan, DaySplit, FieldAt, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
 import type { Rates } from '@nexgile/agent-spec/schema'
 
 /** By what the rows of a table are put into groups. */
@@ -28,6 +28,8 @@ export interface PartQuestion {
   where: Expr | null
   /** Only rows of these days: of one of the spans. */
   days: { of: FieldAt; spans: readonly DaySpan[] } | null
+  /** Only rows that lead to a row of an object to which rows of other tables belong, or none. Each of them has to hold. */
+  chosen?: readonly Pick<ChosenRows, 'at' | 'choice'>[]
   keys: readonly PartKey[]
   calls: readonly PartCall[]
 }
@@ -63,12 +65,14 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
   const lead = (more: ReadonlyMap<string, readonly Step[]> | undefined): void => { for (const [object, way] of more ?? []) if (object !== part.object) ways.set(object, way) }
   for (const split of wanted.splits) lead(new Map([[split.object, split.ways.get(part.name)!]]))
   lead(wanted.where?.ways.get(part.name))
+  for (const { at, ways: own } of wanted.chosen ?? []) lead(new Map([[at.object, own.get(part.name)!]]))
   const needsDay = wanted.day !== null || wanted.days !== null
   if (needsDay && number.noDays !== null) throw new NoNumber(number.noDays)
   return {
     object: part.object, ways,
     where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),
     days: wanted.days === null ? null : { of: part.day!, spans: wanted.days },
+    ...(wanted.chosen && { chosen: wanted.chosen.map(({ at, choice }) => ({ at, choice })) }),
     keys: [...wanted.splits.map(({ object, field, over, by }): PartKey => ({ by: by ?? 'field', field: { object, field, ...(over !== undefined && { over }) } })), ...(wanted.day === null ? [] : [{ by: wanted.day, field: part.day! }])],
   }
 }

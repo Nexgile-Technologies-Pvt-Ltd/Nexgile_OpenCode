@@ -5,11 +5,12 @@
 import type { Expr, Spot } from '../expr/tree.ts'
 import { allOf, type AskedNumber, columnsIn, partsOf } from '../meanings/index.ts'
 import type { Askable, AskableNumber } from './askable.ts'
-import { parseQuery, type AskedExpr, type AskedJoin, type AskedQuery } from './parse.ts'
+import { choiceIn, Choices, joined } from './choice.ts'
+import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
 import { checkBeside, checkNumbers } from './numbers.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
-import { both, call, compare, day, not, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
+import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { wordsFor } from './words.ts'
@@ -155,10 +156,8 @@ class Check {
   private readonly multiplied = new Set<UsedTable>()
   /** Tables with a row for each value of this column, such as names in each language, of which the query takes all. */
   private readonly splitBy = new Map<UsedTable, { name: string; first: string }>()
-  /** The tables that only choose among the rows, and how those of each choice belong to the others. */
-  private readonly choosing: Scope[] = []
-  private readonly choosingBy: JoinedBy[] = []
-  private readonly periods: PeriodUsed[] = []
+  /** The tables that only choose among the rows. */
+  private readonly choices: Choices
   private keys: CheckedKey[] = []
   private keyColumns: Array<Omit<CheckedColumn, 'title' | 'isOwnTitle'> & { title: string }> = []
   private items: Array<{ as: string | null; asked: AskedExpr; made: Outside }> = []
@@ -173,6 +172,7 @@ class Check {
     const { today } = options
     this.today = typeof today === 'string' ? () => today : () => today(this.scope.used[0]?.table.zone ?? null)
     this.rows = new Rows(this.scope, this.today, () => this.dayOfNumbers())
+    this.choices = new Choices(this.scope, this.today)
   }
 
   private fail(code: QueryCode, message: string, { from, to }: Spot): never {
@@ -197,7 +197,7 @@ class Check {
     this.rows.fixed = textsIn(this.scope, query.where)
     const parts = query.where === null ? [] : partsOfAnd(query.where)
     const where = both(parts.filter((part) => choiceIn(part) === null).map((part) => this.attempt(() => this.rows.condition(part))).filter((one) => one !== null))
-    const chosen = parts.map((part) => choiceIn(part)).filter((one) => one !== null).map((one) => this.attempt(() => this.chosen(one))).filter((one) => one !== null)
+    const chosen = parts.map((part) => choiceIn(part)).filter((one) => one !== null).map((one) => this.attempt(() => this.choices.chosen(one))).filter((one) => one !== null)
     this.fixed = this.rows.fixed = new Map([...fixedOf(this.pushed), ...fixedOf(where)])
     this.countSeveral(tables, where)
     const isGrouped = query.isDistinct || query.groupBy.length > 0 || query.having !== null || [...query.items, ...query.orderBy].some(({ expr }) => this.isOverRows(expr))
@@ -221,14 +221,14 @@ class Check {
       ok: true, always,
       question: {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), ...(chosen.length > 0 && { chosen }), keys: this.keys, isGrouped, columns: good, having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[this.scope, ...this.choosing].flatMap(({ joins }) => [...joins.values()]), ...this.choosingBy].map(({ link }) => link.id))], periods: [...this.rows.periods, ...this.periods], partly },
+        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly },
         notes: [...this.notes],
       },
     }
   }
 
   private onlySomeRows(): string[] {
-    const partly = new Map([this.scope, ...this.choosing].flatMap(({ used }) => used).flatMap(({ table }) => { const note = onlySomeRows(table); return note === null ? [] : [[table.id, note] as const] }))
+    const partly = new Map([...this.scope.used, ...this.choices.used()].flatMap(({ table }) => { const note = onlySomeRows(table); return note === null ? [] : [[table.id, note] as const] }))
     for (const note of partly.values()) this.notes.add(note)
     return [...partly.keys()]
   }
@@ -244,79 +244,9 @@ class Check {
     }
     const { table } = this.scope.add(query.from)
     const all: CheckedTable[] = [{ as: 't0', id: table.id, isOptional: false, on: null }]
-    for (const join of query.joins) all.push(this.joined(join, this.scope, this.rows))
+    for (const join of query.joins) all.push(joined(join, this.scope, this.rows))
     return all
   }
-  private joined(join: AskedJoin, scope: Scope, rows: Rows): CheckedTable {
-      const own = scope.add(join, join.isLeft)
-      const parts = join.on === null ? null : partsOfAnd(join.on)
-      const pairs: Array<readonly [UsedColumn, UsedColumn]> = []
-      const others: AskedExpr[] = []
-      for (const part of parts ?? []) {
-        if (part.kind === 'compare' && part.op === '=' && part.left.kind === 'name' && part.right.kind === 'name') pairs.push([part.left, part.right].map((side) => scope.column(side.table, side.name, side)) as [UsedColumn, UsedColumn])
-        else others.push(part)
-      }
-      const by = scope.link(own, parts === null ? null : pairs, join)
-      scope.joins.set(own, by)
-      return { as: own.as, id: own.table.id, isOptional: join.isLeft, on: this.onOf(own, by, others.map((one) => rows.condition(one)), join) }
-  }
-  private onOf(own: UsedTable, by: JoinedBy, others: readonly Expr[], spot: Spot): NonNullable<CheckedTable['on']> {
-    const when = by.link.when === null ? [] : [this.when(by.link.from.table === own.table.id ? own : by.other, by.link.when, spot)]
-    return { pairs: by.pairs.map(([mine, theirs]) => [`${own.as}.${mine}`, `${by.other.as}.${theirs}`] as const), only: both([...when, ...others]), ...(by.keys && { keys: by.keys }) }
-  }
-  private when(used: UsedTable, { field, equals }: { field: string; equals: string | number | boolean }, spot: Spot): Expr {
-    const own = refTo({ used, name: field, field: used.table.fields[field]!, path: `${used.as}.${field}` }, spot)
-    if (typeof equals === 'boolean') return equals ? own : not(own)
-    return compare('==', own, typeof equals === 'number' ? { kind: 'literal', type: 'whole', value: String(equals), ...spotOf(spot) } : { kind: 'literal', type: 'text', value: equals, ...spotOf(spot) }, spot)
-  }
-
-  /**
-   * `EXISTS (SELECT 1 FROM ticket t WHERE t.customer = c.id AND t.state = 'open')`, or `c.id IN (SELECT t.customer FROM ticket t WHERE t.state = 'open')`. The two have to be equal along a link of
-   * the map, as in a JOIN, and everything else inside is about its own tables.
-   */
-  private chosen({ of, query, isNot, from, to }: Choice): CheckedChoice {
-    const spot = { from, to }
-    const inner = new Scope(this.scope.askable, [this.scope, ...this.choosing].reduce((sum, { used }) => sum + used.length, 0))
-    this.choosing.push(inner)
-    const rows = new Rows(inner, this.today, () => null)
-    for (const { as, name, ...at } of [query.from!, ...query.joins]) {
-      const called = as ?? name
-      if (this.scope.used.some((one) => wordOf(one.called) === wordOf(called))) this.fail('two_meanings', `"${called}" is a table of the query outside already. Give the one inside a name of its own: FROM ${name} AS a.`, at)
-    }
-    inner.add(query.from!)
-    const joined = query.joins.map((join) => this.joined(join, inner, rows))
-    rows.fixed = textsIn(inner, query.where)
-
-    const columnAt = (side: NamedColumn): { column: UsedColumn; isInner: boolean } => {
-      const isInner = inner.has(side.table, side.name) || !this.scope.has(side.table, side.name)
-      return { column: (isInner ? inner : this.scope).column(side.table, side.name, side), isInner }
-    }
-    const pairs: Array<readonly [UsedColumn, UsedColumn]> = []
-    const conditions: Expr[] = []
-    for (const part of query.where === null ? [] : partsOfAnd(query.where)) {
-      if (part.kind === 'compare' && part.op === '=' && part.left.kind === 'name' && part.right.kind === 'name') {
-        const [left, right] = [columnAt(part.left), columnAt(part.right)]
-        if (left.isInner !== right.isInner) { pairs.push(left.isInner ? [left.column, right.column] : [right.column, left.column]); continue }
-      }
-      const outside = namesIn(part).find(({ table, name }) => !inner.has(table, name) && this.scope.has(table, name))
-      if (outside) this.fail('not_allowed', `Inside of EXISTS and IN the two are brought together by "=" along a link of the map, and every other condition is about the tables inside. Put the one with "${outside.table === null ? '' : `${outside.table}.`}${outside.name}" outside.`, outside)
-      conditions.push(rows.condition(part))
-    }
-    if (of !== null) {
-      const [item, ...more] = query.items
-      if (more.length > 0 || item!.expr.kind !== 'name') return this.fail('wrong_arguments', 'Behind IN stands SELECT with one column: customer IN (SELECT customer FROM ticket WHERE …).', item!)
-      pairs.push([inner.column(item!.expr.table, item!.expr.name, item!.expr), this.scope.column(of.table, of.name, of)])
-    }
-    // the table inside that the link names. Without one the sentence says which links there are
-    const own = pairs[0]?.[0].used ?? inner.used[0]!
-    const by = this.scope.link(own, pairs, spot)
-    this.choosingBy.push(by)
-    this.periods.push(...rows.periods)
-    const on = this.onOf(own, by, [], spot)
-    const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...joined], own.as, conditions)
-    return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions) }
-  }
-
   /** The tables of which one row stands in several lines when all are brought together. */
   private countSeveral(tables: readonly CheckedTable[], where: Expr | null): void {
     const { used, joins } = this.scope
@@ -717,33 +647,6 @@ class Check {
   }
 }
 
-type NamedColumn = Extract<AskedExpr, { kind: 'name' }>
-type Choice = Extract<AskedExpr, { kind: 'rows' }> & { isNot: boolean }
-/** `EXISTS (…)`, `NOT EXISTS (…)`, `a IN (SELECT …)` and `a NOT IN (SELECT …)`. */
-function choiceIn(part: AskedExpr, isNot = false): Choice | null {
-  return part.kind === 'not' ? choiceIn(part.of, !isNot) : part.kind === 'rows' ? { ...part, isNot } : null
-}
-function namesIn(expr: unknown): NamedColumn[] {
-  if (typeof expr !== 'object' || expr === null) return []
-  return (expr as { kind?: unknown }).kind === 'name' ? [expr as NamedColumn] : Object.values(expr).flatMap(namesIn)
-}
-/** The same tables with another one as the first. All of them are brought together by JOIN, so it does not matter which one begins: what stands behind ON is a condition of all of them. */
-function rooted(tables: readonly CheckedTable[], root: string, conditions: Expr[]): CheckedTable[] {
-  if (tables[0]!.as === root) return [...tables]
-  const made: CheckedTable[] = [{ ...tables.find(({ as }) => as === root)!, on: null }]
-  const isIn = (as: string): boolean => made.some((one) => one.as === as)
-  const open = tables.filter(({ on }) => on !== null)
-  while (open.length > 0) {
-    const at = open.findIndex(({ as, on }) => isIn(as) || isIn(on!.pairs[0]![1].split('.')[0]!))
-    const [{ as, id, on }] = open.splice(at, 1) as [CheckedTable & { on: NonNullable<CheckedTable['on']> }]
-    if (on.only) conditions.push(on.only)
-    const other = on.pairs[0]![1].split('.')[0]!
-    if (isIn(as)) made.push({ as: other, id: tables.find((one) => one.as === other)!.id, isOptional: false, on: { pairs: on.pairs.map(([own, one]) => [one, own] as const), only: null, ...(on.keys && { keys: { own: on.keys.other, other: on.keys.own } }) } })
-    else made.push({ as, id, isOptional: false, on: { ...on, only: null } })
-  }
-  return made
-}
-
 const spotOf = ({ from, to }: Spot): Spot => ({ from, to })
 
 /** The columns that have one text in every row for which this holds. */
@@ -754,9 +657,6 @@ function fixedOf(expr: Expr | null): Map<string, string> {
   }
   return fixed
 }
-
-/** The columns that have one and the same value in every row for which this holds, of whatever type. */
-const onlyOneIn = (expr: Expr | null): string[] => (expr ? allOf(expr) : []).flatMap((part) => (part.kind === 'compare' && part.op === '==' && part.left.kind === 'reference' && part.left.reference.root === 'row' && part.right.kind === 'literal' ? [part.left.reference.path[0]!] : []))
 
 /** The same tree with other names for its columns. */
 export function withNames(expr: Expr, name: (own: string) => string): Expr {

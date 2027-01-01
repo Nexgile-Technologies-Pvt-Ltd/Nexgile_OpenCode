@@ -1,7 +1,7 @@
 /** Queries about numbers that are made of several sources: what is read out of them, and what is refused, with the reason. What comes out of them is tested in `agent-ontology/src/numbers`. */
 import { describe, expect, test } from 'bun:test'
-import { company, number, object } from '../../meanings/across/__tests__/company.ts'
-import type { MapForNumbers } from '../../meanings/index.ts'
+import { company, link, number, object } from '../../meanings/across/__tests__/company.ts'
+import { type ChosenRows, columnsIn, type MapForNumbers } from '../../meanings/index.ts'
 import { type Askable, askableOf, type CheckedQuestion, checkQuestion, exampleOf, factsOf, OWN_DAY, rulesFor, shapeOf, tellNamed, tellTables } from '../index.ts'
 
 const CONNECTIONS = ['crm', 'erp', 'support', 'warehouse']
@@ -145,10 +145,72 @@ describe('a query about a number over several sources', () => {
   })
 })
 
+describe('names that a table has in several languages', () => {
+  const map = company()
+  const text = (...agents_may: string[]) => ({ type: 'string', agents_may })
+  const over = askable({
+    ...map,
+    objects: { ...map.objects, 'group-name': object('group-name', 'erp', ['group', 'language'], { group: text('show', 'group', 'join'), language: { ...text('show', 'group'), enum: ['D', 'E'] }, name: text('show', 'group') }) },
+    links: { ...map.links, 'article-name': link('article-name', 'article', 'group', 'group-name', 'group', 'both') },
+    numbers: { ...map.numbers, pieces: number('pieces', { title: 'Pieces', thing: 'product', formula: 'sum(order_line.pieces)' }) },
+  })
+  const FROM = 'FROM product p JOIN group_name g ON g."group" = p."group"'
+  test('split a number when the question takes one language, in WHERE, behind ON or behind the number', () => {
+    for (const query of [
+      `SELECT g.name, pieces ${FROM} WHERE g.language = 'E' GROUP BY g.name`, `SELECT g.name, pieces ${FROM} AND g.language = 'E' GROUP BY g.name`, `SELECT g.name, pieces FILTER (WHERE g.language = 'E') ${FROM} GROUP BY g.name`,
+    ]) expect([query, wanted(query, over).map(({ by }) => by)]).toEqual([query, [['group-name.name']]])
+  })
+  test('and do not when it takes several, or nobody knows how many', () => {
+    for (const [where, one] of [
+      ['', 'pieces'], ["WHERE g.language = 'E' OR g.name = 'Lamps'", 'pieces'], ["WHERE g.language <> 'D'", 'pieces'], ["WHERE g.language IN ('D', 'E')", 'pieces'], ["WHERE g.name = 'Lamps'", 'pieces'], ['', "pieces FILTER (WHERE g.language = 'E'), pieces"],
+    ] as const) expect([where, one, refused(`SELECT g.name, ${one} ${FROM} ${where} GROUP BY g.name`, over)]).toEqual([where, one, expect.stringContaining('can have several of "Group names"')])
+  })
+})
+
+describe('only the rows to which others belong', () => {
+  const LATE = "SELECT 1 FROM letter l WHERE l.client_ref = c.account_no AND l.reason = 'late'"
+  const chosen = (query: string, over = askable()) => asked(query, over).across.asked.map(({ number: { id }, wanted: { chosen: all = [] } }) => ({ id, chosen: all.map(({ at, ways, choice: { isNot, tables, where } }) => ({
+    at, isNot, ways: [...ways.keys()], tables: tables.map(({ id: table, on }) => [table, ...on!.pairs.map((pair) => pair.join(' = '))]), where: where === null ? null : columnsIn(where),
+  })) }))
+
+  test('the turnover with customers who have a claim: the sum has its own way to the customer, and the letters bring theirs', () => {
+    const [one] = chosen(`SELECT turnover FROM customer c WHERE during('2026') AND EXISTS (${LATE})`)
+    expect(one).toEqual({ id: 'turnover', chosen: [{ at: { object: 'account', over: 'customer' }, isNot: false, ways: ['p0'], tables: [['letter', 't1.client_ref = account_no']], where: ['t1.reason'] }] })
+    const { across, used, chosen: written } = asked(`SELECT region, turnover, claims FROM customer c WHERE NOT EXISTS (${LATE} AND during(l.written_at, '2025')) GROUP BY region`)
+    // every table that it takes is looked at for the rights of whoever asks, also those that only choose
+    expect(across.objects).toEqual(['account', 'buyer', 'letter', 'order', 'rate'])
+    expect(across.asked.map(({ wanted: { chosen: all } }) => all!.map(({ choice }) => choice.isNot))).toEqual([[true], [true]])
+    expect([used.links.toSorted(), used.periods, written!.map(({ tables }) => tables.map(({ id }) => id))]).toEqual([['letter-customer', 'order-buyer'], [expect.objectContaining({ from: '2025-01-01' })], [['letter']]])
+  })
+  test('IN says the same, a table that is a thing is named as one, and the key of a thing keeps its rule', () => {
+    const [{ chosen: [exists] }, { chosen: [isIn] }] = [chosen(`SELECT turnover FROM customer c WHERE EXISTS (${LATE})`)[0]!, chosen("SELECT turnover FROM customer c WHERE c.account_no IN (SELECT l.client_ref FROM letter l WHERE l.reason = 'late')")[0]!]
+    expect(isIn).toEqual(exists!)
+    expect(chosen('SELECT turnover FROM order o WHERE EXISTS (SELECT 1 FROM claim q WHERE q.order_ref = o.order_no)')[0]!.chosen).toEqual([{ at: { object: 'order' }, isNot: false, ways: ['p0'], tables: [['thing/claim', 't1.order_ref = order_no']], where: null }])
+    const map = company()
+    const { customer } = map.things
+    const over = askable({ ...map, things: { ...map.things, customer: { ...customer!, in: { ...customer!.in, crm: { ...customer!.in.crm!, strip: 'C-', zeros: 'none' } } } } } as MapForNumbers)
+    const [{ choice: { tables: [first] } }] = asked(`SELECT turnover FROM customer c WHERE EXISTS (${LATE})`, over).across.asked[0]!.wanted.chosen as [ChosenRows]
+    expect(first!.on!.keys).toEqual({ own: { fields: ['client_ref'], rule: {} }, other: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } } })
+  })
+  test('behind one number alone, and each of them is asked once', () => {
+    const query = `SELECT region, 100 * turnover FILTER (WHERE EXISTS (${LATE})) / turnover AS share FROM customer c GROUP BY region ORDER BY share DESC`
+    expect(chosen(query).map(({ id, chosen: all }) => [id, all.length])).toEqual([['turnover', 1], ['turnover', 0]])
+    expect(chosen(`SELECT turnover FILTER (WHERE EXISTS (${LATE})) AS a, turnover FILTER (WHERE EXISTS (${LATE})) AS b FROM customer c`)).toHaveLength(1)
+    expect(chosen(`SELECT turnover FILTER (WHERE EXISTS (${LATE})) AS a, turnover FILTER (WHERE NOT EXISTS (${LATE})) AS b FROM customer c`)).toHaveLength(2)
+  })
+  test('whoever may not ask the source of those rows gets no number', () => {
+    const map = company()
+    const over = askable({ ...map, objects: { ...map.objects, letter: { ...map.objects.letter!, questions: { ...map.objects.letter!.questions!, rows: [{ who: 'role:nobody', all: true }] } } } } as MapForNumbers)
+    expect(refused(`SELECT turnover FROM customer c WHERE EXISTS (${LATE})`, over)).toContain('no_rows')
+  })
+})
+
 describe('refused, with the reason', () => {
   const REFUSED: Readonly<Record<string, [query: string, says: string]>> = {
     'a split that counts an order once for each of its lines': ['SELECT p."group", turnover FROM product p GROUP BY 1', 'counted_twice: "Turnover" cannot be split by "group". One row of "Orders" can have several of "Order lines", so it would count once for each of them.'],
-    'rows that are chosen by something that an order has several of': ["SELECT turnover FROM order o WHERE o.channel = 'web' AND EXISTS (SELECT 1 FROM customer c WHERE c.account_no = o.buyer_no)", 'EXISTS and IN (SELECT …) do not go together'],
+'rows that are chosen in OR': ["SELECT turnover FROM customer c WHERE c.region = 'North' OR EXISTS (SELECT 1 FROM letter l WHERE l.client_ref = c.account_no)", 'never inside of OR'],
+    'rows that are chosen without a link of the map': ['SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM letter l WHERE l.reason = c.region)', 'No link of the map brings l together with c'],
+    'rows that are chosen by a thing to which the number does not lead': ['SELECT claims FROM product p WHERE EXISTS (SELECT 1 FROM order_line l WHERE l.product_no = p.product_no)', 'The rows of "Claims" cannot be chosen by "Products".'],
     'a condition to which one of the sums does not lead': ["SELECT claims_per_thousand FROM order_line l WHERE l.product_no = 'A'", 'counted_twice: The rows of "Claims" cannot be chosen by "product_no".'],
     'a table that says nothing': ['SELECT turnover FROM customer JOIN claim', 'unknown_link: "Claims" takes no part in "Turnover".'],
     'the day of one of the sums for all of them': ["SELECT date_trunc('month', o.ordered_on), claims_per_thousand FROM order o GROUP BY 1", 'two_meanings: "ordered_on" is the day of "Orders", and "Claims" has another one. Write date_trunc(\'month\') without a column'],

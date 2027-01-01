@@ -132,6 +132,20 @@ describe('the links of a thing', () => {
     // the condition of a link names a field of the object, and not one of the thing
     expect(linkTo(customers(object('account-parcel', { object: 'account', fields: ['account_no'] }, { object: 'parcel', fields: ['ref'] }, { when: { field: 'country', equals: 'DE' } })), 'account-parcel')).toHaveLength(1)
   })
+  test('of two things whose parts are linked, the one leads to the other', () => {
+    const both = (to: object, more: object = {}) => linkTo(world(object('parcel-of', { object: 'parcel', fields: ['ref'] }, to, more), { ...ACROSS, things: ['customer', 'order-line'] }), 'parcel-of').filter((link) => link.from.table === 'order-line' && link.to.table === 'customer')
+    // by the key of a part of the customer: the common one, made by its rule out of what stands in the parcel
+    expect(both({ object: 'kna1', fields: ['kunnr'] })).toEqual([{
+      id: 'parcel-of', from: { table: 'order-line', fields: ['ref'] }, to: { table: 'customer', fields: ['account_no'] }, many: 'from', when: null,
+      keys: { from: { fields: ['ref'], rule: { zeros: 'none' } }, to: { fields: ['account_no'], rule: { strip: 'C-', zeros: 'none' } } },
+    }])
+    // by the key of the part that leads: as it stands there
+    expect(both({ object: 'account', fields: ['account_no'] })).toEqual([{ id: 'parcel-of', from: { table: 'order-line', fields: ['ref'] }, to: { table: 'customer', fields: ['account_no'] }, many: 'from', when: null }])
+    // the condition of a link names a field of the parcel, and not one of the line
+    expect(both({ object: 'kna1', fields: ['kunnr'] }, { when: { field: 'country', equals: 'DE' } })).toEqual([])
+    // two parts of one thing are one thing
+    expect(linkTo(world(object('account-kna1', { object: 'account', fields: ['account_no'] }, { object: 'kna1', fields: ['kunnr'] })), 'account-kna1').filter((link) => link.from.table === link.to.table)).toEqual([])
+  })
   test('by a number that this part alone has, which the thing then has too', () => {
     const askable = customers(object('parcel-client', { object: 'parcel', fields: ['ref'] }, { object: 'client', fields: ['name'] }))
     const named = { ...COMPANY.objects, client: { ...COMPANY.objects.client!, fields: { ...COMPANY.objects.client!.fields, name: { ...COMPANY.objects.client!.fields.name!, agents_may: ['show', 'join'] } } } } as MapEntries['objects']

@@ -3,7 +3,7 @@
  * `@nexgile/agent-ontology/numbers`. Here each of its questions becomes one of the map, and whoever calls this answers it as every other one: with the rights of the person, the limits and the record.
  */
 import { type AcrossQuestion, answerOf, type Ask, NoNumber, type NumbersAnswer, workOut } from '@nexgile/agent-ontology/numbers'
-import { type Askable, type AskableTable, type CheckedQuestion, objectsOf, objectsOfNumber } from '@nexgile/agent-spec/asked'
+import { type Askable, type AskableTable, type CheckedQuestion, objectsOf, objectsOfNumber, tablesOfSums } from '@nexgile/agent-spec/asked'
 import type { AcrossNumber, MapForReach } from '@nexgile/agent-spec/meanings'
 import type { Row } from '../join/index.ts'
 import { type Around, questionOf, questionOfFirstDay, questionOfRates } from './question.ts'
@@ -18,8 +18,8 @@ export interface NumbersAsked {
   today: string
   /**
    * Answers a question: plans it, asks the sources in the name of the person, and gives at most `limit` lines, and whether there are `more`. Several are asked at the same time, and all of them are one question
-   * of a person: one time, one line in the record. It rejects when a source does not answer, with an error whose words are for whoever asked. `tables`: the objects that the question names.
-   * A thing can have the id of one of them, and is not meant.
+   * of a person: one time, one line in the record. It rejects when a source does not answer, with an error whose words are for whoever asked. `tables`: what the question may name, as
+   * `tablesOfSums` gives it. A thing can have the id of an object, and has another one there.
    */
   run(question: CheckedQuestion, tables: readonly AskableTable[]): Promise<{ rows: readonly Row[]; more: boolean }>
   limit?: number
@@ -68,9 +68,9 @@ export async function firstQuestions(question: AcrossQuestion, askable: Pick<Ask
 
 export function asking({ map, tables, today, run, limit = MOST_GROUPS }: NumbersAsked): Ask {
   const around: Around = { map, tables: objectsOf(tables), today, limit }
-  const objects = [...around.tables.values()]
+  const named = tablesOfSums(tables)
   const all = async (question: CheckedQuestion, what: string): Promise<readonly Row[]> => {
-    const { rows, more } = await run(question, objects)
+    const { rows, more } = await run(question, named)
     if (more || rows.length > limit) throw new NoNumber(`There are more than ${limit.toLocaleString('en-US')} ${what}, which is more than one answer puts together. Ask for a shorter time, or for fewer things to split by.`, 'too_much')
     return rows
   }
