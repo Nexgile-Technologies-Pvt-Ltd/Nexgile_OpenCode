@@ -5,6 +5,7 @@
  * - From the item beside its list: the corner says which item it was, the way back leads to it, and it has the words again with Retry.
  * - From a cell of the list: Try again in the corner sends the same change, from any page. So it is for a test case, a bug
  *   and the result of a test.
+ * - A test run whose Start is refused after its person went on: the corner says why nothing came of it.
  * - When somebody else changed it first, a second try would not help: the way back stands there.
  */
 import type { Page } from '@playwright/test'
@@ -143,4 +144,24 @@ test('a result that is not stored after its tester went on is said, and Try agai
   await corner.getByRole('button', { name: en('specs.views.tryAgain') }).click()
   await expect.poll(async () => (await results())[0]!.result).toBe('pass')
   await expect(corner).toHaveCount(0)
+})
+
+test('Start of a test run that is refused after its person went on is said on the other page', async ({ browser, page, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(/503/)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
+  const client = clientOf(team)
+  const params = { orgId: team.orgId, projectId: project.id }
+  const { testCase } = await client.call('specs.testCases.create', { params, body: { title: 'A basket is kept', status: 'active', steps: [{ action: 'Close the page', expected: 'The basket is there again' }] } })
+  const { run } = await client.call('specs.testRuns.create', { params, body: { name: 'Before the release', caseIds: [testCase.id] } })
+  const start = page.locator('[data-run-action="start"]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/tests/runs/${run.id}`, start)
+  await page.route(/\/test-runs\/[^/]+\/start$/, async (route) => {
+    await new Promise((done) => setTimeout(done, 700))
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Not now.' } }) })
+  })
+  await start.click()
+  await otherPage(page)
+  await expect(page).toHaveURL(/\/requirements$/)
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: en('specs.project.errors.unavailable') })).toBeVisible({ timeout: 20_000 })
 })

@@ -26,6 +26,7 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
 import { copyText } from '../components/copy-text'
+import { useLastWords } from '../hooks/last-words'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordPicker } from '../model-words/ModelWordPicker'
@@ -331,6 +332,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   const sent = useRef<{ text: string; key: string } | null>(null)
   const [newWorkspace] = useState(() => workspaceMaker(client, orgId))
   const live = useRef(true)
+  const { failed } = useLastWords()
   useEffect(() => {
     live.current = true
     return () => {
@@ -383,20 +385,22 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   const startRuns = useCallback(async (body: CreateStoryRunsBody, idempotencyKey: string) => {
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       const { runs } = await client.call('specs.cloudRuns.createForStories', { params: { orgId, specId }, body }, { idempotencyKey })
       if (!live.current) return
       sent.current = null
       onDone(t('specs.plan.build.done.cloud', { count: runs.length }))
     } catch (error) {
-      if (!live.current) return
       const found = buildProblem(error)
+      failed(found)
+      if (!live.current) return
       setProblem(found)
       if (found.planChanged) onPlanChanged()
     } finally {
       if (live.current) setBusy(false)
     }
-  }, [client, orgId, specId, onDone, onPlanChanged, t])
+  }, [client, failed, orgId, specId, onDone, onPlanChanged, t])
 
   const started = useRef(false)
   useEffect(() => {
@@ -427,15 +431,18 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     const theirs = items.filter(item => item.assigneeId !== userId)
     setBusy(true)
     setProblem(null)
+    failed(null)
     try {
       for (let at = 0; at < theirs.length; at += WORK_ITEM_QUERY_LIMITS.bulkItems) {
         await client.call('specs.workItems.bulk', { params: { orgId, projectId }, body: { items: theirs.slice(at, at + WORK_ITEM_QUERY_LIMITS.bulkItems).map(({ key, version }) => ({ key, version })), set: { assignee: userId } } })
       }
       return true
     } catch (error) {
-      if (!live.current) return false
       const found = workItemProblem(error)
-      setProblem(found.conflict ? { key: 'specs.plan.build.errors.changed' } : found)
+      const shown = found.conflict ? { key: 'specs.plan.build.errors.changed' } : found
+      failed(shown)
+      if (!live.current) return false
+      setProblem(shown)
       onPlanChanged()
       return false
     } finally {

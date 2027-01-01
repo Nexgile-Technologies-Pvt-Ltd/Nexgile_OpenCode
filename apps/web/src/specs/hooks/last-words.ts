@@ -5,7 +5,7 @@
  * below it. And whoever leaves before the answer is there never saw the line. Then the same words stand over the page for a moment. What the person
  * closed themselves, or had the time to read, is not said twice.
  */
-import { useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
 import type { SpecsProblem } from '../specs-errors'
@@ -40,12 +40,10 @@ export function useLastWords(): LastWords {
       if (last && pressedAt < last.at && performance.now() - last.at < UNREAD_MS) sayOverThePage(last.words)
     }
   }, [])
-  return {
-    open,
-    failed(problem) {
-      const words = problem === null || problem.silent ? null : t(problem.key, problem.values)
-      if (words !== null && !open.current) sayOverThePage(words)
-      shown.current = words === null || !open.current ? null : { words, at: performance.now() }
-    },
-  }
+  const failed = useCallback<LastWords['failed']>((problem) => {
+    const words = problem === null || problem.silent ? null : t(problem.key, problem.values)
+    if (words !== null && !open.current) sayOverThePage(words)
+    shown.current = words === null || !open.current ? null : { words, at: performance.now() }
+  }, [t])
+  return useMemo(() => ({ open, failed }), [failed])
 }
