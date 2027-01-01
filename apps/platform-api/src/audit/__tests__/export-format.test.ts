@@ -226,6 +226,9 @@ describe('CSV export', () => {
 
   test('for the spreadsheet of a person: the mark by which Excel knows UTF-8, its separator, CRLF, and no text that becomes a day', () => {
     const [row] = sealedRows(1, 1, () => ({ target_id: '5.1', request_id: 'a;b', ip: '10.0.0.1', user_agent: '=1+1', details: { text: '1,5' } }))
+    // its times by the clock of that person, and the head says whose clock it is
+    expect(csvHeaderLine('comma', 'Asia/Kolkata')).toStartWith('\uFEFFseq,timestamp (Asia/Kolkata),actor_type,')
+    expect(csvEventLine(1, { ...row!, ts: '2027-01-01T20:00:00.123456Z' }, 'comma', 'Asia/Kolkata')).toStartWith('1,2027-01-02 01:30:00,')
     const line = (separator: 'comma' | 'semicolon' | 'semicolon_point') => csvEventLine(1, { ...row!, display_name: 'Zoë; Müller' }, separator)
     expect([csvHeaderLine('semicolon').slice(0, 15), csvHeaderLine('comma').slice(0, 15), csvHeaderLine('comma').slice(-2)]).toEqual(['\uFEFFseq;timestamp;', '\uFEFFseq,timestamp,', '\r\n'])
     expect(line('semicolon')).toContain(`;"Zoë; Müller";org.updated;organization;'5.1;success;10.0.0.1;'=1+1;"a;b";"{""text"":""1,5""}";1;`)

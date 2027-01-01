@@ -87,7 +87,7 @@ A repair is started in the app only: no token starts one.
 ## Files
 
 **Out:** `GET …/security/file?format=sarif` writes the list with its filter as SARIF 2.1.0, `format=csv` as a table (`separator=semicolon` for a
-spreadsheet of a German computer). At most 20,000 findings are in one file. Each result holds our own number of the finding as
+spreadsheet of a German computer, `timeZone=Europe/Berlin` for times by that clock that the spreadsheet can sort). At most 20,000 findings are in one file. Each result holds our own number of the finding as
 `partialFingerprints["nexgileFinding/v1"]`, and what somebody said as a `suppression`.
 
 **In:** `POST …/security/file?repositoryId=…` takes a SARIF 2.1.0 file of any tool, up to 20 MB and 10,000 findings.

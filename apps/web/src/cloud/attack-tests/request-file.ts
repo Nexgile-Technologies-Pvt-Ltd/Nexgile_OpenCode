@@ -1,7 +1,8 @@
 /** Every request of a run as a table for a spreadsheet (SCN-6): when, what, why, and what became of it. The platform gives them in parts, and the file holds them all. */
 import type { TFunction } from 'i18next'
 import type { AttackTestRequest } from '@nexgile/platform-client'
-import { csvFile } from '@nexgile/shared/audit/csv'
+import { csvFile, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
+import { browserTimeZone } from '../../format'
 import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import type { AttackTestsClient } from './use-attack-tests'
 
@@ -20,12 +21,13 @@ const COLUMN_KEYS = [
   'web.attackTests.requests.column.sent', 'web.attackTests.requests.column.refused', 'web.attackTests.requests.column.answer',
 ] as const
 
-export function requestRows(t: TFunction, requests: readonly AttackTestRequest[]): string[][] {
+export function requestRows(t: TFunction, requests: readonly AttackTestRequest[], timeZone: string = browserTimeZone() ?? 'UTC'): string[][] {
+  const time = csvTimes(timeZone)
   const wordsOf = (why: string | null): string => (why === null ? '' : NOT_SENT_KEYS[why] ? t(NOT_SENT_KEYS[why]) : why)
   return [
-    COLUMN_KEYS.map((key) => t(key)),
+    COLUMN_KEYS.map((key) => (key === 'web.attackTests.requests.column.at' ? csvTimeHead(t(key), timeZone) : t(key))),
     ...requests.map(({ at, method, host, path, purpose, allowed, refused, status }) => [
-      at, method, `https://${host}${path}`, purpose, t(allowed ? 'web.attackTests.requests.sent' : 'web.attackTests.requests.notSent'), wordsOf(refused), status === null ? '' : String(status),
+      time(at), method, `https://${host}${path}`, purpose, t(allowed ? 'web.attackTests.requests.sent' : 'web.attackTests.requests.notSent'), wordsOf(refused), status === null ? '' : String(status),
     ]),
   ]
 }

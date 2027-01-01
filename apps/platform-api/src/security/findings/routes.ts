@@ -129,13 +129,13 @@ export function codeFindingHandlers(deps: AppDeps): Handlers<typeof CODE_FINDING
     },
     'security.file.get': {
       authz: READ, rateLimit: FILES, audit: { none: 'security.findings_exported is recorded with the number of findings in the file' },
-      async handle(ctx, { query: { format, separator, ...filter } }) {
+      async handle(ctx, { query: { format, separator, timeZone, ...filter } }) {
         const { rows, day, slug } = await withFindings(ctx, 'security.file.get', (tx, open, userId) => fileOf(tx, open, userId, format, filter, actorOf(ctx)))
         const pageOf = (id: string) => `${deps.config.publicOrigin}/o/${slug}/agents/security/${id}`
         ctx.responseHeaders.set('Cache-Control', 'private, no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return format === 'csv'
-          ? { body: findingsCsv(rows, { pageOf, separator }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`security findings ${day}`) }
+          ? { body: findingsCsv(rows, { pageOf, separator, timeZone }), contentType: 'text/csv; charset=utf-8', fileName: runExportFileName(`security findings ${day}`) }
           : { body: sarifFile(rows, { pageOf, titleOfKind }), contentType: 'application/sarif+json', fileName: `security-findings-${day}.sarif` }
       },
     },

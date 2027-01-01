@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_FINDING_LIMITS as L, type TakenCodeFindingFile } from '@nexgile/platform-client'
-import { formatBytes, formatList, formatNumber } from '../../format'
+import { browserTimeZone, formatBytes, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { saveBlobAs } from '../../settings/audit-export'
@@ -29,7 +29,7 @@ export function WriteFile({ client, orgId, asked, total, onClose }: { client: Se
       name="findings-write-file" wide busy={busy} title={t('web.security.write.title')} onClose={onClose}
       description={<p>{t(total > L.perFile ? 'web.security.write.aboutFirst' : 'web.security.write.about', { count, number: formatNumber(count) })}</p>}
       onSubmit={() => run(async () => {
-        const answer = await client.download('security.file.get', { params: { orgId }, query: { ...filterOf(asked), format, ...(format === 'csv' && spreadsheetQuery()) } })
+        const answer = await client.download('security.file.get', { params: { orgId }, query: { ...filterOf(asked), format, ...(format === 'csv' && { ...spreadsheetQuery(), timeZone: browserTimeZone() ?? 'UTC' }) } })
         saveBlobAs(await answer.blob(), fileNameOf(answer, `security-findings.${format}`))
         onClose()
       })}

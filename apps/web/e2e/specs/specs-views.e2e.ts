@@ -1430,13 +1430,17 @@ test('WI-6: Export CSV saves exactly the rows and columns of the view; a formula
   expect(first.name).toMatch(/^EX-work-items-\d{4}-\d{2}-\d{2}\.csv$/)
   expect(first.rows).toHaveLength(4)
   expect(first.rows.slice(1).map((r) => r[0])).toEqual(shown)
-  expect(first.rows[0]).toEqual(columns.map((c) => ({ key: 'Key', title: 'Title', status: 'Status', priority: 'Priority', assignee: 'Assignee', phase: 'Phase', due: 'Due', updated: 'Updated' })[c] ?? c))
+  // the clock that the times follow stands in the head of their column
+  const clock = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  expect(first.rows[0]).toEqual(columns.map((c) => ({ key: 'Key', title: 'Title', status: 'Status', priority: 'Priority', assignee: 'Assignee', phase: 'Phase', due: 'Due', updated: `Updated (${clock})` })[c] ?? c))
   const byKey = new Map(first.rows.slice(1).map((r) => [r[0], r]))
   const cellOf = (key: string, header: string) => byKey.get(key)![first.rows[0]!.indexOf(header)]
   expect(['Key', 'Title', 'Status', 'Priority', 'Phase', 'Due'].map((h) => cellOf('EX-4', h))).toEqual(['EX-4', 'Привет 世界 مرحبا 👩🏽‍💻', 'Ready', 'Medium', 'Sprint 準備 🚀', plusDays(t, 4)])
   // the assignee as the table shows it
   expect(cellOf('EX-4', 'Assignee')).toBe((await row(page, 'EX-4').locator('[data-cell-edit="assignee"] option:checked').textContent())?.trim())
   expect(cellOf('EX-2', 'Assignee')).toBe('')
+  // a moment as a spreadsheet takes it: a day and a time, no text
+  expect(cellOf('EX-4', `Updated (${clock})`)).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
   // AC: the title that starts with = is text in a spreadsheet
   expect(byKey.get('EX-1')![1]).toBe('\'=HYPERLINK("http://evil.test","click me")')
   expect(byKey.get('EX-2')![1]).toBe('Plain, with "quotes"')

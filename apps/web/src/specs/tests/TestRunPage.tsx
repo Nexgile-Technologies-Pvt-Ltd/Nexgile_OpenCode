@@ -35,6 +35,7 @@ import { ArrowLeft, Bot, Bug, CircleCheck, CirclePlay, Download, Pencil, SquareT
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRun, type TestRunAnswer } from '@nexgile/platform-client'
+import { browserTimeZone } from '../../format'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -893,7 +894,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
         setFlash({ kind: 'started' })
         refresh()
       } else {
-        const res = await client.download('specs.testRuns.export', { params: { orgId: org.orgId, runId }, query: spreadsheetQuery() })
+        const res = await client.download('specs.testRuns.export', { params: { orgId: org.orgId, runId }, query: { ...spreadsheetQuery(), timeZone: browserTimeZone() ?? 'UTC' } })
         const blob = await res.blob()
         saveBlobAs(blob, exportFileName(res.headers.get('content-disposition')))
       }

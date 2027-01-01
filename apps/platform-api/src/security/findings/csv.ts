@@ -1,5 +1,5 @@
 /** The list as a table for a spreadsheet (SCN-1), with the words of the page. */
-import { type CsvSeparator, csvFile } from '@nexgile/shared/audit/csv'
+import { type CsvSeparator, csvFile, csvTimeHead, csvTimes } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../../specs/work-items/export-csv.ts'
 import { amountText } from './rows.ts'
 import type { FileRow } from './store.ts'
@@ -33,13 +33,19 @@ const COLUMNS: readonly Column[] = [
   ['acceptedUntil', (f) => f.acceptedUntil],
   ['reason', (f) => f.stateReason],
   ['assignee', (f) => f.assignee?.displayName],
-  ['firstSeen', (f) => f.firstSeenAt.toISOString()],
-  ['open', (f) => f.openedAt.toISOString()],
-  ['closed', (f) => f.closedAt?.toISOString()],
+  ['firstSeen', (f) => f.firstSeenAt],
+  ['open', (f) => f.openedAt],
+  ['closed', (f) => f.closedAt],
   ['why', (f) => f.description],
   ['proposal', (f) => f.proposal],
   ['page', (f, _words, pageOf) => pageOf(f.id)],
 ]
 
-export const findingsCsv = (rows: readonly FileRow[], { pageOf, separator, words = englishWords }: { pageOf: (id: string) => string; separator?: CsvSeparator; words?: Words }): string =>
-  csvFile([COLUMNS.map(([name]) => words(`${W}.file.columns.${name}`)), ...rows.map((row) => COLUMNS.map(([, value]) => value(row, words, pageOf) ?? null))], separator)
+const TIMES: readonly string[] = ['firstSeen', 'open', 'closed']
+
+/** `timeZone`: the clock of its times, which a spreadsheet can sort then. */
+export function findingsCsv(rows: readonly FileRow[], { pageOf, separator, timeZone, words = englishWords }: { pageOf: (id: string) => string; separator?: CsvSeparator; timeZone?: string; words?: Words }): string {
+  const time = csvTimes(timeZone)
+  const cell = (value: unknown) => (value instanceof Date ? time(value.toISOString()) : (value ?? null))
+  return csvFile([COLUMNS.map(([name]) => csvTimeHead(words(`${W}.file.columns.${name}`), TIMES.includes(name) ? timeZone : undefined)), ...rows.map((row) => COLUMNS.map(([, value]) => cell(value(row, words, pageOf))))], separator)
+}

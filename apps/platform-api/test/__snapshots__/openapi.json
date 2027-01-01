@@ -2945,6 +2945,10 @@
                       "semicolon",
                       "semicolon_point"
                     ]
+                  },
+                  "timeZone": {
+                    "type": "string",
+                    "maxLength": 64
                   }
                 },
                 "required": [
@@ -99781,6 +99785,15 @@
                 "semicolon_point"
               ]
             }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
           }
         ],
         "responses": {
@@ -115787,6 +115800,15 @@
                 "semicolon",
                 "semicolon_point"
               ]
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
             }
           }
         ],
@@ -333526,6 +333548,15 @@
                 "semicolon",
                 "semicolon_point"
               ]
+            }
+          },
+          {
+            "name": "timeZone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
             }
           }
         ],

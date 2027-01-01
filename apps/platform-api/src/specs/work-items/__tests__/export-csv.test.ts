@@ -83,6 +83,10 @@ describe('workItemsCsv', () => {
     expect(rows[2]).toEqual(['NEX-8', 'Item 8', 'Done', 'Urgent', '', '', '', '', '', '', '', '', '2027-03-14T09:30:00.000Z'])
   })
 
+  test('for a person the time is by their clock, as a spreadsheet takes it for a time, and the head says whose clock it is', () => {
+    expect(parse(workItemsCsv(['key', 'title', 'due', 'updated'], [item(8, { dueDate: '2027-03-20' })], NAMES, undefined, { timeZone: 'America/Los_Angeles' }))).toEqual([['Key', 'Title', 'Due', 'Updated (America/Los_Angeles)'], ['NEX-8', 'Item 8', '2027-03-20', '2027-03-14 01:30:00']])
+  })
+
   test('each status, priority and type has its words', () => {
     const statuses = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
     expect(statuses.map((s) => exportValue('status', item(1, { status: s }), NAMES, englishWords))).toEqual(['Backlog', 'Ready', 'Blocked', 'In progress', 'In review', 'Done', 'Canceled'])
