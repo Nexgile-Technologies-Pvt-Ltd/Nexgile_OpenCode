@@ -41,7 +41,7 @@ function Card({ one, orgSlug }: { one: OnShelf; orgSlug: string }) {
   const { title, description, area, summary, from } = one
   const needs = summary && [...summary.needs.connections.map((connection) => written(connection.title)), ...(summary.needs.roles.length > 0 ? [t('studio.store.needs.people', { count: summary.needs.roles.length })] : [])]
   return (
-    <li className="group relative flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 focus-within:border-accent hover:border-accent sm:p-5" data-store-card={one.key}>
+    <li className="group relative flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1 focus-within:border-focus hover:border-accent sm:p-5" data-store-card={one.key}>
       <div className="flex min-w-0 flex-wrap items-center gap-2"><AreaMark area={area} /><StateMark of={one} />{'entry' in from && <UnitMark unit={from.entry.unit} />}</div>
       <div className="flex min-w-0 flex-col gap-1">
         {/* The whole card is the link, and its name is the title alone */}

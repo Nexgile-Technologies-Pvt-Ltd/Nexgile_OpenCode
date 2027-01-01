@@ -101,7 +101,7 @@ export default function TablesView({ project, version, files, read, findings, ma
             const state = stateOf(rule)
             const wrong = findings.filter((one) => one.file === pathOfRule(id)).length
             return (
-              <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-accent sm:p-5" data-table={id}>
+              <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-focus sm:p-5" data-table={id}>
                 <h3 className="font-semibold"><ShellLink href={hrefOf(id)} className="text-label-lg text-accent after:absolute after:inset-0 after:rounded-xl"><span dir="auto" className="wrap-anywhere">{title}</span></ShellLink></h3>
                 {description && <p dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{description}</p>}
                 <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-secondary">

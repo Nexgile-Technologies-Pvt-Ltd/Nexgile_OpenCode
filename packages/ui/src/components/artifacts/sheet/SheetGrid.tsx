@@ -623,7 +623,7 @@ export function SheetGrid({
           <input
             aria-label={t('sheet.formulaBar')}
             data-sheet-formula-bar=""
-            className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[0.75rem] outline-none focus:border-accent"
+            className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[0.75rem] outline-none focus:border-focus"
             value={editing ? editing.text : cellInputText(activeCell)}
             readOnly={readOnly}
             onFocus={() => {

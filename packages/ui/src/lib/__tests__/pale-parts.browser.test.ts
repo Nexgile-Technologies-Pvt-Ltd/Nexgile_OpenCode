@@ -48,6 +48,13 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
   })
 
+  test('a line of the focus that grows is looked at when it is there, and the edge between two parts may show it with a line that stands in it', async () => {
+    const edge = (color: string) => `<style>.edge { position: relative; width: 9px; height: 40px } .edge:focus-visible { outline: none } .edge::after { content: ""; position: absolute; inset: 0 3px } .edge:focus-visible::after { background: ${color} }</style><div role="separator" tabindex="0" aria-label="Width" class="edge"></div>`
+    expect(await found('<button style="transition: outline-color 400ms; outline: 2px solid transparent" class="grows">One</button><style>.grows:focus-visible { outline-color: #1a73e8 !important }</style>', 1)).toEqual([])
+    expect(await found(edge('#1a73e8'), 1)).toEqual([])
+    expect(await found(edge('#ddd'), 1)).toEqual(['the line of the focus is too pale (1.4 on #ffffff): div "Width" (.edge)'])
+  })
+
   test('what can be seen, what is switched off, what has words and what the browser draws are no faults', async () => {
     expect(await found(`<input aria-label="Name"><input class="pale" disabled aria-label="Off"><input style="border: 0; border-bottom: 2px solid #555" aria-label="Line">
       <div style="border: 1px solid #555"><input style="border: 0" aria-label="In a box"></div><input style="border: 0; background: #777" aria-label="Grey"><input type="checkbox" aria-label="Of the browser">

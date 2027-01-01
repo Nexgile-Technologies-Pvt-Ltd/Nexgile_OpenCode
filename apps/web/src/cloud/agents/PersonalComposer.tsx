@@ -141,7 +141,7 @@ export function PersonalComposer({ workspace, org, slug, userId, draft, canAddRe
             {!error.gone && <button type="submit" className="min-h-8 rounded-lg px-2 font-medium text-accent hover:bg-accent-tint">{t('common.retry')}</button>}
           </div>
         )}
-        <div className="flex items-end gap-3 rounded-2xl border border-border bg-background py-2 pl-4 pr-2 shadow-elev-1 focus-within:border-accent">
+        <div className="flex items-end gap-3 rounded-2xl border border-border bg-background py-2 pl-4 pr-2 shadow-elev-1 focus-within:border-focus">
           <textarea
             ref={input => {
               draft.input = input

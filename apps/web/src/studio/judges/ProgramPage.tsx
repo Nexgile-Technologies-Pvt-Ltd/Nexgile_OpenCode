@@ -239,7 +239,7 @@ export function ProgramPage(props: ProgramPageProps) {
             </div>
           )}
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="flex h-96 min-w-0 flex-col overflow-hidden rounded-md border border-[color:var(--border-control)] focus-within:border-accent">
+            <div className="flex h-96 min-w-0 flex-col overflow-hidden rounded-md border border-[color:var(--border-control)] focus-within:border-focus">
               <OneFile key={file} ref={editor} file={file} text={text} isLocked={isLocked} findings={found} hints={hints} onText={(next) => { if (next !== textNow(now())) put(withText(now(), next)) }} />
             </div>
             <FoundInFile findings={found.found} onLine={goTo} />

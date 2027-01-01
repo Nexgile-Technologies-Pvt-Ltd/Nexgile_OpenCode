@@ -101,7 +101,7 @@ function Lists({ client, list }: { client: StudioClient; list: GivenCheckList })
       {projects && projects.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-3">
           {projects.map((one) => (
-            <li key={`${one.id} ${one.number}`} className={`${CARD} group relative focus-within:border-accent hover:border-accent`} data-given-row={one.id}>
+            <li key={`${one.id} ${one.number}`} className={`${CARD} group relative focus-within:border-focus hover:border-accent`} data-given-row={one.id}>
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <GivenState state={one.state} />{one.industry && <IndustryMark industry={one.industry} />}<AreaMark area={one.area} />
                 {one.reports > 0 && <span className="text-label-sm font-medium" data-given-reports={one.reports}>{t('studio.gift.check.reports', { count: one.reports, number: formatNumber(one.reports) })}</span>}
