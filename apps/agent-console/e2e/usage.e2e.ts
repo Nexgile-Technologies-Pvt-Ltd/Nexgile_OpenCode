@@ -258,7 +258,8 @@ test('a thousand people are there in less than a second, and one of them is foun
   const ids = await Promise.all(strange.map((name) => newPerson(bench, area, name)))
   await bench.tell('used', { area, month: thisMonth(), lines: [...ids.map((payer) => ({ payer, usd: '9' })), ...Array.from({ length: 1_000 }, (_, i) => ({ payer: `${area}-${i + 1}`, usd: String((1_000 - i) / 1_000) }))] })
   const { page } = await open(bench, context, area, { asked: '?by=person' })
-  for (const name of strange) await expect(row(page, name)).toBeVisible()
+  // a name that is written from right to left keeps its place in the line with two signs that nobody sees
+  for (const name of strange) await expect(row(page, name === strange[1] ? `\u2068${name}\u2069` : name)).toBeVisible()
   await expect(table(page).getByRole('row')).toHaveCount(22)
   await expect(row(page, 'All together')).toContainText('1,003')
   const took: number[] = []

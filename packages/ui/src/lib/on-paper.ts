@@ -44,7 +44,7 @@ export async function lostOnPaper(page: Page): Promise<string[]> {
         if (style.overflowX !== 'visible' && one.scrollWidth > one.clientWidth + 2) found.add(`cut off at the side: ${name(one)}`)
         if (style.overflowY !== 'visible' && one.scrollHeight > one.clientHeight + 4 && !one.matches('select')) found.add(`cut off at the end: ${name(one)}`)
         if (['fixed', 'sticky'].includes(style.position)) found.add(`stays over the text: ${name(one)}`)
-      } else if (one.childElementCount === 0 && !one.matches('input, select, textarea, hr') && !['rgba(0, 0, 0, 0)', 'transparent'].includes(style.backgroundColor) && style.printColorAdjust !== 'exact') found.add(`only a colour: ${name(one)}`)
+      } else if (one.childElementCount === 0 && !one.matches('input, select, textarea, hr') && !['rgba(0, 0, 0, 0)', 'transparent'].includes(style.backgroundColor) && style.getPropertyValue('print-color-adjust') !== 'exact' && style.getPropertyValue('-webkit-print-color-adjust') !== 'exact') found.add(`only a colour: ${name(one)}`)
     }
     return [...found]
   })

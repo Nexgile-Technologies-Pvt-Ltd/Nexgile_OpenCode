@@ -36,7 +36,7 @@ export function AccountState({ area, app, connection, isAdministrator, known, ti
   const state = stateOf(connection)
   // an account has a mailbox of its own, and a program has none
   const hasOwn = way === 'area' || way === 'person'
-  const waitsFor = way === 'area' ? 'connections.account.waits' : way === 'channel' ? 'connections.account.waits.channel' : 'connections.account.waits.key'
+  const waitsFor = way === 'area' ? 'connections.account.waits' : way === 'channel' ? 'connections.account.waits.channel' : 'connections.noKeyYet'
   const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt), timeZone)
   return (
     <>

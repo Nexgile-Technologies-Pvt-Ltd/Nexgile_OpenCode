@@ -76,7 +76,7 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
             <div className="text-label text-secondary">
               {maySee({ needs: 'connections.save' }, area.roles) ? <SettingsOff area={area} says="connect.closed.off" /> : <p>{t('connections.none.ask')}</p>}
               <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="inline-flex min-h-6 items-center underline underline-offset-2 pointer-coarse:min-h-11">
-                {t('connections.setUp.title')}
+                {t('connections.setOneUp')}
               </Link>
             </div>
           )}
