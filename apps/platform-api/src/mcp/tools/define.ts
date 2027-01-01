@@ -630,11 +630,24 @@ function orRefusal(answer: NonNullable<ListToolsResult['tools'][number]['outputS
   const { $schema, ...own } = answer
   return { $schema, type: 'object', anyOf: [own, REFUSAL] }
 }
-/** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. */
-export function installToolList(server: McpServer, oneOrganisation = false, hides?: HidesArgument): void {
+const OF_MAP = / With a company map, [^.]*\./
+/** The list for a caller whose one organisation has no company map (#2424): `list_terms` does not speak of what it would say beside the words there. */
+export const withoutMap = ({ tools, ...rest }: ListToolsResult): ListToolsResult => ({
+  ...rest,
+  tools: tools.map((tool) => {
+    if (tool.name !== 'list_terms') return tool
+    const { companyMap: _, ...properties } = tool.outputSchema?.properties ?? {}
+    return { ...tool, description: tool.description?.replace(OF_MAP, ''), ...(tool.outputSchema && { outputSchema: { ...tool.outputSchema, properties } }) }
+  }),
+})
+/** Answer `tools/list` with the SDK's own list, made shorter (`shortList`). Call it after the tools are registered. `hasMap`: whether there is a company map for the caller. */
+export function installToolList(server: McpServer, oneOrganisation = false, hides?: HidesArgument, hasMap = true): void {
   // the SDK has no public way to its own list; without it the list stays as the SDK answers it
   const list = (server.server as unknown as { _requestHandlers?: Map<string, Listing> })._requestHandlers?.get('tools/list')
-  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => shortList(await list(request, extra), oneOrganisation, hides))
+  if (list) server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
+    const all = await list(request, extra)
+    return shortList(hasMap ? all : withoutMap(all), oneOrganisation, hides)
+  })
   // a caller whose only tools are switched off hears of none, not that there is no such request
   else if (callsOf(server).size === 0) server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [] }))
 }

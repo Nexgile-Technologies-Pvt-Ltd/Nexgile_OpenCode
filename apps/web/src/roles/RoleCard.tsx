@@ -118,7 +118,7 @@ export function OwnRoleCard({ orgId, isMapOn, list, role, draft, isSaved, onDraf
         <p role="status" className="text-label-sm text-secondary empty:hidden" data-role-saved="">{!isSaved || draft ? '' : role.holders.reach + role.holders.tokens === 0 ? t('web.roles.card.savedForNobody') : t('web.roles.card.saved', { who: heldBy(role, t, locale) })}</p>
         <TextField ref={name} id={`${id}-name`} label={t('web.roles.form.name')} value={form.name} maxLength={OWN_ROLE_LIMITS.name} autoComplete="off" readOnly={busy} onChange={event => change({ name: event.target.value })} error={(isAsked || form.name.trim() !== '') && wrong ? t(wrong) : problem?.isName ? t(problem.key) : null} data-role-name="" />
         <Description id={`${id}-description`} value={form.description} busy={busy} onChange={description => change({ description })} />
-        <RightsTable rights={form.rights} saved={was.rights} newRights={role.newRights} unseen={unseenRights(isMapOn, [...was.rights, ...form.rights])} mine={list.mine} busy={busy} onChange={rights => change({ rights })} />
+        <RightsTable rights={form.rights} saved={was.rights} newRights={role.newRights} unseen={unseenRights(isMapOn, [...formOf(was).rights, ...form.rights])} mine={list.mine} busy={busy} onChange={rights => change({ rights })} />
       </form>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <p className="min-w-0 text-caption text-secondary wrap-anywhere">{by ? t('web.roles.card.lastBy', { name: apart(by), date: formatDate(role.updatedAt, { locale }) }) : t('web.roles.card.last', { date: formatDate(role.updatedAt, { locale }) })}</p>

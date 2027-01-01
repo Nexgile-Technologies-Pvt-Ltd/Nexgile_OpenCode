@@ -114,6 +114,7 @@ import { commentOnDocumentTool } from './comment-on-document.ts'
 import { createFeedbackThemeTool } from './create-feedback-theme.ts'
 import { createKnowledgeNoteTool } from './create-knowledge-note.ts'
 import { createWorkItemTool } from './create-work-item.ts'
+import { COMPANY_MAP_FLAG } from '../../company-map/flag.ts'
 import { installToolCalls, installToolList, type McpToolContext, type McpToolDeps, type SpecsMcpToolModule } from './define.ts'
 import { FEEDBACK_AGENT_OFF, feedbackAgentOn, isFeedbackWriteTool, mergeFeedbackThemesTool, triageFeedbackTool, updateFeedbackThemeTool } from './feedback-writes.ts'
 import { fileBugTool } from './file-bug.ts'
@@ -616,7 +617,9 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
     switchedOff,
     readsOnly,
   )
-  installToolList(server, ctx.agentTurn != null || ctx.cowork != null, (tool, argument) => turnHidesArgument(ctx.agentTurn ?? null, tool, argument))
+  // our own agent hears of the map where it works, and another program with the right to read it, where there is one (list-terms.ts)
+  const hasMap = ctx.agentTurn ? deps.app.flags.isEnabled(COMPANY_MAP_FLAG, { orgId: ctx.agentTurn.orgId, userId: ctx.principal.userId }) : ctx.principal.scopes.includes('company_map:read') && (ctx.companyMap?.organisations.length ?? 0) > 0
+  installToolList(server, ctx.agentTurn != null || ctx.cowork != null, (tool, argument) => turnHidesArgument(ctx.agentTurn ?? null, tool, argument), hasMap)
 }
 
 /** GRN-7: what a write tool called in a Plan first turn answers (`insufficient_scope`). */
