@@ -39,6 +39,7 @@ import {
   seenVersion, setArea, setSettings, touch, writeEntries, type CompanyEntry, type ListFilter, type ListPlace, type MapRow, type NewRow, type Write,
 } from './store.ts'
 import { blocksOf, entryFor, historyOf, neededHere, notThere, ownerPersonOf, problemsOf, rejectMeans, type Looking } from './view.ts'
+import { warnedOf } from './warnings.ts'
 
 export interface MapEnv {
   audit: AuditSink
@@ -686,7 +687,7 @@ export async function decide(env: MapEnv, tx: OrgTx, act: Decider, key: CompanyM
 
 /**
  * Several entries with one click: all of them or none, and one version for all. What can do much harm, what something speaks against, and what a machine is not sure of is approved one by one
- * (`keepsAlone`). Of a thing with what belongs to it the thing itself is the one that the person has open (`lead`): what is asked there and what is unsure there they have read.
+ * (`keepsAlone`, `warnedOf`). Of a thing with what belongs to it the thing itself is the one that the person has open (`lead`): what is asked there and what is unsure there they have read.
  */
 export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: DecideMany): Promise<CompanyMapDecidedMany> {
   const now = await begin(env, tx, act)
@@ -711,7 +712,10 @@ export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: Dec
         rows.push(row)
       } else if (body.decision === 'approve') {
         const keeps = row.entry.state === 'approved' || row.removed ? null : keepsAlone(asEntry(row.entry))
-        if (keeps !== null && !(ANSWERED_BY_A_LOOK.has(keeps) && keys.length > 1 && nameOf(keys[index]!) === lead)) refuse('alone')
+        const isLead = keys.length > 1 && nameOf(keys[index]!) === lead
+        if (keeps !== null && !(ANSWERED_BY_A_LOOK.has(keeps) && isLead)) refuse('alone')
+        // what only the whole map says against it, such as another entry with its name: whoever has it open has read it
+        if (!isLead && row.entry.state !== 'approved' && !row.removed && (await warnedOf(tx, now.open, row.entry)).length > 0) refuse('alone')
         outcomes.push(await approval(now, row, { seen: body.entries[index]!.seen, note: body.note }, keys.length))
       } else if (body.decision === 'give') outcomes.push(await given(now, row, owner, body.note))
       else if (body.decision === 'reject') outcomes.push(await rejected(now, row, { means: body.entries[index]!.means, note: body.note }))

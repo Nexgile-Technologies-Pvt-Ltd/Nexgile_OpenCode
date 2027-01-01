@@ -19192,7 +19192,7 @@
   "studio.map.questions.table.rows_other": "{{number}} righe",
   "studio.map.questions.waits": "In attesa di approvazione",
   "studio.map.readAt": "Continua a leggere {{time}}.",
-  "studio.map.refused.alone": "Serve un esame a parte: agisce, riguarda denaro o è stato indovinato.",
+  "studio.map.refused.alone": "Serve un esame a parte: agisce, riguarda denaro, è stato indovinato o qualcosa parla contro.",
   "studio.map.refused.changed": "Non è stato deciso nulla, perché la voce dice qualcosa di diverso da quello che hai visto.",
   "studio.map.refused.decided": "Non è stato deciso nulla, perché qualcun altro è stato più veloce.",
   "studio.map.refused.decidedBy": "Non è stato deciso nulla, perché {{name}} è stato più veloce ({{decision}}, {{time}}).",

@@ -17603,7 +17603,7 @@
   "studio.map.questions.table.rows_other": "{{number}}개 행",
   "studio.map.questions.waits": "승인 대기",
   "studio.map.readAt": "{{time}}에 계속 읽기.",
-  "studio.map.refused.alone": "따로 검토해야 합니다. 행동을 하거나, 돈과 관련되거나, 추측한 항목입니다.",
+  "studio.map.refused.alone": "따로 검토해야 합니다. 행동을 하거나, 돈과 관련되거나, 추측했거나, 문제가 지적된 항목입니다.",
   "studio.map.refused.changed": "보신 내용과 항목이 달라서 아무것도 결정되지 않았습니다.",
   "studio.map.refused.decided": "다른 사람이 먼저 처리해서 아무것도 결정되지 않았습니다.",
   "studio.map.refused.decidedBy": "{{name}}님이 먼저 처리해서 아무것도 결정되지 않았습니다({{decision}}, {{time}}).",

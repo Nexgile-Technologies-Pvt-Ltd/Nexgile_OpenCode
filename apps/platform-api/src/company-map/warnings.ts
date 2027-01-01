@@ -1,7 +1,8 @@
 /**
  * What a program sees when it holds an entry of the company map against the others, and what nobody has done wrong in one entry alone (#2426). Two entries have one name and say nothing of each
  * other, so whoever asks for it has two meanings. Or a thing finds its rows by a field by which agents may not bring tables together, so each question across the sources is refused. It is said
- * where somebody writes and where somebody decides, and keeps nobody from approving: whether two texts mean the same, and whether a field may be used, only a person knows.
+ * where somebody writes and where somebody decides, and keeps nobody from approving: whether two texts mean the same, and whether a field may be used, only a person knows. But it is approved by
+ * itself, and not among fifty others.
  */
 import type { OrgTx } from '@nexgile/db'
 import { isSameTerm, textOfEntry, wordsOfEntry } from '@nexgile/agent-ontology/sayings'
@@ -10,7 +11,7 @@ import type { CompanyMapKind } from '@nexgile/platform-client'
 import type { OpenSources } from './access.ts'
 import { isGroup, nameOf, namesIn } from './needs.ts'
 import { withoutPapers } from './papers/hide.ts'
-import { entriesCalled, titleOf, type CompanyEntry } from './store.ts'
+import { entriesCalled, readNamed, titleOf, type CompanyEntry } from './store.ts'
 
 type Written = Pick<CompanyEntry, 'kind' | 'content'>
 const MOST_TEXT = 300
@@ -85,3 +86,9 @@ function notJoined(entry: Written, named: readonly Written[]): OpenPoint[] {
 /** What there is to say about this entry beside the others. `named`: the entries that it names, as this person may see them. */
 export const warningsOf = async (tx: OrgTx, open: OpenSources, entry: Written, named: readonly Written[]): Promise<OpenPoint[]> => [...(await twinsOf(tx, open, entry)), ...notJoined(entry, named)]
 
+/** The same for an entry of which nobody has read yet what it names. */
+export async function warnedOf(tx: OrgTx, open: OpenSources, entry: Written): Promise<OpenPoint[]> {
+  if (!SHARES[entry.kind] && entry.kind !== 'link') return []
+  const { rows } = await readNamed(tx, entry.kind, entry.content, open)
+  return warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
+}

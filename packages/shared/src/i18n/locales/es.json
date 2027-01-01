@@ -19192,7 +19192,7 @@
   "studio.map.questions.table.rows_other": "{{number}} filas",
   "studio.map.questions.waits": "Espera aprobación",
   "studio.map.readAt": "Sigue leyendo el {{time}}.",
-  "studio.map.refused.alone": "Necesita una revisión propia: actúa, trata de dinero o se ha adivinado.",
+  "studio.map.refused.alone": "Necesita una revisión propia: actúa, trata de dinero, se ha adivinado o algo habla en su contra.",
   "studio.map.refused.changed": "No se decidió nada, porque la entrada dice algo distinto de lo que viste.",
   "studio.map.refused.decided": "No se decidió nada, porque alguien fue más rápido.",
   "studio.map.refused.decidedBy": "No se decidió nada, porque {{name}} fue más rápido ({{decision}}, {{time}}).",

@@ -258,7 +258,11 @@ describe('several at once', () => {
   const many = (body: unknown, who = m.admin) => m.w.call(who, 'POST', m.url('/decisions'), body)
   test('all of them or none, and one version for all', async () => {
     const keys = ['link/a', 'link/b', 'link/c']
-    for (const key of keys) await m.add(key, { source: from('crm') })
+    // by these fields agents may bring the tables together, so nothing speaks against the links
+    const ends = { from: { object: 'joined-invoice', fields: ['customer'] }, to: { object: 'joined-customer', fields: ['number'] } }
+    const fields = Object.fromEntries(['number', 'customer'].map((name) => [name, { type: 'string', title: name, agents_may: ['show', 'join'] }]))
+    for (const { object } of Object.values(ends)) { await m.add(`object/${object}`, { fields, source: from('crm') }); await m.approve(`object/${object}`) }
+    for (const key of keys) await m.add(key, { ...ends, source: from('crm') })
     const entries = await Promise.all(keys.map(async (key) => ({ kind: 'link', id: key.slice(5), ...seenOf(await m.entry(key)) })))
     const before = await version()
     const wrong = await m.refused(many({ decision: 'approve', entries: [...entries, { kind: 'number', id: 'nothing', seen: entries[0]!.seen, revision: 1 }] }))

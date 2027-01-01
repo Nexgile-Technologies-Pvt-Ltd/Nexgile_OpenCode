@@ -17603,7 +17603,7 @@
   "studio.map.questions.table.rows_other": "{{number}} 行",
   "studio.map.questions.waits": "等待批准",
   "studio.map.readAt": "阅读于 {{time}}。",
-  "studio.map.refused.alone": "它需要单独查看：它会执行操作、涉及金钱，或者是推测出来的。",
+  "studio.map.refused.alone": "它需要单独查看：它会执行操作、涉及金钱、是推测出来的，或者有不利于它的情况。",
   "studio.map.refused.changed": "未做任何决定，因为该条目所说的与你看到的不一致。",
   "studio.map.refused.decided": "未做任何决定，因为有人抢先一步。",
   "studio.map.refused.decidedBy": "未做任何决定，因为 {{name}} 抢先一步（{{decision}}，{{time}}）。",

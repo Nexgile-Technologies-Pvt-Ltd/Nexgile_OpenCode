@@ -22793,7 +22793,7 @@
   "studio.map.questions.table.rows_other": "{{number}} lignes",
   "studio.map.questions.waits": "En attente d’approbation",
   "studio.map.readAt": "Lu le {{time}}.",
-  "studio.map.refused.alone": "Il demande un examen à part : il agit, il porte sur de l’argent, ou il a été deviné.",
+  "studio.map.refused.alone": "Il demande un examen à part : il agit, il porte sur de l’argent, il a été deviné, ou quelque chose parle contre lui.",
   "studio.map.refused.changed": "Rien n’a été décidé, car l’entrée dit autre chose que ce que vous avez vu.",
   "studio.map.refused.decided": "Rien n’a été décidé, car quelqu’un d’autre a été plus rapide.",
   "studio.map.refused.decidedBy": "Rien n’a été décidé, car {{name}} a été plus rapide ({{decision}}, {{time}}).",

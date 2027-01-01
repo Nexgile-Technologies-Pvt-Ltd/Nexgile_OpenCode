@@ -65665,7 +65665,7 @@
   "studio.map.questions.work.stopping": "Stopping…",
   "studio.map.questions.work.waiting": "Waiting for {{runtime}}…",
   "studio.map.readAt": "Read on {{time}}.",
-  "studio.map.refused.alone": "It needs a look of its own: it acts, it is about money, or it was guessed.",
+  "studio.map.refused.alone": "It needs a look of its own: it acts, it is about money, it was guessed, or something speaks against it.",
   "studio.map.refused.changed": "Nothing was decided, because the entry says something else than what you saw.",
   "studio.map.refused.decided": "Nothing was decided, because somebody else was faster.",
   "studio.map.refused.decidedBy": "Nothing was decided, because {{name}} was faster ({{decision}}, {{time}}).",

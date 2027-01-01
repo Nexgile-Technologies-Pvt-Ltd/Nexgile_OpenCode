@@ -19192,7 +19192,7 @@
   "studio.map.questions.table.rows_other": "{{number}} linhas",
   "studio.map.questions.waits": "Aguardando aprovação",
   "studio.map.readAt": "Lido em {{time}}.",
-  "studio.map.refused.alone": "Precisa de uma análise própria: age, envolve dinheiro ou foi adivinhado.",
+  "studio.map.refused.alone": "Precisa de uma análise própria: age, envolve dinheiro, foi adivinhado ou algo fala contra.",
   "studio.map.refused.changed": "Nada foi decidido, porque o lançamento diz algo diferente do que você viu.",
   "studio.map.refused.decided": "Nada foi decidido, porque alguém foi mais rápido.",
   "studio.map.refused.decidedBy": "Nada foi decidido, porque {{name}} foi mais rápido ({{decision}}, {{time}}).",

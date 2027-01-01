@@ -17602,7 +17602,7 @@
   "studio.map.questions.table.rows_other": "{{number}} 行",
   "studio.map.questions.waits": "承認待ち",
   "studio.map.readAt": "{{time}} に読了。",
-  "studio.map.refused.alone": "個別の確認が必要です。操作を伴う、お金に関わる、または推測された内容です。",
+  "studio.map.refused.alone": "個別の確認が必要です。操作を伴う、お金に関わる、推測された、または問題が指摘されている内容です。",
   "studio.map.refused.changed": "表示された内容と項目が異なるため、何も決定されませんでした。",
   "studio.map.refused.decided": "他の人が先に処理したため、何も決定されませんでした。",
   "studio.map.refused.decidedBy": "{{name}} が先に処理したため、何も決定されませんでした（{{decision}}、{{time}}）。",

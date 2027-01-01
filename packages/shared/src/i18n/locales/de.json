@@ -21977,7 +21977,7 @@
   "studio.map.questions.table.rows_other": "{{number}} Zeilen",
   "studio.map.questions.waits": "Wartet auf Freigabe",
   "studio.map.readAt": "Gelesen am {{time}}.",
-  "studio.map.refused.alone": "Es braucht einen eigenen Blick: Es handelt, es geht um Geld, oder es wurde geraten.",
+  "studio.map.refused.alone": "Es braucht einen eigenen Blick: Es handelt, es geht um Geld, es wurde geraten, oder etwas spricht dagegen.",
   "studio.map.refused.changed": "Nichts wurde entschieden, weil der Eintrag etwas anderes sagt als das, was du gesehen hast.",
   "studio.map.refused.decided": "Nichts wurde entschieden, weil jemand anderes schneller war.",
   "studio.map.refused.decidedBy": "Nichts wurde entschieden, weil {{name}} schneller war ({{decision}}, {{time}}).",
