@@ -8,7 +8,7 @@ import { hostWith } from '../../../../studio/git/__tests__/git-world.ts'
 import { smallMap } from '../../__tests__/files-world.ts'
 import type { HomeEnv } from '../env.ts'
 import { lookAtHome } from '../run.ts'
-import { askForLook, LEASE_MS } from '../store.ts'
+import { askForLook, homesDue, LEASE_MS } from '../store.ts'
 import { homeWorld, type HomeWorld } from './home-world.ts'
 
 setDefaultTimeout(600_000)
@@ -25,14 +25,15 @@ const THING = 'ontology/things/customer.yaml'
 const INVOICE = 'ontology/objects/invoice.yaml'
 const branch = 'nexgile/company-map'
 
-/** A program that stands still at its `at`-th step. `reached`: it stands there. `go`: it was only slow. */
-function standingStill(at: number): { env: HomeEnv; reached: Promise<string>; go: () => void; steps: string[] } {
+/** A program that stands still at its `at`-th step, or where `isThere` says so. `reached`: it stands there. `go`: it was only slow. */
+function standingStill(at: number | ((name: string) => boolean)): { env: HomeEnv; reached: Promise<string>; go: () => void; steps: string[] } {
   const steps: string[] = []
   const stands = Promise.withResolvers<string>()
   const goes = Promise.withResolvers<void>()
   const step = async (name: string): Promise<void> => {
+    const isThere = typeof at === 'number' ? steps.length === at : at(name)
     steps.push(name)
-    if (steps.length - 1 === at) { stands.resolve(name); await goes.promise }
+    if (isThere) { stands.resolve(name); await goes.promise }
   }
   const db: Db = {
     ...h.env.db,
@@ -162,4 +163,75 @@ test('two programs at the same moment: one works, and the other one leaves it al
   expect((await Promise.all([lookAtHome(h.env, h.A), lookAtHome(h.env, h.A), lookAtHome(h.env, h.A)])).sort()).toEqual(['in_step', 'nobody', 'nobody'])
   expect(await count()).toEqual({ pulls: before.pulls + 1, read: before.read + 1, made: before.made + 1 })
   await settle()
+})
+
+test('another program that comes while one is at work does not take it over, and what somebody asks for meanwhile is looked at next', async () => {
+  const due = () => h.w.t.db.system('company_map.home_due', (tx) => homesDue(tx, { at: new Date(h.w.clock.now), mapSince: new Date(0), most: 10 }))
+  for (const asks of [false, true]) {
+    h.w.clock.now += 60_000
+    const program = standingStill((name) => name === 'before getBranchHead')
+    const outcome = lookAtHome(program.env, h.A)
+    await program.reached
+    expect([await lookAtHome(h.env, h.A), await due()]).toEqual(['nobody', []])
+    // in the same thousandth of a second in which the look began
+    if (asks) await h.inA((tx) => askForLook(tx, new Date(h.w.clock.now)))
+    program.go()
+    expect(await outcome).toBe('in_step')
+    expect([asks, await due()]).toEqual([asks, asks ? [h.A] : []])
+  }
+  await h.later()
+  expect(await due()).toEqual([])
+})
+
+describe('somebody leaves the repository while a program is about to change something there: it changes nothing any more', () => {
+  const CHANGES = /^before (create|update|delete|open|close)/
+  const ASKS = 'company_map_home.still_mine'
+  const repository = () => ({ refs: h.person.git(['for-each-ref', '--format=%(refname) %(objectname)']), pulls: h.pulls() })
+
+  /** Before each change at the host that `arrange` leads to. */
+  async function leaveAtEachChange(arrange: (n: string) => Promise<void>): Promise<number> {
+    for (let change = 0; ; change++) {
+      await arrange(`${change} left`)
+      h.w.clock.now += 180_000
+      let seen = 0
+      const program = standingStill((name) => name === `before ${ASKS}` && seen++ === change)
+      const outcome = lookAtHome(program.env, h.A)
+      if ((await Promise.race([program.reached, outcome.then(() => null)])) === null) {
+        // it asked right before each of them
+        const { steps } = program
+        for (const [at, step] of steps.entries()) if (CHANGES.test(step)) expect([step, steps.slice(0, at).findLast((one) => one.startsWith('after company_map_home'))]).toEqual([step, `after ${ASKS}`])
+        await settle()
+        return change
+      }
+      const before = repository()
+      expect((await h.w.call(h.admin, 'DELETE', h.home())).status).toBe(200)
+      program.go()
+      expect([change, await outcome]).toEqual([change, 'nobody'])
+      expect(repository()).toEqual(before)
+      expect((await h.ask()).home).toBeNull()
+      // what is left of it there is for the people of the repository
+      for (const { number } of h.open()) await h.close(number)
+      await h.chosen()
+      await settle()
+    }
+  }
+
+  test('a new pull request', async () => {
+    expect(await leaveAtEachChange(async (n) => { await h.approved('word/client', { description: `Page ${n}` }) })).toBeGreaterThanOrEqual(2)
+  })
+  test('more goes onto the one that is open', async () => {
+    expect(await leaveAtEachChange(async (n) => {
+      await h.approved('word/client', { description: `First ${n}` })
+      await h.later()
+      await h.approved('object/invoice', { description: `Second ${n}` })
+    })).toBeGreaterThanOrEqual(2)
+  })
+  test('the one that is open is not wanted any more', async () => {
+    const was = (await h.entry('word/client')).content.description as string
+    expect(await leaveAtEachChange(async (n) => {
+      await h.approved('word/client', { description: `Gone ${n}` })
+      await h.later()
+      await h.approved('word/client', { description: was })
+    })).toBeGreaterThanOrEqual(2)
+  })
 })

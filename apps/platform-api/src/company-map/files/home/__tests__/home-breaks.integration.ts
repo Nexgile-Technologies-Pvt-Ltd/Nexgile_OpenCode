@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { COMPANY_MAP_HOME_LIMITS as L, COMPANY_MAP_LIMITS as M, type CompanyMapHomeProblem } from '@nexgile/platform-client'
 import { GitHubAuthError, GitHubError, GitHubRateLimitError } from '../../../../modules/git/github/client.ts'
 import { BitbucketHostRequestError } from '../../../../specs/repo-sync/bitbucket-host-client.ts'
-import type { GitHostClient } from '../../../../specs/repo-sync/git-host.ts'
+import { GitHostBranchMovedError, type GitHostClient } from '../../../../specs/repo-sync/git-host.ts'
 import { hostWith } from '../../../../studio/git/__tests__/git-world.ts'
 import { smallMap } from '../../__tests__/files-world.ts'
 import { lookAtHome } from '../run.ts'
@@ -253,6 +253,64 @@ describe('the host', () => {
     await h.later(25)
     expect(await problem()).toBeNull()
     expect(h.said(CLIENT, branch)).toBe('After the pause.')
+  })
+})
+
+describe('somebody pushes to the branch of the platform in the moment in which it commits there', () => {
+  /** Right before the calls with this name, `times` times. */
+  const pushing = (name: string, times = 1): void => {
+    let left = times
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when, called) => {
+      if (when === 'before' && called === name && left-- > 0) await h.person.push({ [`notes-${left}.md`]: 'Mine.\n' }, { branch, told: false })
+    })
+  }
+  const mine = (ref: string) => Object.keys(h.person.folder('', ref)).filter((path) => path.startsWith('notes-'))
+
+  test('onto the one of an open pull request: the commit of the person stays, and the pull request is theirs', async () => {
+    await h.approved('word/client', { description: 'Said first.' })
+    await h.later()
+    const number = h.open()[0]!.number
+    await h.approved('thing/customer', { description: 'Said second.' })
+    pushing('updateBranch')
+    await h.later()
+    expect([mine(branch), h.said(CLIENT, branch)]).toEqual([['notes-0.md'], 'Said first.'])
+    expect(await h.shown()).toMatchObject({ problem: null, request: { number, state: 'open', isTakenOver: true } })
+    // what the map says more goes out with the next one
+    await h.merge(number)
+    await h.later()
+    expect([h.open().length, h.said('ontology/things/customer.yaml', h.open()[0]!.head)]).toEqual([1, 'Said second.'])
+  })
+
+  test('with a branch of the same name: theirs stays as it is, and ours is called otherwise', async () => {
+    await h.approved('word/client', { description: 'Beside the one of a person.' })
+    if (h.gh.state.sha(REPO, branch)) h.person.git(['update-ref', '-d', `refs/heads/${branch}`])
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when, called) => {
+      if (when === 'before' && called === 'createBranch' && !h.gh.state.sha(REPO, branch)) await h.person.push({ 'notes-9.md': 'Mine.\n' }, { branch, onto: h.gh.state.sha(REPO, 'main')!, told: false })
+    })
+    await h.later()
+    const { problem, request } = await h.shown()
+    expect([problem, request?.state, mine(branch).at(-1), h.open().map(({ head }) => head)]).toEqual([null, 'open', 'notes-9.md', [`${branch}-2`]])
+    expect(h.said(CLIENT, `${branch}-2`)).toBe('Beside the one of a person.')
+    h.person.git(['update-ref', '-d', `refs/heads/${branch}`])
+  })
+
+  test('the answer that there is a branch now was lost: it is ours, and it goes on', async () => {
+    await h.approved('word/client', { description: 'An answer on the way was lost.' })
+    let left = 1
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when, called) => { if (when === 'after' && called === 'createBranch' && left-- > 0) throw new GitHubError('POST /refs', 422, 'Reference already exists') })
+    await h.later()
+    expect([(await h.shown()).problem, h.open().map(({ head }) => head), h.said(CLIENT, branch)]).toEqual([null, [branch], 'An answer on the way was lost.'])
+  })
+
+  test('each time anew: it says that the host is busy, tries again soon, and is done then', async () => {
+    await h.approved('word/client', { description: 'After many pushes.' })
+    const before = h.pulls().length
+    h.env.host = (orgId, repo) => hostWith(host(orgId, repo), async (when, called) => { if (when === 'before' && called === 'createCommit') throw new GitHostBranchMovedError(branch) })
+    await h.later()
+    expect([(await problem())?.code, h.pulls().length]).toEqual(['not_answering', before])
+    h.env.host = host
+    await h.later()
+    expect([await problem(), h.pulls().length, h.said(CLIENT, branch)]).toEqual([null, before + 1, 'After many pushes.'])
   })
 })
 
