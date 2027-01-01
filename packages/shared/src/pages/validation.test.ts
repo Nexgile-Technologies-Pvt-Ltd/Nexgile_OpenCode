@@ -5,7 +5,7 @@
  * (subprocess spawn per run).
  */
 
-import { describe, it, expect } from 'bun:test';
+import { afterEach, describe, it, expect, setSystemTime } from 'bun:test';
 import {
   PAGE_REFRESH_MIN_INTERVAL_MS,
   PageRefreshSpecSchema,
@@ -17,6 +17,8 @@ function refreshSpec(cron: string, timezone?: string) {
 }
 
 describe('PageRefreshSpecSchema cron validation', () => {
+  afterEach(() => { setSystemTime(); });
+
   it('accepts real schedules at or above the 5-minute floor', () => {
     expect(PAGE_REFRESH_MIN_INTERVAL_MS).toBe(5 * 60 * 1000);
     for (const cron of ['*/5 * * * *', '*/15 * * * *', '0 * * * *', '0 9 * * 1-5', '30 6 1 * *']) {
@@ -33,6 +35,17 @@ describe('PageRefreshSpecSchema cron validation', () => {
     }
     const badTz = PageRefreshSpecSchema.safeParse(refreshSpec('0 9 * * *', 'Mars/Olympus-Mons'));
     expect(badTz.success).toBe(false);
+  });
+
+  it('accepts an hourly refresh also in the night the clock changes', () => {
+    // croner names 03:00 twice where 02:00 does not exist
+    for (const now of ['2027-03-28T00:20:00Z', '2027-10-31T00:20:00Z']) {
+      setSystemTime(new Date(now));
+      for (const cron of ['0 * * * *', '*/30 * * * *', '*/5 * * * *', '0 1-4 * * *']) {
+        expect(PageRefreshSpecSchema.safeParse(refreshSpec(cron, 'Europe/Berlin')).success).toBe(true);
+      }
+      expect(PageRefreshSpecSchema.safeParse(refreshSpec('* * * * *', 'Europe/Berlin')).success).toBe(false);
+    }
   });
 
   it('rejects expressions that never fire instead of storing a silent no-op', () => {
