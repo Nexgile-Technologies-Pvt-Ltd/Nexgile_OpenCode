@@ -136,6 +136,7 @@ const READERS: Record<string, string> = {
   'company-map/notes/shown.ts': 'no place: a term of Specs is one from the moment that it belongs to the entry (notes/term-uses.ts)',
   'company-map/notes/view.ts': 'no place: the list of the notes and terms shows each entry as it is now',
   'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
+  'cowork/chat/data/env.ts': 'no place: the names of numbers say whether a message in Slack or Teams asks for one, and are forgotten with it',
 }
 test('every part that works with entries of the map says so, and is in the list "Who uses it"', () => {
   const readers = having(/\b(?:countingEntries|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
