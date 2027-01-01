@@ -333,6 +333,18 @@ describe('a number that is made of several systems (#2462)', () => {
     expect([await told('mia', 'select complaints_per_1000'), await told('mia', 'select placed from order'), await told('olivia', 'select complaints_per_1000')]).toEqual([true, false, false])
   }))
 
+  test('by the names of one system says so, when a link leads to them from another one with names of its own (#2515)', () => has(async () => {
+    w.package = structuredClone(w.package)
+    const { city } = w.package.objects['customer']!.fields, { region } = w.package.objects['order']!.fields
+    Object.assign(city!, { enum: ['Lyon', 'Graz'], agents_may: ['show', 'group', 'join'] })
+    Object.assign(region!, { agents_may: ['show', 'group', 'join'] })
+    w.package.links['order-city'] = { ...w.package.links['order-customer']!, id: 'order-city', from: { object: 'order', fields: ['region'] }, to: { object: 'customer', fields: ['city'] } }
+    w.restart()
+    const told = async (query: string) => { const { result } = await w.ask('olivia', query); expect([query, result.kind]).toEqual([query, 'done']); return notesOf(result) }
+    expect(await told('select region, count(*) from order group by region')).toContain('has names of its own for the same ones, such as "Lyon" and "Graz".')
+    expect(await told('select state, count(*) from order group by state')).not.toContain('names of its own')
+  }))
+
   test('is refused with the name of the part when it is off', () => has(async () => {
     const may = w.parts.mayAskAcross!
     w.parts.mayAskAcross = undefined

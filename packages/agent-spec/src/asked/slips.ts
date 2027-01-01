@@ -133,7 +133,7 @@ const isSaid = (value: unknown): value is string => typeof value === 'string' &&
  * "Turnover by region" with the names that the ERP has for its offices, "Nord" and "Süd", where the CRM says "North" of each customer. Every number is right, and whoever looks for "North" does not
  * find it. Only where a link of the map leads from the one to the other, and the map itself knows the values there.
  */
-function namesElsewhere({ isGrouped, keys, tables: used }: CheckedQuestion, { tables, links }: Askable): string[] {
+function ownNamesElsewhere({ isGrouped, keys, tables: used }: CheckedQuestion, { tables, links }: Askable): string[] {
   if (!isGrouped) return []
   const ids = new Map(used.map(({ as, id }) => [as, id]))
   const at = (path: string) => {
@@ -169,5 +169,5 @@ export function slipsIn(text: string, question: CheckedQuestion, askable: Askabl
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : [...new Set((question.chosen ?? []).flatMap(({ tables }) => tables.map(({ id }) => id)))]
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE)
-  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...namesElsewhere(question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable)].filter((one) => one !== null)
 }
