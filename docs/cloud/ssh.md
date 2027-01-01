@@ -76,7 +76,7 @@ Without a person at the keyboard an [API token](https://github.com/Nexgile-Techn
 `workspaces:write`:
 
 ```sh
-export NEXGILE_API=https://app.example.test NEXGILE_ORG=acme NEXGILE_TOKEN=…   # the organisation's name in the address, or its id; the token from the secrets of the build
+export NEXGILE_API=https://app.example.com NEXGILE_ORG=acme NEXGILE_TOKEN=…   # the organisation's name in the address, or its id; the token from the secrets of the build
 nexgile cloud ssh shop-demo -- ./deploy-preview.sh
 ```
 
