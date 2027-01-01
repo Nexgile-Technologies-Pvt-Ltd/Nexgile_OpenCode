@@ -40,6 +40,7 @@ import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
+import { beginOf, dayIn as firstDayOf, notKnownBefore } from './since.ts'
 import { namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
@@ -303,6 +304,13 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain, isOutsideMap: hasMap }, signal), { forMs: OUTAGE_MS })
     const counted = await throughOutage(count, { forMs: OUTAGE_MS })
     if (!('card' in counted)) return counted
+    const begins = counted.card.kind === 'number' && Number(counted.card.value) === 0 ? beginOf(plan.statement) : null
+    if (begins !== null) {
+      // nothing in 2025 is no 0 when the first row is of 2026
+      const { answer } = await patiently(() => ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: `${plan.look.question.slice(0, DATA_LIMITS.titleChars - 30)} (since when there are rows)`, statement: begins.first, waitsForPlaceMs: 10_000 }, signal), { forMs: OUTAGE_MS })
+      const first = firstDayOf(answer?.rows[0]?.[0])
+      if (first !== null && begins.last < first) return { no: { why: 'no_rows' as const, message: notKnownBefore(first) }, reason: null, isBefore: true }
+    }
     q.onPart?.(counted.part)
     return { ...counted, card: oneNumber(counted.card) }
   }
@@ -557,9 +565,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       q.emit({ step: { do: 'count', source: source.row.name } })
       const counted = await countPlan(source, plan, { isAgain: false, hasMap: map !== null })
       if ('no' in counted) {
-        const { no, reason, hasChanged } = counted
+        const { no, reason, hasChanged, isBefore = false } = { hasChanged: false, ...counted }
         // ACR-5: what this person may see of a table is not for the model to get around, and the sentence says it better
-        if (no.why === 'away' || no.why === 'stopped' || hasChanged || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no: no.why === 'away' && sources.length > 1 ? { ...no, source: source.row.name } : no, connection: placeOf(source) } }
+        if (no.why === 'away' || no.why === 'stopped' || hasChanged || isBefore || reason === 'day' || reason?.startsWith('rows_')) return { ending: { result: 'no', no: no.why === 'away' && sources.length > 1 ? { ...no, source: source.row.name } : no, connection: placeOf(source) } }
         isUnsure ||= reason === null
         const [told] = (await (rules ? rules.clean([no.message], signal) : [no.message])) ?? []
         // nothing yet in January is an answer, and no reason to count the year before

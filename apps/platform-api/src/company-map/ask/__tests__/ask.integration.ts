@@ -167,6 +167,20 @@ describe('a question', () => {
     expect(w.told()).toContain(`"this year" is ${year} as far as it has come, and never the one before. When there is nothing in it yet, 0 is the answer`)
     expect(numberOf(none)).toBe('0')
   })
+
+  test('0 for a time before the first row of a table is no answer, and 0 of a time that it knows is one', async () => {
+    const year = new Date(w.w.clock.now).getUTCFullYear()
+    const orders = (where: string, period: string) => count({ sql: `select count(*) as n from sales.orders where ${where}`, check_sql: null, no_check: 'one table', unit: 'orders', period })
+    // the first order of this source is of December of the year before
+    for (const where of [`paid_at >= date '${year - 2}-01-01' and paid_at < '${year - 1}-01-01'`, `extract(year from paid_at) = ${year - 2}`]) {
+      w.model.reset(first([orders(where, String(year - 2))]))
+      const got = await w.ask(`How many orders did we get in ${year - 2}${where.startsWith('extract') ? ' altogether' : ''}?`)
+      expect(got.answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
+    }
+    // within the days that it knows, nothing is 0
+    w.model.reset(first([orders(`paid_at >= date '${year - 1}-01-01' and paid_at < '${year}-01-01' and id < 0`, String(year - 1))]))
+    expect(numberOf(await w.ask(`How many orders without a number did we get in ${year - 1}?`))).toBe('0')
+  })
 })
 
 describe('a question after another one', () => {

@@ -24,7 +24,7 @@ import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
 import { neverThere } from './never-there.ts'
-import { type Counted, firstDayOfAll, lastDayOf } from './since.ts'
+import { type Counted, firstDayOfAll, lastDayOf, notKnownBefore } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
 /** What an answer says it came from, in a follow-up: a name for a model. */
@@ -116,7 +116,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const isZero = made.card.kind === 'number' && Number(made.card.value) === 0
   if (isZero) {
     const begins = await beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
-    if (begins !== null) return { no: { why: 'no_rows', message: `The first row of what was counted is of ${begins}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.` }, isForModel: false, days }
+    if (begins !== null) return { no: { why: 'no_rows', message: notKnownBefore(begins) }, isForModel: false, days }
   }
   const over = isOfSomeTime(query) ? null : yearOverIn(look.question, new Date(env.now()).toISOString())
   const never = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : []
