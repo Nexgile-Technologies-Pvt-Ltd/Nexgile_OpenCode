@@ -56,7 +56,7 @@ import { ConsoleGuard, CspGuard, defaultAllowedOrigins, isOnlyLookedAt, RequestG
 import { leaveWhenLoaded, rescueCutLoads } from './load.ts'
 import { leaveToTheTest } from './parts.ts'
 import { pressAgain, withPressAgain } from './press-again.ts'
-import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
+import { orgsOfOtherTests, recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
 import { withSeenAfter } from './seen-after.ts'
@@ -548,7 +548,7 @@ export const test = base.extend<Fixtures, { browser: Browser }>({
   hasForItself: [null, { option: true }],
 
   consoleGuard: [async ({ page }, use) => {
-    const guard = new ConsoleGuard(orgsGoneElsewhere).attach(page)
+    const guard = new ConsoleGuard(orgsGoneElsewhere, orgsOfOtherTests).attach(page)
     leaveWhenLoaded(page)
     // A load a runner's network change cut short loads again, however the test opened it (load.ts)
     const stops = [rescueCutLoads(page, { guard })]
