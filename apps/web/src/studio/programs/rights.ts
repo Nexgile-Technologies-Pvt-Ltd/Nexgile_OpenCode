@@ -31,6 +31,9 @@ export const PEOPLE_ONLY = Object.entries({
   company_map: 'studio.programs.people.companyMap',
 } satisfies Record<StudioPeopleOnly, string>) as [StudioPeopleOnly, string][]
 
+/** What an organisation without the company map is told: nothing of it (#2424). */
+export const peopleOnly = (isMapOn: boolean) => PEOPLE_ONLY.filter(([why]) => isMapOn || why !== 'company_map')
+
 /** Chosen at first. To ask for a release is chosen by whoever wants it. */
 const AT_FIRST: readonly StudioScope[] = ['studio:read', 'studio:write']
 const nameOf = (scope: StudioScope): string => scope.slice('studio:'.length)

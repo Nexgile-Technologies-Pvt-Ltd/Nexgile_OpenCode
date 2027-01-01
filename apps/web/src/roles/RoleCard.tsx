@@ -7,7 +7,7 @@ import { formatDate } from '../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../pages/page-parts'
 import { apart, nameProps } from '../shell/display'
 import { platform } from '../shell/platform'
-import { BUILT_IN_WORDS, changesOf, formOf, isTaken, onTopOf, type RoleForm, type ShownRole } from './model'
+import { BUILT_IN_WORDS, changesOf, formOf, isTaken, onTopOf, type RoleForm, type ShownRole, unseenRights } from './model'
 import { RightsTable } from './RightsTable'
 import { Description, heldBy, RoleProblemNotice, useRoleRequest } from './RoleDialogs'
 
@@ -16,7 +16,7 @@ export interface Draft { form: RoleForm; was: OwnRole }
 
 const CARD = '@container flex min-w-0 flex-col gap-4 rounded-lg border border-border bg-raised p-4 shadow-lift-1 sm:p-5'
 
-export function BuiltInCard({ role, onCopy }: { role: Extract<ShownRole, { kind: 'builtIn' }>; onCopy: (() => void) | null }) {
+export function BuiltInCard({ role, isMapOn, onCopy }: { role: Extract<ShownRole, { kind: 'builtIn' }>; isMapOn: boolean; onCopy: (() => void) | null }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -29,13 +29,14 @@ export function BuiltInCard({ role, onCopy }: { role: Extract<ShownRole, { kind:
         {onCopy && <SecondaryButton className="gap-1.5" onClick={onCopy} data-role-copy=""><Copy aria-hidden="true" className="size-3.5" />{t('web.roles.card.copy')}</SecondaryButton>}
       </div>
       <Notice tone="info">{t('web.roles.card.builtIn')}</Notice>
-      <RightsTable rights={role.rights} saved={role.rights} newRights={[]} mine={role.rights} busy={false} onChange={null} />
+      <RightsTable rights={role.rights} saved={role.rights} newRights={[]} unseen={unseenRights(isMapOn)} mine={role.rights} busy={false} onChange={null} />
     </section>
   )
 }
 
 export interface OwnRoleCardProps {
   orgId: string
+  isMapOn: boolean
   list: OwnRoleList
   role: OwnRole
   draft: Draft | null
@@ -48,7 +49,7 @@ export interface OwnRoleCardProps {
   onDelete(): void
 }
 
-export function OwnRoleCard({ orgId, list, role, draft, isSaved, onDraft, onSaved, onReadAgain, onCopy, onDelete }: OwnRoleCardProps) {
+export function OwnRoleCard({ orgId, isMapOn, list, role, draft, isSaved, onDraft, onSaved, onReadAgain, onCopy, onDelete }: OwnRoleCardProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const name = useRef<HTMLInputElement>(null)
@@ -117,7 +118,7 @@ export function OwnRoleCard({ orgId, list, role, draft, isSaved, onDraft, onSave
         <p role="status" className="text-label-sm text-secondary empty:hidden" data-role-saved="">{!isSaved || draft ? '' : role.holders.reach + role.holders.tokens === 0 ? t('web.roles.card.savedForNobody') : t('web.roles.card.saved', { who: heldBy(role, t, locale) })}</p>
         <TextField ref={name} id={`${id}-name`} label={t('web.roles.form.name')} value={form.name} maxLength={OWN_ROLE_LIMITS.name} autoComplete="off" readOnly={busy} onChange={event => change({ name: event.target.value })} error={(isAsked || form.name.trim() !== '') && wrong ? t(wrong) : problem?.isName ? t(problem.key) : null} data-role-name="" />
         <Description id={`${id}-description`} value={form.description} busy={busy} onChange={description => change({ description })} />
-        <RightsTable rights={form.rights} saved={was.rights} newRights={role.newRights} mine={list.mine} busy={busy} onChange={rights => change({ rights })} />
+        <RightsTable rights={form.rights} saved={was.rights} newRights={role.newRights} unseen={unseenRights(isMapOn, [...was.rights, ...form.rights])} mine={list.mine} busy={busy} onChange={rights => change({ rights })} />
       </form>
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
         <p className="min-w-0 text-caption text-secondary wrap-anywhere">{by ? t('web.roles.card.lastBy', { name: apart(by), date: formatDate(role.updatedAt, { locale }) }) : t('web.roles.card.last', { date: formatDate(role.updatedAt, { locale }) })}</p>
