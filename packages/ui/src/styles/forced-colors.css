@@ -103,8 +103,9 @@
     outline: 1px solid CanvasText;
   }
 
-  /* What is chosen. A control with only words and signs in it is filled, as the system fills what is chosen. */
-  :is(a, button, [role="tab"], [role="option"], [role="treeitem"], [role="radio"], [role^="menuitem"]):is(
+  /* What is chosen. A control with only words and signs in it is filled, as the system fills what is chosen. Not one that lies over
+     a picture (`data-over-picture`): the picture draws what is chosen, and a ground on the control would cover it. */
+  :is(a, button, [role="tab"], [role="option"], [role="treeitem"], [role="radio"], [role^="menuitem"]):not([data-over-picture]):is(
       [aria-current]:not([aria-current="false"]),
       [aria-selected="true"],
       [aria-pressed="true"],

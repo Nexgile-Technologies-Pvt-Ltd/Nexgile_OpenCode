@@ -60,7 +60,8 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
     if (open && row) nav.current!.scrollLeft += open.left < row.left ? open.left - row.left : Math.max(0, open.right - row.right)
   }, [tab.id])
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground" data-company-map={tab.id}>
+    // on a screen that is not high (a phone on its side, the page at 400 %) the head would leave no room for the rest, so it goes away when somebody scrolls
+    <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground [@media(max-height:32rem)]:overflow-y-auto" data-company-map={tab.id}>
       <header className="shrink-0 bg-accent-tint px-4 pt-3 sm:px-6">
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('companyMap.title')}</h1>
@@ -82,7 +83,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
           {tabs.filter(({ under }) => under === undefined).map(({ id, label }) => <ShellLink key={id} href={hrefOf(id)} aria-current={id === tab.id ? 'page' : id === tab.under ? true : undefined} className={TAB} data-map-tab={id}>{t(label)}</ShellLink>)}
         </nav>
       </header>
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto" data-tour-room="">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:overflow-visible" data-tour-room="">
         <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><Page rest={rest} /></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
       </div>
     </div>

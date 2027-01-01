@@ -70,7 +70,7 @@ export function ShowCard({ entries, names, wanted, groups, alone, onChange, end,
             <button type="button" className={CHIP} aria-pressed={wanted.area === null} onClick={() => onChange({ area: null })} data-area-all="">{t('companyMap.graph.filter.allAreas')}</button>
             {(hasManyAreas ? areas.filter(({ value }) => hues.has(value)) : areas).map(({ value, count }) => (
               <button key={value} type="button" className={CHIP} aria-pressed={wanted.area === value} onClick={() => onChange({ area: wanted.area === value ? null : value })} data-area={value}>
-                {hues.has(value) && <span aria-hidden="true" className="h-3.5 w-1 shrink-0 rounded-full" style={{ background: hueColour(hues.get(value)) }} data-hue={hues.get(value)} />}
+                {hues.has(value) && <span aria-hidden="true" className="h-3.5 w-1 shrink-0 rounded-full forced-color-adjust-none" style={{ background: hueColour(hues.get(value)) }} data-hue={hues.get(value)} />}
                 <span dir="auto" className="truncate">{areaWord(value)}</span> <span className="tabular-nums">{formatNumber(count)}</span>
               </button>
             ))}

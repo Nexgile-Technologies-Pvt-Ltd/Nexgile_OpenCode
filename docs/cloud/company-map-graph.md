@@ -107,6 +107,14 @@ everything, and **Close-up** brings the one thing back.
 Everything that can be changed on a large screen can be changed here, and nothing has to be pulled: for a link or for joining two boxes, the page shows as a list what can be the other end, and one
 press takes it. A way through the map is looked for in the same way.
 
+### Come close, and with other colours
+
+The page can be made larger in the browser up to 400 %. It is then laid out as on a phone, and where the screen is not high its head goes away with the rest when somebody scrolls.
+
+Nothing is said by colour alone: a border is solid, broken or dotted, each box has a sign for its kind, and the colour of an area stands only where its name can be read too. Text has a contrast of at
+least 4.5 to 1 and each line that means something one of at least 3 to 1, in light and dark. With a contrast theme of the system the picture takes the system's colours. Whoever asked the system for less
+movement is at once where the picture would otherwise travel to.
+
 ## Where the boxes stand
 
 Each box gets a place from what it goes with, and keeps it. What somebody moves stays there for everybody, and a new entry goes to a free place beside what it goes with. Each way to
@@ -217,7 +225,7 @@ minute, parts of it 600 times, looked through 120 times, boxes moved 120 times, 
 | `packages/agent-picture/src/stage` | Moving and zooming, shared with the whole graph of a knowledge base in the Console. |
 | `apps/web/src/company-map/graph/edit` | Changing the map: `desk.ts` keeps the steps of one person in their browser, saves them with one key and compares them with what others did; `use-editing.tsx` brings them into the picture; `link.ts` what the dialog of a link asks and makes; one file for each dialog. |
 | `apps/web/src/company-map/graph/decide` | Deciding on proposals: `proposals.ts` the order, what belongs together and how long it takes; `Evidence.tsx` what a proposal rests on; `Proposal.tsx` the open one; `ProposalsCard.tsx` the list; `TogetherDialog.tsx` several with one press; `use-deciding.tsx` brings them into the page. Which ones go together is said by the server with each entry (`keeps`, from `packages/agent-ontology/src/entry/sure.ts`), and it looks again when somebody decides. |
-| `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box, `MapList.tsx` the list, `source.ts` and `reader.ts` how it is read, kept up to date and how places are kept, `lookers.ts` and `WhoLooks.tsx` who else looks, `areas.ts` the colours of the areas. |
+| `apps/web/src/company-map/graph` | The page: `address.ts` what the address keeps, `picture.ts` what is shown, `MapPicture.tsx` the canvas with a transparent button over each box (what the keyboard and a screen reader reach), `AroundView.tsx` and `around.ts` one thing with what goes with it for a phone, `MapList.tsx` the list, `KeysCard.tsx` the keys, `use-said-changes.ts` what a screen reader says when others change something, `source.ts` and `reader.ts` how it is read, kept up to date and how places are kept, `lookers.ts` and `WhoLooks.tsx` who else looks, `areas.ts` the colours of the areas. |
 | `apps/platform-api/src/company-map/graph` | The routes: `answer.ts` what of an entry is told, `parts.ts` some entries alone, `looking.ts` who looks right now (in memory, told between the instances by `company_map_looking`), `texts.ts` what somebody has in front of them before they change something, `try-link.ts` a link against the data, `places.ts` who gets which place, `store.ts` the table `company_map_places`. What somebody may see comes from `seenEntries` of the store and from nowhere else. |
 | `/dev/map` of a development build | The page with made-up entries. `?sample=500` is a company with 500 entries, `?sample=20000` a large one; `none`, `one`, `star`, `circle`, `twins` and `names` are the corner cases. `wait`, `fail` and `may=no` make an answer slow, broken, or for somebody who only reads. |
 

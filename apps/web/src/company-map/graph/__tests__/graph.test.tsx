@@ -11,7 +11,7 @@ import { MapList } from '../MapList'
 import { type Shown, useShown, whereIs } from '../picture'
 import { findWay } from '../use-way'
 import type { MapAnswer } from '../source'
-import { groupWord, nameOf, ownerWord, wordOf } from '../words'
+import { among, boxWords, groupWord, nameOf, ownerWord, wordOf } from '../words'
 
 setupI18n()
 const t = i18n.t.bind(i18n) as typeof i18n.t
@@ -54,6 +54,14 @@ describe('the address', () => {
 })
 
 describe('the words', () => {
+  test('a name from right to left takes no number behind it to its other side', () => {
+    const { graph: { boxes }, scene } = shown(CORNERS.names!)
+    const box = boxes.find(({ key }) => key === 'object/arabic')!
+    expect(boxWords(t as never, box, { links: 2, about: 0, speaks: [] })).toBe(`\u2068${nameOf(box.entry)}\u2069, Object in \u2068متجر\u2069, 2 links, Approved`)
+    expect(scene.boxes.find(({ key }) => key === 'object/arabic')).toMatchObject({ under: '\u2068متجر\u2069', title: nameOf(box.entry) })
+    expect(among('Größte Bäckereien 🥐')).toBe('Größte Bäckereien 🥐')
+    expect(among('דוח 2026')).toBe('\u2068דוח 2026\u2069')
+  })
   test('of who is responsible: a role as a name, a person by the name that came with the answer', () => {
     expect(ownerWord(t as never, 'role:sales-head')).toBe('Sales head')
     expect(ownerWord(t as never, 'person:7', { 'person:7': 'Mia Member' })).toBe('Mia Member')

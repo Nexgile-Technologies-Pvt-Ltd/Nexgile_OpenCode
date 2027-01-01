@@ -9,7 +9,7 @@ import { closedUp, type MapBox, type MapInput, type MapLine, NOTHING, type Place
 import { filterOf, isFiltered, type Wanted } from './address'
 import { huesOf } from './areas'
 import type { MapAnswer, MapView, Places } from './source'
-import { groupWord, KIND_SIGN, kindWord, nameOf, type Names, sourceWord, wordOf } from './words'
+import { among, groupWord, KIND_SIGN, kindWord, nameOf, type Names, sourceWord, wordOf } from './words'
 
 export interface Shown {
   /** Everything that the filters leave. The list shows this too. */
@@ -70,7 +70,7 @@ function closedPlaces(places: Places, groups: ReadonlyArray<readonly GraphBox[]>
 const stateOf = (state: GraphEntry['state'], of?: GraphEntry): MapBox['state'] => (state === 'approved' ? (of?.leaving ? 'draft' : 'plain') : state === 'outdated' ? 'outdated' : 'draft')
 /** The second line of a box: where it stands. A number says its unit, and what comes from nowhere says what it is. */
 export function underOf(t: TFunction, { kind, entry, sources }: GraphBox, names?: Names): string {
-  const from = sources.map((source) => sourceWord(source, names)).join(' · ')
+  const from = sources.map((source) => among(sourceWord(source, names))).join(' · ')
   if (kind === 'number') return [kindWord(t, kind), entry.unit && nameOf({ title: entry.unit, id: entry.unit })].filter(Boolean).join(', ')
   if (kind !== 'thing' && kind !== 'object') return kindWord(t, kind)
   const fields = entry.fieldCount ?? entry.fields?.length ?? 0
@@ -78,7 +78,7 @@ export function underOf(t: TFunction, { kind, entry, sources }: GraphBox, names?
 }
 /** What stands in a box for whoever comes near: the parts of a thing, or the fields of an object. */
 function rowsOf(t: TFunction, { kind, entry, parts }: Pick<GraphBox, 'kind' | 'entry' | 'parts'>, names: Names | undefined): string[] | undefined {
-  if (kind === 'thing') return parts.map((part) => [nameOf(part), ...part.sources.map((source) => sourceWord(source, names))].join(', '))
+  if (kind === 'thing') return parts.map((part) => [nameOf(part), ...part.sources.map((source) => sourceWord(source, names))].map(among).join(', '))
   return entry.fields?.map(({ title, name, isKey }) => `${isKey ? `${t('companyMap.graph.beside.key')}: ` : ''}${nameOf({ title, id: name })}`)
 }
 /** The same for the boxes of a large map, whose entries came without it. */

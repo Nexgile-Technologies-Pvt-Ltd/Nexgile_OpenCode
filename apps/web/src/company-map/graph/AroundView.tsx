@@ -15,7 +15,7 @@ import type { Looker } from './lookers'
 import type { PictureHandle } from './MapPicture'
 import { underOf } from './picture'
 import { Face } from './WhoLooks'
-import { KIND_ICON, nameOf, type Names, stateWord, wordOf } from './words'
+import { among, KIND_ICON, nameOf, type Names, stateWord, wordOf } from './words'
 
 export interface AroundViewProps {
   handle?: Ref<PictureHandle>
@@ -130,9 +130,9 @@ export default function AroundView({ handle, graph, middle, chosen, names, hues,
     const isMine = mine.has(box.key)
     return (
       <button {...stop(box.key, { is: 'box', key: box.key })} className={`${PRESS} flex items-start gap-2`}>
-        {hue && <span aria-hidden="true" className="my-0.5 w-1 shrink-0 self-stretch rounded-full" style={{ background: hue }} />}
+        {hue && <span aria-hidden="true" className="my-0.5 w-1 shrink-0 self-stretch rounded-full forced-color-adjust-none" style={{ background: hue }} />}
         <span className="min-w-0 flex-1">
-          <span dir="auto" className={`flex items-start gap-1.5 wrap-anywhere ${isMiddle ? 'text-label-lg font-semibold' : 'text-label font-semibold'}`}><Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><span className="min-w-0">{nameOf(box.entry)}</span><span className="sr-only">{labelOf(box.key).slice(nameOf(box.entry).length)}</span></span>
+          <span dir="auto" className={`flex items-start gap-1.5 wrap-anywhere ${isMiddle ? 'text-label-lg font-semibold' : 'text-label font-semibold'}`}><Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><span className="min-w-0">{nameOf(box.entry)}</span><span className="sr-only">{labelOf(box.key).slice(among(nameOf(box.entry)).length)}</span></span>
           <span aria-hidden="true" dir="auto" className="block text-label-sm text-secondary wrap-anywhere">{underOf(t, box, names)}{(box.state !== 'approved' || box.entry.leaving) && `, ${stateWord(t, box.state, box.entry)}`}{isMine && `, ${t('companyMap.graph.around.mine')}`}</span>
         </span>
         {people.length > 0 && <span className="flex shrink-0 gap-0.5" data-faces-at={box.key}>{people.slice(0, 2).map((person) => <Face key={person.id} person={person} className="size-6" />)}</span>}

@@ -459,6 +459,8 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
     : isChoosing ? show(shut) : way.card
   /** While somebody looks for the other end of a link or of a way on a phone, everything that it can be stands there, and not only what is near. */
   const isPickList = isAround && (isPicking || way.isAsking)
+  /** Where there is little room, the field, what it looks through and the buttons stand below each other, and nothing lies over something else. Only the picture has all of the room. */
+  const isStacked = isAround || (!isWide && wanted.isList)
   // what somebody has just asked for stands first: their changes, or the entry
   const beside = [<Fragment key="way">{way.card}</Fragment>, <Fragment key="entry">{entry}</Fragment>, <Fragment key="changes">{changes}</Fragment>]
   if (lying === 'changes') beside.reverse()
@@ -467,10 +469,7 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
   // max-h-[60%] of the sheet, and the space below it
   const lid = sheet && !isRoomy ? 0.62 : 0
 
-  /** On a tablet with an entry open there is room for the signs of the buttons above the list, beside the field. */
-  const words = wanted.isList && sheet && isRoomy ? 'sr-only' : ''
-
-  const find = <FindField names={names} all={everything} shown={shownKeys} words={wanted.words} more={more} onWords={(words) => change({ words })} onFound={wanted.isList || isPickList ? null : (one) => findOne(graphKey(one))} className={isAround ? 'min-w-0 flex-1' : 'w-60 max-w-full'} />
+  const find = <FindField names={names} all={everything} shown={shownKeys} words={wanted.words} more={more} onWords={(words) => change({ words })} onFound={wanted.isList || isPickList ? null : (one) => findOne(graphKey(one))} className={isStacked ? 'min-w-0 flex-1' : 'w-60 max-w-full'} />
   const end = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><button type="button" className={BUTTON} aria-label={t('companyMap.graph.take.label')} title={t('companyMap.graph.take.label')} data-map-take=""><Download aria-hidden="true" className="size-4" /></button></DropdownMenuTrigger>
@@ -482,11 +481,18 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
       </StyledDropdownMenuContent>
     </DropdownMenu>
   )
-  const showButton = !isWide && <button type="button" className={BUTTON} aria-pressed={isChoosing && !isOpen} onClick={() => { setLying(!isChoosing || isOpen ? 'show' : null); if (isOpen) change({ entry: null }, true) }} title={t('companyMap.graph.show')} data-open-show=""><SlidersHorizontal aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.show')}</span></button>
+  const showButton = !isWide && <button type="button" className={BUTTON} aria-pressed={isChoosing && !isOpen} onClick={() => { setLying(!isChoosing || isOpen ? 'show' : null); if (isOpen) change({ entry: null }, true) }} title={t('companyMap.graph.show')} data-open-show=""><SlidersHorizontal aria-hidden="true" className="size-4" /><span>{t('companyMap.graph.show')}</span></button>
   const proposalsButton = !isWide && (deciding.count > 0 || lying === 'proposals') && (
     <button type="button" className={BUTTON} aria-pressed={lying === 'proposals' && !isOpen} onClick={() => { setLying(lying !== 'proposals' || isOpen ? 'proposals' : null); if (isOpen) change({ entry: null }, true) }} title={t('companyMap.graph.decide.open', { count: deciding.count })} data-open-proposals={deciding.count}>
-      <ListChecks aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.decide.open', { count: deciding.count, number: formatNumber(deciding.count) })}</span>
+      <ListChecks aria-hidden="true" className="size-4" /><span>{t('companyMap.graph.decide.open', { count: deciding.count, number: formatNumber(deciding.count) })}</span>
     </button>
+  )
+  const toGraph = <button type="button" className={BUTTON} title={t('companyMap.graph.asGraph')} onClick={turnBy} data-map-as="graph"><Waypoints aria-hidden="true" className="size-4" /><span>{t('companyMap.graph.asGraph')}</span></button>
+  const list = wanted.isList && (
+    <MapList
+      graph={graph} folded={folded} by={wanted.by} words={wanted.words} more={more} all={entries.length} chosen={wanted.entry} near={turned?.key ?? null} names={names} signsOf={signsOf} hrefOf={hrefOfEntry}
+      onGroup={toGroup} onByKeys={() => { withKeys.current = true }} nothing={nothing} isBare={isStacked} isInScrollingPage={isStacked && isLow}
+    />
   )
 
   return (
@@ -529,45 +535,45 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, decid
         {problem === 'places' && <Trouble text={t('companyMap.graph.notKept')} action={t('companyMap.failed.again')} isBusy={false} onAction={() => void keepPlaces(unkept.current)} />}
         {problem === 'png' && <Notice>{t('companyMap.graph.take.failed')}</Notice>}
         {way.banner || editing.banner || (placing !== null && mayMove && <PickBanner is="put" text={t('companyMap.graph.put.now', { title: titleOf(placing) ?? '' })} onStop={() => stopPlacing()} />)}
-        {isAround ? (
-          <>
-            <div className="flex min-w-0 items-center gap-2">{find}{end}</div>
-            {isPickList ? (
-              <MapList graph={ends} folded={NO_GROUPS} by={null} words={wanted.words} more={more} all={ends.boxes.reduce((sum, { parts }) => sum + 1 + parts.length, 0)} chosen={null} near={null} names={names} signsOf={signsOf} hrefOf={hrefOfEntry} onGroup={() => undefined} onByKeys={() => undefined} nothing={nothing} isBare />
-            ) : middle === null ? <div className="min-h-0 flex-1">{nothing}</div> : (
-              <Suspense fallback={<div className="min-h-0 flex-1" />}>
-                <AroundView
-                  handle={picture} graph={graph} middle={middle} chosen={wanted.entry} names={names} hues={hues} mine={own.keys} faces={faces} isInScrollingPage={isLow} labelOf={labelOf} tipOf={tipOf} onChoose={choose}
-                  {...(editing.mayChange && { onMenu: (mark: MapMark, at: { x: number; y: number }) => editing.onMenu(mark, at, null) })}
-                />
-              </Suspense>
-            )}
+        {isStacked ? (
+          // what is open stands below it, and on a tablet beside it
+          <div className={isPhone ? 'contents' : 'flex min-h-0 min-w-0 flex-1 gap-2'}>
+            <div className={isPhone ? 'contents' : 'flex min-h-0 min-w-0 flex-1 flex-col gap-2'}>
+              <div className="flex min-w-0 items-center gap-2">{find}{isAround && end}</div>
+              {isPickList ? (
+                <MapList graph={ends} folded={NO_GROUPS} by={null} words={wanted.words} more={more} all={ends.boxes.reduce((sum, { parts }) => sum + 1 + parts.length, 0)} chosen={null} near={null} names={names} signsOf={signsOf} hrefOf={hrefOfEntry} onGroup={() => undefined} onByKeys={() => undefined} nothing={nothing} isBare isInScrollingPage={isLow} />
+              ) : wanted.isList ? list : middle === null ? <div className="min-h-0 flex-1">{nothing}</div> : (
+                <Suspense fallback={<div className="min-h-0 flex-1" />}>
+                  <AroundView
+                    handle={picture} graph={graph} middle={middle} chosen={wanted.entry} names={names} hues={hues} mine={own.keys} faces={faces} isInScrollingPage={isLow} labelOf={labelOf} tipOf={tipOf} onChoose={choose}
+                    {...(editing.mayChange && { onMenu: (mark: MapMark, at: { x: number; y: number }) => editing.onMenu(mark, at, null) })}
+                  />
+                </Suspense>
+              )}
+              {(!sheet || isPickList || !isPhone) && (
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  {wanted.isList && toGraph}
+                  {isAround && !isPickList && <button type="button" className={BUTTON} onClick={() => setIsWhole(true)} data-map-near="false"><Waypoints aria-hidden="true" className="size-4" />{t('companyMap.graph.around.whole')}</button>}
+                  {isAround && !isPickList && <button type="button" className={BUTTON} onClick={turnBy} data-map-as="list"><List aria-hidden="true" className="size-4" />{t('companyMap.graph.asList')}</button>}
+                  {showButton}
+                  {!isPickList && proposalsButton}
+                </div>
+              )}
+            </div>
             {sheet && !isPickList && (
-              <div className={`relative min-w-0 shrink-0 rounded-xl shadow-elev-2 ${isLow ? '' : `overflow-y-auto overscroll-contain ${isTall ? 'max-h-[85%]' : 'max-h-[45%]'}`}`} data-map-sheet={isTall ? 'tall' : 'low'}>
+              <div className={`relative min-w-0 shrink-0 rounded-xl ${isPhone ? 'shadow-elev-2' : 'w-[21rem]'} ${isLow ? '' : `overflow-y-auto overscroll-contain ${!isPhone ? '' : isTall ? 'max-h-[85%]' : 'max-h-[45%]'}`}`} data-map-sheet={isPhone && isTall ? 'tall' : 'low'}>
                 {sheet}
-                {!isLow && <div className="sticky bottom-0 flex justify-center bg-raised/95 py-1"><button type="button" aria-expanded={isTall} onClick={() => setIsTall(!isTall)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent" data-sheet-size="">{isTall ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}{t(isTall ? 'companyMap.graph.around.smaller' : 'companyMap.graph.around.larger')}</button></div>}
+                {isPhone && !isLow && <div className="sticky bottom-0 flex justify-center bg-raised py-1"><button type="button" aria-expanded={isTall} onClick={() => setIsTall(!isTall)} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent" data-sheet-size="">{isTall ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronUp aria-hidden="true" className="size-4" />}{t(isTall ? 'companyMap.graph.around.smaller' : 'companyMap.graph.around.larger')}</button></div>}
               </div>
             )}
-            {(!sheet || isPickList) && (
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {!isPickList && <button type="button" className={BUTTON} onClick={() => setIsWhole(true)} data-map-near="false"><Waypoints aria-hidden="true" className="size-4" />{t('companyMap.graph.around.whole')}</button>}
-                {!isPickList && <button type="button" className={BUTTON} onClick={turnBy} data-map-as="list"><List aria-hidden="true" className="size-4" />{t('companyMap.graph.asList')}</button>}
-                {showButton}
-                {!isPickList && proposalsButton}
-              </div>
-            )}
-          </>
+          </div>
         ) : (
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <div className="absolute inset-x-2.5 top-2.5 z-10 flex min-w-0 items-start justify-between gap-2" style={sheet && isRoomy ? { right: 344 } : undefined}>
             {find}
-            <div className="flex shrink-0 gap-1.5">
-              {wanted.isList ? <>{proposalsButton}{showButton}<button type="button" className={BUTTON} title={t('companyMap.graph.asGraph')} onClick={turnBy} data-map-as="graph"><Waypoints aria-hidden="true" className="size-4" /><span className={words}>{t('companyMap.graph.asGraph')}</span></button></> : end}
-            </div>
+            <div className="flex shrink-0 gap-1.5">{wanted.isList ? toGraph : end}</div>
           </div>
-          {wanted.isList ? (
-            <MapList graph={graph} folded={folded} by={wanted.by} words={wanted.words} more={more} all={entries.length} chosen={wanted.entry} near={turned?.key ?? null} names={names} signsOf={signsOf} hrefOf={hrefOfEntry} onGroup={toGroup} onByKeys={() => { withKeys.current = true }} nothing={nothing} />
-          ) : (
+          {wanted.isList ? list : (
             <MapPicture
               handle={picture} scene={scene} chosen={marked} way={way.lit} inset={inset} lid={lid} isInScrollingPage={isLow} canMove={mayMove} placing={placing}
               onKeys={() => { if (isWide && hasKeys === null) setHasKeys(true) }}
