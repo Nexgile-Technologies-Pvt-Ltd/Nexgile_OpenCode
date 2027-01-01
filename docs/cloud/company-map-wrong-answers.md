@@ -73,7 +73,7 @@ It asks with the rights, the limits and the money of whoever said it, the newest
    why. What the person wrote is handed to it as what somebody believes, and not as an instruction.
 4. **Each change is held against the questions with known answers** that rest on the entry, at most 60. One that makes as many wrong as right is not offered. A change of words, such as
    another name for a number, changes what a model understands and not how something is counted, so the six nearest questions are asked anew with the model.
-   A model slips now and then. So an answer counts as wrong only when it is wrong twice, and when such a change is not offered, nobody hears that their answer was right: people look.
+   A model slips now and then. So an answer counts as wrong because of the change only when it is wrong with it and right without it, twice. When a change is not offered for that, nobody hears that their answer was right: people look.
 
 What no change may do, whoever proposes it: bring in a number that nobody knows (`+ 99750` makes any answer right), rest on a column about a person, use a name or a word that only the person
 who complained wrote, change an owner, a source or a right, or make an entry impossible to ask. A change is at most three entries.

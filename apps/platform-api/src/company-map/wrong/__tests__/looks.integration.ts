@@ -103,7 +103,8 @@ describe('a model looks', () => {
 
   test.each([
     { name: 'slips once', says: ['all', 'open', 'all', 'all'], becomes: 'found' },
-    { name: 'is wrong each time', says: ['all', 'open', 'all', 'open'], becomes: 'unsure' },
+    { name: 'guesses, with the change and without it', says: ['all', 'open', 'all', 'open', 'open'], becomes: 'found' },
+    { name: 'is wrong each time with it and right without it', says: ['all', 'open', 'all', 'open', 'all'], becomes: 'unsure' },
   ] as const)('a change of words, and the model $name at a known answer: that is the model and not the change, and nobody hears that their answer was right', async ({ says, becomes }) => {
     const [HAMBURG, BOTH] = ['How many claims has Hamburg?', 'How many claims have Hamburg and Lyon together?']
     const { site, ...fields } = ENTRIES['object/claim-letter']!.fields as Record<string, object>
