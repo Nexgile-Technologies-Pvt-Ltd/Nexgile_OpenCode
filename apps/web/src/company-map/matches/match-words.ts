@@ -1,7 +1,18 @@
 /** What a match says of itself (ONE-3, docs/agents/matching.md): why it found nothing, what it does now, and what agrees in a pair. */
 import type { TFunction } from 'i18next'
-import type { MapMatchOutcomes, MapMatchRun, MapMatchWhy } from '@nexgile/platform-client'
+import type { MapMatchLooked, MapMatchOutcomes, MapMatchRun, MapMatchWhy } from '@nexgile/platform-client'
 import { formatBytes, formatList, formatNumber } from '../../format'
+import { detailsOf } from '../../shell/errors'
+import { mapProblem } from '../../studio/ontology/map-words'
+
+export const withCapital = (words: string): string => words.replace(/^\p{Ll}/u, (first) => first.toUpperCase())
+export const keyWords = (key: readonly string[]): string => key.join(' · ')
+const LONGEST = 60
+/** What a person calls a record in a sentence: its name, or its key when it has none. The whole name stands beside it, so a very long one is cut. */
+export function nameIn(pair: Pick<MapMatchLooked, 'from' | 'to' | 'fields'>, side: 'from' | 'to'): string {
+  const name = [...((pair.fields.find(({ as }) => as === 'name')?.[side] ?? []).map(({ text }) => text).join('').trim() || keyWords(pair[side]))]
+  return name.length <= LONGEST ? name.join('') : `${name.slice(0, LONGEST - 1).join('').trimEnd()}…`
+}
 
 /** One sentence or two: what stands in the way, and what to do. Names of the map and numbers stand in it, never a value of a source. */
 export function whyWords(t: TFunction, { reason, details }: MapMatchWhy): string {
@@ -34,5 +45,12 @@ export function pairWords(t: TFunction, outcomes: MapMatchOutcomes, isOneOfSever
     ...COMPARED.flatMap((one) => ((NEARLY[one] as readonly string[]).includes(outcomes[one]) ? [t(`companyMap.match.nearly.${one}.${outcomes[one]}`)] : [])),
     differ.length > 0 && t('companyMap.match.differ', { count: differ.length, what: formatList(differ) }),
     isOneOfSeveral && t('companyMap.match.pairs.several'),
-  ].filter((one): one is string => one !== false).map((one) => one.replace(/^\p{Ll}/u, (first) => first.toUpperCase())).join(' ')
+  ].filter((one): one is string => one !== false).map(withCapital).join(' ')
+}
+
+const REFUSED = ['no_match', 'not_approved', 'not_kept', 'gone']
+/** What the service said to a press. */
+export const matchProblem: typeof mapProblem = (t, error) => {
+  const { reason } = detailsOf(error)
+  return REFUSED.some((one) => one === reason) ? { text: t(`companyMap.match.refused.${String(reason)}`) } : mapProblem(t, error)
 }

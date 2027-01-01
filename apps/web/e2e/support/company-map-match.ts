@@ -8,28 +8,33 @@ import { isPlatformApiError } from '@nexgile/platform-client'
 import { makeLists, type MadeLists } from '../../../../packages/data-across/bench/match/lists.ts'
 import { setCompanyMap } from './company-map-ask.ts'
 import { bodyOf, change, connect, inShop, openShop, setDatabases, type Shop } from './databases.ts'
-import type { TestOrg } from './fixtures.ts'
+import { signInAs, type TestOrg } from './fixtures.ts'
 import { platformClient } from './platform.ts'
 
 export const COLUMNS = ['name', 'street', 'postal_code', 'town', 'country', 'phone', 'mail'] as const
 const LISTS = { seed: 2443, left: 120, right: 110, both: 90, people: 0 }
 
 const text = (value: unknown): string => (value === null || value === undefined ? 'null' : `'${String(value).replaceAll("'", "''")}'`)
-const tableOf = (table: string, rows: MadeLists['left']): string => `
+/** A command of the machine takes 128 KB at the most, so many rows go into their table in parts. */
+const PART = 500
+const rowsOf = (table: string, rows: MadeLists['left']): string => `insert into lists.${table} (no, ${COLUMNS.join(', ')}) values ${rows.map((row) => `(${row.slice(0, COLUMNS.length + 1).map(text).join(', ')})`).join(', ')};`
+const tableOf = (table: string): string => `
   create schema if not exists lists;
   create table lists.${table} (no text primary key, ${COLUMNS.map((column) => `${column} text`).join(', ')}, changed_at timestamptz not null default now());
-  insert into lists.${table} (no, ${COLUMNS.join(', ')}) values ${rows.map((row) => `(${row.slice(0, COLUMNS.length + 1).map(text).join(', ')})`).join(', ')};
   grant usage on schema lists to public; grant select on lists.${table} to public;`
 
 export interface Lists { shop: Shop; lists: MadeLists; sources: { support: string; crm: string } }
 
-/** Both switches are on, and Support and the CRM are connected. Each of them shows its own list only. */
-export async function connectLists(page: Page, org: TestOrg): Promise<Lists> {
+/** Both switches are on, and Support and the CRM are connected. Each of them shows its own list only. `more`: rows that a test wants to see in both. */
+export async function connectLists(page: Page, org: TestOrg, of: Partial<typeof LISTS> = {}, more: Pick<MadeLists, 'left' | 'right'> = { left: [], right: [] }): Promise<Lists> {
   await Promise.all([setDatabases(page.request, org, true), setCompanyMap(page, org, true)])
   const shop = await openShop(`match_${randomUUID().slice(0, 8)}`)
-  const lists = makeLists(LISTS)
-  await inShop(shop, tableOf('clients', lists.left))
-  await inShop(shop, tableOf('customers', lists.right))
+  const made = makeLists({ ...LISTS, ...of })
+  const lists = { ...made, left: [...made.left, ...more.left], right: [...made.right, ...more.right] }
+  for (const [table, rows] of [['clients', lists.left], ['customers', lists.right]] as const) {
+    await inShop(shop, tableOf(table))
+    for (let at = 0; at < rows.length; at += PART) await inShop(shop, rowsOf(table, rows.slice(at, at + PART)))
+  }
   const sources = { support: '', crm: '' }
   for (const [name, table] of [['support', 'clients'], ['crm', 'customers']] as const) {
     const { id } = await connect(page.request, org, bodyOf(shop, { name, about: 'Made up.' }))
@@ -62,3 +67,23 @@ export async function approveEntry(page: Page, org: TestOrg, kind: 'object' | 'm
 }
 /** What a route refuses with, or `ok`. */
 export const answerOf = (work: Promise<unknown>): Promise<string> => work.then(() => 'ok', (error: unknown) => { if (isPlatformApiError(error)) return error.code; throw error })
+
+/** Every field that both lists have is compared. */
+export const MATCH = {
+  id: 'clients', title: 'Clients of Support with Customers of the CRM', from: { object: 'client' }, to: { object: 'customer' },
+  compare: ([['name', 'name'], ['street', 'street'], ['postalCode', 'postal_code'], ['town', 'town'], ['country', 'country'], ['phone', 'phone'], ['mail', 'mail']] as const).map(([as, column]) => ({ as, from: [column], to: [column] })),
+  source: { kind: 'database', ref: 'support' }, owner: 'role:support-lead', valid: { from: '2026-12-01', until: null },
+}
+/** ONE-4: both lists, a match over them that `editor` wrote and the owner approved, and its pairs are kept. The owner is signed in afterwards, on the page of the match. */
+export async function keptMatch(page: Page, org: TestOrg, editor: string): Promise<void> {
+  await signInAs(page, editor, '/account')
+  await writeEntry(page, org, 'object', listObject('client', 'Clients of Support', 'clients', 'support'))
+  await writeEntry(page, org, 'object', listObject('customer', 'Customers of the CRM', 'customers', 'crm'))
+  await writeEntry(page, org, 'match', MATCH)
+  await signInAs(page, org.owner.email, '/account')
+  for (const [kind, id] of [['object', 'client'], ['object', 'customer'], ['match', MATCH.id]] as const) await approveEntry(page, org, kind, id)
+  const client = platformClient(page.request)
+  const params = { orgId: org.id, entryId: MATCH.id }
+  await client.call('companyMap.match.keep', { params, body: { keep: true } })
+  await expect.poll(async () => (await client.call('companyMap.match.get', { params })).kept?.matchedAt ?? null, { timeout: 90_000 }).not.toBeNull()
+}

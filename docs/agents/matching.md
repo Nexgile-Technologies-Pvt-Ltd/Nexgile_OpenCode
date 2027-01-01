@@ -82,6 +82,7 @@ Where pairs are kept, whoever may approve in the map and may ask both sources ca
 - **The records come from both sources at that moment**, with the rights and the limits of whoever looks, and nobody keeps them. In the list of questions stands that they were read, without the keys. When a source is away the page says so and shows nothing. A record that is gone is named as gone.
 - **Of a phone and of a mail address only a part is shown**, "…4711" and "e…@example.com", and more of it only where the two would look alike although they differ.
 - **An answer holds in every later match**, whatever the program finds, and for every question. It is written down with who gave it and when. "Two things" frees both records: the next night looks for another partner.
+- **An answer that could not be stored waits on the page**, which says how many wait and sends them again. Whoever goes to another page then is asked first.
 - **"Later" is no answer.** The pair waits, and the page says how many wait, until somebody asks for those that were put off.
 - **Everybody who may look can take an answer back**, today or later, under "What people said".
 - **When two people look at the same pair**, the first answer counts, and the second person hears who said what before they say something else.
@@ -97,19 +98,19 @@ The one whose answer teaches the program the most: of a kind that many pairs hav
 
 After each 20 answers the border between "surely" and "somebody should look" is worked out anew for these two lists, and how much each field says. The border stands where at most 3 of 1,000 sure pairs are expected to be wrong. A border that stands in the match itself, because somebody wrote it there and another person approved it, does not move. What people taught is kept in numbers with the pairs, and it is used for these two lists and no others.
 
-Measured on 1 January 2027 with made-up lists of eight kinds (eight lists of each, none of them used while this was built) and a made-up person who looks at 40 pairs and is wrong in one of a hundred:
+Measured on 1 January 2027 with made-up lists of seven kinds (eight lists of each, and 44 of the last one, none of them used while this was built) and a made-up person who looks at 40 pairs and is wrong in one of a hundred:
 
 | Lists | Sure pairs that are right, before | After 40 answers |
 | --- | --- | --- |
-| Companies and people of five countries | 99.77 % | 99.69 % |
-| Companies alone | 99.76 % | 99.73 % |
-| People alone | 99.60 % | 99.62 % |
-| Small lists of 400 | 99.61 % | 99.61 % |
-| One in four has a partner | 98.43 % | 99.22 % |
-| One in thirteen has a partner | 96.86 % | 99.20 % |
-| One in thirteen people has a partner | 93.88 % | 99.11 % |
+| Companies and people of five countries | 99.79 % | 99.74 % |
+| Companies alone | 99.76 % | 99.71 % |
+| People alone | 99.67 % | 99.74 % |
+| Small lists of 400 | 99.66 % | 99.70 % |
+| One in four has a partner | 99.01 % | 99.37 % |
+| One in thirteen has a partner | 96.82 % | 99.06 % |
+| One in thirteen people has a partner | 94.62 % | 99.21 % |
 
-Where the lists have little in common, more pairs have to be looked at afterwards: in the last row 1,040 in place of 388. With a person who is wrong in two of a hundred, the last row comes to 98.4 %.
+These are all sure pairs of the lists together. A single list with few sure pairs can be at 97 %. Where the lists have little in common, more pairs have to be looked at afterwards: in the last row 157 for each list in place of 46. With a person who is wrong in two of a hundred the last row is the same.
 
 ### How long answers stay
 

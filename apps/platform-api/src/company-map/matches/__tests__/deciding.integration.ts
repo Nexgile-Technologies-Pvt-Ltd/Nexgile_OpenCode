@@ -174,7 +174,7 @@ describe('an answer', () => {
     const [one] = (await look()).pairs as [MapMatchLooked]
     expect(await answer(one, 'later')).toMatchObject({ id: null, look: begin.look, answers: { said: 0 } })
     const without = await look()
-    expect([without.left, without.later, without.pairs.some(({ from }) => from[0] === one.from[0])]).toEqual([begin.look, 1, false])
+    expect([without.left, without.later, without.pairs.some(({ from }) => from[0] === one.from[0])]).toEqual([begin.look - 1, 1, false])
     const has = (await look({ later: true })).pairs
     expect(has.find(({ from }) => from[0] === one.from[0])).toMatchObject({ later: true })
     // it is put off also after the next match, and an answer ends that

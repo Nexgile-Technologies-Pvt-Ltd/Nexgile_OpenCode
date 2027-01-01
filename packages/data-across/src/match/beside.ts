@@ -31,7 +31,9 @@ const SAYS_THE_SAME: Readonly<Record<Exclude<Field, 'phone' | 'mail'>, (a: strin
   postalCode: same(cleanPostalCode, equal), town: same(cleanTown, equal), country: same(cleanCountry, equal), born: same(cleanDay, equal), number: same(cleanNumber, isSameNumber),
 }
 
-const wordsOf = (text: string): Word[] => [...even(text).matchAll(/[\p{L}\p{N}\p{M}]+/gu)].map(([word]) => wordOf(word))
+/** "Lang & Co." and "Lang und Co.": this word makes no difference, as the sign makes none. */
+const AND: ReadonlySet<string> = new Set(['und', 'and', 'et', 'oraz'])
+const wordsOf = (text: string): Word[] => [...even(text).matchAll(/[\p{L}\p{N}\p{M}]+/gu)].filter(([word]) => !AND.has(word)).map(([word]) => wordOf(word))
 /** "Masch." is the beginning of "Maschinenbau". */
 const isIn = (word: Word, isCut: boolean, others: readonly Word[]): boolean => others.some((other) => isSameWord(word, other) || (isCut && word.written.length >= 3 && other.written.startsWith(word.written)))
 /** The words of the one that the other has not. Is there none, such as "Nord Werk" and "Nordwerk AG", all of them are shown as they are. */
@@ -57,15 +59,16 @@ function marked(text: string, other: string): Part[] {
 }
 
 /** One of several in one field, shown in part. `long`: how much of it. */
-type Shown = { same: string | null; most: number; show: (long: number) => string }
+/** `place`: what stands behind the @, which two people of one company share. */
+type Shown = { same: string | null; most: number; show: (long: number) => string; place: string }
 const phone = (text: string): Shown => {
   const digits = even(text).replace(/\D/g, '')
-  return { same: cleanPhone(text), most: digits.length, show: (long) => `…${(digits === '' ? text : digits).slice(-long)}` }
+  return { same: cleanPhone(text), most: digits.length, show: (long) => `…${(digits === '' ? text : digits).slice(-long)}`, place: '' }
 }
 const mail = (text: string): Shown => {
   const at = text.lastIndexOf('@')
   const [person, place] = at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at)]
-  return { same: cleanMail(text)?.whole ?? null, most: person.length, show: (long) => `${[...person].slice(0, long).join('')}${person.length > long ? '…' : ''}${place}` }
+  return { same: cleanMail(text)?.whole ?? null, most: person.length, show: (long) => `${[...person].slice(0, long).join('')}${person.length > long ? '…' : ''}`, place }
 }
 const SPLIT = { phone: /[,;|\n]|\s(?:oder|or|ou|lub|und|and)\s/u, mail: /[,;|\s]+/u } as const
 /** So many of a field are shown. */
@@ -82,8 +85,9 @@ function inPart(as: 'phone' | 'mail', from: string | null, to: string | null): B
     return first.flatMap((one, at) => {
       let long = as === 'phone' ? 4 : 1
       // what differs has to look different
-      while (long < one.most && others.some((other) => (one.same === null || other.same !== one.same) && other.show(long).toLowerCase() === one.show(long).toLowerCase())) long++
-      return [...(at > 0 ? [{ text: ', ', differs: false }] : []), { text: one.show(long), differs: is === 'other' }]
+      while (long < one.most && others.some((other) => (one.same === null || other.same !== one.same) && `${other.show(long)}${other.place}`.toLowerCase() === `${one.show(long)}${one.place}`.toLowerCase())) long++
+      return [...(at > 0 ? [{ text: ', ', differs: false }] : []), ...(is === 'other' && one.place !== '' && others.every(({ place }) => place.toLowerCase() === one.place.toLowerCase())
+        ? [{ text: one.show(long), differs: true }, { text: one.place, differs: false }] : [{ text: `${one.show(long)}${one.place}`, differs: is === 'other' }])]
     })
   }
   return { as, is, from: parts(left, right), to: parts(right, left) }

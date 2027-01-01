@@ -163,7 +163,7 @@ export async function answersView(tx: OrgTx, kept: Pick<Kept, 'entryId' | 'match
 export interface NextPair { left: string; right: string; result: 'same' | 'look'; sure: number; pattern: number; others: number; later: boolean; before: AnswerRow | null }
 /**
  * Those at which somebody should look next, without the ones in `has`: first answers against which the records speak now, then those that teach the most. What somebody put off comes only
- * `withLater`. `left` and `later` count all of them, also those in `has`.
+ * `withLater`, and then before the others. `left` (without those that were put off) and `later` count all of them, also those in `has`.
  */
 export async function nextPairs(env: MatchEnv, tx: OrgTx, kept: Kept, { has, withLater }: { has: ReadonlyArray<{ left: string; right: string }>; withLater: boolean }, most = L.looks): Promise<{ pairs: NextPair[]; left: number; later: number }> {
   const { entryId, lists, keep } = kept
@@ -175,9 +175,11 @@ export async function nextPairs(env: MatchEnv, tx: OrgTx, kept: Kept, { has, wit
     const { left, right, asks, ...before } = answer
     return { left, right, result: 'look', sure: taughtSure(asks!.sure, asks!.pattern, keep.lessons), pattern: asks!.pattern, others: 0, later: false, before: { ...before, asks } }
   })
-  const next = first.length === most ? [] : inOrder(open.filter((pair) => isNew(pair) && (withLater || !pair.later)), await taughtBy(tx, entryId, lists), most - first.length)
+  const putOff = withLater ? open.filter((pair) => pair.later && isNew(pair)).slice(0, most - first.length) : []
+  const rest = most - first.length - putOff.length
+  const next = [...putOff, ...(rest === 0 ? [] : inOrder(open.filter((pair) => !pair.later && isNew(pair)), await taughtBy(tx, entryId, lists), rest))]
   return {
     pairs: [...first, ...next.map(({ answer: _answer, ...pair }) => ({ ...pair, before: null }))],
-    left: open.filter(({ result }) => result === 'look').length + again.length, later: open.filter(({ later }) => later).length,
+    left: open.filter(({ result, later }) => result === 'look' && !later).length + again.length, later: open.filter(({ later }) => later).length,
   }
 }

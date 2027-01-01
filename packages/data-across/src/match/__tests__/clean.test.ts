@@ -12,7 +12,7 @@ const named = (text: string) => { const name = cleanName(text); return name && [
 describe('names of companies', () => {
   test.each([
     // Germany
-    ['Nordwerk Handels GmbH & Co. KG', 'nordwerk handels', 'gmbh kg'], ['NORDWERK HANDELS GMBH + CO KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk AG', 'nordwerk', 'ag'], ['Nordwerk AG Hamburg', 'nordwerk hamburg', 'ag'],
+    ['Nordwerk Handels GmbH & Co. KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk Handels GmbH und Co. KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk UG (haftungsbeschränkt) u. Co. KG', 'nordwerk', 'gmbh kg'], ['Nordwerk AG und Co. OHG', 'nordwerk', 'ag kg'], ['Nordwerk und Co. KG', 'nordwerk', 'kg'], ['NORDWERK HANDELS GMBH + CO KG', 'nordwerk handels', 'gmbh kg'], ['Nordwerk AG', 'nordwerk', 'ag'], ['Nordwerk AG Hamburg', 'nordwerk hamburg', 'ag'],
     ['Firma Müller Bau G.m.b.H.', 'mueller bau', 'gmbh'], ['Lumera UG (haftungsbeschränkt)', 'lumera', 'ug'], ['Bäckerei Krüger e.K.', 'baeckerei krueger', 'ek'], ['Turnverein Talheim 1899 e. V.', 'turnverein talheim 1899', 'ev'],
     // France
     ['SARL Dupont & Fils', 'dupont', 'sarl'], ['Société Velmora S.A.S.', 'velmora', 'sas'], ['Ets. Garnier SA', 'garnier', 'sa'], ['Velmora SASU', 'velmora', 'sas'],

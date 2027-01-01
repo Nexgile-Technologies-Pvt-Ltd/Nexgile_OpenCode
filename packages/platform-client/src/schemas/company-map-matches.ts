@@ -216,9 +216,9 @@ export const MapMatchLooked = z.strictObject({
 export type MapMatchLooked = z.infer<typeof MapMatchLooked>
 export const MapMatchLook = z.strictObject({
   pairs: z.array(MapMatchLooked).max(L.looks),
-  /** So many are to be looked at, with these. */
+  /** So many are to be looked at, with these, and without those that somebody put off. */
   left: Count,
-  /** So many of them somebody has put off. */
+  /** So many somebody has put off. */
   later: Count,
   /** Why there is nothing to see now, such as a source that is away. */
   why: MapMatchWhy.nullable(),
@@ -253,7 +253,7 @@ export const MAP_MATCH_ROUTES = {
   }),
   'companyMap.match.look': defineRoute({
     ...people, id: 'companyMap.match.look', method: 'POST', path: `${MATCH}/look`,
-    /** `has`: pairs that the page has already. `later`: also those that somebody put off. */
+    /** `has`: pairs that the page has already. `later`: also those that somebody put off, and these first. */
     body: z.strictObject({ has: z.array(z.strictObject({ from: KeyIn, to: KeyIn })).max(L.has).default([]), later: z.boolean().default(false) }), response: MapMatchLook,
   }),
   'companyMap.match.answer': defineRoute({

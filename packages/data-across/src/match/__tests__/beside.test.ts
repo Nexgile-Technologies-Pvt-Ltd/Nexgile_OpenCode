@@ -19,6 +19,8 @@ test('the pair of the picture: the same house and the same phone, and one word m
 })
 test('what is written in another way is the same; a slip, another form and another house are marked', () => {
   expect(see({ name: 'Müller & Größl Bau GmbH' }, { name: 'MUELLER & GROESSL BAU GMBH' })).toEqual([['name', 'same', 'Müller & Größl Bau GmbH', 'MUELLER & GROESSL BAU GMBH']])
+  for (const other of ['Lang und Söhne GmbH und Co. KG', 'Lang and Söhne GmbH + Co KG']) expect(see({ name: 'Lang & Söhne GmbH & Co. KG' }, { name: other })[0]!.slice(0, 2)).toEqual(['name', 'same'])
+  expect(see({ name: 'Lang und Huber' }, { name: 'Lang & Berg' })).toEqual([['name', 'other', 'Lang und *Huber*', 'Lang & *Berg*']])
   expect(see({ name: 'Jan Meier' }, { name: 'Jan Maier' })).toEqual([['name', 'other', 'Jan *Meier*', 'Jan *Maier*']])
   expect(see({ name: 'Nordwerk GmbH' }, { name: 'Nordwerk AG' })).toEqual([['name', 'other', 'Nordwerk *GmbH*', 'Nordwerk *AG*']])
   expect(see({ street: 'Hafenstr. 12' }, { street: 'Hafenstraße 14' })[0]!.slice(0, 2)).toEqual(['street', 'other'])
@@ -27,9 +29,10 @@ test('what is written in another way is the same; a slip, another form and anoth
 })
 test('of a phone and a mail address only a part, and more where the parts would look alike', () => {
   expect(see({ phone: '040 1234711' }, { phone: '040 9994711' })).toEqual([['phone', 'other', '*…34711*', '*…94711*']])
-  expect(see({ mail: 'jan.meier@nordwerk.test' }, { mail: 'julia@nordwerk.test' })).toEqual([['mail', 'other', '*ja…@nordwerk.test*', '*ju…@nordwerk.test*']])
+  expect(see({ mail: 'jan.meier@nordwerk.test' }, { mail: 'julia@nordwerk.test' })).toEqual([['mail', 'other', '*ja…*@nordwerk.test', '*ju…*@nordwerk.test']])
   expect(see({ mail: 'Info@Nordwerk.test' }, { mail: 'info@nordwerk.test' })).toEqual([['mail', 'same', 'I…@Nordwerk.test', 'i…@nordwerk.test']])
-  expect(see({ mail: 'a@nordwerk.test' }, { mail: 'ab@nordwerk.test' })).toEqual([['mail', 'other', '*a@nordwerk.test*', '*a…@nordwerk.test*']])
+  expect(see({ mail: 'a@nordwerk.test' }, { mail: 'ab@nordwerk.test' })).toEqual([['mail', 'other', '*a*@nordwerk.test', '*a…*@nordwerk.test']])
+  expect(see({ mail: 'jan@nordwerk.test' }, { mail: 'jan@suedwerk.test' })).toEqual([['mail', 'other', '*j…@nordwerk.test*', '*j…@suedwerk.test*']])
   // the one that both have stands first, and the others are no reason to doubt
   expect(see({ phone: '0171 5558899, 040 1234711' }, { phone: '+49 40 1234711' })).toEqual([['phone', 'same', '…4711, …8899', '…4711']])
   for (const [, , from, to] of see({ phone: '040 1234711', mail: 'brettschneider@nordwerk.test' }, { phone: '0431 556677', mail: 'einkauf@nordwerk.test' })) {

@@ -32,7 +32,7 @@ const run = (over: Partial<MapMatchRun> = {}): MapMatchRun => ({
 const waiting = (over: Partial<MapMatchRun> = {}) => run({ id: '00000000-0000-7000-8000-000000000002', state: 'waiting', kind: null, numbers: null, endedAt: null, nextAt: '2027-01-01T10:00:00.000Z', ...over })
 const match = (over: Partial<MapMatch> = {}): MapMatch => MapMatch.parse({ entryId: 'clients', borders: { sure: 0.92, look: 0.6 }, counts: true, why: null, runs: [run()], kept: null, answers: null, may: { run: true, keep: true, decide: false }, ...over })
 const never = async () => { throw new Error('not in this test') }
-const stateOf = (over: Partial<MapMatch> | null, more: Partial<MatchState> = {}): MatchState => ({ match: over && match(over), error: null, isReading: false, doing: null, refused: null, read: never, run: never, stop: never, keep: never, pairs: never, ...more })
+const stateOf = (over: Partial<MapMatch> | null, more: Partial<MatchState> = {}): MatchState => ({ match: over && match(over), error: null, isReading: false, doing: null, refused: null, read: never, run: never, stop: never, keep: never, pairs: never, forget: never, said: never, looks: { look: never, answer: never, back: never }, answered: () => {}, ...more })
 const numbers = (over: Partial<MapMatch> | null, more?: Partial<MatchState>) => html(<MatchNumbers entry={entry} state={stateOf(over, more)} names={NAMES} />)
 const aside = (over: Partial<MapMatch>) => html(<MatchAside state={stateOf(over)} names={NAMES} />)
 const chip = (over: Partial<MapMatch>) => textOf(html(<MatchChip match={match(over)} />)).trim()
