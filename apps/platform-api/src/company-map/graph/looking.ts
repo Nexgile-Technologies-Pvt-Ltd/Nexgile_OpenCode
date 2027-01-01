@@ -9,7 +9,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { COMPANY_MAP_GRAPH_LIMITS, COMPANY_MAP_LIMITS, type CompanyMapLooker } from '@nexgile/platform-client'
-import { memberMay } from '../../authz/own-roles.ts'
+import { isActiveRow, memberMay } from '../../authz/own-roles.ts'
 import { uuidList } from '../../studio/lists.ts'
 import type { Viewer } from '../access.ts'
 import { seenEntries } from '../counting.ts'
@@ -145,7 +145,7 @@ export async function lookersFor(tx: OrgTx, viewer: Viewer, others: ReadonlyMap<
   if (others.size === 0) return { people: [], more: 0 }
   const members = await tx.named('company_map.lookers')<{ id: string; name: string | null }>`
     select u.id, u.display_name as name from memberships m join users u on u.id = m.user_id
-    where m.org_id = ${tx.orgId} and m.user_id = any(${uuidList(tx, [...others.keys()])}) and ${memberMay(tx, 'company_map.read')}
+    where m.org_id = ${tx.orgId} and m.user_id = any(${uuidList(tx, [...others.keys()])}) and ${isActiveRow(tx)} and ${memberMay(tx, 'company_map.read')}
     order by lower(u.display_name) nulls last, u.id`
   const shown = members.slice(0, L.lookers)
   const open = [...new Set(shown.flatMap(({ id }) => others.get(id)!.slice(0, L.opened)))]

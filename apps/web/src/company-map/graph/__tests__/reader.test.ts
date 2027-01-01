@@ -19,9 +19,10 @@ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(don
 
 /** A map on a server, with a line that can be slow or broken. */
 function world(entries: GraphEntry[], { isShort = false, hasParts = true } = {}) {
-  const on = { entries, places: { ...NOWHERE }, asked: [] as string[], gate: Promise.resolve() as Promise<unknown>, isDown: false, tell: (_key: string | null): void => undefined, isHeard: false, more: false }
-  const answer = async <T,>(name: string, signal: AbortSignal | null, of: () => T): Promise<T> => {
+  const on = { entries, places: { ...NOWHERE }, asked: [] as string[], gate: Promise.resolve() as Promise<unknown>, isDown: false, tell: (_key: string | null): void => undefined, isHeard: false, more: false, isDeaf: false }
+  const answer = async <T,>(name: string, asked: AbortSignal | null, of: () => T): Promise<T> => {
     on.asked.push(name)
+    const signal = on.isDeaf ? null : asked
     const said = of()
     await Promise.race([on.gate, ...(signal ? [new Promise((_, no) => signal.addEventListener('abort', () => no(signal.reason)))] : [])])
     await wait(1)
@@ -110,6 +111,23 @@ test('a change that comes while something is read is not lost, and no older answ
   open()
   await wait(400)
   expect(w.titles()).toEqual(['three'])
+  w.stop()
+})
+
+test('an answer that was there already when it was called off is not taken either', async () => {
+  const w = world([object('a')])
+  await w.quiet()
+  const seen: string[] = []
+  w.reader.subscribe(() => seen.push(w.titles().join()))
+  let open = (): void => undefined
+  Object.assign(w.on, { gate: new Promise<void>((done) => { open = done }), isDeaf: true, entries: [object('a', { title: 'two' })] })
+  const first = w.reader.again()
+  await wait(5)
+  w.on.entries = [object('a', { title: 'three' })]
+  const second = w.reader.again()
+  open()
+  await Promise.all([first, second])
+  expect([w.titles(), seen.includes('two')]).toEqual([['three'], false])
   w.stop()
 })
 

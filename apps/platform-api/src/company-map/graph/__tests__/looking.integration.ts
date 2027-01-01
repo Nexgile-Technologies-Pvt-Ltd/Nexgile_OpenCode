@@ -145,6 +145,31 @@ test('it is over when the page leaves the graph, closes, is not heard of, and wh
   expect(sees(admin)).toEqual([])
 })
 
+test('whose last day is over, or who may not sign in any more, is not named, also while their page is still counted', async () => {
+  const [owner, admin] = [await look(m.owner), await look(m.admin)]
+  // heard of, without a line that could end: the instance that held it is gone
+  const page = newPage(m.editor)
+  await say(page, 'object/order')
+  await shows(owner, 'admin:', 'editor:object/order')
+  const db = m.w.t.admin
+  const [orgId, userId] = [m.c.orgA.id, m.editor.userId]
+  const over: Array<[string, () => Promise<unknown>, () => Promise<unknown>]> = [
+    ['object/plan', () => db`update memberships set ends_at = now() - interval '1 minute' where org_id = ${orgId} and user_id = ${userId}`, () => db`update memberships set ends_at = null where org_id = ${orgId} and user_id = ${userId}`],
+    ['object/order', () => db`update users set disabled_at = now() where id = ${userId}`, () => db`update users set disabled_at = null where id = ${userId}`],
+  ]
+  for (const [entry, ends, goesOn] of over) {
+    await ends()
+    try {
+      await say(admin, entry)
+      await shows(owner, `admin:${entry}`)
+    } finally { await goesOn() }
+    await say(admin, null)
+    await shows(owner, 'admin:', 'editor:object/order')
+  }
+  // by itself it would be seen for a minute more, in the tests after this one too
+  await say(page, null, { gone: true })
+})
+
 test('one person in several windows is one, with what each has open; not more than a few, and not themselves', async () => {
   const admin = await look(m.admin)
   const windows = [await look(m.editor, 'object/order'), await look(m.editor, 'object/plan'), await look(m.editor, 'object/order')]
