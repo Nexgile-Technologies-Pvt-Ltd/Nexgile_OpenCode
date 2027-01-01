@@ -1,4 +1,5 @@
 /** `checks-of-everything`: everything of the area that can be checked, and when that was done the last time with the settings of today. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useState } from 'react'
 import type { AreaOfMe } from '../pages/index.ts'
 import { useAnswer, useTexts } from '../state/console.tsx'
@@ -39,8 +40,8 @@ function Here({ area, known: { here, timeZone } }: { area: string; known: AllPro
   const [shown, setShown] = useState(AT_ONCE)
   const id = useId()
   const order = (kind: AllProofs['here'][number]['kind']): number => PROOF_KINDS.indexOf(kind)
-  const wanted = words.trim().toLocaleLowerCase(language)
-  const found = here.filter(({ kind, name, title }) => wanted === '' || [name, title, t(`proofs.kind.${kind}`)].some((one) => one.toLocaleLowerCase(language).includes(wanted))).toSorted((a, b) => order(a.kind) - order(b.kind))
+  const wanted = lookedFor(words.trim())
+  const found = here.filter(({ kind, name, title }) => wanted === '' || [name, title, t(`proofs.kind.${kind}`)].some((one) => lookedFor(one).includes(wanted))).toSorted((a, b) => order(a.kind) - order(b.kind))
   if (here.length === 0) return <p className="rounded-lg border bg-paper px-4 py-4">{t('proofs.tried.none')}</p>
   return (
     <section aria-labelledby={id} className="min-w-0 space-y-3">

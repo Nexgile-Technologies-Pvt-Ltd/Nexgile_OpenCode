@@ -280,6 +280,11 @@ describe('views', () => {
     expect([await names(who.operator), await names(who.employee)]).toEqual([['Slow refunds'], []])
     const again = await views(who.operator, 'POST', '', { name: 'slow REFUNDS', filter: {} })
     expect([again.status, again.body.error.reason]).toEqual([409, 'name_taken'])
+    const wide = await views(who.operator, 'POST', '', { name: 'Große Beträge', filter: {} })
+    // the same letters, as a Mac or a PDF writes them
+    const wideAgain = await views(who.operator, 'POST', '', { name: 'Große Betra\u0308ge', filter: {} })
+    expect([wide.status, wideAgain.status, wideAgain.body.error.reason]).toEqual([201, 409, 'name_taken'])
+    expect((await views(who.operator, 'DELETE', `/${wide.body.id}?version=1`)).status).toBe(204)
     // somebody else may call theirs so
     expect((await views(who.auditor, 'POST', '', { name: 'Slow refunds', filter: {} })).status).toBe(201)
 

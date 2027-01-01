@@ -1,4 +1,5 @@
 /** "Where and how" (RDY-6): in which region a hosted Runtime is, how large, whose key it uses, how people come in, and what it reaches. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Settings2 } from 'lucide-react'
@@ -38,8 +39,8 @@ function Reaches({ hosted, mayChange, onAdd, onOpen }: { hosted: StudioHosted; m
   const id = useId()
   const [find, setFind] = useState('')
   const { addresses, ownAddresses } = hosted
-  const wanted = find.trim().toLowerCase()
-  const shown = wanted === '' ? addresses : addresses.filter(({ address, note }) => address.includes(wanted) || note.toLowerCase().includes(wanted))
+  const wanted = lookedFor(find.trim())
+  const shown = wanted === '' ? addresses : addresses.filter(({ address, note }) => lookedFor(address).includes(wanted) || lookedFor(note).includes(wanted))
   return (
     <div className="flex min-w-0 flex-col gap-2" data-hosted-reaches={addresses.length}>
       <h3 id={id} className="text-label font-semibold">{t('studio.hosted.reach.title')}</h3>

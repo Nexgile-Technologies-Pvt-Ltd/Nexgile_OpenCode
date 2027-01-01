@@ -50,7 +50,7 @@ const L = STUDIO_WAY_LIMITS
 
 const Count = z.number().int().min(0)
 const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
-const words = (max: number) => z.string().trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((text) => !/\p{Cc}/u.test(text), 'must not contain control characters')
+const words = (max: number) => z.string().normalize('NFC').trim().min(1).max(max).refine(noBidiControls, BIDI_CONTROLS_MESSAGE).refine((text) => !/\p{Cc}/u.test(text), 'must not contain control characters')
 
 /** Which branch of a project a step is. `others`: every branch that is no step of its own; only the first step can be that. */
 export const StudioStepBranch = z.discriminatedUnion('kind', [

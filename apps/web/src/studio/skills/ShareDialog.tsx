@@ -2,9 +2,9 @@
 import { useCallback, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { STUDIO_SKILL_AUDIENCES, STUDIO_SKILL_LIMITS as L, type StudioSkill, type StudioSkillChange, type StudioTextRead } from '@nexgile/platform-client'
-import { formatNumber, lowerCase } from '../../format'
+import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -37,12 +37,11 @@ function Projects({ client, unit, chosen, onChange, disabled }: { client: Studio
   const [words, setWords] = useState('')
   const { value, error, again } = useRead(useCallback((signal: AbortSignal) => client.call('studio.projects.list', { params: { orgId } }, { signal }), [client, orgId]))
   const units = useUnits(client)?.units
-  const plain = (text: string) => lowerCase(text.normalize('NFKC'))
   const left = useMemo(() => {
     const taken = new Set(chosen.map((one) => one.id))
     // A skill of a unit is only for the projects there and below
     const all = value?.projects ?? []
-    return (unit && units ? inUnit(units, unit.id, all) : all).filter((project) => !taken.has(project.id) && plain(project.title).includes(plain(words.trim())))
+    return (unit && units ? inUnit(units, unit.id, all) : all).filter((project) => !taken.has(project.id) && lookedFor(project.title).includes(lookedFor(words.trim())))
   }, [value, chosen, words, unit, units])
   const isShared = useMemo(() => sharesTitle(value?.projects ?? []), [value])
   /** What the list knows of a chosen project, when another one is called the same. */

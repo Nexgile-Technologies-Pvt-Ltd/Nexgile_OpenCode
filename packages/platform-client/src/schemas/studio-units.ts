@@ -51,8 +51,10 @@ export const STUDIO_UNIT_LIMITS = {
 const L = STUDIO_UNIT_LIMITS
 
 const Count = z.number().int().min(0)
+/** The same letters make the same name, also when a Mac or a PDF writes "ü" in two signs: there would be two units that nobody can tell apart. */
 const Name = z
   .string()
+  .normalize('NFC')
   .trim()
   .min(1)
   .max(L.name)

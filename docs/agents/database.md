@@ -31,7 +31,7 @@ create database nexgile_agents owner agents_owner;
 
 The database has to have the character set UTF-8, and a language in which `i` is the small letter of `I`. On Amazon RDS and on Azure, a new one has both by itself. On a server of your own it takes them from the machine on which the server was set up: a machine without a language gives `SQL_ASCII`, which cuts texts in the middle of a letter, and a Turkish or an Azerbaijani one takes `INFO@…` and `info@…` for two people.
 
-The migration looks at it first. It refuses an empty database with the wrong letters, changes nothing there, and says the two commands that make a good one. Your server knows its languages: `select collname from pg_collation where collprovider = 'c'`. Take any other one of them if you like, such as `de_DE.utf8`: it decides in which order lists show names.
+The migration looks at it first. It refuses an empty database with the wrong letters, changes nothing there, and says the two commands that make a good one. Your server knows its languages: `select collname from pg_collation where collprovider = 'c'`. Take any other one of them if you like, such as `de_DE.utf8`: it decides in which order lists show what stands beside a name. Names of people, bases and views are in the order of the alphabet with each of them: "Ärzte" beside "Arbeit", not behind "Zoll".
 
 ```sql
 drop database nexgile_agents;

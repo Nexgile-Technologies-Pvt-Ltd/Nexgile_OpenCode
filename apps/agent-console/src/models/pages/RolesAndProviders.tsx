@@ -1,4 +1,5 @@
 /** `areas/<area>/models`: which model plays each role, which ones step in for it, with which values they work, and the providers behind them (docs/agents/models.md). */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useMemo, useState } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
 import { endingIn, EVERY_CATALOGUE_MS } from '../catalogue.ts'
@@ -57,8 +58,8 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
   if (next !== every) setEvery(next)
   const isLong = useIsLong(search !== '' || (data?.roles.length ?? 0) > FEW_ROLES || (data?.connections.length ?? 0) > FEW_PROVIDERS)
   const [found, providers] = useMemo(() => {
-    const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
-    const fits = (...parts: readonly string[]): boolean => words.every((word) => parts.join(' ').toLowerCase().includes(word))
+    const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
+    const fits = (...parts: readonly string[]): boolean => words.every((word) => lookedFor(parts.join(' ')).includes(word))
     return [
       (data?.roles ?? []).filter(({ role, models, packages }) => fits(role, ...packages, ...models.flatMap(({ connection, model }) => [connection, model]))),
       (data?.connections ?? []).filter((one) => fits(one.name, whereOf(texts, one), ...one.labels, ...one.tested.map(({ model }) => model))),

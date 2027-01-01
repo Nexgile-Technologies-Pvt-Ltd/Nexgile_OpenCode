@@ -1,4 +1,5 @@
 /** Everything that was done on a workbench (TOL-4), the newest first. What a command printed, reached and loaded comes when somebody opens its line. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useTexts } from '../../state/console.tsx'
@@ -30,7 +31,7 @@ export function DoneOnIt({ of, known, failure, isAsked, earlier, ...place }: Nam
   const { t } = useTexts()
   const id = useId()
   const [looked, setLooked] = useState('')
-  const words = looked.trim().toLocaleLowerCase()
+  const words = lookedFor(looked.trim())
   const isLong = useIsLong((known?.acts.length ?? 0) > MANY)
   const hasEarlier = known?.hasMore === true
   // what is looked for can stand in one that is not here yet

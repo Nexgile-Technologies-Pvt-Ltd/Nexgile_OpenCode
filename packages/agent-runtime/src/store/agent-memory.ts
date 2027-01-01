@@ -4,6 +4,7 @@
  * one that people are deleting together with others. Triggers keep the row of an entry in `agent_memory_state`, and they pass over an entry that
  * has to stay for a legal case, whoever deletes (migration `memory_seen`). `memory-seen.ts` has what people see of all this.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { forgetRunsOfCalls, noteMemoryCalls } from './memory-calls.ts'
@@ -182,11 +183,9 @@ export interface MemorySearch {
   limit?: number
 }
 
-const pattern = (text: string): string => `%${text.replace(/[\\%_]/g, (sign) => `\\${sign}`)}%`
-
 /** The memories with something in them, without those of tries, the one that changed last first. Only those of the page are counted. */
 export async function listMemories(tx: AreaTx, now: Date, { text = null, subjects = [], onlySubjects = false, without = [], package: name = null, agent = null, after = null, limit }: MemorySearch = {}): Promise<MemoryListed[]> {
-  const like = text === null || text === '' ? null : pattern(text)
+  const looked = text === null || text === '' ? null : lookedForIn(text)
   const asked = JSON.stringify(subjects)
   return all(await sqlOf(tx)<MemoryListed>`
     select m.id, m.package, m.agent, nullif(m.field, '') as field, m.subject, e.entries, m.changed_at as "changedAt"
@@ -194,9 +193,9 @@ export async function listMemories(tx: AreaTx, now: Date, { text = null, subject
       select count(*)::int as entries from agent_memory_state s where s.area_id = m.area_id and s.memory_id = m.id and (s.until > ${now} or memory_is_held(s.area_id, s.memory_id, s.number)) and s.deletion_id is null
     ) e on e.entries > 0
     where m.area_id = ${tx.area} and m.changed_at is not null and (${name}::text is null or m.package = ${name}) and (${agent}::text is null or m.agent = ${agent})
-      and (${like}::text is null or (m.subject ilike ${like} and m.subject !~ '^(hidden|sha256):') or m.subject in (select jsonb_array_elements_text(${asked}::text::jsonb))
+      and (${looked}::text is null or (m.subject ~ ${looked} and m.subject !~ '^(hidden|sha256):') or m.subject in (select jsonb_array_elements_text(${asked}::text::jsonb))
         or not ${onlySubjects} and exists (select from agent_memory_state s join agent_memory_entries v on v.area_id = s.area_id and v.memory_id = s.memory_id and v.number = s.number and v.version = s.version
-          where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null and v.text ilike ${like} and (s.kind is null or s.kind not in (select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))))
+          where s.area_id = m.area_id and s.memory_id = m.id and s.until > ${now} and s.deletion_id is null and v.text ~ ${looked} and (s.kind is null or s.kind not in (select jsonb_array_elements_text(${JSON.stringify(without)}::text::jsonb)))))
       and (${after?.id ?? null}::text is null or (m.changed_at, m.id) < (${after?.changedAt ?? null}::timestamptz, ${after?.id ?? null}::text))
     order by m.changed_at desc, m.id desc limit ${pageSize(limit)}`)
 }

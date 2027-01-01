@@ -1,4 +1,5 @@
 /** The agents of other platforms that agents of this area may ask, and which of ours they may ask. The address of the page has the search in it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useMemo } from 'react'
 import { mayConnect } from '../../http-services/address.ts'
 import { wayWords } from '../../http-services/words.ts'
@@ -27,7 +28,7 @@ export function AgentList({ area, known, above }: { area: AreaOfMe; known: Shown
   const { address } = useConsole()
   const all = known.data?.agents ?? NONE
   const search = address.query().get('search')?.trim() ?? ''
-  const found = useMemo(() => all.filter((one) => [one.name, one.address].some((text) => text.toLowerCase().includes(search.toLowerCase()))), [all, search])
+  const found = useMemo(() => all.filter((one) => [one.name, one.address].some((text) => lookedFor(text).includes(lookedFor(search)))), [all, search])
   const isLong = useIsLong(search !== '' || all.length > FEW)
   const isAdministrator = maySee({ needs: 'other_agents.save' }, area.roles)
   const nothing = t(all.length === 0 ? 'a2a.none' : 'a2a.nothing')

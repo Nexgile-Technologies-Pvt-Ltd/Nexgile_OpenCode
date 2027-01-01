@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { TriangleAlert } from 'lucide-react'
 import type { Look, OperationToChoose } from '@nexgile/agent-ontology/from-openapi'
-import { written } from '@nexgile/agent-spec/signs'
+import { lookedFor, written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { useStable } from '../../../shell/use-stable'
@@ -26,10 +26,10 @@ function lookWords(t: TFunction, { code, value }: Look): string {
 
 /** Those in which each word of the search stands somewhere. */
 export function foundIn(operations: readonly OperationToChoose[], search: string): readonly OperationToChoose[] {
-  const words = search.toLowerCase().split(/\s+/).filter((word) => word !== '')
+  const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
   if (words.length === 0) return operations
   return operations.filter(({ place, title, group }) => {
-    const text = `${place}\n${title}\n${group}`.toLowerCase()
+    const text = lookedFor(`${place}\n${title}\n${group}`)
     return words.every((word) => text.includes(word))
   })
 }

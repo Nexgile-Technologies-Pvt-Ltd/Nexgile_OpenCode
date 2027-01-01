@@ -1,4 +1,5 @@
 /** A long list of choices: a field finds one by a part of its name, its key or its address, and only so many stand below it. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useId, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -14,7 +15,7 @@ interface Findable {
   title: string
   leadsTo: LeadsTo | null
 }
-const fits = ({ key, title, leadsTo }: Findable, search: string): boolean => [key, title, leadsTo?.connection, leadsTo?.host].some((text) => text?.toLowerCase().includes(search))
+const fits = ({ key, title, leadsTo }: Findable, search: string): boolean => [key, title, leadsTo?.connection, leadsTo?.host].some((text) => lookedFor(text ?? '').includes(search))
 
 export interface Found<One> {
   isLong: boolean
@@ -31,7 +32,7 @@ export function useFound<One extends Findable>(all: readonly One[], name: string
   const id = useId()
   const [search, setSearch] = useState('')
   const isLong = all.length > FEW
-  const found = isLong ? all.filter((one) => fits(one, search.trim().toLowerCase())) : all
+  const found = isLong ? all.filter((one) => fits(one, lookedFor(search.trim()))) : all
   const shown = found.slice(0, MOST_SHOWN)
   return {
     isLong, shown,

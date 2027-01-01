@@ -4,6 +4,7 @@
  * area has the days and the kind of each request and never a name; who asks lies encrypted, and goes when nothing is open any more.
  */
 import type { RequestAnswer, RequestKind, RequestLaw, RequestWhy } from '@nexgile/agent-spec/content-rules'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Asker } from '../knowledge-bases/index.ts'
 import { addAreaEvent, personText, type RuntimeKeys, TextTooShort } from '../record/index.ts'
@@ -119,7 +120,7 @@ export class RequestDesk {
   /** What is due first in front, or what was done last. `text`: only those of a person who is called so, or of whom this is known. */
   async list(areaId: string, { state, what = null, text = null, after = null, limit }: { state: 'open' | 'over'; what?: RequestKind | null; text?: string | null; after?: { day: Day; number: number } | null; limit: number }): Promise<{ requests: ShownRequest[]; counts: { open: number; late: number; over: number }; laws: RequestLaw[] }> {
     const { store } = this.options
-    const wanted = text?.trim().toLowerCase() || null
+    const wanted = lookedFor(text ?? '').trim() || null
     const { counts, laws } = await store.inArea(areaId, async (tx) => ({ counts: await countPersonRequests(tx, this.today(areaId)), laws: await lawsOfNewestRequest(tx) }), 'person_requests.count')
     const requests: ShownRequest[] = []
     // the names lie encrypted, so the database cannot look for them
@@ -127,7 +128,7 @@ export class RequestDesk {
       const rows = await store.inArea(areaId, (tx) => listPersonRequests(tx, { state, what, after: behind, limit: wanted === null ? limit + 1 : 500 }), 'person_requests.list')
       for (const row of rows) {
         const shown = this.show(areaId, row)
-        if (wanted === null || String(row.number) === wanted.replace(/^#/, '') || (shown.who && [shown.who.name, shown.who.contact ?? '', ...shown.who.texts].some((one) => one.toLowerCase().includes(wanted)))) requests.push(shown)
+        if (wanted === null || String(row.number) === wanted.replace(/^#/, '') || (shown.who && [shown.who.name, shown.who.contact ?? '', ...shown.who.texts].some((one) => lookedFor(one).includes(wanted)))) requests.push(shown)
       }
       const last = rows.at(-1)
       if (wanted === null || !last || rows.length < 500) break

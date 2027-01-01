@@ -1,8 +1,10 @@
 /** Who may do what in an area, and the keys of programs (RTM-9). People and their sign-ins are of the whole Runtime: `admin.ts`. */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { DoorGrant } from './door.ts'
 import type { GuardGrant } from './guard.ts'
 import { sha256 } from './objects.ts'
+import { byLetters } from './order.ts'
 import type { ProgramGrant } from './program-grant.ts'
 import type { KeyMemory } from './program-memory.ts'
 import type { WorkerGrant } from './workers.ts'
@@ -66,15 +68,15 @@ export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }:
   const part = partOf(tx)
   const wanted = [
     role === undefined ? part`` : part`and exists (select 1 from area_roles x where x.area_id = ${tx.area} and x.person_id = p.id and x.role = ${role})`,
-    search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`,
+    search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`,
     // the person stays in the table when they lose their roles, so the page after theirs stays the same
-    after === undefined ? part`` : part`and (lower(p.name), p.id) > (select lower(name), id from people where id = ${after})`,
+    after === undefined ? part`` : part`and (${byLetters(tx, part`p.name`)}, p.id) > (select ${byLetters(tx, part`name`)}, id from people where id = ${after})`,
   ] as const
   const rows = await sqlOf(tx)<Raw>`
     select p.id, p.name, p.email, p.last_seen_at as "lastSeenAt", jsonb_agg(jsonb_build_object('role', r.role, 'source', r.source, 'since', r.given_at, 'givenBy', r.given_by, 'givenByName', b.name, 'reason', r.reason, 'through', r.through) order by r.role, r.source)::text as roles
     from area_roles r join people p on p.id = r.person_id left join people b on b.id = r.given_by
     where r.area_id = ${tx.area} and p.deactivated_at is null ${wanted[0]} ${wanted[1]} ${wanted[2]}
-    group by p.id order by lower(p.name), p.id limit ${pageSize(limit, 1000, 1000)}`
+    group by p.id order by ${byLetters(tx, part`p.name`)}, p.id limit ${pageSize(limit, 1000, 1000)}`
   return rows.map((row) => ({ ...row, roles: (JSON.parse(row.roles) as Array<Omit<AreaPerson['roles'][number], 'since'> & { since: string }>).map((role) => ({ ...role, since: new Date(role.since) })) }))
 }
 
@@ -178,7 +180,7 @@ export async function listRoleTimes(tx: AreaTx, { personId, role, search, during
   const wanted = [
     personId === undefined ? part`` : part`and t.person = ${personId}`,
     role === undefined ? part`` : part`and t.role = ${role}`,
-    search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`,
+    search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`,
     during === undefined ? part`` : part`and (t.since is null or t.since < ${during.to}) and (coalesce(t.until, p.deactivated_at) is null or coalesce(t.until, p.deactivated_at) > ${during.from})`,
     after === undefined ? part`` : part`and (coalesce(t.until, p.deactivated_at, t.since), t.key) < (${after.at}::timestamptz, ${after.key}::text)`,
   ] as const
@@ -260,7 +262,7 @@ export interface KeysQuestion {
 export async function listAccessKeys(tx: AreaTx, { search, workingAt, role, before, limit }: KeysQuestion = {}): Promise<AccessKeyRow[]> {
   const part = partOf(tx)
   const wanted = [
-    search === undefined ? part`` : part`and (strpos(lower(k.name), lower(${search})) > 0 or k.key_start ^@ ${search})`,
+    search === undefined ? part`` : part`and (k.name ~ ${lookedForIn(search)} or k.key_start ^@ ${search})`,
     workingAt === undefined ? part`` : part`and k.revoked_at is null and k.ends_at > ${workingAt}`,
     before === undefined ? part`` : part`and (k.created_at, k.id) < (${before.createdAt}, ${before.id})`,
     role === undefined ? part`` : part`and k.role = ${role}`,

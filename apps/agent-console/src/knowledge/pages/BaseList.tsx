@@ -1,4 +1,5 @@
 /** The knowledge bases of an area: whose each is, how much is in it, which agents search in it, and how it stands. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
@@ -88,13 +89,13 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
     const timer = setTimeout(() => address.go(to(), { replace: true }), REST_MS)
     return () => clearTimeout(timer)
   }, [address, area.id, bases, look])
-  const owners = useMemo(() => [...new Set(bases.map(({ owner }) => owner))].toSorted(), [bases])
-  const labels = useMemo(() => [...new Set([...bases.flatMap((base) => base.labels), ...(look.label === '' ? [] : [look.label])])].toSorted(), [bases, look.label])
-  const words = look.search.trim().toLocaleLowerCase(language)
+  const owners = useMemo(() => [...new Set(bases.map(({ owner }) => owner))].toSorted((a, b) => a.localeCompare(b, language)), [bases, language])
+  const labels = useMemo(() => [...new Set([...bases.flatMap((base) => base.labels), ...(look.label === '' ? [] : [look.label])])].toSorted((a, b) => a.localeCompare(b, language)), [bases, language, look.label])
+  const words = lookedFor(look.search.trim())
   const found = useMemo(
     () =>
       bases
-        .filter(({ id, title, about, owner, state, labels: those }) => (look.owner === '' || owner === look.owner) && (look.label === '' || those.includes(look.label)) && (look.state === '' || state === look.state) && (words === '' || `${title} ${id} ${about}`.normalize('NFC').toLocaleLowerCase(language).includes(words.normalize('NFC'))))
+        .filter(({ id, title, about, owner, state, labels: those }) => (look.owner === '' || owner === look.owner) && (look.label === '' || those.includes(look.label)) && (look.state === '' || state === look.state) && (words === '' || lookedFor(`${title} ${id} ${about}`).includes(words)))
         .toSorted((a, b) => a.title.localeCompare(b.title, language) || a.id.localeCompare(b.id)),
     [bases, language, look, words],
   )

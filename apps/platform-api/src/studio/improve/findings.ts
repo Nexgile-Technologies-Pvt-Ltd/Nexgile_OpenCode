@@ -5,6 +5,7 @@
  */
 import { filePath } from '@nexgile/agent-spec/schema'
 import { casesOf, type Finding, type GroupsReport, type LookStep, takeReport, type Taken } from '@nexgile/agent-spec/improve'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioAgentFinding, StudioFindingEvent, StudioFindingGive, StudioFindingKind, StudioFindingList, StudioFindingLook, StudioFindingQuery, StudioFindingSay, StudioFindingState, StudioSeverity } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -272,12 +273,12 @@ async function findingJson(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, r
 const AT_ONCE = 200
 /** Whether each of them has this word in its sentence. */
 async function withWord(env: Pick<FindingsEnv, 'decryptForOrg'>, tx: OrgTx, rows: readonly db.ListedFinding[], word: string): Promise<db.ListedFinding[]> {
-  const wanted = word.toLowerCase()
+  const wanted = lookedFor(word)
   const found: db.ListedFinding[] = []
   for (let from = 0; from < rows.length; from += AT_ONCE) {
     const some = rows.slice(from, from + AT_ONCE)
     const names = await Promise.all(some.map(({ id, name }) => open<string>(env, tx, db.NAME_LABEL, id, name!)))
-    found.push(...some.filter((_, at) => names[at]!.toLowerCase().includes(wanted)))
+    found.push(...some.filter((_, at) => lookedFor(names[at]!).includes(wanted)))
   }
   return found
 }

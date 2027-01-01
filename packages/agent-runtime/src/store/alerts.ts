@@ -2,6 +2,7 @@
  * What the alerts of an area found, whom they told, and the numbers that they are made of (OBS-4, #2050). Which alerts there are stands in the
  * settings of the area. docs/agents/alerts.md
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { Decimal, JsonObject } from '../contracts/json.ts'
 import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -250,7 +251,7 @@ export interface ToldQuestion {
 export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, before, search, forPerson, limit }: ToldQuestion): Promise<ToldAlertRow[]> {
   const part = partOf(tx)
   const nothing = part``
-  const like = search === undefined ? '' : `%${search.toLowerCase().replaceAll(/[\\%_]/g, '\\$&')}%`
+  const looked = lookedForIn(search ?? '')
   const rows = await sqlOf(tx)<RawTime & { takenByName: string | null; messages: string }>`
     select ${timeColumns(tx)}, p.name as "takenByName", coalesce((
       select json_agg(json_build_object('kind', m.kind, 'telling', m.telling, 'way', m.way, 'place', m.place, 'by', m.by, 'target', m.target, 'personId', m.person_id, 'personName', w.name, 'state', m.state,
@@ -263,7 +264,7 @@ export async function listToldAlerts(tx: AreaTx, { id, alert, since, state, befo
       ${since === undefined ? nothing : part`and (t.opened_at >= ${since} or t.over_at is null)`}
       ${state === undefined ? nothing : state === 'now' ? part`and t.over_at is null` : part`and t.over_at is not null`}
       ${before === undefined ? nothing : part`and (t.opened_at, t.id) < (${before.at}::timestamptz, ${before.id})`}
-      ${search === undefined ? nothing : part`and (lower(t.alert) like ${like} or exists (select 1 from jsonb_each_text(t.about) one where lower(one.value) like ${like}))`}
+      ${search === undefined ? nothing : part`and (t.alert ~ ${looked} or exists (select 1 from jsonb_each_text(t.about) one where one.value ~ ${looked}))`}
       ${forPerson === undefined ? nothing : part`and exists (select 1 from alert_messages m where m.area_id = t.area_id and m.time_id = t.id and m.person_id = ${forPerson})`}
     order by t.opened_at desc, t.id desc limit ${pageSize(limit)}`
   type Message = Omit<ToldAlertRow['messages'][number], 'at' | 'endedAt'> & { at: string; endedAt: string | null }

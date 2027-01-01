@@ -57,6 +57,8 @@ const Count = z.number().int().min(0)
 const line = (max: number) =>
   z
     .string()
+    // two groups with the same letters in their names would look the same
+    .normalize('NFC')
     .trim()
     .max(max)
     .refine(noBidiControls, BIDI_CONTROLS_MESSAGE)

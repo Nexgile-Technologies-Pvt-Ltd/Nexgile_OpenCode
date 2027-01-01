@@ -3,6 +3,7 @@
  * a test is in `case_tests`, encrypted with the key of its case. Each change names the revision that its person has seen, and answers false when that is
  * not the newest one.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { SetPlan } from '../case-tests/plans.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import type { CaseTestState, SeenCaseTest } from './case-tests.ts'
@@ -204,7 +205,7 @@ export interface CaseSetsAsked {
 export async function listCaseSets(tx: AreaTx, { search, states, round, before, limit }: CaseSetsAsked = {}): Promise<CaseSetRow[]> {
   const part = partOf(tx)
   return (await sqlOf(tx)<RawSet>`
-    select ${COLUMNS(tx)} from case_sets s where s.area_id = ${tx.area} ${search === undefined ? part`` : part`and strpos(lower(s.name), lower(${search})) > 0`}
+    select ${COLUMNS(tx)} from case_sets s where s.area_id = ${tx.area} ${search === undefined ? part`` : part`and s.name ~ ${lookedForIn(search)}`}
       ${states === undefined ? part`` : part`and s.state = any(array(select jsonb_array_elements_text(${listOf(states)}::text::jsonb)))`} ${round === undefined ? part`` : part`and s.chosen->'round'->>'id' = ${round}`}
       ${before === undefined ? part`` : part`and (s.made_at, s.id) < (${before.madeAt}, ${before.id}::text::uuid)`}
     order by s.made_at desc, s.id desc limit ${pageSize(limit)}`).map(toSet)

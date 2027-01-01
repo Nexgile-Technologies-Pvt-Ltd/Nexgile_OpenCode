@@ -2,6 +2,7 @@
  * The pages of a scan or a photo (docs/agents/files.md): the page as a picture, the words that a person has to look at, everything else that was found
  * there (`FoundPart.tsx`), and the places where the values stand that an agent has given. The Runtime decides who may open the file, and who may say what a word is.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { addressOf, type Answer } from '../api/client.ts'
 import { withLateTexts } from '../i18n/index.ts'
@@ -384,8 +385,8 @@ function Marked({ page, sheet, place }: { page: PageView; sheet: string; place: 
 function TextOfPage({ page, onChoose }: { page: PageView; onChoose(word: WordView): void }) {
   const { t } = useTexts()
   const [looked, setLooked] = useState('')
-  const letters = looked.trim().toLocaleLowerCase()
-  const found = letters.length < FEWEST_LETTERS ? [] : wordsOf(page).filter(({ text }) => text.toLocaleLowerCase().includes(letters))
+  const letters = lookedFor(looked.trim())
+  const found = letters.length < FEWEST_LETTERS ? [] : wordsOf(page).filter(({ text }) => lookedFor(text).includes(letters))
   return (
     <details className="rounded-lg border bg-paper px-3 py-2 text-label">
       <summary className="min-h-6 font-medium pointer-coarse:min-h-11">{t('paper.text')}</summary>

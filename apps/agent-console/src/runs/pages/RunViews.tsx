@@ -164,7 +164,7 @@ function KeepView({ area, views, filter, words, onView, look, chosen, close }: D
   const kept = useRef({ id: '', name: '', look: { ...look, hidden: 0 } })
   const before = useRef<ReadonlySet<string>>(new Set())
   const change = isNew ? undefined : seen
-  const name = change?.name ?? written.name.trim()
+  const name = change?.name ?? written.name.trim().normalize()
   const send = async (): Promise<void> => {
     before.current = new Set(views.data?.views.map(({ id }) => id))
     const params = { area }
@@ -219,7 +219,7 @@ function EditView({ area, views, onView, filter, chosen }: DialogProps & { chose
   const [written, setWritten] = useState<Written>(chosen)
   const [isMissing, setMissing] = useState(false)
   const [seen, setSeen] = useState(chosen)
-  const name = written.name.trim()
+  const name = written.name.trim().normalize()
   return (
     <ReasonDialog
       label={t('runs.views.edit')} title={t('runs.views.edit.title', { name: visible(chosen.name) })} confirm={t('runs.views.keep.now')} confirmLook="main" reasonLabel={null}

@@ -69,6 +69,8 @@ describe('the ways of an organisation', () => {
     expect(refused(await s.put(way, { name: 'Something else' }), 409, 'conflict')).toEqual({ reason: 'newer_version' })
     expect(refused(await s.call(olivia, 'DELETE', `/ways/${way.id}?version=1`), 409, 'conflict')).toEqual({ reason: 'newer_version' })
     expect(refused(await s.call(olivia, 'POST', '/ways', { name: 'sALES', isDefault: false, steps: three() }), 409, 'conflict')).toEqual({ reason: 'name_taken' })
+    await s.good(s.call(olivia, 'POST', '/ways', { name: 'Größe', isDefault: false, steps: three() }), 201)
+    expect(refused(await s.call(olivia, 'POST', '/ways', { name: 'Gro\u0308ße', isDefault: false, steps: three() }), 409, 'conflict')).toEqual({ reason: 'name_taken' })
     const other = await s.make(three())
     expect(refused(await s.put(other, { name: 'SALES' }), 409, 'conflict')).toEqual({ reason: 'name_taken' })
     expect(await s.recorded('studio.way.changed')).toEqual([[olivia.userId, { wayId: way.id, steps: 3, isDefault: false, projects: 0 }]])

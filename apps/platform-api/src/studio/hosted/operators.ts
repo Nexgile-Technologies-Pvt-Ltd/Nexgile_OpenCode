@@ -4,6 +4,7 @@
  *
  * They see the name of an organisation and numbers, never what is in a trial. Each change has its reason in the organisation's own record.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { createJobQueue, type Tx } from '@nexgile/db'
 import { STUDIO_TRIAL_LIMITS as L, type StudioTrialProblem, type StudioTrialState, type TRIAL_OPERATOR_ROUTES, type TrialForOperators, type TrialsForOperators } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -88,12 +89,12 @@ export function trialOperatorHandlers(deps: AppDeps): Handlers<typeof TRIAL_OPER
         const at = new Date(deps.now())
         const [, isOver, since, last] = query.after ? (CURSOR.exec(Buffer.from(query.after, 'base64url').toString()) ?? []) : []
         if (query.after && !last) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
-        const find = `%${query.find.replace(/[\\%_]/g, '\\$&')}%`
+        const find = lookedForIn(query.find)
         return deps.db.system(
           'studio.trials',
           async (tx) => {
             const rows = await tx.named('studio.trials.operator_list')<Row>`
-              select ${rowsWith(tx, config.hourUsd, at)} where g.name ilike ${find}
+              select ${rowsWith(tx, config.hourUsd, at)} where g.name ~ ${find}
                 and (${last ?? null}::uuid is null or (case when t.ended_at is null then 1 else 0 end, t.created_at, t.id) < (${isOver === '0' ? 1 : 0}, ${since ?? null}::timestamptz, ${last ?? null}::uuid))
               order by case when t.ended_at is null then 1 else 0 end desc, t.created_at desc, t.id desc limit ${L.list + 1}`
             const [open] = await tx.named('studio.trials.operator_count')<{ n: number }>`select count(*)::int as n from studio_trials where state <> 'ended'`

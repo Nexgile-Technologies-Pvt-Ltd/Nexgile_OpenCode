@@ -2,6 +2,7 @@
  * The documents of a knowledge base in lists (KBS-3): those of a version that fit what somebody looks for, how many they are, taking all of them out at
  * once, and what is different between two versions. A base can have 100,000 documents, so each of these asks PostgreSQL once, however many there are.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { comparable } from '@nexgile/agent-spec/documents'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { type BaseDocumentRow, type BaseRow, beginChange, type MadeBy, type NamedDocument } from './knowledge-bases.ts'
@@ -39,9 +40,9 @@ const ofTypes = (tx: AreaTx, types: readonly string[]) => {
 }
 const whichOnes = (tx: AreaTx, shelf: string, { edition, reader = null, readerThere = null, words: some = null, types = null, only = null, names = null }: DocumentFilter) => {
   const part = partOf(tx)
-  const pattern = some === null ? null : `%${like(some)}%`
+  const pattern = some === null ? null : lookedForIn(some)
   return part`d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int
-    ${pattern === null ? part`` : part`and (d.title ilike ${pattern} or d.name ilike ${pattern})`}
+    ${pattern === null ? part`` : part`and (d.title ~ ${pattern} or d.name ~ ${pattern})`}
     ${reader === null ? part`` : part`and (d.readers is null or d.readers && ${words(tx, reader)})`}
     ${readerThere === null ? part`` : part`and ${isSeenBy(tx, part`d.readers`, readerThere)}`}
     ${types === null ? part`` : part`and ${ofTypes(tx, types)}`}

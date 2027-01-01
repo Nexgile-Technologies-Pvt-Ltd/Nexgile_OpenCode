@@ -1,5 +1,6 @@
 /** What a person writes or ticks for one part of the filter, below its buttons: days, numbers, several values, or all but these. */
 import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type FormEvent, type ReactNode, useId, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -182,9 +183,9 @@ export function Several({ part, groups, filter, choices, onFilter, onBack }: For
   const all = groups.flatMap(({ options }) => options)
   // an address can ask for what no run of this time has
   const [unknown] = useState(() => chosen.filter((value) => !all.some((option) => option.value === value)).map((value) => ({ value, words: valueWords(texts, part, value, filter, choices) })))
-  const wanted = search.trim().toLocaleLowerCase()
+  const wanted = lookedFor(search.trim())
   const fits = [{ name: null, options: unknown }, ...groups]
-    .map(({ name, options }) => ({ name, options: options.filter(({ words }) => `${name ?? ''} ${words}`.toLocaleLowerCase().includes(wanted)) }))
+    .map(({ name, options }) => ({ name, options: options.filter(({ words }) => lookedFor(`${name ?? ''} ${words}`).includes(wanted)) }))
     .filter(({ options }) => options.length > 0)
   const send = (event: FormEvent): void => {
     event.preventDefault()

@@ -1,5 +1,6 @@
 /** The pages of a company that may be used for decisions (KDL-5): one version each, as its owner has approved it. */
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { byLetters } from './order.ts'
 
 /** A document, by the connection through which it is read and by its number there. */
 export interface PageName {
@@ -58,7 +59,7 @@ export async function listApprovedPages(tx: AreaTx, { connection = null, page = 
       from approved_pages
       where area_id = ${tx.area} and (${connection}::text is null or connection = ${connection}) and (${page}::text is null or page = ${page})
         and (${messageId}::text is null or message_id = ${messageId})
-      order by lower(title), connection, page ${holds ? partOf(tx)`for update` : partOf(tx)``}`,
+      order by ${byLetters(tx, partOf(tx)`title`)}, connection, page ${holds ? partOf(tx)`for update` : partOf(tx)``}`,
   )
   return rows.map(toPage)
 }

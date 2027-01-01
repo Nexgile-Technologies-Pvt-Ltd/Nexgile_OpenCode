@@ -3,7 +3,9 @@
  * (`question_files`). Here is also what deletes some of them after their case is over, and what a hold on a case keeps from every deletion.
  */
 import { type KindWord, KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file-kinds'
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { CONTENT_SHAPES, type ContentKind } from '../contracts/index.ts'
+import { spelled } from '../ledger/key.ts'
 import type { FileGiver, FileState } from './files.ts'
 import { holdWorkOfCase } from './inbox.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -110,16 +112,16 @@ function waysTo(tx: AreaTx, filter: AreaFilesFilter, after: AreaFilesAfter | nul
   const caseOf = isFile ? part`f.case_id` : part`r.case_id`
   const held = only === 'held' ? part`and ${caseOf} = any(array(select target from legal_holds where area_id = ${tx.area} and kind = 'case' and ended_at is null))` : part``
   if (search === undefined) return [part`from ${from} where ${fit} ${held}`]
-  const text = search.normalize('NFC')
-  const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`
+  const text = spelled(search)
+  const looked = lookedForIn(search)
   const person = isFile ? part`f.given_as = 'person' and f.given_by` : part`f.person_id <> ${OUTSIDE} and f.person_id`
   return [
-    part`from ${from} where ${fit} ${held} and strpos(f.search_name, lower(${text})) > 0`,
+    part`from ${from} where ${fit} ${held} and f.search_name ~ ${looked}`,
     part`from ${from} join cases c on c.area_id = f.area_id and c.id = ${caseOf} where ${fit} ${held} and c.search_key ^@ lower(${text})`,
     isFile
       ? part`from files f join runs s on s.area_id = f.area_id and s.id = f.run_id where ${fit} ${held} and s.search_subject ^@ lower(${text})`
       : part`from ${from} where ${fit} ${held} and r.search_subject ^@ lower(${text})`,
-    part`from ${from} where ${fit} ${held} and ${person} = any(array(select id from people where lower(name) like lower(${like}) limit 1000))`,
+    part`from ${from} where ${fit} ${held} and ${person} = any(array(select id from people where name ~ ${looked} limit 1000))`,
   ]
 }
 

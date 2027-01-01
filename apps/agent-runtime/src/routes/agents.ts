@@ -1,6 +1,7 @@
 /** The agents of an area, what each may do and did, and what the models cost. docs/agents/console.md shows the pages that use them. */
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import { getArea, listAgentActions, sumCosts } from '@nexgile/agent-runtime/store'
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 import { AGENT_PROBLEMS, type AgentOverview, overviewOf } from '../agents/overview.ts'
 import { agentsInUse, teamOf } from '../agents/in-use.ts'
@@ -147,7 +148,7 @@ const Cost = z.object({
 const whole = (least: number, most: number, usual: number) => z.coerce.number().int().min(least).max(most).default(usual)
 
 const matches = (words: readonly string[], { one: { agent, pkg, release }, identity }: AgentOverview): boolean => {
-  const text = [agent.title, agent.id, pkg.manifest.title, release.package, identity?.sponsorName ?? ''].join('\n').toLowerCase()
+  const text = [agent.title, agent.id, pkg.manifest.title, release.package, identity?.sponsorName ?? ''].map(lookedFor).join('\n')
   return words.every((word) => text.includes(word))
 }
 
@@ -193,7 +194,7 @@ export const agentRoutes = [
     }),
     async handle({ runtime, area, query: { search, only, from, limit } }) {
       const { day, timeZone, agents, openRuns } = await overviewOf(runtime, area)
-      const words = search?.toLowerCase().split(/\s+/) ?? []
+      const words = lookedFor(search ?? '').split(/\s+/)
       const hasProblem = ({ problems }: AgentOverview) => problems.length > 0
       const isStopped = ({ state }: AgentOverview) => state !== 'active'
       const isNearLimit = ({ problems }: AgentOverview) => problems.includes('limit_near') || problems.includes('limit_full')

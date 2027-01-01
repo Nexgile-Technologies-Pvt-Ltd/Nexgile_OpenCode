@@ -1,4 +1,5 @@
 /** `areas/<area>/new-parts`: every part in one table, with the search and the switch of each. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { type ReactNode, useEffect, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -19,8 +20,6 @@ type Show = (typeof SHOWS)[number]
 const showIn = (query: URLSearchParams): Show => SHOWS.find((one) => one === query.get('show')) ?? 'all'
 /** The address follows a moment later: a browser takes only so many changes of it in a minute. */
 const PAUSE_MS = 400
-
-const plain = (text: string): string => text.toLocaleLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
 
 export type AllPartsProps = Omit<StateProps, 'part' | 'goesTo'>
 
@@ -53,10 +52,10 @@ export function AllParts(props: AllPartsProps) {
     return () => clearTimeout(timer)
   }, [search, show])
 
-  const words = plain(search).split(/\s+/).filter(Boolean)
+  const words = lookedFor(search).split(/\s+/).filter(Boolean)
   const fits = (part: PartNow): boolean => {
     const known = partOf(part.name)
-    const text = plain([part.name, titleOf(texts, part.name), known ? wordsIn(texts, known.does) : ''].join(' '))
+    const text = lookedFor([part.name, titleOf(texts, part.name), known ? wordsIn(texts, known.does) : ''].join(' '))
     return words.every((word) => text.includes(word))
   }
   const found = [...all.values()].filter(fits).sort((one, other) => titleOf(texts, one.name).localeCompare(titleOf(texts, other.name), texts.language))

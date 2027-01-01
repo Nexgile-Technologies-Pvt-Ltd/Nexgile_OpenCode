@@ -287,6 +287,9 @@ describe('the tree', () => {
   test('names are different beside one another, whatever their case, and a name is shown as it was typed', async () => {
     const europe = await s.unit('Europe')
     expect(reasonOf(await s.call(olivia, 'POST', '/units', { name: 'EUROPE', parentId: null }))).toEqual([409, 'name_taken'])
+    // from a Mac or a PDF the same letter comes in two signs, and nobody sees a difference
+    await s.unit('Übersee', null)
+    expect(reasonOf(await s.call(olivia, 'POST', '/units', { name: 'U\u0308bersee', parentId: null }))).toEqual([409, 'name_taken'])
     const inside = await s.unit('Europe', europe)
     expect(reasonOf(await s.call(olivia, 'POST', `/units/${inside}/move`, { to: null, was: europe }))).toEqual([409, 'name_taken'])
     const long = `<b>Größe & 東京 עברית 🙂 ${'x'.repeat(200)}`.slice(0, 200)

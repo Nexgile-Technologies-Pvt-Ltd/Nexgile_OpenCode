@@ -2,6 +2,7 @@
  * Examples that must stay right (SAF-2): a text and what has to become of it. They run with each change of the rules. Those that are not right any more
  * stand first, with what is wrong, so that nobody hears of it from a customer.
  */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -124,9 +125,9 @@ function AllExamples({ examples, runs, mayWrite, onClose, onChange, onTry }: { e
   const id = useId()
   const [search, setSearch] = useState('')
   const [shown, setShown] = useState(PAGE)
-  const wanted = search.trim().toLowerCase()
+  const wanted = lookedFor(search.trim())
   const found = examples
-    .flatMap((one) => (one.example && (wanted === '' || [one.example.text, one.example.note].some((text) => text.toLowerCase().includes(wanted))) ? [{ one, example: one.example, run: runOf(runs, one) }] : []))
+    .flatMap((one) => (one.example && (wanted === '' || [one.example.text, one.example.note].some((text) => lookedFor(text).includes(wanted))) ? [{ one, example: one.example, run: runOf(runs, one) }] : []))
     .toSorted((a, b) => (a.run ? ORDER[a.run.state] : 1) - (b.run ? ORDER[b.run.state] : 1))
   return (
     <SettingsDialog name="rules-examples" title={t('studio.contentRules.example.title')} description={<p>{t('studio.contentRules.example.about')}</p>} wide="xl" onClose={onClose} actions={<SecondaryButton onClick={onClose}>{t('common.close')}</SecondaryButton>}>

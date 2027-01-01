@@ -1,4 +1,5 @@
 /** `areas/<area>/quality` and `quality/<package>/<agent>`: the agents with their score, and one of them below, day by day, with what has a low score. */
+import { lookedFor } from '@nexgile/agent-spec/signs'
 import { useMemo, useRef, useState } from 'react'
 import { testPath } from '../../case-tests/words.ts'
 import { isOfKind, kindIn, nounsOf, WORK_KINDS } from '../kinds.ts'
@@ -23,7 +24,7 @@ const FIRST_CARDS = 12
 
 export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
   const texts = useTexts()
-  const { t, language } = texts
+  const { t } = texts
   const { address } = useConsole()
   usePlace()
   const asked = address.query()
@@ -40,9 +41,9 @@ export function Scores({ area, me, rest: [name, agent] }: ConsolePageProps) {
   const kind = wanted ?? data?.kind ?? undefined
   const all = useMemo(() => (kind === undefined ? [] : byNeed((data?.agents ?? []).filter((one) => isOfKind(one, kind)))), [data, kind])
   const isLong = useIsLong(search !== '' || all.length > FIRST_CARDS)
-  const words = search.toLocaleLowerCase(language).split(/\s+/).filter((word) => word !== '')
+  const words = lookedFor(search).split(/\s+/).filter((word) => word !== '')
   const found = all.filter((one) => {
-    const text = [one.agentTitle, one.agent, one.packageTitle, one.package].join(' ').toLocaleLowerCase(language)
+    const text = lookedFor([one.agentTitle, one.agent, one.packageTitle, one.package].join(' '))
     return words.every((word) => text.includes(word))
   })
   const isNamed = name !== undefined

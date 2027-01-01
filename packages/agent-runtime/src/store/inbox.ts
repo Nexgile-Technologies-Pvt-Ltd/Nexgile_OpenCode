@@ -5,6 +5,7 @@
  *
  * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
+import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { ReadingLevel } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
@@ -818,7 +819,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
   const ofCase = (runId: SqlFragment): SqlFragment =>
     q.search === undefined
       ? part``
-      : part`and (select strpos(c.search_key, lower(${q.search})) > 0 or strpos(r.search_subject, lower(${q.search})) > 0 or r.id = ${q.search}
+      : part`and (select c.key ~ ${lookedForIn(q.search)} or r.subject ~ ${lookedForIn(q.search)} or r.id = ${q.search}
           from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId})`
   const until = part`case when goes_at is not null then goes_at when stand_in_asked_at is null then due_at else ends_at end`
   const approvals = q.kinds !== undefined && !q.kinds.includes('approval') ? [] : await sql<InboxEntry>`
