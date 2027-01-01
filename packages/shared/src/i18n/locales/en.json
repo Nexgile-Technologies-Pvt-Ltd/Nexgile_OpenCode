@@ -32462,6 +32462,7 @@
   "specs.meanwhile.part.versions": "Versions",
   "specs.meanwhile.replace": "Save to replace it with yours.",
   "specs.meanwhile.takenBack": "Someone took back what stood here. Save again to keep yours.",
+  "specs.meanwhile.was": "Before:",
   "specs.measurements.agentRequest": "Look at what was measured of the system that runs today. Ask me for the margin on each value that needs a target, one card at a time, and suggest the targets as acceptance criteria.",
   "specs.measurements.ask": "Ask the agent",
   "specs.measurements.before": "Before: {{value}} on average, {{period}}.",
