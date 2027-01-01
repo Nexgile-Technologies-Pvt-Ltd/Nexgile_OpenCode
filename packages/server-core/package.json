@@ -87,7 +87,9 @@
     "@earendil-works/pi-ai": "1.12.0",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/addon-unicode11": "0.9.0",
-    "@xterm/headless": "6.0.0"
+    "@xterm/headless": "6.0.0",
+    "marked": "^17.0.6",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "typescript": "^5.8.2",
