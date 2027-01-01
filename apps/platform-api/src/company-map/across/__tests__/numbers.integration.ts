@@ -3,8 +3,11 @@
  * How a sum is made, and what the question language allows, have their own tests; here it is the service: the plans together, the record, the rights, the limits and the middle of a question.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { type AcrossWorld, acrossWorld, accountNo, COMPLAINTS, CUSTOMERS, debtorNo, euros, INVOICES, regionOf } from './across-world.ts'
-import type { AskedAcross } from '../ask.ts'
+import { openShop } from '../../../data-connections/__tests__/data-world.ts'
+import { takeInWhatIsNew } from '../../sources/jobs.ts'
+import { sourcesEnv } from '../../sources/env.ts'
+import { type AcrossWorld, acrossWorld, accountNo, COMPLAINTS, CUSTOMERS, debtorNo, ENTRIES as OF_THE_WORLD, euros, INVOICES, regionOf } from './across-world.ts'
+import { askAcross, type AskedAcross } from '../ask.ts'
 import { acrossView } from '../asked.ts'
 
 const may = (...agents_may: string[]) => ({ agents_may })
@@ -186,6 +189,47 @@ describe('an answer', () => {
   }, 60_000)
 })
 
+test('two organisations with the same names and the same question at the same moment: each gets the number of its own rows, and nothing of the other', async () => {
+  const shop = await openShop()
+  try {
+    const [B, owner] = [a.x.c.orgB.id, a.x.outsider]
+    // the same systems, with three customers: 5 calls in the West, 4 invoices of 10.01 each
+    await shop.admin.query(`
+      create table sales.accounts (account_no text primary key, name text, region text, email text); create table sales.calls (id int primary key, account_no text, called_on date, minutes int);
+      create table sales.debtors (customer_no text primary key, "limit" numeric(20, 2)); create table sales.invoices (no int primary key, customer_no text, amount numeric(20, 2), sent_on date);
+      insert into sales.accounts select 'C-' || lpad(n::text, 6, '0'), 'Only theirs ' || n, 'West', null from generate_series(1, 3) n; insert into sales.debtors select lpad(n::text, 10, '0'), 1 from generate_series(1, 3) n;
+      insert into sales.calls select n, 'C-00000' || 1 + n % 3, date '2026-03-15', 1 from generate_series(1, 5) n; insert into sales.invoices select n, '000000000' || 1 + n % 3, 10.01, date '2026-03-15' from generate_series(1, 4) n;
+      grant select on all tables in schema sales to ${shop.reader}; analyze`)
+    for (const name of ['CRM', 'ERP']) {
+      const { connection: { id } } = await a.x.call(owner, 'POST', a.x.at('', B), shop.body({ name }), 201)
+      await a.x.work()
+      const { connection: { version: expectedVersion } } = await a.x.call(owner, 'GET', a.x.at(id, B), undefined, 200)
+      await a.x.call(owner, 'PATCH', a.x.at(id, B), { expectedVersion, seen: { schemas: ['sales'], tables: [] } }, 200)
+    }
+    await takeInWhatIsNew(sourcesEnv(a.deps))
+    const at = async (who: typeof owner, method: string, rest: string, body: unknown, status: number) => {
+      const answer = await a.x.api.call(who, method, `/api/v1/orgs/${B}/company-map${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 800)]).toEqual([rest, status, expect.any(String)])
+      return answer.body
+    }
+    const head = { description: 'Made up.', source: { kind: 'person', ref: 'Grace' }, owner: 'role:finance-lead', valid: { from: '2026-01-01', until: null } }
+    for (const key of ['object/account', 'object/debtor', 'object/invoice', 'object/call', 'thing/customer', 'link/invoice-debtor', 'link/call-account', 'number/calls', 'number/invoices', 'number/turnover', 'number/calls-per-hundred']) {
+      const [kind, id] = key.split('/')
+      await at(a.x.c.members.B.editor, 'POST', '/entries', { kind, content: { id, ...head, ...(OF_THE_WORLD[key] ?? ENTRIES[key]) } }, 201)
+      const { digest: seen, revision } = await at(owner, 'GET', `/entries/${key}`, undefined, 200)
+      await at(owner, 'POST', `/entries/${key}`, { decision: 'approve', seen, revision }, 200)
+    }
+    const question = 'SELECT region, calls_per_hundred, turnover FROM customer GROUP BY region ORDER BY region'
+    const ask = (orgId: string, userId: string) => askAcross(a.x.env, { orgId, id: Bun.randomUUIDv7(), userId, workspaceId: null, sessionId: null, title: 'The same words', question }, new AbortController().signal)
+    const ours = regions.map((region) => { const is = (n: number) => regionOf(n) === region; return [region, perHundred(callsOf(is), invoicesOf(is)), euros(centsOf(is))] })
+    const all = await Promise.all(Array.from({ length: 6 }, (_, n) => (n % 2 === 0 ? ask(a.x.A, a.editor.userId) : ask(B, owner.userId))))
+    expect(all.map(({ question: { state, message }, answer }) => [state, message, answer?.rows])).toEqual(all.map((_, n) => ['ok', null, n % 2 === 0 ? ours : [['West', '125', '40.04']]]))
+    // somebody of the one is nobody in the other
+    for (const [orgId, who] of [[B, a.editor], [a.x.A, owner]] as const) expect(await ask(orgId, who.userId).then(({ answer }) => answer, ({ code }) => code)).toBe('forbidden')
+    // and what is kept of it stands in the organisation that asked
+    for (const [orgId, name] of [[a.x.A, 'Only theirs'], [B, "South's"]] as const) expect(JSON.stringify(await a.sql`select * from data_questions_across where org_id = ${orgId}`)).not.toContain(name)
+  } finally { await shop.close() }
+}, 120_000)
 test('an example about such a number can be written and approved, and one that nobody can ask cannot', async () => {
   const example = (query: string) => ({ title: 'Calls by region', question: 'Where do customers call the most?', query })
   for (const [id, query] of Object.entries({ 'calls-by-region': PER_REGION, 'turnover-of-callers': MONTHS, 'north': 'SELECT turnover_north' })) { await a.write(`example/${id}`, example(query)); await a.approve(`example/${id}`) }
