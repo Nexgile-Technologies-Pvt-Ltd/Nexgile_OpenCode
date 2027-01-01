@@ -204,6 +204,15 @@ describe("the file with the test agent's accounts (#1740)", () => {
   })
 })
 
+describe('the links of settings pages', () => {
+  test('lead to a guide, and to a section that it has', () => {
+    const folder = join(REPO, 'apps/web/src/settings/pages')
+    const links = [...new Bun.Glob('**/*.tsx').scanSync(folder)].flatMap((file) =>
+      [...readFileSync(join(folder, file), 'utf8').matchAll(/<SettingsGuide guide="([\w-]+)"(?: section="([\w-]+)")? \/>/g)].map(([, id, section]) => ({ file, id: id as GuideId, section })))
+    expect(links.map(({ file }) => file).sort()).toEqual(['BrowserSignInsPage.tsx', 'PreviewsPage.tsx', 'PublishedPagesPage.tsx', 'SharedChatsPage.tsx'])
+    for (const { id, section } of links) expect(guide(id).blocks.flatMap((block) => (block.type === 'heading' ? [block.id] : []))).toContain(section!)
+  })
+})
 describe('reading a guide', () => {
   test('its first line is the title; without one it is no guide', () => {
     expect(readGuide('# A title\r\n\r\nText.\r\n')).toEqual({ title: 'A title', blocks: parseMarkdown('Text.') })
