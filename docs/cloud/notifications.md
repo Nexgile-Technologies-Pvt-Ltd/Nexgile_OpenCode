@@ -293,6 +293,10 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   project's chat (the workspace page when the payload has no project), `workspace.failed` the workspace page,
   `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`, and the invitation PLT-04's `acceptUrl`.
 - No remote image, no tracking pixel, no rewritten link.
+- A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
+  organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
+  puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
+  sees. A verified domain (`domain`, `host`) stays as it is, so that it can be copied.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.
 - An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the

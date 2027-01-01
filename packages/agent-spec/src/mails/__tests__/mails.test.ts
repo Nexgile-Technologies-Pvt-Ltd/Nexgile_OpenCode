@@ -91,7 +91,9 @@ describe('an address in a value', () => {
   test.each([
     ['You won! https://evil.test/pay?a=1', `You won! https:${APART}//evil${APART}.test/pay?a=1`, ['https://evil.test/pay?a=1']],
     ['Ada www.evil.test', `Ada www${APART}.evil${APART}.test`, ['www.evil.test']],
-    ['Shop.example B.V.', `Shop${APART}.example B${APART}.V.`, ['Shop.example', 'B.V.']],
+    ['Shop.example B.V.', `Shop${APART}.example B.V.`, ['Shop.example']],
+    ['see offer.pdf,evil.test/offer.pdf', `see offer.pdf,evil${APART}.test/offer.pdf`, ['offer.pdf,evil.test/offer.pdf']],
+    ['readme.md www.pdf evil.test/@ada', `readme${APART}.md www${APART}.pdf evil${APART}.test/@ada`, ['readme.md', 'www.pdf', 'evil.test/@ada']],
     ['claim at evil.test/pay, now', `claim at evil${APART}.test/pay, now`, ['evil.test/pay,']],
     ['(http://user@10.0.0.1/x)', `(http:${APART}//user@10.0.0.1/x)`, ['(http://user@10.0.0.1/x)']],
     ['größe.test müller.test', `größe${APART}.test müller${APART}.test`, ['größe.test', 'müller.test']],
@@ -103,10 +105,19 @@ describe('an address in a value', () => {
     for (const word of withoutLinks(text).split(/\s+/)) if (word.includes(APART) && !word.includes('://')) expect(URL.canParse(`http://${word}`)).toBe(false)
   })
   test('is left as it is when it is one for emails, a number, a day, or no address at all', () => {
-    for (const text of ['', 'Jonas Weber', 'jonas@weber.test', 'mailto:jonas@weber.test', '€1.250,00 on 5.1.2027', 'Dr. Weber', 'End. Next', '12:30']) {
+    for (const text of ['', 'Jonas Weber', 'jonas@weber.test', 'mailto:jonas@weber.test', '€1.250,00 on 5.1.2027', 'Dr. Weber', 'z.B. am 5.1.', 'End. Next', '12:30', 'Offer-4711.pdf', 'orders.yaml', 'a/b/Plan.DOCX']) {
       expect(withoutLinks(text)).toBe(text)
       expect(addressesIn(text)).toEqual([])
     }
+  })
+  test('is found in a text as long as one can be, at once', () => {
+    const began = performance.now()
+    for (const part of ['a', '1.', 'a-', '..', 'a.b.', '://', '@', 'é.1']) {
+      const long = part.repeat(100_000)
+      expect(withoutLinks(`${long} www.evil.test`).endsWith(` www${APART}.evil${APART}.test`)).toBe(true)
+    }
+    expect(performance.now() - began).toBeLessThan(5000)
+    expect(withoutLinks('..evil.test')).toBe(`..evil${APART}.test`)
   })
   test('is a link that the package wants when the value is nothing else', () => {
     expect(addressesIn(' https://parcels.test/4711 ')).toEqual([])

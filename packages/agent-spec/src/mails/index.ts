@@ -119,6 +119,12 @@ export function fillWords({ parts }: CheckedTemplate, values: ExprValues, reader
 
 /** It has no width and no picture, and no address may have it: where a program makes a link all the same, the link opens nothing. */
 const APART = '\u200c'
+/** `shop.example`, with its last part. One letter is none: `z.B.` and `B.V.` are no addresses. */
+const HOST = /(?<![\p{L}\p{N}_-]\.?)(?:[\p{L}\p{N}_-]+\.)+(\p{L}[\p{L}\p{N}-]+)/gu
+/** No mail program makes a link of `offer.pdf`. It does so of `readme.md` and `data.zip`, because those are addresses of countries and companies too. */
+const FILES: ReadonlySet<string> = new Set('bpmn csv dmn doc docx eml gif gz heic htm html jpeg jpg js json log odt pdf png ppt pptx rtf sql svg tif tiff ts tsx txt webp xls xlsx xml yaml yml'.split(' '))
+/** `jonas@weber.test`, and no address with an `@` behind its first stroke. */
+const MAIL = /^[^/?#@]*@[^/?#@]+$/
 
 /**
  * The same words, in which no mail program finds an address of the web. It makes a link of `https://…`, of `www.…` and of `shop.example` too, whoever
@@ -126,8 +132,8 @@ const APART = '\u200c'
  */
 export const withoutLinks = (text: string): string =>
   text.replace(/\S+/g, (word) => {
-    if (!word.includes('://') && word.includes('@')) return word
-    return word.replaceAll('://', `:${APART}//`).replace(/(?<=[\p{L}\p{N}-])\.(?=\p{L})/gu, `${APART}.`)
+    if (MAIL.test(word)) return word
+    return word.replaceAll('://', `:${APART}//`).replace(HOST, (host: string, last: string) => (FILES.has(last.toLowerCase()) && !/^www\./i.test(host) ? host : host.replaceAll('.', `${APART}.`)))
   })
 
 /** The words of a value that look like such an address. A value that is a whole one and nothing else is a link that the package wants, such as the page of a parcel. */

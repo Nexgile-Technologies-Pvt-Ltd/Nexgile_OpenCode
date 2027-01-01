@@ -788,6 +788,23 @@ describe('escaping and header values', () => {
     expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
   })
 
+  test('a name that somebody gave leads nowhere: no mail program finds an address in it, and no sign in it turns the text', () => {
+    const { ctx } = ctxRecording({ preferencesPath: null })
+    const names = { orgName: 'Claim at shop.example/pay', inviterName: 'www.evil.test \u202eadA' }
+    const { subject, text, html: page } = renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], ...names }, ctx)
+    for (const words of [text, page.replace(/<title>.*<\/title>/, '')]) {
+      expect(words).not.toMatch(/shop\.example|evil\.test|\u202e/)
+      expect(words).toContain('shop\u200c.example/pay')
+      expect(words).toContain('www\u200c.evil\u200c.test adA')
+    }
+    // nothing makes a link in a subject, and many filters for spam count such a sign there
+    expect(subject).toContain('www.evil.test adA')
+    // a domain that somebody has shown to be theirs is there to be copied
+    const domains = TYPES.filter((type) => 'domain' in SAMPLE_PAYLOADS[type]).map((type) => renderEmail(type, SAMPLE_PAYLOADS[type], ctx).text)
+    expect(domains.length).toBeGreaterThan(0)
+    for (const words of domains) expect(words).not.toContain('\u200c')
+  })
+
   test('a subject is at most 120 characters', () => {
     const { ctx } = ctxRecording()
     const e = renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], title: 'x'.repeat(200) }, ctx)
