@@ -8,6 +8,8 @@
  *
  * The brief of a run that does a whole story (`BriefInput.story`) is about the story: its criteria, then its tasks.
  *
+ * While the company map is on, the brief says right behind its own sections what the words in it mean (`BriefOptions.words`).
+ *
  * Later issues add sections with `registerBriefSection(id, build)` (SAG-02's "Reference files"). They follow the
  * built-in ones in registration order; one that answers null is left out; one that throws or takes longer than 2 s is
  * left out and logged (`specs.work_items.brief_section_failed` with the section and item ids), so a broken extension
@@ -18,6 +20,8 @@ import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_LIMITS, type LineTest, type LineTests, type WorkItem, type WorkItemCriterion } from '@nexgile/platform-client'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { Logger } from '../../observability/logger.ts'
+import { wordsOfBrief } from '../map-words/for-builders.ts'
+import type { TermsEnv } from '../terms.ts'
 import type { LinesOf } from './lines.ts'
 import { criterionName, type DependencyView, type SpecInfo, type SubItemView } from './records.ts'
 
@@ -244,6 +248,8 @@ export const BRIEF_CUT_NOTE = '\n\n_The brief is cut here: it holds at most 64 K
 
 export interface BriefOptions {
   logger: Pick<Logger, 'warn'>
+  /** With it the brief says what its words mean (`map-words/for-builders.ts`). Left out where whoever reads the brief has no right to read the company map: another program without that scope. */
+  words?: TermsEnv | undefined
   /** Per section (2 s by default). */
   timeoutMs?: number
   /** The whole brief, in UTF-8 bytes (64 KB by default). */
@@ -296,7 +302,12 @@ async function testsOf(tx: OrgTx, input: BriefInput, viewerId: string, opts: Bri
 export async function buildBrief(tx: OrgTx, input: BriefInput, viewerId: string, opts: BriefOptions): Promise<string> {
   const max = opts.maxBytes ?? WORK_ITEM_LIMITS.briefBytes
   const tests = input.tests ?? (await testsOf(tx, input, viewerId, opts))
-  const parts = [briefCore(tests ? { ...input, tests } : input)]
+  const core = briefCore(tests ? { ...input, tests } : input)
+  const parts = [core]
+  // right behind the criteria, where a long brief loses nothing of it
+  const { words: env } = opts
+  const words = env ? await runSection('words', (t, item, viewer) => wordsOfBrief(t, env, { projectId: item.projectId, viewerId: viewer, texts: [core, ...(input.spec?.documents ?? []).map(({ markdown }) => markdown)] }), tx, input.item, viewerId, opts) : null
+  if (words !== null) parts.push(words)
   for (const [id, build] of SECTIONS) {
     const said = new Set<string>()
     for (const item of [input.item, ...(input.story?.others ?? [])]) {
