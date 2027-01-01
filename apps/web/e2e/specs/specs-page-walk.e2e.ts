@@ -109,7 +109,7 @@ function hands(page: Page, way: Way) {
 }
 
 /** The agent suggests the better rule for the question that Olivia sent. It reads the writing rules of the team first, as it is told to. */
-const agentSuggests = (team: SpecsTeam, projectId: string, documentId: string) =>
+const agentSuggests = (page: Page, team: SpecsTeam, projectId: string, documentId: string) =>
   asAgentInPanel(team, OLIVIA, team.owner.userId, projectId, 'I suggested it in the text.', async (tool) => {
     const suggest = () => tool('suggest_spec_change', { document: documentId, kind: 'replace', quote: { exact: RULE }, text: BETTER, note: 'As the comment asks.' })
     let answer = await suggest()
@@ -122,7 +122,7 @@ const agentSuggests = (team: SpecsTeam, projectId: string, documentId: string) =
       answer = await suggest()
     }
     expect(answer.isError ? answer.structuredContent : null).toBeNull()
-  })
+  }, page)
 
 for (const way of ['mouse', 'finger', 'keyboard'] as const) {
   test(`the whole life of a small spec, with the ${way}`, async ({ browser, specsTeam, scriptedModel }) => {
@@ -179,7 +179,7 @@ for (const way of ['mouse', 'finger', 'keyboard'] as const) {
       await hand.write(drawer(page).locator('[data-chat-question]'), QUESTION)
       if (way === 'keyboard') await page.keyboard.press('Control+Enter')
       else await hand.press(drawer(page).locator('[data-chat-send]'))
-      await agentSuggests(team, project.id, documentId)
+      await agentSuggests(page, team, project.id, documentId)
       await expect(drawer(page)).toContainText('I suggested it in the text.', { timeout: 20_000 })
       await hand.backToText()
       await expect(accept(page)).toBeVisible({ timeout: 20_000 })
