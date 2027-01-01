@@ -188,6 +188,23 @@ test('low scores that no look has taken are counted for each agent, and nothing 
   expect(await count()).toEqual([{ package: 'refunds', agent: 'letters', low: 1 }])
 })
 
+test('of 211 mistakes the report has 200: the bad one is among them, however seldom it was, and it says how many are not in it', async () => {
+  const [colours, things] = [['red', 'green', 'blue', 'white', 'black', 'brown', 'pink', 'grey', 'golden', 'silver', 'yellow', 'orange', 'violet', 'olive', 'beige'], ['boxes', 'letters', 'doors', 'chairs', 'tables', 'lamps', 'books', 'cups', 'plates', 'spoons', 'towels', 'mirrors', 'shelves', 'carpets']]
+  const kinds = things.flatMap((thing) => colours.map((colour) => `${colour} ${thing}`))
+  expect(kinds).toHaveLength(210)
+  w.answers = { secret: { name: 'Shows a secret number', kind: 'other' }, ...Object.fromEntries(kinds.map((kind) => [kind, { name: `Forgets the ${kind}`, kind: 'value' }])) }
+  await saidNo(kinds.flatMap((kind, n) => Array.from({ length: n === 7 ? 3 : 2 }, () => `It never looked at the ${kind}.`)))
+  await addLow(await addRun(), 'critical', { says: 'It shows the secret.' })
+  await addLow(await addRun(), 'low', { says: 'The letter is too long.' })
+  const seen = await look({ usd: '100' })
+  expect([seen.end, seen.waiting, seen.groups.length, seen.moreGroups, seen.alone]).toEqual(['all', 0, 200, 11, 1])
+  // the largest first, and the bad one at its place
+  expect([seen.groups[0]!.cases, seen.groups.at(-1)!.name, seen.groups.at(-1)!.cases]).toEqual([3, 'Shows a secret number', 1])
+  // an order of before never gets a single one
+  const before = await look({ signs: undefined })
+  expect([before.groups.length, before.moreGroups]).toEqual([200, 10])
+})
+
 test('5,000 low scores in one night: a look at them ends, and the next one and the count are quick', async () => {
   w.answers = { amount: { name: 'Takes the whole amount', kind: 'value' } }
   const runs = await saidNo(Array.from({ length: 5_000 }, () => 'x'), { days: 1 })

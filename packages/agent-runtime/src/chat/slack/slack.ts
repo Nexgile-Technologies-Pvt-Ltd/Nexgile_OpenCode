@@ -28,6 +28,8 @@ const MOST_KEPT = 5000
 const GROWS_EVERY_MS = 3000
 const PAGE = 200
 const MOST_PAGES = 10
+/** Of a thread, which Slack gives the oldest first: whoever stops before its end has not read what was said last. */
+const MOST_PAGES_OF_A_THREAD = 50
 /** Of the newest messages of a channel. */
 const NEWEST = 30
 /** Messages that somebody wrote. The others tell what happened to the channel. */
@@ -337,13 +339,7 @@ export class SlackChannel implements Channel {
     // the message with which a thread begins has nothing before it
     if (thread === undefined || (latest === thread && !isChosen) || !key.startsWith(`${channel}/`)) return []
     const oldest = since?.startsWith(`${channel}/`) ? tsOf(since) : undefined
-    const found: Json[] = []
-    for (let page = 0, cursor: string | undefined; page < MOST_PAGES; page++) {
-      const said = await this.service.call('conversations.replies', { channel, ts: thread, latest, oldest, limit: PAGE, cursor, ...(isChosen && { inclusive: true }) })
-      found.push(...listIn(said.messages))
-      cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
-      if (cursor === undefined) break
-    }
+    const found = await this.inThread({ channel, ts: thread, latest, oldest, ...(isChosen && { inclusive: true }) })
     const own = await this.whoAmI()
     const { works } = this.bot
     const all = found.filter(({ ts, text, files, user }) => {
@@ -360,13 +356,24 @@ export class SlackChannel implements Channel {
     })), leftOut, this.title)
   }
 
+  /** The messages of a thread, the oldest first. The one with which it begins comes along whatever is asked. */
+  private async inThread(asked: { channel: string; ts: string; oldest?: string | undefined; latest?: string; inclusive?: true }): Promise<Json[]> {
+    const found: Json[] = []
+    for (let page = 0, cursor: string | undefined; page < MOST_PAGES_OF_A_THREAD; page++) {
+      const said = await this.service.call('conversations.replies', { ...asked, limit: PAGE, cursor })
+      found.push(...listIn(said.messages))
+      cursor = wordIn(objectIn(said.response_metadata).next_cursor) || undefined
+      if (cursor === undefined) break
+    }
+    return found
+  }
+
   async after(place: string, key: string): Promise<ChannelEvent[]> {
     const { works } = this.bot
     const { channel, thread_ts: ts } = readPlace(place)
     const oldest = key.slice(key.indexOf('/') + 1).split('!')[0]!
     if (!works || ts === undefined) return []
-    const { messages } = await this.service.call('conversations.replies', { channel, ts, oldest, limit: PAGE })
-    return listIn(messages).filter((one) => Number(one.ts) > Number(oldest)).flatMap((one) => {
+    return (await this.inThread({ channel, ts, oldest })).filter((one) => Number(one.ts) > Number(oldest)).flatMap((one) => {
       const told = toldOfRooms({ event: { ...one, type: 'message', channel, channel_type: 'channel' } }, works.user)
       const read = told && 'event' in told ? event(told.event) : null
       return read?.kind === 'event' ? [read.event] : []

@@ -107,7 +107,7 @@ These are [reads and actions](package-format.md) as everywhere else, with the li
 | `{ git: push }` | Sends more commits to a branch for which a pull request is open. With `new_branch: true` also to one without | `repository`, `branch`, `commit` |
 | `{ git: answer_review }` | Writes a comment in a pull request of the agent. With `comment`, below that one | `repository`, `pull_request`, `text` |
 | `{ git: issue }`, `{ git: branch }` | Reads one issue, or where a branch stands | `repository`, and `issue` or `branch` |
-| `{ git: pull_requests, limit: 20 }`, `comments`, `checks` | Reads a list | `repository`, and `branch`, `pull_request` or `commit` |
+| `{ git: pull_requests, limit: 20 }`, `comments`, `checks` | Reads a list: the newest pull requests and the newest comments, and of the checks first those that are not green. The agent hears when there are more than `limit` | `repository`, and `branch`, `pull_request` or `commit` |
 
 The names of the fields are fixed. `commits`, `files`, `added` and `removed` say how large a change is, so that a rule can use them:
 `when: "${input.files} > 20"`. On a workbench the Runtime fills in all of them from what it finds there itself, and the agent writes only the title, the text
@@ -177,7 +177,7 @@ Beside the shell the agent has six tools. It can use Git in the shell as well, b
 | `commit` | Commits all changes, with the name of the agent and the number of the run |
 | `push` | Sends more commits to its own branch, by the action `{ git: push }` |
 | `open_pull_request` | Pushes the branch and opens a pull request, by the action `{ git: open_pull_request }`. When one is open for this branch, it stays the same |
-| `read_checks` | Says what the checks of the server and the comments of people say. While the checks run, the workbench is closed, costs no time, and opens again when they are done |
+| `read_checks` | Says what the checks of the server and the comments of people say, up to 50 new comments at a time: it hears how many more there are, and reads them when it looks again. While the checks run, the workbench is closed, costs no time, and opens again when they are done |
 | `answer_review` | Answers a comment, by the action `{ git: answer_review }` |
 
 A tool that belongs to an action is there only when the agent has the action. After a restart of the Runtime, or when an answer of the server gets lost, the

@@ -208,6 +208,7 @@ function Problems({ state: { graph }, ...parts }: { state: FactsState } & Parts)
                 {parts.editing && <TakeOut of={sentenceId(id, { document: fact.document, fact })} at={{ document: fact.document, fact }} {...parts} />}
               </li>
             ))}
+            {group.length > STEP && <li className="pt-3 text-label-sm text-secondary">{t('studio.asFile.more', { count: group.length - STEP, number: formatNumber(group.length - STEP) })}</li>}
           </ul>
         )}
       </Long>

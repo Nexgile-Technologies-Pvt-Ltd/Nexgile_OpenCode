@@ -1659,6 +1659,7 @@ public sealed record RunInfo
     [JsonPropertyName("release")] public RunInfoRelease Release { get; init; } = null!;
     [JsonPropertyName("parentRunId")] public string? ParentRunId { get; init; }
     [JsonPropertyName("children")] public IReadOnlyList<RunInfoChildren> Children { get; init; } = null!;
+    [JsonPropertyName("moreChildren")] public long? MoreChildren { get; init; }
     [JsonPropertyName("others")] public RunInfoOthers? Others { get; init; }
     [JsonPropertyName("error")] public RunInfoError? Error { get; init; }
     [JsonPropertyName("goesOnFrom")] public RunInfoGoesOnFrom? GoesOnFrom { get; init; }

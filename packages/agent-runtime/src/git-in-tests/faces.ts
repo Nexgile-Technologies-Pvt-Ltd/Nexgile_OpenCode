@@ -1,6 +1,6 @@
 /** How the other servers answer, over the same repositories: with the fields and the paths of their documents, as far as an agent asks them. */
 import type { Json, JsonObject } from '../contracts/index.ts'
-import type { MadeUpComment, MadeUpGitHost, MadeUpPull, RepositoryOnHost } from './host.ts'
+import { inPages, type MadeUpComment, type MadeUpGitHost, type MadeUpPull, type RepositoryOnHost } from './host.ts'
 
 export interface AskedOfFace { at: RepositoryOnHost; name: string; method: string; path: string; query: URLSearchParams; body: JsonObject }
 export interface Face {
@@ -34,6 +34,10 @@ export const gitlabAt = (url: string): Face => ({
   git: (path) => /^\/(.+)\.git\//.exec(path)?.[1] ?? null,
   answer({ at, name, method, path, query, body }): Json | Response {
     const page = `${url}/${name}/-`
+    const listed = (all: readonly Json[]): Response => {
+      const { some, links } = inPages(all, query, `${url}/api/v4/projects/${encodeURIComponent(name)}/${path}`)
+      return Response.json(some, { headers: links === null ? {} : { link: links } })
+    }
     const pullOf = (one: MadeUpPull): JsonObject => ({ iid: Number(one.number), title: one.title, state: one.state === 'open' ? 'opened' : one.state, web_url: `${page}/merge_requests/${one.number}`, source_branch: one.branch, target_branch: one.into, sha: at.endOf(one), draft: false, has_conflicts: false })
     const [what, id, more, last, end] = path.split('/')
     if (what === 'issues') {
@@ -42,7 +46,8 @@ export const gitlabAt = (url: string): Face => ({
     }
     if (what === 'merge_requests' && id === undefined) {
       if (method === 'POST') return openOr(at, { title: String(body.title), text: String(body.description), branch: String(body.source_branch), into: String(body.target_branch) }, pullOf)
-      return at.pulls.filter((one) => one.branch === (query.get('source_branch') ?? one.branch) && (query.get('state') !== 'opened' || one.state === 'open')).map(pullOf)
+      const all = at.pulls.filter((one) => one.branch === (query.get('source_branch') ?? one.branch) && (query.get('state') !== 'opened' || one.state === 'open')).map(pullOf)
+      return listed(query.get('sort') === 'asc' ? all : all.reverse())
     }
     if (what === 'merge_requests') {
       const one = pullIn(at, id)
@@ -51,7 +56,7 @@ export const gitlabAt = (url: string): Face => ({
       if (more === 'pipelines') return [{ id: 7, sha: at.endOf(one), ref: `refs/merge-requests/${id}/head`, status: 'running' }]
       if (more === 'notes') return { id: say(at, one, body.body, null).id }
       if (more === 'discussions' && end === 'notes') return { id: say(at, one, body.body, threads(one).find(([first]) => talkOf(first!) === last)![0]!.id).id }
-      return threads(one).map((talk) => ({ id: talkOf(talk[0]!), notes: [...talk.map((each) => ({ id: each.id, author: { username: each.author }, body: each.text, created_at: each.at.toISOString(), system: false, resolved: false, ...(each.file !== null && { position: { new_path: each.file, new_line: each.line } }) })), { id: 900, author: { username: 'server' }, body: 'changed the title', created_at: one.at.toISOString(), system: true }] }))
+      return listed(threads(one).map((talk) => ({ id: talkOf(talk[0]!), notes: [...talk.map((each) => ({ id: each.id, author: { username: each.author }, body: each.text, created_at: each.at.toISOString(), system: false, resolved: false, ...(each.file !== null && { position: { new_path: each.file, new_line: each.line } }) })), { id: 900, author: { username: 'server' }, body: 'changed the title', created_at: one.at.toISOString(), system: true }] })))
     }
     const newest = at.pushes.at(-1)?.commit ?? ''
     if (what === 'pipelines' && id === undefined) return query.get('sha') === newest ? [{ id: 7, sha: newest, status: 'running' }] : []
@@ -75,11 +80,19 @@ const bitbucket: Face = {
     // it says only the first letters of a commit here
     const pullOf = (one: MadeUpPull): JsonObject => ({ id: Number(one.number), title: one.title, state: one.state === 'open' ? 'OPEN' : 'MERGED', links: { html: { href: `${page}/pull-requests/${one.number}` } }, source: { branch: { name: one.branch }, commit: { hash: at.endOf(one).slice(0, 12) } }, destination: { branch: { name: one.into } } })
     const [what, id, more] = path.split('/')
+    /** Each page names the address of the next one, and one that is asked to hold more than it can says no. */
+    const listed = (all: Json[], most = 100): Json | Response => {
+      const [size, nth] = [Number(query.get('pagelen') ?? 10), Number(query.get('page') ?? 1)]
+      if (size > most) return Response.json({ type: 'error', error: { message: 'Invalid pagelen' } }, { status: 400 })
+      const wanted = query.get('sort') === '-created_on' ? all.toReversed() : all
+      const asked = new URLSearchParams([...query].filter(([of]) => of !== 'page'))
+      return { values: wanted.slice((nth - 1) * size, nth * size), ...(nth * size < all.length && { next: `https://git.example.test/2.0/repositories/${name}/${path}?${asked}&page=${nth + 1}` }) }
+    }
     if (what === 'pullrequests' && id === undefined) {
       if (method === 'POST') return openOr(at, { title: String(body.title), text: String(body.description), branch: String((body.source as { branch: { name: string } }).branch.name), into: String((body.destination as { branch: { name: string } }).branch.name) }, pullOf)
       const q = query.get('q') ?? ''
       const branch = /source\.branch\.name = "([^"]+)"/.exec(q)?.[1]
-      return { values: at.pulls.filter((one) => (branch === undefined || one.branch === branch) && (q.includes('MERGED') || one.state === 'open')).map(pullOf) }
+      return listed(at.pulls.filter((one) => (branch === undefined || one.branch === branch) && (q.includes('MERGED') || one.state === 'open')).map(pullOf), 50)
     }
     if (what === 'pullrequests') {
       const one = pullIn(at, id)
@@ -89,10 +102,8 @@ const bitbucket: Face = {
         const made = say(at, one, (body.content as { raw: string }).raw, (body.parent as { id: number } | undefined)?.id ?? null)
         return { id: made.id, links: { html: { href: `${page}/pull-requests/${id}#comment-${made.id}` } } }
       }
-      const all: Json[] = one.comments.map((each) => ({ id: each.id, user: { nickname: each.author }, content: { raw: each.text }, created_on: each.at.toISOString(), deleted: false, ...(each.file !== null && { inline: { path: each.file, to: each.line } }) }))
-      // one on each page
-      const nth = Number(query.get('page') ?? 1)
-      return { values: all.slice(nth - 1, nth), ...(nth < all.length && { next: `https://git.example.test/2.0/repositories/${name}/pullrequests/${id}/comments?page=${nth + 1}` }) }
+      const all: Json[] = one.comments.map((each) => ({ id: each.id, user: { nickname: each.author }, content: { raw: each.text }, created_on: each.at.toISOString(), deleted: each.isGone === true, ...(each.file !== null && { inline: { path: each.file, to: each.line } }) }))
+      return listed(all)
     }
     if (what === 'commit') return { values: at.checksOf(id!).map((one) => ({ key: one.name, name: one.name, state: { running: 'INPROGRESS', green: 'SUCCESSFUL', red: 'FAILED' }[one.state], url: `${page}/builds/${one.id}`, description: one.words })) }
     if (what === 'commits') return { values: stands(at, query.get('exclude')!, query.get('include')!) ? [] : [{ hash: query.get('include') }] }
@@ -112,14 +123,18 @@ const bitbucket_server: Face = {
   answer({ at, name, method, path, query, body }): Json | Response {
     const [project, repo] = name.split('/')
     const page = `https://git.example.test/projects/${project}/repos/${repo}/pull-requests`
-    const listed = (values: Json[]): Json => ({ values, isLastPage: true, size: values.length })
+    const listed = (all: Json[]): Json => {
+      const [start, limit] = [Number(query.get('start') ?? 0), Math.min(Number(query.get('limit') ?? 25), 1_000)]
+      const [values, isLastPage] = [all.slice(start, start + limit), start + limit >= all.length]
+      return { values, isLastPage, size: values.length, ...(!isLastPage && { nextPageStart: start + limit }) }
+    }
     const pullOf = (one: MadeUpPull): JsonObject => ({ id: Number(one.number), title: one.title, state: one.state === 'open' ? 'OPEN' : 'MERGED', links: { self: [{ href: `${page}/${one.number}` }] }, fromRef: { id: `refs/heads/${one.branch}`, displayId: one.branch, latestCommit: at.endOf(one) }, toRef: { displayId: one.into } })
     const commentOf = (one: MadeUpComment, pull: MadeUpPull): JsonObject => ({ id: one.id, author: { name: one.author, displayName: one.author }, text: one.text, createdDate: one.at.getTime(), state: 'OPEN', comments: pull.comments.filter((each) => each.answers === one.id).map((each) => commentOf(each, pull)) })
     const [what, id, more] = path.split('/')
     if (what === 'status') return listed(at.checksOf(id!).map((one) => ({ key: one.name, name: one.name, state: { running: 'INPROGRESS', green: 'SUCCESSFUL', red: 'FAILED' }[one.state], url: `${page}/${one.id}`, description: one.words })))
     if (what === 'pull-requests' && id === undefined) {
       if (method === 'POST') return openOr(at, { title: String(body.title), text: String(body.description), branch: String((body.fromRef as { id: string }).id).replace('refs/heads/', ''), into: String((body.toRef as { id: string }).id).replace('refs/heads/', '') }, pullOf)
-      return listed(at.pulls.filter((one) => (query.get('at') === null || `refs/heads/${one.branch}` === query.get('at')) && (query.get('state') === 'ALL' || one.state === 'open')).map(pullOf))
+      return listed(at.pulls.filter((one) => (query.get('at') === null || `refs/heads/${one.branch}` === query.get('at')) && (query.get('state') === 'ALL' || one.state === 'open')).reverse().map(pullOf))
     }
     if (what === 'pull-requests') {
       const one = pullIn(at, id)
@@ -127,7 +142,7 @@ const bitbucket_server: Face = {
       if (more === undefined) return pullOf(one)
       if (more === 'merge') return { canMerge: true, conflicted: false }
       if (more === 'comments') return { id: say(at, one, body.text, (body.parent as { id: number } | undefined)?.id ?? null).id }
-      return listed([...one.comments.map((each) => ({ action: 'COMMENTED', comment: commentOf(each, one), ...(each.file !== null && { commentAnchor: { path: each.file, line: each.line } }) })), { action: 'OPENED' }])
+      return listed([...one.comments.toReversed().map((each) => ({ action: 'COMMENTED', comment: commentOf(each, one), ...(each.file !== null && { commentAnchor: { path: each.file, line: each.line } }) })), { action: 'OPENED' }])
     }
     if (what === 'commits') return listed(stands(at, query.get('since')!, query.get('until')!) ? [] : [{ id: query.get('until') }])
     return none()
@@ -157,7 +172,7 @@ const azure_devops: Face = {
     if (/^pullrequests$/i.test(what!) && id === undefined) {
       if (method === 'POST') return openOr(at, { title: String(body.title), text: String(body.description), branch: String(body.sourceRefName).replace('refs/heads/', ''), into: String(body.targetRefName).replace('refs/heads/', '') }, pullOf)
       const branch = query.get('searchCriteria.sourceRefName')
-      return listed(at.pulls.filter((one) => (branch === null || `refs/heads/${one.branch}` === branch) && (query.get('searchCriteria.status') === 'all' || one.state === 'open')).map(pullOf))
+      return listed(at.pulls.filter((one) => (branch === null || `refs/heads/${one.branch}` === branch) && (query.get('searchCriteria.status') === 'all' || one.state === 'open')).reverse().slice(0, Number(query.get('$top') ?? 101)).map(pullOf))
     }
     if (/^pullrequests$/i.test(what!)) {
       const one = pullIn(at, id)

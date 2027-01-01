@@ -250,7 +250,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     }
     case 'calls_wrong': {
       const title = quoted(texts, String(found.title))
-      return about.what === 'slow' ? t('alerts.found.calls_slow', { title, time: seconds(texts, number('tookMs')) }) : t('alerts.found.calls_wrong', { title, count: number('times') })
+      return about.what === 'slow' ? t('alerts.found.calls_slow', { title, time: seconds(texts, number('tookMs')) }) : t(found.isMore === true ? 'alerts.found.calls_wrong_least' : 'alerts.found.calls_wrong', { title, count: number('times') })
     }
     default: return plainWord(when.kind)
   }

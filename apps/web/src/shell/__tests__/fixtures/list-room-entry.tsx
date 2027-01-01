@@ -15,7 +15,7 @@ function Page() {
   const [person, setPerson] = useState<Member | null>(null)
   return (
     <main style={{ width: 400, paddingTop: 260, paddingBottom: 900 }}>
-      <FilterMenu name="part" label="Part" options={MANY.map((label) => ({ key: label, label }))} now={now} onChoose={setNow} />
+      <FilterMenu name="part" label="Part" options={MANY.map((label) => ({ key: label, label }))} now={now} onChoose={setNow} most={MANY.length} />
       <Combo id="which" label="Which" placeholder="Which" none="Nothing" value="" picked="" disabled={false} find={find} keyOf={(one) => one} optionOf={(one) => one} onChoose={() => undefined} />
       <PersonInput<Member> people={{ status: 'ready', value: { people, truncated: false } } as never} exclude={new Set()} busy={false} label="Who" value={person} onChange={setPerson} />
     </main>

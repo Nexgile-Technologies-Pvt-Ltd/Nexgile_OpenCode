@@ -207,8 +207,8 @@ function How({ id, line: { rule, why, where }, rules, seen, slug, onSwitchOn }: 
     case 'for_ever': return say('ends')
     case 'no_project': return say('noProject')
     case 'different': case 'not_compared': {
-      const those = (seen?.projects ?? []).filter(({ title }) => where.includes(title)).slice(0, AREAS_SHOWN)
-      return <>{say('different')}{those.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{those.map((project) => <li key={project.id} dir="auto" className="wrap-anywhere">{link(studioProjectPath(slug, project.id), project.title)}</li>)}</ul>}</>
+      const those = (seen?.projects ?? []).filter(({ title }) => where.includes(title))
+      return <>{say('different')}{those.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-1">{those.slice(0, AREAS_SHOWN).map((project) => <li key={project.id} dir="auto" className="wrap-anywhere">{link(studioProjectPath(slug, project.id), project.title)}</li>)}{those.length > AREAS_SHOWN && <li>{t('studio.asFile.more', { count: those.length - AREAS_SHOWN, number: formatNumber(those.length - AREAS_SHOWN) })}</li>}</ul>}</>
     }
     default: {
       const wanted = wantedOf(rule, set?.answers)

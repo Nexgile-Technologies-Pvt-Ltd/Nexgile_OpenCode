@@ -28455,6 +28455,7 @@ export interface ApiRoutes {
         state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
         step: string | null
       }>
+      moreChildren?: number
       others?: {
         uses: Array<{
           package: string
@@ -32175,6 +32176,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
       }>
+      more: boolean
     }
   }
   /** One answer for several approvals of a list from `approvals.alike`. Each is decided by itself, so one that somebody was faster with does not hold up the others. */
@@ -32596,7 +32598,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most. */
+  /** What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. What does not fit comes first, and the oldest first in both: 200 at most, and `total` says how many there are. */
   'unknown_results.list': {
     params: {
       area: string
@@ -32614,6 +32616,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
       }>
+      total: number
     }
   }
   /** One of them: what was sent, what the system said when it was last asked, and who has looked. */

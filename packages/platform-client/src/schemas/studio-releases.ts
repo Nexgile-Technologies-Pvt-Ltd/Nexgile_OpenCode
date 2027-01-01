@@ -65,7 +65,7 @@ export const STUDIO_RELEASE_LIMITS = {
   /** Owners and Admins that the page names, those who may approve first. */
   approvers: 50,
   /** Areas for tests of connected Runtimes that the page offers. */
-  testPlaces: 50,
+  testPlaces: 500,
   /** The name of a signing key, and older keys that the page shows. */
   keyName: 100,
   keys: 50,
@@ -228,6 +228,8 @@ export const StudioTestReport = z.strictObject({
   judges: z.array(StudioReportJudge).max(L.judges),
   /** What they did not find good, the lowest results first. `most`: the best result on the scale. Null: there is no result. */
   notGood: z.array(z.strictObject({ caseId: z.string(), caseTitle: z.string(), judge: z.string(), result: Count.nullable(), least: Count, most: Count, reason: z.string() })).max(L.notGood),
+  /** How many there are, when they are more than `notGood` has room for. */
+  allNotGood: Count.optional(),
   /** The same judges beside the active version, by what they found that is new and critical (EVA-2). Null: none of them says how bad its results are. */
   beside: z.array(StudioJudgeBeside).max(L.judges).nullable(),
   /** How groups of people were treated: those that are not alike first. */

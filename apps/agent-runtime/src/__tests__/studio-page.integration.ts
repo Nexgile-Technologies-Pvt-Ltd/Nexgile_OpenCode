@@ -115,6 +115,13 @@ test('from nothing to a release that works, by pages alone, and taken back in ev
   const activated = await call(here, operator!, 'POST', `${release}/activate`, { reason: 'First version' })
   expect([activated.status, activated.body.error]).toEqual([200, undefined])
   expect((await page(here)).keys[1].active).toEqual([{ area: { id: 'finance', name: 'Finance' }, package: 'refund', version: '1.0.0', openRuns: 0 }])
+  // and all of them, however many packages work with releases that it has signed
+  const first = installed.body.release.id
+  await t.owner`insert into releases select (jsonb_populate_record(r, jsonb_build_object('id', 'many-' || n, 'package', 'many-' || n, 'digest', encode(sha256(n::text::bytea), 'hex'), 'installed_at', r.installed_at + interval '1 minute'))).* from releases r, generate_series(1, 205) n where r.id = ${first}`
+  await t.owner`insert into active_releases select (jsonb_populate_record(a, jsonb_build_object('package', 'many-' || n, 'release_id', 'many-' || n))).* from active_releases a, generate_series(1, 205) n where a.release_id = ${first}`
+  expect((await page(here)).keys[1].active).toHaveLength(206)
+  await t.owner`delete from active_releases where package like 'many-%'`
+  await t.owner`delete from releases where package like 'many-%'`
 
   // the key leaked: one of the two is enough
   expect((await post(here, adam, `/keys/${id}/end`, { reason: 'It leaked' })).body.keys[1]).toMatchObject({ state: 'revoked', takenBack: { name: 'Adam', reason: 'It leaked' }, active: [] })

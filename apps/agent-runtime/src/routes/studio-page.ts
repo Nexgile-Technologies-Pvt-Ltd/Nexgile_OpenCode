@@ -79,12 +79,23 @@ function assertDecides(runtime: Runtime, caller: Caller): void {
   if (!administersAll(runtime, caller)) throw new HttpError('forbidden', 'This holds in every area of this Runtime, so it needs the role administrator in all of them.', { reason: 'not_every_area' })
 }
 
-/** What is active in the areas of the caller, by the id of each key that has signed it. */
+const AT_ONCE = 200
+
+/** What is active in the areas of the caller, by the id of each key that has signed it: all of it, because somebody who takes a key away looks here for what stands still then. */
 async function activeByKey({ store, settings }: Runtime, caller: Caller): Promise<Map<string, z.output<typeof StudioPage>['keys'][number]['active']>> {
   const found = new Map<string, z.output<typeof StudioPage>['keys'][number]['active']>()
   if (caller.kind !== 'person') return found
   for (const { id: areaId, name: areaName } of settings.areas.filter(({ id }) => caller.areas.has(id))) {
-    for (const { package: name, version, keyIds, openRuns } of await store.inArea(areaId, (tx) => listReleases(tx, { isActive: true, limit: 200 }), 'studio.active')) {
+    const active = await store.inArea(areaId, async (tx) => {
+      const all: Awaited<ReturnType<typeof listReleases>> = []
+      for (;;) {
+        const last = all.at(-1)
+        const page = await listReleases(tx, { isActive: true, limit: AT_ONCE, ...(last && { before: last }) })
+        all.push(...page)
+        if (page.length < AT_ONCE) return all
+      }
+    }, 'studio.active')
+    for (const { package: name, version, keyIds, openRuns } of active) {
       for (const id of keyIds) found.set(id, [...(found.get(id) ?? []), { area: { id: areaId, name: areaName }, package: name, version, openRuns }])
     }
   }

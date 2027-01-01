@@ -45,6 +45,8 @@ describe.skipIf(fixture.isMissing)('a list that opens in a low window', () => {
   test('a filter opens upwards, and the page does not move', () => open(async (page) => {
     await page.getByRole('button', { name: 'Part' }).click()
     await shown(page)
+    // it has as many choices as the list has room for, and says so also to whoever finds nothing in it
+    expect(await page.getByText('studio.registry.filter.most').isVisible()).toBe(true)
     expect(await placeOf(page)).toMatchObject({ isInWindow: true, isAbove: true, moved: 0 })
     await press(page, 'ArrowDown', 15)
     expect(await placeOf(page)).toMatchObject({ isInWindow: true, isAbove: true, lineIsSeen: true, line: 'Part 15', moved: 0 })

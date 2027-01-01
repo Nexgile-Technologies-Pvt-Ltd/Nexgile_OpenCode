@@ -117,9 +117,13 @@ export interface RunFacts {
   valuesDeleted: boolean
   /** The time for which the area keeps records was over, and the events are gone. */
   recordDeleted: boolean
-  /** The runs that this one started, the oldest first. At most 200. */
+  /** The runs that this one started, the oldest first. At most 200: of more, those that are not done stand first, because they are what somebody looks for. */
   children: Array<{ id: string; package: string; workflow: string; subject: string | null; state: RunState; /** The key of the step there that started it, or that of the call of an agent. Null for a run of long ago. */ step: string | null }>
+  /** So many that it started are not in `children`. */
+  moreChildren: number
 }
+
+const MOST_CHILDREN = 200
 
 export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts | null> {
   interface Raw {
@@ -137,15 +141,18 @@ export async function getRunFacts(tx: AreaTx, runId: string): Promise<RunFacts |
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id join releases l on l.area_id = r.area_id and l.id = r.release_id
     where r.area_id = ${tx.area} and r.id = ${runId}`)
   if (!row) return null
-  const children = await sqlOf(tx)<RunFacts['children'][number]>`
-    select id, package, workflow, subject, state, parent_step as step from runs where area_id = ${tx.area} and parent_run_id = ${runId} order by created_at, id limit 200`
+  const children = all(await sqlOf(tx)<RunFacts['children'][number] & { all: number }>`
+    select id, package, workflow, subject, state, parent_step as step, "all" from (
+      select *, count(*) over ()::int as "all", row_number() over (order by state = 'done', created_at, id) as place from runs where area_id = ${tx.area} and parent_run_id = ${runId}
+    ) r where place <= ${MOST_CHILDREN} order by "all" > ${MOST_CHILDREN} and state = 'done', created_at, id`)
   return {
     release: { version: row.version, digest: row.digest, state: row.state },
     events: row.events,
     lastEventAt: row.last_event_at,
     valuesDeleted: row.values_deleted,
     recordDeleted: row.record_deleted,
-    children: all(children),
+    children: children.map(({ all: _, ...child }) => child),
+    moreChildren: (children[0]?.all ?? 0) - children.length,
   }
 }
 
