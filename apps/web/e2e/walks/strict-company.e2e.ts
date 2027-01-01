@@ -37,7 +37,7 @@ const THREADS_AN_HOUR = 1_000
 /** So much of one person works in one workspace at once: each agent is a program of its own, and the smallest machine has room for so many beside the rest. */
 const AGENTS_AT_ONCE = 5
 /** The record says these once an hour for a person or a chat (docs/cloud/allowed-addresses.md, docs/cloud/rule-sets.md). */
-const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || (door === 'schedule' && row.startsWith('workspace.work_refused'))
+const ONCE_AN_HOUR = (row: string, door: DoorId): boolean => row === 'authz.denied address_refused' || ((door === 'schedule' || door === 'ssh') && row.startsWith('workspace.work_refused'))
 const HOUR = 3_600_000
 const mayStart = (): number => {
   try {
@@ -269,6 +269,8 @@ test('what a company forbids is refused at every door for the reason of its rule
         const { text } = await line!.call<{ text: string }>('terminal:getOutput', id)
         return /end-42/.test(text) ? text : null
       }, 60 * SECOND)
+      // a workspace keeps so many terminals open at once, and each try opens one
+      await line.call('terminal:close', id)
       return { through: done.test(text ?? ''), says: text ?? 'the terminal said nothing' }
     } catch (error) {
       return { through: false, says: words(error) }
