@@ -38,10 +38,15 @@ const push = (id: number, at: string, branch = 'main'): GitHubEvent => ({
 function setup(trigger: GitHubTrigger, options: { threads?: Partial<ThreadRecord>[]; minutes?: number } = {}) {
   const project = createProject(root, { name: 'Shop', workingDirectory: folder })
   const data = { pulls: [] as GitHubPull[], pushes: [] as GitHubEvent[] }
+  const line = { isDown: false }
+  const answer = <T>(value: T): T => {
+    if (line.isDown) throw new Error('could not resolve host: github.com')
+    return value
+  }
   const reader: GitHubEventReader = {
-    pulls: async () => data.pulls,
+    pulls: async () => answer(data.pulls),
     workflowRuns: async () => [],
-    pushes: async () => data.pushes,
+    pushes: async () => answer(data.pushes),
     releases: async () => [],
   }
   const runs: GitHubEvent[] = []
@@ -59,10 +64,10 @@ function setup(trigger: GitHubTrigger, options: { threads?: Partial<ThreadRecord
     run: async (_ws: string, _taskId: string, event: GitHubEvent) => { runs.push(event) },
     note: async (_project: unknown, _taskId: string, entry: { skipped: string; event: ScheduleRunEvent }) => { notes.push(entry) },
     now: () => now,
-    log: { info: () => {}, warn: (m: string) => { throw new Error(m) } },
+    log: { info: () => {}, warn: (m: string) => { if (!line.isDown) throw new Error(m) } },
   }
   const make = () => new GitHubEventWatcher(host, reader, { setInterval: () => 0, clearInterval: () => {} })
-  return { data, runs, notes, task, make, advance: (minutes: number) => { now = new Date(now.getTime() + minutes * 60_000) } }
+  return { data, line, runs, notes, task, make, advance: (minutes: number) => { now = new Date(now.getTime() + minutes * 60_000) } }
 }
 
 describe('runs on a GitHub event (THR-20)', () => {
@@ -83,6 +88,47 @@ describe('runs on a GitHub event (THR-20)', () => {
     t.advance(3)
     await restarted.tick()
     expect(t.runs).toHaveLength(2)
+  })
+
+  it('what happens while the first read is on its way, or by a clock that is ahead of this one, is new', async () => {
+    const t = setup({ event: 'pr_opened', filters: [], requireWriteAccess: true })
+    t.data.pulls = [pull(1, { createdAt: '2026-11-11T08:59:59Z' }), pull(2, { createdAt: '2026-11-11T09:30:04Z' })]
+    await t.make().tick()
+    expect(t.runs.map(e => e.key)).toEqual(['pr_opened:2'])
+  })
+
+  it('a first read without an answer, across a restart too: what was there before the save starts nothing, what came since does', async () => {
+    const t = setup({ event: 'push', filters: [], requireWriteAccess: true })
+    t.data.pushes = [push(1, '2026-11-11T08:00:00Z'), push(2, '2026-11-11T08:30:00Z')]
+    t.line.isDown = true
+    await t.make().tick()
+    t.advance(3)
+    await t.make().tick()
+    t.line.isDown = false
+    t.data.pushes = [push(3, '2026-11-11T09:31:00Z'), ...t.data.pushes]
+    t.advance(3)
+    const back = t.make()
+    await back.tick()
+    expect(t.runs.map(e => e.key)).toEqual(['push:3'])
+    t.data.pushes = [push(4, '2026-11-11T09:38:00Z'), ...t.data.pushes]
+    t.advance(3)
+    await back.tick()
+    expect(t.runs.map(e => e.key)).toEqual(['push:3', 'push:4'])
+  })
+
+  it('a pull request that changed before the first answer is only taken note of', async () => {
+    const t = setup({ event: 'pr_updated', filters: [], requireWriteAccess: true })
+    t.data.pulls = [pull(1)]
+    t.line.isDown = true
+    const watcher = t.make()
+    await watcher.tick()
+    t.line.isDown = false
+    for (const headSha of ['after', 'later']) {
+      t.data.pulls = [pull(1, { headSha })]
+      t.advance(3)
+      await watcher.tick()
+    }
+    expect(t.runs).toHaveLength(1)
   })
 
   it('filters must all match; a thread branch is a run\'s own work', async () => {
