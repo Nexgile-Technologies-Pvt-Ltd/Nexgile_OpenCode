@@ -7,6 +7,7 @@ import { answeredQuestions } from '@nexgile/ui/chat/answered-questions'
 import type { ActivityItem, AssistantTurn, Turn } from '@nexgile/ui/chat/turn-utils'
 import { describeStep, filePathOf, replayEdit, stepKind, type StepKind } from '@nexgile/ui/chat/work-log-summary'
 import { resolve } from 'node:path'
+import type { Chat } from '../chat/chat'
 import { turnLines } from '../screen/conversation'
 import { partsOf } from '../screen/diff'
 import { readSmall } from '../screen/read-small'
@@ -49,6 +50,7 @@ export class Bridge {
   private readonly steps = new Map<string, string>()
   private readonly cards = new Map<Card, string>()
   private notice: Notice | null = null
+  private remark: Chat['remark'] = null
   /** A text that follows another one of its kind begins on a line of its own, also where the editor joins them */
   private last: { kind: TextUpdate; id: string } | null = null
   private told = { plan: '', usage: '', title: '' }
@@ -88,6 +90,9 @@ export class Bridge {
     if (chat) {
       const { turns } = chat
       turns.forEach((turn, i) => { this.turn(turn, i === turns.length - 1) })
+      this.passing(chat)
+      if (chat.remark && chat.remark !== this.remark) this.tell({ text: chat.remark.text, tone: 'warn' })
+      this.remark = chat.remark
       this.usage()
       const { name, lastMessageAt } = chat.session
       if (name && name !== this.told.title) {
@@ -180,6 +185,14 @@ export class Bridge {
     if (turn.response) this.text(turn.response.messageId ?? `${turn.turnId}:answer`, turn.response.text, 'agent_message_chunk')
   }
 
+  /** What is said only while it lasts, and stands nowhere in the chat: once in each turn. */
+  private passing(chat: Chat): void {
+    const { currentStatus, messages } = chat.session
+    if (!chat.isWorking || (currentStatus?.statusType !== 'waiting_for_tools' && currentStatus?.statusType !== 'model_at_work')) return
+    const asked = messages.findLast((message) => message.role === 'user')
+    this.text(`${asked?.sentAs ?? asked?.id ?? ''}:${currentStatus.statusType}:${currentStatus.message}`, escaped(clean(chat.status ?? '')), 'agent_thought_chunk')
+  }
+
   private plan(entries: PlanEntry[]): void {
     const sign = JSON.stringify(entries)
     if (sign === this.told.plan) return
@@ -223,7 +236,7 @@ export class Bridge {
   private step(step: ActivityItem): void {
     const id = idOf(step)
     const title = this.title(step)
-    const sign = [step.status, title, step.content?.length ?? 0, step.error?.length ?? 0, this.terminalOf(step)].join('|')
+    const sign = [step.status, title, step.content?.length ?? 0, step.error?.length ?? 0, this.terminalOf(step), this.nowIn(step)].join('|')
     const before = this.steps.get(id)
     if (before === sign) return
     this.steps.set(id, sign)
@@ -239,7 +252,7 @@ export class Bridge {
     const command = commandOf(step)
     const words = clean(command === null ? describeStep(step).text : command).trim()
     const [first = ''] = words.split('\n')
-    return `${step.parentId ? '↳ ' : ''}${first.slice(0, 300)}${first.length < words.length ? ' …' : ''}`
+    return `${step.parentId ? '↳ ' : ''}${first.slice(0, 300)}${first.length < words.length ? ' …' : ''}${step.status === 'backgrounded' ? ' (in the background)' : ''}`
   }
 
   private locations(step: ActivityItem): Pick<ToolCallUpdate, 'locations'> {
@@ -249,6 +262,8 @@ export class Bridge {
     const line = typeof offset === 'number' && offset > 0 ? Math.trunc(offset) : undefined
     return { locations: [{ path: resolve(this.folder, path), ...(line ? { line } : {}) }] }
   }
+
+  private nowIn(step: ActivityItem): string | undefined { return this.place.talk.chat?.nowIn(step) }
 
   private terminalOf(step: ActivityItem): string | null {
     return commandOf(step) === null ? null : this.place.terminals?.of(idOf(step), step.status === 'completed' || step.status === 'error') ?? null
@@ -269,6 +284,8 @@ export class Bridge {
     if (isChange(step)) return this.change(step)
     const answers = answeredQuestions(step)
     if (answers?.length) return [textContent(answers.map((one) => `**${escaped(clean(one.question))}**\n${escaped(clean(one.answer))}`).join('\n\n'))]
+    const now = this.nowIn(step)
+    if (now) return [...whole, textContent(escaped(clean(now)))]
     const kind = stepKind(step.toolName)
     const output = clean(step.content ?? '').trim()
     const links = linksOf(step, { workspaceId: this.place.talk.workspaceId, chatId: this.place.talk.chat?.id ?? '' }).map((content): ToolContent => ({ type: 'content', content }))

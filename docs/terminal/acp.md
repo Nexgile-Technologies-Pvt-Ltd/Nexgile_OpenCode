@@ -66,7 +66,8 @@ Options of `nexgile` go behind `acp`: `["acp", "--mode", "plan"]` begins each ch
   file as it stands in the editor. Before it changes that file the editor saves it, and then it gets the new text. What
   you typed is never written over: if you and a command of the agent changed the same file, yours stays and the agent is
   told.
-- **See each step** with what was read, run or found, and each **change as a difference** of the whole file.
+- **See each step** with what was read, run or found, and each **change as a difference** of the whole file. A task in the
+  background says so, and what it does at the moment.
 - **Watch a command while it runs**, in a terminal of the editor where it has some. Closing that terminal, or Ctrl+C in it,
   stops the command, and the agent is told that it was you.
 - **Allow one command and refuse another.** The question shows the whole command or the whole change. *Always* covers
@@ -89,13 +90,17 @@ Options of `nexgile` go behind `acp`: `["acp", "--mode", "plan"]` begins each ch
   in the other.
 
 When you close the editor, its work ends with it, a command that runs too. The chat stays, and you go on when you like.
-A chat in which nobody wrote anything is not kept.
+A chat in which nobody wrote anything is not kept. When the program or the computer stops in the middle of the work, open
+the chat again: what was done stands there, and a message that the agent did not get to read goes along with your next one.
 
 ## What an editor cannot show
 
 The protocol carries texts, differences, pictures, steps, lists and questions. For what has no place in it, the agent
 sends a **link** that opens the thing in the Nexgile app: a creation (an artifact), a film of a browser, a chat that the
 agent began beside this one.
+
+An editor also cannot take back what it has shown. When somebody takes the chat back to an earlier message, or deletes it in
+the app, the editor says so; open the chat again there to see it as it is now.
 
 **Keys are never asked for in an editor**, because the protocol would carry them in plain text through a program that is not
 ours. When a source needs a key, the agent says which one, and where to type it: in the app, or with
@@ -147,6 +152,11 @@ ours. When a source needs a key, the agent says which one, and where to type it:
   (`test/support/acp/editor.ts`), which checks each message in both directions against the published schema
   (`test/support/acp/schema.json`), refuses fields that the schema does not know, and refuses what the protocol forbids
   in words, such as a question that the editor did not say it can show.
+- `apps/terminal/test/acp-every-event.test.ts`: every kind of event, step and stored message of the engine, and what an
+  editor shows of it, or why it shows nothing. A new kind does not pass the typecheck before it has its line there.
+- `apps/terminal/test/e2e/acp-killed.e2e.ts`: the program, its engine or both are killed at a random moment, 30 times:
+  nothing is done twice or lost, and the chat goes on. `NEXGILE_KILL_SEED` repeats a run, `NEXGILE_KILL_RUNS` makes it
+  shorter.
 - `apps/terminal/test/e2e/acp.e2e.ts`: the program and the engine as they are, with a made-up model: a text that is not
   saved, questions, commands in terminals, a stop, an editor that is closed in the middle of a command, two chats, no
   model; the texts and the terminals also with the Claude engine.

@@ -179,6 +179,33 @@ describe('nexgile acp', () => {
     await model.close()
   }, 90_000)
 
+  it('stops the work also in its first moments, when the engine only prepares it', async () => {
+    const stopped = async (after: number, isClaude: boolean) => {
+      const command = 'echo x >> late.txt'
+      const { world, model } = isClaude
+        ? await withClaude([{ name: 'Bash', input: { command, description: 'Too late' } }])
+        : { world: await World.make({ script: [bash(command), reply('Nobody waits for this.')] }), model: null }
+      const { editor, close } = startEditor(world, { onQuestion: () => 'Yes' }, { args: ['--mode', 'manual'], env: IN_A_CONTAINER })
+      await editor.start()
+      const { id, shown } = await editor.begin(world.folder)
+      const turn = editor.prompt(id, 'Begin')
+      await Bun.sleep(after)
+      editor.cancel(id)
+      const reason = await turn
+      // Longer than any of the two engines takes to get to its first command
+      await Bun.sleep(4_000)
+      const result = { after, isClaude, reason, hasWorked: world.has('late.txt'), steps: [...shown.steps.values()].filter((one) => one.status === 'in_progress').length }
+      await close()
+      await model?.close()
+      return result
+    }
+    await World.make().then((world) => world.end())
+    for (const isClaude of [false, true]) {
+      const results = await Promise.all([0, 60, 200, 450].map((after) => stopped(after, isClaude)))
+      expect(results).toEqual(results.map(({ after }) => ({ after, isClaude, reason: 'cancelled', hasWorked: false, steps: 0 })))
+    }
+  }, 90_000)
+
   it('ends the work with the editor, also in the middle of a step, and leaves nothing running', async () => {
     const world = await World.make({ script: [bash('echo $$ > pid.txt; sleep 300; echo late > late.txt'), reply('Never said.')] })
     const { editor, close } = startEditor(world, {}, { args: ['--mode', 'bypass'] })
