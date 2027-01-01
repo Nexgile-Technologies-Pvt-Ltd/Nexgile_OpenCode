@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PhoneToolChat } from '@nexgile/shared/agent/phone-tool'
 import sharp from 'sharp'
+import { setLogWriters } from '../../log.ts'
 import { symbolOfNamedKey } from '../../screen/keys.ts'
 import { startHands } from '../../screen/own/hands.ts'
 import { keyOf } from '../../screen/own/keys.ts'
@@ -130,6 +131,21 @@ describe('an iPhone', () => {
     simulator!.kill()
     await until(() => phones.state().phones.length === 0)
     expect(phones.state().ended).toEqual({ how: 'failed', reason: expect.stringContaining('Apple\'s simulator was closed or ended by itself') })
+  }, 20_000)
+
+  test('one that never gets ready is ended after ten minutes, and the log has the last words of Apple', async () => {
+    const said: string[] = []
+    const restore = setLogWriters({ info: () => undefined, warn: () => undefined, error: (line) => said.push(line) })
+    try {
+      xcode({ bootError: 'Unable to lookup in current state: Booting' })
+      const phones = await phonesOn({}, 0.002)
+      await phones.start('iphone', CALLER)
+      await until(() => phones.state().ended !== undefined)
+      expect(phones.state().ended).toEqual({ how: 'hung', reason: 'The phone did not start in 1 minutes, so it was ended.' })
+      expect(said.find((line) => line.includes('phone.ended'))).toContain('so it was ended. Last: Unable to lookup in current state: Booting')
+    } finally {
+      restore()
+    }
   }, 20_000)
 
   test('a person touches, drags, turns the wheel and writes; its pictures come while they look', async () => {

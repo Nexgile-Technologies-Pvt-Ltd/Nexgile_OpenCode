@@ -107,6 +107,20 @@ async function machine(): Promise<void> {
   await run('the program as a customer uses it', test(`${PLATFORM}/native.integration.ts`), { as: 'administrator', env: { ...whole, TEST_DATABASE_URL }, minutes: 40 })
 }
 
+/**
+ * What a workspace on a company's own Windows or Mac does not have ("What does not work there" in docs/cloud/own-machines-windows-macos.md): the app shows it in
+ * grey, and the runner does not begin it. These tests speak of Linux alone (`/proc`, the certificates of Debian, a sandbox for each person).
+ */
+const NOT_THERE: Record<string, string> = {
+  'src/containers/': 'Docker needs Linux',
+  'src/side-services/': 'databases beside the workspace need Linux',
+  'src/layers/': 'the editor in the browser and the phones with Android, which come in layers, need Linux',
+  'src/web-editor/': 'the editor in the browser needs a sandbox for each person',
+  'src/tunnels/__tests__/shells.test.ts': 'SSH into the workspace needs a sandbox for each person',
+}
+/** These measure how long something takes, so nothing runs beside them. */
+const ALONE = ['src/__tests__/runner-boot.test.ts']
+
 /** Each file of the runner in a process of its own: one that crashes or hangs takes no other with it. */
 async function runner(): Promise<void> {
   const app = join(ROOT, 'apps/cloud-runner')
@@ -115,12 +129,16 @@ async function runner(): Promise<void> {
   const ownParts = ['test/own-system.integration.test.ts', 'src/screen/__tests__/own.test.ts', 'src/phone/__tests__/ios-real.test.ts']
   await run('the screen of this computer', test('./src/screen/__tests__/own.test.ts'), { cwd: app, env: pictures })
   if (isMac) await run('an iPhone in the simulator of Apple', test('./src/phone/__tests__/ios-real.test.ts'), { cwd: app, env: pictures, minutes: 25 })
-  const files = [...new Bun.Glob('{src,test}/**/*.test.ts').scanSync({ cwd: app })].map((f) => f.replaceAll('\\', '/')).filter((f) => !f.includes('/fixtures/') && !ownParts.includes(f)).sort()
+  const all = [...new Bun.Glob('{src,test}/**/*.test.ts').scanSync({ cwd: app })].map((f) => f.replaceAll('\\', '/')).filter((f) => !f.includes('/fixtures/') && !ownParts.includes(f)).sort()
+  const files = all.filter((file) => !Object.keys(NOT_THERE).some((part) => file.startsWith(part)))
+  for (const [part, why] of Object.entries(NOT_THERE)) results.push({ name: `not run: ${part}, ${all.filter((file) => file.startsWith(part)).length} files`, code: 0, seconds: 0, counts: why })
   const began = performance.now()
-  const waiting = [...files]
+  const waiting = files.filter((file) => !ALONE.includes(file))
   const ended: Result[] = []
+  const one = async (file: string) => void ended.push(await run(file, test(`./${file}`), { cwd: app, minutes: 4, quiet: true }))
+  for (const file of ALONE) await one(file)
   await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 1) }, async () => {
-    for (let file = waiting.shift(); file; file = waiting.shift()) ended.push(await run(file, test(`./${file}`), { cwd: app, minutes: 4, quiet: true }))
+    for (let file = waiting.shift(); file; file = waiting.shift()) await one(file)
   }))
   const failed = ended.filter((r) => r.code !== 0)
   results.push({ name: `the runner's own tests, ${files.length} files`, code: failed.length, seconds: Math.round((performance.now() - began) / 1000), counts: failed.map((r) => `\n    ${r.name}: ${r.counts || `exit ${r.code}`}`).join('') })
