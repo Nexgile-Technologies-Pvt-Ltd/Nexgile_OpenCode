@@ -43,8 +43,11 @@ export function SetPage({ area, me, rest }: ConsolePageProps) {
   /** The name of the set that somebody is deleting: when the answer gets lost, the Runtime knows it no more. */
   const leaving = useRef<string | null>(null)
   const known = useAnswer('case_sets.get', { params: { area: area.id, set } }, { every: (last) => (last?.set.state === 'making' ? MAKING_MS : EVERY_MS) })
+  const hasLeft = useRef(false)
   const onGone = (name: string): void => {
-    leaving.current = null
+    // the page knew it before the answer came, and has said it
+    if (hasLeft.current) return
+    hasLeft.current = true
     voice.say(t('caseSets.heard.deleted', { name: visible(name) }))
     leadOn(setsPath(area.id), { replace: true, isByPerson: true })
   }

@@ -216,9 +216,16 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
   /** Somebody is about to take it away on this page. Then it is no surprise that it is gone, also when the answer to that got lost. */
   const isGoing = useRef(false)
   const isGone = wasThere.current && error?.code === 'not_found'
+  /** Said once: when the page finds out, or when the answer comes, whichever is first. */
+  const isSaid = useRef(false)
+  const leave = (text: TextKey): void => {
+    if (isSaid.current) return
+    isSaid.current = true
+    goOn(without, text)
+  }
   useEffect(() => {
     if (!isGone) return
-    goOn(without, isGoing.current ? 'addresses.said.removed' : 'addresses.said.gone')
+    leave(isGoing.current ? 'addresses.said.removed' : 'addresses.said.gone')
     refreshList()
   }, [isGone])
   const closeEvent = (): void => {
@@ -235,7 +242,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] min-[88rem]:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <Box id={ADDRESS_HEADING} title={data ? nameOf(data.address) : t('addresses.title')} close={() => address.go(pathTo(area.id, without))}>
-        <KnownPart known={known} isSecond>
+        <KnownPart known={isGone ? { ...known, error: null } : known} isSecond>
           {data && (
             <>
               {data.address.state === 'gone' && <Notice kind="bad">{t(data.address.isOwn ? 'addresses.gone.own' : 'addresses.gone')}</Notice>}
@@ -252,9 +259,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
                     onSaved={(text) => say({ text }, asked)}
                     onSent={onSent}
                     onGoing={(is) => (isGoing.current = is)}
-                    onRemoved={(text) => {
-                      goOn(without, text)
-                    }}
+                    onRemoved={leave}
                   />
                 ) : (
                   <div className="space-y-4">

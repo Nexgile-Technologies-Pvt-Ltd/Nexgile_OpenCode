@@ -1,12 +1,13 @@
 /** What every page of the Console works with: the Runtime, the address, the language. Made once in `main.tsx`, and by tests for themselves. */
 import { Leaving, type LeavingWindow } from '@nexgile/ui/leaving'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream } from '../api/client.ts'
+import { ApiError, createClient, createFetchFile, createOpenStream, type Answer, type CallInput, type Client, type ClientOptions, type FetchFile, type OpenStream, Unreachable } from '../api/client.ts'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
 import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } from '../i18n/index.ts'
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
+import { MissedOnes } from './missed.ts'
 import { createMemory, languageCookie, type Memory } from './storage.ts'
 import { Voice } from './voice.ts'
 import { watchUse } from './last-use.ts'
@@ -23,6 +24,7 @@ export interface Console {
   address: Address
   memory: Memory
   voice: Voice
+  missed: MissedOnes
 }
 
 export interface ConsoleOptions {
@@ -54,7 +56,7 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   const connection = new Connection({ build, probe: () => client('me.get'), isLeaving: () => leaving.isNow, ...options.connection })
   const voice = new Voice()
   const answers = new Answers(client, options.connection?.now, isStranger, () => voice.hold())
-  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, memory, voice }
+  return { client, openStream: createOpenStream(asks), fetchFile: createFetchFile(asks), connection, leaving, answers, address, memory, voice, missed: new MissedOnes() }
 }
 
 /** The one that somebody has chosen in this browser, else that of the browser. */
@@ -131,6 +133,29 @@ export function InLanguage({ language: first, children }: { language: Language; 
 export function InOtherWords({ words, children }: { words(texts: Texts): Texts; children: ReactNode }) {
   const shared = useConsole()
   const own = useMemo<Shared>(() => ({ ...shared, texts: words(shared.texts) }), [shared, words])
+  return <Context.Provider value={own}>{children}</Context.Provider>
+}
+
+/** What a page sent, and what was refused or got lost after its person has gone on to another one, is said there (`missed.ts`). Where it leads on then: `useWayOn`. */
+export function FromHere({ children }: { children: ReactNode }) {
+  const shared = useConsole()
+  usePlace()
+  const { pages } = shared.address
+  const own = useMemo<Shared>(() => {
+    const { address, missed } = shared
+    const client: Client = (id, ...rest) => {
+      if (API_ROUTES[id].method === 'GET') return shared.client(id, ...rest)
+      const from = { page: document.querySelector('main h1')?.textContent ?? '', to: address.here().slice(1) }
+      return shared.client(id, ...rest).catch((error: unknown) => {
+        // what somebody deletes that is not there any more is deleted
+        const isDone = error instanceof ApiError && error.code === 'not_found' && API_ROUTES[id].method === 'DELETE'
+        // anything else is a request that the page broke off itself
+        if (address.pages !== pages && !isDone && (error instanceof ApiError || error instanceof Unreachable)) missed.set([...missed.get(), { ...from, what: id, why: error }])
+        throw error
+      })
+    }
+    return { ...shared, client }
+  }, [shared, pages])
   return <Context.Provider value={own}>{children}</Context.Provider>
 }
 

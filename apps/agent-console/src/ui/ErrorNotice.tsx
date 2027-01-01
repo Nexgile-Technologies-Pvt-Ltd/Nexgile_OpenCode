@@ -28,6 +28,8 @@ const WHY: Record<string, TextKey> = {
 
 type Said = Pick<ApiError, 'code' | 'requestId'> & { reason?: string | null }
 
+export const wordsOfError = (error: Said, isPage = false): TextKey => (isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : (WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other'))
+
 /** Why the Runtime said no, read out as soon as it stands there. `isPage`: to what the address of a page asks for, and not to something that a person sent. */
 export function ErrorNotice({ error, isPage = false }: { error: Said; isPage?: boolean }) {
   return (
@@ -43,7 +45,7 @@ export function ErrorWords({ error, isPage = false }: { error: Said; isPage?: bo
   const { answers } = useConsole()
   useLayoutEffect(() => answers.says(error, isPage), [answers, error, isPage])
   const wasSignedOut = useWasSignedOut(error)
-  const words = isPage && error.code === 'bad_request' ? 'shell.error.badAddress' : (WHY[error.reason ?? ''] ?? WORDS[error.code] ?? 'shell.error.other')
+  const words = wordsOfError(error, isPage)
   return (
     <Notice kind="bad" title={t(wasSignedOut ? 'shell.error.wasSignedOut' : words)}>
       {!wasSignedOut && words === 'shell.error.notTaken' && <p>{t('shell.error.notTaken.more')}</p>}

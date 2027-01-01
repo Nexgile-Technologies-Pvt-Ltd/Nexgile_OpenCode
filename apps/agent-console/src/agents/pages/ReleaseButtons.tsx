@@ -96,15 +96,16 @@ export function RetireButton({ area, package: name, release, at, refresh, isActi
   )
 }
 
-/** `onLost`: no answer came. The release is gone then, or it is still there. */
-export function DeleteButton({ area, package: name, release, at, refresh, onLost, onDone }: ButtonProps & { onLost(): void; onDone(): void }) {
+/** `onLeave`: it is on its way out, until the Runtime says no. Without an answer it is gone, or still there. */
+export function DeleteButton({ area, package: name, release, at, refresh, onLeave, onDone }: ButtonProps & { onLeave(is: boolean): void; onDone(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const send = async (reason: string): Promise<void> => {
+    onLeave(true)
     try {
       await client('releases.delete', { params: { area, release: release.id }, body: { reason } })
     } catch (error) {
-      if (!(error instanceof ApiError)) onLost()
+      if (error instanceof ApiError) onLeave(false)
       throw error
     }
   }

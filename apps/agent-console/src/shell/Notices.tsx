@@ -1,6 +1,7 @@
 /** What is said over every page: the Runtime does not answer, or there is a new version. That the session is over says `SignedOutDialog.tsx`. */
-import { useRef, type ReactNode } from 'react'
-import { useConnection, useTexts } from '../state/console.tsx'
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { withLateTexts } from '../i18n/index.ts'
+import { useConnection, useConsole, useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { clockIn } from '../ui/time.ts'
@@ -34,6 +35,22 @@ export function Notices({ children }: { children?: ReactNode }) {
       <div role="alert" className="empty:hidden">
         {children}
       </div>
+      <Missed />
     </div>
   )
+}
+
+/** What was refused after its person had left the page. It hardly ever happens, so its words come when there is something to say, or when the Runtime is back. */
+function Missed() {
+  const { missed, connection } = useConsole()
+  const isWanted = useSyncExternalStore(missed.subscribe, missed.get, missed.get).length > 0
+  const [Lines, setLines] = useState<ComponentType | null>(null)
+  const isMissing = isWanted && Lines === null
+  useEffect(() => {
+    if (!isMissing) return
+    const load = (): void => void withLateTexts(import('./MissedNotices.tsx'), 'connections.check', 'guard', 'missed').then(({ MissedNotices }) => setLines(() => MissedNotices), () => undefined)
+    load()
+    return connection.onBack(load)
+  }, [isMissing, connection])
+  return Lines && <Lines />
 }

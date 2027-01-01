@@ -4,6 +4,8 @@ import { Address, areaPath, pathAtWork, placeOf, workPath } from '../state/addre
 import { Answers } from '../state/answers.ts'
 import { Connection, type Answered } from '../state/connection.ts'
 import { createConsole } from '../state/console.tsx'
+import { MissedOnes, type Missed } from '../state/missed.ts'
+import { toSay } from '../state/quiet.ts'
 import { createMemory, languageCookie } from '../state/storage.ts'
 
 const WELL: Answered = { reached: true, signedOut: false, build: 'b1' }
@@ -577,10 +579,57 @@ describe('the address', () => {
     address.go('areas/finance/access')
     expect(address.cameBackFrom).toBeNull()
   })
+  test('who has come back to a form and begun with the next one is not taken to the list', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/requests/new')
+    const address = new Address({ base: '/agents/', window })
+    const leadOn = address.wayOn()
+    address.go('areas/finance/requests')
+    window.back()
+    expect(leadOn('areas/finance/requests')).toBe(false)
+    expect(address.here()).toBe('/areas/finance/requests/new')
+    expect(address.wayOn()('areas/finance/requests')).toBe(true)
+    expect(address.here()).toBe('/areas/finance/requests')
+  })
+  test('it counts the pages that were opened, and another question is the same page', () => {
+    const window = windowAt('https://tools.example.com/agents/areas/finance/inbox/a1')
+    const address = new Address({ base: '/agents/', window })
+    address.go('areas/finance/inbox/a1?tab=2')
+    expect(address.pages).toBe(0)
+    address.go('areas/finance/runs')
+    window.back()
+    expect(address.pages).toBe(2)
+  })
   test('where a sign-in comes back to', () => {
     expect(new Address({ base: '/agents/', window: windowAt('https://tools.example.com/agents') }).here()).toBe('/')
     expect(new Address({ base: '/agents/', window: windowAt('https://tools.example.com/agents/areas/finance/inbox?tab=2') }).here()).toBe('/areas/finance/inbox?tab=2')
   })
+})
+
+describe('what somebody sent and did not wait for', () => {
+  const from = { page: 'Round 12', to: 'areas/finance/rounds/r12', what: 'quality_rounds.change' } as const
+  const no = (code: string): ApiError => new ApiError(403, code, 'No.', [], 'r-1')
+
+  test('is said once for each mistake, and the newest at the end', () => {
+    const missed = new MissedOnes()
+    const add = (...more: Missed[]): void => missed.set([...missed.get(), ...more])
+    let told = 0
+    const off = missed.subscribe(() => told++)
+    const first = { ...from, why: no('forbidden') }
+    // a part of a page that is loaded by itself hears of the same one
+    add(first, { ...first })
+    // a look at something that they have left
+    add({ ...from, what: 'quality_rounds.look', why: no('forbidden') })
+    add({ ...from, why: new Unreachable(true) })
+    add({ ...from, what: 'quality_rounds.delete', why: no('forbidden') })
+    const said = (): string[] => toSay(missed.get()).map(({ what, why }) => `${what} ${why.name}`)
+    expect(said()).toEqual(['quality_rounds.change ApiError', 'quality_rounds.change Unreachable', 'quality_rounds.delete ApiError'])
+    // pressed once more, and refused for the same reason
+    add({ ...from, why: no('forbidden') })
+    expect(said()).toEqual(['quality_rounds.change Unreachable', 'quality_rounds.delete ApiError', 'quality_rounds.change ApiError'])
+    expect(told).toBe(5)
+    off()
+  })
+
 })
 
 describe('what the browser remembers', () => {

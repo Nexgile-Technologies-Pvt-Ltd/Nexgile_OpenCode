@@ -88,6 +88,9 @@ export class Address {
   private readonly wentTo = new Map<string, string>()
   /** After the button "back": the address to which they had gone from this page. The link to it is where they were. */
   cameBackFrom: string | null = null
+  /** Counts the pages that were opened. Whoever goes back to one has it anew. What stands behind the "?" opens no other page, as it does for `visits`. */
+  pages = 0
+  private at: string
   private readonly moved = (): void => {
     this.hasMoved = true
     this.visits++
@@ -99,6 +102,9 @@ export class Address {
   }
   private readonly show = (): void => {
     this.place = this.read()
+    const { pathname } = this.window.location
+    if (pathname !== this.at) this.pages++
+    this.at = pathname
     for (const listener of this.listeners) listener()
   }
 
@@ -106,6 +112,7 @@ export class Address {
     this.base = base
     this.window = window
     this.place = this.read()
+    this.at = window.location.pathname
     window.addEventListener('popstate', this.popped)
   }
 
@@ -155,12 +162,12 @@ export class Address {
   /**
    * `go` for what leads on when an answer comes, such as to what was made, or back to the list after a deletion. Taken at the press, it goes only as long as the person is
    * still there: whoever went on to another page before the answer came stays on that page. Only from what is gone they are led to its list, also when they went away and came
-   * back. It says whether it went.
+   * back; from a form for a new one they are not, because they may have begun with the next. It says whether it went.
    */
   wayOn(): (path: string, options?: Going) => boolean {
     const [visits, from] = [this.visits, withoutQuestion(this.here())]
     return (path, options) => {
-      const isGone = withoutQuestion(this.here()) === from && from.startsWith(`/${withoutQuestion(path)}/`)
+      const isGone = withoutQuestion(this.here()) === from && !from.endsWith('/new') && from.startsWith(`/${withoutQuestion(path)}/`)
       if (this.visits !== visits && !isGone) return false
       this.go(path, options)
       return true
