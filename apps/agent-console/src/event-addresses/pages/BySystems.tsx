@@ -8,7 +8,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { useAfter } from '../../schedules/pages/use-soon.ts'
 import { Box } from '../../starts/pages/Box.tsx'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -195,6 +195,13 @@ interface BelowProps {
   say(what: Done, at: Asked): void
 }
 
+/** After an answer: whoever has opened another one by then stays with it, and reads there what was done. */
+function useGoOn(area: AreaOfMe, say: BelowProps['say']): (to: Asked, text: TextKey) => void {
+  const { address } = useConsole()
+  const leadOn = useWayOn()
+  return (to, text) => say({ text }, leadOn(pathTo(area.id, to)) ? to : askedOf(address.query()))
+}
+
 function One({ area, me, id, event, asked, changes, refreshList, say }: BelowProps & { id: string; event: string; changes: number }) {
   const { t } = useTexts()
   const { address } = useConsole()
@@ -202,6 +209,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
   const known = useAnswer('event_addresses.get', { params: { area: area.id, address: id } })
   useAfter(changes, known.refresh)
   const { data, error } = known
+  const goOn = useGoOn(area, say)
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
   const wasThere = useRef(false)
   if (data) wasThere.current = true
@@ -210,8 +218,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
   const isGone = wasThere.current && error?.code === 'not_found'
   useEffect(() => {
     if (!isGone) return
-    say({ text: isGoing.current ? 'addresses.said.removed' : 'addresses.said.gone' }, without)
-    address.go(pathTo(area.id, without))
+    goOn(without, isGoing.current ? 'addresses.said.removed' : 'addresses.said.gone')
     refreshList()
   }, [isGone])
   const closeEvent = (): void => {
@@ -246,8 +253,7 @@ function One({ area, me, id, event, asked, changes, refreshList, say }: BelowPro
                     onSent={onSent}
                     onGoing={(is) => (isGoing.current = is)}
                     onRemoved={(text) => {
-                      say({ text }, without)
-                      address.go(pathTo(area.id, without))
+                      goOn(without, text)
                     }}
                   />
                 ) : (
@@ -309,6 +315,7 @@ function NewOne({ area, me, asked, refreshList, say }: BelowProps) {
   const { address } = useConsole()
   const choices = useAnswer('event_addresses.choices', { params: { area: area.id } })
   const tried = usePasted()
+  const goOn = useGoOn(area, say)
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
   const mayStart = choices.data?.workflows.some(({ whyNot }) => whyNot === null) ?? false
   return (
@@ -327,8 +334,7 @@ function NewOne({ area, me, asked, refreshList, say }: BelowProps) {
               onSaved={(text, id) => {
                 // among a thousand others it would not be seen, so the list begins anew
                 const to: Asked = text === 'addresses.said.waits' ? without : { ...NOTHING, open: { kind: 'address', address: id, event: '' } }
-                say({ text }, to)
-                address.go(pathTo(area.id, to))
+                goOn(to, text)
               }}
               onSent={() => undefined}
               onRemoved={() => undefined}

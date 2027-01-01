@@ -11,7 +11,7 @@ import { type ConsolePageProps, maySee } from '../../pages/index.ts'
 import { addressOf, type Filter } from '../../runs/filter.ts'
 import { tagOf } from '../../runs/lengths.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { failureOf, isHeard, Lost } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -228,7 +228,8 @@ interface JudgesProps {
 function Judges({ area, look, isOld, asked: { which, agents, judges: wanted, most }, usualName }: JudgesProps) {
   const texts = useTexts()
   const { t, language } = texts
-  const { client, address, voice } = useConsole()
+  const { client, voice } = useConsole()
+  const leadOn = useWayOn()
   const id = useId()
   /** What somebody has turned. All others are as they were at first. */
   const [turned, setTurned] = useState<Readonly<Record<string, boolean>>>({})
@@ -250,7 +251,7 @@ function Judges({ area, look, isOld, asked: { which, agents, judges: wanted, mos
   const hasArrived = lost !== null && there.data !== undefined
   const open = (): void => {
     voice.say(t('rounds.heard.begun'))
-    address.go(roundPath(area, round))
+    leadOn(roundPath(area, round))
   }
   useEffect(() => {
     if (hasArrived) open()

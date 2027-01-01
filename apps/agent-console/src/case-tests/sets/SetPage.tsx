@@ -8,7 +8,7 @@ import { CARD } from '../../ui/card.ts'
 import { filterOf } from '../../runs/filter.ts'
 import { tagOf } from '../../runs/lengths.ts'
 import { type Times, timesIn } from '../../runs/times.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { useActWith } from '../../ui/act.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -38,6 +38,7 @@ export function SetPage({ area, me, rest }: ConsolePageProps) {
   const set = rest[1]!
   const { t } = useTexts()
   const { address, voice } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
   /** The name of the set that somebody is deleting: when the answer gets lost, the Runtime knows it no more. */
   const leaving = useRef<string | null>(null)
@@ -45,7 +46,7 @@ export function SetPage({ area, me, rest }: ConsolePageProps) {
   const onGone = (name: string): void => {
     leaving.current = null
     voice.say(t('caseSets.heard.deleted', { name: visible(name) }))
-    address.go(setsPath(area.id), { replace: true, isByPerson: true })
+    leadOn(setsPath(area.id), { replace: true, isByPerson: true })
   }
   const isGone = known.error?.status === 404
   useEffect(() => {

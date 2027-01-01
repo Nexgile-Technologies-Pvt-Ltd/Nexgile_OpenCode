@@ -11,6 +11,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, STUDIO_STORE_AREAS, type StudioStoreEntry } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
+import { useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -172,6 +173,7 @@ export function StoreView({ entries, ready, wanted, onWanted, orgSlug, isPersona
 }
 
 function OpenStore({ client }: { client: StudioClient }) {
+  const { t } = useTranslation()
   const org = useCurrentOrg()
   const wanted = wantedOf(useShellSearch())
   const read = useCallback((signal: AbortSignal) => client.call('studio.store.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
@@ -181,9 +183,12 @@ function OpenStore({ client }: { client: StudioClient }) {
   // One list with the projects for each industry too (LIB-4)
   const groupsOn = useGroupsOn(org.orgId)
   const isAll = groupsOn.has('lib')
+  const isSaid = useFlagOffByDefault('studio.gaps.lib', org.orgId) !== 'wait'
   const ready = useMemo(() => readyOnShelf(summaries, groupsOn), [summaries, groupsOn])
   const off = useWhileOn(own.error, org.orgId)
   if (off) return off
+  // Two pages with a search each: whoever types into the first one at once would lose the words to the second
+  if (!isSaid) return <LoadingRows className="p-4 sm:p-8" label={t('studio.store.loading')} />
   const view: StoreViewProps = {
     entries: own.value?.entries ?? null, error: own.error, onRetry: own.again, ready, wanted, orgSlug: org.slug, isPersonal: org.personal === true,
     onWanted: (next) => navigateShell(wantedPath(org.slug, { ...wanted, ...next }), { replace: true }), mayPutIn: memberAllows(org, 'studio.project.create'), mayApprove: memberAllows(org, 'studio.store.approve'),

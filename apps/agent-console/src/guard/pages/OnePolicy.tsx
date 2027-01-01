@@ -5,7 +5,7 @@ import { useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useSettings } from '../../settings/pages/state.ts'
 import { personName, type Setting } from '../../settings/words.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -27,7 +27,8 @@ interface Props {
 const ofGuards = <T extends { name: string }>(all: readonly T[]): T[] => all.filter(({ name }) => name.startsWith(settingOf('')))
 
 export function NewPolicy({ area, me }: Props) {
-  const { address, texts: { t } } = useConsole()
+  const { texts: { t } } = useConsole()
+  const leadOn = useWayOn()
   const { known, settings, shared } = useSettings(area, me, () => {})
   return (
     <Page title={t('guard.new')} known={known} above={<ToAll area={area} />}>
@@ -36,7 +37,7 @@ export function NewPolicy({ area, me }: Props) {
         <div className="max-w-4xl">
           <PolicyForm
             {...shared} of={area} setting={null} settings={ofGuards(settings)} proposals={ofGuards(shared.proposals)}
-            onKept={(name, waits) => address.go(waits ? `${guardPath(area.id)}?said=waits` : `${guardPath(area.id, 'policies', name)}?said=made`)}
+            onKept={(name, waits) => leadOn(waits ? `${guardPath(area.id)}?said=waits` : `${guardPath(area.id, 'policies', name)}?said=made`)}
           />
         </div>
       )}
@@ -51,7 +52,8 @@ export function OnePolicy({ area, me, name, isChange }: Props & { name: string; 
 }
 
 function Changeable({ area, me, name, isChange }: Props & { name: string; isChange: boolean }) {
-  const { address, texts: { t } } = useConsole()
+  const { texts: { t } } = useConsole()
+  const leadOn = useWayOn()
   const { known, settings, shared } = useSettings(area, me, () => {})
   const setting = settings.find((one) => one.name === settingOf(name))
   const all = { ...shared, settings: ofGuards(settings), proposals: ofGuards(shared.proposals) }
@@ -62,7 +64,7 @@ function Changeable({ area, me, name, isChange }: Props & { name: string; isChan
       {setting && (
         <div className="max-w-4xl space-y-4">
           <Waits area={area} setting={setting} settings={all} />
-          <PolicyForm {...all} of={area} setting={setting} onKept={(_, waits) => address.go(`${guardPath(area.id, 'policies', name)}?said=${waits ? 'waits' : 'changed'}`)} />
+          <PolicyForm {...all} of={area} setting={setting} onKept={(_, waits) => leadOn(`${guardPath(area.id, 'policies', name)}?said=${waits ? 'waits' : 'changed'}`)} />
         </div>
       )}
     </Page>
@@ -226,7 +228,8 @@ function Rules({ policy }: { policy: unknown }) {
 }
 
 function TakeAway({ area, name, setting, settings, onOpen }: { area: AreaOfMe; name: string; setting: Setting; settings: PolicySettings; onOpen(): void }) {
-  const { client, address, texts: { t } } = useConsole()
+  const { client, texts: { t } } = useConsole()
+  const leadOn = useWayOn()
   const sending = useSending({ ...settings, setting })
   const [isGone, setGone] = useState(false)
   return (
@@ -245,7 +248,7 @@ function TakeAway({ area, name, setting, settings, onOpen }: { area: AreaOfMe; n
         if (isGone) return
         setGone(true)
         settings.refresh()
-        address.go(`${guardPath(area.id)}?said=${sending.waits() ? 'waits' : 'gone'}`)
+        leadOn(`${guardPath(area.id)}?said=${sending.waits() ? 'waits' : 'gone'}`)
       }}
     >
       <p className="text-label">{t('guard.takeAway.more')}</p>

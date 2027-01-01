@@ -152,6 +152,13 @@ export function usePlace(): Place {
   return useSyncExternalStore(address.subscribe, address.get, address.get)
 }
 
+/** `Address.wayOn` for a page that a part of it tells that something is done: the press is further down then, and where the person pressed is where this was drawn. */
+export function useWayOn(): ReturnType<Address['wayOn']> {
+  const { address } = useConsole()
+  const visits = useSyncExternalStore(address.subscribe, () => address.visits, () => 0)
+  return useMemo(() => address.wayOn(), [address, visits])
+}
+
 /** How old an answer may be when a page opens and shows it without asking anew, unless something was changed since. */
 const FRESH_MS = 2000
 /** Several parts of a page that show the same answer hear the same news one after the other: the first of them asks for all. */

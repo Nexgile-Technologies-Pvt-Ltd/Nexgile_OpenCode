@@ -8,7 +8,7 @@ import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { MemoryTabs } from '../../kept/pages/MemoryTabs.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -36,6 +36,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address, client } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
   const mayRepair = maySee({ needs: 'memory.repair' }, ofPerson.roles)
   const query = address.query()
@@ -114,7 +115,7 @@ export function RepairPage({ area: ofPerson }: { area: AreaOfMe }) {
                     at={known.at}
                     said={() => (begun.current ? begunText(texts, begun.current) : t('memoryRepair.deleteAll.done'))}
                     onDone={() => {
-                      if (after !== '') address.go(pathOf({}), { replace: true })
+                      if (after !== '') leadOn(pathOf({}), { replace: true })
                       void refresh()
                     }}
                     goesAway

@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -40,6 +40,7 @@ export function RoundPage({ area, me, rest }: ConsolePageProps) {
   const round = rest[1]!
   const { t } = useTexts()
   const { address, voice } = useConsole()
+  const leadOn = useWayOn()
   usePlace()
   /** The name of the round whose deletion got no answer. */
   const lost = useRef<string | null>(null)
@@ -48,7 +49,7 @@ export function RoundPage({ area, me, rest }: ConsolePageProps) {
   const known = useAnswer('quality_rounds.get', { params: { area: area.id, round }, query: { ...(other && { with: other }) } }, { every: (last) => (last?.round.state === 'working' ? WORKING_MS : OVER_MS) })
   const onGone = (name: string): void => {
     voice.say(t('rounds.heard.deleted', { name: visible(name) }))
-    address.go(roundsPath(area.id), { replace: true, isByPerson: true })
+    leadOn(roundsPath(area.id), { replace: true, isByPerson: true })
   }
   const isGone = known.error?.code === 'not_found'
   useEffect(() => {

@@ -81,6 +81,7 @@
     "./focus-when-gone": "./src/lib/focus-when-gone.ts",
     "./focus-new-lines": "./src/lib/focus-new-lines.ts",
     "./late-answers": "./src/lib/late-answers.ts",
+    "./late-moves": "./src/lib/late-moves.ts",
     "./late-drawing": "./src/lib/late-drawing.ts",
     "./high-contrast": "./src/lib/high-contrast.ts",
     "./translator": "./src/lib/translator.ts",

@@ -9,7 +9,7 @@ import { toldSentence } from '../../runs/budget.ts'
 import { Box } from '../../starts/pages/Box.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
+import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts, useWayOn } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
 import { FIELD } from '../../ui/field.ts'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -189,12 +189,20 @@ interface BelowProps {
   say(text: TextKey, at: Asked, done?: DoneWith): void
 }
 
+/** After an answer: whoever has opened another one by then stays with it, and reads there what was done. */
+function useGoOn(area: AreaOfMe, say: BelowProps['say']): (to: Asked, text: TextKey) => void {
+  const { address } = useConsole()
+  const leadOn = useWayOn()
+  return (to, text) => say(text, leadOn(pathTo(area.id, to)) ? to : askedOf(address.query()))
+}
+
 function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowProps & { id: string; mayAct: boolean }) {
   const { t } = useTexts()
   const { address } = useConsole()
   const known = useAnswer('schedules.get', { params: { area: area.id, schedule: id } })
   useAfter(changes, known.refresh)
   const { data, error } = known
+  const goOn = useGoOn(area, say)
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
   const wasThere = useRef(false)
   if (data) wasThere.current = true
@@ -203,8 +211,7 @@ function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowPr
   const isGone = wasThere.current && error?.code === 'not_found'
   useEffect(() => {
     if (!isGone) return
-    say(isGoing.current ? 'schedules.said.removed' : 'schedules.said.gone', without)
-    address.go(pathTo(area.id, without))
+    goOn(without, isGoing.current ? 'schedules.said.removed' : 'schedules.said.gone')
     refreshList()
   }, [isGone])
   const isCall = data?.schedule.call != null
@@ -239,8 +246,7 @@ function One({ area, me, id, asked, changes, mayAct, refreshList, say }: BelowPr
                     onSaved={(text) => say(text, asked)}
                     onGoing={(is) => (isGoing.current = is)}
                     onRemoved={(text) => {
-                      say(text, without)
-                      address.go(pathTo(area.id, without))
+                      goOn(without, text)
                     }}
                   />
                 ) : (
@@ -288,6 +294,7 @@ function NewOne({ area, me, asked, changes, refreshList, say }: BelowProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   const choices = useAnswer('schedules.choices', { params: { area: area.id } })
+  const goOn = useGoOn(area, say)
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
   const isCall = asked.open.kind === 'new' && asked.open.isCall === true
   const isPossible = choices.data ? (isCall ? choices.data.connections.length > 0 : choices.data.workflows.some(({ whyNot }) => whyNot === null)) : false
@@ -320,8 +327,7 @@ function NewOne({ area, me, asked, changes, refreshList, say }: BelowProps) {
               onSaved={(text, id) => {
                 // among a thousand others it would not be seen, so the list begins anew
                 const to: Asked = text === 'schedules.said.waits' ? without : { ...NOTHING, open: { kind: 'schedule', schedule: id } }
-                say(text, to)
-                address.go(pathTo(area.id, to))
+                goOn(to, text)
               }}
               onRemoved={() => undefined}
             />

@@ -55,6 +55,50 @@ test('on a phone, from the link in the mail to the decision: what happens, that 
   await context.close()
 })
 
+test('whoever says yes and goes on before the answer comes stays where they are, and reads in the inbox what became of it', async ({ context, bench }) => {
+  const role = newRole()
+  const [first, second, third] = [await bench.tell('ask', { role, caseKey: 'INV-1', hours: 30 }), await bench.tell('ask', { role, caseKey: 'INV-2', hours: 60 }), await bench.tell('ask', { role, caseKey: 'INV-3', hours: 90 })]
+  const { page } = await open(bench, context, role, first.id, 'Mia', ['approver', 'operator'])
+  let answer = (): void => {}
+  await page.route(/\/decide$/, async (route) => {
+    const response = await route.fetch()
+    await new Promise<void>((done) => (answer = done))
+    await route.fulfill({ response })
+  })
+  /** The answer comes, and what the page would do with it: it asks which one waits next. */
+  const arrives = async () => {
+    const next = page.waitForResponse((response) => /\/inbox(?:\?|$)/.test(response.url()))
+    answer()
+    await (await next).finished()
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  }
+  const sayYes = async () => {
+    await expect(yes(page)).toBeVisible()
+    await settled(page)
+    await yes(page).click()
+  }
+  const pages = page.getByRole('navigation', { name: 'Pages' })
+
+  await sayYes()
+  await pages.getByRole('link', { name: 'Runs', exact: true }).click()
+  await expect(h1(page)).toHaveText('Runs')
+  await arrives()
+  await expect(page).toHaveURL(/\/finance\/runs$/)
+  await expect(h1(page)).toHaveText('Runs')
+  expect(await stateOf(page, bench, first.id)).toMatchObject({ state: 'given' })
+
+  // with another one open, this one stays, and the page says what became of the last
+  await page.goto(place(bench, second.id))
+  await sayYes()
+  await pages.getByRole('link', { name: /^Inbox/ }).click()
+  await main(page).getByRole('listitem').filter({ hasText: 'INV-3' }).getByRole('link').click()
+  await expect(page).toHaveURL(new RegExp(third.id))
+  await arrives()
+  await expect(main(page)).toContainText(/You said yes to “Book the refund/)
+  await expect(page).toHaveURL(new RegExp(third.id))
+  await expect(yes(page)).toBeVisible()
+})
+
 test('the list: filters in the address, new entries wait behind a button, and one that is decided keeps its place', async ({ context, bench }) => {
   const role = newRole()
   const first = await bench.tell('ask', { role, caseKey: 'INV-1', hours: 30 })

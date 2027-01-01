@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { CaseTestPart } from '../../case-tests/pages/CaseTest.tsx'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -41,6 +41,7 @@ export interface AgentPartProps {
 
 export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathOf, isPressed }: AgentPartProps) {
   const { address } = useConsole()
+  const leadOn = useWayOn()
   const texts = useTexts()
   const { t } = texts
   const part = useRef<HTMLDivElement>(null)
@@ -144,7 +145,7 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
             key={test} area={area} me={me} test={test} isNew={isNew} onChanged={() => setChanges((count) => count + 1)}
             onGone={() => {
               setChanges((count) => count + 1)
-              address.go(testAt(null))
+              leadOn(testAt(null))
               document.getElementById(RUNS_HEADING)?.focus()
             }}
           />

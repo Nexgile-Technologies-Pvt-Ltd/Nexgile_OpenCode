@@ -4,7 +4,7 @@ import { ApiError } from '../../api/client.ts'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { areaPath } from '../../state/address.ts'
-import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
+import { type Shown, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -20,7 +20,8 @@ import { Marks } from './ServerList.tsx'
 
 export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string; known: Shown<Servers> }) {
   const { t } = useTexts()
-  const { address, voice } = useConsole()
+  const { voice } = useConsole()
+  const leadOn = useWayOn()
   const connection = known.data?.connections.find((one) => one.name === name)
   const isGone = known.data !== undefined && !connection
   const [isUnsure, setUnsure] = useState(false)
@@ -29,7 +30,7 @@ export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string
   useEffect(() => {
     if (!wasRemoved) return
     voice.say(t('mcp.removed', { name: visible(name) }))
-    address.go(serversPath(area.id))
+    leadOn(serversPath(area.id))
   }, [wasRemoved])
   if (isGone) {
     return (
@@ -53,7 +54,8 @@ export function ServerPage({ area, name, known }: { area: AreaOfMe; name: string
 
 function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; connection: Connection; servers: Servers; known: Shown<Servers>; onUnsure(): void }) {
   const { t } = useTexts()
-  const { address, voice, client } = useConsole()
+  const { voice, client } = useConsole()
+  const leadOn = useWayOn()
   const mayChange = connection.from === 'page' && servers.canSave && maySee({ needs: 'mcp_servers.save' }, area.roles)
   const mayLook = maySee({ needs: 'mcp_servers.look_again' }, area.roles)
   /** The change that the form began with, or that it has made itself. */
@@ -101,7 +103,7 @@ function One({ area, connection, servers, known, onUnsure }: { area: AreaOfMe; c
               at={known.at}
               said={() => t('mcp.removed', { name: visible(connection.name) })}
               onDone={() => {
-                address.go(list)
+                leadOn(list)
                 void known.refresh()
               }}
             >
