@@ -60,7 +60,7 @@ class FakeGitHub implements PrWatchGitHub {
   /** THR-16: other PRs (another repository's), by number; #7 is `view`. */
   readonly others = new Map<number, PrView>()
   inline: PrInlineComment[] = []
-  merges: Array<{ method: ThreadMergeMethod; head: string }> = []
+  merges: Array<{ method: ThreadMergeMethod; head: string; for?: readonly string[] }> = []
   /** THR-16: the PRs merged, in order. */
   merged: number[] = []
   refuseMerge?: string
@@ -488,7 +488,7 @@ describe('Merge when ready', () => {
       await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
       await watcher.poll('ws', projectId, th.id)
       await runner.settled()
-      expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
+      expect(github.merges).toEqual([{ method: 'squash', head: HEAD, for: ['ana'] }])
       expect(asked.at(-1)).toBe('ana:merge')
       // off: nobody's name is kept
       await watcher.setMergeWhenReady('ws', projectId, th.id, false)
@@ -528,7 +528,7 @@ describe('Merge when ready', () => {
       await watcher.setMergeWhenReady('ws', projectId, th.id, true, 'ana')
       await watcher.poll('ws', projectId, th.id)
       await runner.settled()
-      expect(github.merges).toEqual([{ method: 'squash', head: HEAD }])
+      expect(github.merges).toEqual([{ method: 'squash', head: HEAD, for: ['ana'] }])
       // who wanted to turn it on, and for whom it did not merge
       expect(told.map(({ by, what, from }) => [by, what, from?.filter(one => one.startsWith('person:'))])).toEqual([['rules', 'mergeWhenReady', ['person:mia']], ['rules', 'mergeWhenReady', ['person:ana']]])
     } finally {

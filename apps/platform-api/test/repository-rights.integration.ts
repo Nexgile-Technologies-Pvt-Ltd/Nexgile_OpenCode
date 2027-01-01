@@ -517,8 +517,9 @@ describe('beside the pages', () => {
     await personalRights(ctx(p.max))
     expect(files).toEqual({})
     await personalRights(ctx(p.olivia))
-    const [gitlab] = (files['git-repository-rights.json'] as Array<{ server: string; repositories: Array<{ repositoryId: string; fullName: string | null; mayRead: boolean }> }>).filter((s) => s.server === at('GitLab').baseUrl)
-    expect(gitlab!.repositories.map((r) => [r.repositoryId, r.fullName, r.mayRead])).toContainEqual([at('GitLab').main, 'shop/web/orders', true])
+    const [exported] = files['git-repository-rights.json'] as Array<{ servers: Array<{ server: string; account: string | null }>; repositories: Array<{ server: string; repositoryId: string; fullName: string | null; mayRead: boolean }> }>
+    expect(exported!.repositories.map((r) => [r.repositoryId, r.fullName, r.mayRead])).toContainEqual([at('GitLab').main, 'shop/web/orders', true])
+    expect(exported!.servers.map((one) => one.server)).toEqual(expect.arrayContaining([...new Set(exported!.repositories.map((r) => r.server))]))
     expect(JSON.stringify(files)).not.toContain('web/pay')
   })
 })

@@ -84,6 +84,22 @@ is missing, and never which repository it is.
 
 The pill on the card says how many workspaces hold a repository that somebody on their list may not read. It opens the list, with the reason for each person.
 
+## Pushes
+
+To read a repository is not to write to it. With the rights of each person, what somebody works on here is pushed only where they may push themselves:
+
+- **In the person's own name**, it is their account that pushes, and the Git host decides.
+- **In our bot's name**, the host is asked first, with the account of each person whose work it is: everybody who wrote what the session works on. Our bot pushes when all of them may. What a
+  schedule or an event started is the work of the workspace's owner. Our bot merges a pull request for a session, or for who pressed the button, in the same way.
+- **On the main branch** a push is a merge here. So all of them also need the right to merge in Nexgile.
+- The session holds no access that could push. Its `git push` goes through Nexgile, for each push anew, and the answer of the host is not kept.
+
+A refused push says who may not, at which host, and what to do: link the account, or ask somebody who manages the repository there for the right to push. Nothing was pushed then. The commits stay in
+the workspace, and the next `git push` asks again.
+
+Somebody whom an Owner let in by name can read and work, and what the host says of their pushes still counts. Only where the host can say nothing about a person is the Owner's word the answer
+for both.
+
 ## Programs
 
 - A **service token** belongs to the organisation and to no person. It reads what the connections bring, whatever the rule. Give it only the scopes that it needs. What it starts, it starts for a

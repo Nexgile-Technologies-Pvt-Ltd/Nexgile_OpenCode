@@ -667,6 +667,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.messageService` (POST /internal/v1/runner/message-rules/service) | runner instance | 1,200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.messageSubjects` (POST /internal/v1/runner/message-rules/subjects) | runner instance | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.personGit` (POST /internal/v1/runner/person-git) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
+| `runner.personGitBot` (POST /internal/v1/runner/person-git/bot) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | CTL-5 |
 | `runner.personGitPull` (POST /internal/v1/runner/person-git/pull) | runner instance | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitPush` (POST /internal/v1/runner/person-git/push) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
 | `runner.personGitRead` (POST /internal/v1/runner/person-git/read) | runner instance | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | PRQ-6 |
@@ -3115,6 +3116,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.messageService` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.messageSubjects` | request | 6,208 KiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.personGit` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
+| A request body of `runner.personGitBot` | request | 1 MiB | — | 413 `payload_too_large` | CTL-5 |
 | A request body of `runner.personGitPull` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personGitPush` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |
 | A request body of `runner.personGitRead` | request | 1 MiB | — | 413 `payload_too_large` | PRQ-6 |

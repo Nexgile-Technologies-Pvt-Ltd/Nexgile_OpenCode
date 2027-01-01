@@ -1071,6 +1071,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.personGitPull', 'PRQ-6'],
   ['runner.personGitPush', 'PRQ-6'],
   ['runner.personGitRead', 'PRQ-6'],
+  ['runner.personGitBot', 'CTL-5'],
   ['runner.repositoryWiki', 'WIS-3'],
   ['runner.data', 'WIS-4'],
   ['runner.dataAsk', 'WIS-4'],

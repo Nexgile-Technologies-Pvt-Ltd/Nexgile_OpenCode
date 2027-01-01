@@ -193,7 +193,8 @@ async function accessEntries({ rights }: Pick<AppDeps, 'rights'>, tx: OrgTx, wor
   if (closed.length + allowed.size === 0) return open
   const held = closed.map((c): AccessJson => ({ ...accessJson(c), closed: c.closed, repositories: c.repositories }))
   const [owner, others] = [[...open, ...held].filter((e) => isOwnersRole(e.role)), [...open, ...held].filter((e) => !isOwnersRole(e.role))]
-  others.sort((a, b) => (a.role === b.role ? a.createdAt.localeCompare(b.createdAt) || a.userId.localeCompare(b.userId) : a.role === 'editor' ? -1 : 1))
+  // as `listAccess` has them: whoever works there before whoever looks on, which the alphabet says too
+  others.sort((a, b) => a.role.localeCompare(b.role) || a.createdAt.localeCompare(b.createdAt) || a.userId.localeCompare(b.userId))
   return [...owner, ...others].map((e) => (allowed.has(e.userId) ? { ...e, allowed: allowed.get(e.userId)! } : e))
 }
 

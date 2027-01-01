@@ -310,6 +310,21 @@ describe('RunnerThreadGitHost', () => {
     })
   })
 
+  test('before our bot merges, the people it merges for are asked about, with the clone address; a no is the answer, and no host is called (CTL-5)', async () => {
+    const { r, calls } = router(ORIGINS)
+    const asked: unknown[] = []
+    let no: string | null = null
+    r['o'].mayWrite = async (...about) => { asked.push(about); if (no) throw new Error(no) }
+    const gl = { number: 2, url: 'https://gitlab.example.com/acme/platform/api/-/merge_requests/2', repo: 'acme/platform/api' }
+    await r.prMerge('/w/gl', gl, { method: 'merge', head: 'a'.repeat(40), for: ['olivia'] })
+    await r.prMerge('/w/gl', gl, { method: 'merge', head: 'a'.repeat(40) })
+    expect(asked).toEqual([[['olivia'], ORIGINS['/w/gl']], [[], ORIGINS['/w/gl']]])
+    expect(calls.splice(0)).toEqual(['gitlab.prMerge', 'gitlab.prMerge'])
+    no = 'GitLab lets Olivia only read acme/platform/api.'
+    await expect(r.prMerge('/w/gl', gl, { method: 'merge', head: 'a'.repeat(40), for: ['olivia'] })).rejects.toThrow(no)
+    expect(calls).toEqual([])
+  })
+
   test('a request\'s calls go to the host of its address', async () => {
     const { r, calls } = router(ORIGINS)
     const gh = { number: 1, url: 'https://github.com/acme/api/pull/1', repo: 'acme/api' }

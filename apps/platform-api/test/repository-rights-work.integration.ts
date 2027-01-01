@@ -5,12 +5,15 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
-import { RepositoriesPage, WorkspaceAccessAnswer, WorkspaceAccessList, type WorkspaceAccessEntry } from '@nexgile/platform-client'
+import { MyPersonalSecrets, RepositoriesPage, WorkspaceAccessAnswer, WorkspaceAccessList, type WorkspaceAccessEntry } from '@nexgile/platform-client'
 import { standingIn } from '../src/authz/own-roles.ts'
 import { repositoriesFor } from '../src/cowork/chat/repositories.ts'
 import { Access } from '../src/cowork/task-triggers/access.ts'
+import { handoffEnvOf } from '../src/handoff/env.ts'
+import { startCloudTaskWith } from '../src/handoff/start-cloud-task.ts'
 import { peopleForRunner, placeFor } from '../src/modules/runners/access.ts'
 import { dueWakes } from '../src/modules/runners/store.ts'
+import { registerPersonalSecretHooks } from '../src/modules/personal-secrets/hooks.ts'
 import { rightsWorld, type RightsWorld } from './helpers/rights-world.ts'
 import { addMember, uniqueEmail, type Person } from './helpers/two-orgs.ts'
 
@@ -49,7 +52,59 @@ const withoutPay = async (fn: () => Promise<void>) => {
   }
 }
 const NAME = 'shop/web/pay'
+const switchOn = async (key: string) => {
+  await x.g.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, '{"enabled":true,"percent":100}'::jsonb, now(), 'ops@nexgile.test') on conflict (key) do update set rules = excluded.rules`
+  await x.app.deps.flags.refresh()
+}
 const closedAt = (why: string) => ({ why, provider: 'gitlab', baseUrl: x.hosts.GitLab.baseUrl, host: expect.any(String) })
+
+describe('secrets of one person (CTL-8)', () => {
+  test('are for the repositories that they may read, and what is for a workspace stays while it is closed for them', async () => {
+    const stop = registerPersonalSecretHooks()
+    const { admin } = x.g.w.t
+    await admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.personal_secrets', ${{ enabled: true, percent: 100 }}::jsonb, now(), 'test') on conflict (key) do update set rules = excluded.rules, updated_at = now()`
+    await x.app.deps.flags.refresh()
+    try {
+      const ws = await x.workspace(p.rita, [main, pay], [[p.max, 'editor']])
+      const put = (who: Person, to: { workspaceIds?: string[]; repositoryIds?: string[] }) => x.call(who, 'PUT', url('/me/secrets/MY_KEY'), { value: 'made-up', everywhere: false, endsAt: null, expectedVersion: null, ...to })
+      const placesOf = async (who: Person) => {
+        const { items } = MyPersonalSecrets.parse((await x.call(who, 'GET', url('/me/secrets'))).body)
+        return items.map((s) => [...s.workspaces.map((w) => w.id), ...s.repositories.map((r) => r.id)])
+      }
+      expect((await put(p.olivia, { repositoryIds: [pay] })).status).toBe(404)
+      expect((await put(p.olivia, { repositoryIds: [main] })).status).toBe(200)
+      expect(await placesOf(p.olivia)).toEqual([[main]])
+      expect((await put(p.rita, { workspaceIds: [ws], repositoryIds: [pay] })).status).toBe(200)
+      expect(await placesOf(p.rita)).toEqual([[ws, pay]])
+      await withoutPay(async () => {
+        later(61)
+        await x.sweep()
+        expect(await x.placesOf(ws)).toContain('rita closed:no_access')
+        // the workspace has its name still; the repository is not there for her
+        expect(await placesOf(p.rita)).toEqual([[ws]])
+      })
+      later(61)
+      await x.sweep()
+      expect(await x.placesOf(ws)).toContain('rita owner')
+      expect(await placesOf(p.rita)).toEqual([[ws, pay]])
+      // whoever is taken off the list while their place is closed has nothing for it any more
+      const second = await x.workspace(p.olivia, [main], [[p.rita, 'editor']])
+      expect((await x.call(p.rita, 'PUT', url('/me/secrets/MY_KEY'), { everywhere: false, endsAt: null, expectedVersion: 1, workspaceIds: [second] })).status).toBe(200)
+      await x.unlink(p.rita, 'GitLab')
+      await x.rights.settled()
+      await x.sweep()
+      expect(await x.placesOf(second)).toContain('rita closed:not_linked')
+      expect(await placesOf(p.rita)).toEqual([[second]])
+      expect((await x.call(p.olivia, 'DELETE', url(`/workspaces/${second}/access/${p.rita.userId}`))).status).toBe(204)
+      expect(await placesOf(p.rita)).toEqual([[]])
+    } finally {
+      stop()
+      await admin`delete from feature_flags where key = 'cloud.personal_secrets'`
+      await admin`delete from personal_secrets where org_id = ${x.org.id}`
+      await x.app.deps.flags.refresh()
+    }
+  })
+})
 
 describe('who comes into a workspace', () => {
   const access = (ws: string, who?: Person) => url(`/workspaces/${ws}/access${who ? `/${who.userId}` : ''}`)
@@ -243,10 +298,59 @@ describe('what starts', () => {
   })
 })
 
+describe('what Specs starts in the cloud', () => {
+  test('a run is made in the name of somebody who may read the repository of its project, and of nobody else', async () => {
+    const projectId = Bun.randomUUIDv7()
+    const admin = x.g.w.t.admin
+    await admin.begin(async (tx) => {
+      await tx`insert into spec_projects (id, org_id, key, name, visibility, created_by) values (${projectId}, ${x.org.id}, ${`R${projectId.slice(-5).toUpperCase()}`}, 'Payments', 'organisation', ${p.owner.userId})`
+      for (const [who, role] of [[p.owner, 'owner'], [p.rita, 'editor'], [p.olivia, 'editor']] as const) await tx`insert into spec_project_members (project_id, org_id, user_id, role) values (${projectId}, ${x.org.id}, ${who.userId}, ${role})`
+    })
+    await admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, created_by) values (${Bun.randomUUIDv7()}, ${x.org.id}, ${projectId}, ${pay}, ${p.owner.userId})`
+    for (const who of [p.rita, p.olivia]) await x.workspace(who, [pay])
+    const start = (who: Person) =>
+      startCloudTaskWith(handoffEnvOf(x.app.deps), { orgId: x.org.id, projectId, prompt: 'Repair the sums', budgetUsd: 1, runAs: who.userId }).then(() => 'started', (e: { code: string }) => e.code)
+    expect(await start(p.olivia)).toBe('run_as_no_access')
+    expect(await start(p.rita)).toBe('started')
+    await withoutPay(async () => {
+      later(2)
+      expect(await start(p.rita)).toBe('run_as_no_access')
+    })
+    await x.choose('list')
+    expect(await start(p.olivia)).toBe('started')
+  })
+})
+
+describe('an environment that is built ahead (MCH-3)', () => {
+  test('its page names the repositories that the person may read, and what a build read and printed is for who may read all of them', async () => {
+    await switchOn('cloud.environments')
+    const [id, now] = [Bun.randomUUIDv7(), new Date(x.g.w.clock.now)]
+    const admin = x.g.w.t.admin
+    await admin`insert into environments (org_id, id, name, next_number, created_by, created_at, changed_at) values (${x.org.id}, ${id}, 'Shop', 2, ${p.owner.userId}, ${now}, ${now})`
+    for (const [position, repositoryId] of [main, pay].entries()) await admin`insert into environment_repositories (org_id, environment_id, repository_id, position) values (${x.org.id}, ${id}, ${repositoryId}, ${position})`
+    const commits = JSON.stringify([{ repositoryId: pay, branch: 'main', commit: 'a'.repeat(40) }])
+    await admin`
+      insert into environment_builds (org_id, id, environment_id, number, state, cause, asked_at, resource_class, look_at, ended_at, error_code, error_message, commits)
+      values (${x.org.id}, ${Bun.randomUUIDv7()}, ${id}, 1, 'failed', 'added', ${now}, 'medium', ${now}, ${now}, 'step_failed', ${`${NAME}: no such package`}, ${commits}::text::jsonb)`
+    const get = async (tail = '') => await x.call(p.adam, 'GET', url(`/environments/${id}${tail}`))
+    const tails = ['', '/builds', '/builds/1', '/builds/1/log', '/compare?from=1&to=1']
+    // Adam runs the organisation and has no account at the host
+    const closed = await Promise.all(tails.map(get))
+    expect(closed.map((r) => r.status)).toEqual([200, 200, 200, 403, 403])
+    expect(closed.map((r) => r.text).join()).not.toContain(NAME)
+    expect([closed[0]!.body.environment.repositories, closed[2]!.body.details]).toEqual([[], null])
+    await x.unlink(p.rita, 'GitLab')
+    await x.link(p.adam, 'GitLab', 'rita')
+    const open = await Promise.all(tails.map(get))
+    expect(open.map((r) => r.status)).toEqual([200, 200, 200, 200, 200])
+    expect(open[0]!.body.environment.repositories.map((r: { fullName: string }) => r.fullName)).toEqual([x.hosts.GitLab.mainName, NAME])
+    expect(open[2]!.body.details.message).toContain(NAME)
+  })
+})
+
 describe('a chat that is shared', () => {
   test('is open to who may read what its workspace works with, and says why to the others', async () => {
-    await x.g.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values ('cloud.shared_chats', '{"enabled":true,"percent":100}'::jsonb, now(), 'ops@nexgile.test') on conflict (key) do update set rules = excluded.rules`
-    await x.app.deps.flags.refresh()
+    await switchOn('cloud.shared_chats')
     const share = async (repositories: string[], who: Person) => {
       const ws = await x.workspace(p.rita, repositories)
       const [id, now] = [Bun.randomUUIDv7(), new Date(x.g.w.clock.now)]

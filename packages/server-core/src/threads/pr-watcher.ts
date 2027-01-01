@@ -505,7 +505,7 @@ export class ThreadPrWatcher {
       const refused = mayNotMergeItself([...threadFrom(thread), ...(thread.pr?.mergeWhenReadyBy ? [`person:${thread.pr.mergeWhenReadyBy}`] : [])])
       if (refused) throw new Error(refused)
       method = await this.github.mergeMethod(cwd, target.pr)
-      await this.github.prMerge(cwd, target.pr, { method, head })
+      await this.github.prMerge(cwd, target.pr, { method, head, ...(thread.pr?.mergeWhenReadyBy ? { for: [thread.pr.mergeWhenReadyBy] } : {}) })
     } catch (error) {
       this.host.log?.warn(`[threads] ${project.config.slug}: Merge when ready, #${target.pr.number}: ${errorText(error)}`)
       seen.add(failed)

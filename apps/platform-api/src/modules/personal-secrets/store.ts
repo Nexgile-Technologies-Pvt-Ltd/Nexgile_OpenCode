@@ -127,11 +127,12 @@ export async function putPlaces(tx: OrgTx, secretId: string, workspaceIds: reado
       union all select ${tx.orgId}::uuid, ${secretId}::uuid, null::uuid, x from unnest(${uuidArray(repositoryIds)}::uuid[]) x`
 }
 
-/** The person is not in the workspace any more: nothing of theirs is for it, also when they come back. */
+/** The person is not in the workspace any more: nothing of theirs is for it, also when they come back. A place that is only closed (CTL-5) comes back as it was. */
 export async function forgetPlace(tx: OrgTx, workspaceId: string, userId: string): Promise<void> {
   await tx.named('personal_secrets.place_forget')`
     delete from personal_secret_places p using personal_secrets s
-    where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and s.org_id = p.org_id and s.id = p.secret_id and s.user_id = ${userId}`
+    where p.org_id = ${tx.orgId} and p.workspace_id = ${workspaceId} and s.org_id = p.org_id and s.id = p.secret_id and s.user_id = ${userId}
+      and not exists (select 1 from workspace_access_held h where h.org_id = p.org_id and h.workspace_id = p.workspace_id and h.user_id = s.user_id)`
 }
 
 /** What a workspace was for a person's secrets, another one is too from now on (MCH-4, "Start fresh"). */

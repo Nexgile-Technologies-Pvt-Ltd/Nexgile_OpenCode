@@ -325,6 +325,8 @@ export interface GitAccountCard {
   /** Where they do. */
   url: string;
   status: 'waiting' | 'linked';
+  /** A push of our bot waits for it: it pushes only what this person may push themselves (CTL-5). */
+  isBots?: boolean;
 }
 
 /**

@@ -216,6 +216,7 @@ describe('the routes', () => {
       'runner.commitSigningSign': 'POST /internal/v1/runner/commit-signing/sign',
       'runner.personGitPull': 'POST /internal/v1/runner/person-git/pull',
       'runner.personGitRead': 'POST /internal/v1/runner/person-git/read',
+      'runner.personGitBot': 'POST /internal/v1/runner/person-git/bot',
       'runner.spend': 'POST /internal/v1/runner/spend',
       'runner.tasks': 'POST /internal/v1/runner/tasks',
       'runner.threadMachines': 'GET /internal/v1/runner/thread-machines',

@@ -1,5 +1,5 @@
 /** CTL-5: what the page Settings, Git says of the rule: which one, whom it closes something for, and which Git servers cannot say what a person may read. */
-import { withEveryRepository, type Db, type OrgTx } from '@nexgile/db'
+import { showRepositoriesOf, type Db, type OrgTx } from '@nexgile/db'
 import { GIT_PROVIDERS, type GitProvider, type OrgGitSettings } from '@nexgile/platform-client'
 import { serverName } from '../git/person/hosts.ts'
 import { peopleLinked } from '../git/person/places.ts'
@@ -25,11 +25,9 @@ async function silentServers(tx: OrgTx, people: PersonGit): Promise<NonNullable<
 }
 
 /** `counts`: with the numbers for whoever may change the rule: of all repositories, also those that they may not read themselves. */
-export async function rightsShown({ db, personGit }: { db: Db; personGit: PersonGit }, orgId: string, counts: boolean): Promise<Shown> {
-  const shown = await withEveryRepository(() => db.withOrg(
-    orgId,
-    async (tx): Promise<Omit<Shown, 'people'>> => ({ by: await chosenRule(tx), closedWorkspaces: counts ? await closedWorkspaces(tx) : null, silent: counts ? await silentServers(tx, personGit) : null }),
-    { name: 'repository_rights.shown' },
-  ))
-  return { ...shown, people: counts ? await peopleLinked(db, orgId, { name: 'bot', rights: true }) : null }
+export async function rightsShown(tx: OrgTx, { db, personGit }: { db: Db; personGit: PersonGit }, counts: boolean): Promise<Shown> {
+  const by = await chosenRule(tx)
+  if (!counts) return { by, closedWorkspaces: null, silent: null, people: null }
+  const shown = await showRepositoriesOf(tx, null, async () => ({ closedWorkspaces: await closedWorkspaces(tx), silent: await silentServers(tx, personGit) }))
+  return { by, ...shown, people: await peopleLinked(db, tx.orgId, { name: 'bot', rights: true }) }
 }

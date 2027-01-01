@@ -67,7 +67,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
   const withCommits = async (orgId: string, userId: string | undefined, settings: OrgGitSettings, choice: CommitChoice, counts: boolean): Promise<OrgGitSettings> =>
     people.isOn({ orgId, ...(userId ? { userId } : {}) }) ? { ...settings, commits: { ...choice, people: counts ? await peopleLinked(deps.db, orgId, { name: choice.identity, rights: false }) : null } } : settings
   /** ... and with which repositories a person sees (CTL-5), unless that is switched off. */
-  const withRights = async (orgId: string, settings: OrgGitSettings, counts: boolean): Promise<OrgGitSettings> => (repositoryRightsOn(orgId) ? { ...settings, repositories: await rightsShown(deps, orgId, counts) } : settings)
+  const withRights = async (tx: OrgTx, settings: OrgGitSettings, counts: boolean): Promise<OrgGitSettings> => (repositoryRightsOn(tx.orgId) ? { ...settings, repositories: await rightsShown(tx, deps, counts) } : settings)
   return {
     'me.gitIdentities.list': {
       authz: async (ctx) => (ctx.principal.kind === 'user' ? 'allow' : 'deny'),
@@ -143,7 +143,7 @@ export function gitIdentityHandlers(deps: AppDeps): {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const userId = ctx.principal.kind === 'user' ? ctx.principal.userId : undefined
         const mayChange = (await deps.authorizer.check(tx, ctx.principal, 'git.installation.manage', { orgId: tx.orgId })).allow
-        return withRights(tx.orgId, await withCommits(tx.orgId, userId, await withApprovals(tx, await orgGitSettings(tx)), await commitChoice(tx), mayChange), mayChange)
+        return withRights(tx, await withCommits(tx.orgId, userId, await withApprovals(tx, await orgGitSettings(tx)), await commitChoice(tx), mayChange), mayChange)
       },
     },
 
@@ -229,7 +229,8 @@ export function gitIdentityHandlers(deps: AppDeps): {
             }
           }
         }
-        return withRights(params.orgId, await withCommits(params.orgId, userId, settings, choice, true), true)
+        const shown = await withCommits(params.orgId, userId, settings, choice, true)
+        return deps.db.withOrg(params.orgId, (tx) => withRights(tx, shown, true), { userId, name: 'repository_rights.shown' })
       },
     },
 

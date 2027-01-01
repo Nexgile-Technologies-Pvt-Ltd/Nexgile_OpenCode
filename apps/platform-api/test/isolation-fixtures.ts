@@ -828,7 +828,7 @@ async function aWorkEntry(ctx: TwoOrgContext): Promise<{ workspaceId: string; id
   const at = new Date(ctx.world.clock.now)
   const entry = {
     kind: 'chat', id, project: null, title, state: 'waits', isWaiting: true, isInTurn: false, ask: { id: askId, kind: 'question', text, choices: [] }, doing: null, result: null,
-    repository: null, folder: null, branch: null, costUsd: 0, pullRequest: null, isClosed: false, startedAt: at.toISOString(), changedAt: at.toISOString(),
+    repository: ws.fullName, folder: null, branch: null, costUsd: 0, pullRequest: null, isClosed: false, startedAt: at.toISOString(), changedAt: at.toISOString(),
   }
   await ctx.world.t.admin`insert into work_lists (org_id, workspace_id, runner_instance_id, list, n, is_complete, told_at) values (${A(ctx)}, ${ws.id}, ${Bun.randomUUIDv7()}, ${list}, 1, true, ${at})`
   await ctx.world.t.admin`
@@ -6963,6 +6963,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.personGit': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace (person-git-push.integration.ts: a person of another organisation gets the answer for nobody)" },
   'runner.personGitPush': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.personGitRead': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404 (person-git-servers.integration.ts)" },
+  'runner.personGitBot': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace, and a person who does no work there, are 404 (person-git-push.integration.ts)" },
   'runner.personGitPull': { exempt: "a runner's session token names its workspace and organisation; a person who is not in that workspace, or a repository that is not, is 404 (person-git-push.integration.ts)" },
   'runner.commitSigning': { exempt: "a runner's session token names its workspace and organisation; the person it names counts only while they are in that workspace, and only public halves are given (commit-signing.integration.ts)" },
   'runner.commitSigningSign': { exempt: "a runner's session token names its workspace and organisation; a repository that is not in that workspace is 404, and only the organisation's own key or the person's signs (commit-signing.integration.ts)" },
@@ -7067,8 +7068,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'environments.workspaces.list': { setup: environmentCase({}) },
   'environments.ofWorkspace': {
     setup: async (ctx) => {
-      const ws = await aWorkspace(ctx)
-      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+      const [ws, e] = [await aWorkspace(ctx), await anEnvironment(ctx)]
+      await ctx.world.t.admin`update workspaces set environment_build_id = (select id from environment_builds where environment_id = ${e.id}) where id = ${ws.id}`
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name, e.id, e.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
     },
   },
   'environments.startFresh': {
@@ -7551,7 +7553,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'reviews.repositories.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids }) },
   'reviews.repositories.update': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { isOn: false } })),
   'reviews.overview': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aReview(ctx)).ids }) },
-  'reviews.numbers.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: '2026-01', to: '2026-12' } }, ids: (await aReview(ctx)).ids }) },
+  'reviews.numbers.export': {
+    setup: async (ctx) => {
+      // the month in which the review of the fixture is
+      const month = new Date(ctx.world.clock.now).toISOString().slice(0, 7)
+      return { input: { params: { orgId: A(ctx) }, query: { from: month, to: month } }, ids: (await aReview(ctx)).ids }
+    },
+  },
   'reviews.missed.run': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx) }, body: { repositoryId: r.repoId } })),
   'reviews.rules.get': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId } })),
   'reviews.rules.add': reviewFixture((r, ctx) => ({ params: { orgId: A(ctx), repositoryId: r.repoId }, body: { kind: 'secret kind', line: 'No finding for it.' } })),

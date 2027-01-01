@@ -159,6 +159,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.account.gitAccounts.commits.sso': 'otherSpace',
   'web.notifications.inbox.gitAccount.sso': 'otherSpace',
   'gitAccountCard.linkForSso': 'otherSpace',
+  // CTL-5: the same
+  'cloud.rights.place.sso': 'otherSpace',
+  'cloud.rights.why.sso': 'otherSpace',
   'cloud.github.team.access': 'team',
   'cloud.github.team.account': 'team',
   'cloud.github.team.hint': 'team',

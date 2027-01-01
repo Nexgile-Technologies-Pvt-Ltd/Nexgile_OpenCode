@@ -194,4 +194,5 @@ our bot why it is ours (`GET /api/v1/orgs/:orgId/git/commits`, table `agent_comm
 
 `user.git_account_linked`, `user.git_account_unlinked` (with the reason) and `user.git_account_ended`, each with the kind of server and nothing else of the
 account. `git.person_push` and `git.person_pull_request` say who did it from which workspace in which repository, with the number of branches or of the pull
-request, and never a name, a title or an access. An organisation finds them all in its own audit log.
+request, and never a name, a title or an access. `git.bot_push` says the same of a push in our bot's name where the organisation lets people do only what they may
+at the Git server, with the people whose right was asked; a refused one is there too. An organisation finds them all in its own audit log.

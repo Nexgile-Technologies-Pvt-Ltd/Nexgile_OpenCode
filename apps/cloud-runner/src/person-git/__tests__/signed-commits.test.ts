@@ -113,6 +113,7 @@ describe.skipIf(process.platform === 'win32')('what is committed in a workspace 
       connection: createPersonGitConnection({ api: platform, pullApi: platform, token: () => 'nrs_x', now: () => clock, configDir }),
       isOn: () => isPersonOn,
       signing: { connection: createSigningConnection({ api: platform, signApi: platform, token: () => 'nrs_x', now: () => clock, configDir, waitMs, sleep: async (ms) => { clock += ms; await Bun.sleep(5) } }), isOn: () => isOn, program: join(HELPERS, 'git-sign-nexgile') },
+      writersFor: () => null,
       onFirst: async () => { renewed++ },
       root: join(dir, 'git'),
       homeDir: home,

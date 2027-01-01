@@ -16,6 +16,9 @@
  * - **Fetches** have the organisation's own access, as the runner's had: the workspace reads its repositories, whoever works there.
  * - **Nothing is kept.** What is pushed or fetched goes on as it comes, whatever its size.
  *
+ * CTL-5: where people do only what they may at the Git host, our bot's pushes come here too, and go on with the organisation's access once everybody whose work
+ * it is may push there (bot-writes.ts).
+ *
  * The route is no part of the client's contract, because its path is Git's.
  */
 import type { Context, Hono } from 'hono'
@@ -25,6 +28,7 @@ import { gitRefusal, withLastWord } from '../../../relay/git-wire.ts'
 import { rulesOf } from '../connections.ts'
 import { readAccess } from './access.ts'
 import { askServer, ownAccess, type Asking, type Job } from './at-server.ts'
+import { mayAllMerge, mustMayWrite, repositoryOfBot, writersOf } from './bot-writes.ts'
 import { branchesOf, guardOf, workAt } from './guard.ts'
 import { gitUrlOf, MAX_COMMAND_BYTES, personAuthorization, readCommands, refusalOf, type PushCommand } from './host-git.ts'
 import { HostAway } from './hosts.ts'
@@ -83,6 +87,19 @@ function askedFor(method: string, reads: boolean, below: string, search: string)
 }
 
 type PushJob = Job<Worker>
+/** `asked`: who wrote what the session works on; `writers`: whose right to write counts, the workspace's owner where nobody known asked. */
+type BotJob = Job & { asked: readonly string[]; writers: readonly string[] }
+type AnyPush = PushJob | BotJob
+const isBots = (job: AnyPush): job is BotJob => 'writers' in job
+const peopleOf = (job: AnyPush): readonly string[] => (isBots(job) ? job.writers : [job.who.userId])
+
+/** What the server says of itself for a push, and with which access the push goes on. `account`: whose it is, when it is a person's. */
+interface Looked {
+  answer: Uint8Array
+  at: string
+  authorization: string
+  account: { id: string; token: string; login: string } | null
+}
 
 /** The branches and tags of a repository, and where it is now: one that was renamed, before anybody told us, answers from there. */
 export async function refsOf(job: Asking, service: typeof RECEIVE | typeof UPLOAD, authorization: string, headers: Record<string, string> = {}): Promise<{ res: Response; at: string }> {
@@ -99,8 +116,20 @@ export async function refsOf(job: Asking, service: typeof RECEIVE | typeof UPLOA
   return { res, at }
 }
 
+/** The same for our bot: everybody whose work it is may push there themselves, and then the organisation's own access is asked with. */
+async function lookAsBot(job: BotJob): Promise<Looked> {
+  const { deps, who, repository } = job
+  await mustMayWrite(deps, who.orgId, job.writers, repository, job.asked)
+  const { authorization } = await ownAccess(job)
+  const { res, at } = await refsOf(job, RECEIVE, authorization)
+  if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) return { answer: new Uint8Array(await res.arrayBuffer()), at, authorization, account: null }
+  if (refusalOf(res.status, res.headers, await res.text().catch(() => ''))) throw new PersonRefusal(403, `${hostName(repository)} does not let the organisation's connection push to ${repository.fullName}. Nothing was pushed. An Owner or Admin can change that (Settings, Git).`)
+  throw new HostAway('The Git server did not answer usefully.')
+}
+
 /** What the server says of itself for a push, asked with the person's access: with it, the address where it takes one now. */
-async function look(job: PushJob): Promise<{ answer: Uint8Array; at: string; token: string; accountId: string; login: string }> {
+async function look(job: AnyPush): Promise<Looked> {
+  if (isBots(job)) return lookAsBot(job)
   const { deps, who, repository } = job
   const signal = AbortSignal.any([job.signal, AbortSignal.timeout(FIRST_ANSWER_MS)])
   let refused: string | null = null
@@ -112,7 +141,7 @@ async function look(job: PushJob): Promise<{ answer: Uint8Array; at: string; tok
       throw new HostAway('The Git server did not answer in time.')
     })
     if (res.status === 200 && res.headers.get('content-type')?.startsWith(`application/x-${RECEIVE}-advertisement`)) {
-      return { answer: new Uint8Array(await res.arrayBuffer()), at, token: access.token, accountId: access.account.rowId, login: access.account.login }
+      return { answer: new Uint8Array(await res.arrayBuffer()), at, authorization: personAuthorization(repository, access.token), account: { id: access.account.rowId, token: access.token, login: access.account.login } }
     }
     const no = refusalOf(res.status, res.headers, await res.text().catch(() => ''))
     if (no === 'ended') {
@@ -147,7 +176,8 @@ async function commandsOf(reader: Pick<ReadableStreamDefaultReader<Uint8Array>, 
 }
 
 /** Looks from time to time whether the person may still do this, and ends `controller` when not. */
-function watch(deps: AppDeps, who: Worker, repository: PersonRepository, accountId: string, controller: AbortController): () => void {
+function watch(job: AnyPush, accountId: string | null, controller: AbortController): () => void {
+  const { deps, who, repository } = job
   let isAsking = false
   const timer = setInterval(() => {
     if (isAsking) return
@@ -156,10 +186,11 @@ function watch(deps: AppDeps, who: Worker, repository: PersonRepository, account
       .withOrg(
         who.orgId,
         async (tx) => {
-          if (!(await repositoryFor(deps.personGit, tx, who, repository.id, deps.now()))) return false
-          return (await deps.personGit.accountsOf(tx, who.userId)).some((a) => a.rowId === accountId && a.state === 'valid')
+          if (isBots(job)) return (await repositoryOfBot(deps.personGit, tx, who, repository.id)) !== null && (await writersOf(tx, who, job.writers)) !== null
+          if (!(await repositoryFor(deps.personGit, tx, job.who, repository.id, deps.now()))) return false
+          return (await deps.personGit.accountsOf(tx, job.who.userId)).some((a) => a.rowId === accountId && a.state === 'valid')
         },
-        { userId: who.userId, name: 'git.person.watch' },
+        { ...userOf(job), name: 'git.person.watch' },
       )
       // the database is away: the next look tells
       .then((may) => { if (!may) controller.abort(new PersonRefusal(403, `This push was ended: the account at ${hostName(repository)} was unlinked, or its person may not push from here any more.`)) }, () => {})
@@ -169,20 +200,31 @@ function watch(deps: AppDeps, who: Worker, repository: PersonRepository, account
   return () => clearInterval(timer)
 }
 
-/** Whoever has no right to merge tried it: the log of the organisation says so. */
-async function mayNotMerge({ deps, who, repository }: PushJob, branch: string, refs: number): Promise<PersonRefusal> {
+const userOf = (job: AnyPush): { userId?: string } => (isBots(job) ? {} : { userId: job.who.userId })
+
+/** The line in the log of the organisation: in whose name, or for whom, and why it was refused. */
+async function audited(job: AnyPush, refs: number, refused: 'right_missing' | 'no_write' | null = null): Promise<void> {
+  const { deps, who, repository } = job
+  const details = { provider: repository.provider, workspace_id: who.workspaceId, refs }
+  const people = peopleOf(job)
   await deps.db.withOrg(
     who.orgId,
-    (tx) => deps.auditSink.record({
-      action: 'git.person_push', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'repository', id: repository.id }, outcome: 'denied',
-      details: { provider: repository.provider, workspace_id: who.workspaceId, refs, reason: 'right_missing' },
-    }, tx),
-    { userId: who.userId, name: 'git.person.push_audit' },
+    async (tx) => {
+      const event = { orgId: tx.orgId, target: { type: 'repository', id: repository.id }, outcome: refused ? 'denied' : 'success' } as const
+      if (isBots(job)) await deps.auditSink.record({ ...event, action: 'git.bot_push', actor: people.length === 1 ? { type: 'user', id: people[0]! } : { type: 'system', id: 'git' }, details: { ...details, people: people.length, ...(refused ? { reason: refused } : {}) } }, tx)
+      else await deps.auditSink.record({ ...event, action: 'git.person_push', actor: { type: 'user', id: job.who.userId }, details: { ...details, ...(refused ? { reason: 'right_missing' } : {}) } }, tx)
+    },
+    { ...userOf(job), name: 'git.person.push_audit' },
   )
+}
+
+/** Whoever has no right to merge tried it: the log of the organisation says so. */
+async function mayNotMerge(job: AnyPush, branch: string, refs: number): Promise<PersonRefusal> {
+  await audited(job, refs, 'right_missing')
   return new PersonRefusal(403, `Your roles in the organisation do not have the right "Merge", so nothing is pushed to ${branch} from here. Push to a branch of its own, and somebody with this right merges it.`)
 }
 
-async function push(job: PushJob, controller: AbortController, body: ReadableStream<Uint8Array> | null): Promise<Response> {
+async function push(job: AnyPush, controller: AbortController, body: ReadableStream<Uint8Array> | null): Promise<Response> {
   const { deps, who, repository } = job
   const reader = (body ?? new Blob([]).stream()).getReader() as unknown as Pick<ReadableStreamDefaultReader<Uint8Array>, 'read' | 'cancel'>
   const begun = await commandsOf(reader)
@@ -194,23 +236,20 @@ async function push(job: PushJob, controller: AbortController, body: ReadableStr
     return new Response(null, { status: 200, headers: { 'content-type': `application/x-${RECEIVE}-result`, 'cache-control': 'no-store' } })
   }
   const main = branchesOf(begun.commands).find((branch) => isMainBranch(repository, branch))
-  if (main && !(await deps.db.withOrg(who.orgId, (tx) => mayMergeHere(tx, who), { userId: who.userId, name: 'git.person.may_merge' }))) throw await mayNotMerge(job, main, begun.commands.length)
-  const { at, token, accountId, login } = await look(job)
-  const guarded = await guardOf(workAt(repository.provider, deps.git, rulesOf(deps.gitTokens)), { repository, token, login, signal: job.signal }, begun.commands)
+  if (main && !(await deps.db.withOrg(who.orgId, (tx) => (isBots(job) ? mayAllMerge(tx, who, job.writers) : mayMergeHere(tx, job.who)), { ...userOf(job), name: 'git.person.may_merge' }))) throw await mayNotMerge(job, main, begun.commands.length)
+  const { at, authorization, account } = await look(job).catch(async (err: unknown) => {
+    if (isBots(job) && err instanceof PersonRefusal) await audited(job, begun.commands.length, 'no_write')
+    throw err
+  })
+  // our bot cannot pass by the rules of a branch as a person often can
+  const guarded = account && (await guardOf(workAt(repository.provider, deps.git, rulesOf(deps.gitTokens)), { repository, token: account.token, login: account.login, signal: job.signal }, begun.commands))
   if (guarded) throw new PersonRefusal(403, guarded)
-  await deps.db.withOrg(
-    who.orgId,
-    (tx) => deps.auditSink.record({
-      action: 'git.person_push', orgId: tx.orgId, actor: { type: 'user', id: who.userId }, target: { type: 'repository', id: repository.id }, outcome: 'success',
-      details: { provider: repository.provider, workspace_id: who.workspaceId, refs: begun.commands.length },
-    }, tx),
-    { userId: who.userId, name: 'git.person.push_audit' },
-  )
-  const stopWatching = watch(deps, who, repository, accountId, controller)
+  await audited(job, begun.commands.length)
+  const stopWatching = watch(job, account?.id ?? null, controller)
   const onward = noMoreThan(PERSON_PUSH_MAX_BYTES, TOO_LONG, controller, reader, begun.read)
   let res: Response
   try {
-    res = await askServer(job, `${at}/${RECEIVE}`, personAuthorization(repository, token), { method: 'POST', headers: { 'content-type': `application/x-${RECEIVE}-request`, accept: `application/x-${RECEIVE}-result` }, body: onward, duplex: 'half' })
+    res = await askServer(job, `${at}/${RECEIVE}`, authorization, { method: 'POST', headers: { 'content-type': `application/x-${RECEIVE}-request`, accept: `application/x-${RECEIVE}-result` }, body: onward, duplex: 'half' })
   } catch (err) {
     stopWatching()
     if (controller.signal.reason instanceof PersonRefusal) throw controller.signal.reason
@@ -316,19 +355,21 @@ async function shortBody(stream: ReadableStream<Uint8Array> | null, max: number)
 }
 
 const NOT_HERE = {
+  bot: 'Nothing is pushed for this session from here now: the organisation changed what people may do in its repositories, the repository was taken out of the workspace, or one of the people whose work it is may do no work here. Push again.',
   push: 'Nothing is pushed in this person\'s name from here now: the organisation chose another name for commits, the repository was taken out of the workspace, or the person is not in it.',
   read: 'This repository is not fetched through this address now: it was taken out of the workspace, or its Git server is switched off.',
 }
 
 /** For whom a request comes, by the access that it has. Null: it has none that is good here. */
-async function callerOf(deps: AppDeps, headers: Headers, what: Asked | null, reads: boolean): Promise<{ orgId: string; workspaceId: string; repositoryId: string; userId: string | null; file?: { at: string; way: string } } | null> {
+async function callerOf(deps: AppDeps, headers: Headers, what: Asked | null, reads: boolean): Promise<{ orgId: string; workspaceId: string; repositoryId: string; userId: string | null; for?: string[]; file?: { at: string; way: string } } | null> {
   const token = tokenIn(headers)
   const { keys, config } = deps
   if (what === 'file') {
     const claims = await readAccess(keys, config.publicUrl, 'file', token, deps.now())
     return claims && { ...claims, file: { at: claims.at, way: claims.way } }
   }
-  return reads ? readAccess(keys, config.publicUrl, 'read', token, deps.now()).then((claims) => claims && { ...claims, userId: null }) : readAccess(keys, config.publicUrl, 'push', token, deps.now())
+  if (reads) return readAccess(keys, config.publicUrl, 'read', token, deps.now()).then((claims) => claims && { ...claims, userId: null })
+  return (await readAccess(keys, config.publicUrl, 'push', token, deps.now())) ?? readAccess(keys, config.publicUrl, 'bot', token, deps.now()).then((claims) => claims && { ...claims, userId: null })
 }
 
 async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
@@ -355,17 +396,22 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
   const caller = await callerOf(deps, raw.headers, what, reads)
   // the first no of an exchange asks Git for its credential
   if (!caller) return new Response('This address is for the runners of a workspace, which have an access for it.\n', { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Nexgile", charset="UTF-8"', 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
-  const { orgId, workspaceId, userId, file } = caller
+  const { orgId, workspaceId, userId, file, for: asked } = caller
   c.set('spanAttributes', { ...c.get('spanAttributes'), org_id: orgId, workspace_id: workspaceId, ...(userId ? { user_id: userId } : {}) })
   if (caller.repositoryId !== repositoryId) return no(404, 'This access is for another repository.')
   if (!what || (file && file.way !== raw.method)) return no(403, reads ? 'This address takes fetches only.' : 'This address takes pushes only.')
-  const busy = await (file ? tooMany(`files:${workspaceId}`, PERSON_FILES_PER_WORKSPACE_MINUTE) : userId ? tooMany(`person:${orgId}:${userId}`, PERSON_PUSH_PER_PERSON_MINUTE) : tooMany(`read:${workspaceId}`, PERSON_READ_PER_WORKSPACE_MINUTE))
+  const busy = await (file ? tooMany(`files:${workspaceId}`, PERSON_FILES_PER_WORKSPACE_MINUTE) : userId ? tooMany(`person:${orgId}:${userId}`, PERSON_PUSH_PER_PERSON_MINUTE) : asked ? tooMany(`bot:${workspaceId}`, PERSON_PUSH_PER_PERSON_MINUTE) : tooMany(`read:${workspaceId}`, PERSON_READ_PER_WORKSPACE_MINUTE))
   if (busy) return busy
 
   const who = { orgId, workspaceId }
+  let writers: string[] | null = null
   const repository = await deps.db.withOrg(
     orgId,
     async (tx) => {
+      if (asked) {
+        writers = await writersOf(tx, who, asked)
+        return writers && repositoryOfBot(deps.personGit, tx, who, repositoryId)
+      }
       if (!userId) return repositoryToRead(deps.personGit, tx, who, repositoryId)
       const found = await repositoryFor(deps.personGit, tx, { ...who, userId }, repositoryId, deps.now())
       // a file goes up for somebody whose account was looked at when it was asked for
@@ -373,7 +419,7 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
     },
     { ...(userId ? { userId } : {}), name: 'git.person.push_place' },
   )
-  if (!repository) return no(403, userId ? NOT_HERE.push : NOT_HERE.read)
+  if (!repository) return no(403, userId ? NOT_HERE.push : asked ? NOT_HERE.bot : NOT_HERE.read)
   const longest = what === 'push' || what === 'file' ? PERSON_PUSH_MAX_BYTES : what === 'fetch' ? FETCH_BODY_BYTES : LFS_BODY_BYTES
   if (Number(raw.headers.get('content-length') ?? 0) > longest) return no(413, what === 'push' ? TOO_LONG : 'This request is too long.')
   if (raw.headers.has('content-encoding') && !(what === 'fetch' && raw.headers.get('content-encoding') === 'gzip')) return no(415, 'A compressed request is not taken here.')
@@ -382,25 +428,25 @@ async function answered(deps: AppDeps, c: Context<AppEnv>): Promise<Response> {
   const controller = new AbortController()
   const agent = raw.headers.get('user-agent') ?? ''
   const job: Job = { deps, who, repository, userAgent: /^git(?:-lfs)?\/[\x20-\x7e]{1,200}$/.test(agent) ? agent : 'git/2.40.0', signal: AbortSignal.any([raw.signal, controller.signal]) }
+  const pushes: AnyPush | null = userId ? { ...job, who: { ...who, userId } } : asked && writers ? { ...job, asked, writers } : null
   const body = raw.body as ReadableStream<Uint8Array> | null
   try {
     if (what === 'refs' || what === 'fetch') return await read(job, what, raw.headers, body, controller)
     if (file) return await passFile(job, file, raw.headers, body && noMoreThan(PERSON_PUSH_MAX_BYTES, 'A file of Git LFS may have 2 GB at most.', controller, body.getReader() as never))
     if (what === 'files' || what === 'lfs') {
-      const asked = await shortBody(body, LFS_BODY_BYTES)
-      if (!asked) return no(413, 'This request is too long.')
-      if (below === '/info/lfs/objects/batch' && operationOf(asked) !== (reads ? 'download' : 'upload')) return no(403, reads ? 'This address takes fetches only.' : 'This address takes pushes only.')
-      if (userId) await look({ ...job, who: { ...who, userId } })
-      return await askAboutFiles(job, userId, { method: raw.method, below, search: url.search, body: asked })
+      const question = await shortBody(body, LFS_BODY_BYTES)
+      if (!question) return no(413, 'This request is too long.')
+      if (below === '/info/lfs/objects/batch' && operationOf(question) !== (reads ? 'download' : 'upload')) return no(403, reads ? 'This address takes fetches only.' : 'This address takes pushes only.')
+      if (pushes) await look(pushes)
+      return await askAboutFiles(job, userId ? { userId } : asked ? { for: asked } : null, { method: raw.method, below, search: url.search, body: question })
     }
-    if (!userId) return no(403, NOT_HERE.push)
-    const pushes: PushJob = { ...job, who: { ...who, userId } }
+    if (!pushes) return no(403, NOT_HERE.push)
     if (what === 'look') return new Response((await look(pushes)).answer as Uint8Array<ArrayBuffer>, { headers: { 'content-type': `application/x-${RECEIVE}-advertisement`, 'cache-control': 'no-store' } })
     return await push(pushes, controller, body)
   } catch (err) {
     if (err instanceof PersonRefusal) return no(err.status, err.message)
     if (raw.signal.aborted) return no(499, 'The request was broken off.')
-    if (err instanceof HostAway) return no(503, `${hostName(repository)} does not answer now. ${userId ? 'Nothing was pushed; try' : 'Try'} again in a minute.`, { 'Retry-After': '30' })
+    if (err instanceof HostAway) return no(503, `${hostName(repository)} does not answer now. ${pushes ? 'Nothing was pushed; try' : 'Try'} again in a minute.`, { 'Retry-After': '30' })
     throw err
   }
 }

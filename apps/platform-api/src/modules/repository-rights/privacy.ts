@@ -42,7 +42,7 @@ export async function personalRights(ctx: ExportPartContext): Promise<void> {
       }),
       { name: 'repository_rights.export' },
     )
-    mine.push(...servers.map((s) => ({ orgId, ...s, repositories: rights.filter((r) => r.server === s.server).map(({ server: _, ...r }) => r) })))
+    if (servers.length + rights.length > 0) mine.push({ orgId, servers, repositories: rights })
   }
   if (mine.length === 0) return
   ctx.archive.addRedactedJson('git-repository-rights.json', mine)

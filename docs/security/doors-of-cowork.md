@@ -499,10 +499,10 @@ an old version of a call; two at the same moment; too much of everything; and th
 
 ### Git for a workspace
 
-- **Addresses:** `POST /internal/v1/runner/git-credentials`, `POST /internal/v1/runner/person-git`, `POST /internal/v1/runner/person-git/pull`, `POST /internal/v1/runner/person-git/push`, `POST /internal/v1/runner/person-git/read`, `addPersonGit`, `addWorkspaceGit`, `GET /api/v1/git/:folder/:repository/info/refs`, `POST /api/v1/git/:folder/:repository/git-upload-pack`, `POST /internal/v1/runner/commit-signing`, `POST /internal/v1/runner/commit-signing/sign`
-- **Switch:** `cloud.person_commits`, `cloud.git_relay`
+- **Addresses:** `POST /internal/v1/runner/git-credentials`, `POST /internal/v1/runner/person-git`, `POST /internal/v1/runner/person-git/bot`, `POST /internal/v1/runner/person-git/pull`, `POST /internal/v1/runner/person-git/push`, `POST /internal/v1/runner/person-git/read`, `addPersonGit`, `addWorkspaceGit`, `GET /api/v1/git/:folder/:repository/info/refs`, `POST /api/v1/git/:folder/:repository/git-upload-pack`, `POST /internal/v1/runner/commit-signing`, `POST /internal/v1/runner/commit-signing/sign`
+- **Switch:** `cloud.person_commits`, `cloud.git_relay`, `cloud.repository_rights`
 - **Who may come:** a runner, and Git in the workspace with an access that the runner got for one repository.
-- **What is behind it:** reading and pushing repositories; with `cloud.person_commits` in the name of a person.
+- **What is behind it:** reading and pushing repositories; with `cloud.person_commits` in the name of a person; with `cloud.repository_rights`, where the organisation chose it, in our bot's name only for who may push there themselves.
 - **The worst:** a workspace pushes to a repository that is not connected, or in the name of somebody who is not there.
 - **What holds it:** an access names one repository and one person and ends after ten minutes (an hour for a large file); the platform adds the access of the person itself and never hands it out. More in [person-git-tokens.md](person-git-tokens.md).
 - **Tests:** [`person-git-push.integration.ts`](../../apps/platform-api/test/person-git-push.integration.ts), [`person-git.integration.ts`](../../apps/platform-api/test/person-git.integration.ts), [`git-tokens.integration.ts`](../../apps/platform-api/test/git-tokens.integration.ts), [`git-relay.integration.ts`](../../apps/platform-api/src/relay/__tests__/git-relay.integration.ts)

@@ -77,7 +77,7 @@ async function readyFor(deps: AppDeps, { orgId, userId, talkId, standing }: Talk
       select w.workspace_id as "workspaceId", r.id, r.full_name as name from workspace_repositories w join repositories r on r.org_id = w.org_id and r.id = w.repository_id
       where w.org_id = ${orgId} and w.workspace_id = any(${uuidArray(ids)}::uuid[])`
     const mayStart = deps.flags.isEnabled(START_OUTSIDE_FLAG, { orgId, userId })
-    const repositories = mayStart ? await repositoriesFor(tx, userId, standing) : null
+    const repositories = mayStart ? await repositoriesFor(deps, tx, userId, standing) : null
     const closed = await closedToModel(tx, selected.model, [...new Set([...held.map(({ id }) => id), ...(repositories ?? []).map(({ id }) => id)])])
     return {
       selected, apiKey: await apiKeyOf(deps, tx, selected.row), isWorkOn, workspaces, held, closed,
@@ -88,6 +88,8 @@ async function readyFor(deps: AppDeps, { orgId, userId, talkId, standing }: Talk
 
 export async function talkTurn(deps: AppDeps, who: TalkTurn, input: z.output<typeof TalkTurnBody>): Promise<StreamOutput> {
   const { orgId, userId, talkId } = who
+  // CTL-5: the repositories that are told are those that the person may read at the Git host
+  await deps.rights.beforeShowing({ orgId, userId })
   const ready = await readyFor(deps, who, input.modelId)
   if (ready.error !== undefined) return { contentType, body: `${JSON.stringify({ error: ready.error } satisfies TalkLine)}\n` }
   const { selected, apiKey, isWorkOn, workspaces, held, closed, repositories, entries } = ready

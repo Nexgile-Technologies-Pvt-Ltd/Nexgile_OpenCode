@@ -408,6 +408,32 @@ describe('an answer', () => {
     expect(system(asked[0]!)).toContain('Nothing waits for the user')
   })
 
+  test('tells of nothing in a repository that the person may not read at the Git host, and proposes nothing there (CTL-5)', async () => {
+    const { dana } = T.P
+    await work(T.WS.dana, wants('a1'))
+    const goBy = async (by: 'list' | 'person') => {
+      await T.w.t.admin`insert into org_git_settings (org_id, repositories_by) values (${T.A}, ${by}) on conflict (org_id) do update set repositories_by = excluded.repositories_by`
+      await on.deps.rights.settle(T.A)
+    }
+    await turn(...ALL, 'cloud.repository_rights')
+    await goBy('person')
+    try {
+      says = (_a, round) => (round === 1 ? { calls: [['list_repositories', {}], ['propose_task', { repository: T.repos.app.name, task: 'Write the tests' }], ['find_work', { words: 'export' }]] } : { text: 'There is nothing.' })
+      const got = await say(dana, 'Write the tests for the export')
+      expect([got.text, got.proposals]).toEqual(['There is nothing.', []])
+      expect(JSON.stringify(asked)).not.toContain('Export a1')
+      // the name is only there where they said it themselves
+      expect(system(asked[0]!)).not.toContain(T.repos.app.name)
+      expect(system(asked[0]!)).toContain('There is no repository in which the user could start a task.')
+      const start = { deed: { do: 'start', repositoryId: T.repos.app.id, task: 'Write the tests' } }
+      expect((await deed(dana, start, 404)).code).toBe('not_found')
+    } finally {
+      await goBy('list')
+    }
+    await say(dana, 'And now?')
+    expect(system(asked.at(-1)!)).toContain('Export a1')
+  })
+
   test('a person who loses their place in the middle hears nothing more', async () => {
     const { w, A } = T
     const leaver = await w.signIn(`talk-leaver-${Date.now()}@a.test`)

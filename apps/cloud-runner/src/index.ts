@@ -763,6 +763,14 @@ const personGit = platformApi && session && github && !building
       const refusal = people.refusal(asked.length === 0 && who !== 'idle' && who.kind === 'several' ? people.everybody() : asked, 'merge')
       if (refusal) noteRefusedWork(refusedMerge(id, asked))
       return refusal
+    }, writersFor: (id, who) => {
+      if (who === 'idle') return null
+      if (who.kind === 'person') return [who.id]
+      const asked = askersOf(id)
+      if (asked.length > 0) return asked
+      if (who.kind === 'several') return people.everybody()
+      // what a schedule or an event started is the work of the workspace's owner; without that nobody knows whose it is
+      return who.start ? [] : null
     } })
   : null
 /** Who sits at the terminals of a chat now, or has the editor in the browser open. */

@@ -135,6 +135,7 @@ describe('the words of a cloud workspace', () => {
       'cloud.browser.signInOwnOfAll': 'a site that takes a sign-in only from where it was made',
       'cloud.line.why.all': 'why a request waits in line: the workspaces that the organisation may run at once',
       'cloud.newWorkspace.back': 'the link back to that list',
+      'cloud.rights.allWorkspaces': 'the link to that list, from a workspace that is closed',
       'cloud.workspace.startup.allWorkspaces': 'the link to that list',
       'dialog.reset.workspaces': 'the reset of the desktop app',
       'projectSettings.atOnce.machines_one': 'the plan of an organisation counts the machines of all its workspaces together',

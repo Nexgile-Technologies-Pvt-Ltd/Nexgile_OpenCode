@@ -26,6 +26,7 @@
  * POST /internal/v1/runner/person-git/push  runner.personGitPush         the session token (PRQ-6)
  * POST /internal/v1/runner/person-git/pull  runner.personGitPull         the session token (PRQ-6)
  * POST /internal/v1/runner/person-git/read  runner.personGitRead         the session token (PRQ-6)
+ * POST /internal/v1/runner/person-git/bot   runner.personGitBot          the session token (CTL-5)
  * POST /internal/v1/runner/spend            runner.spend                 the session token (CTL-1)
  * POST /internal/v1/runner/tasks            runner.tasks                 the session token (AUT-1)
  * GET  /internal/v1/runner/systems          runner.systems               the session token (MCH-12)
@@ -77,7 +78,7 @@ import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
 import { COMMIT_SIGNING_ROUTE, RunnerCommitSigning, RunnerCommitSigningRequest, RunnerSignature, RunnerSignRequest } from './commit-signing.ts'
 import { MESSAGE_CHECKS_ROUTE, RUNNER_MESSAGE_CHECK_LIMITS, RunnerMessageServiceAnswer, RunnerMessageServiceRequest, RunnerMessageSubjectsAnswer, RunnerMessageSubjectsRequest } from './message-checks.ts'
 import { PUBLIC_CODE_ROUTE, RUNNER_PUBLIC_CODE_LIMITS, RunnerPublicCode, RunnerPublicCodeCheck, RunnerPublicCodeCheckRequest, RunnerPublicCodeLinesRequest, RunnerPublicCodeRequest } from './public-code.ts'
-import { PERSON_GIT_ROUTE, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
+import { PERSON_GIT_ROUTE, RunnerBotPushRequest, RunnerPersonGit, RunnerPersonGitRequest, RunnerPersonPull, RunnerPersonPullRequest, RunnerPersonPush, RunnerPersonPushRequest, RunnerPersonReadRequest } from './person-git.ts'
 import { RUN_FILM_LIMITS } from '../schemas/cloud-run-film.ts'
 import { RUN_FILMS_ROUTE, RUN_PICTURE_TYPE, RunFilmBegin, RunFilmCompleted, RunFilmParams, RunFilmPartParams, RunFilmPictureParams, RunFilmReceived, RunFilmWanted } from './run-films.ts'
 import { ALL_WORK_ROUTE, RunnerAllWork, RunnerAllWorkAnswer } from './all-work.ts'
@@ -611,6 +612,16 @@ export const RUNNER_ROUTES = {
     method: 'POST',
     path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/read`,
     body: RunnerPersonReadRequest,
+    response: RunnerPersonPush,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.personGitBot': defineRoute({
+    id: 'runner.personGitBot',
+    method: 'POST',
+    path: `/internal/v1/runner/${PERSON_GIT_ROUTE}/bot`,
+    body: RunnerBotPushRequest,
     response: RunnerPersonPush,
     auth: 'runner',
     scope: 'none',

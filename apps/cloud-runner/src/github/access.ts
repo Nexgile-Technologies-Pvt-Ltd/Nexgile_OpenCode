@@ -106,7 +106,7 @@ export interface GitHubAccessHandle {
    */
   renewSocket(): Promise<void>
   /** PRQ-6: what opens a pull request in the name of who asked for it. */
-  setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson']): void
+  setOpenAsPerson(open: RunnerThreadGitHostOptions['openAsPerson'], mayWrite: RunnerThreadGitHostOptions['mayWrite']): void
   /** SCN-7: what compares the new lines of a change with public code. */
   setCodeCheck(check: RunnerThreadGitHostOptions['codeCheck']): void
   /** SCN-7: the pull request of a branch at its Git server; undefined for none, and before the engine is loaded. */
@@ -176,6 +176,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   let hooks: GitHubHostHooks | null = null
   let openAsPerson: RunnerThreadGitHostOptions['openAsPerson']
+  let mayWrite: RunnerThreadGitHostOptions['mayWrite']
   let codeCheck: RunnerThreadGitHostOptions['codeCheck']
   let requests: RunnerThreadGitHost | null = null
   let trust: TrustHooks | null = null
@@ -399,8 +400,9 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       socket = await openSocket()
       await old.close()
     },
-    setOpenAsPerson(open) {
+    setOpenAsPerson(open, may) {
       openAsPerson = open
+      mayWrite = may
     },
     setCodeCheck(check) {
       codeCheck = check
@@ -458,6 +460,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
         githubHost: () => cfg.github.host,
         entries: () => hostTokens.current(),
         run: next.runCommand,
+        mayWrite: async (people, cloneUrl) => mayWrite?.(people, cloneUrl),
         openAsPerson: async (by, cloneUrl, pull) => (openAsPerson ? openAsPerson(by, cloneUrl, pull) : null),
         codeCheck: async (cwd, change) => codeCheck?.(cwd, change),
         copies: () => checkouts.connected().flatMap(r => (r.readOnlyCopy ? [r.cloneUrl] : [])),
