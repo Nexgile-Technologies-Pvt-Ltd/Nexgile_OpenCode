@@ -308,7 +308,9 @@ test('on a screen that was left the project and the list of projects ask every 3
     asked.push(new URL(one.url()).pathname)
     open.add(one)
   })
-  for (const end of ['requestfinished', 'requestfailed'] as const) page.on(end, (one) => { open.delete(one) })
+  const isOver = (one: Request) => { open.delete(one) }
+  page.on('requestfinished', isOver)
+  page.on('requestfailed', isOver)
   await page.clock.install()
   /** So many seconds by the clock of the page, in steps in which each answer comes. */
   const passes = async (seconds: number, step: number) => {

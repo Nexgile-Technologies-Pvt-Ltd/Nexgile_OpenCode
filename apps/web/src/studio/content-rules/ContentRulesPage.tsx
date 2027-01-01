@@ -27,7 +27,7 @@ import type { StudioClient } from '../home-store'
 import { STUDIO_PAGE } from '../layout'
 import { studioContentRulesPath, studioPath, studioRulesTryPath } from '../paths'
 import { Keys } from '../release/KeyPage'
-import { useKept } from '../tests/use-kept'
+import { useKept, useKeptFresh } from '../tests/use-kept'
 import { studioProblem } from '../studio-errors'
 import { CloudChecks, OwnChecks } from './Checks'
 import { Classes } from './Classes'
@@ -302,7 +302,7 @@ function Key({ client, orgId, onSay, onChanged }: { client: StudioClient; orgId:
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
   const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId } }, { signal }), [client, orgId])
-  const { value, error, again } = useKept(read)
+  const { value, error, again } = useKeptFresh(read)
   if (!value) return error === null ? <LoadingRows label={t('studio.releases.key.reading')} /> : <Problem error={error} onRetry={again} />
   return <Keys client={client} params={{ orgId }} heading={heading} signing={value} about={t('studio.contentRules.key.about')} isKeyOnly onSay={onSay} onChanged={() => { again(); onChanged() }} />
 }

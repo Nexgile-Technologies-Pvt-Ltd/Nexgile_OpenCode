@@ -21,7 +21,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { Problem } from '../changes/parts'
-import { useRead } from '../changes/use-read'
+import { useRead, useReadBack } from '../changes/use-read'
 import { useGroupsOn } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { FILTER_FIELD, SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
@@ -176,7 +176,7 @@ function OpenStore({ client }: { client: StudioClient }) {
   const org = useCurrentOrg()
   const wanted = wantedOf(useShellSearch())
   const read = useCallback((signal: AbortSignal) => client.call('studio.store.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
-  const own = useRead(read)
+  const own = useReadBack(read)
   const { value: summaries } = useRead(summariesOfReady)
   const { value: words } = useRead(searchWords)
   // One list with the projects for each industry too (LIB-4)

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { onBack } from '../../last-use'
 import { isPassing } from '../studio-errors'
 
 export interface Answer<T> {
@@ -41,6 +42,38 @@ export function useRead<T>(read: ((signal: AbortSignal) => Promise<T>) | null): 
   const isNow = answer.of === read && answer.turn === turn
   const again = useReadAgain(useCallback(() => setTurn((last) => last + 1), []), isNow ? answer.error : null)
   return { value: isNow ? answer.value : null, error: isNow ? answer.error : null, reading: read !== null && !isNow, again }
+}
+
+/** What is younger than that is not read again for somebody who comes back. */
+const OLD_MS = 30_000
+
+/**
+ * As `useRead`, for a page that shows what others change and does not read it again by itself: it is read again when the person comes back to the page (`onBack`). What
+ * stands there stays until the new answer comes, and when none does. That it is gone, or not for this person any more, is said. `isWanted` false: not now.
+ */
+export function useReadBack<T>(read: ((signal: AbortSignal) => Promise<T>) | null, isWanted = true): Answer<T> {
+  const answer = useRead(read)
+  const { value, error, reading, again } = answer
+  /** What stands there while it is read again for somebody who came back. */
+  const [kept, setKept] = useState<{ of: unknown; value: T } | null>(null)
+  if (kept !== null && value !== null) setKept(null)
+  const readAt = useRef(0)
+  useEffect(() => { if (!reading) readAt.current = performance.now() }, [reading, value, error])
+  const shown = value ?? (kept?.of === read ? kept.value : null)
+  useEffect(() => {
+    if (!isWanted || shown === null || reading) return
+    return onBack(() => {
+      if (performance.now() - readAt.current < OLD_MS) return
+      setKept({ of: read, value: shown })
+      again()
+    })
+  }, [isWanted, shown, reading, read, again])
+  const press = useCallback(() => {
+    setKept(null)
+    again()
+  }, [again])
+  const isKept = value === null && shown !== null && (reading || (error !== null && isPassing(error)))
+  return isKept ? { value: shown, error: null, reading: false, again: press } : { ...answer, again: press }
 }
 
 /** What was read last stays while it is read again, and when that fails. */

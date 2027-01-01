@@ -8,7 +8,7 @@
  * - A newer version: who made a project from the older one hears of it, sees what is different, and takes it. What both changed is asked.
  * - Refused, taken out, brought back and deleted: what each person sees, and that the projects made from it stay.
  */
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, Page, Route } from '@playwright/test'
 import { filesOfReady, READY as ALL_READY } from '@nexgile/agent-spec/app-store'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
@@ -358,4 +358,56 @@ test('refused with a reason, taken out, brought back and deleted: the projects m
   await page.goto(projectPath(org, made))
   await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
   await expect(page.locator('[data-store-newer]')).toHaveCount(0)
+})
+
+test('a store that stood open shows what others have done since when the person comes back to it, and keeps what it shows when nothing answers', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED/)
+  const client = platformClient(page.request)
+  const params = { orgId: org.id }
+  const own = await client.call('studio.store.use', { params, body: { from: { ready: 'offer' }, title: 'Offers' } })
+  const putIn = (title: string) => client.call('studio.store.putIn', { params, body: { projectId: own.id, version: 1, title, description: 'Writes offers.', area: 'sales' } })
+  const entry = await putIn('Offers of the north')
+  let reads = 0
+  page.on('request', (one) => { if (new URL(one.url()).pathname.endsWith('/studio/store')) reads++ })
+  const back = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.clock.install()
+
+  // the store itself: a second project stands there without a reload, and the words in the search stay
+  await openStore(page, org)
+  const list = page.locator('[data-studio-store]')
+  await expect(list.getByRole('heading', { name: 'Offers of the north' })).toBeVisible()
+  const second = await client.call('studio.store.use', { params, body: { from: { ready: 'offer' }, title: 'More offers' } })
+  await client.call('studio.store.putIn', { params, body: { projectId: second.id, version: 1, title: 'Offers of the south', description: 'Writes offers.', area: 'sales' } })
+  const before = reads
+  // only a moment later nothing is asked again
+  await page.clock.runFor(5_000)
+  await back()
+  expect(reads).toBe(before)
+  await page.clock.runFor(30_000)
+  await back()
+  await expect(list.getByRole('heading', { name: 'Offers of the south' })).toBeVisible()
+  expect(reads).toBe(before + 1)
+
+  // a line that is lost takes nothing away, and the next time it is there again
+  const lost = (route: Route) => route.abort('failed')
+  await page.route(/\/studio\/store$/, lost)
+  await page.clock.runFor(30_000)
+  await back()
+  await expect.poll(() => reads).toBeGreaterThan(before + 1)
+  await expect(list.getByRole('heading', { name: 'Offers of the south' })).toBeVisible()
+  await expect(page.locator('main').getByRole('button', { name: en('common.retry') })).toHaveCount(0)
+  await page.unroute(/\/studio\/store$/, lost)
+
+  // one project of it, which somebody approves meanwhile
+  await page.goto(storePath(org, `/${entry.id}`))
+  const state = page.locator('main [data-store-state]').first()
+  await expect(state).toHaveAttribute('data-store-state', 'waiting')
+  const heading = page.getByRole('heading', { level: 1 })
+  await heading.evaluate((one) => { one.setAttribute('data-same-page', '') })
+  await client.call('studio.store.decide', { params: { ...params, entryId: entry.id, number: 1 }, body: { decision: 'approve' } })
+  await page.clock.runFor(31_000)
+  await back()
+  await expect(state).toHaveCount(0)
+  // the page was not taken away for it
+  await expect(page.locator('[data-same-page]')).toBeVisible()
 })
