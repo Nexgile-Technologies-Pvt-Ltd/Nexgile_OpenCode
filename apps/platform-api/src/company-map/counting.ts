@@ -31,6 +31,8 @@ export interface CountingEntry extends CompanyMapKey {
   area: string | null
   /** The sources that it rests on, also over what it names, by their keys, without those that this person may not ask. None: it is about no source, such as a word of the whole company. */
   sources: string[]
+  /** The same, as what it cannot do without: one source of each of these lists has to answer. */
+  needs?: string[][]
   /** A part of it is missing here, because this person may not see it. Say it only to people who may write in the map. */
   more: boolean
   /** Of a thing: fields for which a part counts that is missing here. Whoever gives their value says whose it is (ONE-5). */
@@ -45,6 +47,7 @@ export interface Counting {
   entries: CountingEntry[]
 }
 
+const needsIn = (open: OpenSources, needs: readonly string[]): string[][] => needs.map((condition) => condition.split('|').filter((key) => open.all || open.keys.has(key))).filter((keys) => keys.length > 0)
 const sourcesIn = (open: OpenSources, needs: readonly string[]): string[] => [...new Set(needs.flatMap((condition) => condition.split('|')))].filter((key) => open.all || open.keys.has(key))
 
 /** The day on which an entry has to hold: today by the clock of our servers. */
@@ -80,7 +83,7 @@ async function counting(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }
     version: await seenVersion(tx, open, head),
     entries: rows.map(({ kind, digest, approved, area, needs }, index) => {
       const { content, more, elsewhere } = cut[index]!
-      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
+      return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, sources: sourcesIn(open, needs), needs: needsIn(open, needs), more, ...(elsewhere && { elsewhere }), missing: missing[index]! }
     }),
   }
   return { counting: found, rows, open }

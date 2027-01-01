@@ -73,6 +73,12 @@ describe('for a person', () => {
     expect(mixed.find((line) => line.includes('L4'))).toEndWith('–')
   })
 
+  it('a line whose value is empty in the source has a name, and none in --json', () => {
+    const shown = shownOf({ points: { labels: ['East', ''], series: [{ name: '', values: ['10', '14'] }], isCut: false } })
+    expect(text(shown)).toMatch(/\(empty\)\s+14/)
+    expect(jsonOf(shown).lines).toEqual([{ of: ['East'], value: '10' }, { of: [''], value: '14' }] as never)
+  })
+
   it('several values in a line have a head, and a line of their own each in a small window', () => {
     const shown = shownOf({ points: { labels: ['DE', 'FR'], series: [{ name: 'this year', values: ['168200.1', '104900'] }, { name: 'last year', values: ['150000', null] }], isCut: false } })
     const wide = text(shown).split('\n')
@@ -165,7 +171,7 @@ describe('a number that a token asked', () => {
     const shown = ofNumber('turnover by country and month', { number: { id: 'revenue', title: 'Turnover', unit: 'EUR' }, from: '2026-11-01', to: '2026-12-31', by: ['customer.country', 'month'], value: null, lines: [{ of: ['DE', '2026-12'], value: '168200.1' }, { of: [null, '2026-12'], value: '12' }], sources: ['ERP', 'CRM'], notes: ['Some of it belongs to no country.'], version: { at: '2026-12-30T09:00:00.000Z', isNow: true } as never, askedAt: ASKED_AT, cameFrom: [], missing: [], notCounted: [] }, madeUpNumber(), { organisation: 'acme-dev', as: 'Build' })
     const seen = text(shown, { cells: 100 })
     expect(seen).toMatch(/Country \(Customer\)\s+month\n/)
-    expect(seen).toMatch(/–\s+2026-12\s+12\.00/)
+    expect(seen).toMatch(/\(empty\)\s+2026-12\s+12\.00/)
     expect(seen).toContain('Some of it belongs to no country.')
     expect(seen).toContain('Turnover in EUR (checked number) · 2026-11-01 to 2026-12-31 · ERP, CRM, just now · as Build')
     expect(csvText(shown, false)).toBe('Country (Customer),month,Turnover (EUR)\r\nDE,2026-12,168200.1\r\n,2026-12,12\r\n')

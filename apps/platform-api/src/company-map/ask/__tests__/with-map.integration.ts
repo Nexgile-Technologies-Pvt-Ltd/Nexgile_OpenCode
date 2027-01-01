@@ -72,6 +72,20 @@ describe('a question over two systems', () => {
     await w.x.halfAMinute()
     expect((await ask(QUESTION, { id })).answer).toMatchObject({ result: 'card', card: { value: openTurnover() } })
   })
+  test('a number that needs both is not offered while one of them is away, and is offered when nothing is', async () => {
+    await w.write('number/billed-north', { title: 'Billed in the North', description: 'What customers of the North were billed.', thing: 'customer', formula: 'sum(invoice.amount)', where: "region == 'North'", day: 'invoice.sent_on', unit: 'EUR' })
+    await w.approve('number/billed-north')
+    onTestFinished(async () => { await w.map(w.admin, 'POST', '/entries/number/billed-north', { decision: 'stop', revision: (await w.map(w.admin, 'GET', '/entries/number/billed-north')).revision, note: 'Made up' }) })
+    const offers = async (sourceAway: string | null) => {
+      model.reset(first(sourceAway === null ? [['cannot_answer', { reasons: [{ why: 'future' }], closest: [] }]] : [withMap({ unit: 'EUR' })]))
+      const by: DataEnv = sourceAway === null ? env : { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
+        ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(sourceAway)) throw new SqlFailure('refused', 'no_table', 'relation "sales.rates" does not exist', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }
+        : Reflect.get(target, key)) }) }
+      return (await ask('What was billed in the North to customers with an open complaint?', { by })).answer!.closest.map(({ text }) => text)
+    }
+    expect(await offers(null)).toContain('Billed in the North')
+    for (const away of [w.erp.id, w.crm.id]) expect(await offers(away)).not.toContain('Billed in the North')
+  })
   test('a table that one of the two needs was renamed: nothing of that source is offered in the place of the number, also when the same is asked again', async () => {
     const renamed: DataEnv = { ...env, sessions: new Proxy(env.sessions, { get: (target, key) => (key === 'read' || key === 'estimate'
       ? async (...args: unknown[]) => { if (JSON.stringify(args[0]).includes(w.erp.id)) throw new SqlFailure('refused', 'no_table', 'relation "sales.invoices_of_2026" does not exist', false); return (Reflect.get(target, key) as (...all: unknown[]) => unknown).apply(target, args) }

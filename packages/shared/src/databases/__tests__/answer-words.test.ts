@@ -1,6 +1,6 @@
 /** How the numbers of an answer are written, and a value beside the limit that it is held against (USE-6). */
 import { describe, expect, test } from 'bun:test'
-import { checkOf, exactInWords, heldInWords, numberInWords, otherOf } from '../answer-words.ts'
+import { checkOf, exactInWords, heldInWords, numberInWords, otherOf, countedOnce, lineName } from '../answer-words.ts'
 
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -31,6 +31,16 @@ describe('a value beside its limit', () => {
     expect(plain(exactInWords('95.5', 'EUR', 'en'))).toBe('€95.50')
     expect(plain(exactInWords('0.000001', null, 'en'))).toBe('0.000001')
   })
+})
+
+test('a line whose value is empty in the source has a name', () => {
+  expect(['East', '', ' '].map((label) => lineName(label, (key) => key))).toEqual(['East', 'dataAnswer.emptyLine', 'dataAnswer.emptyLine'])
+})
+test('a word that is called like the number or the thing beside it is named once, unless it is new', () => {
+  const [number, thing, word, other] = [{ kind: 'number', title: 'Turnover' }, { kind: 'thing', title: 'Customer' }, { kind: 'word', title: ' turnover' }, { kind: 'word', title: 'Region' }]
+  expect(countedOnce([number, thing, word, other])).toEqual([number, thing, other])
+  expect(countedOnce([number, { ...word, isNew: true as const }, other])).toHaveLength(3)
+  expect(countedOnce([word, other])).toHaveLength(2)
 })
 
 describe('the second way of counting', () => {

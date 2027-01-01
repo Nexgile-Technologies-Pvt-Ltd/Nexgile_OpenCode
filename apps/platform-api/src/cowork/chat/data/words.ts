@@ -7,7 +7,7 @@
 import { type Button, type Chart, CHART_LIMITS, type Message, plain } from '@nexgile/agent-runtime/chat'
 import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
-import { changeOf, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, EMPTY_LINE, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { insteadInWords } from '@nexgile/shared/databases/missing'
 import type { RowsPart } from '../../../data-connections/ask.ts'
 import { checkInWords, restsSaid, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
@@ -175,8 +175,8 @@ export function chartIn({ points, question, unit }: Pick<DataAnswerCard, 'points
   if (!points || points.isCut || points.labels.length < 3 || points.labels.length > CHART_LIMITS.labels || points.series.length > CHART_LIMITS.series) return null
   if (points.series.some(({ values }) => values.some((value) => value === null || !isSafe(value)))) return null
   return {
-    title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels,
-    series: points.series.map(({ name, values }) => ({ name: name || unitBeside(unit) || unit || 'Number', values: values.map(Number) })),
+    title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels.map((label) => label.trim() || EMPTY_LINE),
+    series: points.series.map(({ name, values }) => ({ name: name || (points.series.length > 1 ? EMPTY_LINE : unitBeside(unit)) || unit || 'Number', values: values.map(Number) })),
   }
 }
 

@@ -38,7 +38,7 @@ import type { ToldMap } from '../across/told.ts'
 import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
-import { exampleOf, inNamesOfMap, isReady, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
+import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime } from './its-time.ts'
 import { namedInMap, notChosen, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
@@ -157,7 +157,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     q.emit({ answer: answerOf(row, { ...ending, closest }) })
   }
   /** What has an answer where this question has none: nothing of the source that is away, or that is not any more what it was. */
-  const besideNo = ({ source }: NonNullable<MapAnswer['no']>, broken: string | undefined) => { const without = source ?? broken; return nearest(without === undefined ? offered : offered.filter(({ connection }) => connection !== without)) }
+  const besideNo = ({ source }: NonNullable<MapAnswer['no']>, broken: string | undefined) => { const without = source ?? broken; return nearest(without === undefined ? offered : offered.filter((offer) => isWithout(without, offer))) }
   const answerOf = ({ question, follows }: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): MapAnswer => ({
     id, question, follows, card: null, connection: null, reasons: [], closest: [], which: null, no: null, isAgain: false, ...ending, usd: took.usd, seconds: Math.round((performance.now() - begun) / 100) / 10,
   })

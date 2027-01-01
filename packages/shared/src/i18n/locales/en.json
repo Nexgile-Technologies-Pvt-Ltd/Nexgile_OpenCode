@@ -9350,6 +9350,7 @@
   "dataAnswer.csv": "CSV (.csv)",
   "dataAnswer.doesNotSay": "The data does not say",
   "dataAnswer.elsewhere": "This page asks a database. Open it in the web app to see its numbers.",
+  "dataAnswer.emptyLine": "(empty)",
   "dataAnswer.excel": "Excel (.xlsx)",
   "dataAnswer.from.addedUp_one": "“{{about}}”, added up there into {{number}} row",
   "dataAnswer.from.addedUp_other": "“{{about}}”, added up there into {{number}} rows",

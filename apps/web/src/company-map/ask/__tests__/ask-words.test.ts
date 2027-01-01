@@ -52,6 +52,10 @@ describe('an answer as the text of a chat', () => {
     const text = answerText({ card: card({ period: 'in France' }), connection }, t)
     expect(text.split('\n\n')).toEqual(['**1,110 customers** (in France)', expect.stringMatching(/^company, shop\.customers · asked .* · Counted in two ways$/), '```sql\nselect 1\n```'])
   })
+  test('a line whose value is empty in the source has a name', () => {
+    const text = answerText({ card: card({ kind: 'rows', value: null, points: { labels: ['East', ''], series: [{ name: '', values: ['10', '14'] }], isCut: false } }), connection }, t)
+    expect(text).toContain('- East: 10\n- (empty): 14')
+  })
   test('what a source or a person wrote is text there, and no sign of Markdown; a statement cannot end its block', () => {
     const text = answerText({ card: card({ period: '[here](https://evil.test) <b>', tables: ['a*b*'], statement: 'select 1 -- ```\n# now' }), connection: { ...connection!, name: '**x**' } }, t)
     expect(text).toContain('\\[here\\](https://evil.test) \\<b\\>')

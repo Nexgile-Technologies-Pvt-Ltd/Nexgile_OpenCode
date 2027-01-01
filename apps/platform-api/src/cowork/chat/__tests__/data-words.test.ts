@@ -155,6 +155,7 @@ describe('a chart', () => {
     const months = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
     expect(of({ points: points(months.map(() => '1'), months) })?.isLine).toBe(true)
     expect(of({ points: points(['1', '2', '3'], months.slice(0, 3)) })?.isLine).toBe(false)
+    expect(of({ points: points(['1', '2', '3'], ['East', 'West', '']) })?.labels).toEqual(['East', 'West', '(empty)'])
   })
   test('is left out where it would say something else: a gap, a part of the rows, more digits than it keeps, too few or too many', () => {
     for (const one of [null, points(['1', null, '3']), points(['1', '2', '3'], undefined, true), points(['1', '2', '12345678901234567890']), points(['1', '2']), points(Array.from({ length: 21 }, () => '1'))]) expect(of({ points: one })).toBeNull()

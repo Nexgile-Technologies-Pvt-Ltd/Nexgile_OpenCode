@@ -47,7 +47,8 @@ A refusal says what has an answer in its place, and a program finds it, not a mo
   (Support) and Account (CRM)."
 - **Too many rows have no partner**: how many, and that the same about the one thing alone has a number. "40 of 100 rows of Complaint in Support (40 %) have no Customer in ERP. That is too many for a
   number: it would look right and be wrong. What can be answered is the same about Complaint (Support) alone."
-- **Each of them** names up to three pages, words or tables that are closest to the question and have an answer now ([Ask](company-map-ask.md)). Nothing of the source that is away is among them.
+- **Each of them** names up to three pages, words or tables that are closest to the question and have an answer now ([Ask](company-map-ask.md)). Nothing of the source that is away is among them, also
+  no number that needs rows of it beside those of another source.
 
 Only somebody who may still ask all of these sources hears their names. In a channel of Slack or Teams the reason stands without the name of a source, because others read it too. A program gets the
 same in words in the message of the refusal, and the pages get it as fields (`instead` and `closest`).
@@ -90,7 +91,8 @@ counted again the same way, without a model, as long as the map says the same an
 
 A program counts all of this, and no model has a say in it. It is the same on a card in a chat, in Ask, in Slack and Teams, in an email, in the terminal and in the answer of a tool.
 
-- **Where it comes from**: each source with the time at which it was asked, what it was asked about and how many rows came. Of a copy, how far it is behind.
+- **Where it comes from**: each source with the time at which it was asked, what it was asked about and how many rows came. A source that was asked several times at the same time is named once, with
+  a line for each part. Of a copy, how far it is behind.
 - **What found no partner**: "3 of 1,204 rows of Complaint in Support (0.2 %) have no Customer in ERP, so they are not in this answer." Up to 2 % it stands below the answer, above that
   beside the number. Above 20 % there is no number. Each link of the map can have [other borders](../agents/package-format.md).
 - **Who was chosen and has no partner.** "Claims of customers with a service contract": most customers with a contract never had a claim, so that Support does not know them says nothing. A claim is
@@ -107,6 +109,7 @@ A program counts all of this, and no model has a say in it. It is the same on a 
 - **Whether it was counted in two ways, and in which other system.** "Counted in two ways, also in CRM": the customers with an invoice were counted in the ERP and once more in the CRM, and both say
   the same. The model is told to begin in another source that holds the same, where there is one, and a program compares the two. When they differ there is no number. A number that people approved is
   used as it is, and is not counted again.
+- **A line without a name.** Customers without a region have a line of their own, called "(empty)" in the table, in the drawing, in a chat program and in the terminal.
 - **What else the program did or left out**: amounts that were changed into another currency and with which rates, a number that is empty and why, a source that begins later than the time in
   the question, a table of which this person sees only a part, which one of two systems a value is taken from. A person reads it in the language of the app, an agent in English
   (`packages/shared/src/databases/answer-notes.ts`). A new sentence of a program without a text there stands on the card as it is, and a test asks for the text.

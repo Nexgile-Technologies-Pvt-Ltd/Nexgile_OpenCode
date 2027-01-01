@@ -19,7 +19,7 @@ import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { DataAnswerEntryContext } from './actions'
 import { AnswerChart, type AnswerMark } from './AnswerChart'
-import { changeOf, checkOf, isSafe, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside } from './answer-format'
+import { changeOf, checkOf, countedOnce, isSafe, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -98,8 +98,8 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
         {older && <div className="text-label text-secondary wrap-anywhere" data-answer-older={card.older!.labels.length}>{t(older.key, older.values)}</div>}
         {below}
         {why !== null && <div className="text-body wrap-anywhere" data-answer-why="">{why}</div>}
-        {other && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t(other.key, other.values)}{check.because !== null && ` ${check.because}`}</div>}
-        {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because !== null && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
+        {other && <div className="text-label text-secondary wrap-anywhere" data-answer-differs="">{t(other.key, other.values)}{check.because && ` ${check.because}`}</div>}
+        {(check.state === 'none' || (check.state === 'differs' && check.value === null)) && check.because && <div className="text-label text-secondary wrap-anywhere" data-answer-because="">{check.because}</div>}
         {card.counted && <Counted counted={card.counted} at={card.mapAt ?? card.askedAt} />}
         <WhereFrom card={card} />
         {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed || card.counted !== undefined} isOfMap={card.across !== undefined} />}
@@ -149,7 +149,7 @@ function Counted({ counted, at }: { counted: readonly CountedOnCard[]; at: strin
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <span id={id} className="text-label-sm text-secondary">{t('dataAnswer.counted')}</span>
         <ul role="list" aria-labelledby={id} className="contents">
-          {counted.map((one) => {
+          {countedOnce(counted).map((one) => {
             const name = nameOf(one)
             return (
               <li key={name} className="flex min-w-0 !ps-0" data-counted={name}>
