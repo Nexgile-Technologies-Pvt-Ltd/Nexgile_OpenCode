@@ -1,4 +1,6 @@
 /** What happens to an open page: the Runtime goes away, the session ends, and another version comes. */
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
@@ -173,6 +175,38 @@ test('a page that opens while the Runtime is away says so, and opens when it is 
   await expectAccessible(page)
   await page.unroute('**/api/**')
   await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible({ timeout: 20_000 })
+})
+
+test('whoever goes to a slow page of somebody else while a page still loads gets there: nothing is called away, and nothing brings them back', async ({ page, context, bench }) => {
+  // Firefox breaks off what a page still loads as soon as the person goes, so for that page it is as if the Runtime were away, and back with its next answer
+  const slow = createServer((_, answer) => void setTimeout(() => answer.setHeader('content-type', 'text/html').end('<title>There</title><h1>The other system</h1>'), 5000))
+  await new Promise<void>((done) => slow.listen(0, '127.0.0.1', done))
+  const there = `http://127.0.0.1:${(slow.address() as AddressInfo).port}/`
+  const begun: string[] = []
+  page.on('request', (request) => void (request.isNavigationRequest() && begun.push(request.url())))
+  try {
+    await bench.signInAs(context, 'Ada', { finance: ['administrator'] })
+    await page.goto(`${bench.address}/areas/finance/overview`)
+    await expect(page.getByRole('heading', { level: 1, name: 'Finance' })).toBeVisible()
+    begun.length = 0
+    // neither the code of the next page nor an answer has come yet
+    let waiting = 0
+    for (const held of ['**/assets/**', '**/api/v1/areas/finance/**']) await page.route(held, () => void waiting++)
+    await page.getByRole('link', { name: 'People and keys' }).click()
+    await expect.poll(() => waiting).toBeGreaterThan(1)
+    await page.evaluate((to) => void setTimeout(() => (location.href = to)), there)
+    const seen = new Set<string>()
+    for (let i = 0; i < 12; i++) {
+      await page.waitForTimeout(250)
+      // while it is loaded anew, nobody can read on it
+      for (const said of await page.getByRole('alert').or(saidByFrame(page)).allInnerTexts().catch(() => [])) if (said.trim() !== '') seen.add(said.trim())
+    }
+    expect({ begun, said: [...seen] }).toEqual({ begun: [there], said: [] })
+    await expect(page.getByRole('heading', { name: 'The other system' })).toBeVisible({ timeout: 15_000 })
+    expect(begun).toEqual([there])
+  } finally {
+    slow.close()
+  }
 })
 
 test('one address alone that does not get through is not asked for hundreds of times a second, and is there when it gets through again', async ({ page, context, bench }) => {
