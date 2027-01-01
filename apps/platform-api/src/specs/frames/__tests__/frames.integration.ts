@@ -13,7 +13,7 @@
  * - The connection paused, resumed and removed; a file taken off and chosen again; the kill switch; the sweep.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { FIGMA_LIMITS } from '@nexgile/platform-client'
 import { moveBy, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
 import { answeredOrWaiting, oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
@@ -52,6 +52,25 @@ async function shown() {
   await run()
   world.server.forget()
   return { connectionId, file, pay, done, chosen, doc, first, second, third }
+}
+/** Runs the job, and does something once Figma has answered what the frames of the file are. */
+async function runWhile(what: () => Promise<unknown>) {
+  let todo = true
+  const handle = world.figma.handle.bind(world.figma)
+  const spy = spyOn(world.figma, 'handle').mockImplementation(async (request) => {
+    const answer = await handle(request)
+    if (todo && request.url.pathname.endsWith('/nodes')) {
+      todo = false
+      await what()
+    }
+    return answer
+  })
+  try {
+    return await run()
+  } finally {
+    spy.mockRestore()
+    expect(todo).toBe(false)
+  }
 }
 const states = async (doc: world.Doc) => Object.fromEntries((await sources(doc)).map((s) => [s.anchor, s.frame!.state]))
 
@@ -464,6 +483,21 @@ describe('few calls', () => {
     expect(again.frame).toMatchObject({ state: 'same', seen: { version: 2 } })
   })
 
+  test('a frame that is named while its file is read has its picture with the next run, not a day later', async () => {
+    const { file, pay, doc } = await shown()
+    const cart = payFrame('Cart')
+    file.add(cart)
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    world.w.clock.now += 24 * 3_600_000 + 16_000
+    expect(await runWhile(() => rest(doc, file.link(cart.id), '1.2'))).toEqual({ read: 1 })
+    const picture = async () => (await sources(doc)).find((s) => s.name?.endsWith('Cart'))!.frame!.seen!.picture
+    expect(await picture()).toBe('waiting')
+    // the version of the file stands: only the picture is asked for
+    expect(await run()).toEqual({ unchanged: 1 })
+    expect(await picture()).toBe('here')
+    expect(await run()).toEqual({})
+  })
+
   test('two workers at once read a file once', async () => {
     const { file, pay, doc } = await shown()
     file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
@@ -603,6 +637,23 @@ describe('the webhook', () => {
     // and only one is made, however often the file is read
     await nextDay()
     expect(world.figma.webhooks).toHaveLength(1)
+  })
+
+  test('changed once more while the file is read: the message is not lost, and the file is read again at once', async () => {
+    const { file, pay, doc, hook } = await hooked()
+    const words = wordsIn(pay, 'Pay now')
+    file.change(words, { characters: 'Buy now' })
+    await send(hook.endpoint, world.figma.message(hook))
+    const result = await runWhile(async () => {
+      file.change(words, { characters: 'Buy it' })
+      await send(hook.endpoint, world.figma.message(hook))
+    })
+    expect(result).toEqual({ read: 1 })
+    expect((await sources(doc))[0]!.frame!.now!.version).toBe(2)
+    expect(await run()).toEqual({ read: 1 })
+    expect((await sources(doc))[0]!.frame!.now!.version).toBe(3)
+    // with nothing new it is left alone until tomorrow
+    expect(await run()).toEqual({})
   })
 
   test('a wrong or no passcode, an unknown address, another event or file, and no JSON', async () => {
