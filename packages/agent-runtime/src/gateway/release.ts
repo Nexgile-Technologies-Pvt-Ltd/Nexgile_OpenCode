@@ -20,7 +20,7 @@ import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
 import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { CALL_PACKAGE } from '../schedules/call.ts'
-import { type RecordSource, sourceOf, sourcesOf } from '../document-records/index.ts'
+import { type AroundRecord, type RecordSource, sourceAt, sourcesOf } from '../document-records/index.ts'
 import { type Asks, asksOf } from './asked.ts'
 import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
@@ -251,10 +251,11 @@ export class PreparedRelease {
     return { name, kind: connection.kind, access: connection.access, ...(connection.app !== undefined && { app: connection.app }), ...(connection.sites && { sites: connection.sites }) }
   }
 
-  /** Where the records of a thing lie that documents can name (`../document-records`), with the entries of the map that say it. Null: there is no such thing, or no document can name it. */
-  thingToName(thing: string): { source: RecordSource; entries: Entry[]; connection: Tool['connection'] } | null {
-    const source = sourceOf(thing, this.pkg)
-    return source && { source, entries: this.entriesOfSource(source), connection: this.connection(source.connection) }
+  /** Where the records of a thing lie that documents can name (`../document-records`), with the entries of the map that say it. Null: there is no such thing, or no document can name it. `at`: in another part of it, or in a list whose rows name it. */
+  thingToName(thing: string, at?: AroundRecord): { source: RecordSource; entries: Entry[]; connection: Tool['connection'] } | null {
+    const source = sourceAt(thing, this.pkg, at)
+    const entries = (from: RecordSource): Entry[] => [...this.entriesOfSource(from), ...(at !== undefined && 'link' in at ? [this.entry('link', at.link, own(this.pkg.links, at.link))] : [])]
+    return source && { source, entries: entries(source), connection: this.connection(source.connection) }
   }
 
   private entriesOfSource({ thing, object }: RecordSource): Entry[] {

@@ -120,8 +120,8 @@ describe('a name that fits two', () => {
 
   test('a name leads to its records for a page, with the rights of whoever looks: one, several, or nothing at all', async () => {
     const meant = async (who: typeof OLIVIA, said: string) => {
-      const { found, away } = await w.desk.meant('finance', who, w.base, said)
-      return [...found.map(({ package: of, thing, title, records }) => `${of} ${thing} ${title}: ${records.map(({ key, name }) => `${key} ${name}`).join(', ')}`), ...away]
+      const { found, closed } = await w.desk.around('finance', who, w.base, { names: [said], kind: 'Customer' })
+      return [...found.map(({ package: of, thing, title, records }) => `${of} ${thing} ${title}: ${records.map(({ key, name }) => `${key} ${name}`).join(', ')}`), ...closed]
     }
     const [twins] = await meant(OLIVIA, 'Zwilling Technik GmbH')
     expect(twins).toEndWith(' customer Customer: C-0701 Zwilling Technik GmbH, C-0702 Zwilling Technik GmbH')
@@ -130,7 +130,7 @@ describe('a name that fits two', () => {
     for (const said of ['the pump P-17', 'Pumps', 'Zwilling']) expect(await meant(OLIVIA, said)).toEqual([])
     // Kim may read the documents and sees no customer: the same nothing as of a name that nobody knows
     expect(await meant(KIM, 'C-0702')).toEqual([])
-    expect(await no(w.desk.meant('finance', OLIVIAS_PROGRAM, w.base, 'C-0702'))).toBe('person_only')
+    expect(await no(w.desk.around('finance', OLIVIAS_PROGRAM, w.base, { names: ['C-0702'], kind: 'Customer' }))).toBe('person_only')
   })
 })
 

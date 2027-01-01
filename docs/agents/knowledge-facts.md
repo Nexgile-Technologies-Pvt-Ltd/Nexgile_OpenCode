@@ -4,7 +4,7 @@
 
 A [knowledge base](knowledge-bases.md) can keep such sentences as **facts**: two things and how they belong together, with the words of the document that say it. A question then goes from one thing to the next, over up to six links, and the answer names each fact and opens the page that says it.
 
-The documents of a base can also know the customers and orders of your systems: [Things of the company map](#things-of-the-company-map) needs no facts.
+The documents of a base can also know the customers and orders of your systems: [Things of the company map](#things-of-the-company-map) needs no facts. With facts, the page of a customer also shows [its records in the systems](#from-a-thing-to-its-records).
 
 Facts need the parts `knowledge` and `knowledge_facts` in the area, from the page [**New parts**](new-parts.md#turn-a-part-on-and-off) or from its [settings](runtime.md#new-parts-of-an-area). Without `knowledge_facts` there is no page, no route and no read for it, and the bases work as before. The facts are kept, and are there again with the part.
 
@@ -201,6 +201,18 @@ Of a record only its key is kept, encrypted with the key of the area, with the d
 ### When a source is away
 
 The documents are found as before, and the answer says that nobody can say now whom they are about. Nothing is lost: what was found shows again when the source answers.
+
+### From a thing to its records
+
+The facts of a base say what the documents know of a customer. What the systems have of this customer stands one press away: on the page of a thing, below its facts, **Look in the systems** asks the CRM, the ERP and every other source that the map has for it. The card is there in an area with the part `across`, for a base that has things of the company map.
+
+- **Which record it is.** The name of the thing in the facts is looked for in the source, then each other name that a person has joined with it, up to four, until one is known. It has to be the whole name or the number, and a number that was given up in the source leads to the one that took its place. Where a kind of the base is called as a thing of the map is ("Customer"), only that thing is asked, and otherwise every one that the base has.
+- **One record** is shown with the fields that agents may show, out of each source that has a part of the thing with the same key: the customer in the CRM and in the ERP, in the words of the map. Below it stand the lists whose rows name it, such as its invoices. Each of them is asked only when somebody presses **Show**, and gives its first 20 rows.
+- **Several records** are shown with their number, name and town, and nothing else is asked. Nobody can know from a name alone which one is meant.
+- **Each source is asked with the rights of whoever looks**, now and every time. What is not for them is not there, with no word about it: no row, no list, and no source of which they see nothing. A source that is away, that somebody has stopped, or that needs an account of their own which they have not connected, is named with the reason. A program with a key cannot look.
+- **Nothing of it is kept.** The record of the area has a line `base.records_seen` with who has looked, in which base, at which kind of thing and in which connections, and never a name, a number or a value.
+
+A part of a thing that the map joins only by a list of matches, or by a key of several fields, is not shown here. Ask an agent about it.
 
 ### Say it in the package
 

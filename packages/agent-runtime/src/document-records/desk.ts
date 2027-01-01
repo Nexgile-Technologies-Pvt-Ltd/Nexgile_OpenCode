@@ -6,7 +6,8 @@
  * - Only a person chooses a list and says who is meant: the list is read with their rights from then on, and a program or an agent stands for nobody.
  * - No key and no word of a document goes into the record of the area, which nobody can delete.
  */
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, BusinessObject } from '@nexgile/agent-spec/schema'
+import { asRead } from '@nexgile/agent-spec/signs'
 import type { Clock } from '../contracts/index.ts'
 import type { DocumentsWay, NoWay, OpenWay } from '../gateway/of-documents.ts'
 import { baseFor, BaseRefused, standsOutside } from '../knowledge-bases/allowed.ts'
@@ -18,9 +19,10 @@ import type { OutsideOfBases } from '../search/index.ts'
 import {
   addRecordKind, type AreaTx, askedNames, askNamedAgain, type BaseRow, decideNamed, getArea, getNamed, getRecordKind, listRecordKinds, lookAgain, MOST_RECORD_KINDS, type RecordKindRow, type RecordOfDocument, removeRecordKind, type Store,
 } from '../store/index.ts'
-import { isNone, type RecordNow } from './door.ts'
+import { type AroundRecord, linksAround, partsAround, sourceAt } from './around.ts'
+import { isNone, type NoRecords, type RecordNow, type Row } from './door.ts'
 import type { RecordSeals } from './seals.ts'
-import { thingsToName } from './source.ts'
+import { type RecordSource, thingsToName } from './source.ts'
 
 /**
  * - `person_only`: a program cannot say this
@@ -83,17 +85,42 @@ export interface OpenRecordName {
   decided: { by: string; at: Date } | null
 }
 
-/** What a name or a number means for one person now, in one thing of the map that a base has. One record: it is that one. Several: nobody has said which. */
-export interface MeantInBase {
+/** How the texts of a field are read: `amount`: a number with a point, `moment`: in any time zone, `flag`: true or false. */
+export interface ColumnNow { name: string; title: string; reads: 'text' | 'amount' | 'moment' | 'flag'; currency: string | null; /** The field of the same row that names it. */ currencyField: string | null }
+/** What one source has of a record, for one person now. `none`: no row that they may see. `away`: no answer. `not_connected`: they have not connected their own account of it. */
+export interface RowsOfSource {
+  /** As the map calls the object: "Accounts of the CRM". */
+  title: string
+  connection: string
+  state: 'there' | 'none' | 'away' | 'stopped' | 'not_connected'
+  columns: ColumnNow[]
+  rows: Row[]
+  hasMore: boolean
+}
+function columnOf(name: string, { fields }: Pick<BusinessObject, 'fields'>): ColumnNow {
+  const field = fields[name]!
+  const [format, currency, currencyField] = field.type === 'string' ? [field.format, field.currency ?? null, field.currency_field ?? null] : [undefined, null, null]
+  return { name, title: field.title ?? name, reads: field.type === 'boolean' ? 'flag' : format === 'decimal' ? 'amount' : format === 'date-time' ? 'moment' : 'text', currency, currencyField }
+}
+const awayOf = ({ from: title, connection }: Pick<RecordSource, 'from' | 'connection'>, state: RowsOfSource['state'] = 'away'): RowsOfSource => ({ title, connection, state, columns: [], rows: [], hasMore: false })
+/** What a name means for one person now, in one thing of the map that a base has. */
+export interface RecordsAround {
   kind: string
   package: string
   thing: string
   title: string
   connection: string
-  records: RecordNow[]
+  /** One record: it is that one. Several: nobody has said which. */
+  records: Array<Pick<RecordNow, 'key' | 'name' | 'town'>>
   /** Others fit, too. */
   hasMore: boolean
+  /** When it is one record: the same in each of its sources. */
+  sources: RowsOfSource[]
+  /** And the lists whose rows name it, which nobody has asked yet. */
+  lists: Array<{ link: string; /** "Invoices" */ title: string; /** What the map says of the link: "went to". */ how: string; connection: string }>
 }
+/** A name of a thing, and what the facts of the base call such a thing: "Customer". */
+export interface NamedThing { names: readonly string[]; kind: string }
 
 const WHY: Record<NoWay | 'no_package' | 'away', string> = {
   off: 'Questions over several sources are off in this area.', stopped: 'A person has stopped this connection, or the whole area.', no_person: 'You have no role in this area any more.',
@@ -103,6 +130,13 @@ const WHY: Record<NoWay | 'no_package' | 'away', string> = {
 }
 const PERSON_ONLY = 'Only a person can do this: the list is read with their rights.'
 const WITHIN_MS = 15_000
+/** So many of the names of a thing are looked for, one after the other, until one is known. */
+const MOST_NAMES = 4
+/** More rows of one source are one record only by mistake. */
+const MOST_ROWS_OF_RECORD = 5
+export const MOST_ROWS_OF_LIST = 20
+/** Why a source that this person could ask says nothing now. Every other reason is theirs to know from somewhere else, and is not said here. */
+const SAID_WHY: Partial<Record<NoWay | 'no_package', RowsOfSource['state']>> = { stopped: 'stopped', no_connection: 'away', not_connected: 'not_connected' }
 
 export class RecordDesk {
   private readonly there: RightsThere
@@ -219,21 +253,92 @@ export class RecordDesk {
   }
 
   /**
-   * The records of the map that a name means, for a page that leads from a name in the documents or in the facts of a base to its record (USE-7). Each source is asked now, with the
-   * rights of this person: of a record that they may not see nothing is said, as of a name that nobody knows. `away`: the titles of things whose source gave no answer.
+   * The records of a thing of the facts, for its page (USE-7, #2471). Where the map has things that are called as its kind is, only those are looked for. Every source is asked now, with the
+   * rights of this person: what is not for them is not there. That somebody has looked stands in the record of the area, without a name or a number.
    */
-  async meant(areaId: string, asker: Asker, id: string, said: string): Promise<{ found: MeantInBase[]; away: string[] }> {
-    if (asker.kind !== 'person') throw new RecordsRefused('person_only', 'Only a person sees the records, because each of them is read with the rights of that person.')
-    const kinds = await this.parts.store.inArea(areaId, async (tx) => { await this.open(tx, areaId, asker, id, 'search'); return listRecordKinds(tx, id) }, 'records.meant')
-    const away: string[] = []
-    const found = await Promise.all(kinds.map(async (kind): Promise<MeantInBase[]> => {
+  async around(areaId: string, asker: Asker, id: string, named: NamedThing): Promise<{ found: RecordsAround[]; closed: Array<Pick<RowsOfSource, 'title' | 'connection' | 'state'>> }> {
+    const { kinds, packages } = await this.kindsFor(areaId, asker, id, named)
+    const closed: Array<Pick<RowsOfSource, 'title' | 'connection' | 'state'>> = []
+    const found = (await Promise.all(kinds.map(async (kind): Promise<RecordsAround[]> => {
       const way = await this.wayFor(areaId, kind, asker.id)
-      if ('why' in way) return []
-      const got = await way.door.find(way.source, said, AbortSignal.timeout(WITHIN_MS), { isWhole: true })
-      if (isNone(got)) { away.push(way.source.title); return [] }
-      return got.records.length === 0 ? [] : [{ kind: kind.id, package: kind.package, thing: kind.thing, title: way.source.title, connection: way.source.connection, records: got.records, hasMore: got.hasMore }]
-    }))
-    return { found: found.flat(), away }
+      const source = packages.get(kind.package)?.things.get(kind.thing)
+      if ('why' in way) {
+        const state = SAID_WHY[way.why]
+        if (state && source) closed.push({ title: source.title, connection: source.connection, state })
+        return []
+      }
+      const { title, connection } = way.source
+      const got = await this.byNames(way, named.names)
+      if (isNone(got)) { closed.push({ title, connection, state: 'away' }); return [] }
+      if (got.records.length === 0) return []
+      const one = got.records.length === 1 && !got.hasMore ? got.records[0]! : null
+      const { pkg } = packages.get(kind.package)!
+      const [sources, lists] = one === null ? [[], []] : await Promise.all([
+        Promise.all(partsAround(kind.thing, pkg).map((part) => this.rowsAt(areaId, asker.id, kind, pkg, { part }, one.keys, MOST_ROWS_OF_RECORD))),
+        Promise.all(linksAround(kind.thing, pkg).map(async (link) => {
+          const list = await this.wayFor(areaId, kind, asker.id, { link })
+          return 'why' in list ? [] : [{ link, title: list.source.from, how: pkg.links[link]!.title, connection: list.source.connection }]
+        })),
+      ])
+      return [{ kind: kind.id, package: kind.package, thing: kind.thing, title, connection, records: got.records.map(({ key, name, town }) => ({ key, name, town })), hasMore: got.hasMore, sources: sources.flatMap((each) => each ?? []), lists: lists.flat() }]
+    }))).flat()
+    const asked = [...new Set([...found.flatMap(({ connection, sources }) => [connection, ...sources.map((each) => each.connection)]), ...closed.flatMap(({ connection, state }) => (state === 'away' ? [connection] : []))])].sort()
+    await this.noteSeen(areaId, asker, id, { things: kinds.map(({ package: of, thing }) => `${of}/${thing}`), connections: asked, list: null })
+    return { found, closed }
+  }
+
+  /** The first rows of one list whose rows name the record. Null: it has no such list any more, for this person, or nobody can say now which record is meant. */
+  async listAround(areaId: string, asker: Asker, id: string, named: NamedThing, { kind: of, link }: { kind: string; link: string }): Promise<RowsOfSource | null> {
+    const { kinds, packages } = await this.kindsFor(areaId, asker, id, named)
+    const kind = kinds.find((one) => one.id === of)
+    const way = kind && (await this.wayFor(areaId, kind, asker.id))
+    if (!kind || !way || 'why' in way) return null
+    const first = way.source
+    const got = await this.byNames(way, named.names)
+    const list = isNone(got) ? awayOf(first) : got.records.length !== 1 || got.hasMore ? null : await this.rowsAt(areaId, asker.id, kind, packages.get(kind.package)!.pkg, { link }, got.records[0]!.keys, MOST_ROWS_OF_LIST)
+    const asked = list && ['there', 'none', 'away'].includes(list.state) ? [first.connection, list.connection] : [first.connection]
+    await this.noteSeen(areaId, asker, id, { things: [`${kind.package}/${kind.thing}`], connections: [...new Set(asked)].sort(), list: link })
+    return list
+  }
+
+  private async noteSeen(areaId: string, asker: Asker, base: string, { things, connections, list }: { things: string[]; connections: string[]; list: string | null }): Promise<void> {
+    const { store, clock } = this.parts
+    // nobody was asked
+    if (connections.length === 0) return
+    await store.inArea(areaId, (tx) => addAreaEvent(tx, clock, { type: 'base.records_seen', v: 1, actor: actorOf(madeByOf(asker)), details: { base, things, connections, list } }), 'records.seen')
+  }
+
+  private async kindsFor(areaId: string, asker: Asker, id: string, { kind }: NamedThing) {
+    if (!this.parts.isOn(areaId)) throw new RecordsRefused('switched_off', WHY.off)
+    if (asker.kind !== 'person') throw new RecordsRefused('person_only', 'Only a person sees the records, because each of them is read with the rights of that person.')
+    const rows = await this.parts.store.inArea(areaId, async (tx) => { await this.open(tx, areaId, asker, id, 'search'); return listRecordKinds(tx, id) }, 'records.around')
+    const packages = new Map((await this.parts.packages(areaId)).map(({ pkg }) => [pkg.manifest.name, { pkg, things: new Map(thingsToName(pkg).map((source) => [source.thing, source])) }]))
+    const isCalled = (one: RecordKindRow): boolean => packages.get(one.package)?.things.get(one.thing)?.called.some((word) => asRead(word) === asRead(kind)) ?? false
+    const same = rows.filter(isCalled)
+    return { kinds: same.length > 0 ? same : rows, packages }
+  }
+
+  /** What the first of these names that the source knows means there. */
+  private async byNames({ door, source }: OpenWay, names: readonly string[]): Promise<{ records: RecordNow[]; hasMore: boolean } | NoRecords> {
+    const signal = AbortSignal.timeout(WITHIN_MS)
+    for (const name of names.slice(0, MOST_NAMES)) {
+      const got = await door.find(source, name, signal, { isWhole: true })
+      if (isNone(got) || got.records.length > 0) return got
+    }
+    return { records: [], hasMore: false }
+  }
+
+  /** Null: nothing of it is for this person. */
+  private async rowsAt(areaId: string, person: string, kind: Pick<RecordKindRow, 'package' | 'thing'>, pkg: AgentPackage, at: AroundRecord, keys: readonly string[], most: number): Promise<RowsOfSource | null> {
+    const way = await this.wayFor(areaId, kind, person, at)
+    if ('why' in way) {
+      const [state, source] = [SAID_WHY[way.why], sourceAt(kind.thing, pkg, at)]
+      return state && source ? awayOf(source, state) : null
+    }
+    const { from: title, connection, table } = way.source
+    const got = await way.door.rowsOf(way.source, keys, most, AbortSignal.timeout(WITHIN_MS))
+    if (isNone(got)) return awayOf(way.source)
+    return { title, connection, state: got.rows.length === 0 ? 'none' : 'there', columns: got.fields.map((name) => columnOf(name, table)), rows: got.rows, hasMore: got.hasMore }
   }
 
   /** Which one is meant, by its place in `mayBe` with the key that stood there, or that it is none of them. It holds for the next text of this document, too. */
@@ -287,10 +392,10 @@ export class RecordDesk {
     return found
   }
 
-  private async wayFor(areaId: string, { package: of, thing }: { package: string; thing: string }, person: string): Promise<OpenWay | { why: NoWay | 'no_package' }> {
+  private async wayFor(areaId: string, { package: of, thing }: { package: string; thing: string }, person: string, at?: AroundRecord): Promise<OpenWay | { why: NoWay | 'no_package' }> {
     const active = (await this.parts.packages(areaId)).find(({ pkg }) => pkg.manifest.name === of)
     if (!active) return { why: 'no_package' }
     const { timeZone } = (await this.parts.store.inArea(areaId, (tx) => getArea(tx), 'records.area'))!
-    return this.parts.wayTo({ areaId, package: { name: of, digest: active.digest }, thing, person, timeZone })
+    return this.parts.wayTo({ areaId, package: { name: of, digest: active.digest }, thing, person, timeZone, ...(at && { at }) })
   }
 }
