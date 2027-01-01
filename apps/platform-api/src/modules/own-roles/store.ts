@@ -264,9 +264,10 @@ export async function deleteRoleRow(tx: OrgTx, id: string): Promise<void> {
 export async function rolesOfPeople(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, RolesOfPerson>> {
   const of = new Map<string, RolesOfPerson>()
   if (userIds.length === 0) return of
+  // First the roles of each person, then their names: in one step the database asked each of 200 roles for each of 100 people, for 2 seconds
   const rows = await tx.named('own_roles.of_people')<{ userId: string; name: string; rights: string[] }>`
-    select p.id::text as "userId", r.name::text as name, r.rights from unnest(${texts(tx, userIds)}::uuid[]) as p (id) cross join lateral own_roles_of(${tx.orgId}, p.id) as h (id)
-      join org_roles r on r.org_id = ${tx.orgId} and r.id = h.id order by lower(r.name::text), r.id`
+    with held as materialized (select p.id as person, h.id as role from unnest(${texts(tx, userIds)}::uuid[]) as p (id) cross join lateral own_roles_of(${tx.orgId}, p.id) as h (id))
+    select held.person::text as "userId", r.name::text as name, r.rights from held join org_roles r on r.org_id = ${tx.orgId} and r.id = held.role order by lower(r.name::text), r.id`
   for (const { userId, name, rights } of rows) {
     const before = of.get(userId)
     of.set(userId, { names: [...(before?.names ?? []), name], rights: [...new Set([...(before?.rights ?? []), ...rights])] })
