@@ -43,6 +43,8 @@ export interface RateLine { currency: string; since: string; rate: string }
 export interface Ask {
   part(question: PartQuestion): Promise<readonly PartLine[]>
   rates(question: RatesQuestion): Promise<readonly RateLine[]>
+  /** The first day that stands in this column, among the rows of the person: `2026-01-02`. Null: there is no row with a day. */
+  firstDay(at: FieldAt): Promise<string | null>
 }
 
 /** What somebody wants to know of a number. */
@@ -73,7 +75,7 @@ export function questionFor(number: AcrossNumber, part: NumberPart, wanted: Want
   for (const split of wanted.splits) lead(new Map([[split.object, split.ways.get(part.name)!]]))
   lead(wanted.where?.ways.get(part.name))
   const needsDay = wanted.day !== null || wanted.days !== null
-  if (needsDay && part.day === null) throw new NoNumber(`Nobody has said on which day a row of "${part.number}" counts, so there is none for a month or a year.`)
+  if (needsDay && number.noDays !== null) throw new NoNumber(number.noDays)
   return {
     object: part.object, ways,
     where: and([part.where, wanted.where?.expr, wanted.known ? number.known.get(part.name) : null]),

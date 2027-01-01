@@ -102,7 +102,7 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
       const { of, fields: names } = placeOf(owner, fields.map((field) => `${owner}.${field}`))
       return { of, key: { fields: names, rule: rule.by_field ? { ...rule, by_field: Object.fromEntries(Object.entries(rule.by_field).map(([name, one]) => [names[fields.indexOf(name)] ?? name, one])) } : rule } }
     }
-    const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? onceOf(table.thing.parts[0]!) : null, isOptional, on: null }
+    const lead: UsedTable = { as, table: sourceTable(table.thing ? table.thing.parts[0]!.table : table), ...plain, needs: [], own: [], once: table.thing ? onceOf(table.thing.parts[0]!) : on?.keys && on.isOne ? onceOf({ name: as, table, key: on.keys.own }) : null, isOptional, on: null }
     if (table.thing) {
       things.set(as, { as, found: as })
       leads.set(as, table.thing.parts[0]!.key)

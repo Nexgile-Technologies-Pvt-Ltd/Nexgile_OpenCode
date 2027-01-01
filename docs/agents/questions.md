@@ -148,6 +148,10 @@ rates: { object: rate }                                     # an amount in dolla
 - **`count()` counts things.** A claim with three letters is one claim.
 - **`where` holds for every number in the formula.** What it names has to be something that each of them leads to.
 - **Each number has its own day.** "Claims for each 1,000 orders by month" takes the claims that were written and the orders that were placed in the same month.
+  A month begins by a clock, so sources that hold times need the same `time_zone`. When one of them says another one, or none, there are no months, and the answer says which
+  file to change.
+- **Before a source begins there is no number, and not 0.** When the warehouse has parcels since January 2026, the share of the shipping cost in 2025 has none. Without a time the
+  answer says since when each source counts.
 
 ### What it can be split by
 
@@ -170,7 +174,8 @@ fields:
 rates: { currency: currency, since: month, rate: euros, into: EUR }
 ```
 
-A rate holds from its day until the next one of the same currency. `rates: { object: rate, day: sent_on }` in the number takes another day than the one by which
+A rate holds from its day until the next one of the same currency. A table that has one for each month needs one for every month that is asked about, and a table with one for each day
+may leave out ten days: otherwise a rate that somebody forgot to write would give a number that is nearly right. `rates: { object: rate, day: sent_on }` in the number takes another day than the one by which
 it counts. An amount for whose day there is no rate gives no number, and the answer says which rate is missing. The check also finds an amount without a currency in the map,
 when a field beside it holds EUR in one row and USD in the next.
 

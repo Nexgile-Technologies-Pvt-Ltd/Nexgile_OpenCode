@@ -2,6 +2,7 @@
  * Amounts in several currencies become amounts in one (#2462), each with the rate that holds on its day: the newest one that began on this day or before.
  * An amount without a rate gives no number. A sum without it would look right, and be too small.
  */
+import { parseDay } from '@nexgile/agent-spec/expr'
 import { exactOf, type Exact } from '../questions/exact.ts'
 import { NoNumber, type RateLine } from './ask.ts'
 
@@ -12,9 +13,30 @@ const listed = (names: readonly string[]): string => {
   return names.length > NAMED ? `${shown.join(', ')} and ${names.length - NAMED} more` : shown.length < 2 ? (shown[0] ?? '') : `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`
 }
 
+/** From so many steps on a table has a habit, when three of four of them are the same. */
+const STEPS_OF_A_HABIT = 3
+const MOST = 0.75
+/** A table with a rate for each day has none on weekends and on holidays, and never leaves out more days than this. */
+const DAYS_LEFT_OUT = 10
+const monthOf = (day: string): number => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7))
+const daysFrom = (from: string, to: string): number => parseDay(to)! - parseDay(from)!
+
+/**
+ * Whether a rate still holds on a day. It does until the next one, and somebody forgets to write the next one: a table that has one for each month has none for November when November is missing,
+ * and the one of October would give a number that is nearly right. A table without such a habit is believed: a rate that the company has fixed holds for years.
+ */
+function holding(all: ReadonlyArray<{ since: string }>, areOfMonths: boolean): (since: string, day: string) => boolean {
+  const steps = all.slice(1).map(({ since }, at) => (areOfMonths ? monthOf(since) - monthOf(all[at]!.since) : daysFrom(all[at]!.since, since)))
+  const usual = (fits: (step: number) => boolean): boolean => steps.length >= STEPS_OF_A_HABIT && steps.filter(fits).length >= steps.length * MOST
+  if (!areOfMonths) return usual((step) => step <= 4) ? (since, day) => daysFrom(since, day) <= DAYS_LEFT_OUT : () => true
+  const step = [...new Set(steps)].find((one) => usual((other) => other === one))
+  return step === undefined ? () => true : (since, day) => monthOf(day) - monthOf(since) < step
+}
+
 export class Rates {
   /** The rates of each currency, the oldest first. */
   private readonly of = new Map<string, Array<{ since: string; rate: Exact }>>()
+  private readonly holds = new Map<string, (since: string, day: string) => boolean>()
   /** Every rate holds from the first day of a month on, so that the amounts of a month have one rate. */
   readonly areOfMonths: boolean
   readonly into: string
@@ -33,9 +55,10 @@ export class Rates {
     }
     for (const all of this.of.values()) all.sort((a, b) => (a.since < b.since ? -1 : 1))
     this.areOfMonths = lines.every(({ since }) => since.slice(8, 10) === '01')
+    for (const [currency, all] of this.of) this.holds.set(currency, holding(all, this.areOfMonths))
   }
 
-  /** How much one of this currency is worth on a day. Null: nobody has written down a rate for it. */
+  /** How much one of this currency is worth on a day. Null: nobody has written down a rate for it, or the last one is too old. */
   on(currency: string, day: string): Exact | null {
     const all = this.of.get(currency) ?? []
     let [from, to] = [0, all.length]
@@ -44,7 +67,8 @@ export class Rates {
       if (all[middle]!.since <= day) from = middle + 1
       else to = middle
     }
-    return from === 0 ? null : all[from - 1]!.rate
+    const last = all[from - 1]
+    return last !== undefined && this.holds.get(currency)!(last.since, day) ? last.rate : null
   }
 }
 

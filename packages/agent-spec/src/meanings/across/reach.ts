@@ -67,8 +67,8 @@ export class Reach {
       const object = own(this.map.objects, part.object)
       if (object === undefined) continue
       this.add(objectPlace(part.object), to, null, false)
-      // a claim of the support has a row for each letter
-      this.add(to, objectPlace(part.object), null, !isKeyOf(object, keyFields(part)))
+      // a thing is there once, whatever its source says: of two rows with its key one counts, as in every question (docs/agents/questions-across.md)
+      this.add(to, objectPlace(part.object), null, false)
     }
   }
 
@@ -86,8 +86,6 @@ export class Reach {
   private along(link: Link): void {
     const [from, to] = [this.holderOf(link.from), this.holderOf(link.to)]
     if (from === null || to === null) return
-    // two objects are compared inside of one database
-    if (isObjectLink(link) && own(this.map.objects, link.from.object)!.questions?.connection !== own(this.map.objects, link.to.object)!.questions?.connection) return
     this.add(from, to, link.id, link.many === 'to' || link.many === 'both')
     this.add(to, from, link.id, link.many === 'from' || link.many === 'both')
   }
@@ -160,9 +158,6 @@ export class Reach {
     return [...new Set((this.edges.get(place) ?? []).map(({ to }) => to))]
   }
 }
-
-/** One of them for each row, and never two rows with the same. */
-const isKeyOf = ({ key }: BusinessObject, fields: readonly string[]): boolean => key.length > 0 && key.every((name) => fields.includes(name))
 
 /**
  * In which object the value of a field of a thing counts, and how it is called there. Where several parts have it, the one that the map names counts, and

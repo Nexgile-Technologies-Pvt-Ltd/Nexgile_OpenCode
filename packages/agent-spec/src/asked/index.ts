@@ -4,6 +4,7 @@
  */
 export { askableOf, openColumns, queryName, rowsFor } from './askable.ts'
 export type { AcrossSources, Askable, AskableExample, AskableLink, AskableNumber, AskableTable, InUse, MapEntries, RowsSeen } from './askable.ts'
+export { evenly, keyOfPart } from './things.ts'
 export type { AskablePart, AskableThing, CommonKey } from './things.ts'
 export { checkQuestion, everyTableOf, FIRST_MONDAY, withNames } from './check.ts'
 export type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, ColumnKind, DayPart, HowMade, QuestionCheck, QuestionOptions } from './check.ts'

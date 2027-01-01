@@ -6,13 +6,13 @@
  * and the line says why.
  */
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
-import type { AcrossNumber, NumberPart } from '@nexgile/agent-spec/meanings'
+import type { AcrossNumber, FieldAt, NumberPart } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.ts'
-import { callsFor, NoNumber, questionFor, WHOLE, type Ask, type PartCall, type PartLine, type PartQuestion, type WantedOf } from './ask.ts'
+import { callsFor, NoNumber, questionFor, WHOLE, type Ask, type DaySplit, type PartCall, type PartLine, type PartQuestion, type WantedOf } from './ask.ts'
 import { noRateFor, Rates, type Unchanged } from './rates.ts'
 
-/** Why a line has no number: nothing counts there, or something is divided by zero. */
-export type NoValue = 'nothing' | 'divided_by_zero'
+/** Why a line has no number: nothing counts there, something is divided by zero, or one of the sources has nothing of that time yet, so that its 0 would be no answer. */
+export type NoValue = 'nothing' | 'divided_by_zero' | 'not_begun'
 export type WorkedValue = { value: Exact; why: null } | { value: null; why: NoValue }
 export interface WorkedLine {
   /** Of each split, and then of the day. */
@@ -26,6 +26,8 @@ export interface Worked {
   lines: WorkedLine[]
   /** The currency into which amounts were changed, and from which ones. */
   changed: Array<{ number: string; from: string[]; into: string; with: string }>
+  /** The numbers whose source begins within the time that was asked about, or later: its first day. So a part of that time is missing in them. */
+  begins: Array<{ number: string; first: string }>
 }
 
 type Sums = Map<string, Exact | null>
@@ -76,11 +78,63 @@ export async function workOut(numbers: readonly AcrossNumber[], wanted: readonly
       line.values.push(formulaOf(number, sums))
     }
   }
-  return { lines: [...lines.values()], changed }
+  const begins = await beginnings(numbers, wanted, [...lines.values()], (at) => ask.firstDay(at))
+  return { lines: [...lines.values()], changed, begins }
+}
+
+/** So many days a table can begin later without a word about it: nobody orders on the first of January. */
+const A_WEEK = 7
+const daysFrom = (from: string, to: string): number => parseDay(to)! - parseDay(from)!
+
+/**
+ * Parcels since 2026 out of a turnover since 2024 are no share of anything, and no parcels in 2025 are not 0 parcels. So each source is asked for its first day where that could be: in a number
+ * of several of them, and where a single sum has found nothing. What lies before it gets no number, and of what lies around it the answer says since when it counts.
+ */
+async function beginnings(numbers: readonly AcrossNumber[], wanted: readonly WantedOf[], lines: readonly WorkedLine[], firstDay: Ask['firstDay']): Promise<Worked['begins']> {
+  const known = new Map<string, Promise<string | null>>()
+  const firstOf = (at: FieldAt): Promise<string | null> => {
+    const key = `${at.object}\n${at.field}`
+    const first = known.get(key) ?? firstDay(at).then((day) => day?.slice(0, 10) ?? null)
+    known.set(key, first)
+    return first
+  }
+  const begins = new Map<string, string>()
+  await Promise.all(numbers.map(async (number, index) => {
+    const { day: split, days, splits } = wanted[index]!
+    const all = number.parts.filter(({ day }) => day !== null)
+    const isSeveral = new Set(all.map(({ day }) => `${day!.object}\n${day!.field}`)).size > 1
+    const isNothing = days !== null && lines.every(({ sums }) => [...sums[index]!.values()].every((value) => value === null || value.over === 0n))
+    if (all.length === 0 || !(isSeveral || isNothing)) return
+    const firsts = await Promise.all(all.map(async (part) => ({ part, first: await firstOf(part.day!) })))
+    const rows = firsts.flatMap(({ part, first }) => (first === null ? [] : [{ number: part.number, first }]))
+    // without a time every source is asked for all that it has, and the one that begins first says since when that is
+    const earliest = days?.from ?? rows.map(({ first }) => first).sort()[0]
+    for (const line of lines) {
+      const word = split === null ? null : line.keys[splits.length]
+      if (split !== null && (word === null || word === undefined)) continue
+      const last = [split === null ? null : lastOf(word!, split), days?.to ?? null].filter((day) => day !== null).sort()[0]
+      if (last !== undefined && rows.some(({ first }) => last < first)) line.values[index] = { value: null, why: 'not_begun' }
+    }
+    for (const { number: id, first } of rows) if (daysFrom(earliest!, first) > A_WEEK && (begins.get(id) ?? '') < first) begins.set(id, first)
+  }))
+  return [...begins].map(([number, first]) => ({ number, first }))
+}
+
+/** The last day of a span, from its word. */
+function lastOf(word: string, split: DaySplit): string {
+  const year = word.slice(0, 4)
+  switch (split) {
+    case 'year': return `${year}-12-31`
+    case 'quarter': return lastDayOf(`${year}-${String(Number(word.slice(6)) * 3).padStart(2, '0')}`)
+    case 'month': return lastDayOf(word)
+    // the fourth of January lies in the first week
+    case 'week': { const fourth = parseDay(`${year}-01-04`)!; return writeDay(fourth - ((fourth + 3) % 7) + Number(word.slice(6)) * 7 - 1) }
+    default: return word
+  }
 }
 
 /** The values of the functions of one sum, for each group. */
-async function valuesOf(number: AcrossNumber, part: NumberPart, wanted: WantedOf, ask: Ask, titleOf: (id: string) => string, changed: Worked['changed']): Promise<Array<{ keys: readonly (string | null)[]; values: Sums }>> {
+async function valuesOf(number: AcrossNumber, part: NumberPart, wanted: WantedOf, ask: Pick<Ask, 'part' | 'rates'>, titleOf: (id: string) => string, changed: Worked['changed']): Promise<Array<{ keys: readonly (string | null)[]; values: Sums }>> {
   const question = questionFor(number, part, wanted)
   const { calls, of } = callsFor(part)
   const groups = new Map<string, { keys: readonly (string | null)[]; values: (Exact | null)[] }>()
@@ -112,7 +166,7 @@ async function valuesOf(number: AcrossNumber, part: NumberPart, wanted: WantedOf
 
 interface InRange { currency: string | null; months: string[] }
 /** Which currencies are in these rows, and in which months. */
-async function currenciesOf(part: NumberPart, question: Omit<PartQuestion, 'calls'>, ask: Ask, titleOf: (id: string) => string): Promise<InRange[]> {
+async function currenciesOf(part: NumberPart, question: Omit<PartQuestion, 'calls'>, ask: Pick<Ask, 'part'>, titleOf: (id: string) => string): Promise<InRange[]> {
   const places = new Map(part.changed.flatMap((one) => (one === null || typeof one === 'string' ? [] : [[`${one.object}\n${one.field}`, one] as const])))
   const fixed = [...new Set(part.changed.filter((one) => typeof one === 'string'))]
   if (places.size + fixed.length > 1) throw new NoNumber(`"${titleOf(part.number)}" adds up amounts whose currencies stand in different places. Make a number of each of them.`)
@@ -136,7 +190,7 @@ const yearBefore = (month: string): string => `${String(Number(month.slice(0, 4)
 
 async function inOneCurrency(
   part: NumberPart, question: Omit<PartQuestion, 'calls'>, { calls, isChanged, range }: { calls: readonly PartCall[]; isChanged: readonly boolean[]; range: readonly InRange[] },
-  ask: Ask, titleOf: (id: string) => string, groupOf: (keys: readonly (string | null)[]) => { values: (Exact | null)[] }, changed: Worked['changed'],
+  ask: Pick<Ask, 'part' | 'rates'>, titleOf: (id: string) => string, groupOf: (keys: readonly (string | null)[]) => { values: (Exact | null)[] }, changed: Worked['changed'],
 ): Promise<void> {
   const { object, rates: table, where, day } = part.with!
   const { into } = table

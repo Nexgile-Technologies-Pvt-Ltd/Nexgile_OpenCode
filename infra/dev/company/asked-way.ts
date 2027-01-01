@@ -9,7 +9,7 @@ import { type Askable, askableOf, type CheckedQuestion, checkQuestion, everyTabl
 import { type PackageModel, readPackage } from '../../../packages/agent-spec/src/files/index.ts'
 import type { Row } from '../../../packages/data-across/src/join/index.ts'
 import { type Plan, planQuestion } from '../../../packages/data-across/src/plan/index.ts'
-import { type Source } from '../../../packages/data-across/src/run/index.ts'
+import { runPlan, type Source } from '../../../packages/data-across/src/run/index.ts'
 import { SCHEMAS, type SystemName } from './install.ts'
 import { filesOfRightMap } from './right-map.ts'
 import { LAST_DAY } from './numbers.ts'
@@ -34,6 +34,8 @@ export interface Way {
   askable: Askable
   /** Null: it cannot be planned, or not be asked, with the reason. */
   planned(text: string): { question: CheckedQuestion; plan: Plan } | { problem: string }
+  /** Plans it and asks the systems. It fails with the sentence for whoever asked. */
+  run(question: CheckedQuestion, tables?: Askable['tables']): Promise<{ rows: readonly Row[]; more: boolean }>
   /** For `runPlan`. Keeps each statement that went to a system. */
   source: Source
   statements: Array<{ part: string; connection: string; text: string; values: string[] }>
@@ -56,6 +58,20 @@ export async function openWay(client: pg.ClientBase): Promise<Way> {
   const counts = new Map<string, number>()
   for (const { id, schema, name } of wanted) counts.set(id, Number((await query(`select count(*) as n from "${schema}"."${name}"`))[0]!.n))
 
+  const source: Source = {
+    mostKeys: () => MOST_KEYS,
+    async *ask({ id: part, connection, asks, tables: own }, among) {
+      const used = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
+        const { fields, zone, seen } = own.find((one) => one.id === id)!
+        return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: 'UTC', to: zone ?? 'UTC' }, seen: seen!.where }]
+      }))
+      const { parts, values, names, read } = writeQuestion(sql, asks, used, { today: asks.today, person: ASKER, ...(among && { among: { ...among, engine: 'postgresql' } }) })
+      const text = parts.map((one) => (typeof one === 'string' ? one : sql.place(one + 1))).join('')
+      statements.push({ part, connection, text, values })
+      yield (await query(text, values)).map((line) => read(names.map((name) => line[name] ?? null)))
+    },
+  }
+
   return {
     askable, statements,
     planned(text) {
@@ -64,19 +80,19 @@ export async function openWay(client: pg.ClientBase): Promise<Way> {
       const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: (id) => counts.get(id) ?? null })
       return made.ok ? { question: checked.question, plan: made.plan } : { problem: made.message }
     },
-    source: {
-      mostKeys: () => MOST_KEYS,
-      async *ask({ id: part, connection, asks, tables: own }, among) {
-        const used = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
-          const { fields, zone, seen } = own.find((one) => one.id === id)!
-          return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: 'UTC', to: zone ?? 'UTC' }, seen: seen!.where }]
-        }))
-        const { parts, values, names, read } = writeQuestion(sql, asks, used, { today: asks.today, person: ASKER, ...(among && { among: { ...among, engine: 'postgresql' } }) })
-        const text = parts.map((one) => (typeof one === 'string' ? one : sql.place(one + 1))).join('')
-        statements.push({ part, connection, text, values })
-        yield (await query(text, values)).map((line) => read(names.map((name) => line[name] ?? null)))
-      },
+    async run(question, tables = askable.tables) {
+      const made = planQuestion({ question, tables, rowsOf: (id) => counts.get(id) ?? null })
+      if (!made.ok) throw new Error(made.message)
+      if (made.plan.last !== null) {
+        const found = await runPlan(made.plan, source, { asker: ASKER })
+        if (!found.ok) throw new Error(found.message)
+        return found.answer
+      }
+      const rows: Row[] = []
+      for await (const more of source.ask(made.plan.parts[0]!, null, new AbortController().signal)) rows.push(...more)
+      return { rows: rows.slice(0, question.limit), more: rows.length > question.limit }
     },
+    source,
     async rows() {
       const all: Record<string, Row[]> = {}
       for (const { id, schema, name } of wanted) {

@@ -22,6 +22,7 @@ function dayWord(day: string, as: DaySplit): string {
 export class Memory implements Ask {
   readonly asked: PartQuestion[] = []
   readonly askedRates: RatesQuestion[] = []
+  readonly askedFirst: string[] = []
   constructor(readonly map: MapForNumbers, readonly rows: Rows, readonly today = '2026-12-31') {}
 
   /** The row to which another one leads, or null. */
@@ -132,6 +133,11 @@ export class Memory implements Ask {
     const values = counting.flatMap((row) => row.amount(args[0]!) ?? [])
     if (name === 'sum') return written(values.reduce(plus, { over: 0n, under: 1n }), 40)
     return values.length === 0 ? null : written(values.reduce((a, b) => ((minus(a, b).over < 0n) === (name === 'min') ? a : b)), 40)
+  }
+
+  async firstDay({ object, field }: FieldAt): Promise<string | null> {
+    this.askedFirst.push(`${object}.${field}`)
+    return this.rows[object]!.flatMap((row) => row[field] || []).sort()[0] ?? null
   }
 
   async rates(question: RatesQuestion) {

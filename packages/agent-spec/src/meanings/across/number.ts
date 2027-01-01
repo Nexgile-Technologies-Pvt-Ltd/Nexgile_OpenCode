@@ -13,6 +13,7 @@ import type { BusinessObject, ObjectField, Rates } from '../../schema/objects.ts
 import { keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
 import { checkFormulaTree, checkNumber, type NumberProblem } from '../number.ts'
 import { checkRowsTree, columnOf, currencyOf, fixedIn, isNever, partsOf } from '../rows.ts'
+import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
 
 export interface MapForNumbers extends MapForReach {
@@ -63,6 +64,8 @@ export interface AcrossNumber {
   numbers: string[]
   /** Only the rows of the known answer, for each part. Empty without one. */
   known: Map<string, Expr>
+  /** Why there is none of a month, of a year, or of last week. Null: there is. */
+  noDays: string | null
 }
 export interface CheckedAcross {
   /** Null when there is an error. */
@@ -126,11 +129,12 @@ class Across {
     const currency = type?.kind === 'money' ? type.currency : null
     if (currency !== null && number.unit !== undefined && number.unit !== currency) this.say(['unit'], 'wrong_currency', `This number comes out in ${currency}, and "unit" says "${number.unit}". Write ${currency}${CURRENCY.test(number.unit) ? `, or name a table of rates that changes into ${number.unit}` : ''}.`)
     if (type !== null && number.known?.from !== undefined && this.parts.every(({ day }) => day === null)) this.say(['day'], 'not_allowed', 'The known answer is about some days, and nobody knows on which day a row counts. Name the field with "day".')
+    else if (type !== null && number.known?.from !== undefined) { const why = whyNoDays(this.map, this.parts); if (why !== null) this.say(['known', 'from'], 'not_allowed', `The known answer is about some days. ${why}`) }
     if (type !== null && number.known?.where !== undefined) this.knownRows(number.known.where)
     const isGood = type !== null && !this.problems.some(({ severity }) => severity === 'error')
     this.used.delete(id)
     return {
-      number: isGood ? { id, parts: this.parts, values: this.values, unit: number.unit ?? currency, currency, numbers: [...this.used], known: this.known } : null,
+      number: isGood ? { id, parts: this.parts, values: this.values, unit: number.unit ?? currency, currency, numbers: [...this.used], known: this.known, noDays: whyNoDays(this.map, this.parts) } : null,
       problems: this.problems,
     }
   }

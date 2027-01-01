@@ -40,6 +40,8 @@ const own = <T>(all: Readonly<Record<string, T>> | undefined, name: string): T |
 function readingOf(part: ThingPart): KeyReading {
   return Object.fromEntries(([...KEY_RULE_FIELDS, 'join', 'by_field'] as const).flatMap((name) => (part[name] === undefined ? [] : [[name, part[name]]])))
 }
+/** How the common key of a thing is made in a part of it. */
+export const keyOfPart = (part: ThingPart): CommonKey => ({ fields: keyFields(part), rule: readingOf(part) })
 /** The same rule for the same key, whose fields have other names in another table. */
 function renamed(rule: KeyReading, fields: readonly string[], names: readonly string[]): KeyReading {
   if (rule.by_field === undefined) return rule
@@ -61,7 +63,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     if (table === null || table.connection !== sourceOfPart(part, one) || !mayJoin(table, keyFields(one))) return []
     // of a part that somebody may not see, nobody hears that it has anything. Without the one that leads there is nothing at all, and the question says why
     if (table.seen === null && part !== leads) return []
-    return [{ name: part, table, key: { fields: keyFields(one), rule: readingOf(one) }, own: one }]
+    return [{ name: part, table, key: keyOfPart(one), own: one }]
   }).sort((a, b) => Number(b.name === leads) - Number(a.name === leads))
   const [lead] = parts
   if (lead?.name !== leads) return null
@@ -117,7 +119,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
 }
 
 /** Both sides need the same number of names behind ON, also where the one has two fields and the other has both in one. */
-function evenly(from: readonly string[], to: readonly string[]): [string[], string[]] {
+export function evenly(from: readonly string[], to: readonly string[]): [string[], string[]] {
   const most = Math.max(from.length, to.length)
   const filled = (names: readonly string[]) => Array.from({ length: most }, (_, at) => names[Math.min(at, names.length - 1)]!)
   return [filled(from), filled(to)]
@@ -138,7 +140,7 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
       const parts = Object.entries(own(known, thing)?.in ?? {}).flatMap(([name, part]): Side[] => {
         const object = tables.get(part.object)
         if (part.match !== undefined || !object || object.thing || object.connection !== sourceOfPart(name, part) || !mayJoin(object, keyFields(part))) return []
-        return [{ table: object.id, key: { fields: keyFields(part), rule: readingOf(part) }, isMany: object.key.some((field) => !keyFields(part).includes(field)) }]
+        return [{ table: object.id, key: keyOfPart(part), isMany: object.key.some((field) => !keyFields(part).includes(field)) }]
       })
       return [...(table?.thing ? [{ table: thing, key: keyOfThing(table) }] : []), ...parts]
     }

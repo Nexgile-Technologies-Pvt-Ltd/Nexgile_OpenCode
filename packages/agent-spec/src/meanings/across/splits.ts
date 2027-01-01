@@ -5,6 +5,7 @@
 import type { ObjectField } from '../../schema/objects.ts'
 import type { MapThing } from '../../schema/things.ts'
 import { isNever, rightsOf } from '../rows.ts'
+import { whyNoDays } from './days.ts'
 import type { AcrossNumber, FieldAt } from './number.ts'
 import { fieldOfThing, isWay, Reach, whyIn, type MapForReach, type Step } from './reach.ts'
 
@@ -20,7 +21,7 @@ export const DAY_SPLITS = ['year', 'quarter', 'month', 'week', 'day'] as const
 
 export interface Splits {
   fields: Split[]
-  /** By the day of each sum. Null: a number in it has no day, and its title. */
+  /** By the day of each sum. */
   days: { isPossible: true } | { isPossible: false; why: string }
 }
 
@@ -62,8 +63,8 @@ export function splitsOf(map: MapForReach & { numbers: Readonly<Record<string, {
     // what several sources say of one thing counts once, and the thing has said where
     if (!inThings.has(object.id)) for (const field of Object.keys(object.fields)) add(`${inNames(object.id)}.${field}`, { object: object.id, field })
   }
-  const without = number.parts.find(({ day }) => day === null)
-  return { fields, days: without === undefined ? { isPossible: true } : { isPossible: false, why: `Nobody has said on which day a row of "${own(map.numbers, without.number)?.title ?? without.number}" counts, so there are no months of it. Write "day" into its file.` } }
+  const why = whyNoDays(map, number.parts)
+  return { fields, days: why === null ? { isPossible: true } : { isPossible: false, why } }
 }
 
 function namesOfThing({ objects }: MapForReach, thing: MapThing): string[] {

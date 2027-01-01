@@ -38,6 +38,28 @@ describe('what a number can be split by', () => {
     map.numbers.customers = number('customers', { title: 'Customers', thing: 'customer' })
     expect(splitsOf(map, checkAcross('claims-per-thousand', map).number!).days).toEqual({ isPossible: false, why: 'Nobody has said on which day a row of "Customers" counts, so there are no months of it. Write "day" into its file.' })
   })
+  test('has no months when a day begins by two clocks, or nobody knows by which', () => {
+    const zone = (zone: string | undefined, other?: string) => {
+      const map = company()
+      const { letter, order } = map.objects
+      if (zone === undefined) delete letter!.questions!.time_zone
+      else letter!.questions!.time_zone = zone
+      if (other !== undefined) { order!.fields.ordered_on = { ...order!.fields.ordered_on!, format: 'date-time' } as never; order!.questions!.time_zone = other }
+      return splitsOf(map, checkAcross('claims-per-thousand', map).number!).days
+    }
+    expect(zone(undefined)).toEqual({ isPossible: false, why: '"Letters" has times, and nobody has said by which clock a day begins there. So its months are not the ones of the other sums in this number. Write "time_zone" under "questions" of ontology/objects/letter.yaml.' })
+    expect(zone('Europe/Berlin', 'America/New_York')).toEqual({ isPossible: false, why: 'A day of "Letters" begins by the clock of Europe/Berlin, and one of "Orders" by the clock of America/New_York. So their months are not the same time. Write the same "time_zone" into both of their files.' })
+    expect(zone('Europe/Berlin', 'Europe/Berlin')).toEqual({ isPossible: true })
+    // one sum has the clock of its table, as ever
+    const map = company()
+    delete map.objects.letter!.questions!.time_zone
+    expect(splitsOf(map, checkAcross('claims', map).number!).days).toEqual({ isPossible: true })
+    // and then no answer of a month is known either
+    map.numbers['claims-per-thousand']!.known = { from: '2026-01-01', to: '2026-01-31', is: '4' } as never
+    const { number: made, problems } = checkAcross('claims-per-thousand', map)
+    expect(made).toBeNull()
+    expect(problems.map(({ path, message }) => [path.join('.'), message.slice(0, 82)])).toEqual([['known.from', 'The known answer is about some days. "Letters" has times, and nobody has said by w']])
+  })
   test('is the same in whichever order the map is read', () => {
     const map = company()
     const turned = { ...map, links: Object.fromEntries(Object.entries(map.links).reverse()), objects: Object.fromEntries(Object.entries(map.objects).reverse()) }
@@ -72,16 +94,19 @@ describe('what a row leads to', () => {
     expect(way(map, 'order-line', 'account')).toBe('two ways')
     expect(whyIn(map, new Reach(map), 'order-line', 'account')).toBe('There are two ways from "Order lines" to "Accounts", and nobody has said which one is meant. Draw a link that leads there directly.')
     map.links.direct = link('direct', 'order-line', 'account_no', 'account', 'account_no')
-    // the table lies in another database, so a link between two objects cannot be followed
-    expect(way(map, 'order-line', 'account')).toBe('two ways')
+    // two objects of two sources are compared as they are, as in a question
+    expect(way(map, 'order-line', 'account')).toEqual(['object/account'])
     map.links.direct = link('direct', 'order-line', 'account_no', { thing: 'customer' })
     expect(way(map, 'order-line', 'account')).toEqual(['thing/customer', 'object/account'])
   })
-  test('ends at a part of a thing that has several rows for it', () => {
+  test('is one row of each part of a thing, also when its key is another one in its table', () => {
     const map = company()
-    map.things.customer!.in.support = { object: 'letter', key: 'client_ref' }
+    // the CRM has a number of its own for each account
+    map.objects.account!.key = ['note']
+    expect(way(map, 'order', 'account')).toEqual(['object/buyer', 'thing/customer', 'object/account'])
+    expect(whyNot('turnover', 'account', 'region', map)).toBeNull()
+    // and an order has several letters, whatever belongs to a claim
     expect(way(map, 'order', 'letter')).toBeNull()
-    expect(whyIn(map, new Reach(map), 'order', 'letter')).toBe('One row of "Orders" can have several of "Letters", so it would count once for each of them.')
   })
   test('does not fall over links to what is not there, circles and long chains', () => {
     const map = company()

@@ -188,6 +188,29 @@ describe('amounts in several currencies', () => {
     own.rate = [rate('2026-11-01', '0.80')]
     expect((await of('turnover', { rows: own, days: ['2026-11-01', '2026-12-31'] })).values).toEqual({ '': '217.77' })
   })
+  test('give no number when a month has been forgotten in a table that has one for each', async () => {
+    const own = rows()
+    const months = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-12'].map((month) => rate(`${month}-01`, '0.90'))
+    own.rate = months
+    expect(await fails('turnover', { rows: own })).toContain('no rate from USD on 2026-11 into EUR')
+    // quarters have one for each of their months
+    own.rate = ['2025-10', '2026-01', '2026-04', '2026-07', '2026-10'].map((month) => rate(`${month}-01`, '0.90'))
+    expect((await of('turnover', { rows: own })).values).toEqual({ '': '517.87' })
+    // and nobody has a habit who writes one when it changes
+    own.rate = ['2020-03', '2021-01', '2024-07', '2025-02'].map((month) => rate(`${month}-01`, '0.90'))
+    expect((await of('turnover', { rows: own })).values).toEqual({ '': '517.87' })
+    own.rate = months.slice(3, 5)
+    expect((await of('turnover', { rows: own })).values).toEqual({ '': '517.87' })
+  })
+  test('have the rate of Friday on a Sunday, and none when a table of days has stopped', async () => {
+    const own = rows()
+    const days = (from: string, many: number) => Array.from({ length: many }, (_, at) => new Date(Date.parse(`${from}T00:00:00Z`) + at * 86_400_000)).filter((day) => day.getUTCDay() % 6 !== 0).map((day) => rate(day.toISOString().slice(0, 10), '0.90'))
+    // 31 October 2026 is a Saturday, and 1 November a Sunday
+    own.rate = days('2026-10-01', 30)
+    expect((await of('turnover', { rows: own })).values).toEqual({ '': '517.87' })
+    own.rate = days('2026-10-01', 20)
+    expect(await fails('turnover', { rows: own })).toContain('no rate from USD on 2026-10-31 into EUR')
+  })
   test('need no rate for a zero, for nothing, or for what does not count', async () => {
     const own = rows()
     own.order!.push(order('1', '1', '2026-10-05', 'done', 'web', 'JPY', '0'), order('2', '1', '2026-10-05', 'done', 'web', 'GBP', null), order('3', '1', '2026-10-05', 'cancelled', 'web', 'CHF', '5'))
@@ -217,7 +240,7 @@ describe('amounts in several currencies', () => {
     const own = rows()
     own.order = own.order!.map((one) => ({ ...one, currency: `${one.currency}  ` }))
     const memory = new Memory(company(), own)
-    const padded = { part: memory.part.bind(memory), rates: async (question: Parameters<Memory['rates']>[0]) => (await memory.rates(question)).map((one) => ({ ...one, currency: `${one.currency}  ` })) }
+    const padded = { part: memory.part.bind(memory), firstDay: memory.firstDay.bind(memory), rates: async (question: Parameters<Memory['rates']>[0]) => (await memory.rates(question)).map((one) => ({ ...one, currency: `${one.currency}  ` })) }
     const { lines } = await workOut([checked(company(), 'turnover')], [WHOLE], padded)
     expect(writtenWith(lines[0]!.values[0]!.value!, 2)).toBe('497.87')
   })
@@ -230,8 +253,73 @@ describe('amounts in several currencies', () => {
   })
   test('are refused when a source answers with no number', async () => {
     const memory = new Memory(company(), rows())
-    const broken = { part: async () => [{ keys: [], values: ['many'] }], rates: memory.rates.bind(memory) }
+    const broken = { part: async () => [{ keys: [], values: ['many'] }], rates: memory.rates.bind(memory), firstDay: memory.firstDay.bind(memory) }
     await expect(workOut([checked(company(), 'orders')], [WHOLE], broken)).rejects.toThrow('A source has answered "many" where a number should be.')
+  })
+})
+
+describe('before a source begins', () => {
+  // claims since 15 November, and orders since October
+  const late = (): Rows => { const own = rows(); own.letter = own.letter!.map((one) => ({ ...one, written_at: '2026-11-15 10:00' })); return own }
+  const all = async (want: Want) => {
+    const map = company()
+    const memory = new Memory(map, want.rows ?? late())
+    const { lines, begins } = await workOut([checked(map, 'claims-per-thousand')], [wantedOf(map, 'claims-per-thousand', want)], memory)
+    return { lines: Object.fromEntries(lines.map(({ keys, values: [value] }) => [keys.join('|'), value!.value === null ? value!.why : writtenWith(value!.value, 0)])), begins, memory }
+  }
+  const claims = { number: 'claims', first: '2026-11-15' }
+  test('there is no number, and not 0', async () => {
+    const { lines, begins } = await all({ day: 'month' })
+    // in November it is there for a half of the month, and the answer says since when
+    expect(lines).toEqual({ '2026-10': 'not_begun', '2026-11': '1500', '2026-12': '0' })
+    expect(begins).toEqual([claims])
+    expect((await all({ day: 'day' })).lines['2026-11-01']).toBe('not_begun')
+    expect((await all({ day: 'day' })).lines['2026-11-20']).toBe('0')
+    expect((await all({ day: 'week' })).lines).toMatchObject({ '2026-W44': 'not_begun', '2026-W46': 'divided_by_zero', '2026-W47': '0' })
+    expect((await all({ day: 'quarter' })).lines).toEqual({ '2026-Q4': '600' })
+    expect((await all({ day: 'year' })).lines).toEqual({ 2026: '600' })
+  })
+  test('each split has the same', async () => {
+    expect((await all({ by: ['customer.region'], day: 'month' })).lines).toMatchObject({ 'North|2026-10': 'not_begun', 'North|2026-11': '1000', 'South|2026-11': '0' })
+  })
+  test('the days that are asked about count, and not the whole span of the line', async () => {
+    expect((await all({ day: 'quarter', days: ['2026-10-01', '2026-11-14'] })).lines).toEqual({ '2026-Q4': 'not_begun' })
+    expect(await all({ days: ['2026-10-01', '2026-10-31'] })).toMatchObject({ lines: { '': 'not_begun' }, begins: [claims] })
+    expect(await all({ days: ['2026-11-15', '2026-12-31'] })).toMatchObject({ begins: [] })
+    // less than a week says nothing: on some days nobody writes
+    expect(await all({ days: ['2026-11-09', '2026-12-31'] })).toMatchObject({ begins: [] })
+    expect(await all({ days: ['2026-11-06', '2026-12-31'] })).toMatchObject({ begins: [claims] })
+  })
+  test('without any time both are asked since when they count', async () => {
+    expect(await all({})).toMatchObject({ lines: { '': '600' }, begins: [claims] })
+    expect((await all({ rows: rows() })).begins).toEqual([])
+  })
+  test('a single sum is asked only when it has found nothing', async () => {
+    const map = company()
+    const one = async (days: [string, string] | undefined, from = rows()) => {
+      const memory = new Memory(map, from)
+      const { lines, begins } = await workOut([checked(map, 'orders')], [wantedOf(map, 'orders', days ? { days } : {})], memory)
+      return { value: lines[0]!.values[0]!, begins, first: memory.askedFirst }
+    }
+    expect(await one(['2022-01-01', '2022-12-31'])).toEqual({ value: { value: null, why: 'not_begun' }, begins: [{ number: 'orders', first: '2026-10-05' }], first: ['order.ordered_on'] })
+    // a day without an order is 0, because there were some before
+    expect(await one(['2026-12-01', '2026-12-02'])).toMatchObject({ value: { why: null }, begins: [], first: ['order.ordered_on'] })
+    expect(await one(['2026-10-01', '2026-10-31'])).toMatchObject({ value: { why: null }, begins: [], first: [] })
+    expect(await one(undefined)).toMatchObject({ begins: [], first: [] })
+    // and a table without any row has begun nowhere: 0 is 0
+    expect(await one(['2026-10-01', '2026-10-31'], { ...rows(), order: [] })).toMatchObject({ value: { why: null }, begins: [], first: ['order.ordered_on'] })
+  })
+  test('the last day of every week is the one of the calendar', async () => {
+    for (const first of ['2020-12-28', '2024-12-30', '2026-12-28', '2027-01-04', '2032-12-27']) {
+      const own = rows()
+      own.order = [order('1', '1', first, 'done', 'web', 'EUR', '1')]
+      const sunday = new Date(Date.parse(`${first}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10)
+      const monday = new Date(Date.parse(`${first}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10)
+      own.letter = [letter('1', '1', '1', 'late', `${sunday} 10:00`)]
+      expect(Object.values((await all({ day: 'week', rows: own })).lines)).toEqual(['1000'])
+      own.letter = [letter('1', '1', '1', 'late', `${monday} 10:00`)]
+      expect(Object.values((await all({ day: 'week', rows: own })).lines).sort()).toEqual(['divided_by_zero', 'not_begun'])
+    }
   })
 })
 

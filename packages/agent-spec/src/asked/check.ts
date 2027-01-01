@@ -52,6 +52,8 @@ export interface CheckedTable {
     only: Expr | null
     /** Of a thing that lies in several sources: the two rows belong together when these keys are the same, and `pairs` only names the fields. */
     keys?: { own: CommonKey; other: CommonKey }
+    /** With `keys`: each row leads to one of these rows, also when its source has two with the same key. Then one of them counts. */
+    isOne?: true
   } | null
 }
 /** Rows of other tables that a row of the question must have, or must not have. They choose among its rows, and never make two of one. */

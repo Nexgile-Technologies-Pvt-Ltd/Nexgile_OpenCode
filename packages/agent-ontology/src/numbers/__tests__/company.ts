@@ -31,7 +31,7 @@ export const company = (): { [K in keyof MapForNumbers]: Record<string, MapForNu
     }),
     object('order-line', 'erp', ['order_no', 'line_no'], { order_no: text(), line_no: whole(), product_no: text(), pieces: whole() }),
     object('article', 'erp', ['product_no'], { product_no: text(), group: text(), cost: amount({ currency: 'EUR' }) }),
-    object('letter', 'support', ['id'], { id: whole(), claim_no: whole(), client_ref: text(), order_ref: text({ nullable: true }), reason: text(), written_at: text({ format: 'date-time' }), stars: whole({ nullable: true }) }),
+    object('letter', 'support', ['id'], { id: whole(), claim_no: whole(), client_ref: text(), order_ref: text({ nullable: true }), reason: text(), written_at: text({ format: 'date-time' }), stars: whole({ nullable: true }) }, { questions: { connection: 'support', rows: [{ who: 'role:sales', all: true }], time_zone: 'Europe/Berlin' } }),
     object('rate', 'erp', ['month', 'currency'], { month: day(), currency: text(), euros: amount(), kind: text({ enum: ['M', 'B'] }) }, { rates: { currency: 'currency', since: 'month', rate: 'euros', into: 'EUR', where: 'kind == "M"' } }),
     object('target', 'warehouse', ['month', 'region'], { month: day(), region: text(), euros: amount({ currency: 'EUR' }) }),
   ),
