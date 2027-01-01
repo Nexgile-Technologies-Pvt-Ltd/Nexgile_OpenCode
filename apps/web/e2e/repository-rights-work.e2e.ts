@@ -27,6 +27,7 @@ const TITLE = 'Voucher makes the total 0.00'
 const CUE = 'Repair the voucher'
 const LINES = ['As before', 'With the right to push', 'With the right to read', 'After the right came back']
 const AS = 'acme-owner'
+const WORKS = 'sleep 5'
 
 const account = (page: Page, org: TestOrg) => page.locator(`[data-commit-accounts="${org.slug}"] [data-commit-account]`)
 const closedPage = (page: Page) => page.locator('[data-closed-for-you]')
@@ -81,8 +82,8 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
       results.push(result)
       return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: 'The voucher is taken off once.', did: 'Changed voucher.txt.' } }] }
     }
-    // the last but one push begins while the workspace is closed
-    return shell(body, isHeld ? `sleep 25; ${landingPush(body)}` : landingPush(body))
+    // one push begins while the workspace is closed: until then the agent works
+    return shell(body, isHeld ? WORKS : landingPush(body))
   }, { reply: 'Ready.' })
 
   const { installed, route, workspace } = await createReadyWorkspace(page, org, { fakeGithub, model, guard: consoleGuard })
@@ -146,7 +147,7 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
   // 4. not even to read, while the thread works: closed in this tab too, and what the agent still does stays in the workspace
   isHeld = true
   await say(LINES[3]!)
-  await expect.poll(() => commands.at(-1), { timeout: 60_000 }).toContain('sleep 25')
+  await expect.poll(() => commands.at(-1), { timeout: 60_000 }).toBe(WORKS)
   await fakeGithub.setCollaboratorRole(repo, AS, 'none')
   const other = await page.context().newPage()
   await expect(async () => {
@@ -156,8 +157,10 @@ test('@slow our bot pushes for who may push at GitHub, and a right that is taken
   await expect(closedPage(page)).toBeVisible({ timeout: 30_000 })
   await expect(closedPage(page)).not.toContainText(repo)
   await other.close()
-  expect((await messages())[0]).toBe(LINES[1]!)
   isHeld = false
+  await pushed(4)
+  expect(results[3]).toContain('may do no work in this workspace')
+  expect((await messages())[0]).toBe(LINES[1]!)
 
   // 5. the right is back: everything is there as it was, and the work goes on with what had waited
   await fakeGithub.setCollaboratorRole(repo, AS, 'write')

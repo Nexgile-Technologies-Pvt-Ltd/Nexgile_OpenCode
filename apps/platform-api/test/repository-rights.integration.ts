@@ -8,6 +8,8 @@ import { AllowedRepositories, ClosedPlacesPage, MyRepositoryRights, OrgGitSettin
 import { type JobContext, JobRegistry } from '../src/jobs/registry.ts'
 import { registerRepositoryRightsJobs, REPOSITORY_RIGHTS_JOB } from '../src/modules/repository-rights/jobs.ts'
 import { personalRights } from '../src/modules/repository-rights/privacy.ts'
+import { WORKSPACE_ACCESS_CHANNEL } from '../src/modules/runners/access.ts'
+import { writeAnswer } from '../src/modules/repository-rights/store.ts'
 import type { ExportPartContext } from '../src/privacy/index.ts'
 import { callWith, mintToken } from './helpers/api-tokens.ts'
 import { HOST_NAMES, rightsWorld, type HostName, type RightsWorld } from './helpers/rights-world.ts'
@@ -160,13 +162,14 @@ describe('how long an answer holds', () => {
     x.s.gitlab.addProject({ id: 72, path: 'plans', groupId: 7 })
     x.s.gitlab.people.all.get('olivia.m')!.roles.set(72, 'reporter')
     const id = await x.repository('GitLab', '72', 'shop/web/plans')
+    const connected = Bun.randomUUIDv7('hex', x.g.w.clock.now + MINUTE)
     try {
-      // our ids carry the time of the machine
-      x.g.w.clock.now = Math.max(x.g.w.clock.now, Date.now())
-      await x.g.w.t.admin`update repository_rights_looks set asked_at = now() - interval '5 seconds'`
+      // our ids carry the time; the list is a minute old, which on a page is new
+      later(1)
+      await x.g.w.t.admin`update repositories set id = ${connected} where id = ${id}`
       expect(await limit()).toEqual(['shop/web/orders', 'shop/web/plans'])
     } finally {
-      await x.g.w.t.admin`delete from repositories where id = ${id}`
+      await x.g.w.t.admin`delete from repositories where id in (${id}, ${connected})`
     }
   })
 })
@@ -199,6 +202,8 @@ describe('a person and their account', () => {
     later(2)
     expect((await x.access(p.olivia, [main], 'now')).no).toEqual({ 'shop/web/orders': 'ended' })
     expect((await x.mine(p.olivia)).places.find((c) => c.provider === 'gitlab')?.why).toBe('ended')
+    // ... also where the account is used for something else
+    expect((await x.g.w.t.admin`select state from person_git_accounts where org_id = ${x.org.id} and user_id = ${p.olivia.userId}`).map((a: { state: string }) => a.state)).toEqual(['ended'])
     const [told] = (await x.g.w.t.admin`select payload from notifications where type = 'git.account_needed' and user_id = ${p.olivia.userId} and payload ->> 'why' = 'ended'`) as Array<{ payload: object }>
     expect(told?.payload).toEqual({ why: 'ended', host: 'git.contoso.test/gitlab', rights: true })
 
@@ -232,6 +237,17 @@ describe('a person and their account', () => {
     await x.g.w.t.admin`delete from user_git_identities`
     await x.rights.loginLinked(p.max.userId, true)
     expect((await x.access(p.max, [main])).no).toEqual({ 'octo-org/alpha': 'not_linked' })
+  })
+
+  test('an answer for another account takes the place of everything that the account before could read', async () => {
+    const { main, pay, baseUrl } = at('GitLab')
+    const answer = (account: string, readable: string) => x.g.w.t.db.withOrg(x.org.id, (tx) => writeAnswer(tx, { userId: p.olivia.userId, baseUrl, account, at: new Date(x.g.w.clock.now), asked: [readable], readable: new Set([readable]), isWhole: false }))
+    const open = async () => (await x.g.w.t.admin`select repository_id as id from repository_rights where org_id = ${x.org.id} and user_id = ${p.olivia.userId} and can_read`).map((r: { id: string }) => r.id).sort()
+    await answer('first', main)
+    await answer('first', pay)
+    expect(await open()).toEqual([main, pay].sort())
+    await answer('second', pay)
+    expect(await open()).toEqual([pay])
   })
 
   test('an answer that comes back for an account that was unlinked meanwhile is thrown away', async () => {
@@ -268,11 +284,20 @@ describe('places in workspaces', () => {
     const none = await x.workspace(p.olivia, [], [[p.max, 'viewer']])
     const open = await x.workspace(p.olivia, [(await x.g.w.t.admin`select id from repositories where org_id = ${x.org.id} and not private limit 1`)[0]!.id as string], [[p.max, 'viewer']])
     expect(await x.sweep()).toEqual({ asked: 0, held: 0, back: 0 })
+    // what an open tab and a connected program hear
+    const heard: string[] = []
+    const sub = await x.g.w.t.db.listen(WORKSPACE_ACCESS_CHANNEL, (payload) => {
+      const { workspace_id: id, user_id: user, role } = JSON.parse(payload) as { workspace_id: string; user_id: string; role: string | null }
+      if (id === both) heard.push(`${user === p.rita.userId ? 'rita' : user === p.olivia.userId ? 'olivia' : 'max'} ${role}`)
+    })
     await byPerson()
     await x.link(p.olivia, 'GitLab')
     await x.link(p.rita, 'GitLab')
     await x.rights.settled()
     await x.sweep()
+    await x.g.until(5000, async () => heard.length >= 4, 'who lost a place and who has one again')
+    await sub.unlisten()
+    expect(heard.sort()).toEqual(['max null', 'olivia null', 'rita editor', 'rita null'])
     expect(await x.placesOf(both)).toEqual(['max closed:not_linked', 'olivia closed:no_access', 'rita editor'])
     expect(await x.placesOf(one)).toEqual(['olivia owner', 'rita viewer'])
     // nothing to read there, and what everybody may read
@@ -424,6 +449,7 @@ describe('places in workspaces', () => {
     later(46)
     await x.sweep()
     expect(await x.placesOf(id)).toContain('olivia editor')
+    expect(await x.placesOf(other), 'nowhere else, also when everything is looked at again').toEqual(['olivia closed:no_access', 'rita owner'])
 
     // one of two is not enough
     const half = await allowed(id, p.max, [pay])
@@ -496,10 +522,17 @@ describe('what no host can say', () => {
       expect((await x.access(p.rita, [relayed])).no).toEqual({ 'shop/web/relayed': 'no_access' })
       const nobody = Bun.randomUUIDv7()
       expect(await x.access(p.rita, [nobody, pay, pay.toUpperCase()])).toEqual({ readable: [pay], no: {} })
+      // one that is connected no more: what was known holds for its hour, and then nobody can be asked for it
+      await admin`update repositories set removed_at = now() where id = ${pay}`
+      expect((await x.access(p.rita, [pay])).readable).toEqual([pay])
+      later(61)
+      expect((await x.access(p.rita, [pay], 'again')).no).toEqual({ [at('GitLab').payName]: 'no_sign_in' })
+      await admin`update repositories set removed_at = null where id = ${pay}`
       const { body } = await x.call(p.adam, 'GET', `/api/v1/orgs/${x.org.id}/git/settings`)
       expect(OrgGitSettings.parse(body).repositories!.silent).toEqual([{ provider: 'bitbucket', host: expect.any(String), repositories: 2, why: 'no_sign_in' }])
     } finally {
       await admin`delete from repositories where id = ${relayed}`
+      await admin`update repositories set removed_at = null where id = ${pay}`
       expect((await x.call(p.adam, 'PUT', `/api/v1/orgs/${x.org.id}/git/sign-ins`, { baseUrl: ledger.baseUrl, ...ledger.application })).status).toBe(200)
     }
   })
