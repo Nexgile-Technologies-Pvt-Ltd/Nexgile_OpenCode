@@ -21,7 +21,7 @@ import { loadPluginHooks } from '../hooks.ts';
 import { alignListedPlugins, approvePluginReview, installListedPlugin, installPluginFromFolder, registerPlugin, setPluginEnabled, uninstallPlugin, updatePluginCustomization, type InstallPluginOptions } from '../install.ts';
 import { invalidatePluginsCache, loadEnabledPlugins, loadInstalledPlugin, loadInstalledPlugins } from '../loader.ts';
 import { getPluginPath, getWorkspacePluginsPath, PLUGIN_NAME_PATTERN } from '../paths.ts';
-import { checkPluginUpdates, installPluginFromArchive, updatePlugin } from '../remote-install.ts';
+import { checkPluginUpdates, installPluginFromArchive, installPluginFromGit, updatePlugin } from '../remote-install.ts';
 import { isPluginOutOfChat } from '../roots.ts';
 import { joinPluginRules, setPluginRuleSource, type ForbiddenPlugin, type ListedPlugin, type PluginRules } from '../rules.ts';
 import { getPluginRecord, updatePluginRecord } from '../state.ts';
@@ -410,6 +410,16 @@ describe('marketplaces', () => {
     rules = acme('all', { forbiddenMarketplaces: ['anthropics/claude-plugins-official', folder] });
     expect(states()).toEqual([['claude-plugins-official', 'policy'], ['mine', 'policy']]);
     await expect(addMarketplace('anthropics/claude-plugins-official', { configDir: config })).rejects.toThrow('does not allow the marketplace');
+  });
+  it('nothing is fetched from a place that is forbidden, and the place hears of nobody who tries', async () => {
+    rules = acme('all', { forbidden: [forbid({ name: 'tickets', address: 'http://127.0.0.1:9/acme/tickets' })], forbiddenMarketplaces: ['https://127.0.0.1:9/acme/plugins.git'] });
+    for (const place of [{ url: 'http://127.0.0.1:9/acme/tickets.git' }, { url: 'http://127.0.0.1:9/Acme/Tickets', path: 'deep/er' }, { url: 'http://127.0.0.1:9/acme/plugins', path: 'plugins/notes' }]) {
+      expect((await installPluginFromGit(ws, place)).error).toMatch(/^Acme has forbidden the plugins of http:/);
+    }
+    for (const which of ['all', 'list'] as const) {
+      rules = { ...rules, which };
+      expect((await installPluginFromGit(ws, { url: 'http://127.0.0.1:9/acme/other' })).error).toStartWith('Could not clone');
+    }
   });
   it('an address is the same one however it is written', () => {
     for (const same of ['Acme/Plugins', 'https://github.com/acme/plugins', 'https://github.com/acme/plugins.git/', 'git@github.com:acme/plugins.git', 'ssh://git@github.com/acme/plugins', 'https://user:key@github.com/acme/plugins#main', 'https://www.github.com/acme/plugins', 'ssh://git@ssh.github.com:443/acme/plugins.git', 'https://github.com:443/acme/plugins']) expect([same, marketplaceAddressKey(same)]).toEqual([same, 'github.com/acme/plugins']);
