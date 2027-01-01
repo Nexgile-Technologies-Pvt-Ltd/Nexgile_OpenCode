@@ -4,7 +4,7 @@ import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { nearDayIn } from '../../ui/time.ts'
-import { scoreIn } from '../words.ts'
+import { scoreIn } from '../results.ts'
 import type { RoundPage } from './words.ts'
 
 /** From so many on, somebody looks for one by its name. */

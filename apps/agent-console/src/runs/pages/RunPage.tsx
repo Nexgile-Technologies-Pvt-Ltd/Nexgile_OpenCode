@@ -87,7 +87,7 @@ const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import(
 /** Only in an area where work is judged. */
 const CLASS = { path: 'runs/class', load: async () => (await withLateTexts(import('../../classes/RunClass.tsx'), 'classes', 'shell.nobodyElse')).RunClass }
 /** What judges and people say about it. */
-const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'severity', 'wrong')).RunQuality }
+const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality', 'quality.problem', 'quality.result', 'severity', 'wrong')).RunQuality }
 /** Only for a run that is tried again as a whole when it fails. */
 const TRIES = { path: 'runs/tries', load: async () => (await withLateTexts(import('../../tries/pages/TriesOfRun.tsx'), 'tries', 'tries.why')).TriesOfRun }
 /** It stands below all else. */

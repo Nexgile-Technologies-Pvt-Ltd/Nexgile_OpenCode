@@ -30,7 +30,7 @@ export function ActionsFound({ area, number }: { area: AreaOfMe; number: string 
           <li key={one.id} className="grid gap-x-4 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
             <div className="min-w-0">
               <p className="break-words">
-                <span className="font-medium">{visible(one.title ?? one.action)}</span>
+                <span id={`action-${one.id}`} className="font-medium">{visible(one.title ?? one.action)}</span>
                 {` · ${one.contradiction ? t(`runs.actions.against.${one.contradiction}`) : t(`runs.actions.state.${one.state}`)}`}
                 {one.isUndone && ` · ${t('runs.actions.undone')}`}
               </p>
@@ -47,7 +47,7 @@ export function ActionsFound({ area, number }: { area: AreaOfMe; number: string 
                 </Link>
                 {one.run.isTest && <span className="text-secondary">{t('runs.test')}</span>}
                 {mayOpen && (
-                  <Link to={areaPath(area.id, 'runs', one.run.id, 'actions', one.id)} className="underline underline-offset-2">
+                  <Link to={areaPath(area.id, 'runs', one.run.id, 'actions', one.id)} aria-describedby={`action-${one.id}`} className="underline underline-offset-2">
                     {t('runs.actions.open')}
                   </Link>
                 )}

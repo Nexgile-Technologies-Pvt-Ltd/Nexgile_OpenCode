@@ -2,7 +2,8 @@
 import { Link } from '../../ui/Link.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { nounsOf, type WorkKind } from '../kinds.ts'
-import { type AgentScore, agentName, type Badge, badgesOf, countOf, HIGHEST, keyOf, scoreIn } from '../words.ts'
+import { HIGHEST, scoreIn } from '../results.ts'
+import { type AgentScore, agentName, type Badge, badgesOf, countOf, keyOf } from '../words.ts'
 
 const TONES: Record<Badge['tone'], string> = { bad: 'bg-destructive-tint text-destructive', good: 'bg-success-tint text-success', waiting: 'bg-info-tint text-info', plain: 'bg-fill-selected text-secondary' }
 

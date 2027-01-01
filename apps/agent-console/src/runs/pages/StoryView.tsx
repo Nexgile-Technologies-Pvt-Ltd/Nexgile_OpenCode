@@ -21,7 +21,7 @@ import { Dot } from './StateMark.tsx'
 const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'inbox.data', 'made', 'runs.code')).ProgramAgain }
 
 /** Only in an area where calls are judged. */
-const SCORE = { path: 'runs/score', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'severity')).AtItsPlace }
+const SCORE = { path: 'runs/score', load: async () => (await withLateTexts(import('../../quality/pages/AtItsPlace.tsx'), 'quality', 'quality.problem', 'quality.result', 'severity')).AtItsPlace }
 
 /** Groups with so many entries stand open. */
 const SMALL = 6

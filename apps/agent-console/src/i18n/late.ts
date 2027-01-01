@@ -188,6 +188,8 @@ export const LATE = [
   'public',
   'quality',
   'quality.form',
+  'quality.problem',
+  'quality.result',
   'quality.tools',
   'reads',
   'readyCode',
