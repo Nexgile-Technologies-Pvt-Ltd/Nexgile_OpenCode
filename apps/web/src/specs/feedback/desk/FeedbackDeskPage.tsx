@@ -120,9 +120,10 @@ function WalkedPane({ search, hasList, title, themes, ...pane }: Omit<ComponentP
         <div className="@container min-w-0">
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 pointer-coarse:gap-y-2.5" data-desk-walk={list.of}>
             {list.of === 'theme' || !hasList ? (
-              <ShellLink href={back} className={`${BACK} max-w-full min-w-0`} data-desk-back="">
+              <ShellLink href={back} className={`${BACK} max-w-max min-w-0 flex-1 basis-40`} data-desk-back="">
                 <ArrowLeft aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
-                <span className="min-w-0 truncate" dir="auto">{list.of === 'theme' ? name : t('specs.feedback.desk.back')}</span>
+                {/* on a phone in two lines beside the arrows, which takes no more room than one, and not above them */}
+                <span className="line-clamp-2 min-w-0 break-words" dir="auto">{list.of === 'theme' ? name : t('specs.feedback.desk.back')}</span>
               </ShellLink>
             ) : <span className="text-label-sm text-secondary">{name}</span>}
             {!isEmpty && <WalkSteps state={state} label={name} title={title} onPress={(way) => walk.press(way)} />}
