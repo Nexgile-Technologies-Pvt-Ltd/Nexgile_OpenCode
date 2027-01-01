@@ -148,12 +148,19 @@ describe('a decision of a meeting', () => {
     expect(source).toBe('AC-MAT-002.1')
     expect(read(after!).at(-1)).toEqual(['AC-MAT-002.1', 'WHEN a line is left over THEN THE system SHALL list it'])
   })
-  test('at no place, or at a rule of one line, it is a rule of its own', () => {
-    for (const at of [null, 'REQ-MAT-009', '#requirements']) {
+  test('at a rule of one line, or at the heading of such rules, it is a rule of its own', () => {
+    for (const at of ['REQ-MAT-009', '#requirements']) {
       const { after, source } = decided({ kind: 'add', at, text: 'A match can be taken back.' })
       expect(source).toBe('REQ-MAT-010')
       expect(read(after!)).toEqual([read(PAGE)[0]!, ['REQ-MAT-010', 'A match can be taken back.'], ...read(PAGE).slice(1)])
     }
+  })
+  test('at no place, on a page whose requirements have criteria, it is a requirement of its own with its first criterion', () => {
+    const { after, source } = decided({ kind: 'add', at: null, text: 'A match can be taken back.', title: 'take a match back' })
+    expect(source).toBe('AC-MAT-010.1')
+    expect(read(after!).filter(([ref]) => ref.includes('MAT-010'))).toEqual([['REQ-MAT-010', 'Take a match back'], ['AC-MAT-010.1', 'A match can be taken back.']])
+    // and nothing else of the page is another one
+    expect(read(after!).filter(([ref]) => !ref.includes('MAT-010'))).toEqual(read(PAGE))
   })
   test('one that changes, and one that goes', () => {
     const was = rule('AC-MAT-001.1').text
