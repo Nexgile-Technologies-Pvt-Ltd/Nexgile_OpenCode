@@ -946,6 +946,7 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
                 onChange={setPromptDraft}
                 onInput={(value, cursor) => inlineMention.handleInputChange(value, cursor)}
                 onKeyDown={handlePromptKeyDown}
+                enterKeyHint="done"
                 placeholder={t("settings.ai.chatStarters.promptPlaceholder")}
                 skills={skills}
                 sources={sources}

@@ -169,7 +169,7 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
       data-tour-card={view.kind}
       data-tour-step={view.kind === 'step' ? view.step : undefined}
       data-tour-corner={corner}
-      className={`fixed z-panel w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-accent bg-paper p-4 text-label text-foreground shadow-elev-3 print:hidden ${PLACES[corner]}`}
+      className={`fixed z-panel w-96 max-w-[calc(100vw-2rem)] rounded-xl border border-accent bg-paper p-4 text-label text-foreground shadow-elev-3 in-[:root:is([data-keyboard],.has-keyboard)]:hidden print:hidden ${PLACES[corner]}`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.stopPropagation()

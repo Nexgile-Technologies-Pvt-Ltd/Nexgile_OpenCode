@@ -309,6 +309,7 @@ export function QuestionBody({ id, q, pick, isLocked, isAsking = false, locale, 
           <textarea
             ref={field}
             rows={1}
+            enterKeyHint="send"
             value={pick.text}
             readOnly={isLocked}
             aria-label={label}

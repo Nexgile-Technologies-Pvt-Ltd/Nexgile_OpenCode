@@ -99,7 +99,8 @@ test('from the link to the answer on a phone: the link alone shows nothing of th
   // nobody can choose a file while the answer before is still on its way, and a test does not wait for that by itself
   await expect(page.locator('input[type=file]')).toBeEnabled()
   await page.locator('input[type=file]').setInputFiles({ name: 'letter.txt', mimeType: 'text/plain', buffer: Buffer.from('Dear all') })
-  await expect(page.getByText('letter.txt')).toBeVisible()
+  // the sentence is read out too, from a place of its own
+  await expect(page.getByRole('region').getByText('letter.txt')).toBeVisible()
   await press(page, 'Send the answer')
   await expect(heading(page, 'Thank you')).toBeFocused()
   await expect(page.getByRole('main')).toContainText('Your answer has arrived.')

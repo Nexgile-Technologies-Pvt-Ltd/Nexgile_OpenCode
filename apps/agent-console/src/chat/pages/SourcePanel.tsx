@@ -70,7 +70,7 @@ function Over({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
   useEffect(() => openDialog(dialog.current, voice), [])
   return (
     <dialog ref={dialog} aria-labelledby={id} onClose={onClose} className="m-auto w-[calc(100%-1rem)] max-w-2xl overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
-      <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+      <div className="flex max-h-[calc(var(--seen,100dvh)-2rem)] flex-col">
         <Head id={id} {...headOf(texts, rest.source)} onClose={() => dialog.current?.close()} />
         <Body {...rest} />
       </div>

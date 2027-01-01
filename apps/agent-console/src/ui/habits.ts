@@ -3,7 +3,9 @@
  * (`scripts/size-budget.ts`), and nobody does any of it that early.
  */
 import { asSeen } from '@nexgile/agent-spec/signs'
+import { installAboveKeyboard } from '@nexgile/ui/above-keyboard'
 import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
+import { installAsTyped } from '@nexgile/ui/as-typed'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
 import { installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
@@ -13,6 +15,7 @@ import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
 import { installPlainCopy } from '@nexgile/ui/plain-copy'
 import { installPressThatMoved } from '@nexgile/ui/press-that-moved'
+import { installPulledDown } from '@nexgile/ui/pulled-down'
 import { watchSecondClick } from '@nexgile/ui/second-click'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installTakeBack } from '@nexgile/ui/take-back'
@@ -20,6 +23,7 @@ import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import type { Address } from '../state/address.ts'
 import { watchComingBack } from './came-back.ts'
+import './habits.css'
 
 /** `leftOut`: what came along with a key that somebody pasted. Null: a blank. */
 export function lookAfterHabits(address: Address, cut: (characters: number, max: number) => string, leftOut: (left: Array<string | null>) => string): void {
@@ -43,6 +47,12 @@ export function lookAfterHabits(address: Address, cut: (characters: number, max:
   installUsualDigits()
   // Ctrl+Z brings somebody's own words back after a press that wrote over them
   installTakeBack()
+  // The keyboard of a telephone corrects sentences, and no code, no address and no name of a column
+  installAsTyped()
+  // and an iPhone lays it over the lower half of a dialog
+  installAboveKeyboard()
+  // A thumb that pulls the page down does not load it again over what was written
+  installPulledDown()
   // The wheel of the mouse moves the page, and not the number that the pointer stands on
   installNumberWheel()
   // A file that falls beside its field stays out, instead of taking the place of the page with everything that was written

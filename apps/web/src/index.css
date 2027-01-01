@@ -112,6 +112,9 @@ html {
 /* Apply across web pages, workspaces and portalled dialogs. Keep control-specific
  * cursors (such as wait and grab) in the utility layer. */
 @layer base {
+  /* Two fingers on the trackpad of a Mac that push a wide table further than its edge would go to the page before, away from what somebody is about to do */
+  :where(.overflow-x-auto, .overflow-auto) { overscroll-behavior-x: contain; }
+
   :where(
     button, a[href], summary, select,
     input:is([type="button"], [type="submit"], [type="reset"], [type="image"], [type="checkbox"], [type="radio"]),
@@ -232,8 +235,8 @@ html {
   }
 }
 
-/* A phone makes the page larger for a field with small letters. A sheet of paper is as narrow and does not */
-@media screen and (max-width: 47.99875rem) {
+/* A phone makes the page larger for a field with small letters, also a phone on its side. A sheet of paper is as narrow and does not */
+@media screen and (max-width: 47.99875rem), screen and (pointer: coarse) and (max-height: 30rem) {
   /* Utilities set field sizes with classes, so this platform guard needs !important to win */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   textarea,

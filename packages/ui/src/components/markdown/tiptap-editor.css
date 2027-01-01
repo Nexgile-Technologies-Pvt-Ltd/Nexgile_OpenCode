@@ -135,6 +135,7 @@
   background: color-mix(in oklch, var(--foreground) 3%, transparent);
   padding: 0.75rem;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .tiptap-editor .tiptap-prose pre code {

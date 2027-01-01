@@ -356,7 +356,7 @@ function TriggerFields({
       </Select>
       {d.triggerType === 'schedule' && (
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField id={`${uid}-cron`} label={t('specs.automations.editor.cron')} hint={t('specs.automations.editor.cronHint')} value={d.cron} disabled={off} error={problem(key('cron')) ?? undefined} onChange={(e) => set({ cron: e.target.value })} className="font-mono" data-automation-field={key('cron')} />
+          <TextField spellCheck={false} id={`${uid}-cron`} label={t('specs.automations.editor.cron')} hint={t('specs.automations.editor.cronHint')} value={d.cron} disabled={off} error={problem(key('cron')) ?? undefined} onChange={(e) => set({ cron: e.target.value })} className="font-mono" data-automation-field={key('cron')} />
           <TextField id={`${uid}-tz`} label={t('specs.automations.editor.timezone')} hint={t('specs.automations.editor.timezoneHint')} value={d.timezone} disabled={off} error={problem(key('timezone')) ?? undefined} onChange={(e) => set({ timezone: e.target.value })} data-automation-field={key('timezone')} />
         </div>
       )}

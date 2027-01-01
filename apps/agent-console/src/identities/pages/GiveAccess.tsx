@@ -174,6 +174,7 @@ function Sponsor({ area, entry: { identity }, sponsor, choose, error }: { area: 
               <input
                 {...shared}
                 type="email"
+                enterKeyHint="search"
                 className={className}
                 autoComplete="off"
                 maxLength={320}

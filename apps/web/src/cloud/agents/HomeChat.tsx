@@ -98,7 +98,7 @@ export function HomeChat({ chat, slug, orgId, userId, embedded }: ChatIdentity &
             {problem.key !== OUT_OF_LINE && <strong>{t('cloud.start.failed')}</strong>} {t(problem.key, problem.values)}
             {problem.usageLink && <> <a className="underline" href={usagePath(slug)}>{t('cloud.start.usage')}</a></>}
           </p>
-          {editing && <textarea autoFocus rows={3} maxLength={START_TEXT_MAX} dir="auto" value={text} onChange={event => setText(event.target.value)}
+          {editing && <textarea autoFocus rows={3} enterKeyHint="send" maxLength={START_TEXT_MAX} dir="auto" value={text} onChange={event => setText(event.target.value)}
             onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()

@@ -95,6 +95,7 @@ function CronField({ field, value, onChange }: CronFieldProps) {
         {t(field.label)}
       </span>
       <input
+        spellCheck={false}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -215,6 +216,7 @@ export function CronBuilder({
           {t('cronBuilder.advanced')}
         </h4>
         <input
+          spellCheck={false}
           type="text"
           value={rawInput}
           onChange={(e) => handleRawChange(e.target.value)}

@@ -402,8 +402,32 @@ Conventions for web pages, on top of the desktop's above:
 - **No literal UI text** under `apps/web/src`: the `no-literal-ui-text` lint
   rule flags JSX text and literal `aria-label`, `title`, `placeholder`, `alt`
   and `label` values. Dates, numbers and money come from `apps/web/src/format.ts`.
-- **Text fields are 16 px below 768 px**, so phones do not zoom into them, and
-  every target is at least 24 × 24 px.
+- **Text fields are 16 px below 768 px** and on a telephone on its side, in the
+  Console wherever a finger works, so phones do not zoom into them, and every
+  target is at least 24 × 24 px.
+- **The keyboard on the screen of a telephone takes half of it, and the field,
+  the last words above it and the button that sends stay in sight.** Android makes
+  the window lower. An iPhone lays its keyboard over the window and only
+  `visualViewport` says so: `packages/ui/src/lib/above-keyboard.ts` then puts
+  `data-above-keyboard` on the root, with `--seen`, `--seen-top` and
+  `--seen-below`. Whatever stands at a place of the window takes its room from
+  them (`apps/web/src/above-keyboard.css`, `apps/agent-console/src/ui/habits.css`),
+  and a dialog counts in `var(--seen, 100dvh)`. What must go out of the way asks
+  for `data-keyboard`. In a browser test `withKeyboardOver(context)`,
+  `layKeyboard(page, height)` and `behindKeyboard(page)` of
+  `@nexgile/ui/phone-keyboard` lay one over the page and write in each field of
+  what is open; `specs-phone-windows.e2e.ts` asks every window of Specs.
+- **What the keyboard does by itself fits the field.** A field for a code, a
+  path, a key or an address says `spellCheck={false}`: then a phone begins it with
+  no capital letter and corrects nothing (`as-typed.ts`). A box where Enter sends
+  says `enterKeyHint`. `as-typed.test.ts` and `enter-key.test.ts` in
+  `apps/web/src/__tests__` find a field without them, in the Console too.
+- **A thumb that pulls a page down does not load it again while words stand in a
+  field** (`pulled-down.ts`), and a reason that somebody wrote in a dialog of the
+  Console is there again when they open it from the same button.
+- **A box that scrolls sideways keeps the push at its edge to itself**
+  (`overscroll-behavior-x: contain`), because two fingers on the trackpad of a Mac
+  would go to the page before (`sideways.test.ts`).
 - **Nothing is lost with wider spaces** between lines, letters and words (WCAG
   1.4.12), **or in a contrast theme of the system**: `every-page.e2e.ts` of
   Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and

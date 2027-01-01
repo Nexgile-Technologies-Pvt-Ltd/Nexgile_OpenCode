@@ -524,6 +524,7 @@ function ChangeLine({ id, place, tree, store, onAdd }: { id: string; /** Under w
             id={`${id}-words`}
             dir="auto"
             rows={1}
+            enterKeyHint="send"
             className={`${SPECS_FIELD} field-sizing-content max-h-40 !w-auto min-w-0 flex-1 basis-56 py-2.5`}
             placeholder={t('specs.recovery.tree.ask.example')}
             value={text}

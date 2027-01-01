@@ -823,6 +823,7 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
       <div className="flex items-center gap-2">
         <span className="size-6 shrink-0 rounded border border-subtle" style={{ backgroundColor: valid ?? 'transparent' }} aria-hidden="true" />
         <input
+          spellCheck={false}
           type="text"
           value={hex}
           onChange={(e) => setHex(e.target.value)}

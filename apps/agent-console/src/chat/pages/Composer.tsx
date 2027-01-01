@@ -213,6 +213,7 @@ export function Composer<Taken>({ area, agent, files: rules, send, newest, at, d
           ref={field}
           id={id}
           rows={2}
+          enterKeyHint="send"
           value={text}
           readOnly={isSending}
           placeholder={isOver ? t('chat.files.drop') : t('chat.write', { agent })}

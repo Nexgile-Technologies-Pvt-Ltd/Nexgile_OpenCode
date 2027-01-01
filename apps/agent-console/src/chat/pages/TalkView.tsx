@@ -73,7 +73,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const isAtWork = messages.some((one) => one.role === 'agent' && !isOver(one) && one.state !== 'waits')
   const newest = messages.findLast((one): one is PersonMessage => one.role === 'person')
   const { list, end, keepPlace, toEnd } = useScrolling(messages, talk)
-  useNewsHeard(messages, about.agentTitle, place)
+  useNewsHeard(messages, about.agentTitle, place, isFirst)
   useOthersHeard(at === null ? null : heard.length)
   const agent = visible(about.agentTitle)
   const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
@@ -295,11 +295,15 @@ function useScrolling(messages: TalkState['messages'], talk: Talk) {
     }
     void ask()
   }, [isThere, talk])
-  // a card gets its values some time after the message
+  // a card gets its values some time after the message, and the keyboard of a telephone takes half of the window: whoever reads the end is still there
   useEffect(() => {
     const seen = new ResizeObserver(follow)
     seen.observe(list.current!)
-    return () => seen.disconnect()
+    window.addEventListener('resize', follow)
+    return () => {
+      seen.disconnect()
+      window.removeEventListener('resize', follow)
+    }
   }, [])
   return {
     list, end,
@@ -327,22 +331,23 @@ function useOthersHeard(count: number | null): void {
 const failedAt = ({ state, at }: AnswerMessage): string | null => (state === 'failed' ? at : null)
 
 /**
- * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out. An answer is no aside of what the
- * person has just done: it can come in the same moment as "You said yes", and is what they wait for.
+ * Reads out each answer once, when it is whole, and each new card. What was there when the page came is not read out, unless the person has begun the
+ * conversation just now: a quick answer, or the sentence that there is none, is there before the page is. An answer is no aside of what the person has just
+ * done: it can come in the same moment as "You said yes", and is what they wait for.
  */
-export function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace): void {
+export function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place: TalkPlace, isBegun: boolean): void {
   const texts = useTexts()
   const { voice } = useConsole()
   const known = useRef<Map<number, { isOver: boolean; failedAt: string | null; heard: string; asked: Set<string> }> | null>(null)
   useEffect(() => {
-    if (messages.length === 0) return
+    if (messages.length === 0 || agentTitle === '') return
     const answers = messages.filter((one): one is AnswerMessage => one.role === 'agent')
     const before = known.current
     known.current = new Map(answers.map((one) => [one.turn, { isOver: isOver(one), failedAt: failedAt(one), heard: isOver(one) ? textOf(one) : (before?.get(one.turn)?.heard ?? ''), asked: new Set([...partsOf(one, 'approval'), ...partsOf(one, 'question')].map(({ id }) => id)) }]))
-    if (!before) return
-    const oldest = Math.min(...before.keys())
+    if (!before && !isBegun) return
+    const oldest = before ? Math.min(...before.keys()) : 0
     for (const answer of answers.filter(({ turn }) => turn >= oldest)) {
-      const was = before.get(answer.turn)
+      const was = before?.get(answer.turn)
       for (const one of [...partsOf(answer, 'approval'), ...partsOf(answer, 'question')]) {
         if (one.state !== 'open' || was?.asked.has(one.id)) continue
         const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : titleOfQuestion(texts, one.title ?? '') || texts.t('inbox.question')
@@ -355,6 +360,6 @@ export function useNewsHeard(messages: TalkState['messages'], agentTitle: string
       const why = answer.state === 'failed' && answer.problem ? problemWords(texts, answer.problem) : answer.state === 'stopped' ? texts.t('chat.state.stopped') : ''
       voice.say([`${visible(agentTitle)}:`, visible(words), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}` })
     }
-  }, [messages, place.area.id])
+  }, [messages, agentTitle, place.area.id])
 }
 

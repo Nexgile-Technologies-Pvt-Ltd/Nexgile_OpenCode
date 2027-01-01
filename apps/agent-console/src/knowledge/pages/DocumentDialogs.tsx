@@ -221,6 +221,7 @@ function People({ area, mayFind, people, onChange }: { area: string; mayFind: bo
             <span className="mb-1 block text-secondary">{t('bases.readers.email')}</span>
             <input
               type="email"
+              enterKeyHint="search"
               value={email}
               maxLength={300}
               aria-describedby={state === 'nobody' || state === 'failed' ? id : undefined}

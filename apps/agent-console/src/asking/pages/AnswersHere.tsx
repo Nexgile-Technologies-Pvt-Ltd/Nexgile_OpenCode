@@ -21,7 +21,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 /** The same code as beside a conversation. */
 const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('../../chat/pages/SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'inbox.values', 'onPaper', 'sentences')).SourcePanel }
 
-export function AnswersHere({ place, id, files, onNew }: { place: TalkPlace; id: string; files: FileRules | null; onNew(): void }) {
+export function AnswersHere({ place, id, isBegun, files, onNew }: { place: TalkPlace; id: string; /** The person has begun it just now. */ isBegun: boolean; files: FileRules | null; onNew(): void }) {
   const { t } = useTexts()
   const { address, client } = useConsole()
   const about = useAnswer('conversations.get', { params: { area: place.area.id, conversation: id } })
@@ -30,7 +30,7 @@ export function AnswersHere({ place, id, files, onNew }: { place: TalkPlace; id:
   const entries = useMemo(() => entriesOf(messages), [messages])
   const days = daysAbove(entries, times, useNow(60_000))
   const title = about.data ? visible(about.data.agentTitle) : ''
-  useNewsHeard(messages, about.data?.agentTitle ?? '', place)
+  useNewsHeard(messages, about.data?.agentTitle ?? '', place, isBegun)
   const [source, setSource] = useState<Opened | null>(null)
   const mark = useRef<HTMLElement | null>(null)
   const openSource = useCallback((one: Opened, button: HTMLElement): void => {
