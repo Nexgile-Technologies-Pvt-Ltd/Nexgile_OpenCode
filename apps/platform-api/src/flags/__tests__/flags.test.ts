@@ -193,6 +193,27 @@ describe('FlagService', () => {
     await flags.stop()
   })
 
+  test('whoever wrote a change reads it, also while a read that began before it is still on its way; questions beside it start no second one', async () => {
+    let now = 0
+    const loads: Array<(rows: Map<string, unknown>) => void> = []
+    const { flags } = service({ load: () => new Promise((done) => void loads.push(done)) }, { now: () => now })
+    const rows = (enabled: boolean) => new Map([['cloud.terminal', { enabled }]])
+    flags.isEnabled('cloud.terminal') // nothing is read yet, so this begins a read
+    flags.isEnabled('cloud.terminal')
+    expect(loads).toHaveLength(1)
+    const written = Promise.all([flags.refresh(), flags.refresh()])
+    loads[0]!(rows(true))
+    await tick()
+    expect(loads, 'two who wrote at the same moment share the read that begins after both').toHaveLength(2)
+    loads[1]!(rows(false))
+    expect(await written).toEqual([true, true])
+    expect(flags.isEnabled('cloud.terminal')).toBe(false)
+    now += FLAG_REFRESH_MS
+    flags.isEnabled('cloud.terminal')
+    flags.isEnabled('cloud.terminal')
+    expect(loads).toHaveLength(3)
+  })
+
   test('a change applies within 30 s with one read missed', async () => {
     let now = 0
     const store = controlledSource({ 'cloud.tasks.start': { enabled: true } })
