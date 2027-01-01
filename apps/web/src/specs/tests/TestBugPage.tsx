@@ -81,6 +81,7 @@ import { BUG_STATUS_KEYS, BUG_STATUS_TONES, bugFaults, bugHistoryLine, fieldMax 
 import { testsProblem, type TestsProblem } from './errors'
 import { draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
 import { faultOf, SOURCE_KEYS, testsRights, type CaseFault } from './model'
+import { NotStored, unstoredBug } from './NotStored'
 import { CaseStatusBadge, FieldFault, ResultBadge, TestsProblemNotice } from './parts'
 import { WRITER_ROLES } from './TestCasesPage'
 
@@ -123,6 +124,8 @@ export interface TestBugViewProps {
   /** False when the bug does not take what was written (a key in it, for example): its form stays open with the words. */
   /** `version` when the change is to a text that was open while the page read itself again. */
   onChange(change: BugChange, version?: number): Promise<boolean>
+  /** What was not stored. */
+  unstored?: BugChange | null
   onRetry(): void
   onReloadAndApply(): void
   /** Gives up what was not stored; without it there is nothing to give up. */
@@ -672,6 +675,7 @@ export function TestBugView(props: TestBugViewProps) {
       {problem && (
         <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-bug-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>{problem.conflict ? t(problem.key, problem.values) : `${t('specs.tests.errors.notSaved')} ${t(problem.key, problem.values)}`}</Notice>
+          {props.unstored && !problem.faults && <NotStored fields={unstoredBug(props.unstored, t)} />}
           <div className="flex flex-wrap gap-2">
             {problem.conflict ? (
               <PrimaryButton onClick={props.onReloadAndApply} data-bug-reload-apply="">{t('specs.tests.page.reloadAndApply')}</PrimaryButton>
@@ -977,6 +981,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           commentProblem={commentProblem}
           attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={bug.id} itemKey={bug.key} panel canWrite={testsRights(answer.allowed).write} client={client} targetType="test_bug" />}
           onChange={(change, version = bug.version) => send(change, version)}
+          unstored={turns.unstored?.change ?? null}
           onRetry={() => {
             setProblem(null)
             if (turns.unstored) void send(turns.unstored.change, turns.unstored.version)
