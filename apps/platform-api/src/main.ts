@@ -298,6 +298,7 @@ import { publicCodeEnv, registerPublicCodeJobs } from './security/public-code/in
 import { registerPublicCodeExportPart } from './security/public-code/privacy.ts'
 import { registerSearchExportParts } from './security/search/privacy.ts'
 import { incidentsEnvOf, registerIncidentExportParts, registerIncidentJobs, watchIncidents } from './incidents/index.ts'
+import { attackTestEnv, registerAttackTestJobs } from './security/attack-tests/index.ts'
 import { handOnSearches, registerCodeSearchJobs, searchEnv, subscribeSearchPushes } from './security/search/index.ts'
 import { registerSecurityFindingJobs } from './security/findings/tell.ts'
 import { batchesEnv } from './security/batches/env.ts'
@@ -1565,6 +1566,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSourceJobs(registry, sourcesEnv(deps), batchesEnv(deps), { db, pullRequests: runPullRequests(deps) })
     // AUT-6: alarms become incidents, an agent looks into each, and the channel of the team hears what it found
     registerIncidentJobs(registry, incidentsEnvOf(deps))
+    // SCN-6: an attack-test run is carried out — the model probes the target through the run's gateway and writes the findings and the report
+    registerAttackTestJobs(registry, () => attackTestEnv(deps))
     // EVA-7: looks at the work of agents, and changes for what they find, that begin by themselves
     registerLookAround(registry, () => ({ env: improveEnv(deps), logger: deps.logger, enabled: studioQualityOn }))
     // EVA-8: people and chats hear once a day or once a week what is new about the findings of their agents

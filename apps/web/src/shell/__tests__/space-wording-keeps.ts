@@ -127,6 +127,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.security.scanners.add.snykWrong': 'thirdParty',
   'web.security.scanners.refused.snyk': 'thirdParty',
   'web.security.settings.acceptNeedsAdmin': 'team',
+  'web.attackTests.noTargetsOthers': 'team',
   'web.incidents.setUp.onlyAdmins': 'team',
   'web.incidents.problem.notAllowed': 'team',
   'specs.automations.org.alerts.adminsOnly': 'team',

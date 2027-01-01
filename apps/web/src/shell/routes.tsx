@@ -65,6 +65,7 @@ export type ShellRouteName =
   | 'workspaceCreation'
   | 'security'
   | 'searches'
+  | 'attackTests'
   | 'incidents'
   | 'wiki'
   | 'dataAnswers'
@@ -138,6 +139,7 @@ const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
 const SecurityPage = lazy(withCoworkStrings(i18n, () => import('../cloud/security/SecurityPage')))
 const SearchesPage = lazy(withCoworkStrings(i18n, () => import('../cloud/searches/SearchesPage')))
+const AttackTestsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/attack-tests/AttackTestsPage')))
 const IncidentsPage = lazy(withCoworkStrings(i18n, () => import('../cloud/incidents/IncidentsPage')))
 const WikiPage = lazy(withCoworkStrings(i18n, () => import('../cloud/wiki/WikiPage')))
 const AnswersPage = lazy(withCoworkStrings(i18n, () => import('../cloud/data/AnswersPage')))
@@ -293,6 +295,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'security', pattern: '/o/:orgSlug/agents/security/*', page: SecurityPage, signIn: true, area: 'agents', flag: 'cloud.findings', flagOffByDefault: true },
   // SCN-2: whole repositories searched for weaknesses, and one search (docs/cloud/code-searches.md); SCN-7: new code against public code (docs/cloud/public-code-check.md)
   { name: 'searches', pattern: '/o/:orgSlug/agents/searches/*', page: SearchesPage, signIn: true, area: 'agents', flag: 'cloud.weakness_search', flagOr: 'cloud.public_code_check', flagOffByDefault: true },
+  // SCN-6: a safe agent breaks into a target you own in a test environment, and one run (docs/cloud/attack-tests.md)
+  { name: 'attackTests', pattern: '/o/:orgSlug/agents/attack-tests/*', page: AttackTestsPage, signIn: true, area: 'agents', flag: 'cloud.attack_tests', flagOffByDefault: true },
   // AUT-6: what an agent found out about the alarms, one incident, and the form of the agent (docs/cloud/alerts-and-incidents.md)
   { name: 'incidents', pattern: '/o/:orgSlug/agents/incidents/*', page: IncidentsPage, signIn: true, area: 'agents', flag: 'cloud.incident_agent', flagOffByDefault: true },
   // WIS-3: the wikis of the repositories, one of them, and one of its pages (docs/cloud/repository-wiki.md)

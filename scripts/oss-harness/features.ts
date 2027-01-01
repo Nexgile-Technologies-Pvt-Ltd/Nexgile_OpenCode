@@ -65,11 +65,11 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'What Nexgile knows of the code: index, graph, history, search, owners, findings',
     pages: [
       'cloud/code-index', 'cloud/code-index-on-the-platform', 'cloud/code-graph', 'cloud/code-history', 'specs/search', 'specs/code-uses', 'specs/code-owners', 'specs/unused-code',
-      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'cloud/security-findings', 'cloud/other-scanners', 'cloud/code-searches', 'cloud/quality-searches', 'cloud/alerts-and-incidents', 'cloud/public-code-check', 'specs/removed-files', 'specs/second-look',
+      'specs/new-code', 'specs/api-callers', 'specs/export-api-logs', 'specs/security-findings', 'cloud/security-findings', 'cloud/other-scanners', 'cloud/code-searches', 'cloud/attack-tests', 'cloud/quality-searches', 'cloud/alerts-and-incidents', 'cloud/public-code-check', 'specs/removed-files', 'specs/second-look',
     ],
     routes: [
       'specs.search', 'specs.codeUses', 'specs.codeOwners', 'specs.codePage', 'specs.codeRules', 'specs.codeAreas', 'specs.codeImports', 'specs.unusedCode',
-      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'codeIndex', 'incidents', 'publicCode',
+      'specs.newCode', 'specs.apiCallers', 'specs.findings', 'specs.securityContacts', 'specs.secondLook', 'specs.knowledgeRemovals', 'security', 'codeSearches', 'attackTests', 'codeIndex', 'incidents', 'publicCode',
     ],
     channels: ['workbench'],
   },

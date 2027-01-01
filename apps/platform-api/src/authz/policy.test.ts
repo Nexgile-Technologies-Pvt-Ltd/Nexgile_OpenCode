@@ -93,6 +93,7 @@ const MATRIX: Record<Action, string> = {
   'security.read': '✓ ✓ ✓ ✓',
   'security.write': '✓ ✓ ✓ ·',
   'security.manage': '✓ ✓ · ·',
+  'security.attack.agree': '✓ · · ·',
   'incidents.read': '✓ ✓ ✓ ✓',
   'incidents.write': '✓ ✓ ✓ ·',
   'incidents.manage': '✓ ✓ · ·',

@@ -640,6 +640,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['security.*', 'SCN-1'],
   ['codeIndex.*', 'WIS-1'],
   ['codeSearches.*', 'SCN-2'],
+  ['attackTests.*', 'SCN-6'],
   ['publicCode.*', 'SCN-7'],
   ['specs.codeUses.*', 'DBR-4'],
   ['specs.codeOwners.*', 'RPO-12'],

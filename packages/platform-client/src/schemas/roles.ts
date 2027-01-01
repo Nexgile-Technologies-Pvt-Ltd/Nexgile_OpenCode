@@ -92,7 +92,7 @@ const WRITERS = ['workspace.create', 'cowork.approve', 'cowork.browser.sign_ins'
 
 /** The actions each role has on its organisation without a resource grant, sorted. */
 export const ROLE_ACTIONS: Readonly<Record<OrgRole, readonly string[]>> = {
-  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'review.approvals.unlock', 'studio.hosted.order', 'test_data.real', 'workspace.repository.allow'].sort(),
+  owner: [...EVERY_MEMBER, ...ADMINS, ...WRITERS, 'org.delete', 'org.restore', 'org.transfer', 'billing.manage', 'org.sso.manage', 'studio.store.give', 'review.approvals.unlock', 'security.attack.agree', 'studio.hosted.order', 'test_data.real', 'workspace.repository.allow'].sort(),
   admin: [...EVERY_MEMBER, ...ADMINS, ...WRITERS].sort(),
   editor: [...EVERY_MEMBER, ...WRITERS].sort(),
   viewer: [...EVERY_MEMBER].sort(),

@@ -108,6 +108,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'security.read': ALL,
   'security.write': WRITERS,
   'security.manage': ADMINS,
+  'security.attack.agree': OWNER,
   'incidents.read': ALL,
   'incidents.write': WRITERS,
   'incidents.manage': ADMINS,

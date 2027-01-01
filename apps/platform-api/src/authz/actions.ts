@@ -102,6 +102,8 @@ export const ROLE_ACTION_NAMES = [
   'security.read',
   'security.write',
   'security.manage',
+  // SCN-6: what an attack test may reach, agreed by an owner alone with a fresh sign-in; whoever has security.manage proves addresses and starts a test
+  'security.attack.agree',
   // AUT-6: agents that look into alarms, and the incidents; of which Specs projects is decided by who may read them (incidents/access.ts)
   'incidents.read',
   'incidents.write',

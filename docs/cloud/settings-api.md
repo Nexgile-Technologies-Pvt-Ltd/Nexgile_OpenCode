@@ -319,6 +319,7 @@ Scopes: `settings_workspaces:read` and `settings_workspaces:write`.
 | The webhook of a Git server | Its key is shown once, to the person who enters it at the Git server. |
 | A new secret for a service of your own that checks messages | It is shown once, to the person who enters it at the service. |
 | An outside service that is asked whether new code is like public code | Fingerprints of the code go there: a person who has just signed in reads what goes there and agrees to it. |
+| What an attack test may reach: its addresses, their proof and the agreement | An agent attacks what stands there: an Owner who has just signed in agrees to it, for addresses that are proven to be theirs. |
 | Taking a library away, and the rule that deletes files which are gone at their source | Files go for good with it: an Owner or Admin decides it on the page. |
 | Installing the app on GitHub | GitHub asks the person who installs it, in the browser. |
 | A sign-in of the browser at a test environment for every workspace | Somebody signs in there in a browser first, and an administrator who is signed in says for how long it holds for all. |

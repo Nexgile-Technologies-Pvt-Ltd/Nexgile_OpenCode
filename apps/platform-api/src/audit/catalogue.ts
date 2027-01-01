@@ -5804,6 +5804,43 @@ export const AUDIT_ACTIONS = {
     description: 'An owner or an admin changed when a repository is searched by itself, what a search may cost, or what it is told.',
     sample: { search: 'weaknesses', at_night: true, each_month: true, before_version: false, limit_usd: 20, night_limit_usd: 5, notes_changed: false },
   },
+  // SCN-6: attack tests on a running app
+  'attack_test.target_added': {
+    targetType: 'attack_test_target',
+    details: z.strictObject({ proof: z.enum(['file', 'dns']) }),
+    description: 'A target for an attack test was added: an address in a test environment, and whether ownership is proven by a file or a DNS entry.',
+    sample: { proof: 'dns' },
+  },
+  'attack_test.target_removed': {
+    targetType: 'attack_test_target',
+    details: z.strictObject({}),
+    description: 'A target for an attack test was removed, with its agreement, runs and the record of their requests.',
+    sample: {},
+  },
+  'attack_test.verified': {
+    targetType: 'attack_test_target',
+    details: z.strictObject({ ownership: Code, refusal: Code.optional() }),
+    description: 'The proof of ownership of a target was looked at again: whether it holds now, and why it was refused if it was.',
+    sample: { ownership: 'proven' },
+  },
+  'attack_test.agreed': {
+    targetType: 'attack_test_target',
+    details: z.strictObject({ addresses: Count, rate_per_second: Count }),
+    description: 'An owner accepted the agreement for a target with a fresh sign-in: how many addresses the run may reach, and the pace it may keep.',
+    sample: { addresses: 2, rate_per_second: 5 },
+  },
+  'attack_test.started': {
+    targetType: 'attack_test',
+    details: z.strictObject({ target_id: Uuid, checks: Count }),
+    description: 'A person started an attack test against a target that proved ownership and whose agreement is open now, and how many kinds of check it runs.',
+    sample: { target_id: '01a2273d-97a2-7000-9e62-918f72541c95', checks: 7 },
+  },
+  'attack_test.stopped': {
+    targetType: 'attack_test',
+    details: z.strictObject({}),
+    description: 'Someone pressed Stop now on an attack test. Its gateway closes within a second and the findings so far stay.',
+    sample: {},
+  },
   'public_code.settings_changed': {
     targetType: 'organization',
     details: z.strictObject({ is_on: z.boolean(), permissive: Code, weak: Code, strong: Code, unknown: Code, waits_for_check: z.boolean(), allowed: z.number().int().min(0) }),

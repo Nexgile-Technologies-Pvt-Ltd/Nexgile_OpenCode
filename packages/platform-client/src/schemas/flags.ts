@@ -25,6 +25,8 @@ export const FLAG_KEYS = [
   'cloud.findings',
   'cloud.weakness_search',
   'cloud.incident_agent',
+  // SCN-6: attack tests against a running app the organisation owns
+  'cloud.attack_tests',
   // SCN-7: new code is compared with public code before a pull request
   'cloud.public_code_check',
   'cloud.environments',

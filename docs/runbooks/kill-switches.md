@@ -3696,6 +3696,20 @@ begins its threads.
 - **What keeps working**: everything else. Alarms go on to arrive in Specs and are counted there.
 - **After it is on again**: the next alarm that arrives brings those of the last hour with it. Older ones are not looked into. Nobody has to do anything.
 
+### cloud.attack_tests
+
+Off by default until the owner turns it on (`set cloud.attack_tests --enabled true`, or `--allow-org <slug>` for some organisations). It needs `cloud.findings` too, which
+holds the list the findings go into. An owner of the organisation must also accept the agreement for a target with a fresh sign-in; the flag alone starts nothing.
+
+- **When**: an [attack test](../cloud/attack-tests.md) reaches an address that is not in its agreement, touches a trap, runs too fast against a target, costs more than it should, or
+  a run of theirs does something that it must not (then also tell the security contact).
+- **Command and back on**: `set cloud.attack_tests --enabled false`, or `set cloud.attack_tests --deny-org <slug>` for one organisation, then
+  `set cloud.attack_tests --enabled true`. It counts at the next flag read (10 seconds).
+- **What people see**: the page Attack test is not in Cowork, and links to it lead to "not found". Programs get 403 `feature_disabled`. No run begins, no request leaves its gateway,
+  and a run that works already stops: its own gateway is closed within a second and its findings so far stay.
+- **What keeps working**: everything else. Targets, agreements and the findings found before a run all stay; the list of findings, searches, reviews and scanners go on.
+- **After it is on again**: nothing runs by itself. A person starts a run again from the page, against a target whose proof still holds and whose agreement is still accepted.
+
 ### cloud.containers
 
 Not a kill switch but one that is off until the owner opens it (MCH-5, [docker-in-a-workspace.md](../cloud/docker-in-a-workspace.md)): for everybody with

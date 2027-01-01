@@ -33,6 +33,8 @@ describe('the registry', () => {
       // SCN-2: the search of whole repositories, off until the owner turns it on
       ['cloud.weakness_search', false, '2027-06-27'],
       ['cloud.incident_agent', false, '2027-06-27'],
+      // SCN-6: attack tests on a running app, off until the owner turns it on
+      ['cloud.attack_tests', false, '2027-06-28'],
       // SCN-7: new code is compared with public code, off until the owner turns it on
       ['cloud.public_code_check', false, '2027-06-28'],
       // MCH-3: environments that are built ahead, off until the owner turns it on
@@ -1010,6 +1012,8 @@ describe('the registry', () => {
     // SCN-2: every route of the page Searches
     for (const id of routes.keys()) if (id.startsWith('codeSearches.')) expect(routes.get(id)).toEqual(['cloud.weakness_search'])
     for (const id of routes.keys()) if (id.startsWith('incidents.')) expect(routes.get(id)).toEqual(['cloud.incident_agent'])
+    // SCN-6: every route of the page Attack test
+    for (const id of routes.keys()) if (id.startsWith('attackTests.')) expect(routes.get(id)).toEqual(['cloud.attack_tests'])
     // SCN-7: every route of "Copied from public code?" (what a runner asks answers "not on" by itself)
     for (const id of routes.keys()) if (id.startsWith('publicCode.')) expect(routes.get(id)).toEqual(['cloud.public_code_check'])
     // DOR-4: every route of the page Chat programs, and what a chat program tells
@@ -1045,6 +1049,19 @@ describe('the registry', () => {
       'allWork.answer',
       'allWork.list',
       'allWork.waiting',
+      // SCN-6: every route of the page Attack test
+      'attackTests.agreement.accept',
+      'attackTests.agreement.get',
+      'attackTests.get',
+      'attackTests.list',
+      'attackTests.requests',
+      'attackTests.start',
+      'attackTests.stop',
+      'attackTests.targets.add',
+      'attackTests.targets.get',
+      'attackTests.targets.list',
+      'attackTests.targets.remove',
+      'attackTests.targets.verify',
       // SEE-6: what stands above the audit log; the log itself, its export and following it are not gated
       'audit.look',
       'audit.look.see',
