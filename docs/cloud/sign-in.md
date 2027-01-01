@@ -46,7 +46,8 @@ What the callback checks, in order:
 4. The code is exchanged with the PKCE verifier; the ID token's signature, issuer, audience, expiry and nonce are
    checked. A subject longer than 255 characters is refused.
 5. The identity is looked up by `(provider, subject)`. A new identity whose email another person already has is
-   refused (`account_exists`): accounts are never linked by email alone. A disabled person is refused, and so is an
+   refused (`account_exists`): accounts are never linked by email alone. In an installation for one organisation the
+   sign-in is the company's own, and [another service of theirs](single-customer.md#another-sign-in-service) finds an account by its verified address. A disabled person is refused, and so is an
    email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts). A new account is made only
    while its address has made fewer than 10 in the last hour (OPS-13, `ACCOUNTS_PER_IP_HOUR`; `signup_limited`
    otherwise). People whom an organisation waits for are counted apart, 2,000 an hour

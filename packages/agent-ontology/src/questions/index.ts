@@ -3,6 +3,7 @@ export { answerOf, type AnswerAmong, type AnswerAsker, type AnswerTable, type An
 export { shiftsOf, type Clocks } from './clock.ts'
 export { by, exactOf, isAsWritten, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 export { writeNumberPipeline, type NumberPipeline } from './number-pipeline.ts'
+export { hiddenIn, type Hidden } from './hidden.ts'
 export { writeFormula, writeNumber, type FormulaValues, type NumberQuery, type NumberRows, type WrittenFormula } from './number.ts'
 export { canBeKey, commonKeySql, keyIsNear, keyIsOneOf, NoKeyColumn, type KeyColumn, type KeyEngine } from './key-sql.ts'
 export { writeQuestion, type QuestionTable, type WrittenQuestion } from './question.ts'

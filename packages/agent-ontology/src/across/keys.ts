@@ -123,13 +123,18 @@ export function keyQuestions(connection: SqlConnection, engine: AskedEngine, { m
     const where = tests.length === 0 ? null : tests.join(' and ')
     const keys = columns.map((name) => keySql.key(`f.${sql.quoted(name)}`, sortOf(table, name)))
     const isLong = (key: string) => `${keySql.letters(key)} > ${LONGEST_KEY}`
-    const shown = `${keys.map((key, at) => `case when ${isLong(key)} then null else ${key} end as k${at}`).join(', ')}, case when ${keys.map(isLong).join(' or ')} then 1 else 0 end as l${withDay && day !== undefined ? `, ${dayOf(`f.${sql.quoted(day)}`)} as d` : ''}${more.map((text) => `, ${text}`).join('')}`
+    const shown = `${keys.map((key, at) => `case when ${isLong(key)} then null else ${key} end as k${at}`).join(', ')}, case when ${keys.map(isLong).join(' or ')} then 1 else 0 end as l${withDay && day !== undefined ? `, ${dayIn(table, day) ?? dayOf(`f.${sql.quoted(day)}`)} as d` : ''}${more.map((text) => `, ${text}`).join('')}`
     if (part === undefined) return `all_keys as (select ${shown} from ${sql.quoted(table.schema)}.${sql.quoted(table.name)} f${where === null ? '' : ` where ${where}`})`
     const percent = Math.min(100, Math.max(0.000_001, (100 * part) / Math.max(1, table.rows.count ?? 0)))
     return `all_keys as (${PART_SQL[engine]({ columns: shown, table, where, rows: part, large: firstRows || table.kind === 'view' || table.rows.count === null ? null : { percent: percent.toFixed(6), key: table.primaryKey } })})`
   }
   /** A day as a number, `20260331`: each system writes a day as a text in a way of its own. */
   const dayOf = (name: string): string => `(${sql.part('year', name)} * 10000 + ${sql.part('month', name)} * 100 + ${sql.part('day', name)})`
+  /** The day of a column, or null for one that holds none. Some systems keep it in digits. */
+  const dayIn = (table: TableDescription, name: string): string | null => {
+    const [column, { kind, type, maxLength, written }] = [`f.${sql.quoted(name)}`, columnOf(table, name) ?? { ...UNKNOWN_SORT, written: undefined, maxLength: undefined }]
+    return written ? dayOf(sql.writtenDay(column, { kind, type, ...(maxLength !== undefined && { maxLength }) }, written.as).day) : kind === 'date' || kind === 'moment' ? dayOf(column) : null
+  }
   const place = (values: string[], value: string): string => { values.push(value); return sql.place(values.length) }
   const namesOf = ({ columns }: KeyPlace): string[] => columns.map((_, at) => `k${at}`)
   const filled = (names: readonly string[]): string => names.map((name) => keySql.filled(name)).join(' and ')
@@ -216,7 +221,7 @@ export function keyQuestions(connection: SqlConnection, engine: AskedEngine, { m
 
     newest: (table, columns, today) => answered(async () => {
       const last = Number(today.replaceAll('-', ''))
-      const days = columns.map((name, at) => `${dayOf(`f.${sql.quoted(name)}`)} as d${at}`)
+      const days = columns.map((name, at) => `${dayIn(table, name) ?? 'null'} as d${at}`)
       const [row] = await connection.query(`with each_day as (select ${days.join(', ')} from ${sql.quoted(table.schema)}.${sql.quoted(table.name)} f) select ${columns.map((_, at) => `max(case when d${at} <= ${last} then d${at} end) as ${as(`d${at}`)}`).join(', ')} from each_day`, [])
       return columns.map((_, at) => { const day = row?.[`d${at}`]; return day === null || day === undefined ? null : dayFrom(day) })
     }, whyOf),
@@ -241,7 +246,8 @@ export function keyQuestions(connection: SqlConnection, engine: AskedEngine, { m
 
   function valueOf(table: TableDescription, name: string): string {
     const [column, sort] = [`f.${sql.quoted(name)}`, sortOf(table, name)]
-    if (sort.kind === 'date' || sort.kind === 'moment') return dayOf(column)
+    const day = dayIn(table, name)
+    if (day !== null) return day
     const text = keySql.key(column, sort)
     return `case when ${keySql.letters(text)} > ${LETTERS} then ${keySql.first(text, LETTERS)} else ${text} end`
   }

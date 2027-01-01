@@ -37,6 +37,7 @@ import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installViewportRoot } from './viewport'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installPlainCopy } from '@nexgile/ui/plain-copy'
+import { installPressThatMoved } from '@nexgile/ui/press-that-moved'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installFinger } from './finger'
 import { holdInstallPrompt } from './push/install'
@@ -94,6 +95,7 @@ const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()
 const cleanupSecondHalf = installSecondHalf()
 const cleanupPressFocus = installPressFocus()
+const cleanupPressThatMoved = installPressThatMoved()
 const cleanupFinger = installFinger()
 const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
@@ -119,6 +121,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSecondHalf)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupPressThatMoved)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTypingPlace)

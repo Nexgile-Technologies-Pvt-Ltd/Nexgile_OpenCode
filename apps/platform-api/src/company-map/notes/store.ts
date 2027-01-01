@@ -8,11 +8,12 @@ import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyNoteReason, CompanyNoteState } from '@nexgile/platform-client'
 import { isOpenOrg } from '../../authz/halted.ts'
 import type { Standing } from '../../authz/policy.ts'
-import { isOpenFor, like } from '../../data-connections/store.ts'
+import { isOpenFor } from '../../data-connections/store.ts'
 import { textArray } from '../../modules/directory/store.ts'
 import { wholeProjectCondition } from '../../specs/authz.ts'
 import { uuidList } from '../../studio/lists.ts'
 import { askerOf, isVisible, tableOf, type OpenSources, type Viewer } from '../access.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export type From = 'note' | 'term'
 export type Became = 'entry' | 'differs' | 'chosen' | 'own' | 'none'
@@ -219,7 +220,7 @@ const rankOf = (tx: OrgTx): SqlFragment => tx.fragment`(${JSON.stringify(RANKS)}
 const matches = (tx: OrgTx, { state, entry, query, row }: SaidFilter): SqlFragment => tx.fragment`
   (${state ?? null}::text is null or s.state = ${state ?? null}::text) and (${row ?? null}::uuid is null or s."rowId" = ${row ?? null}::uuid)
   and (${entry?.id ?? null}::text is null or (s.state in ('proposed', 'taken_over', 'differs', 'own') and s.kind = ${entry?.kind ?? null}::text and s."entryId" = ${entry?.id ?? null}::text))
-  and (s.about || ' ' || s.text || ' ' || coalesce(s."placeName", '')) ilike all (${textArray((query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like))}::text[])`
+  and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.about, s.text, s."placeName")`, query)}`
 
 export async function pageOfSaid(tx: OrgTx, seer: Seer, filter: SaidFilter, { after, limit }: { after: SaidPlace | null; limit: number }): Promise<SeenRow[]> {
   const rows = await tx.named('company_notes.page')<SeenRow>`

@@ -137,7 +137,7 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
                 ref={box}
                 rows={24}
                 spellCheck={false}
-                readOnly={!editable}
+                readOnly={!editable || busy === 'reset'}
                 value={text}
                 onChange={event => template.edit(event.target.value)}
                 onPaste={pasteMarkdown}

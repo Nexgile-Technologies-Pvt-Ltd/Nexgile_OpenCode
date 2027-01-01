@@ -38,7 +38,7 @@ export async function letIn(ctx: DurableContext, start: RunStart, workflow: stri
         beforeFirstStep: true,
         ...askedAbout('let_in', { what, workflow, help: harms.length > 0, reasons: reasonsOf(note) }),
         form: { type: 'object', properties: { goOn: { type: 'boolean', title: wordsOfField('let_in', 'goOn').title } }, required: ['goOn'], additionalProperties: false },
-        people: { role, standInRole: role === STAND_IN ? null : STAND_IN, deadline: new Date(now + HOURS * 3_600_000).toISOString(), end: new Date(now + 2 * HOURS * 3_600_000).toISOString() },
+        people: { role, standInRole: role === STAND_IN ? null : STAND_IN, deadline: new Date(now + HOURS * 3_600_000).toISOString(), end: new Date(now + 2 * HOURS * 3_600_000).toISOString(), ours: true },
       })
       return questionId
     },

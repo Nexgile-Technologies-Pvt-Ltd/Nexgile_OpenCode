@@ -12,12 +12,12 @@
  */
 import {
   calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
-  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
-import { objectsIn } from '@nexgile/agent-ontology/drafting'
+import { objectsIn, refOf } from '@nexgile/agent-ontology/drafting'
 import { entryKey, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { fieldForColumn, placeOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
-import { isCurrency, type Tables } from '@nexgile/agent-ontology/from-queries'
+import { isCurrency, type Tables, thingOfRows, thingsIn } from '@nexgile/agent-ontology/from-queries'
 import { idOfName, type MapForNumbers, nameOfId, namesInText } from '@nexgile/agent-spec/meanings'
 import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { OrgTx } from '@nexgile/db'
@@ -66,8 +66,8 @@ interface Kept {
   made: Record<string, { id: string; as: string }>
 }
 interface OfSource { source: SourceOfNumbers; places: CountingPlace[]; statements: Map<string, string>; tables: Tables; objects: Map<string, EntryContent> }
-/** `things`: those of which the map does not know yet that several rows are one. */
-interface Looked { numbers: ReadPlaces['numbers']; left: PlaceLeft[]; map: MapForNumbers; changed: Set<string>; things: WithRows['things'] }
+/** `things`: those of which the map does not know yet that several rows are one. `own`: those of which nobody has spoken yet, and over which some of the numbers go. */
+interface Looked { numbers: ReadPlaces['numbers']; left: PlaceLeft[]; map: MapForNumbers; changed: Set<string>; things: WithRows['things']; own: MapThing[] }
 /** A number of the map, and how it is counted. Null: it cannot be worked out now. */
 interface InMapAlready { title: string; names: Set<string>; measure: Measure | null }
 /** `chosen`: it counts. `each`: it and the others count. */
@@ -180,24 +180,41 @@ export class DraftNumbers {
     const { work } = this
     const { overThings } = (await work.read('numbers_map', async (tx) => draftedMap(tx, await work.rights(tx), { objects: new Map(), numbers: [], standing: work.run.about.standing }))).askable
     const { map, things, objects: joining } = await this.said.rows(overThings?.map ?? { objects: {}, links: {}, numbers: {}, things: {} } as MapForNumbers)
-    const looked: Looked = { numbers: [], left: [], map, changed: joining, things }
+    this.drafted = map
+    this.ownThings.clear()
+    const looked: Looked = { numbers: [], left: [], map, changed: joining, things, own: [] }
     const measures = overThings ? measuresOf(overThings.map, overThings.reach) : new Map<string, never>()
     const known = new Map(Object.values(looked.map.numbers).map((number) => [number.id, { title: number.title, names: new Set([number.title, ...(number.also ?? [])].map((word) => calledIn(word, null).name)), measure: measures.get(number.id) ?? null }]))
     for (const { source, places, tables, objects } of all) {
-      const read = readPlaces(places, { tables, engine: source.counts.system === 'snowflake' || source.counts.system === 'databricks' ? source.counts.system : null, objectOf: (table) => objects.get(table)?.id ?? null }, looked.map)
+      const read = readPlaces(places, { tables, engine: source.counts.system === 'snowflake' || source.counts.system === 'databricks' ? source.counts.system : null, objectOf: (table) => objects.get(table)?.id ?? null, ownThing: this.ownThing }, looked.map)
       looked.numbers.push(...read.numbers)
       looked.left.push(...read.left)
       looked.map = read.map
+      looked.own.push(...read.things)
       for (const id of read.changed) looked.changed.add(id)
     }
     return { looked, known }
   }
+  /** What one row of a table is, for a number that needs more than this table. A thing of several systems waits while nobody has said which one of two tables counts, and no second one is made beside it. */
+  private readonly ownThing = (object: BusinessObject): MapThing | null => {
+    const { id, table, questions } = object
+    const before = this.ownThings.get(id)
+    if (before !== undefined) return before
+    const ref = table === undefined || questions === undefined ? null : refOf(questions.connection, table)
+    const thing = ref !== null && this.work.pool.thingWith(ref) ? null : thingOfRows(object, withThings({ map: this.drafted }, [...this.ownThings.values()].flatMap((one) => one ?? [])).map)
+    this.ownThings.set(id, thing)
+    return thing
+  }
+  private readonly ownThings = new Map<string, MapThing | null>()
+  private drafted: MapForNumbers = { objects: {}, links: {}, numbers: {}, things: {} }
 
   /** What a model read out of papers and tables, put beside what was found. */
   private async ofModel(all: readonly OfSource[], looked: Looked, known: ReadonlyMap<string, InMapAlready>, groups: readonly NumberGroup[]): Promise<OfModel[]> {
     const own = new Set(Object.values(this.kept.made).map(({ id }) => id))
     const without = { ...looked.map, numbers: Object.fromEntries(Object.entries(looked.map.numbers).filter(([id]) => !own.has(id))) }
-    const said = await this.said.read({ map: without, groups, measures: new Map([...known].flatMap(([id, { measure }]) => (measure && !own.has(id) ? [[id, measure] as const] : []))), currencies: await this.currenciesOf(all) })
+    const { said, things } = await this.said.read({ ownThing: this.ownThing, map: without, groups, measures: new Map([...known].flatMap(([id, { measure }]) => (measure && !own.has(id) ? [[id, measure] as const] : []))), currencies: await this.currenciesOf(all) })
+    looked.own.push(...things)
+    looked.map = withThings(looked, things).map
     const before = said.length === 0 ? [] : [...this.work.questions, ...(await this.work.read('numbers_limits', (tx) => store.numbersChosen(tx, this.work.run.id)))].filter(({ asks }) => asks === 'limit')
     const withObjects = (objects: readonly BusinessObject[]): MapForNumbers => ({ ...looked.map, objects: { ...looked.map.objects, ...Object.fromEntries(objects.map((object) => [object.id, object])) } })
     const now = said.flatMap((one): OfModel[] => {
@@ -351,7 +368,7 @@ export class DraftNumbers {
   private isSilent = false
   /** Over all rows there are it counts none: a condition of a model that no row fulfils. */
   private isEmpty = false
-  private async triedOf(group: NumberGroup, { source, statements, objects }: OfSource, { map, changed, things }: Looked, { beside }: Made): Promise<NumberRow['tried']> {
+  private async triedOf(group: NumberGroup, { source, statements, objects }: OfSource, { map, changed, things, own: ownThings }: Looked, { beside }: Made): Promise<NumberRow['tried']> {
     const { kept } = this
     this.why = null
     this.isSilent = false
@@ -361,7 +378,7 @@ export class DraftNumbers {
       || [...beside.values()].some(({ places }) => places.some(({ tables, model }) => tables.some((table) => own.has(table)) || (model?.tables ?? []).some((id) => this.ownObjects.has(id))))
     // a procedure can change something, so nobody runs it to see what it gives
     const counted = group.places.filter(({ model, place }) => model === undefined && place.kind !== 'procedure')
-    if (counted.length === 0) return this.triedAlone(group, { map, changed, things }, { beside, isOwn })
+    if (counted.length === 0) return this.triedAlone(group, { map, changed, things, own: ownThings }, { beside, isOwn })
     const first = counted.find((one) => one.isSum || one.by.length === 0) ?? counted[0]!
     const id = idOfPlace(first)
     const today = this.work.today
@@ -369,7 +386,7 @@ export class DraftNumbers {
     const there: Told = isOwn ? { why: 'own_rows' } : (kept.there[id] ??= await askThere())
     const days = 'why' in there ? null : there.days
     const changedHere = new Map([...changed].flatMap((one): [string, BusinessObject][] => { const object = map.objects[one]; return object && [...objects.values()].some((entry) => entry.id === one) ? [[one, object]] : [] }))
-    const toTry = { title: group.title, said: group.places[0]!.said, objects: changedHere, things: onlyThings(things), beside: [] }
+    const toTry = { title: group.title, said: group.places[0]!.said, objects: changedHere, things: onlyThings(things, ownThings), beside: [] }
     // what somebody's own rows give together is a secret of theirs, also in what this work keeps for itself: only that it gave something counts
     const ask = async (): Promise<Told> => { const told = await askNumberOf(this.work, toTry, days); return isOwn && !('why' in told) && told.value !== null ? { ...told, value: '*' } : told }
     const key = `${group.id} ${days?.from ?? ''} ${days?.to ?? ''}`
@@ -399,10 +416,10 @@ export class DraftNumbers {
   }
 
   /** One that nobody counts today: for the newest month that is over, and for all there is when that month has nothing. */
-  private async triedAlone(group: NumberGroup, { map, changed, things }: Pick<Looked, 'map' | 'changed' | 'things'>, { beside, isOwn }: { beside: Made['beside']; isOwn: boolean }): Promise<NumberRow['tried']> {
+  private async triedAlone(group: NumberGroup, { map, changed, things, own }: Pick<Looked, 'map' | 'changed' | 'things' | 'own'>, { beside, isOwn }: { beside: Made['beside']; isOwn: boolean }): Promise<NumberRow['tried']> {
     const [first] = group.places
     const numbers = [...beside].map(([id, one]): NewNumber => ({ id, title: one.title, said: one.places[0]!.said }))
-    const toTry = { title: group.title, said: first!.said, objects: new Map([...changed].flatMap((id) => (map.objects[id] ? [[id, map.objects[id]] as const] : []))), things: onlyThings(things), beside: numbers }
+    const toTry = { title: group.title, said: first!.said, objects: new Map([...changed].flatMap((id) => (map.objects[id] ? [[id, map.objects[id]] as const] : []))), things: onlyThings(things, own), beside: numbers }
     const ask = async (days: Days | null): Promise<Told> => {
       const key = `${group.id} ${days?.from ?? ''} ${days?.to ?? ''} ${Bun.hash(JSON.stringify([first!.said, numbers.map(({ said }) => said)])).toString(36)}`
       const told = (kept.own[key] ??= await (async () => { const now = await askNumberOf(this.work, toTry, days); return isOwn && !('why' in now) && now.value !== null ? { ...now, value: isNothing(now.value) ? '0' : '*' } : now })())
@@ -519,7 +536,7 @@ export class DraftNumbers {
 
   // ── what it writes ─────────────────────────────────────────────────────────
 
-  private async write(tx: OrgTx, all: readonly ToWrite[], { map, changed, things: ofRows }: Looked, sources: readonly OfSource[]): Promise<void> {
+  private async write(tx: OrgTx, all: readonly ToWrite[], { map, changed, things: ofRows, own: ownThings }: Looked, sources: readonly OfSource[]): Promise<void> {
     const { work } = this
     // what was written before somebody answered is written once more, when the answer changes it
     const news = all.filter(({ group }) => this.kept.made[group.id]?.as !== asOf(group.places[0]!))
@@ -545,6 +562,11 @@ export class DraftNumbers {
       const find = rowsToFind(one, entry?.content ?? null, map.objects[one.rows.object]!, { model: this.said.model, at: at.toISOString() })
       return [{ id: one.thing.id, isNew: one.isNew, find: { ...find, open: [...(entry?.open ?? []), ...(find.open ?? [])] } as CompanyFind }]
     })
+    for (const thing of ownThings) {
+      if (ofRows.has(thing.id) || things.some(({ id }) => id === thing.id)) continue
+      const needs = news.filter(({ group }) => thingsIn(group.places[0]!.said, [thing]).length > 0)
+      if (needs.length > 0) things.push({ id: thing.id, isNew: true, find: thingToFind(thing, map.objects[Object.values(thing.in)[0]!.object]!, { numbers: needs.map(({ row }) => row.title), at: at.toISOString() }) as CompanyFind })
+    }
     const findOf = ({ group, row, made, ofModel }: ToWrite): CompanyFind => {
       const [first] = group.places
       const own = new Set(idsIn(group, row))
@@ -621,7 +643,7 @@ export class DraftNumbers {
 
 /** How it was counted when it was written. */
 const asOf = ({ said }: PlaceNumber): string => JSON.stringify(said)
-const onlyThings = (things: WithRows['things']): ReadonlyMap<string, MapThing> => new Map([...things].map(([id, { thing }]) => [id, thing]))
+const onlyThings = (things: WithRows['things'], own: readonly MapThing[]): ReadonlyMap<string, MapThing> => new Map([...own.map((thing) => [thing.id, thing] as const), ...[...things].map(([id, { thing }]) => [id, thing] as const)])
 const ORDER: Record<CompanyMapDraftNumber['state'], number> = { proposed: 0, there: 1, asks: 2, left: 3 }
 /** The other numbers in its formula, when nobody counts it in one piece. */
 const needsOf = ({ places: [first] }: NumberGroup): readonly string[] => first!.model?.needs ?? []

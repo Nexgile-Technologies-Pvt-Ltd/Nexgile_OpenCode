@@ -14,6 +14,8 @@ import { startMongo, type TestMongo } from '../../testing/mongo.ts'
 import { askedDocumentsTests } from './asked-documents.ts'
 import { farDaysOfDocumentsTests } from './far-days-documents.ts'
 import { meaningsOfDocuments } from './meanings-documents.ts'
+import { noNumbersOfDocumentsTests } from './no-number-documents.ts'
+import { writtenDaysOfDocuments } from './written-days-documents.ts'
 
 const TODAY = '2027-03-31'
 let server: TestMongo
@@ -216,4 +218,6 @@ describe('drafts, checks and the watch', () => {
 const place = async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } }
 askedDocumentsTests(process.env.TEST_MONGODB_IMAGE ?? 'mongodb', place)
 farDaysOfDocumentsTests(process.env.TEST_MONGODB_IMAGE ?? 'mongodb', place)
+noNumbersOfDocumentsTests(process.env.TEST_MONGODB_IMAGE ?? 'mongodb', place)
 meaningsOfDocuments()
+writtenDaysOfDocuments(async () => { const { admin, stop } = await startMongo(); return { client: admin, stop } })

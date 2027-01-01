@@ -217,6 +217,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
               hint={matcherKind === 'file' ? t('hooks.form.matcherFileHint') : matcherKind === 'spec' ? t('hooks.form.matcherSpecHint') : t('hooks.form.matcherToolHint')}
             >
               <Input
+                spellCheck={false}
                 id="hook-matcher"
                 value={matcher}
                 onChange={(e) => setMatcher(e.target.value)}
@@ -240,10 +241,10 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           {actionType === 'shell' ? (
             <>
               <Field id="hook-command" label={t('hooks.form.command')} hint={hookCommandHint(t, trigger)}>
-                <Input id="hook-command" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="bun run lint" className="font-mono" />
+                <Input spellCheck={false} id="hook-command" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="bun run lint" className="font-mono" />
               </Field>
               <Field id="hook-cwd" label={t('hooks.form.cwd')}>
-                <Input id="hook-cwd" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder={t('hooks.form.cwdPlaceholder')} className="font-mono" />
+                <Input spellCheck={false} id="hook-cwd" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder={t('hooks.form.cwdPlaceholder')} className="font-mono" />
               </Field>
             </>
           ) : (

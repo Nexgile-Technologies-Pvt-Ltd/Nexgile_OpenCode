@@ -42,11 +42,11 @@ describe('which mails it means', () => {
     const found = async (version: string) => {
       const answer = await w.connector.happened({ areaId: 'office', connection: 'desk', app: APP, start: 'mail-came', version, since: new Date(w.now().getTime() - 10 * MINUTE), until: w.now(), chosen: {} })
       if (!answer.ok) throw new Error(answer.message)
-      return answer.entries.map(({ output }) => [output.subject, output.isAutomatic]).sort()
+      return answer.entries.map(({ output }) => output)
     }
-    expect(await found('2')).toEqual([['Away', true], ['Through a group', false]])
+    expect(new Map((await found('2')).map((mail) => [mail.subject, mail.isAutomatic]))).toEqual(new Map([['Away', true], ['Through a group', false]]))
     // a release that was made before this was known gets what it was tested with
-    expect((await found('1')).map(([, isAutomatic]) => isAutomatic)).toEqual([undefined, undefined])
+    expect((await found('1')).map((mail) => 'isAutomatic' in mail)).toEqual([false, false])
   })
 
   test('nothing new is no trouble, and a draft, a mail that was sent and one in another folder are none', async () => {

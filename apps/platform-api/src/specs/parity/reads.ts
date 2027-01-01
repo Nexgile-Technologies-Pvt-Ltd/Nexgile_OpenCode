@@ -28,7 +28,6 @@ import {
   type ParityShow,
 } from '@nexgile/platform-client'
 import { numbersThatDiffer } from '@nexgile/spec-model/rule-numbers'
-import { likePattern } from '../../automations/test-runs.ts'
 import { ApiError } from '../../http/errors.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { allowedSpecsActions, findLiveProject, isReadOnly, projectPeople, type ProjectPerson } from '../authz.ts'
@@ -38,6 +37,7 @@ import { nextFolder } from './folders.ts'
 import { readProposals, type ProposalRow } from './proposals.ts'
 import { isOld, type ItemRow, type Judged, type TargetRow } from './reconcile.ts'
 import { digestOf, sideState, TARGET, type PlanRow } from './sync.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** What a person may see and do in a plan. */
 export interface Viewer {
@@ -306,10 +306,9 @@ export async function listItems(tx: OrgTx, plan: PlanRow, v: Viewer, query: Pari
     const found = await tx.named('specs.parity.parent')<{ id: string }>`select id from parity_items where org_id = ${tx.orgId} and plan_id = ${plan.id} and id = ${query.parent} and level = 'feature'`
     if (found.length === 0) throw new ApiError('not_found')
   }
-  const like = likePattern(query.q)
-  const words = like
-    ? tx.fragment`and (i.old_name ilike ${like} or i.old_ref ilike ${like} ${v.old ? tx.fragment`or i.old_text ilike ${like}` : tx.fragment``}
-        or i.id in (select t.item_id from parity_targets t where t.org_id = ${tx.orgId} and t.plan_id = ${plan.id} and (t.name ilike ${like} or t.ref ilike ${like} or t.text ilike ${like})))`
+  const words = query.q
+    ? tx.fragment`and (${holdsWords(tx, tx.fragment`concat_ws(' ', i.old_name, i.old_ref ${v.old ? tx.fragment`, i.old_text` : tx.fragment``})`, query.q)}
+        or i.id in (select t.item_id from parity_targets t where t.org_id = ${tx.orgId} and t.plan_id = ${plan.id} and ${holdsWords(tx, tx.fragment`concat_ws(' ', t.name, t.ref, t.text)`, query.q)}))`
     : tx.fragment``
   const where = tx.fragment`where i.org_id = ${tx.orgId} and i.plan_id = ${plan.id} and i.level = ${query.parent ? 'rule' : query.level}
     ${query.parent ? tx.fragment`and i.parent_id = ${query.parent}` : tx.fragment``} ${query.show ? shown(tx, plan.id, query.show) : tx.fragment``} ${words}`

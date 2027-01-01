@@ -17,6 +17,7 @@ import { answerFor } from '../across/runner-routes.ts'
 import { MAP_ASK_SOURCE } from '../ask/answer.ts'
 import { noteFor } from '../ask/sources.ts'
 import { lookInMap, toldOfMap } from '../ask/with-map.ts'
+import { isInOtherLanguage } from '@nexgile/shared/databases/asked-in'
 import { inventedIn, Known, shown } from '@nexgile/shared/databases/model-words'
 import { nameOf } from '../needs.ts'
 import { askCounted, NoModelAnswer, OUTAGE_MS, type ReadyModel } from '../one-question.ts'
@@ -265,11 +266,15 @@ export async function lookWithModel(look: Look, byProgram: ReadonlyArray<{ idea:
     return `Try ${at}: with it the answer is ${value ?? 'more than one number'}${fits ? ', as the person says' : ''}. ${count} It can be offered.`
   }
   function endOf(args: Record<string, unknown>): Found | string {
-    const line = shown(args.sentence, SENTENCE_CHARS, 'said', words, wrong.question, wrong.question)
+    const picked = args.verdict !== 'change' ? undefined : typeof args.try === 'number' ? good.get(args.try) : [...good.values()].at(-1)
+    // "within 5 days" may be said of a change that says 5
+    const numbers = picked ? `${wrong.question} ${JSON.stringify(picked.one.changes.map(({ set }) => set))}` : wrong.question
+    const line = shown(args.sentence, SENTENCE_CHARS, 'said', words, numbers, wrong.question)
+    // the map is in one language, and a small model answers in it. One that stays with it is better than none
+    if (line !== null && isInOtherLanguage(line, wrong.question) && retold++ < 2) return `The sentence is for the person who asked "${wrong.question}", and it is in another language. Write it again in the language of this question, and end with the same verdict.`
     // a sentence that cannot be shown is written again once or twice; then it ends without one
     const again = (): string | null => (retold++ < 2 ? 'The sentence cannot be shown. Write it again in plain words of their work: no number that is not in the question, no names of columns or tables, no address, at most two short sentences.' : null)
     if (args.verdict === 'change') {
-      const picked = typeof args.try === 'number' ? good.get(args.try) : [...good.values()].at(-1)
       if (!picked) return good.size === 0 ? 'No try of yours can be offered. Try another change, or end with right or unknown.' : `Name in try one of these: ${[...good.keys()].join(', ')}.`
       if (line === null) { const why = again(); if (why) return why }
       const cause = MAP_WRONG_CAUSES.includes(args.cause as MapWrongCause) ? (args.cause as MapWrongCause) : 'meaning'

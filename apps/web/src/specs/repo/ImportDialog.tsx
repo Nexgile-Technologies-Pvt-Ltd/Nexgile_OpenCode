@@ -211,7 +211,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
           </label>
           <label className="flex flex-col gap-1 text-label-sm">
             <span className="font-medium">{t('specs.repo.import.ref')}</span>
-            <input value={ref} onChange={(event) => setRef(event.target.value)} maxLength={255} className={`${field} font-mono`} data-import-ref="" />
+            <input spellCheck={false} value={ref} onChange={(event) => setRef(event.target.value)} maxLength={255} className={`${field} font-mono`} data-import-ref="" />
             <span className="text-foreground/70">{t('specs.repo.import.refHint')}</span>
           </label>
           {spec && chosen?.specsRoot && (
@@ -231,6 +231,7 @@ export function ImportDialog({ client, orgId, projectId, repositories, repositor
             <label className="flex flex-col gap-1 text-label-sm">
               <span className="font-medium">{t('specs.repo.import.folders')}</span>
               <textarea
+                spellCheck={false}
                 value={folders}
                 onChange={(event) => setFolders(event.target.value)}
                 rows={2}

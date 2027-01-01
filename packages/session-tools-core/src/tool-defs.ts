@@ -1350,7 +1350,7 @@ Example: Completing after updating CSS
 
   run_slash_command: `Run a slash command, as the user would by typing /name in the composer: a custom command file (.nexgile/commands, .claude/commands, .cursor/commands, .github/prompts, or the global ones), a built-in prompt command (init, review, security-review, create-skill), or an MCP server's prompt (mcp__<source>__<prompt>).
 
-The result is the command's instructions with its arguments filled in: follow them in this turn. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
+The result is the command's instructions with its arguments filled in: follow them in this turn. It names the mode that the command is written for; switch_mode asks the person about the change. Commands marked disable-model-invocation, and the app's own commands (btw, context, goal…), are only for the user and are refused. An unknown name returns the commands you can run.`,
 
   run_journeys: `Rerun saved end-to-end journeys and get the pass/fail grid: journeys down, environments (on each device) across.
 

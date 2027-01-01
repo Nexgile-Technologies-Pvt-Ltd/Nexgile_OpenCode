@@ -207,6 +207,7 @@ function Prefix({ area, base, me, now, prefix, isOff, at, refresh }: { area: str
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="none"
+          enterKeyHint="done"
           aria-invalid={isWrong}
           aria-describedby={isWrong ? `${id}-wrong` : undefined}
           onChange={(event) => setWritten(event.target.value)}

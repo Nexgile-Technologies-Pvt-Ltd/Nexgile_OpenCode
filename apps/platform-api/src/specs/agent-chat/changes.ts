@@ -75,12 +75,12 @@ async function changedDocuments(tx: OrgTx, chat: Pick<AgentChatRow, 'id' | 'proj
              count(*) filter (where s.status = 'pending' and s.kind = 'insert') as adds,
              min(s.created_at) as first_at, max(greatest(s.created_at, s.updated_at)) as last_at
       from spec_suggestions s
-      where s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat.id}
+      where s.org_id = ${tx.orgId} and s.source = 'agent' and s.id in (select suggestions_of_agent_chat(${chat.id}))
       group by s.document_id
     ), com as (
       select t.document_id, count(*) as comments, min(c.created_at) as first_at, max(c.created_at) as last_at
       from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
-      where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chat.id} and c.deleted_at is null
+      where c.org_id = ${tx.orgId} and c.source = 'agent' and c.id in (select comments_of_agent_chat(${chat.id})) and c.deleted_at is null
       group by t.document_id
     )
     select d.id as "documentId", d.spec_id as "specId", sp.slug as "specSlug", sp.title as "specName", d.kind, d.name, d.title, d.lock,
@@ -132,13 +132,13 @@ export async function turnChanges(tx: OrgTx, chatId: string, messageIds?: readon
     with sug as (
       select s.source_ref->>'agentChatMessageId' as message_id, s.document_id, count(*) as n, min(s.created_at) as first_at
       from spec_suggestions s
-      where s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = ${chatId} and s.source_ref ? 'agentChatMessageId'
+      where s.org_id = ${tx.orgId} and s.source = 'agent' and s.id in (select suggestions_of_agent_chat(${chatId})) and s.source_ref ? 'agentChatMessageId'
       group by 1, 2
     ), com as (
       select c.source_ref->>'agentChatMessageId' as message_id, t.document_id, count(*) as n, min(c.created_at) as first_at,
              (array_agg(t.id order by c.created_at, c.id))[1] as thread_id
       from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
-      where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chatId} and c.source_ref ? 'agentChatMessageId'
+      where c.org_id = ${tx.orgId} and c.source = 'agent' and c.id in (select comments_of_agent_chat(${chatId})) and c.source_ref ? 'agentChatMessageId'
         and c.deleted_at is null
       group by 1, 2
     ), changed as (

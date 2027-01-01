@@ -34,6 +34,16 @@ const SECOND_LOOK_MS = 100
 /** While the server takes no changes, new connections are made this often: until the name leads elsewhere, they lead to the same one. */
 export const COPY_LOOK_MS = 5_000
 
+/**
+ * What every connection of ours says when it opens. The server, the database or the login may have another setting: an administrator gives it the time zone of
+ * the company, or a stricter order of transactions. A date that is compared with a moment would then begin at another hour, and bytes would come in a form that
+ * Bun does not read.
+ */
+export const OWN_SETTINGS = {
+  TimeZone: 'UTC', DateStyle: 'ISO, YMD', IntervalStyle: 'postgres', bytea_output: 'hex', extra_float_digits: 1, standard_conforming_strings: 'on',
+  default_transaction_isolation: 'read committed',
+} as const
+
 export type PoolOptions = { max: number; idleTimeout: number; connectionTimeout: number; maxLifetime?: number; connection?: Record<string, string | number> }
 
 /** `silent`: no answer came. `no_changes`: the server refuses every change. */

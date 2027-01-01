@@ -9,7 +9,7 @@
  *   Bitbucket, a line `/merge` in what goes to GitLab, a push that names the main branch or asks GitLab to merge, and a source's tool that merges.
  * - An approval of a change is no right of a person at all: where the host says so (`approvals`, PRQ-9), an agent approves for nobody, and only a rule of the
  *   organisation does, on the platform.
- * - `sources`: every tool of a connected source.
+ * - `sources`: every tool of a connected source, and what the app's own tools read of one (its resources and prompts).
  * - `threads` and `commands`: work that begins by itself later, because the person set a goal for a workstream (AUT-7), and the command that measures it.
  * - `sign_ins`: the browser's saved sign-ins and test accounts, asked by the browser itself (`packages/browser-host`).
  *

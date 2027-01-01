@@ -215,8 +215,8 @@ export async function nodeOf(tx: OrgTx, sourceId: string, id: string): Promise<{
 export async function pageAddresses(tx: OrgTx, sourceId: string, titles: readonly string[]): Promise<Map<string, string>> {
   if (titles.length === 0) return new Map()
   const rows = await tx.named('knowledge.nodes.addresses')<{ title: string; url: string }>`
-    select t.title, n.url from jsonb_array_elements_text((${{ titles }}::jsonb) -> 'titles') as t (title)
-      join knowledge_source_nodes n on n.org_id = ${tx.orgId} and n.source_id = ${sourceId} and n.kind = 'page' and lower(left(n.name, 200)) = lower(left(t.title, 200)) and lower(n.name) = lower(t.title)
+    select t.title, n.url from pages_titled(${sourceId}::uuid, array(select jsonb_array_elements_text((${{ titles }}::jsonb) -> 'titles'))) t
+      join knowledge_source_nodes n on n.org_id = ${tx.orgId} and n.source_id = ${sourceId} and n.node_id = t.node_id
     where n.url is not null`
   return new Map(rows.map((r) => [r.title, r.url]))
 }

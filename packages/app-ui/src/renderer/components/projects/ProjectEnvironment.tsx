@@ -143,6 +143,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                 <li key={row.key}>
                   <div className="flex items-center gap-2">
                     <Input
+                      spellCheck={false}
                       value={row.name}
                       onChange={(e) => updateRow(row.key, { name: e.target.value })}
                       placeholder={t('projectEnvironment.namePlaceholder')}
@@ -152,6 +153,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                     />
                     <span className="text-tertiary">=</span>
                     <Input
+                      spellCheck={false}
                       value={row.value}
                       onChange={(e) => updateRow(row.key, { value: e.target.value })}
                       placeholder={t('projectEnvironment.valuePlaceholder')}
@@ -204,6 +206,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
           )}
           <div className="flex items-center gap-2">
             <Input
+              spellCheck={false}
               value={secretName}
               onChange={(e) => setSecretName(e.target.value)}
               placeholder={t('projectEnvironment.secretNamePlaceholder')}
@@ -236,6 +239,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
         <label className="block">
           <div className="mb-1.5 text-label font-medium text-foreground">{t('projectEnvironment.setupCommand')}</div>
           <Input
+            spellCheck={false}
             value={form.setupCommand}
             onChange={(e) => setForm(prev => ({ ...prev, setupCommand: e.target.value }))}
             placeholder="bun install"
@@ -247,6 +251,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
           <label className="block flex-1">
             <div className="mb-1.5 text-label font-medium text-foreground">{t('projectEnvironment.runCommand')}</div>
             <Input
+              spellCheck={false}
               value={form.runCommand}
               onChange={(e) => setForm(prev => ({ ...prev, runCommand: e.target.value }))}
               placeholder="bun run dev"

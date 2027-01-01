@@ -38,3 +38,8 @@ export function runsThatFit(tx: AreaTx, { package: name, workflow, states, ended
     ${choice === undefined ? nothing : part`and r.connections is not null and r.connections -> ${choice.connection}::text ->> 'key' = ${choice.key}`}
     ${before === undefined ? nothing : part`and (r.created_at, r.id) < (${before.createdAt}::timestamptz, ${before.id})`}`
 }
+
+/** The run that has this id, or whose action or read has it: a system can have got one of them with a call, and our own pages show them as receipts. */
+export const runsOfId = (tx: AreaTx, id: string): SqlFragment => partOf(tx)`
+  select id from runs where area_id = ${tx.area} and id = ${id} union all select run_id from action_attempts where area_id = ${tx.area} and id = ${id}
+  union all select run_id from observations where area_id = ${tx.area} and id = ${id}`

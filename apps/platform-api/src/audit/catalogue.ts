@@ -10425,9 +10425,9 @@ export const AUDIT_ACTIONS = {
   },
   'studio.hosted.sign_in_changed': {
     targetType: 'studio_hosted',
-    details: z.strictObject({ host: Host }),
-    description: 'A person said with which sign-in service people come into the hosted Runtime.',
-    sample: { host: 'login.example.com' },
+    details: z.strictObject({ host: Host, people: z.enum(['same', 'others']).optional() }),
+    description: 'A person said with which sign-in service people come into the hosted Runtime (`people`: whether those of the service before are found again by their address, or are other people).',
+    sample: { host: 'login.example.com', people: 'same' },
   },
   'studio.hosted.address_allowed': {
     targetType: 'studio_hosted',

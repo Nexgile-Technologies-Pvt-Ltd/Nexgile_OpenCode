@@ -4,6 +4,7 @@ import type { OrgTx, Tx } from '@nexgile/db'
 import { type DataAnswerLook, MAP_ASK_LIMITS, type MapAnswer, type MapAskResult } from '@nexgile/platform-client'
 import { wordsAsked } from '@nexgile/platform-client/ask-lines'
 import { isPageOpen, type PageAsker } from '../../data-connections/pages.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export const HOW_MANY = 'how many'
 /** How a question was counted. Nothing in it says what came out. */
@@ -128,11 +129,10 @@ export interface AskedEntry extends Pick<AskedRow, 'id' | 'question' | 'state' |
 }
 /** The same words asked more than once, such as each morning or in the terminal too, stand there once, with the last time. */
 export async function pageOfAsked(tx: OrgTx, { personId, query, after, limit }: { personId: string; query?: string; after?: { at: string; id: string }; limit: number }): Promise<AskedEntry[]> {
-  const like = query === undefined ? null : `%${query.replace(/[\\%_]/g, '\\$&')}%`
   const rows = await tx.named('map_ask.page')<AskedEntry>`
     select a.id, a.question, a.state, a.created_at as "createdAt", case when b.id is null then null else jsonb_build_object('id', b.id, 'question', b.question) end as before
     from company_map_asked a left join company_map_asked b on b.org_id = a.org_id and b.id = a.follows
-    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and not a.measured and (${like}::text is null or a.question ilike ${like}::text)
+    where a.org_id = ${tx.orgId} and a.person_id = ${personId} and not a.measured and ${holdsWords(tx, tx.fragment`a.question`, query)}
       and (${after?.at ?? null}::timestamptz is null or (a.created_at, a.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
       and not exists (select 1 from company_map_asked n where n.org_id = a.org_id and n.person_id = a.person_id and n.question_key = a.question_key and not n.measured and (n.created_at, n.id) > (a.created_at, a.id))
     order by a.created_at desc, a.id desc limit ${limit}`

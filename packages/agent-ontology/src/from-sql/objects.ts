@@ -9,6 +9,7 @@ import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft }
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
 import { proposedRight } from './meanings.ts'
 import { Names, plainName, singular, titleFrom } from './names.ts'
+import { DAY_AS } from './written-days.ts'
 
 /** What people say for some values of a column, as texts whatever the column holds. */
 export interface ValueWord {
@@ -134,6 +135,8 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
   const noticed = noticedIn(table, fieldNames)
   if (noticed !== null) open.push({ kind: 'warning', code: 'seen_in_documents', field: 'fields', risk: 'low', text: noticed })
+  const days = writtenDaysIn(table, fieldNames)
+  if (days !== null) open.push({ kind: 'warning', code: 'written_days', field: 'fields', risk: 'low', text: days })
   if (ask !== undefined) {
     open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
     if (!rowsAtSource) open.push({ kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' })
@@ -158,6 +161,19 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
 
 const KIND_WORDS: Partial<Record<ColumnKind, string>> = { text: 'a text', integer: 'a number', decimal: 'a number', boolean: 'true or false', date: 'a day', moment: 'a time', json: 'a document of its own', list: 'a list' }
 const MOST_NOTICED = 6
+
+/** Which columns hold days though their type is another one. The values said it, so a person should have seen it, and above all where something else stands between the days. */
+function writtenDaysIn({ columns }: TableDescription, names: ReadonlyMap<string, string>): string | null {
+  const days = columns.flatMap(({ name, kind, written }) => (written && names.has(name) ? [{ name, kind, ...written }] : []))
+  if (days.length === 0) return null
+  const ways = Map.groupBy(days, (one) => `${one.kind === 'text' ? 'a text' : 'a number'} such as ${DAY_AS[one.as]}`)
+  const odd = days.filter((one) => one.odd > 0).sort((a, b) => b.odd - a.odd).slice(0, MOST_NOTICED)
+  const count = (many: number): string => many.toLocaleString('en-US')
+  return [
+    ...[...ways].map(([way, those]) => `${listed(those.map(({ name }) => `"${name}"`))} ${those.length === 1 ? 'keeps' : 'keep'} each day as ${way}.`),
+    ...odd.map((one) => `In ${count(one.odd)} of ${count(one.filled)} rows "${one.name}" holds something that is no day, and it counts as nothing.`),
+  ].join(' ')
+}
 
 /** Which fields are missing in some documents, and which are of another kind there. Nothing in the database says it, so a person should have seen it. */
 function noticedIn({ columns, list }: TableDescription, names: ReadonlyMap<string, string>): string | null {

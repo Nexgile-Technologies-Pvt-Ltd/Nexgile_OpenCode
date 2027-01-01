@@ -26,7 +26,8 @@
  * offered, and earlier "Always Allow" answers or allow rules do not skip it).
  */
 
-import { readFileSync } from '../../utils/guarded-fs.ts';
+import { readdirSync, readFileSync } from '../../utils/guarded-fs.ts';
+import { hostHasSandbox } from '../../sandbox/command-launcher.ts';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
@@ -180,6 +181,13 @@ function reasonOf(absolutePath: string, ctx: AlwaysAskContext, place: (path: str
   // A workspace's own config.json sets the default permission mode of every new chat, so an
   // agent must not change it unasked (it could raise its own future permission level).
   if (name === 'config.json' && isWorkspaceConfigFile(absolutePath, configDir, ctx, place)) return 'workspace configuration (config.json)';
+  const roots = knownRoots(configDir, ctx, place);
+  // A person's yes to what a page may do stands in it, and the script that it starts by itself
+  if (name === 'page.json' && PAGE_FOLDERS.has(parts.at(-3) ?? '') && isWorkspaceRoot(resolve(absolutePath, '../../..'), configDir, roots)) return 'the record of a page (page.json)';
+  // In a sandbox such a script may do no more than a command of the agent. On a person's own computer it may do what the person may
+  if (!hostHasSandbox()) for (let folder = dirname(absolutePath); folder !== dirname(folder); folder = dirname(folder)) {
+    if (isWorkspaceRoot(folder, configDir, roots) && startsByItself(absolutePath, folder)) return 'a script that the app starts by itself';
+  }
   return null;
 }
 
@@ -198,14 +206,69 @@ function registeredWorkspaceRoots(configDir: string): string[] {
 
 /** Whether `absolutePath` is the config.json at the root of a workspace (this session's, a registered one, or one under `<config>/workspaces`). */
 function isWorkspaceConfigFile(absolutePath: string, configDir: string, ctx: AlwaysAskContext, place: (path: string) => string): boolean {
-  const dir = resolve(dirname(absolutePath));
-  const roots = [ctx.workspaceRootPath, ...registeredWorkspaceRoots(configDir)].filter((p): p is string => !!p).map(p => place(resolve(p)));
+  return isWorkspaceRoot(resolve(dirname(absolutePath)), configDir, knownRoots(configDir, ctx, place));
+}
+
+const knownRoots = (configDir: string, ctx: AlwaysAskContext, place: (path: string) => string): string[] =>
+  [ctx.workspaceRootPath, ...registeredWorkspaceRoots(configDir)].filter((p): p is string => !!p).map(p => place(resolve(p)));
+
+function isWorkspaceRoot(dir: string, configDir: string, roots: readonly string[]): boolean {
   if (roots.includes(dir)) return true;
-  // <config>/workspaces/<id>/config.json or <config>/workspaces/<id>/.nexgile/config.json
+  // <config>/workspaces/<id> or <config>/workspaces/<id>/.nexgile
   const workspacesDir = resolve(configDir, 'workspaces');
-  if (!isInside(workspacesDir, absolutePath)) return false;
-  const rel = segments(relative(workspacesDir, absolutePath));
-  return rel.length === 2 || (rel.length === 3 && rel[1] === '.nexgile');
+  if (!isInside(workspacesDir, dir)) return false;
+  const rel = segments(relative(workspacesDir, dir));
+  return rel.length === 1 || (rel.length === 2 && rel[1] === '.nexgile');
+}
+
+/** Where a workspace keeps its pages, and where it kept them before. */
+const PAGE_FOLDERS: ReadonlySet<string> = new Set(['artifacts', 'pages']);
+
+const CODE = /\.(?:[cm]?[jt]sx?|py|sh)$/;
+/** What Bun, Node.js and uv read before the script, from its folder and from each one above it. */
+const READ_FIRST = /^(?:bunfig\.toml|package\.json|[tj]sconfig\.json|pyproject\.toml|uv\.toml|\.python-version|\.env(?:\..+)?|node_modules|\.venv)$/;
+
+/**
+ * Whether the app runs this file of a workspace without anybody: the script of a scheduled task, of a page that renews its data, or of a button that a person
+ * allowed a page. They said yes to what it did then. What it can take in from beside it counts too, and what its program reads first.
+ */
+function startsByItself(path: string, root: string): boolean {
+  // The same file on most disks of Windows and macOS, as above
+  const [file, top] = [path.toLowerCase(), resolve(root).toLowerCase()];
+  return scriptsOf(root).some(script => {
+    const started = resolve(top, script.toLowerCase());
+    if (!isInside(top, started)) return false;
+    if (file === started) return true;
+    const folder = dirname(started);
+    if (CODE.test(file) && (folder === top ? dirname(file) === top : isInside(folder, file))) return true;
+    for (let above = folder; isInside(top, above); above = dirname(above)) {
+      if (isInside(above, file) && READ_FIRST.test(segments(relative(above, file))[0] ?? '')) return true;
+    }
+    return false;
+  });
+}
+
+function scriptsOf(root: string): string[] {
+  const records = [join(root, 'automations.json')];
+  for (const folder of PAGE_FOLDERS) {
+    try {
+      for (const page of readdirSync(join(root, folder))) records.push(join(root, folder, page, 'page.json'));
+    } catch { /* no pages */ }
+  }
+  const found: string[] = [];
+  const look = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(look);
+    else if (value && typeof value === 'object') for (const [key, inner] of Object.entries(value)) {
+      if (key === 'script' && typeof inner === 'string' && inner.trim()) found.push(inner);
+      else look(inner);
+    }
+  };
+  for (const record of records) {
+    try {
+      look(JSON.parse(readFileSync(record, 'utf8')));
+    } catch { /* not there, or not to be read: the app starts nothing of it either */ }
+  }
+  return found;
 }
 
 /** Options after which `find` deletes more than the folders that the line names: what a link leads to, and folders out of a file. */

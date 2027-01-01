@@ -51,6 +51,8 @@ Another limit, other days or a break begin anew: what was told before is forgott
 
 What people may ask for is looked at when the message is written, and not when you chose them. Somebody who left the organisation hears nothing.
 
+**That a number is not watched any more, or that its sources give no answer,** comes by email ten minutes later, and then as one email for all of them: one source that is away often stops many numbers. In the app they stand there at once, one line for each. That a number is not good is never held back.
+
 **Where each person sees their own rows** of a source ([data-rows.md](data-rows.md)), a number has another value for each person. Such a number can be watched for yourself alone.
 
 ## A task that starts by it
@@ -80,7 +82,7 @@ It stops by itself, and tells you why, when
 | --- | --- |
 | you may not ask for the number any more | Ask for the right, and let it go on |
 | the number does not count in the map any more | Choose another one |
-| **the number means something else now**: somebody approved another formula, condition, unit or object | Look at the limit, and say that it still holds, or set another one |
+| **the number means something else now**: somebody approved another formula, condition, unit or object, or another place, key or column that it uses in its tables. Another name, another right, or a column that it does not use is none | Look at the limit, and say that it still holds, or set another one |
 | a source began to show each person their own rows, and others would hear the value | Watch it for yourself alone |
 
 Another name, a better description or another person who is responsible does not stop it.

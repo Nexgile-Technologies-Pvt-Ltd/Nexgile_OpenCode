@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } fr
 import { Trans, useTranslation } from 'react-i18next'
 import { LoaderCircle } from 'lucide-react'
 import type { COMPANY_MAP_ROUTES, MAP_QUALITY_ROUTES, MAP_WRONG_ROUTES, MapWrong, MapWrongChange, MapWrongSaid, PlatformClient } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useMoreLines } from '@nexgile/ui/page-search'
 import { NotRead } from '../../cloud/data/parts'
 import { CARD, LINK } from '../../cloud/looks'
@@ -136,7 +137,7 @@ function One({ client, org: { orgId, slug }, wrong, isWanted, mayWrite, onDecide
   const act = (what: 'refuse' | 'again') => run(async () => {
     onDecided(await client.call(`companyMap.wrong.${what}`, { params, body: {} }))
     // the button that had it is gone
-    requestAnimationFrame(() => told.current?.focus())
+    focusSoon(() => told.current)
   })
   const look = () => run(async () => {
     const goOn = wayFromHere()

@@ -25,6 +25,8 @@ const ORDERS = /(?<!\p{L})(?:ignore|disregard|click|call|e-?mail|write to|passwo
 const ADDRESS = /:\/\/|\bwww\.|\b[\w.+-]+@[\w-]+\.\w/iu
 /** A number in Chinese or Japanese signs: "三百十八". One sign alone is often a part of a word. */
 const IN_HAN = /[〇零一二三四五六七八九十百千万萬億亿兆]{2,}/u
+/** "1件", "1人", "1건" are what "one claim" and "each person" are in English: no count that somebody has to know. */
+const ONE_OF_THEM = /(?<![\p{N}.,])1\s?(?=[件人つ個个社回枚通台本冊名点건명개])/gu
 const MARKUP = /[<>`*_#|]{2,}|\]\(|<\/?[a-z]/iu
 /** `sales.orders`, `orders_old`: written as a name of a table or a column. */
 const NAMES = /(?<![\p{L}\p{N}_])(?:[\p{L}_][\p{L}\p{N}_$]{1,}(?:\.[\p{L}_][\p{L}\p{N}_$]{1,})+|[\p{L}][\p{L}\p{N}$]*_[\p{L}\p{N}_$]+)/gu
@@ -69,7 +71,7 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   if (typeof text !== 'string') return null
   const line = oneLine(text)
   if (line === '' || line.length > most || ADDRESS.test(line) || MARKUP.test(line)) return null
-  const runs = digitsIn(line)
+  const runs = digitsIn(numbers === 'said' ? line.replace(ONE_OF_THEM, '') : line)
   if (numbers === 'none' && (runs.length > 0 || NO_UNIT.test(line))) return null
   if (numbers === 'time' && runs.some((run) => !known.hasDigits(run))) return null
   // a share is no time

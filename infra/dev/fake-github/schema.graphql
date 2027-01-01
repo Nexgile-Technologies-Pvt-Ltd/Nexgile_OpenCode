@@ -436,6 +436,7 @@ type PullRequestReview implements Node {
   databaseId: Int
   author: Actor
   authorAssociation: CommentAuthorAssociation!
+  authorCanPushToRepository: Boolean!
   body: String!
   state: PullRequestReviewState!
   submittedAt: DateTime
@@ -474,6 +475,7 @@ type PullRequestReviewComment implements Node {
   line: Int
   createdAt: DateTime!
   url: URI!
+  pullRequestReview: PullRequestReview
 }
 
 type PullRequestReviewCommentConnection {

@@ -94,6 +94,22 @@ describe('an action', () => {
     expect(places(ActionSchema, action({ approval: { when: 'never', reason: 'x', by: 'role:a' } }))).toEqual(['approval.by unknown_field'])
   })
 
+  test('which part of the time counts for an approval, and a day of work is no 24 hours', () => {
+    const approval = (change: object) => action({ approval: { ...bookRefund.approval, ...change } })
+    valid(ActionSchema, approval({ clock: 'working_days', deadline: '2d', give_up: '96h' }))
+    valid(ActionSchema, approval({ clock: 'working_hours', deadline: '90m', give_up: '2000h' }))
+    expect(onlyProblem(ActionSchema, approval({ clock: 'always' }), 'approval.clock')).toContain('Without this field all of the time counts')
+    expect(onlyProblem(ActionSchema, approval({ clock: 'working_hours', deadline: '2d', give_up: '60h' }), 'approval.deadline')).toContain('"16h" are 2 days of eight hours')
+    expect(onlyProblem(ActionSchema, approval({ clock: 'working_hours', deadline: '8h', give_up: '2d' }), 'approval.give_up')).toContain('"16h" are 2 days')
+    expect(onlyProblem(ActionSchema, approval({ clock: 'working_hours', deadline: '8h', give_up: '2001h' }), 'approval.give_up')).toContain('at most 2000 hours of work')
+    // the time of those outside goes by the same clock
+    const mail = { texts: { en: { subject: 'A', text: 'B' } } }
+    const outside = (times: object) => approval({ clock: 'working_hours', deadline: '24h', mail, outside: { people: [{ email: 'a@example.test' }], ...times } })
+    valid(ActionSchema, outside({ remind: '8h', end: '16h' }))
+    expect(places(ActionSchema, outside({ remind: '8h', end: '1d' }))).toEqual(['approval.outside.end wrong_value'])
+    expect(onlyProblem(ActionSchema, outside({ end: '1d' }), 'approval.outside.end')).toContain('"8h" is one day of eight hours')
+  })
+
   test('the call holds no address, no secret and no way out of its path', () => {
     const call = (change: object) => action({ call: { method: 'POST', path: '/refunds', ...change } })
     for (const path of ['https://ledgerly.test/refunds', '//ledgerly.test/refunds']) expect(onlyProblem(ActionSchema, call({ path }), 'call.path')).toContain('Write only the path')

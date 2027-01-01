@@ -38,6 +38,8 @@ export interface AttackTestEnv {
   /** Both switches, for the organisation: without the list of findings there is nowhere to write a finding. */
   enabled(orgId: string): boolean
   reach: TargetReach
+  /** The domains besides `.test` whose names may be a target here (settings.ts). None: only `.test`. */
+  domains?: readonly string[]
   /** The list that the holes of a run go into. */
   findings: FindingsEnv
   /**
@@ -73,6 +75,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
         }),
       txt,
     },
+    domains: deps.config.attackTestDomains,
     findings: findingsEnv(deps),
     attackModel: (run) => attackModelFor(models, { orgId: run.orgId, checks: run.checks, target: run.address, accounts: run.accounts, again: run.again }),
     attackFetch: async (probe, addresses) => {

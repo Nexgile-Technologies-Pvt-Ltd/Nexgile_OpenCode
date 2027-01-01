@@ -28,8 +28,8 @@ curl localhost:8081/metrics              # Prometheus text
 ```
 
 Startup needs the database (see [database.md](database.md)): the service refuses to start when PostgreSQL cannot be
-reached (`database_unavailable`) or a migration of its release is not applied (`migrations_missing`, "run bun run
-db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
+reached (`database_unavailable`), when its address leads to a pooler (`database_behind_pooler`), or when a migration
+of its release is not applied (`migrations_missing`, "run bun run db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
 `BYPASSRLS` and owns no table (`database_role_unsafe`).
 
 Always start the service from `apps/platform-api` (the scripts above do). Bun reads `bunfig.toml` only from the
@@ -93,6 +93,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_EDGE_SECRET_PREVIOUS` (or `_FILE`) | unset | Also accepted, for a rotation: set the new value as `PLATFORM_EDGE_SECRET` and the old one here, change the edge, then remove this. Only with `PLATFORM_EDGE_SECRET`, and different from it. The startup line shows `edge_secret_rotation` |
 | `PLATFORM_PREVIEWS_ADDRESS` | unset: no app gets an address | The address below which each [preview](previews.md) has its own (SHW-1), such as `https://previews.example.net`: a domain that is registered for nothing else, never one below the domain of `PLATFORM_PUBLIC_URL`. `https`, except below `localhost`. The flag `cloud.previews` turns it on for an organisation. The startup line shows `previews_address` |
 | `PLATFORM_PREVIEWS_DAYS` | `7` | 1–7; how long a preview works at most |
+| `PLATFORM_ATTACK_TEST_DOMAINS` | unset: only names under `.test` | Comma-separated domains, such as `staging.example.org`, whose own name and every name below may be the target of an [attack test](attack-tests.md#which-names-may-be-a-target) besides those under `.test`, for every organisation. Each target still needs its proof and its agreement. A public ending (`org`, `co.uk`) and a domain of the installation or its previews are refused at the start. The startup line shows `attack_test_domains` |
 | `PLATFORM_INBOUND_MAIL_DOMAIN` | unset: this deployment takes no emails | The domain of the projects' addresses for forwarded emails (SRC-13, [ADR 0030](../adr/0030-incoming-mail.md)), such as `in.example.com`; a domain of its own, whose emails all go to the mail Worker ([fly.md](fly.md#emails-to-projects)). Needs `PLATFORM_INBOUND_MAIL_SECRET`. The flag `specs.knowledge_mail` turns it on for an organisation |
 | `PLATFORM_INBOUND_MAIL_SECRET` (or `_FILE`) | unset; required with the domain | What the mail Worker sends in `X-Nexgile-Mail-Secret`: at least 32 visible ASCII characters. `POST /api/v1/webhooks/mail` answers 401 without it, before the email is read |
 | `PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS` (or `_FILE`) | unset | Also accepted, for a rotation, as with the edge secret |
@@ -116,7 +117,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `60` | 1–86400; a claimed job's lock, extended every third of it while the job runs (every second while the database does not answer). A job whose worker was killed is claimed again when it passes; until then the work behind it waits, such as the next messages of a Cowork thread. A worker that is told to stop ends its jobs first |
-| `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test` |
+| `PLATFORM_OIDC_ISSUER` | `https://accounts.nexgile.com` | The account server people sign in with ([sign-in.md](sign-in.md)). `https` and not on this machine in `staging` and `production`; the development identity (`http://127.0.0.1:9400`) only in `development` and `test`. In an installation for one organisation it can [change](single-customer.md#another-sign-in-service) |
 | `PLATFORM_OIDC_CLIENT_ID` | unset | The web app's OIDC client, at most 255 visible characters. Required in `staging` and `production` only while `PLATFORM_EMAIL_SIGNIN` is off. Unset, people sign in by email alone (the startup line `identity_email_only`); unset with the sign-in by email off, sign-in ends at `/sign-in?error=provider_unavailable` (a warning at startup says so) |
 | `PLATFORM_EMAIL_SIGNIN` | `true`; `false` in `staging` and `production` with `PLATFORM_SINGLE_ORG=1`, where `true` is refused | The sign-in by email with an 8-digit code ([sign-in.md](sign-in.md#sign-in-by-email), ADR 0013): people sign in and sign up without the account server. `false` turns its routes off (404) |
 | `PLATFORM_OIDC_CLIENT_SECRET` (or `PLATFORM_OIDC_CLIENT_SECRET_FILE`) | unset | The client's secret, sent with HTTP Basic; unset for a public client. A secret: never logged (`oidc_client_secret_set` in the startup line) |

@@ -51,6 +51,16 @@ describe('the fields of a thing that several systems have', () => {
     expect(of.parts.map(({ name, changed }) => [name, changed])).toEqual([['crm', null], ['erp', { at: parts[1]!.asks.columns.length - 1, zone: 'Europe/Berlin', isDay: false }], ['shop', null]])
     expect(parts[1]!.tables[0]!.fields).toMatchObject({ 'changed last': { column: 'AEDAT' } })
   })
+  test('and where that system keeps the day as 20261104, when the map says so', () => {
+    const columnsOf: ColumnsOf = (object) => [...all(object)!, ...(object === 'debtor' ? [{ name: 'AEDAT', kind: 'integer' as const }] : [])]
+    const thing = thingOf()
+    const withField = (field: object) => ({ ...thing, thing: { ...thing.thing!, parts: thing.thing!.parts.map((part) => (part.name !== 'erp' ? part : { ...part, table: { ...part.table, fields: { ...part.table.fields, changed_on: { column: 'aedat', ...field } as never } } })) } })
+    const number = whole(withField({ type: 'integer' }), { columnsOf })!
+    expect(number.of.parts[1]!.changed).toBeNull()
+    const { of, parts } = whole(withField({ type: 'string', format: 'date', written: 'yyyymmdd' }), { columnsOf })!
+    expect(of.parts[1]!.changed).toMatchObject({ isDay: true })
+    expect(parts[1]!.tables[0]!.fields).toMatchObject({ 'changed last': { type: 'string', format: 'date', column: 'AEDAT', written: 'yyyymmdd' } })
+  })
 })
 
 describe('where the map says which row of a system counts, the same one is counted that counts in an answer', () => {

@@ -82,8 +82,8 @@ def _trigger(
             title=title,
             kind=kind,
             case_key=maybe_expression(case_key, Given()),
-            about=maybe_expression(about, Given()),
             limit=limit,
+            about=maybe_expression(about, Given()),
             try_again=None if again is None else again.value,
             **more,
         )

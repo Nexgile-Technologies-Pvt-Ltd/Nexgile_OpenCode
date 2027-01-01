@@ -3,7 +3,7 @@
  * could not be asked may be put right twice. What the query comes to, a program has worked out: the model gets the sentences about it, and the first lines.
  */
 import { askableOf, QUERY_RULES, rulesFor, tellNamed, tellTables, type Askable, type AskableTable } from '@nexgile/agent-spec/asked'
-import { type AgentPackage, connectionsOfRead, type QuestionAnswer, type Read } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, overMapOf, type QuestionAnswer, type Read } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { askableGiven, type GivenTables, titleOf } from '../own-tables/index.ts'
 import { markAsData } from './data-text.ts'
@@ -20,7 +20,7 @@ const MOST_SAID = 4
 /** What the approved entries of the package let this read answer, by the day on which the run began. Whether an entry holds now is asked at each call. */
 export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches'>, read: Pick<Read, 'call' | 'connection'>, day: string): Askable | null => {
   const { call } = read
-  return 'question' in call ? askableOf(pkg, call.question, day, undefined, call.across && { things: call.things ?? [], connections: connectionsOfRead(read) }) : null
+  return 'question' in call ? askableOf(pkg, call.question, day, undefined, overMapOf(read)) : null
 }
 
 /** Whether it can be about the files of the person too. */

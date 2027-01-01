@@ -5,6 +5,7 @@
 import { useEffect, useMemo } from 'react'
 import type { Answer } from '../api/client.ts'
 import { hasWork, isHere, type AreaOfMe } from '../pages/index.ts'
+import { withArea } from '../shell/areas.ts'
 import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage, PageGuard } from '../shell/OpenPage.tsx'
 import { PART_OFF } from '../shell/part-off.ts'
@@ -32,7 +33,9 @@ export function WorkApp({ me, place, isOff }: { me: Answer<'me.get'>; place: Ext
     if (goTo !== null) address.go(goTo, { replace: true })
   }, [address, goTo])
   useEffect(() => {
-    if (area) memory.set('area', area.id)
+    if (!area) return
+    memory.set('area', area.id)
+    memory.set('lastAreas', withArea(memory.get('lastAreas'), area.id))
   }, [area?.id, memory])
 
   return (

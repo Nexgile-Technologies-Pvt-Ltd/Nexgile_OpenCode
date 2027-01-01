@@ -28,6 +28,7 @@ from nexgile_adk.others import OtherWorkflow
 from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
     Amount,
+    AnswerClock,
     Condition,
     Duration,
     Entry,
@@ -1244,6 +1245,7 @@ class Steps:
         deadline: Duration,
         stand_in: Role | None = None,
         give_up: Duration | None = None,
+        clock: AnswerClock | None = None,
         mail: Mail | None = None,
         outside: Outside | None = None,
         title: str | None = None,
@@ -1254,7 +1256,8 @@ class Steps:
     ) -> Step:
         """A person answers a question. The answers are the output of the step.
 
-        After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. ``mail`` is the email in your own words,
+        After the ``deadline`` the ``stand_in`` is asked too, and after ``give_up`` the step fails. ``clock`` says which part of the time
+        counts for them: all of it, or only ``"working_days"`` or ``"working_hours"`` of the area. ``mail`` is the email in your own words,
         and ``outside`` are people outside the company who may answer. With ``enough`` there, the output has two fields more: ``reached`` says
         whether enough have said yes, and ``answers`` what each of them has said.
         """
@@ -1262,7 +1265,7 @@ class Steps:
             self,
             self._add(
                 id, "ask", title, description, after, when, to=to, question=question, form=[field.value for field in form],
-                deadline=duration_text(deadline), stand_in=stand_in, give_up=maybe_duration(give_up),
+                deadline=duration_text(deadline, clock), stand_in=stand_in, give_up=maybe_duration(give_up, clock), clock=clock,
                 mail=None if mail is None else mail.value, outside=None if outside is None else outside.value, on_failure=on_failure,
             ),
         )  # fmt: skip

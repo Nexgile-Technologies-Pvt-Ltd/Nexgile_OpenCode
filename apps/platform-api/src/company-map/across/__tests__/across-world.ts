@@ -70,7 +70,7 @@ const heldBack = (reader: string, ...tables: string[]): string => tables.map((ta
 
 type Shop = Awaited<ReturnType<typeof openShop>>
 /** `more`: other tables in the two databases, before Cowork knows them. `routes`: further ones, such as those that a token uses. */
-export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({}), /** Its map is written and approved at this time. Else: now. */ { at }: { at?: string } = {}) {
+export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }) => Promise<void> = async () => undefined, routes: (deps: AppDeps, env: DataEnv) => object = () => ({}), /** `at`: its map is written and approved at this time. Else: now. `entries`: another map than that of these tables. */ { at, entries = ENTRIES }: { at?: string; entries?: Readonly<Record<string, Record<string, unknown>>> } = {}) {
   let deps!: AppDeps
   const [x, crmShop, erpShop] = await Promise.all([dataWorld({}, (given, env) => { deps = given; return { ...companyMapHandlers(given), ...acrossRunnerHandlers(given, env), ...acrossHandlers(given, env), ...routes(given, env) } }), openShop(), openShop()])
   if (at !== undefined) x.w.clock.now = Date.parse(at)
@@ -111,7 +111,7 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
   }
   const approve = async (key: string) => { const { digest: seen, revision } = await map(admin, 'GET', `/entries/${key}`); await map(admin, 'POST', `/entries/${key}`, { decision: 'approve', seen, revision }) }
   const write = async (key: string, content: Record<string, unknown>) => { const [kind, id] = key.split('/'); await map(editor, 'POST', '/entries', { kind, content: { id, ...HEAD, ...content } }, 201) }
-  for (const [key, content] of Object.entries(ENTRIES)) { await write(key, content); await approve(key) }
+  for (const [key, content] of Object.entries(entries)) { await write(key, content); await approve(key) }
 
   const world = {
     deps, x, crmShop, erpShop, crm, erp, sql, flag, editor, admin, owner: x.P.owner, viewer: x.P.viewer, map, write, approve,

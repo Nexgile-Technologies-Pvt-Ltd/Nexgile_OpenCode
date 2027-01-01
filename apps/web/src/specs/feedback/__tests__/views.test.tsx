@@ -87,6 +87,13 @@ describe('text from outside the organisation is text', () => {
     expect(textOf(html)).toContain(SCRIPT)
   })
 
+  test('a list of themes that is not whole says how many more there are', () => {
+    const list = (more?: number) => textOf(render(<ThemesView orgSlug="acme" projectKey="NEX" themes={[theme(1)]} more={more} status={null} problem={null} onStatus={noop} onRetry={noop} />))
+    expect([list(), list(0)].filter((t) => t.includes('not listed'))).toEqual([])
+    expect(list(1)).toContain('1 more theme is not listed.')
+    expect(list(1_030)).toContain('1,030 more themes are not listed. Shipped and archived themes are left out first, then the oldest.')
+  })
+
   test('titles in the inbox, theme names and the agent-named new themes too', () => {
     expect(inbox({ list: { status: 'ready', items: [summary(1, { title: SCRIPT, theme: { id: theme(1).id, key: 'THM-1', title: SCRIPT } })], next: null, problem: null, more: false } })).not.toContain('<script>')
     expect(render(<ThemesView orgSlug="acme" projectKey="NEX" themes={[theme(1, { title: SCRIPT })]} status={null} problem={null} onStatus={noop} onRetry={noop} />)).not.toContain('<script>')

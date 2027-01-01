@@ -3600,7 +3600,9 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     try {
       const thread = this.threadOf(project, threadId)
-      const roots = [this.appPlace(project, thread), thread.sessionId ? sessionFolderOf(root, thread.sessionId) : undefined, join(CONFIG_DIR, 'browser', 'artifacts')].filter((f): f is string => !!f)
+      // Of its own browser alone: the pictures of other chats lie beside them
+      const made = thread.sessionId ? [sessionFolderOf(root, thread.sessionId), join(CONFIG_DIR, 'browser', 'artifacts', thread.sessionId)] : []
+      const roots = [this.appPlace(project, thread), ...made].filter((f): f is string => !!f)
       const where = roots[0] ?? root
       const out: ThreadReport = { ...report }
       if (report.screenshots?.length) {

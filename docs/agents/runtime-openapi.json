@@ -90873,6 +90873,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -90882,7 +90906,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -91380,6 +91405,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -91389,7 +91438,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -91911,6 +91961,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -91920,7 +91994,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -92454,6 +92529,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -92463,7 +92562,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -92995,6 +93095,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -93004,7 +93128,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -93536,6 +93661,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -93545,7 +93694,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -94076,6 +94226,30 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "areas": {
+                              "type": "object",
+                              "properties": {
+                                "all": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "told": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "isThisOne": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "all",
+                                "told",
+                                "isThisOne"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -94085,7 +94259,8 @@
                             "connectedBy",
                             "heardAt",
                             "refused",
-                            "clockBehindMs"
+                            "clockBehindMs",
+                            "areas"
                           ],
                           "additionalProperties": false
                         },
@@ -235059,6 +235234,275 @@
         "x-feature": "chat"
       }
     },
+    "/api/v1/areas/{area}/working-time": {
+      "get": {
+        "operationId": "working_time.get",
+        "summary": "When people of the area work: the hours of each day of the week, the public holidays, and the days on which the company is closed. It counts for an approval and a question whose package says that only working days or working hours count, and for what the Runtime asks by itself.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "week": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": [
+                          "mon",
+                          "tue",
+                          "wed",
+                          "thu",
+                          "fri",
+                          "sat",
+                          "sun"
+                        ]
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "isUsual": {
+                      "type": "boolean"
+                    },
+                    "holidays": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "en": {
+                              "type": "string"
+                            },
+                            "de": {
+                              "type": "string"
+                            },
+                            "place": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "en",
+                            "de",
+                            "place"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                      }
+                    },
+                    "next": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "day": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          }
+                        },
+                        "required": [
+                          "en",
+                          "de",
+                          "day"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "calendars": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "en": {
+                            "type": "string"
+                          },
+                          "de": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "regions": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "en": {
+                                  "type": "string"
+                                },
+                                "de": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "en",
+                                "de",
+                                "id"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "en",
+                          "de",
+                          "id",
+                          "regions"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "timeZone",
+                    "week",
+                    "isUsual",
+                    "holidays",
+                    "closed",
+                    "next",
+                    "calendars"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "timeZone": "Europe/Berlin",
+                  "week": {
+                    "mon": "08:00-16:30",
+                    "tue": "08:00-16:30",
+                    "wed": "08:00-16:30",
+                    "thu": "08:00-16:30",
+                    "fri": "08:00-14:00"
+                  },
+                  "isUsual": false,
+                  "holidays": {
+                    "place": "de-be",
+                    "en": "Germany, Berlin",
+                    "de": "Deutschland, Berlin"
+                  },
+                  "closed": [
+                    "2027-12-24"
+                  ],
+                  "next": [
+                    {
+                      "day": "2027-10-03",
+                      "en": "Day of German Unity",
+                      "de": "Tag der Deutschen Einheit"
+                    }
+                  ],
+                  "calendars": [
+                    {
+                      "id": "de",
+                      "en": "Germany",
+                      "de": "Deutschland",
+                      "regions": [
+                        {
+                          "id": "de-be",
+                          "en": "Berlin",
+                          "de": "Berlin"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
     "/api/v1/areas/{area}/my-tours": {
       "get": {
         "operationId": "my_tours.list",
@@ -235546,7 +235990,7 @@
     "/api/v1/areas/{area}/runs": {
       "get": {
         "operationId": "runs.list",
-        "summary": "The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone.",
+        "summary": "The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole number that another system shows for an action, or the id of a run, an action or a read. `own=cases` gives the cases of the caller alone.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -248286,6 +248730,368 @@
         "x-feature": "models"
       }
     },
+    "/api/v1/areas/{area}/actions": {
+      "get": {
+        "operationId": "actions.find",
+        "summary": "The actions with a number that another system shows, the newest first: a key field of the action, a number in the answer of the system, the key against repeats that it got, or the receipt here. Whoever has only a role that a package names gets those of the runs in their name.",
+        "description": "Needs a role in the area, also one that only a package names.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "number",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "claimed",
+                              "sent",
+                              "done",
+                              "failed",
+                              "unknown"
+                            ]
+                          },
+                          "contradiction": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "happened_after_all",
+                                  "did_not_happen",
+                                  "more_than_once"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "isUndone": {
+                            "type": "boolean"
+                          },
+                          "agent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "forPerson": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "approvedBy": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "at"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "run": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200,
+                                "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "caseKey": {
+                                "type": "string"
+                              },
+                              "subject": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "package": {
+                                "type": "string"
+                              },
+                              "workflow": {
+                                "type": "string"
+                              },
+                              "workflowTitle": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "isTest": {
+                                "type": "boolean"
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "startedBy": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "api",
+                                      "schedule",
+                                      "event",
+                                      "workflow"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "name"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "caseKey",
+                              "subject",
+                              "package",
+                              "workflow",
+                              "workflowTitle",
+                              "isTest",
+                              "createdAt",
+                              "startedBy"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "action",
+                          "title",
+                          "state",
+                          "contradiction",
+                          "at",
+                          "isUndone",
+                          "agent",
+                          "forPerson",
+                          "approvedBy",
+                          "run"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "hasMore": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "actions",
+                    "hasMore"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/actions/{action}": {
       "get": {
         "operationId": "actions.get",
@@ -252612,6 +253418,20 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "clock": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "working_days",
+                            "working_hours"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "goesAt": {
                       "anyOf": [
                         {
@@ -253956,6 +254776,7 @@
                     "askedAt",
                     "until",
                     "endsAt",
+                    "clock",
                     "goesAt",
                     "latest",
                     "endedAt",
@@ -256692,6 +257513,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "goesAt": {
                           "anyOf": [
                             {
@@ -258036,6 +258871,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "goesAt",
                         "latest",
                         "endedAt",
@@ -260078,6 +260914,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "goesAt": {
                           "anyOf": [
                             {
@@ -261422,6 +262272,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "goesAt",
                         "latest",
                         "endedAt",
@@ -263445,6 +264296,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "goesAt": {
                           "anyOf": [
                             {
@@ -264789,6 +265654,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "goesAt",
                         "latest",
                         "endedAt",
@@ -266999,6 +267865,20 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "clock": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "working_days",
+                            "working_hours"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "endedAt": {
                       "anyOf": [
                         {
@@ -267151,6 +268031,7 @@
                     "askedAt",
                     "until",
                     "endsAt",
+                    "clock",
                     "endedAt",
                     "run",
                     "you"
@@ -268389,6 +269270,20 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
+                        "clock": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "working_days",
+                                "working_hours"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "endedAt": {
                           "anyOf": [
                             {
@@ -268541,6 +269436,7 @@
                         "askedAt",
                         "until",
                         "endsAt",
+                        "clock",
                         "endedAt",
                         "run",
                         "you"

@@ -52,8 +52,13 @@ const ProtectedNote = lazyPart(() => import('../branches/ProtectedNote'))
 const BranchSwitch = lazyPart(() => import('../branches/BranchSwitch').then(({ BranchSwitch: button }) => ({ default: button })))
 const ReadyNote = lazyPart(() => import('../skills/ready/ReadyNote').then(({ ReadyNote: note }) => ({ default: note })), { isQuiet: true })
 /** CMP-5: what the project has of the company map, and what is newer there. */
-const CompanyMapLine = lazyPart(() => import('../company-map/CompanyMapLine'), { isQuiet: true })
+const loadCompanyMapLine = () => import('../company-map/CompanyMapLine')
+const CompanyMapLine = lazyPart(loadCompanyMapLine, { isQuiet: true })
 const TextsNote = lazyPart(() => import('../texts/TextsNote').then(({ TextsNote: note }) => ({ default: note })), { isQuiet: true })
+
+/** A package with more files is checked right after the page stands: 1,000 of them take 0.2 seconds, and nobody waits that long for the name of the project and what is newer for it. */
+const CHECKED_AT_ONCE = 200
+const STANDS_MS = 50
 
 const LINK = 'inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-label-sm font-medium text-secondary hover:bg-accent-tint hover:text-accent'
 
@@ -85,12 +90,20 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
   const apps = useApps(files)
-  const { read, findings } = useMemo(() => checkFiles(files, apps), [files, apps])
+  const [isStanding, setStanding] = useState(files.size <= CHECKED_AT_ONCE)
+  // not a transition: that one goes before the parts of the header that come a moment later
+  useEffect(() => {
+    if (isStanding) return
+    const soon = setTimeout(() => setStanding(true), STANDS_MS)
+    return () => clearTimeout(soon)
+  }, [isStanding])
+  const checked = useMemo(() => (isStanding ? checkFiles(files, apps) : null), [isStanding, files, apps])
   const { View, label: nameOfView } = VIEWS[view]
   const title = titleOfView(t(nameOfView), project.title)
   useViewTitle(title)
   const isLinkBroken = leadsNowhere(view, useShellSearch())
   const by = project.updatedBy?.name
+  const loading = <LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />
   return (
     <>
       <header className="studio-head">
@@ -133,9 +146,9 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
       {note}
       {isLinkBroken && <div className="px-3 pt-3 sm:px-4" data-link-broken=""><Notice tone="info">{t('studio.project.brokenLink')}</Notice></div>}
       {/* With a name of its own the view before goes at once: React would keep it while the next one is loaded, with what stood in its forms */}
-      <Suspense key={view} fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
+      <Suspense key={view} fallback={loading}>
         <TitleOfView value={title}>
-          <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} onStep={onStep} history={history} asFile={asFile} />
+          {checked ? <View project={project} version={version} files={files} read={checked.read} findings={checked.findings} mayEdit={mayEdit} onReload={onReload} onStep={onStep} history={history} asFile={asFile} /> : loading}
         </TitleOfView>
       </Suspense>
     </>
@@ -228,6 +241,9 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const { isLive, load } = VIEWS[view]
   // A failure here says nothing: the view asks again when it is shown, and tells the person then
   useEffect(() => void load().catch(() => undefined), [load])
+  useEffect(() => {
+    if (hasCompanyMap) void loadCompanyMapLine().catch(() => undefined)
+  }, [hasCompanyMap])
   const [asked, setAsked] = useState<DialogAction | null>(null)
   const once = useOnce()
   useEffect(() => lookEvery(isLive ? LOOK_MS : RIGHTS_MS, () => {

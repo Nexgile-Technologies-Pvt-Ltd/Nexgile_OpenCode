@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { ATTEMPT_STATES, LedgerRefused, type Attempt, type Claim, type ClaimResult, type LimitUse } from '../../contracts/index.ts'
+import { ATTEMPT_STATES, LedgerRefused, type Attempt, type Claim, type ClaimResult, type Json, type JsonObject, type LimitUse } from '../../contracts/index.ts'
+import { findActions, searchRuns } from '../../store/index.ts'
 import { ATTEMPT_WAYS, LATE_ANSWER_MS } from '../states.ts'
 import type { Evidence, LedgerAttempt } from '../types.ts'
 import { HOUR, ledgerWorld, limit, MINUTE, refund, type LedgerWorld } from './db.ts'
@@ -441,7 +442,7 @@ describe('the end of an attempt', () => {
     await w.ledger.answer('finance', attemptId, { ...said, saw: 'not_happened', words: 'No refund for this invoice.' })
     expect(await used(l)).toBe('0 reserved, 0 spent')
     w.clock.forward(20 * MINUTE)
-    const late: Evidence = { saw: 'happened', output: { refund: 'rf-late' } }
+    const late: Evidence = { saw: 'happened', output: { refund: 'rf-late-7' } }
     expect(await w.ledger.saw('finance', attemptId, late, 'answer')).toMatchObject({
       kind: 'contradiction',
       attempt: { state: 'failed', contradiction: { kind: 'happened_after_all', from: 'answer', message: 'It counted as failed (No refund for this invoice.), and it happened after all.' } },
@@ -449,6 +450,8 @@ describe('the end of an attempt', () => {
     expect(await used(l)).toBe('0 reserved, 100 spent')
     // it is said once
     expect((await w.ledger.saw('finance', attemptId, late, 'check')).kind).toBe('same')
+    // whoever stands before it over there finds it here, and reads that it counted as not done
+    expect(await w.t.store.inArea('finance', (tx) => findActions(tx, { number: 'RF-late-7', limit: 5 }))).toMatchObject([{ id: attemptId, state: 'failed', contradiction: 'happened_after_all' }])
     // nobody can book it a second time with this key
     expect(await w.ledger.claim(claim)).toMatchObject({ kind: 'exists', attempt: { attemptId } })
     expect((await w.ledger.loud('finance')).map((x) => x.attemptId)).toContain(attemptId)
@@ -473,10 +476,12 @@ describe('the end of an attempt', () => {
     const l = limit('100.00')
     const a = await sent(refund({ limits: [l] }))
     await w.ledger.saw('finance', a.attemptId, { saw: 'happened', output: 'rf-1' }, 'answer')
-    const twice: Evidence = { saw: 'happened', output: ['rf-1', 'rf-2'], times: 2 }
+    const twice: Evidence = { saw: 'happened', output: { refunds: [{ id: 'rf-1' }, { id: 'rf-2' }] }, times: 2 }
     expect(await w.ledger.saw('finance', a.attemptId, twice, 'check')).toMatchObject({ kind: 'contradiction', attempt: { state: 'done', output: 'rf-1', contradiction: { kind: 'more_than_once', times: 2 } } })
     expect((await w.ledger.saw('finance', a.attemptId, twice, 'check')).kind).toBe('same')
     expect(await used(l)).toBe('0 reserved, 200 spent')
+    // the second one is found too, and that is the one that nobody knew of
+    expect(await w.t.store.inArea('finance', (tx) => findActions(tx, { number: 'rf-2', limit: 5 }))).toMatchObject([{ id: a.attemptId, state: 'done', contradiction: 'more_than_once' }])
   })
 
   test('an output with a null byte, half an emoji, a name such as __proto__ or 5 MB comes back as it was', async () => {
@@ -510,6 +515,33 @@ describe('the end of an attempt', () => {
       kind: 'settled',
       attempt: { state: 'done', output: null, notes: ['booked twice in the list'], problem: { code: 'output_not_kept' } },
     })
+  })
+
+  test('is found by the number in its answer, also in one that lies outside of its row, holds what PostgreSQL cannot, or could not be kept', async () => {
+    const noRoom = w.newLedger({ store: { ...w.t.store, keep: () => Promise.reject(new Error('the bucket is full')) } })
+    const find = (text: string) => w.t.store.inArea('finance', (tx) => searchRuns(tx, { text }))
+    const deep = JSON.parse(`{"id":"rf-deep-1","lists":${'['.repeat(20_000)}1${']'.repeat(20_000)}}`) as Json
+    const large = { order: { number: 'SO-77001' }, 'bad\0name-1': 'rf-9901', lines: Array.from({ length: 5_000 }, (_, i) => ({ text: 'x'.repeat(40), id: `line-${i}` })), last: 'rf-last-9' }
+    for (const [by, output, number] of [
+      [w.ledger, { refund: 'rf-small-1' }, 'rf-small-1'],
+      [w.ledger, large, 'so-77001'],
+      [w.ledger, { refund: 'rf-null-1', text: 'a\0b', half: '4\ud83d' }, 'rf-null-1'],
+      [w.ledger, deep, 'rf-deep-1'],
+      [noRoom, { refund: 'rf-full-1' }, 'rf-full-1'],
+    ] as const) {
+      const a = await sent(refund())
+      expect(await by.saw('finance', a.attemptId, { saw: 'said_done', output: output as Json }, 'answer')).toMatchObject({ attempt: { state: 'sent', isAnswered: true } })
+      // as soon as the system has said it, before a look has shown it
+      expect([number, await find(number)]).toEqual([number, [a.scope.runId]])
+      await by.saw('finance', a.attemptId, { saw: 'happened', output: { seen: `${number}-looked` } }, 'check')
+      // what the system said and what a look read there are two numbers of the same
+      for (const one of [number, `${number}-looked`]) expect([one, await find(one)]).toEqual([one, [a.scope.runId]])
+      const b = await sent(refund())
+      await by.settle('finance', b.attemptId, { state: 'done', output: { ...(output as JsonObject), ref: `${number}-b` } })
+      expect([number, await find(`${number}-b`)]).toEqual([number, [b.scope.runId]])
+    }
+    // its own fields before those of its many lines, and of these only the first ones
+    expect([(await find('rf-last-9')).length, (await find('line-1')).length, await find('line-4000')]).toEqual([1, 1, []])
   })
 
   test('every kind of JSON value comes back as it was', async () => {

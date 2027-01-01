@@ -549,7 +549,7 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
   const { askable } = map
-  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax) }
+  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax), isCounted: asking.isForCount === true }
   const checked = checkQuestion(asking.question, askable, how)
   if (!checked.ok) {
     // it can name something that gives no answer since its source changed: that is no mistake in the question

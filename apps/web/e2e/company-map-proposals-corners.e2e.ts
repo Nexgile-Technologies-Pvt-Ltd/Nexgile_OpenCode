@@ -17,10 +17,14 @@ import { shot } from './support/databases-page.ts'
 import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { setLanguages } from './support/languages.ts'
 import { layoutProblems, longer, withLongerTexts } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-proposals') })
 
 let shop: Shop | undefined
 test.beforeEach(async ({ page, org }) => {

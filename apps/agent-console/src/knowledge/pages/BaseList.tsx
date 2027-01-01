@@ -144,7 +144,7 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
           columns={[
             { id: 'name', name: t('bases.column.name') },
             // a long title beside them does not break them in the middle of a word
-            { id: 'owner', name: t('bases.column.owner'), className: 'lg:min-w-28' },
+            { id: 'owner', name: t('bases.column.owner'), className: 'lg:min-w-32' },
             { id: 'documents', name: t('bases.column.documents') },
             { id: 'from', name: t('bases.column.from'), className: 'lg:min-w-28' },
             ...(seesAgents ? [{ id: 'agents', name: t('bases.column.agents'), className: 'lg:min-w-28' }] : []),

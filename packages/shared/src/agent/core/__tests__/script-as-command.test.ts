@@ -96,6 +96,19 @@ describe('the script of a transform_data', () => {
     expect(asBash('allow-all').type).not.toBe('prompt');
   });
 
+  it('is asked about on a company\'s own Windows too, where a launcher is there and no sandbox behind it', () => {
+    setCommandLauncher(async () => ({ file: 'x', args: [], env: {} }) as never);
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    process.env.NEXGILE_OWN_SYSTEM = 'windows';
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    try {
+      for (const mode of ['safe', 'ask'] as const) expect(check(mode)).toMatchObject({ type: 'prompt', promptType: 'bash', command: COMMAND });
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+      delete process.env.NEXGILE_OWN_SYSTEM;
+    }
+  });
+
   it('is refused where nobody can answer, and where a rule or a mode refuses the command', () => {
     expect(check('safe', { canAsk: () => false })).toMatchObject({ type: 'block', reason: expect.stringContaining('This computer has no sandbox for scripts') });
     rules({ rules: [{ capability: 'shell', match: 'python3 *', effect: 'deny' }] });

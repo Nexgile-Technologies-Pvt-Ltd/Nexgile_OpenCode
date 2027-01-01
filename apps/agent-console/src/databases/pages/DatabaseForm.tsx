@@ -27,6 +27,8 @@ export interface DatabaseFormProps extends EditProps {
   form: Form & { system: NonNullable<Form['system']> }
   /** The systems of the card, with their names. One of them is this one. */
   systems?: readonly { id: string; title: string }[]
+  /** The name of a new one. Without it, that of its system. */
+  proposed?: string
   chooseSystem?(system: string): void
   /** The Runtime has asked the database that is saved, so there is more to hear about it. */
   heard?(): Promise<void>
@@ -42,7 +44,7 @@ const wordsOf = (system: string): FormWords => ({
   part: (part) => databasePart(system, part.name) ?? partWords(part),
 })
 
-export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...props }: DatabaseFormProps) {
+export function DatabaseForm({ systems = [], proposed, chooseSystem, heard, children, ...props }: DatabaseFormProps) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -65,7 +67,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
     kind: `sql ${system}`,
     save: (params, body) => client('connections.save', { params, body: { kind: 'sql', ...body } }, TRY_TAKES),
     create: 'database.keep',
-    proposed: start?.name ?? freeName(system, taken),
+    proposed: start?.name ?? proposed ?? freeName(system, taken),
     words,
     heldBack: (now) => (needsTest(now) && !isRight(now) ? `${id}-test` : null),
   })

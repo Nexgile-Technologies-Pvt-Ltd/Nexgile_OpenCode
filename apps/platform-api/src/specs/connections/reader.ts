@@ -100,7 +100,7 @@ function thingOf(tx: OrgTx, projectId: string, start: Start): SqlFragment {
       return tx.fragment`select jsonb_build_object('ref', 'knowledge:' || ${start.id}::text)`
     case 'pull_request':
       return tx.fragment`select jsonb_build_object('ref', 'pull_request:' || ${start.host}::text || '/' || ${start.repository}::text || '#' || ${String(start.number)}::text) from work_item_links l
-        where l.org_id = ${org} and l.project_id = ${projectId} and l.kind = 'pull_request' and l.unlinked_at is null and lower(l.ref ->> 'repo') = ${start.repository} and l.ref ->> 'number' = ${String(start.number)} and coalesce(l.ref ->> 'provider', 'github') = ${start.host} limit 1`
+        where l.org_id = ${org} and l.project_id = ${projectId} and l.kind = 'pull_request' and l.unlinked_at is null and l.id in (select links_of_pull_request(${start.repository}::text, ${String(start.number)}::text)) and coalesce(l.ref ->> 'provider', 'github') = ${start.host} limit 1`
   }
 }
 

@@ -166,11 +166,20 @@ export class Gate {
     const known = this.parts.get(name)
     if (known) return known
     // there can be one for each person of a company, and nothing is known any more of those that rest
-    const isNoted = (part: Part): boolean => part.open > 0 || part.atWork.size > 0 || part.overUntil > performance.now() || performance.now() - part.pausedUntil < FORGOTTEN_AFTER_MS || this.waiting.some((one) => one.part === part)
-    for (const [old, part] of this.parts) if (!isNoted(part)) this.parts.delete(old)
+    for (const [old, part] of this.parts) if (!this.isNoted(part)) this.parts.delete(old)
     const part = new Part()
     this.parts.set(name, part)
     return part
+  }
+
+  private isNoted(part: Part): boolean {
+    return part.open > 0 || part.atWork.size > 0 || part.overUntil > performance.now() || (part.pausedUntil > 0 && performance.now() - part.pausedUntil < FORGOTTEN_AFTER_MS) || this.waiting.some((one) => one.part === part)
+  }
+
+  /** Nobody is in it or waits, and the system has asked for no pause. A new one does the same then. */
+  get isAtRest(): boolean {
+    const now = performance.now()
+    return this.open === 0 && this.waiting.length === 0 && this.pausedUntil <= now && this.begun.every((at) => now - at >= SECOND_MS) && this.kept.size === 0 && this.nextOf.size === 0 && ![...this.parts.values()].some((part) => this.isNoted(part))
   }
 
   private partOver({ overUntil, why }: Part): CallFailure | null {

@@ -50,7 +50,7 @@ Each pair says why: *Address and phone agree. One of the two names has more word
 
 First both sides are cleaned, so that the same thing is written in the same way: forms of companies (GmbH, S.A.R.L., Ltd, Sp. z o.o., Inc.), titles, "und" and "&", umlauts written as ue, streets that are cut short, country codes of phones. There are rules for Germany, France, the United Kingdom, Poland and the United States. Names in Greek, Arabic or Chinese letters are compared as they are. A number is one with another when only signs, zeros or letters in front differ: `C-004971`, `c4971` and `4971`. "unknown", "test" and a phone that hundreds of records have say nothing.
 
-Then each field that agrees speaks for the pair and each one that differs against it. A rare name says more than a common one. How much each field says is learned from the two lists themselves, without examples, each time anew. Neighbours are a case of their own: father and son, or two companies in one house, share an address and a phone for one reason, and that does not count three times. [ADR 0056](../adr/0056-matching-records.md) has the reasons and what was measured against what.
+Then each field that agrees speaks for the pair and each one that differs against it. A rare name says more than a common one. "Filiale 17" is made of common words, and "17" stands once in each list: that says more the fewer words a list has twice, so somebody gets such a pair to look at also when nothing else can be compared. How much each field says is learned from the two lists themselves, without examples, each time anew. Neighbours are a case of their own: father and son, or two companies in one house, share an address and a phone for one reason, and that does not count three times. [ADR 0056](../adr/0056-matching-records.md) has the reasons and what was measured against what.
 
 ### How often it is right
 
@@ -86,6 +86,7 @@ Where pairs are kept, whoever may approve in the map and may ask both sources ca
 - **"Later" is no answer.** The pair waits, and the page says how many wait, until somebody asks for those that were put off.
 - **Everybody who may look can take an answer back**, today or later, under "What people said".
 - **When two people look at the same pair**, the first answer counts, and the second person hears who said what before they say something else.
+- **What the program learns takes no pair away from under an answer.** The pairs that somebody has before them can still be decided, also where the program would take them for two things since the last lesson. When a whole match was made meanwhile and the two are no pair any more, whoever said **The same** hears that it does not hold.
 - **When the records change** so that they speak clearly against an answer, the pair is asked once more. The answer holds until somebody says something else.
 
 An agent, a program with a token and an automation can do none of this: it is for a person who is signed in.
@@ -118,7 +119,7 @@ As long as the pairs are kept. Whoever switches that off is asked first, with th
 
 ## Again each night
 
-A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on.
+A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on. When that time went by, because the platform was away or the company map was switched off, it is made as soon as it can be, also by day.
 
 | The lists | What is read |
 | --- | --- |
@@ -156,6 +157,7 @@ Everything that can be known before is asked before the first record is read: wh
 | The person may not read so much in this database today | The same: fewer questions read less |
 | A list changes again and again while it is read | A quieter time. A list in two states would miss records |
 | A list has no key | The object of the map has to name the field that is different in each record |
+| Two records of a list have the same key, or a record has none | They take no part, because nobody could say which of them was found. The other records keep their pairs. Give each record a key of its own in the source |
 | It takes longer than three minutes | Fewer fields, or smaller lists |
 
 Stop ends a match that is on its way. What it read is gone with it.

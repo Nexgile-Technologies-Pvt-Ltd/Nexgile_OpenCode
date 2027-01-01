@@ -17,6 +17,14 @@ function realpathIfExists(path: string): string {
 }
 
 /**
+ * Whether a word that an agent gives for a source or a template is the name of one thing in its folder, and not a way out of it: `..`, a path, or nothing
+ * at all. The app has the same for its own slugs (`packages/shared/src/utils/folder-name.ts`).
+ */
+export function isPlainName(name: unknown): name is string {
+  return typeof name === 'string' && name.trim() !== '' && name !== '.' && name !== '..' && !/[/\\\0]/.test(name);
+}
+
+/**
  * Lexical + symlink-aware containment check for existing paths.
  */
 export function isPathWithinDirectory(targetPath: string, baseDir: string): boolean {

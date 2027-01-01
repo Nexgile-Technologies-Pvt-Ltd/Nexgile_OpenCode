@@ -17,7 +17,8 @@ from typing import Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
 from nexgile_adk.errors import WrongPackage
-from nexgile_adk.part import Amount, maybe_amount, written
+from nexgile_adk.part import Amount, maybe_amount
+from nexgile_adk.part import written as _given
 
 __all__ = [
     "ColumnRight", "Fields", "Group", "Shape", "boolean", "choice", "date", "decimal", "email", "field", "file", "integer", "list", "moment", "object", "openapi", "sql", "text", "time", "uri",
@@ -43,7 +44,7 @@ Fields: TypeAlias = Mapping[str, Shape] | Group
 
 
 def _shape(type: str, optional: bool, title: str | None, description: str | None, nullable: bool | None, **more: builtins.object) -> Shape:
-    return Shape(written(type=type, title=title, description=description, nullable=nullable, **more), optional)
+    return Shape(_given(type=type, title=title, description=description, nullable=nullable, **more), optional)
 
 
 def text(
@@ -261,10 +262,13 @@ def field(
     agents_may: Literal["never"] | Sequence[ColumnRight] | None = None,
     examples: Sequence[str] | Sequence[int] | None = None,
     value_words: Mapping[str, Sequence[str] | Sequence[int]] | None = None,
+    written: Literal["yyyymmdd", "yyyy-mm-dd"] | None = None,
 ) -> Shape:
     """A field of a business object, with what its source says about it: ``data.field(data.text(), column="KUNNR", personal=True)``.
 
     ``personal``: it says something about a person. ``ignore_changes``: it changes all the time and decides nothing.
+    ``written``: for a day that the source does not keep as one, how it stands there: ``"yyyymmdd"`` for 20261104, as a text or as a whole number,
+    ``"yyyy-mm-dd"`` for a text such as 2026-11-04. What is no day there is empty.
 
     For questions in plain language: ``agents_may`` says what agents may do with it, such as ``["show", "group"]``. ``"never"``, and nothing at
     all, keeps it out of every question. ``also`` has other words that people use for it, ``examples`` a few values that it can have, and
@@ -276,7 +280,7 @@ def field(
     return Shape(
         {
             **shape.value,
-            **written(
+            **_given(
                 column=column,
                 personal=personal,
                 ignore_changes=ignore_changes,
@@ -284,6 +288,7 @@ def field(
                 agents_may=agents_may,
                 examples=examples,
                 value_words=words,
+                written=written,
             ),
         },
         shape.optional,

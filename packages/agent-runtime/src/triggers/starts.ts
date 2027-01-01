@@ -30,7 +30,7 @@ import { tellOfNotLetIn } from '../people/rules.ts'
 import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -507,10 +507,11 @@ export class Starts {
     // the workflows of one package mean the same with the number of an order, whichever of them hears of it
     const about = text === '' ? null : this.nameOfThing(JSON.stringify(['about', row.package, text]))
     const things = new Map<string, Pick<ThingHere, 'isItself'>>((happened?.things ?? []).map(({ name, isItself }) => [this.nameOfThing(name), { isItself }]))
-    if (about !== null) things.set(about, { isItself: false })
-    if (things.size === 0) return null
+    if (things.size === 0 && about === null) return null
     const then = happened?.at ?? at
-    const done = await this.options.store.inArea(areaId, (tx) => findDoneThings(tx, [...things.keys()], timeBefore(then)), 'starts.rounds')
+    const done = await this.options.store.inArea(areaId, async (tx) => [
+      ...(things.size > 0 ? await findDoneThings(tx, [...things.keys()], timeBefore(then)) : []), ...(about === null ? [] : await findDoneAbout(tx, about, timeBefore(then))),
+    ], 'starts.rounds')
     const inRow = rowOf(things, done, then)
     return { about, ...inRow, held: whyHeld(inRow, inARowOf(row) ?? (happened?.isAutomatic ? AUTOMATIC_IN_A_ROW : USUAL_IN_A_ROW)) }
   }

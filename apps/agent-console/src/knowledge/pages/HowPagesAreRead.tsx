@@ -112,7 +112,7 @@ export function TryFields({ written, address, onAddress, isWrong, shown, go }: T
       <Field field="try" label={t('bases.sources.try.page')} error={isWrong ? t('bases.sources.try.wrong') : null}>
         {(shared) => (
           <input
-            {...shared} value={address ?? linesOf(written.start)[0] ?? ''} maxLength={LIMITS.address} spellCheck={false} autoCapitalize="none" autoComplete="off" onChange={(event) => onAddress(event.target.value)}
+            {...shared} value={address ?? linesOf(written.start)[0] ?? ''} maxLength={LIMITS.address} spellCheck={false} autoCapitalize="none" autoComplete="off" enterKeyHint="go" onChange={(event) => onAddress(event.target.value)}
             onKeyDown={(event) => {
               // in the form of a new source this key would add it
               if (event.key !== 'Enter') return

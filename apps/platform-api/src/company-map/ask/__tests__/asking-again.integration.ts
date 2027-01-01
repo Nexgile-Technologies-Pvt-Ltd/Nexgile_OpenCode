@@ -325,7 +325,8 @@ describe('what somebody asked', () => {
     expect(seen).toHaveLength(120)
     expect(seen[0]).toBe('Question 120 about 100% of a_b')
     expect(new Set(seen).size).toBe(120)
-    expect((await w.list(w.P.editor, 'query=question%2012')).items.map(({ question }) => question.split(' ')[1])).toEqual(['120', '12'])
+    // each of the words is somewhere in it, also inside of another
+    expect((await w.list(w.P.editor, 'query=question%2012')).items.map(({ question }) => question.split(' ')[1])).toEqual(['120', '112', '12'])
     expect((await w.list(w.P.editor, 'query=100%25%20of%20a_b')).items).toHaveLength(25)
     expect((await w.list(w.P.editor, 'query=12%25')).items).toEqual([])
     expect((await w.list(w.P.editor, 'query=axb')).items).toEqual([])

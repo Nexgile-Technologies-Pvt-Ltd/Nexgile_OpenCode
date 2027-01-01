@@ -183,6 +183,7 @@ def follow_up(w: Steps) -> None:
             about=lambda c: c.input.name,
             at_once=5,
             per_hour=200,
+            in_a_row=10,
             try_again=start.try_again(3),
         ),
         start.manual("by-hand"),

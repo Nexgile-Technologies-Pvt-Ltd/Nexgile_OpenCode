@@ -304,6 +304,25 @@ test('no row, no password and no key of a system stands in a log line or anywher
   expect([...asked].filter((host) => !host.startsWith('127.0.0.1') && host !== 'sign-in.example.com')).toEqual([])
 })
 
+test('an agent that asks a single system has the numbers over the things that lie there, when its read names these things', async () => {
+  await program.stop() // this process can hold one program
+  const single = await createInstallation(world.settings)
+  try {
+    const one = await single.start({ fetch: world.desk.fetch, clock: lampsClock(), env: world.env })
+    const files = lampsFiles({ systems: ['support'], things: ['claim'] })
+    expect((await lampsIn(one, { files, connections: ['support'] })).activated).toMatchObject({ kind: 'active' })
+    // several letters are one claim
+    const [{ all, open }] = (await world.admin.unsafe('select count(distinct claim_no)::text as all, (count(distinct claim_no) filter (where closed_at is null))::text as open from support.claims')) as unknown as [{ all: string; open: string }]
+    const who = await lampsAsker(() => one, 'Ina of one system')
+    const { view, answer } = await askedBy(who, 'Ask exactly: SELECT claims, open_claims')
+    expect(view.data.rows).toEqual([[all, open]])
+    const sent = (await single.owner`select details from run_events where run_id = ${answer.run} and type = 'database.asked'`) as Array<{ details: { connection: string } }>
+    expect(new Set(sent.map(({ details }) => details.connection))).toEqual(new Set(['support']))
+    expect(JSON.stringify(world.desk.heard.at(-1))).toContain('hours_to_close')
+    await one.stop()
+  } finally { await single.drop() }
+}, 120_000)
+
 test('with the part off, a release whose agent asks several sources is not activated, and the sentence names the part', async () => {
   // this process can hold one program
   await program.stop()

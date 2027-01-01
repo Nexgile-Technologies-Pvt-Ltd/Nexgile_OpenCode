@@ -804,6 +804,43 @@ describe('the webhook', () => {
     expect((await view()).files[0]).toMatchObject({ hears: false, state: 'followed' })
   })
 
+  test('follows the installation to another address within a week, and is made again when somebody deleted it in Figma', async () => {
+    const { file, pay, doc, hook } = await hooked()
+    const before = { ...hook }
+    const days = async (n: number) => {
+      for (let day = 0; day < n; day++) {
+        await nextDay()
+        // a session that is used does not end
+        await view()
+      }
+    }
+    world.server.forget()
+    await days(6)
+    // it is not asked about each day
+    expect(calls().filter((x) => x.includes('webhooks'))).toEqual([])
+    jobs.publicUrl = 'https://studio.acme.example'
+    // while Figma does not answer, it stays as it is, and is asked about again
+    world.server.fail({ method: 'PUT', path: '/v2/webhooks' }, { kind: 'status', status: 500 })
+    await days(2)
+    expect(calls().filter((x) => x.includes('webhooks')).length).toBeGreaterThan(0)
+    await days(8)
+    expect(world.figma.webhooks).toEqual([{ ...before, endpoint: before.endpoint.replace(HTTPS, jobs.publicUrl) }])
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    expect((await send(hook.endpoint, world.figma.message(hook))).status).toBe(200)
+    expect(await run()).toEqual({ read: 1 })
+    expect((await states(doc))['1.1']).toBe('changed')
+
+    world.figma.webhooks.length = 0
+    await days(8)
+    expect(world.figma.webhooks).toHaveLength(1)
+    const made = world.figma.webhooks[0]!
+    expect(made.endpoint).not.toBe(hook.endpoint)
+    expect((await view()).files[0]!.hears).toBe(true)
+    expect((await send(made.endpoint, world.figma.message(made))).status).toBe(200)
+    // what was made under the name of before is refused
+    expect((await send(hook.endpoint, world.figma.message(hook))).status).toBe(401)
+  })
+
   test('goes with the file, and its messages are refused from then on', async () => {
     const { chosen, hook } = await hooked()
     expect((await call(P.owner, 'DELETE', ofProject(`/files/${chosen.id}`))).status).toBe(204)

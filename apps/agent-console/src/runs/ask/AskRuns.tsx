@@ -247,7 +247,7 @@ function Talk({ area, filter, choices, isBeside, known, pathOf }: AskRunsProps &
               {t('runs.ask.field')}
             </label>
             <textarea
-              ref={field} id={id} rows={2} maxLength={LONGEST} value={text} placeholder={t('runs.ask.hint')} aria-describedby={`${id}-how`} onChange={(event) => write(event.target.value)} onKeyDown={press}
+              ref={field} id={id} rows={2} enterKeyHint="send" maxLength={LONGEST} value={text} placeholder={t('runs.ask.hint')} aria-describedby={`${id}-how`} onChange={(event) => write(event.target.value)} onKeyDown={press}
               className="block field-sizing-content max-h-40 min-h-14 w-full resize-none bg-transparent px-3 pt-2 text-label-sm outline-none"
             />
             <p id={`${id}-how`} className="sr-only">

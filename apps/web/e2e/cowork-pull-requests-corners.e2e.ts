@@ -386,7 +386,8 @@ test('with 1,000 open pull requests the list stands within a second, and is filt
         await page.locator('[data-back-to-cowork]').click()
         await expect(page.locator('[data-open-pull-requests]')).toBeVisible()
         await since('open', async () => { await page.locator('[data-open-pull-requests]').click(); await expect(entries(page)).toHaveCount(50) })
-        await since('find', async () => { await page.locator('[data-find]').fill(`Change ${n * 77 + 11} of`); await expect(entries(page)).toHaveCount(1) })
+        // each word counts for itself, so the repository and the branch together name one of them
+        await since('find', async () => { await page.locator('[data-find]').fill(`${names[n]} work-${n * 3 + 11}`); await expect(entries(page)).toHaveCount(1) })
         await page.locator('[data-find]').fill('')
         await expect(entries(page)).toHaveCount(50)
         await since('filter', async () => { await page.locator('[data-filter="repository"]').selectOption({ index: n + 1 }); await expect(page.locator('[data-entries][aria-busy]')).toHaveCount(0); await expect(entries(page).first()).toHaveAttribute('data-pull-request', new RegExp(`/${names[n]!}#`)) })

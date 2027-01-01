@@ -87,14 +87,19 @@ export const withinTime = (of: Part, last: (time: string) => Part, first: (time:
 export const dayOf = (of: Part, zone: string): Part => withinTime(of, () => dayAt(FAR.last), () => dayAt(FAR.first), (time) =>
   named('p', { $dateToParts: { date: time, timezone: zone } }, (parts) => ({ $dateFromParts: { year: `${parts}.year`, month: `${parts}.month`, day: `${parts}.day` } })))
 
-/** A day without a clock, as its midnight in UTC. `zone`: by which clock the database keeps a day that it has as a time. */
-export const dayIn = (path: string, zone: string): Part => ({
+/** `20261104`, as a text or as a whole number, and the text of it. Everything else is no value. */
+const digitsIn = (path: string): Part =>
+  named('n', chosen(isOneOf(path, NUMBERS), converted(path, 'long')), (whole) =>
+    chosen({ $and: [{ $gte: [whole, 10_000_101] }, { $lte: [whole, 99_991_231] }, { $eq: [whole, path] }] }, converted(whole, 'string'), chosen(isWritten(path, '^[1-9][0-9]{7}$'), path)))
+
+/** A day without a clock, as its midnight in UTC. `zone`: by which clock the database keeps a day that it has as a time. `isInDigits`: the map says that it stands there as `20261104`. */
+export const dayIn = (path: string, zone: string, isInDigits = false): Part => ({
   $switch: {
     branches: [
       { case: isSort(path, 'date'), then: dayOf(path, zone) },
       { case: isWrittenDay(path), then: { $dateFromString: { dateString: { $substrBytes: [path, 0, 10] }, format: '%Y-%m-%d', onError: null, onNull: null } } },
     ],
-    default: null,
+    default: isInDigits ? { $dateFromString: { dateString: digitsIn(path), format: '%Y%m%d', onError: null, onNull: null } } : null,
   },
 })
 /** A time. `zone`: the clock of a text that does not say one. */

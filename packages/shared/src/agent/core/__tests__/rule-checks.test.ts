@@ -11,6 +11,7 @@ import { setProductMcpServer } from '../../../managed-settings/own-servers.ts'
 import { setRulesOfSessions } from '../../../rule-sets/in-force.ts'
 import type { HeldRules } from '../../../rule-sets/join.ts'
 import { onRefusedWork, type RefusedWork } from '../../../rule-sets/refused-work.ts'
+import { setPersonRights } from '../person-rights.ts'
 import { type PreToolUseCheckResult, type PreToolUseInput, runPreToolUseChecks } from '../pre-tool-use.ts'
 import { skillAllowedByRules, sourceAllowedByRules } from '../rule-checks.ts'
 
@@ -217,6 +218,38 @@ describe('sources and skills', () => {
     rules = { sources: ['url:https://shop.example.test/*'] }
     expect(check('mcp__shop__api_shop', { method: 'GET', path: '/' }).type).toBe('allow')
     expect(check('mcp__tickets__list_tickets', {}).type).toBe('block')
+  })
+  /** The app's own tools, and those of the engine, that read what a source has. */
+  const READS: [tool: string, input: (slug: string) => Record<string, unknown>][] = [
+    ['mcp__session__source_read_resource', slug => ({ sourceSlug: slug, uri: 'ticket://7' })],
+    ['mcp__session__source_list_resources', slug => ({ sourceSlug: slug })],
+    ['mcp__session__source_list_prompts', slug => ({ sourceSlug: ` ${slug} ` })],
+    ['mcp__session__source_get_prompt', slug => ({ sourceSlug: slug, name: 'sum' })],
+    ['mcp__session__source_test', slug => ({ sourceSlug: slug })],
+    ['mcp__session__run_slash_command', slug => ({ name: `/mcp__${slug}__sum`, arguments: '' })],
+    ['mcp__session__run_slash_command', slug => ({ name: `mcp__${slug}__sum` })],
+    ['ReadMcpResourceTool', slug => ({ server: slug, uri: 'ticket://7' })],
+    ['ListMcpResourcesTool', slug => ({ server: slug })],
+  ]
+  it.each(READS)('nor is one that the rules leave out read through %s', (tool, input) => {
+    for (const source of [tickets, shop]) expect(sourceAllowedByRules(CHAT, workspace, source)).toBe(true)
+    expect(check(tool, input('shop')).type).toBe('allow')
+    rules = { sources: ['name:Tickets'] }
+    expect(check(tool, input('tickets')).type).toBe('allow')
+    expect(refused(check(tool, input('shop')))).toContain('The rules of this chat do not allow the source "Shop"')
+    // who may not use sources gets nothing of one this way either
+    rules = {}
+    setPersonRights({ behind: () => ['a'], refusal: (_people, act) => (act === 'sources' ? 'no sources' : undefined), known: () => true })
+    try {
+      expect(refused(check(tool, input('tickets')))).toBe('no sources')
+    } finally {
+      setPersonRights(null)
+    }
+    // and a rule of the person about everything of a source
+    writeFileSync(join(configDir, 'permissions', 'default.json'), JSON.stringify({ allowedBashPatterns: [], allowedMcpPatterns: [], allowedApiEndpoints: [], allowedWritePaths: [], rules: [{ capability: 'mcp', source: 'tickets', match: '*', effect: 'deny' }] }))
+    permissionsConfigCache.clear()
+    expect(check(tool, input('tickets')).type).toBe('block')
+    expect(check(tool, input('shop')).type).toBe('allow')
   })
   it('an empty list allows none, but the own tools of the product stay', () => {
     rules = { sources: [], skills: [] }

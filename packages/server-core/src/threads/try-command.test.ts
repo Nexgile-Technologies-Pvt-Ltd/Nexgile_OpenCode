@@ -25,6 +25,21 @@ describe.skipIf(process.platform === 'win32')('try_command', () => {
     await expect(run('true')).rejects.toThrow('cannot be tried here')
   })
 
+  it('runs nothing on a company\'s own Windows either, where a launcher is there and no sandbox behind it', async () => {
+    plain()
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    process.env.NEXGILE_OWN_SYSTEM = 'windows'
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+    try {
+      expect(tryCommandsHere()).toBe(false)
+      await expect(run('true')).rejects.toThrow('cannot be tried here')
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      delete process.env.NEXGILE_OWN_SYSTEM
+    }
+    expect(asked).toEqual([])
+  })
+
   it('asks for a sandbox without a network that cannot write to the code', async () => {
     plain()
     expect(tryCommandsHere()).toBe(true)

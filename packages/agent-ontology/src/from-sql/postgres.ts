@@ -2,6 +2,7 @@
 import { SqlFailed, asList, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
+import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   text: 'text', varchar: 'text', bpchar: 'text', name: 'text', citext: 'text', xml: 'text',
@@ -57,6 +58,25 @@ const TABLES = `
 const READABLE = `(has_schema_privilege(n.oid, 'USAGE') and has_any_column_privilege(c.oid, 'SELECT'))`
 /** What the database believes. A partitioned table has the sum of its parts. */
 const ROWS_BELIEVED = `(case when c.relkind = 'p' then (select sum(nullif(p.reltuples, -1)) from pg_partition_tree(c.oid) t join pg_class p on p.oid = t.relid where t.isleaf) else nullif(c.reltuples, -1) end)::float8`
+
+const IS_INVOKER = `coalesce(v.reloptions::text ~* 'security_invoker=(true|on|yes|1)', false)`
+/** The policies of the table `t` that hold for a read of the role `r.role`. */
+const POLICY = `from pg_policy p where p.polrelid = t.oid and p.polcmd in ('r', '*') and exists (select from unnest(p.polroles) as m(role) where case when m.role = 0 then true else pg_has_role(r.role, m.role, 'USAGE') end)`
+/**
+ * Those of the wanted tables and views whose rules can hide rows from this account. A view reads its tables with the rights of its owner, and one with `security_invoker` with those of the account, also behind another view. A policy `using (true)` lets
+ * everything through, and hides nothing when no other one takes some of it away again.
+ */
+const HIDING_ROWS = (wanted: string): string => `
+  with recursive reads(top, oid, role) as (
+    select c.oid, c.oid, (select u.oid from pg_roles u where u.rolname = current_user) ${wanted}
+    union
+    select r.top, d.refobjid, case when ${IS_INVOKER} then (select u.oid from pg_roles u where u.rolname = current_user) else v.relowner end
+    from reads r join pg_class v on v.oid = r.oid and v.relkind = 'v' join pg_rewrite w on w.ev_class = v.oid
+    join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = w.oid and d.refclassid = 'pg_class'::regclass and d.refobjid <> v.oid
+  )
+  select distinct r.top::text as id from reads r join pg_class t on t.oid = r.oid and t.relrowsecurity join pg_roles u on u.oid = r.role and not u.rolsuper and not u.rolbypassrls
+  where (t.relforcerowsecurity or not pg_has_role(r.role, t.relowner, 'USAGE'))
+    and (not exists (select ${POLICY} and p.polpermissive and pg_get_expr(p.polqual, p.polrelid) = 'true') or exists (select ${POLICY} and not p.polpermissive and pg_get_expr(p.polqual, p.polrelid) <> 'true'))`
 
 export function postgresReader(connection: SqlConnection, name: string): DatabaseReader {
   /** Rows that the database believes a table has, to know from which ones a sample is needed. */
@@ -142,7 +162,8 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
     async describe(wanted) {
       const chosen = [JSON.stringify(wanted.map(({ schema, name: one }) => ({ schema, name: one })))]
       const WANTED = `from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name and c.relkind in ('r', 'p', 'v', 'm', 'f')`
-      const heads = await connection.query(`select c.oid::text as id, n.nspname::text as schema, c.relname::text as name, c.relkind::text as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, row_security_active(c.oid) as some_rows, obj_description(c.oid, 'pg_class') as comment ${WANTED}`, chosen)
+      const heads = await connection.query(`select c.oid::text as id, n.nspname::text as schema, c.relname::text as name, c.relkind::text as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, obj_description(c.oid, 'pg_class') as comment ${WANTED}`, chosen)
+      const ruled = new Set((await connection.query(HIDING_ROWS(WANTED), chosen)).map((row) => String(row.id)))
       // A type can be a domain, which is another type with a check. Two steps down are enough for every one that people make.
       // From version 18 on a column can be "not null" for new rows, while old ones still hold nothing
       const columns = await connection.query(
@@ -195,7 +216,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
           ...(comment ? { comment } : {}),
           rows: head.kind === 'v' ? { count: null, how: 'unknown' } : rowCount(head.rows),
           readable: head.readable === true,
-          ...(head.some_rows === true ? { someRowsOnly: true as const } : {}),
+          ...(ruled.has(id) ? { someRowsOnly: true as const } : {}),
           columns: (columnsOf.get(id) ?? []).map((row) => columnFrom(row, checksOf(String(row.name)))),
           primaryKey: (keysOf.get(id) ?? []).filter((row) => row.is_primary === true).map((row) => asList(row.columns))[0] ?? null,
           uniqueKeys: (keysOf.get(id) ?? []).filter((row) => row.is_primary !== true).map((row) => asList(row.columns)),
@@ -275,6 +296,8 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
         return rows.length > limit ? null : rows.map((row) => String(row.value)).sort()
       }, whyOf)
     },
+
+    writtenDays: (one, asked) => orNull(async () => { const sampled = await sample(one); return await countDays(connection, 'postgresql', asked, (columns) => `select ${columns} from ${table(one)} f${sampled} limit ${ROWS}`) }, whyOf),
   }
 }
 

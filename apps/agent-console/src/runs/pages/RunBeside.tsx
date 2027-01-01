@@ -125,7 +125,7 @@ function Over({ inside, onClose }: PlaceProps) {
   useEffect(() => openDialog(dialog.current, voice), [])
   return (
     <dialog ref={dialog} data-run-beside aria-labelledby={id} onClose={onClose} className="my-auto ms-auto me-2 w-[calc(100%-1rem)] max-w-md overflow-hidden rounded-xl border border-subtle bg-floating p-0 text-foreground shadow-elev-3">
-      <div className="flex max-h-[calc(100dvh-1rem)] flex-col">{inside(id, () => dialog.current?.close())}</div>
+      <div className="flex max-h-[calc(var(--seen,100dvh)-1rem)] flex-col">{inside(id, () => dialog.current?.close())}</div>
     </dialog>
   )
 }

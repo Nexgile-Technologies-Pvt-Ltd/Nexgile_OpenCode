@@ -8,7 +8,6 @@ import { AUDIT_ACTIONS } from '../../audit/catalogue.ts'
 import { AUTOMATION_ACTIVITY_EVENTS, AUTOMATION_ACTIVITY_VERBS, approvalSummary, testsSummary } from '../triggers/activity.ts'
 import { branchMatches, watchesAsRelease, watchesBranch } from '../triggers/branches.ts'
 import { debounceAfterRunKey, debounceDue, debounceKey, eventKey, pushKey, scheduleKey, waitsForTime } from '../triggers/queue.ts'
-import { wordsPattern } from '../test-runs.ts'
 
 
 describe('branch globs', () => {
@@ -196,15 +195,5 @@ describe('waitsForTime', () => {
   test('AUTO-3: any of several triggers that is a schedule or once', () => {
     expect(waitsForTime({ ...base, triggers: [{ type: 'knowledge_file_added' }, schedule] })).toBe(true)
     expect(waitsForTime({ ...base, triggers: [{ type: 'knowledge_file_added' }, { type: 'feedback_created' }] })).toBe(false)
-  })
-})
-
-describe("the words of Test's search (#1118)", () => {
-  test('each word is looked for in its order, with anything between; wildcards are letters; no word is no search', () => {
-    expect(wordsPattern('email req')).toBe('%email%req%')
-    expect(wordsPattern('  Email   notices\tRequirements ')).toBe('%Email%notices%Requirements%')
-    expect(wordsPattern('100% a_b \\')).toBe('%100\\%%a\\_b%\\\\%')
-    expect(wordsPattern('one')).toBe('%one%')
-    for (const none of [undefined, '', '   ', '\n\t']) expect(wordsPattern(none)).toBeNull()
   })
 })

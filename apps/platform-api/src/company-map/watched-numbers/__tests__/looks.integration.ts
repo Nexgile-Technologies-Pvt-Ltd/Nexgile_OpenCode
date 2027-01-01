@@ -523,6 +523,25 @@ describe('who hears what', () => {
 })
 
 describe('the number means something else', () => {
+  test('three watches that stop by one change are three lines in the app and wait to go out as one email', async () => {
+    await m.watch()
+    await m.watch({ rule: { is: 'under', limit: '90' } })
+    await m.watch({ rule: { is: 'under', limit: '80' } })
+    await isFall(YESTERDAY)
+    const before = (await m.map(m.editor, 'GET', '/entries/number/on-time')).content
+    await m.change('number/on-time', { formula: '100 * count(state == "late") / count()' } as never)
+    try {
+      await m.to(SEVEN)
+      await m.work()
+      expect((await m.told()).map(({ type, payload }) => [type, payload.why])).toEqual(Array(3).fill(['company_map.watch_stopped', 'meaning']))
+      const mails = await m.sql`select template, status, digest from email_outbox` as unknown as object[]
+      expect(mails.map((row) => ({ ...row }))).toEqual(Array(3).fill({ template: 'company_map.watch_stopped', status: 'pending', digest: true }))
+    } finally {
+      await m.map(m.editor, 'PUT', '/entries/number/on-time', { revision: (await m.map(m.editor, 'GET', '/entries/number/on-time')).revision, content: before })
+      await m.approve('number/on-time')
+    }
+  })
+
   test('the watch waits until somebody looked at its limit, and says so', async () => {
     const one = await m.watch()
     await isFall(YESTERDAY)
@@ -554,6 +573,23 @@ describe('the number means something else', () => {
     expect(await m.work()).toEqual(['fine'])
     expect((await m.one(one.id)).watch).toMatchObject({ paused: null, number: { title: 'Delivered in time' } })
     await m.change('number/on-time', { title: 'Delivered on time', owner: 'role:finance-lead' } as never)
+  })
+  test('another right of a column and a column that the number does not use are no other meaning, and where its rows lie is', async () => {
+    const one = await m.watch()
+    await isWell(YESTERDAY)
+    const { object } = (await m.map(m.editor, 'GET', '/entries/number/on-time')).content as { object: string }
+    const before = (await m.map(m.editor, 'GET', `/entries/object/${object}`)).content as { fields: Record<string, { agents_may?: string[] }> }
+    const opened = Object.fromEntries(Object.entries(before.fields).map(([name, field]) => [name, { ...field, agents_may: [...new Set([...(Array.isArray(field.agents_may) ? field.agents_may : []), 'join'])] }]))
+    await m.change(`object/${object}` as never, { fields: { ...opened, packed_by: { type: 'string', title: 'Packed by', agents_may: 'never' } } } as never)
+    try {
+      await m.to(SEVEN)
+      expect(await m.work()).toEqual(['fine'])
+      expect([(await m.one(one.id)).watch.paused, await m.told()]).toEqual([null, []])
+      await m.change(`object/${object}` as never, { fields: Object.fromEntries(Object.entries(opened).map(([name, field]) => [name, name === 'state' ? { ...field, column: 'state_of_today' } : field])) } as never)
+      await m.to(SEVEN, DAY)
+      await m.work()
+      expect((await m.one(one.id)).watch.paused).toBe('meaning')
+    } finally { await m.change(`object/${object}` as never, { fields: before.fields } as never) }
   })
   test('a number that was stopped in the map stops its watches', async () => {
     const one = await m.watch({ numberId: 'pieces', rule: { is: 'under', limit: '5' } })

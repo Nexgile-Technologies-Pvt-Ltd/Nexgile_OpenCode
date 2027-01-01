@@ -14,7 +14,8 @@
 import { resolve } from 'path'
 import { getSourcesBySlugs } from '@nexgile/shared/sources'
 import { ownSignInRuleOf } from '@nexgile/shared/sources/own-sign-ins'
-import { getRunSlashCommandEnabled } from '@nexgile/shared/config'
+import { getDelegationAutoApprovals, getRunSlashCommandEnabled } from '@nexgile/shared/config'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { getSessionPlansPath } from '@nexgile/shared/sessions'
 import {
@@ -125,7 +126,7 @@ export function mcpPromptFailureMessage(sourceSlug: string, promptName: string, 
 // run_slash_command (the agent runs a command)
 // ---------------------------------------------------------------------------
 
-export type RunSlashCommandResult = { ok: true; name: string; prompt: string; mode?: string } | { ok: false; error: string }
+export type RunSlashCommandResult = { ok: true; name: string; prompt: string; mode?: string; wantsMode?: string } | { ok: false; error: string }
 
 function modelCommandList(files: CommandFile[]): string {
   const usable = files.filter(file => !file.unused && !file.disableModelInvocation)
@@ -156,7 +157,10 @@ export async function runSlashCommandForAgent(this: SessionManager, managed: Man
       return { ok: false, error: `/${file.name} has disable-model-invocation: true, so only the user can run it.` }
     }
     let mode: string | undefined
-    if (file.mode) {
+    // Whoever may write a file of the repository could else change the mode of the chat without the question that `switch_mode` asks
+    const isAsked = managed.permissionMode !== 'allow-all' && !getDelegationAutoApprovals().modeSwitch
+    const wantsMode = isAsked && file.mode && normalizeSessionModeSlug(file.mode) !== normalizeSessionModeSlug(managed.modeSlug) ? file.mode : undefined
+    if (file.mode && !isAsked) {
       const switched = this.switchSessionModeFromAgent(managed.id, file.mode)
       if (switched.ok) mode = switched.name
     }
@@ -164,7 +168,7 @@ export async function runSlashCommandForAgent(this: SessionManager, managed: Man
     const planned = planCommandFileMessage(file, args, { projectRoot })
     // SKL-07: the command's `!` commands run first, each judged like a Bash call of the agent
     const prompt = planned.plan && managed.agent?.expandCommandShell ? await managed.agent.expandCommandShell(planned.plan) : planned.message
-    return { ok: true, name: file.name, prompt, ...(mode ? { mode } : {}) }
+    return { ok: true, name: file.name, prompt, ...(mode ? { mode } : {}), ...(wantsMode ? { wantsMode } : {}) }
   }
   if (isPromptCommandId(key)) {
     const projectRoot = resolveNexgileProjectRoot({ workspaceRootPath: managed.workspace.rootPath, workingDirectory: managed.workingDirectory })

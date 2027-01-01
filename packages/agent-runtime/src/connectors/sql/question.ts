@@ -89,6 +89,13 @@ export function personOf(operation: Operation | Pick<AskedOperation, 'person'>, 
   return { id: forPerson, hasRowRules: operation.person === 'row_rules' }
 }
 
+/**
+ * For whom a question in plain language is asked. The map says which rows they see, and that is a part of the query already, so a call without "person" is complete (docs/agents/questions.md). The
+ * database hears of the person all the same: where it has rules of its own, they hold beside those of the map.
+ */
+export const personOfAsked = (operation: Pick<AskedOperation, 'person'>, forPerson: string | null): ReadRequest['person'] =>
+  forPerson !== null && operation.person === undefined ? { id: forPerson, hasRowRules: false } : personOf(operation, forPerson)
+
 function queryQuestion(operation: QueryCall, input: JsonObject, person: string | null): Question {
   const { parts, parameters } = readQuery(operation.query)
   const values = new Map<string, Scalar | Scalar[] | null>()

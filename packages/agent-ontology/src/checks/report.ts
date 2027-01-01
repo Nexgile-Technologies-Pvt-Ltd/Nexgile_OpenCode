@@ -141,6 +141,9 @@ function aboutFinding({ code, fields, count: n, of }: Finding, today: string): R
     case 'key_empty': return [stops(`${some(n, of)} ${has(n, of, 'has', 'have')} no ${listed(fields, 'or')}, and without it nobody finds the right one.`)]
     case 'field_empty': return [limits(`${quote(fields[0]!)} should always be there, and it is empty in ${some(n, of).replace(/^[A-Z]/, (sign) => sign.toLowerCase())}.`)]
     case 'mostly_empty': return [limits(`${quote(fields[0]!)} is empty in ${some(n, of).replace(/^[A-Z]/, (sign) => sign.toLowerCase())}.`)]
+    case 'some_rows': return [limits('The database has rules for its records, and shows this account only those that they let through. Nobody has looked at the others.')]
+    case 'masked': return [stops(`The database does not show this account what stands in ${listed(fields)}, and gives something else in its place, such as 0. An agent would take that for the real value.`)]
+    case 'mask_there': return [limits(`The database has a mask for ${listed(fields)}, so something else can stand in the place of the real value.`)]
     case 'stale': return [limits(`Nobody has added or changed a record for more than a year.`)]
     default: return []
   }

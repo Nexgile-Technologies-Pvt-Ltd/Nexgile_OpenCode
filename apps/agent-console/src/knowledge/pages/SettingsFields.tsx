@@ -160,6 +160,7 @@ export function RolesField({ field, label, hint, chosen, without, choices: { rol
             maxLength={64}
             spellCheck={false}
             autoCapitalize="none"
+            enterKeyHint="done"
             placeholder={t('bases.form.otherRole.name')}
             aria-invalid={isWrong}
             aria-describedby={isWrong ? id : undefined}

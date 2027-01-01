@@ -13,8 +13,9 @@ import {
   addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, isOfStoppedWorker, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, settleRunState, sha256,
   type AreaTx, type ClassSaid, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
+import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
 import { askFirst, finishQuestion, stepQuestion } from './change.ts'
-import { type PeopleDeps, scopeOf } from './deps.ts'
+import { askedUntil, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
 import { addressesOf, answeredOutside, askOutside, countOutside, lookedAt, noteLooked, personAt, tellNotAsked } from './outside/invite.ts'
 import { askInstead } from './outside/steps.ts'
 import { harmRefused } from './harm.ts'
@@ -37,6 +38,10 @@ type Answered = { kind: 'taken'; question: Question } | { kind: 'late'; question
 export class PostgresQuestions implements Questions {
   constructor(private readonly deps: PeopleDeps) {}
 
+  times(areaId: string, clock: AnswerClock | undefined): AnswerTimes {
+    return timesIn(this.deps, areaId)(clock)
+  }
+
   /** Rejects when nobody could fill in the form: that is a mistake of the package, not an answer. */
   async ask(given: QuestionRequest): Promise<Question> {
     const problem = formProblem(given.form)
@@ -51,14 +56,15 @@ export class PostgresQuestions implements Questions {
       const known = await getQuestion(tx, { runId, requestKey: request.requestKey })
       if (known) return known.id
       const newId = Bun.randomUUIDv7()
-      const { role, standInRole, deadline, end } = request.people
+      const { role, standInRole } = request.people
+      const { clock, ...until } = askedUntil(this.deps, areaId, now, request.people)
       const standIn = isTry || standInRole === null ? null : whoOf(standInRole)
-      const plan = planOf(now, { deadline: new Date(deadline), end: new Date(end), hasStandIn: standIn !== null })
+      const plan = planOf(now, { ...until, hasStandIn: standIn !== null }, timesIn(this.deps, areaId)(clock))
       await addQuestion(
         tx,
         {
           ...plan, id: newId, runId, requestKey: request.requestKey, title: request.title, request: kept, role: isTry ? TESTER_ROLE : whoOf(role), toPeople: null,
-          standIn, about: null, askedAt: now, lastStep: null, standInAskedAt: null,
+          standIn, about: null, askedAt: now, lastStep: null, standInAskedAt: null, clock,
           sameAs: request.same ?? null,
         },
         isOver ? { state: 'withdrawn', reason: 'The run is over.' } : undefined,
@@ -80,7 +86,7 @@ export class PostgresQuestions implements Questions {
       await noteLooked(this.deps, tx, row, note)
       if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       // Whoever knows it is outside. Half of the time later, people of the area hear of it too
-      const isOutside = !isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, people, new Date(deadline), now))
+      const isOutside = !isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, people, until.deadline, now))
       if (!isOutside) await askFirst(this.deps, tx, 'question', row, now)
       return newId
     }, 'questions.ask')

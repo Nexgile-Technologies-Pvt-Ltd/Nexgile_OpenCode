@@ -1,9 +1,10 @@
 /** Where a company counts today (DRF-2): what each view, kept answer and question says as a number of the map, which of them are one, and which ones a person has to choose between. */
 import { describe, expect, test } from 'bun:test'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
-import { LinkSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
+import { type BusinessObject, LinkSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
 import { type Dialect, parsed, table, tablesOf, SHOP } from '../../../from-queries/__tests__/shop.ts'
+import { thingOfRows } from '../../../from-queries/index.ts'
 import { calledIn, type CountingPlace, currencyOf, daysOf, groupNumbers, isQuantity, isSame, measuresOf, numberToFind, readPlaces, withNeeds } from '../index.ts'
 import { Reach } from '@nexgile/agent-spec/meanings'
 
@@ -52,6 +53,16 @@ describe('what a place says', () => {
     expect(left).toEqual([])
     expect(numbers[0]!.said).toEqual({ object: 'order', formula: 'sum(net)', where: 'state != "cancelled" and currency == "EUR"', day: 'ordered_on', unit: 'EUR' })
     expect(numbers[0]!.day!.unit).toBe('month')
+  })
+  test('a view over two tables goes over the rows of one of them, and the next one goes over the same thing', () => {
+    const germans = (name: string, what: string) => place(name, `select ${what} x from orders o join customers c on c.id = o.customer where c.country = 'DE'`)
+    const places = [germans('v_orders', 'count(o.id)'), germans('v_sales', 'sum(o.amount)')]
+    expect(read(places).left.map(({ why }) => why.code)).toEqual(['no_thing', 'no_thing'])
+    const made: string[] = []
+    const ownThing = (object: BusinessObject) => { made.push(object.id); return thingOfRows(object, map) }
+    const { numbers, things, map: after } = readPlaces(places, { tables: tablesOf({}, 'postgresql', ALL), engine: null, objectOf: (id) => ID[id] ?? null, ownThing }, map)
+    expect(numbers.map(({ said }) => said)).toEqual([{ thing: 'order-as-one', formula: 'count()', where: 'customer.country == "DE"' }, { thing: 'order-as-one', formula: 'sum(net)', where: 'customer.country == "DE"' }])
+    expect([made, things.map(({ id }) => id), Object.keys(after.things), Object.keys(map.things)]).toEqual([['order'], ['order-as-one'], ['order-as-one'], []])
   })
   test('a place that nobody may read, a table that is not in the map and a rank are left with their reason', () => {
     const { numbers, left } = read([place('v_closed', null, { why: { code: 'text_closed' } }), place('v_pieces', 'select sum(pieces) pieces from lines'), place('v_ranks', 'select id, rank() over (order by amount desc) place from orders'), place(null, null, { kind: 'answer', id: 'answer 1' })])

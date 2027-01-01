@@ -10,7 +10,7 @@ import type { InformationClass } from '@nexgile/agent-spec/classes'
 import { askShape, type DataSchema, type Outside, type FormField } from '@nexgile/agent-spec/schema'
 import { type AgentEntry, type AnswerSourcesSpec, sourcesOf } from './agent.ts'
 import { askingOf, type MailSpec, type QuestionMailWords, type QuestionOutsideSpec } from './asks.ts'
-import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type PersonNames, type Shape } from './data.ts'
+import { dataOf, list, objectOf, optional, type AnswerClock, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type PersonNames, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
@@ -35,7 +35,7 @@ export const TRY_AGAIN_FIELDS = ['times', 'pause', 'longer', 'notAfter', 'errors
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
 export const STEP_FIELDS = {
-  ask: ['to', 'question', 'form', 'deadline', 'standIn', 'giveUp', 'mail', 'outside'],
+  ask: ['to', 'question', 'form', 'deadline', 'standIn', 'giveUp', 'clock', 'mail', 'outside'],
   choose: ['branches', 'otherwise'],
   branch: ['title', 'when', 'steps'],
   parallel: ['branches', 'atOnce'],
@@ -311,7 +311,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * @example
    * const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
    */
-  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; mail?: MailSpec<QuestionMailWords>; outside?: QuestionOutsideSpec } & StepOptions<I>): Step
+  ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration; clock?: AnswerClock; mail?: MailSpec<QuestionMailWords>; outside?: QuestionOutsideSpec } & StepOptions<I>): Step
   /**
    * Decides which way the case goes, with one condition: "yes" when it is true, "no" when it is not.
    * What the function of a branch gives back is there afterwards under the name of the branch: so the code after it can use a step of a branch.
@@ -711,7 +711,7 @@ function triggerOf(trigger: Trigger, index: number): unknown {
   const where = `triggers[${index}].input`
   const input = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ output: root('output', undefined, 'what has happened') }), (value) => passedOn(value, where)) : given
   return said({
-    id, title, kind, open_to: openTo, case_key: caseKey, about, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour, in_a_row: inARow }), proof, cron, time_zone: timeZone, when_missed: whenMissed,
+    id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour, in_a_row: inARow }), about, proof, cron, time_zone: timeZone, when_missed: whenMissed,
     connection, start, version, with: chosen === undefined ? undefined : passedOn(chosen, `triggers[${index}].with`), input: input === undefined ? undefined : passedOn(input, where), try_again: tryAgain === undefined ? undefined : againOf(tryAgain),
   })
 }
@@ -887,7 +887,7 @@ class Builder {
   ask(id: string, question: Record<string, unknown> & StepOptions) {
     if (!isGroup(question)) throw new DescriptionError(`The step "${id}" asks a person: { to: role('finance-lead'), question: '…', form: [{ id: 'note', label: 'What now?', kind: 'text' }], deadline: '48h' }.`)
     needs(question, 'to', 'question', 'form', 'deadline')
-    const { to, question: words, form, deadline, standIn, giveUp, mail, outside, ...options } = question
+    const { to, question: words, form, deadline, standIn, giveUp, clock, mail, outside, ...options } = question
     if (!Array.isArray(form)) throw new DescriptionError(`"form" of the step "${id}" is a list of fields: [{ id: 'note', label: 'What now?', kind: 'text' }].`)
     const fields = form.map((field: Record<string, unknown>, index) => {
       if (!isGroup(field)) throw new DescriptionError(`form[${index}] of the step "${id}" is a field: { id: 'note', label: 'What now?', kind: 'text' }.`)
@@ -895,7 +895,7 @@ class Builder {
       const { maxLength, maxBytes, options: choices, ...rest } = field
       return said({ ...rest, options: Array.isArray(choices) ? choices.map((choice) => ({ ...choice })) : choices, max_length: maxLength, max_bytes: maxBytes })
     })
-    return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp, ...askingOf({ mail, outside }, true) }), () => {
+    return this.add(id, 'ask', options, () => said({ to, question: templateText(words, `"question" of the step "${id}"`), form: fields, deadline, stand_in: standIn, give_up: giveUp, clock, ...askingOf({ mail, outside }, true) }), () => {
       let shape: unknown
       try {
         shape = askShape({ form: fields as unknown as FormField[], outside: isGroup(outside) ? (outside as Pick<Outside, 'enough' | 'yes'>) : undefined })

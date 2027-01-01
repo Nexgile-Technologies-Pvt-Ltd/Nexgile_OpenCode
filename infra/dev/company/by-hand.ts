@@ -94,11 +94,13 @@ export class ByHand {
     const { shipped, promised } = this.company.orders
     return this.orders(splits, (n) => (!isOnTime || (shipped[n]! >= 0 && shipped[n]! <= promised[n]!) ? 1n : 0n), (n) => (shipped[n]! < 0 ? null : shipped[n]!))
   }
-  activeCustomers(splits: readonly string[]): Map<string, bigint> {
+  /** `last`: with an order in so many days up to the last one, and that one is the first of them. Without it: at any time. */
+  activeCustomers(splits: readonly string[], last = Number.POSITIVE_INFINITY): Map<string, bigint> {
     const seen = new Set<string>()
     const { orders } = this.company
+    const first = dayOf(this.today) - last
     return this.sums((put) => this.ofOrders(splits, (n, to, keys) => {
-      if (!ByHand.counts(orders.state[n]!)) return
+      if (!ByHand.counts(orders.state[n]!) || this.dayOfOrder(n) <= first) return
       // one with two numbers stands there twice
       const one = JSON.stringify([keys, orders.customer[n]])
       if (!seen.has(one)) { seen.add(one); to(keys, 1n) }

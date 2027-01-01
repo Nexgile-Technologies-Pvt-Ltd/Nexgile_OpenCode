@@ -59,6 +59,15 @@ export const connectionsOfRead = ({ connection, call }: Asking): string[] => ('q
 /** Those of them whose rows are the answer. A search is answered by the documents, also where nobody can say of which customer they are. */
 export const answeringConnectionsOf = (read: Asking): string[] => ('search' in read.call ? [read.connection] : connectionsOfRead(read))
 
+/**
+ * Whether a question goes over the things of the map or to several sources, so that its plan is made where the agent runs. A thing can lie in one source alone: then there is no `across`, and the
+ * numbers over it are still those of the map.
+ */
+const isOverMap = ({ across, things }: Extract<Read['call'], { question: unknown }>): boolean => across !== undefined || things !== undefined
+/** The things and the connections of such a read. Undefined: each of its questions is one statement over the tables of one database. */
+export const overMapOf = (read: Pick<Read, 'connection' | 'call'>): { things: readonly string[]; connections: string[] } | undefined =>
+  'question' in read.call && isOverMap(read.call) ? { things: read.call.things ?? [], connections: connectionsOfRead(read) } : undefined
+
 /** An object about which a question can be, and the connection in which it lies. */
 export interface AskedObject {
   id: string
@@ -72,7 +81,7 @@ export function objectsAsked(read: Pick<Read, 'connection' | 'call'>, { objects,
   const { call } = read
   if (!('question' in call)) return []
   // with one connection the objects are of this one, and a mistake in it stays a mistake of the object
-  if (call.across === undefined) return call.question.map((id) => ({ id, connection: read.connection }))
+  if (!isOverMap(call)) return call.question.map((id) => ({ id, connection: read.connection }))
   const sources = new Set(connectionsOfRead(read))
   const own = <T>(all: Readonly<Record<string, T>>, id: string): T[] => (Object.hasOwn(all, id) ? [all[id]!] : [])
   const found = new Map<string, AskedObject>()

@@ -28,6 +28,7 @@ import { besideTime } from '../cards.ts'
 import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
+import { ActionsFound } from './ActionsFound.tsx'
 import { cardsFor, RunCards, useRunNumbers } from './RunCards.tsx'
 import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
 import { RunColumns } from './RunColumns.tsx'
@@ -163,6 +164,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           {mayMakeTests && (found?.runs ?? 0) > 0 && <LinkButton to={makePath(area.id, { filter })}>{t('runs.find.tests')}</LinkButton>}
         </div>
       </div>
+      {filter.search !== undefined && !before && <ActionsFound area={area} number={filter.search} />}
       {found && !found.isComplete && (
         <div className="mb-4">
           <Notice title={t(found.completeFrom === null ? 'runs.find.counting.none' : 'runs.find.counting', { at: found.completeFrom === null ? '' : timesIn(language, timeZone, found.completeFrom, found.completeFrom).moment(found.completeFrom) })}>{t('runs.find.counting.more')}</Notice>
@@ -333,7 +335,7 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
         onSearch(String(new FormData(event.currentTarget).get('search')).trim())
       }}
     >
-      <input name="search" type="search" maxLength={200} defaultValue={search} aria-label={t('runs.list.search')} placeholder={t('runs.find.search')} className={FIELD} />
+      <input name="search" type="search" maxLength={200} defaultValue={search} aria-label={t('runs.list.search')} placeholder={t('runs.list.search')} className={FIELD} />
       <Button type="submit" className="shrink-0">
         {t('runs.list.find')}
       </Button>

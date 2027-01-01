@@ -7,7 +7,7 @@
  * | `GET /v1/files/:key/meta`: name and version of a file | the widest (tier 3) |
  * | `GET /v1/files/:key/nodes`: what frames hold | the tightest (tier 1) |
  * | `GET /v1/images/:key`: addresses of their pictures | the tightest (tier 1) |
- * | `POST`, `DELETE /v2/webhooks` | tier 2 |
+ * | `POST`, `PUT`, `DELETE /v2/webhooks` | tier 2 |
  *
  * An account with a seat that only views may do the tightest calls a few times a month, so the file's version is asked
  * first, and frames are read together. When Figma asks for time (429), its `Retry-After` goes on in `BusyProblem`.
@@ -138,7 +138,7 @@ export async function readPicture(session: ConnectionSession, address: string): 
   }
 }
 
-const asJson = (method: 'POST' | 'DELETE', body?: object) => ({ method, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
+const asJson = (method: 'POST' | 'PUT' | 'DELETE', body?: object) => ({ method, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) })
 
 /** Makes the webhook of a file; null when the account may not (it needs to edit the file). */
 export async function makeWebhook(session: ConnectionSession, key: string, hook: { url: string; passcode: string }): Promise<string | null> {
@@ -161,6 +161,13 @@ async function webhookAt(session: ConnectionSession, key: string, url: string): 
   const { webhooks } = answerOf(res)
   const found = Array.isArray(webhooks) ? (webhooks as Json[]).find((one) => one?.endpoint === url) : undefined
   return (found && lineOf(found.id, 100)) || null
+}
+
+/** Tells Figma the address of a webhook that is there; false when it is not there any more, or not for this account. */
+export async function pointWebhook(session: ConnectionSession, id: string, url: string): Promise<boolean> {
+  const { status } = await session.request(`/v2/webhooks/${encodeURIComponent(id)}`, asJson('PUT', { endpoint: url }))
+  if (status !== 200 && status !== 404) throw new FigmaError('not_understood')
+  return status === 200
 }
 
 export async function removeWebhook(session: ConnectionSession, id: string): Promise<void> {

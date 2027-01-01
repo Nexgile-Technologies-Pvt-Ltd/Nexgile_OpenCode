@@ -25,7 +25,7 @@ import { QUALITY_ID, type QualityOfArea, type QualityRounds, qualityRoundsSchema
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, isAKey, KEY_SERVICES, nameIn, MOST_SECRETS, renewDay, SECRET_NAME, secretServicesSettings, secretSetting, type AzureAccess, type SecretServicesSettings, type SecretSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
-import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { assertAreaId, type FormerService, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { MOST_PLANNED, PLANNED_ID, type PlannedReports, plannedSchema, type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
@@ -50,6 +50,7 @@ import { checkGrpc, type GrpcSettings, grpcSettings } from './grpc/settings.ts'
 import { slipIn } from './settings-doubts.ts'
 import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
+import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
 export const DEFAULT_PORT = 4150
@@ -160,6 +161,8 @@ export interface AreaSettings {
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
   /** How the pages for employees look. They are there where the feature `chat` is on. */
   work: WorkLook
+  /** When people of the area work: days, hours and public holidays. Nothing in it: nobody has said anything about it. */
+  workingTime: WorkingTime
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
   memory: MemoryOfArea
   /** The places outside of this network in which its code and browsers may run (`outsidePlaces`). Null: each that an administrator connects. Empty: none, only the own boxes. */
@@ -202,6 +205,8 @@ export interface SignInSettings {
   parameters: Record<string, string>
   /** Programs that ask our agents (OPN-4) can come with a token of this service, made for `audience`. Null: only with an access key. */
   programs: { audience: string; scopes: string[] } | null
+  /** The sign-in services of before, the newest first, and how their people are found again (docs/agents/change-sign-in.md). Null: nobody has said whether there was one. */
+  formerly: FormerService[] | null
 }
 
 /** For one person on their own machine: `nexgile-agents dev` writes them. The Runtime then has no sign-in service, and everything is a test. */
@@ -372,6 +377,13 @@ function webAddress(value: string): URL | null {
 }
 const NOT_WEB = 'has to begin with https://, and has no name, password, "?" or "#" in it (http:// only for 127.0.0.1 and localhost)'
 export const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NOT_WEB)
+/** Who gives the numbers of the people, as a token writes it. */
+const Issuer = Web.transform((value) => value.replace(/\/+$/, ''))
+/** A sign-in service of before. `until` is the last day on which an address finds somebody. */
+const Former = z.discriminatedUnion('people', [
+  z.strictObject({ issuer: Issuer, people: z.literal('number') }),
+  z.strictObject({ issuer: Issuer, people: z.literal('address'), until: renewDay.transform((day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)) }),
+], { error: (issue) => (issue.code === 'invalid_union' ? 'says how somebody is found again: "number", when this service gives everybody the number that they had at the one before, or "address", by their email address' : undefined) })
 
 /** One of the five roles, or one that a package names, as `role:finance-lead` without `role:`. */
 export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -539,6 +551,7 @@ export const AREA_VALUES = {
   }),
   pageReading: pageReadingSchema,
   work: workSchema,
+  workingTime: workingTimeSchema,
   checks: z
     .record(
       z.string().regex(CHECK_ID, NO_CHECK_ID),
@@ -745,6 +758,7 @@ export function schemas({ folder, env }: SettingsSource) {
     tellsUse: AREA_VALUES.tellsUse.nullish().transform((v) => v ?? 'no'),
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
+    workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
@@ -826,7 +840,7 @@ export function schemas({ folder, env }: SettingsSource) {
       .transform((v): DevelopmentSettings | null => (v ? { ...v, people: Object.entries(v.people).map(([email, name]) => ({ email, name })) } : null)),
     signIn: z
       .strictObject({
-        issuer: Web.transform((v) => v.replace(/\/+$/, '')),
+        issuer: Issuer,
         clientId: text(),
         /** Missing for a client without one, which then proves itself by PKCE alone. */
         clientSecret: secret().optional(),
@@ -844,8 +858,15 @@ export function schemas({ folder, env }: SettingsSource) {
             scopes: z.array(z.string().max(500).regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/, 'is not a scope')).max(30).default([]),
           })
           .nullish(),
+        formerly: z.array(Former).max(10).nullish(),
       })
-      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null })),
+      .superRefine(({ issuer, formerly }, ctx) => {
+        for (const [index, one] of (formerly ?? []).entries()) {
+          if (one.issuer === issuer) ctx.addIssue({ code: 'custom', path: ['formerly', index, 'issuer'], message: 'is the sign-in service of today. Name the one of before' })
+          else if (formerly!.findIndex((other) => other.issuer === one.issuer) < index) ctx.addIssue({ code: 'custom', path: ['formerly', index, 'issuer'], message: 'stands here twice' })
+        }
+      })
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, idleMinutes: v.idleMinutes ?? null, programs: v.programs ?? null, formerly: v.formerly ?? null })),
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),

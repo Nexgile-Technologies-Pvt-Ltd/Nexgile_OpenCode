@@ -1082,7 +1082,7 @@ export class OrgStore {
     await this.holdOrg(tx)
     const member = await tx.named('orgs.invite_member_check')`
       select 1 from memberships m join users u on u.id = m.user_id
-      where m.org_id = ${tx.orgId} and u.primary_email = ${input.email}::citext and u.deleted_at is null`
+      where m.org_id = ${tx.orgId} and u.id in (select people_with_address(array[${input.email}::citext])) and u.deleted_at is null`
     if (member.length > 0) throw new ApiError('conflict', 'This person is already a member.', { details: { reason: 'already_member' } })
     await this.checkSeats(tx, { email: input.email })
     const now = this.clock()

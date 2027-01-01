@@ -35,7 +35,7 @@ export type KeptWay =
   | { by: 'key'; place: KeyPlace; /** Below the address: what answers whoever has a good key. */ test?: string }
 
 /** What a person has at a source. */
-export type Secret = { by: 'tokens'; access: string; refresh: string | null; expiresAt: string | null } | { by: 'key'; parts: Record<string, string> }
+export type Secret = { by: 'tokens'; access: string; refresh: string | null; expiresAt: string | null; /** The client that got them. */ client?: string } | { by: 'key'; parts: Record<string, string> }
 
 export const KEY_PART = 'key'
 export const BASIC_PARTS = ['user name', 'password'] as const

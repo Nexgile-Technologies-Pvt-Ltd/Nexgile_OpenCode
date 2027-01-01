@@ -19,6 +19,7 @@ import {
   type AreaActor, type AreaTx, beginKindJob, countWithoutKind, endKindJob, type EntryWithoutKind, getKindJob, giveKinds, holdKindJob, holdKindMoney, type KindFound, type KindJob, type KindPause, letGoKindJob, lettersWithoutKind,
   listWithoutKind, newHolder, noteKindJob, noteKindsGiven, pauseKindJob, restKindJob, resumeKindJob, settleKindMoney, stopKindJob, takeKindJob,
 } from '../store/index.ts'
+import { whereWaits } from '../waiting/index.ts'
 import { type ENTRY_KINDS, type MemoryRules } from './owners.ts'
 import { kindByWords, kindsOfArea } from './kinds.ts'
 import type { AgentMemoryOptions } from './memory.ts'
@@ -239,7 +240,7 @@ export class KindSorter {
   /** Goes on until the signal ends it, and gives back what it held. */
   async run(signal: AbortSignal): Promise<void> {
     const { areas, clock, store, log } = this.parts
-    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.sort(areaId, signal)).then(() => {}, (err: unknown) => {
+    await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas, where: whereWaits(this.parts, 'memory.kinds_where', ['memoryKindJobs']) }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.sort(areaId, signal)).then(() => {}, (err: unknown) => {
       if (!signal.aborted) log.warn('memory_kinds_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
     }), signal)
     for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoKindJob(tx, this.holder), 'memory.kinds_let_go').catch(() => {})

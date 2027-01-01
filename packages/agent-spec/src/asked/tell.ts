@@ -11,6 +11,7 @@ import { columnsIn, type Meaning, type Meant } from './meant.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
 import { PERIOD_HELP } from './periods.ts'
+import { whomItCounts } from './whom.ts'
 import { placeOf } from './things.ts'
 import { usualOf } from './usual.ts'
 import { fold, Question, wordsOf, type Term } from './words.ts'
@@ -209,7 +210,7 @@ function acrossLines(askable: Askable, numbers: readonly AskableAcross[]): strin
   const counts = Map.groupBy(open, ({ splits }) => splits)
   const usual = [...counts].filter(([, all]) => all.length > 1).sort(([, a], [, b]) => b.length - a.length)[0]?.[0]
   return [
-    ...(open.length > 0 ? [`Numbers of the company that are made of several systems${usual === undefined ? ':' : `. ${usual}${open.some(({ splits }) => splits !== usual) ? ' Where a line says something else, that counts.' : ''}`}`, ...open.map(({ one, splits }) => `${acrossLine(one)}${splits === usual ? '' : ` ${splits}`}`)] : []),
+    ...(open.length > 0 ? [`Numbers of the company that are made of several systems${usual === undefined ? ':' : `. ${usual}${open.some(({ splits }) => splits !== usual) ? ' Where a line says something else, that counts.' : ''}`}`, ...open.map(({ one, splits }) => `${acrossLine(askable, one)}${splits === usual ? '' : ` ${splits}`}`)] : []),
     ...(closed.length > 0 ? [`Numbers of which the person who asks may not see every part, so that there is none for them: ${closed.map(({ name, title }) => `${name} (${title})`).join(', ')}. Say so when they ask for one, and give no part of it.`] : []),
   ]
 }
@@ -221,15 +222,20 @@ function ofNoTable(askable: Askable, question: Question): string[] {
   return lines.length === 0 ? [] : [lines.join('\n')]
 }
 
+/** Before the condition that takes only those whom such a number counts. */
+export const WHOM = 'Whoever it counts, as a condition of a question:'
 /** In the line of a number that looks back by itself. */
 export const COUNTS_BACK = 'up to the day that you ask for, by itself.'
 /** Whoever names its days by hand gets a number of other days, so its line says which day it wants. */
-const backLine = (number: AskableAcross['number'], id: string): string => {
-  const back = number?.parts.find((part) => part.number === id)?.looksBack
-  return back === undefined ? '' : ` It counts over the ${back} ${COUNTS_BACK} So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.`
+const backLine = (askable: Askable, one: AskableAcross): string => {
+  const back = one.number?.parts.find((part) => part.number === one.id)?.looksBack
+  const those = back === undefined ? null : whomItCounts(askable, one)
+  return back === undefined ? '' : ` It counts over the ${back} ${COUNTS_BACK} So name that day alone, during('2026-12-31') for the end of 2026, and none when somebody asks how many there are now.${those === null ? '' : ` ${WHOM} ${those.condition}.`}`
 }
-const acrossLine = ({ id, name, title, description, unit, also: words, written: { formula, where }, number }: AskableAcross): string =>
-  `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(number, id)}`
+function acrossLine(askable: Askable, one: AskableAcross): string {
+  const { name, title, description, unit, also: words, written: { formula, where } } = one
+  return `- ${name}${unit === null ? '' : ` (in ${unit})`}: ${title}.${sentence(description)}${also(words)} It is ${formula}${where === null ? '' : ` of the rows with ${where}`}.${backLine(askable, one)}`
+}
 
 /** By what it can be split. A number can mostly take every column of a table, so the name of the table says it. What a thing brings together is told of the thing alone. */
 function splitsLine({ tables, overThings }: Askable, { number }: AskableAcross): string {

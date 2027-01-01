@@ -10,12 +10,13 @@ import type { Actor, BusinessMap } from '../entry/entry.ts'
 import { keyOf } from '../entry/entry.ts'
 import { mergeDrafts, withStanding, type Find, type MergeReport } from '../entry/merge.ts'
 import { textDigest } from '../entry/canonical.ts'
-import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
+import { isMasked, placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { isShortCode, looksPersonal, mayGiveExamples, saysWho } from './personal.ts'
 import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, sameNumberGuesses, textTableGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, QUESTIONS_PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type NumberGuess, type ThrownAway } from './model.ts'
 import { numberFind } from './numbers.ts'
 import { Names } from './names.ts'
+import { asDays, findDays, withDays, type DaysOfTable } from './written-days.ts'
 import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObjectAmong, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
 
 /** What was read so far. Keep it to go on after a break. It holds example values when the area allows them, and nothing of a row otherwise. */
@@ -23,6 +24,8 @@ export interface DraftProgress {
   version: 1
   tables: TableDescription[]
   notRead: NotRead[]
+  /** By the key of a table: the columns that hold days as digits. Nothing in what was kept before anybody looked for them. */
+  days?: Record<string, DaysOfTable>
   /** By the name of a question. Null: the database could not say it. */
   keys: Record<string, KeyAnswer | null>
   matches: Record<string, Matches | null>
@@ -62,7 +65,7 @@ export interface DraftOptions {
   signal?: AbortSignal
 }
 
-export type DraftStep = 'describe' | 'examples' | 'keys' | 'matches' | 'search' | 'model'
+export type DraftStep = 'describe' | 'examples' | 'days' | 'keys' | 'matches' | 'search' | 'model'
 
 export interface DatabaseDrafts {
   tables: TableDescription[]
@@ -125,14 +128,19 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     if (why) leaveOut(table, why)
     return why === null
   })
-  const readable = usable.filter((table) => table.readable)
+  const withValues = usable.filter((table) => table.readable)
   /** They become drafts of what the catalogue says. Nothing is counted in them, and no guess ends at them. */
-  const unread = unreadWithTies(usable.filter((table) => !table.readable), readable)
+  const unread = unreadWithTies(usable.filter((table) => !table.readable), withValues)
   for (const table of usable) if (!table.readable && !unread.includes(table)) leaveOut(table, 'unreadable')
   leftOut.sort((a, b) => order(a.table, b.table))
-  if (options.most !== undefined && readable.length + unread.length > options.most) throw new TooManyObjects(readable.length + unread.length)
+  if (options.most !== undefined && withValues.length + unread.length > options.most) throw new TooManyObjects(withValues.length + unread.length)
 
-  // 2. A key for each table, by counting when the table declares none
+  // 2. Days that are kept as digits. Nothing in the catalogue says it, and the rest goes by what a column holds
+  const days = (progress.days ??= {})
+  await eachOnce(withValues.filter((table) => !Object.hasOwn(days, tableKey(table))), atOnce, async (table) => { days[tableKey(table)] = await findDays(reader, table) }, async (done) => { report('days', done, withValues.length); await save() })
+  const readable = withValues.map((table) => withDays(table, days[tableKey(table)]))
+
+  // 3. A key for each table, by counting when the table declares none
   const names = new Names(readable)
   const keys: DatabaseDrafts['keys'] = new Map()
   const keyless = readable.filter((table) => { const key = declaredKey(table); keys.set(tableKey(table), key ? { columns: key, by: 'key' } : null); return !key })
@@ -145,9 +153,11 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   }
   for (const table of unread) { const key = declaredKey(table); keys.set(tableKey(table), key ? { columns: key, by: 'key' } : null) }
   // A key that was found by counting can be the other end of a link, like one that is declared
-  const tables = readable.map((table) => { const key = keys.get(tableKey(table)); return key?.by === 'match' ? { ...table, primaryKey: key.columns } : table })
+  const described = readable.map((table) => { const key = keys.get(tableKey(table)); return key?.by === 'match' ? { ...table, primaryKey: key.columns } : table })
+  // from here on a day is a day, whatever the type of its column is: it leads to nothing, as the number that it stands in would
+  const tables = described.map(asDays)
 
-  // 3. Links: declared, then by names and values
+  // 4. Links: declared, then by names and values
   const declared = keyLinks([...tables, ...unread])
   const unseen = new Set(unread.map(tableKey))
   const asked = linkQuestions(tables, declared.links)
@@ -201,7 +211,7 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     }
   }
 
-  // 4. The model, for what is left
+  // 5. The model, for what is left
   const meanings: DatabaseDrafts['meanings'] = new Map()
   const numbers: NumberGuess[] = []
   const prompt = options.questions ? QUESTIONS_PROMPT_VERSION : PROMPT_VERSION
@@ -240,11 +250,23 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
     }
   } else decided = { ...decided, questions: [...decided.questions, ...asked.questions] }
 
-  for (const table of tables) if (table.someRowsOnly) decided.questions.push({ code: 'some_rows_only', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" has rules for its rows, and this account sees only some of them, or none. What was found here is about those. Does an agent need the others?` })
+  for (const table of tables) if (table.someRowsOnly) decided.questions.push({ code: 'some_rows_only', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" has rules for its rows, and the database shows this account only those that they let through. What was found here is about those. Does an agent need the others?` })
+  for (const table of tables) decided.questions.push(...maskQuestions(table))
   for (const table of tables) if (isNamedLikeCopy(table)) decided.questions.push({ code: 'maybe_copy', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `"${placeOf(table)}" is named like a copy, and no table was found that it is a copy of. Is it still in use?` })
   for (const table of unread) decided.questions.push({ code: 'unreadable', table: { schema: table.schema, name: table.name }, place: placeOf(table), text: `Nobody has looked at a row of "${placeOf(table)}", because the account may not read it. This draft says only what the database says about the table. Is it needed for this process? Then somebody has to give the account the right to read it.` })
   for (const one of leftOut) if (one.why === 'no_right' || one.why === 'unreadable') decided.questions.push({ code: 'unreadable', table: one.name, place: one.table, text: `The account may not read "${one.table}". Is it needed for this process? Then somebody has to give the account the right to read it.` })
-  return { tables: [...tables, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links: [...declared.links, ...decided.links], keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
+  return { tables: [...described, ...unread].sort((a, b) => order(placeOf(a), placeOf(b))), links: [...declared.links, ...decided.links], keys, meanings, numbers, questions: decided.questions, leftOut, outside: declared.outside, dropped: decided.dropped, notCompared: byValue.notCompared, thrown, unanswered, usage: progress.usage, model }
+}
+
+/** Columns in whose place the database shows something else. Nobody who reads the draft could see it: a hidden amount is a plain 0. */
+function maskQuestions(table: TableDescription): OpenQuestion[] {
+  const named = (is: (column: ColumnDescription) => boolean) => new Intl.ListFormat('en').format(table.columns.filter(is).map(({ name }) => `"${name}"`))
+  const [sure, maybe] = [named(isMasked), named(({ masked }) => masked === 'maybe')]
+  const question = (text: string): OpenQuestion => ({ code: 'masked', table: { schema: table.schema, name: table.name }, place: placeOf(table), text })
+  return [
+    ...(sure === '' ? [] : [question(`The database does not show this account what stands in ${sure} of "${placeOf(table)}": it gives something else in its place, such as 0 or "xxxx" (a mask). Does an agent need it? Then somebody has to give the account the right to see it.`)]),
+    ...(maybe === '' ? [] : [question(`The database has a mask for ${maybe} of "${placeOf(table)}", and does not say whether this account gets the real value. Look at a few rows with this account: is it the real one?`)]),
+  ]
 }
 
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)

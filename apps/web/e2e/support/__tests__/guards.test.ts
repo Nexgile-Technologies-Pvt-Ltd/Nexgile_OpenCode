@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, isOnlyLookedAt, NIGHTLY_GITHUB_ORIGINS, noteTakenAway, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
+import en from '../../../../../packages/shared/src/i18n/locales/en.json'
+import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, CUT_OFF, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, isOnlyLookedAt, NIGHTLY_GITHUB_ORIGINS, noteTakenAway, OFFLINE_ERRORS, RequestGuard, type CspViolation, type Pattern } from '../guards.ts'
 import { stackFromEnv } from '../stack.ts'
 
 const message = (type: string, text: string, url?: string) => ({ type: () => type, text: () => text, location: () => ({ url }) })
@@ -37,9 +38,22 @@ describe('ConsoleGuard', () => {
     p.emit('console', message('error', NOT_FOUND, at('ws-1')))
     noteTakenAway('ws-1')
     for (const rest of ['/shared-chats/270101-calm-river', '', '?with=all']) p.emit('console', message('error', NOT_FOUND, at('ws-1', rest)))
+    const asked = (id: string) => `http://localhost:5180/api/v1/orgs/o/budgets/mine/chat?workspaceId=${id}&threadId=thr_1`
+    p.emit('console', message('error', NOT_FOUND, asked('ws-1')))
     const BROKEN = 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)'
     for (const [text, url] of [[NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]] as const) p.emit('console', message('error', text, url))
     expect(guard.problems().map(({ text, where }) => [text, where])).toEqual([[NOT_FOUND, at('ws-1')], [NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]])
+  })
+
+  it('what a page had asked a workspace a moment before the test deletes it gets no answer; a connection that ends at another time counts', () => {
+    const p = Object.assign(page(), { url: () => 'http://localhost:5180/orgs/o/workspaces/ws-7/shared-chats/270101-calm-river' })
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('pageerror', new Error(CUT_OFF))
+    noteTakenAway('ws-7')
+    p.emit('pageerror', new Error(CUT_OFF))
+    p.emit('pageerror', new Error('x is undefined'))
+    expect(guard.problems().map(({ text }) => text)).toEqual([CUT_OFF, 'x is undefined'])
+    expect(CUT_OFF).toBe(en['workbench.fileError.connection'])
   })
 
   it('a 404 about an organisation that another test deleted is no mistake of the page; every other 404 is', () => {

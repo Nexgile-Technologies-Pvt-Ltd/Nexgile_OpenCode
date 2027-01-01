@@ -148,6 +148,7 @@ export function NewCustomAgentDialog({
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('agents.new.id')}
             <Input
+              spellCheck={false}
               value={effectiveId}
               onChange={(e) => { setId(e.target.value); setIdEdited(true) }}
               placeholder="code-reviewer"

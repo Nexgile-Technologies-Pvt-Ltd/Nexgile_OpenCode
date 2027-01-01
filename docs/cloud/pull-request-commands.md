@@ -20,7 +20,7 @@ Whoever runs Nexgile turns this on for an organisation first: until then the pag
 - Only the first line that has words counts, and it has to begin with `/nexgile`, in any letters. So a quoted command, one in a code
   block and one further down start nothing.
 - `review`, `drift`, `stop` and `help` are commands when they stand alone on that line. `/nexgile stop using floats here` is a task.
-- A comment that is changed later starts nothing. Write a new one.
+- A comment that is changed later starts nothing. Write a new one. On GitHub and GitLab others than its writer can change a comment. So when it says something else by the time Nexgile reads it, some seconds after it was written, nothing starts either, and the answer says so.
 - `/nexgile fix` below a finding of the automatic review belongs to the review, as before. Anywhere else "fix" is a task.
 
 ## Who may write one

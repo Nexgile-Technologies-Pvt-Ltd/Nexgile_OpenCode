@@ -11,6 +11,7 @@ import { textArray } from '../modules/directory/store.ts'
 import type { KnownTable, TableState } from './seen.ts'
 import { withoutLists } from './statement/lists.ts'
 import type { Uses } from './statement/uses.ts'
+import { holdsWords } from '../text-search/looked-for.ts'
 
 export interface CataloguePlace {
   /** What stands before the schema in the whole name of a table. */
@@ -378,16 +379,12 @@ export interface TableEntryRow extends DataTableName {
   hidden: number
   state: TableState
 }
-/** The words of a search, each to be found somewhere in the whole name or in what is said about the table. */
-export const like = (word: string): string => `%${word.replace(/[\\%_]/g, '\\$&')}%`
-
 export async function pageOfTables(tx: OrgTx, connectionId: string, { query, schema, state, isAsked, after, limit }: TablePage): Promise<TableEntryRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.tables_page')<TableEntryRow>`
     select t.schema_name as schema, t.name, t.kind, t.about, case when ${isAsked} and t.state <> 'seen' then null else t.row_count end as rows, jsonb_array_length(t.columns) as columns, (select count(*)::int from jsonb_object_keys(t.hidden)) as hidden, t.state from data_tables t
     where t.org_id = ${tx.orgId} and t.connection_id = ${connectionId} and (${!isAsked && state !== 'seen'} or t.state in ('seen', 'own_rows')) and (${state !== 'to_look_at'} or t.state in ('look_at_view', 'lost_rule'))
       and (${state !== 'rows_not_set'} or t.state = 'rows_not_set') and (${state !== 'chosen'} or t.state <> 'not_chosen')
-      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and (t.schema_name || '.' || t.name || ' ' || coalesce(t.about, '')) ilike all (${textArray(words)}::text[])
+      and (${schema ?? null}::text is null or t.schema_name = ${schema ?? null}::text) and ${holdsWords(tx, tx.fragment`concat_ws(' ', t.schema_name || '.' || t.name, t.about)`, query)}
       and (${after?.schema ?? null}::text is null or (t.schema_name, t.name) > (${after?.schema ?? null}::text, ${after?.name ?? null}::text))
     order by t.schema_name, t.name limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -586,13 +583,12 @@ export interface QuestionPage {
   asker: Asker
 }
 export async function pageOfQuestions(tx: OrgTx, { connectionId, workspaceId, sessionId, askedBy, across, state, query, after, limit, asker }: QuestionPage): Promise<QuestionRow[]> {
-  const words = (query ?? '').split(/\s+/).filter(Boolean).slice(0, 10).map(like)
   const rows = await tx.named('data.questions_page')<QuestionRow>`
     select ${questionColumns(tx)} from data_questions q
     where q.org_id = ${tx.orgId} and (${connectionId ?? null}::uuid is null or q.connection_id = ${connectionId ?? null}::uuid) and (${workspaceId ?? null}::uuid is null or q.workspace_id = ${workspaceId ?? null}::uuid)
       and (${sessionId ?? null}::text is null or q.session_id = ${sessionId ?? null}::text) and (${askedBy ?? null}::uuid is null or q.user_id = ${askedBy ?? null}::uuid) and (${state ?? null}::text is null or q.state = ${state ?? null}::text)
       and (${across?.id ?? null}::uuid is null or (q.across_id = ${across?.id ?? null}::uuid and q.part = ${across?.part ?? null}::text))
-      and (q.title || ' ' || q.statement) ilike all (${textArray(words)}::text[]) and (${asker.manages} or exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id and ${isOpenFor(tx, asker)}))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', q.title, q.statement)`, query)} and (${asker.manages} or exists (select 1 from data_connections c where c.org_id = q.org_id and c.id = q.connection_id and ${isOpenFor(tx, asker)}))
       and (${after?.at ?? null}::timestamptz is null or (q.asked_at, q.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by q.asked_at desc, q.id desc limit ${limit}`
   return rows.map((row) => ({ ...row }))

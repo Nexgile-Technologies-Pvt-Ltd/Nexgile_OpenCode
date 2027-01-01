@@ -210,6 +210,41 @@ test('with Tab in a notice that stands behind another one, both of them open (#2
   await expect(page.locator('[data-sonner-toast][data-expanded="true"]')).toHaveCount(0)
 })
 
+test('a notice gives way to what the keyboard is on, and who goes back from it to the page sees where they are (#2215)', async ({ page, org }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
+  // a page that is longer than the window, with something to press where a notice comes and something at its end
+  await page.locator('main').evaluate((main) => {
+    const part = document.createElement('div')
+    part.style.position = 'relative'
+    part.innerHTML = '<div><a href="#there">What is there</a></div><div style="height: 2000px"></div><button type="button">The last one</button>'
+    main.append(part)
+    Object.assign((part.firstElementChild as HTMLElement).style, { position: 'absolute', right: '60px', top: `${innerHeight - 80 - part.getBoundingClientRect().top}px` })
+  })
+  const [there, last] = [page.getByRole('link', { name: 'What is there' }), page.getByRole('button', { name: 'The last one' })]
+  const isOn = (one: Locator) => one.evaluate((it) => it === document.activeElement)
+  await page.getByLabel(en('web.orgs.create.slug'), { exact: true }).focus()
+  await devNotify(org, org.owner.email, 'git.token_expiring', { label: 'First' })
+  const notice = toasts(page).filter({ hasText: 'First' })
+  await expect(notice).toBeVisible()
+
+  const isOverIt = async () => {
+    const [on, over] = [(await there.boundingBox())!, (await notice.boundingBox())!]
+    return over.y < on.y + on.height && over.y + over.height > on.y && over.x < on.x + on.width && over.x + over.width > on.x
+  }
+  await expect.poll(isOverIt).toBe(true)
+  for (let press = 0; press < 40 && !(await isOn(there)); press++) await page.keyboard.press('Tab')
+  await expect(there).toBeFocused()
+  await expect.poll(isOverIt).toBe(false)
+
+  // the notices stand at the end of the page, so Shift+Tab goes from them to its last button
+  await page.keyboard.press('Alt+KeyT')
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[data-sonner-toaster]'))).toBe(true)
+  for (let press = 0; press < 6 && !(await isOn(last)); press++) await page.keyboard.press('Shift+Tab')
+  await expect(last).toBeFocused()
+  await expect(last).toBeInViewport()
+})
+
 test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the title, the count is read out; HTML in a title stays text', async ({ page, org, fakeGithub }) => {
   noDialogs(page)
   const workspace = await ownWorkspace(org, fakeGithub)

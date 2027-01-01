@@ -20,6 +20,7 @@ import { addAreaEvent } from '../record/index.ts'
 import {
   type AreaTx, documentsToMatch, dropNamed, forgetRecords, getArea, holdRecordKind, keepBase, letGoRecordKinds, noteRecordKind, noteRecordProblem, putDocumentRecords, type RecordKindRow, type RecordRow, type Store, sureRecords, takeRecordKind,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { isNone, type RecordDoor } from './door.ts'
 import type { RecordSeals } from './seals.ts'
 import { headOf, type RecordSource } from './source.ts'
@@ -83,12 +84,14 @@ interface Compared {
 export class RecordKeeper {
   private readonly holder = Bun.randomUUIDv7()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   private readonly heldMs: number
   private readonly closed: Pick<OwnProcess, 'run'>
 
   constructor(private readonly parts: RecordKeeperParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
     this.closed = parts.closed ?? ownProcess(IN_TEXT_PROCESS)
+    this.where = whereWaits(parts, 'records.where', ['recordKinds'])
   }
 
   ring(): void {
@@ -101,7 +104,7 @@ export class RecordKeeper {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) {
+      for (const areaId of await this.where.among(areas())) {
         void works.run(areaId, () => this.compareAll(areaId, signal).catch((err: unknown) => {
           if (!signal.aborted) log.warn('document_records_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
         }))

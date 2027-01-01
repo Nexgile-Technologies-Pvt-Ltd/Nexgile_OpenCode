@@ -12,6 +12,7 @@ import { closedSources } from '../../knowledge/shared/rule.ts'
 import { validityMarksOf } from '../../knowledge/validity/store.ts'
 import { withdrawnOf } from '../../knowledge/withdrawals/store.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 export interface ChosenPaper {
   fileId: string
@@ -60,7 +61,7 @@ const SHOWN = 30
 const LOOKED_AT = 400
 /** Folders and sources with at least one file that this person may open, and files, by their names. `id`: only this one. */
 export async function paperChoices(tx: OrgTx, userId: string, search: string): Promise<CompanyMapDraftPaperChoice[]> {
-  const words = search.trim().toLowerCase()
+  const words = search
   const [sources, folders, files] = [await choices(tx, userId, { kind: 'source', words }), await choices(tx, userId, { kind: 'folder', words }), await filesBy(tx, userId, words)]
   // some of each, so that a company with a thousand folders still sees its files
   const few = [...sources.slice(0, 8), ...folders.slice(0, 8)]
@@ -72,7 +73,7 @@ async function choices(tx: OrgTx, userId: string, { kind, id = null, words = '' 
   const rows = await tx.readFilesAs({ userId }, () => tx.named('company_map.paper_places')<{ id: string; name: string; projectId: string | null; files: string[] }>`
     with recursive places (id, name, project_id, at) as (
       select p.id, p.name, p.project_id, p.id from ${isFolder ? tx.fragment`knowledge_folders` : tx.fragment`knowledge_sources`} p
-      where p.org_id = ${tx.orgId} and (${id}::uuid is null or p.id = ${id}::uuid) and strpos(lower(p.name), ${words}) > 0
+      where p.org_id = ${tx.orgId} and (${id}::uuid is null or p.id = ${id}::uuid) and ${holdsWords(tx, tx.fragment`p.name`, words)}
       union select p.id, p.name, p.project_id, f.id from places p join knowledge_folders f on f.parent_id = p.at where f.org_id = ${tx.orgId} and ${isFolder})
     select p.id, p.name, p.project_id as "projectId", array_agg(f.id) as files from places p join knowledge_files f on f.org_id = ${tx.orgId} and ${isFolder ? tx.fragment`f.folder_id = p.at` : tx.fragment`f.source_id = p.id`} and f.status <> 'deleted'
     group by p.id, p.name, p.project_id order by lower(p.name), p.id limit ${LOOKED_AT}`)
@@ -89,7 +90,7 @@ async function choices(tx: OrgTx, userId: string, { kind, id = null, words = '' 
 
 async function filesBy(tx: OrgTx, userId: string, words: string): Promise<CompanyMapDraftPaperChoice[]> {
   const rows = await tx.readFilesAs({ userId }, () => tx.named('company_map.paper_files')<{ id: string; name: string }>`
-    select f.id, f.name from knowledge_files f where f.org_id = ${tx.orgId} and f.status in ('ready', 'processing') and strpos(lower(f.name), ${words}) > 0
+    select f.id, f.name from knowledge_files f where f.org_id = ${tx.orgId} and f.status in ('ready', 'processing') and ${holdsWords(tx, tx.fragment`f.name`, words)}
     order by f.updated_at desc, f.id limit ${LOOKED_AT}`)
   const open = await readableKnowledgeFiles(tx, userId, rows.map(({ id }) => id))
   const own = rows.filter(({ id }) => open.has(id)).slice(0, SHOWN)

@@ -152,6 +152,7 @@ export function PersonalComposer({ workspace, org, slug, userId, draft, canAddRe
             }}
             autoFocus
             rows={1}
+            enterKeyHint="send"
             dir="auto"
             className="min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-copy text-foreground outline-none placeholder:text-tertiary [field-sizing:content] max-h-[25dvh]"
             aria-label={t('cloud.cowork.prompt')}

@@ -14,6 +14,7 @@ import { columnOf, isUnique, placeOf, tableKey, type ColumnDescription, type Tab
 import { isOrder } from './fields.ts'
 import { comparable, linkName, type LinkGuess, type TableLink } from './links.ts'
 import type { TableMeaning, ValueWord } from './objects.ts'
+import { DAY_AS } from './written-days.ts'
 
 /** Goes into the source of each draft. A change of the instructions below gets a new number. */
 export const PROMPT_VERSION = 'from-sql/2'
@@ -168,6 +169,7 @@ export function tableForModel(table: TableDescription, links: readonly TableLink
     columns: table.columns.map((column) => ({
       name: column.name,
       type: column.type,
+      ...(column.written ? { holds: `a day, written as ${DAY_AS[column.written.as]}` } : {}),
       ...withComment(column.comment),
       ...(column.choices ? { choices: column.choices.slice(0, 20) } : {}),
       ...(column.examples && column.examples.length > 0 ? { examples: column.examples.slice(0, 20) } : {}),

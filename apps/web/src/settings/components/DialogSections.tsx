@@ -4,7 +4,7 @@ import { keepNoticesInView } from './notices-in-view'
 export { showDialog } from './show-dialog'
 
 export const DIALOG_SURFACE = 'm-auto w-[calc(100vw-2rem)] rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim'
-export const DIALOG_SCROLL_LAYOUT = 'flex max-h-[calc(100dvh-3rem-2px)] min-w-0 flex-col'
+export const DIALOG_SCROLL_LAYOUT = 'flex max-h-[calc(var(--seen,100dvh)-3rem-2px)] min-w-0 flex-col'
 
 /** `beside`: a small button after the title, which is not part of the dialog's name. */
 export function DialogSections({ titleId, title, beside, children, actions }: { titleId: string; title: ReactNode; beside?: ReactNode; children: ReactNode; actions?: ReactNode }) {

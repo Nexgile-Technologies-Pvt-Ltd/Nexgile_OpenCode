@@ -1302,7 +1302,7 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
   const job = input.job?.toLowerCase() ?? null
   const run = input.recovery ?? null
   const isOfOne = chat !== null || job !== null
-  const ofChat = chat ? tx.fragment`s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}` : tx.fragment`true`
+  const ofChat = chat ? tx.fragment`s.source = 'agent' and s.id in (select suggestions_of_agent_chat(${chat}))` : tx.fragment`true`
   const ofOne = tx.fragment`(${ofChat} and ${job ? tx.fragment`s.project_id = ${projectId} and s.source = 'agent' and s.source_ref->>'agentRunId' = ${job}` : tx.fragment`true`})`
   const after = input.after ?? null
   // the order's key, the same six columns either way (row comparison needs no nulls)
@@ -1317,7 +1317,7 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
           where s.org_id = ${tx.orgId} and ${ofOne}
           union all
           select t.document_id, c.created_at, false from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
-          where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chat} and c.deleted_at is null
+          where c.org_id = ${tx.orgId} and c.source = 'agent' and c.id in (select comments_of_agent_chat(${chat})) and c.deleted_at is null
         ) x group by x.document_id
       ) cf on cf.document_id = d.id`
     : run

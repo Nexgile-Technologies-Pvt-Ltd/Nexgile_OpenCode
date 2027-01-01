@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chatLookPath, readWorkspaceLook, workspaceLookPath } from '@nexgile/shared/look-back/node'
 import { updateProject } from '@nexgile/shared/projects'
@@ -303,6 +303,10 @@ describe('what is kept', () => {
     writeFileSync(workspaceLookPath(world.root), 'oh')
     expect(() => world.look.setForAll(world.workspace, true, MIA)).toThrow('cannot be read')
     expect(readFileSync(workspaceLookPath(world.root), 'utf8')).toBe('oh')
+    // it is there and does not open
+    rmSync(workspaceLookPath(world.root))
+    mkdirSync(workspaceLookPath(world.root))
+    expect(() => world.look.setForAll(world.workspace, true, MIA)).toThrow('cannot be read')
   })
 
   it('looks at every chat only where somebody turned it on, and says who did only to the audit log', () => {

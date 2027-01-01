@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import { WIKI_DEFAULTS } from '@nexgile/platform-client'
 import type { Wiki, WikiBlock, WikiEntry, WikiHit, WikiLines, WikiPage, WikiProblem, WikiRun, WikiSection } from '@nexgile/platform-client'
 import { filePage } from '../specs/repo-sync/host-pages.ts'
+import { folded } from '../text-search/looked-for.ts'
 import type { WikiEnv } from './env.ts'
 import { isSameRange, type LineRange } from './lines.ts'
 import type { SectionLines } from './merge.ts'
@@ -130,9 +131,9 @@ const SEARCH_WORDS = 10
 /** A piece of the text with one of the words in it. */
 export function snippetOf(body: string, words: readonly string[]): string {
   const text = plainOf(body.replace(/\[\[[^\]\n]*\]\]/g, '').replace(/^[^\S\n]*#{1,6}[^\S\n]+/gm, '').replace(/^[^\S\n]*(?:```|(?:\|[^\S\n]*)?-{3})[^\n]*$/gm, ''))
-  const lower = text.toLowerCase()
-  const found = words.map((word) => lower.indexOf(word.toLowerCase())).filter((at) => at >= 0)
-  const start = found.length === 0 ? 0 : Math.max(0, Math.min(...found) - 60)
+  const wanted = words.map(folded).filter((word) => word !== '')
+  const at = [...text.matchAll(/\S+/g)].find(([one]) => wanted.some((word) => folded(one).includes(word)))?.index
+  const start = at === undefined ? 0 : Math.max(0, at - 60)
   const from = start === 0 ? 0 : text.indexOf(' ', start) + 1
   const piece = text.slice(from, from + SNIPPET_CHARS)
   const end = from + SNIPPET_CHARS < text.length ? piece.replace(/\s\S*$/, '') : piece

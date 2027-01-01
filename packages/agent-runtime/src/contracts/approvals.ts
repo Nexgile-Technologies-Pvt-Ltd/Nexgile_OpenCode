@@ -1,3 +1,5 @@
+import type { AnswerClock } from '@nexgile/agent-spec/schema'
+import type { AnswerTimes } from '@nexgile/agent-spec/work-times'
 import type { PackageKind } from './benches.ts'
 import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
@@ -19,6 +21,19 @@ export interface AskedPeople {
   deadline: Time
   /** When it is over without an answer. That is a no. */
   end: Time
+  /** Which part of the time counts, as the package says it. Both times above go by it already, and so do the reminders. Without it, every hour counts. */
+  clock?: AnswerClock
+  /**
+   * The Runtime asks this by itself, and no package has said for how long. Its two times are lengths of every hour then. Once the area has said when its people
+   * work, they become as many working days.
+   */
+  ours?: true
+}
+
+/** How the time of an answer runs in an area. Whoever asks works out with it when the time is over. */
+export interface RunsTime {
+  /** Without it, as where nobody has said when people work. */
+  times?(areaId: string, clock: AnswerClock | undefined): AnswerTimes
 }
 
 /** As in the format of a package (`MAIL_KINDS`, `MAIL_LANGUAGES`): the kinds of values that an area has to allow, and the languages around the words. */
@@ -203,7 +218,7 @@ export interface ApprovalDecision {
  * Asks people whether an action may be done (GTW-4). No answer is never a yes. When it is decided or over, the run gets the signal
  * `approvalSignal(approvalId)` with the state as its value.
  */
-export interface Approvals {
+export interface Approvals extends RunsTime {
   /**
    * Asks. The people see it at once.
    *
@@ -319,7 +334,7 @@ export interface Question {
 }
 
 /** Asks a person for something that nobody else knows (GTW-4). The run gets the signal `questionSignal(questionId)` with the question. */
-export interface Questions {
+export interface Questions extends RunsTime {
   /**
    * Asks.
    *

@@ -30,10 +30,10 @@ const NONE: Row = { rounds: 0, levels: 0 }
 /** When somebody may have worked on something, so that what has happened at `at` is the answer. */
 export const timeBefore = (at: Date): { from: Date; until: Date } => ({ from: new Date(at.getTime() - ANSWERS_WITHIN_MS), until: new Date(at.getTime() + SLACK_MS) })
 
-/** `done`: who has worked on these things in `timeBefore(at)`, the last one first. `isItself`: of the things, by their digests. */
+/** `done`: who has worked on these things in `timeBefore(at)`. `isItself`: of the things, by their digests. */
 export function rowOf(things: ReadonlyMap<string, Pick<ThingHere, 'isItself'>>, done: readonly DoneThing[], at: Date): Row {
   const row = { ...NONE }
-  for (const one of done) {
+  for (const one of done.toSorted((a, b) => b.doneAt.getTime() - a.doneAt.getTime())) {
     const isMadeByIt = one.isMade && things.get(one.thing)?.isItself === true && at.getTime() <= one.doneAt.getTime() + SLACK_MS
     if (isMadeByIt) row.levels = Math.max(row.levels, one.levels + 1)
     else {

@@ -263,6 +263,23 @@ describe('a number of three sources', () => {
     expect((await worth(one(), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ first: 100.1, second: 20 })
     expect((await worth(one({ field: 'state', equals: 'second' }), 'turnover', { by: ['ticket.state'] }, rows)).values).toEqual({ '': 100.1, second: 20 })
   })
+  test('counts who did something once, and who never did is the difference', async () => {
+    const rows = small()
+    rows.debtor!.push(['0000000015', 'Never bought', 'DE', '1'])
+    rows.invoice!.push(['10', '4', '0000000012', '2026-12-05', null, '7', 'open', 'false'], ['10', '5', '0000000099', '2026-12-05', null, '7', 'open', 'false'])
+    const all = 'count_different(debtor.kunnr)'
+    const own = withNumbers(Object.fromEntries(Object.entries({
+      bought: { formula: all, where: 'invoice.state != "closed"' }, 'by-day': { formula: all, day: 'invoice.booked' }, never: { formula: `${all} - count_different(debtor.kunnr, not is_missing(invoice.no))` }, smallest: { formula: 'min(debtor.credit)', where: 'invoice.state == "open"' },
+    }).map(([id, more]) => [id, { thing: 'customer', unit: undefined, ...more }])))
+    const of = async (id: string, more: Parameters<typeof worth>[2] = {}) => (await worth(own, id, more, rows)).values
+    expect(await of('bought')).toEqual({ '': 2 })
+    expect(await of('bought', { by: ['customer.country'] })).toEqual({ DE: 1, AT: 1, '': 0 })
+    // one customer with two invoices is there in each of their months, and once in all
+    expect(await of('by-day', { day: 'month' })).toEqual({ '2026-11': 1, '2026-12': 3 })
+    expect(await of('by-day')).toEqual({ '': 3 })
+    expect(await of('never')).toEqual({ '': 1 })
+    expect(await of('smallest')).toEqual({ '': 5 })
+  })
   test('asks nothing when a part of it lies where this person may not ask, and does not say where', async () => {
     const own = withNumbers({ ...numbers, 'of-each': { thing: 'customer', formula: '1 + each' }, 'of-of-each': { thing: 'customer', formula: 'of_each * 2' } })
     for (const id of ['each', 'of-each', 'of-of-each']) {

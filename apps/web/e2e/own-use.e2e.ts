@@ -452,8 +452,9 @@ test('@speed 1,000 chats are shown in under a second; more of them on a press; o
   await page.locator('[data-use-more]').click()
   await expect(rows).toHaveCount(2 * OWN_USE_LIMITS.page)
   const search = page.getByLabel(u('search'))
+  // each word counts for itself, wherever it stands: 77, 177 … 977 and 770 to 779
   await search.fill('number 77')
-  await expect(rows).toHaveCount(11)
+  await expect(rows).toHaveCount(19)
   await search.fill('nothing like this')
   await expect(page.locator('[data-use-none-found]')).toHaveText(u('noneFound'))
 

@@ -1243,6 +1243,7 @@
  * In which organisations a program on somebody's computer can ask the company map (USE-2: one route, 1 KB) makes it 2,355 KB and 580 KB.
  * The goals of workstreams that a number of the company map measures (USE-6: one route, 1 KB) make it 2,357 KB and 580 KB.
  * What a page that broke in the browser says to the log, under the number that the person reads (END-5: one route, 1 KB), makes it 2,359 KB and 580 KB.
+ * Another sign-in service for a Runtime that Nexgile hosts (END-5: whether its people are the same, until when they are found, and whose addresses count) makes it 2,360 KB and 581 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1258,7 +1259,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2360 * 1024, gzipBytes: 582 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2361 * 1024, gzipBytes: 582 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

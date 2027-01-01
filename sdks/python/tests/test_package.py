@@ -676,6 +676,14 @@ def test_durations(value: str | timedelta, text: str) -> None:
     assert duration_text(value) == text
 
 
+def test_hours_of_work_are_written_in_hours() -> None:
+    # a day of work has not 24 hours, so a package that counts hours of work has no days
+    assert duration_text(timedelta(days=2), "working_hours") == "48h"
+    assert duration_text(timedelta(days=2), "working_days") == "2d"
+    asked = computing.asked(role("lead"), timedelta(hours=24), give_up=timedelta(minutes=2000), clock="working_hours")
+    assert asked.value == {"to": "role:lead", "deadline": "24h", "give_up": "2000m", "clock": "working_hours"}
+
+
 @pytest.mark.parametrize("value", [timedelta(0), timedelta(seconds=-1), timedelta(milliseconds=1500)])
 def test_what_is_no_duration(value: timedelta) -> None:
     assert "at least one" in says(lambda: duration_text(value))

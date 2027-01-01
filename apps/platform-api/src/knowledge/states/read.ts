@@ -19,7 +19,8 @@ const PASSAGES = 30
 /** Reads the file's name and the start of its text for a state. Another state than before is a new question: "it is none" no longer answers it. */
 export async function readState(tx: OrgTx, fileId: string): Promise<void> {
   if (!statesOn(tx.orgId)) return waitToBeRead(tx, fileId)
-  const [file] = await tx.named('knowledge.states.name')<{ name: string }>`select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId}`
+  // held: another name or text that comes meanwhile waits, and reads again after this
+  const [file] = await tx.named('knowledge.states.name')<{ name: string }>`select name from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for no key update`
   if (!file) return
   const passages = await tx.named('knowledge.states.start')<{ headingPath: string[]; text: string }>`
     select heading_path as "headingPath", text from knowledge_chunks where org_id = ${tx.orgId} and file_id = ${fileId} order by ordinal limit ${PASSAGES}`

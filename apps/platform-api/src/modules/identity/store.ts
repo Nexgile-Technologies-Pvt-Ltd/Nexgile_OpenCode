@@ -22,6 +22,7 @@ import type { IdentityConfig } from '../../config.ts'
 import { knownLanguage } from '../../languages/index.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { wayBackGoesOn } from '../address-lists/store.ts'
+import { type Holder, holderOf, isOwnNumber, noteNumbers, ownNumbers, setNumberAside } from './own-sign-in.ts'
 import { EMAIL_PROVIDER_ID, type VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, isTokenShape, randomToken, sameHash, sha256 } from './tokens.ts'
@@ -373,6 +374,14 @@ export class IdentityStore {
     return r?.provider_org_id && r.identity_provider_id ? { orgId: r.provider_org_id, providerId: r.identity_provider_id, purpose: r.purpose } : null
   }
 
+  /** At the start of an installation for one organisation: from which sign-in the numbers are that nobody has written it beside yet (own-sign-in.ts). */
+  async noteOwnSignIn(): Promise<void> {
+    const own = this.config.ownSignIn
+    if (!own) return
+    const { noted, fromBefore } = await this.db.system('identity.lookup', (tx) => noteNumbers(tx, own), { name: 'identity.note_numbers' })
+    if (noted > 0 || fromBefore > 0) this.log?.info(`The company's own sign-in: ${fromBefore} people are known through the one of before, and are found by their address`, { event: 'own_sign_in', noted, people_from_before: fromBefore })
+  }
+
   /** After a verified identity: find or create the person, apply the refusals, create a new session. */
   async finishSignIn(input: FinishInput): Promise<FinishResult> {
     for (let attempt = 1; ; attempt++) {
@@ -403,12 +412,15 @@ export class IdentityStore {
       requestId: input.requestId,
     })
 
+    // the company's own sign-in, in an installation for one organisation
+    const own = !input.org && identity.provider === 'nexgile' && this.config.ownSignIn ? this.config.ownSignIn : null
+    const issuedBy = input.org?.issuedBy ?? (own && ownNumbers(own))
     const ended: Ended = []
     const result = await this.db.system(
       'identity.lookup',
       async (tx) => {
-        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null; domain_moved: boolean }>`
-          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at,
+        const found = await tx.sql<{ issued_by: string | null; has_this_address: boolean; user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null; domain_moved: boolean }>`
+          select i.issued_by, coalesce(u.email_verified and u.primary_email = ${identity.emailVerified ? email : null}, false) as has_this_address, i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at,
             u.email_verified and exists (select 1 from org_domains d where d.domain = split_part(u.primary_email::text, '@', 2)::citext and d.state = 'verified' and d.org_id <> ${input.org?.orgId ?? null}::uuid) as domain_moved
           from user_identities i join users u on u.id = i.user_id
           where i.provider = ${identity.provider} and i.subject = ${identity.subject}`
@@ -418,6 +430,17 @@ export class IdentityStore {
         let addressFrom: string | null = null
         let existing: (typeof found)[number] | undefined = found[0]
         const word = companyWord(input.identity, input.org)
+        if (own && existing && !isOwnNumber(own, identity.subject, { issuedBy: existing.issued_by, hasThisAddress: existing.has_this_address })) {
+          await setNumberAside(tx, existing.identity_id, existing.issued_by!)
+          existing = undefined
+        }
+        const holder: Holder = own && email && identity.emailVerified && !existing?.has_this_address ? await holderOf(tx, own, email) : { kind: 'none' }
+        /** The address is not theirs any more. Only once it is certain that whoever comes now is let in. */
+        const takeFrom = async (one: Holder) => {
+          if (one.kind !== 'another') return
+          addressFrom = one.userId
+          await takeAddress(tx, one.userId, { orgId: one.orgId, provider: identity.provider, subject: identity.subject, issuedBy: issuedBy!, email: email! })
+        }
         if (word) {
           // the address is the number of the person, and the company's directory has it with somebody else by now
           if (existing && !hasNumber(word) && (await isSomebodyElse(tx, existing.user_id, word))) {
@@ -437,14 +460,18 @@ export class IdentityStore {
           const identityId = Bun.randomUUIDv7()
           await tx.sql`
             insert into user_identities (id, user_id, provider, subject, email, issued_by, created_at)
-            values (${identityId}, ${person.id}, ${identity.provider}, ${identity.subject}, ${email}, ${input.org?.issuedBy ?? null}, ${now})`
-          existing = { user_id: person.id, identity_id: identityId, disabled_at: person.disabled_at, deleted_at: person.deleted_at, suspended_at: person.suspended_at, domain_moved: false }
+            values (${identityId}, ${person.id}, ${identity.provider}, ${identity.subject}, ${email}, ${issuedBy}, ${now})`
+          existing = { issued_by: issuedBy, has_this_address: true, user_id: person.id, identity_id: identityId, disabled_at: person.disabled_at, deleted_at: person.deleted_at, suspended_at: person.suspended_at, domain_moved: false }
           linked = true
         }
         if (!existing && word) {
           // somebody has another address now, which is all that this provider says of them, and the company's directory knows whose it is
           const known = await accountOfDirectory(tx, word)
           const [person] = known ? await tx.sql<{ id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`select id, disabled_at, deleted_at, suspended_at from users where id = ${known} and deleted_at is null` : []
+          if (person) await join(person)
+        }
+        if (!existing && holder.kind === 'same') {
+          const [person] = await tx.sql<{ id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`select id, disabled_at, deleted_at, suspended_at from users where id = ${holder.userId}`
           if (person) await join(person)
         }
         if (!existing && email && (input.org?.linkByEmail || input.linkVerifiedEmail)) {
@@ -465,7 +492,8 @@ export class IdentityStore {
           // Another organisation has proved the domain of their address since: this one's provider speaks for it no longer.
           if (existing.domain_moved) return { kind: 'domain_not_allowed', userId } as FinishResult
           await tx.sql`update users set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, display_name) where id = ${userId}`
-          await tx.sql`update user_identities set email = ${email}, issued_by = ${input.org?.issuedBy ?? null} where id = ${existing.identity_id}`
+          await tx.sql`update user_identities set email = ${email}, issued_by = ${issuedBy} where id = ${existing.identity_id}`
+          if (holder.kind !== 'same' || holder.userId !== userId) await takeFrom(holder)
           // The email follows the provider unless another person already has it. What was proved once stays proved where the provider of an
           // organisation says the same address without a domain that counts, as after a mistake in the DNS.
           if (email) {
@@ -485,12 +513,16 @@ export class IdentityStore {
             // The user with this email holds this very identity: its first sign-in committed after our lookup above. Where the
             // company's word counts, whoever had the address before was joined or has lost it: another first sign-in committed.
             if (taken[0] && (word || taken[0].same)) throw new SignInRaced()
-            if (taken.length > 0) return { kind: 'account_exists', userId: null } as FinishResult
+            if (taken.length > 0 && holder.kind !== 'another') {
+              if (holder.kind === 'unsure') this.log?.warn('Somebody has the address of an account, and nobody can say whether they are its person', { event: 'sign_in_number_unknown', user_id: holder.userId })
+              return { kind: 'account_exists', userId: null } as FinishResult
+            }
           }
           // OPS-16: new accounts can be switched off, and during the beta only listed people get one.
           const decision = this.signupGate ? await this.signupGate.decide(tx, { email, emailVerified: identity.emailVerified }, now) : 'allow'
           if (decision !== 'allow') return { kind: decision, userId: null } as FinishResult
           if (input.mayCreateAccount && !(await input.mayCreateAccount(tx))) return { kind: 'signup_limited', userId: null } as FinishResult
+          await takeFrom(holder)
           userId = Bun.randomUUIDv7()
           created = true
           await tx.sql`
@@ -498,7 +530,7 @@ export class IdentityStore {
             values (${userId}, ${email}, ${identity.emailVerified && email !== null}, ${displayName}, ${now}, ${now})`
           await tx.sql`
             insert into user_identities (id, user_id, provider, subject, email, issued_by, created_at)
-            values (${Bun.randomUUIDv7()}, ${userId}, ${identity.provider}, ${identity.subject}, ${email}, ${input.org?.issuedBy ?? null}, ${now})`
+            values (${Bun.randomUUIDv7()}, ${userId}, ${identity.provider}, ${identity.subject}, ${email}, ${issuedBy}, ${now})`
           await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', target: { type: 'user', id: userId }, details: { provider: identity.provider } }, tx)
         }
 

@@ -13,6 +13,7 @@ import type { Fetch, InsideRules } from '../http/index.ts'
 import { whileHeld } from '../knowledge-bases/held.ts'
 import { filesWithOldRights, getArea, getSource, holdReading, isDown, letGoReadings, listOtherTimeZones, newHolder, openReading, type ReadingRow, restReading, setNextReading, setOldRights, type SourceRow, type Store, takeDueSources, takeOldRights, takeReading } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { type Ended, restOrEnd, RESTS_MS } from './ending.ts'
 import { failReading, type Finished, finishReading, madeBySource } from './finish.ts'
 import { Gates } from './gates.ts'
@@ -86,11 +87,13 @@ export class SourceKeeper {
   /** The areas in which somebody asks now whether something is new. */
   private readonly asking = new Map<string, Promise<unknown>>()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
 
   constructor(private readonly parts: SourceKeeperParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
     this.reader = parts.reader ?? createPageReader()
     const { store, clock, log, documents } = parts
+    this.where = whereWaits(parts, 'sources.where', ['sources', 'readings', 'news', 'oldRights'])
     this.news = documents?.origin === undefined ? null : new SourceNews({ store, clock, log, systems: documents.systems, sealer: documents.sealer, origin: documents.origin })
     this.site = parts.site ?? { gates: parts.gates ?? new Gates(parts.clock) }
   }
@@ -105,7 +108,7 @@ export class SourceKeeper {
     const { areas, clock, store } = this.parts
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) await this.look(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal))
+      for (const areaId of await this.where.among(areas())) await this.look(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal))
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, Math.min(LOOK_EVERY_MS, this.heldMs), AbortSignal.any([signal, over.signal])).catch(() => {})])
       over.abort()

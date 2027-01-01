@@ -1780,7 +1780,7 @@ audit rows until the retention, or its deletion for good, removes them.
 | `studio.hosted.resized` | `studio_hosted` | `size`, `before` |  | An Owner gave the hosted Runtime another size. It gets another machine with the same data. |
 | `studio.hosted.key_changed` | `studio_hosted` | `encryptedBy`, `provider` |  | An Owner said whose key encrypts the keys of the hosted Runtime: that of Nexgile, or one in the cloud of the organisation. |
 | `studio.hosted.key_renewed` | `studio_hosted` | `count` |  | An Owner renewed the key of the hosted Runtime: what is new is encrypted with it, and the ones of before still open what they encrypted (`count`: how many there are now). |
-| `studio.hosted.sign_in_changed` | `studio_hosted` | `host` |  | A person said with which sign-in service people come into the hosted Runtime. |
+| `studio.hosted.sign_in_changed` | `studio_hosted` | `host`, `people` |  | A person said with which sign-in service people come into the hosted Runtime (`people`: whether those of the service before are found again by their address, or are other people). |
 | `studio.hosted.address_allowed` | `studio_hosted` | `host`, `port` |  | A person allowed the hosted Runtime to reach one more address. Everything else stays closed. |
 | `studio.hosted.address_closed` | `studio_hosted` | `host`, `port` |  | A person closed an address that the hosted Runtime could reach. |
 | `studio.hosted.domain_changed` | `studio_hosted` | `domain`, `before` |  | A person gave the hosted Runtime an own name of the organisation, or took it away. |

@@ -15,6 +15,7 @@
  */
 
 import type { SandboxMount } from './backends.ts'
+import { ownSystem } from './own-system.ts'
 
 export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'script' | 'engine' | 'other'
 
@@ -89,6 +90,12 @@ let current: CommandLauncher | null = null
 export function setCommandLauncher(launcher: CommandLauncher | null): void {
   current = launcher
 }
+
+/**
+ * Whether what the host starts runs in a sandbox: not on a company's own Windows (MCH-11), where a launcher is there and the account alone is the wall.
+ * What a command, an agent's script or a check is promised of a sandbox, it does not have there.
+ */
+export const hostHasSandbox = (): boolean => getCommandLauncher() !== null && ownSystem() !== 'windows';
 
 export function getCommandLauncher(): CommandLauncher | null {
   return current

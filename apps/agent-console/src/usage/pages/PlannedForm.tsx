@@ -6,6 +6,7 @@ import { asSentence } from '../../alerts/pages/WhyNot.tsx'
 import { roleTitle } from '../../alerts/shared.ts'
 import { LANGUAGE_NAMES } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { Refused } from '../../settings/pages/Refused.tsx'
 import { GoBack, waitsId } from '../../settings/pages/SettingButtons.tsx'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -25,8 +26,11 @@ import {
   beginsThen, draftOf, fieldOf, firstOf, isSame, newName, type Planned, type PlannedOfArea, type PlannedRule, type ReportDraft, rolesFor, ruleOf, ruleOfDraft, settingOf, titleIn, toIn, whatIn, whenIn, whyIn,
 } from '../planned.ts'
 import { besideIn } from '../report.ts'
-import { PlannedSecret } from './PlannedSecret.tsx'
+import type { PlannedSecretProps } from './PlannedSecret.tsx'
 import { ColumnChoices } from './UseColumns.tsx'
+
+/** Only a report that goes to a program needs it. */
+const SECRET = { path: 'cost/planned/secret', load: async () => (await import('./PlannedSecret.tsx')).PlannedSecret }
 
 interface Edit {
   draft: ReportDraft
@@ -449,7 +453,7 @@ function To({ area, changing, draft, sendsMail, wrong, change }: PartProps & { a
           <Field field="address" label={t('alerts.form.address')} error={wrong.get('address') ?? null}>
             {(shared) => <input {...shared} type="url" inputMode="url" autoComplete="off" spellCheck={false} maxLength={2000} value={address} onChange={(event) => change('address', { address: event.target.value })} />}
           </Field>
-          <PlannedSecret area={area} changing={changing} chosen={secret} error={wrong.get('secret') ?? null} choose={(next) => change('secret', { secret: next })} />
+          <OpenPage<PlannedSecretProps> page={SECRET} area={area} changing={changing} chosen={secret} error={wrong.get('secret') ?? null} choose={(next) => change('secret', { secret: next })} />
         </>
       )}
     </div>

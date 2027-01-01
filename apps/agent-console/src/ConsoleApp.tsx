@@ -3,15 +3,15 @@ import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 
 import type { Answer } from './api/client.ts'
 import { withLateTexts } from './i18n/index.ts'
 import { areaToStartIn, beginsAtWork, hasWork, isHere, mayOpen, PAGES, type AreaOfMe } from './pages/index.ts'
+import { homeOf, withArea } from './shell/areas.ts'
 import { NoSuchPage } from './shell/NoSuchPage.tsx'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices } from './shell/Notices.tsx'
 import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
 import { PART_OFF } from './shell/part-off.ts'
-import { areaPath, pathAtWork, workPath } from './state/address.ts'
+import { areaPath, pathAtWork } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
 import { leaveWithOthers } from './state/sign-out.ts'
-import { AsWhom } from './ui/AsWhom.tsx'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { Link } from './ui/Link.tsx'
@@ -32,8 +32,7 @@ const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import(
 const OTHER_ROLE = { path: 'other-role', load: async () => (await withLateTexts(import('./shell/OtherRole.tsx'), 'inbox.problem', 'otherRole')).OtherRole }
 const SIGNED_IN_AGAIN = { path: 'signed-in-again', load: async () => (await withLateTexts(import('./shell/SignedInAgain.tsx'), 'shell.signedInAgain')).SignedInAgain }
 const NO_ROLE = { path: 'no-role', load: async () => (await withLateTexts(import('./memory/pages/NoRole.tsx'), 'memories')).NoRole }
-/** Where somebody begins in an area. */
-const homeOf = (area: AreaOfMe): string => (beginsAtWork(area) ? workPath(area.id) : areaPath(area.id))
+const CHOOSE_AREA = { path: 'choose-area', load: async () => (await withLateTexts(import('./shell/ChooseArea.tsx'), 'shell.areas')).ChooseArea }
 
 export function ConsoleApp() {
   return (
@@ -169,7 +168,9 @@ function ForPerson({ me }: { me: Me }) {
     if (goTo !== null) address.go(goTo, { replace: true })
   }, [address, goTo])
   useEffect(() => {
-    if (area) memory.set('area', area.id)
+    if (!area) return
+    memory.set('area', area.id)
+    memory.set('lastAreas', withArea(memory.get('lastAreas'), area.id))
   }, [area, memory])
 
   // what is kept about somebody they see also in an area in which they have no role any more. The Runtime says whether there is something
@@ -179,8 +180,8 @@ function ForPerson({ me }: { me: Me }) {
   else if (areas.length === 0) content = <OpenPage page={NO_ROLE} me={me} />
   else if (goTo !== null) content = null
   else if (area && page && place.kind === 'area') content = <OpenPage key={`${area.id} ${page.path}`} page={page} area={area} me={me} rest={place.rest} />
-  else if (place.kind === 'start') content = <Areas title={t('shell.chooseArea')} areas={areas} />
-  else if (place.kind === 'area' && area === null) content = <Areas title={t('shell.noSuchArea')} areas={areas}><div className="mb-4"><AsWhom /></div></Areas>
+  else if (place.kind === 'start') content = <OpenPage page={CHOOSE_AREA} areas={areas} isUnknown={false} />
+  else if (place.kind === 'area' && area === null) content = <OpenPage page={CHOOSE_AREA} areas={areas} isUnknown />
   else if (isOff) content = <OpenPage page={PART_OFF} />
   // a page of somebody with another role. Whoever works on the pages for employees knows neither these pages nor their roles
   else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
@@ -188,22 +189,5 @@ function ForPerson({ me }: { me: Me }) {
     <Frame me={me} area={area} page={page?.path ?? ''}>
       <PageGuard>{content}</PageGuard>
     </Frame>
-  )
-}
-
-function Areas({ title, areas, children }: { title: string; areas: readonly AreaOfMe[]; children?: ReactNode }) {
-  return (
-    <Page title={title}>
-      {children}
-      <ul className="max-w-prose divide-y divide-subtle rounded-lg border">
-        {areas.map((area) => (
-          <li key={area.id}>
-            <Link to={homeOf(area)} className="block px-4 py-3 break-words hover:bg-fill-hover">
-              {area.name}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </Page>
   )
 }

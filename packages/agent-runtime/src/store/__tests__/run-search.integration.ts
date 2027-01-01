@@ -1,4 +1,4 @@
-/** CNS-3: runs are found by the key of the case and by a receipt, also among 100,000; whom they wait for, and what is known of one before its events. */
+/** CNS-3: runs are found by the key of the case and by a number in another system, also among 100,000; whom they wait for, and what is known of one before its events. */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
@@ -33,7 +33,7 @@ async function run(id: string, key: string, more: { at?: Date; workflow?: string
 }
 const receipt = async (runId: string, text: string): Promise<void> => {
   await t.store.inArea('finance', (tx) => addAttempt(tx, { id: `attempt ${text}`, runId, caseId: 'c', releaseDigest: 'x', requestKey: 'refund/1', action: 'book-refund', key: text, keyFields: [], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at }))
-  await owner`update action_attempts set receipt = ${text} where id = ${`attempt ${text}`}`
+  await owner`update action_attempts set output = jsonb_build_object('receipt', ${text}::text) where id = ${`attempt ${text}`}`
 }
 const find = (text: string, more: Omit<RunSearch, 'text'> = {}): Promise<string[]> => t.store.inArea('finance', (tx) => searchRuns(tx, { text, ...more }))
 
@@ -85,8 +85,9 @@ describe('a search', () => {
     expect(await find('100%_off\\')).toEqual(['run-4'])
   })
 
-  test('finds a receipt, but only the whole one, and the id of a run', async () => {
+  test('finds a number of an action, but only the whole one, and the id of a run', async () => {
     expect(await find('R-7')).toEqual(['run-3'])
+    expect(await find(' r\u200b-7 ')).toEqual(['run-3'])
     expect(await find('R-')).toEqual([])
     expect(await find('INV-200')).toEqual(['run-3', 'run-2'])
     expect(await find('run-5')).toEqual(['run-5'])
@@ -281,8 +282,8 @@ test('among 100,000 runs, a page of the list and each search come from an index,
   // one of four was started by another run, for an invoice of its own
   await owner`update runs set subject = 'INV-' || i, search_subject = 'inv-' || i from generate_series(4, 100000, 4) i where id = 'many-' || i`
   await owner`alter table action_attempts disable trigger action_attempts_way`
-  await owner`insert into action_attempts (area_id, id, run_id, request_key, action, key, input, input_digest, effect, state, sends, receipt, claimed_at, sent_at, ended_at)
-    select area_id, id, run_id, 'refund/1', 'book-refund', id, '{}', 'x', 'final', 'done', 1, 'RF-' || id, created_at, created_at, created_at from cases where id like 'many-%'`
+  await owner`insert into action_attempts (area_id, id, run_id, request_key, action, key, input, input_digest, effect, state, sends, output, claimed_at, sent_at, ended_at)
+    select area_id, id, run_id, 'refund/1', 'book-refund', id, '{}', 'x', 'final', 'done', 1, jsonb_build_object('receipt', 'RF-' || id, 'customerNumber', 'C-77', 'state', 'booked'), created_at, created_at, created_at from cases where id like 'many-%'`
   await owner`alter table action_attempts enable trigger action_attempts_way`
   // one of two works in the name of a person: nearly half of these for one of them, 200 for Emma, and none for Nora
   await owner`insert into triggers (area_id, id, package, workflow, kind, settings, created_at) values ('finance', 'refunds.refund.desk', 'refunds', 'refund', 'manual', '{}', now())`
@@ -294,7 +295,9 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     'one key': (tx) => searchRuns(tx, { text: 'order-54321' }).then((ids) => ids.length),
     'a beginning that 11 have': (tx) => searchRuns(tx, { text: 'order-1234' }).then((ids) => ids.length),
     'what one is about': (tx) => searchRuns(tx, { text: 'inv-54320' }).then((ids) => ids.length),
-    'a receipt': (tx) => searchRuns(tx, { text: 'RF-many-777' }).then((ids) => ids.length),
+    'a number of an action': (tx) => searchRuns(tx, { text: 'RF-many-777' }).then((ids) => ids.length),
+    'a number that all actions have': (tx) => searchRuns(tx, { text: 'C-77' }).then((ids) => ids.length),
+    'the id of an action': (tx) => searchRuns(tx, { text: 'many-777' }).then((ids) => ids.length),
     'nothing': (tx) => searchRuns(tx, { text: 'order-x' }).then((ids) => ids.length),
     'of one person': (tx) => listRuns(tx, { forPerson: 'emma', limit: 50 }).then((runs) => runs.length),
     'one key of one person': (tx) => searchRuns(tx, { forPerson: 'emma', text: 'order-54500' }).then((ids) => ids.length),
@@ -315,7 +318,7 @@ test('among 100,000 runs, a page of the list and each search come from an index,
     console.log(`[speed] ${name}: ${median.toFixed(1)} ms`)
     expect([name, median < 100]).toEqual([name, true])
   }
-  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'what one is about': 1, 'a receipt': 1, nothing: 0,
+  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'what one is about': 1, 'a number of an action': 1, 'a number that all actions have': 50, 'the id of an action': 1, nothing: 0,
     'of one person': 50, 'one key of one person': 1, 'one key of somebody else': 0, 'open ones of one person': 0, 'one run of one person': 1, 'of a person without a run': 0,
   })
   // nobody starts 50,000 runs by hand. Whoever did still gets their page

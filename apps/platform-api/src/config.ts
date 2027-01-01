@@ -36,7 +36,8 @@ import { loadRunnerCa } from './modules/runners/providers/runner-ca.ts'
 import { SWITCHED } from './modules/installation/outgoing.ts'
 import { INSTALLATION_VARIABLES, type InstallationConfig, parseInstallation } from './modules/installation/settings.ts'
 import { type HostedConfig, parseHosted } from './studio/hosted/real/settings.ts'
-import { parsePreviews, type PreviewsConfig } from './modules/previews/settings.ts'
+import { parsePreviews, previewOrigin, type PreviewsConfig } from './modules/previews/settings.ts'
+import { parseAttackTestDomains } from './security/attack-tests/settings.ts'
 import type { MicrosoftMailSettings, MicrosoftProof } from './notifications/email/microsoft.ts'
 import { parseTrials, TRIAL_SECRETS, type TrialsConfig } from './studio/hosted/settings.ts'
 
@@ -200,6 +201,8 @@ export interface IdentityConfig {
   sessionMaxDays: number
   /** PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, lower case; empty allows every domain. */
   allowedEmailDomains: readonly string[]
+  /** With PLATFORM_SINGLE_ORG=1 the sign-in is the company's own, and speaks for the addresses of its people (`modules/identity/own-sign-in.ts`). Absent: the account server of the product. */
+  ownSignIn?: { issuer: string; clientId: string }
   /**
    * PLATFORM_STAFF_EMAIL_DOMAINS, lower case: the company's own email domains. OPS-10's launch status counts an
    * organisation whose owners all have an email on one of them as internal, not external, and people with such an
@@ -356,6 +359,8 @@ export interface PlatformConfig {
   trials: TrialsConfig | null
   /** Addresses for the apps that run in workspaces (SHW-1, PLATFORM_PREVIEWS_*). Null: there are none, whatever the switch says. */
   previews: PreviewsConfig | null
+  /** Domains besides `.test` whose names may be the target of an attack test (SCN-6, PLATFORM_ATTACK_TEST_DOMAINS). None: only `.test`, whatever the switch says. */
+  attackTestDomains: readonly string[]
   /** Runtimes for real work that Nexgile runs (RDY-6, STUDIO_HOSTED_*). Null: there are none, and nothing about them is shown. */
   hosted: HostedConfig | null
   /** Email addresses of the people at Nexgile who check projects before other organisations get them (LIB-4, STUDIO_GIVEN_CHECKERS). None: no organisation gives any, whatever the switch says. */
@@ -1402,6 +1407,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_INBOUND_MAIL_DOMAIN',
   'PLATFORM_INBOUND_MAIL_SECRET',
   'PLATFORM_INBOUND_MAIL_SECRET_PREVIOUS',
+  'PLATFORM_ATTACK_TEST_DOMAINS',
   'PLATFORM_PREVIEWS_ADDRESS',
   'PLATFORM_PREVIEWS_DAYS',
   'PLATFORM_MAX_BODY_BYTES',
@@ -1840,6 +1846,7 @@ const EnvSchema = z.object({
   OPEN_GIT_FAKE_URL: z.string().max(200).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
+  PLATFORM_ATTACK_TEST_DOMAINS: z.string().max(4096).optional(),
   STUDIO_GIVEN_CHECKERS: z.string().max(4096).optional(),
   PLATFORM_OPERATORS: z.string().max(4096).optional(),
   PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
@@ -3036,6 +3043,7 @@ function parseIdentity(e: z.infer<typeof EnvSchema>, problems: string[]): Identi
     sessionMaxDays: e.PLATFORM_SESSION_MAX_DAYS,
     allowedEmailDomains: emailDomains('PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS', e.PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS, problems),
     staffEmailDomains: emailDomains('PLATFORM_STAFF_EMAIL_DOMAINS', e.PLATFORM_STAFF_EMAIL_DOMAINS, problems),
+    ...(e.PLATFORM_SINGLE_ORG === '1' && clientId && { ownSignIn: { issuer, clientId } }),
   }
 }
 
@@ -3457,6 +3465,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const trials = parseTrials({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners }, problems)
   const hosted = parseHosted({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin, runnersOf: (own) => loadConfig(own).runners, readFile: (path) => readFileSync(path, 'utf8') }, problems)
   const previews = parsePreviews({ env: resolved, nexgileEnv: e.NEXGILE_ENV, publicOrigin }, problems)
+  const attackTestDomains = parseAttackTestDomains(e.PLATFORM_ATTACK_TEST_DOMAINS, [publicOrigin, previews && previewOrigin(previews, 'x')].flatMap((one) => (one && URL.canParse(one) ? [new URL(one).hostname] : [])), problems)
   const gitHosts = parseGitHosts(e, problems)
   // before the problems are told: one that is found while the answer is put together would be told to nobody
   const installation = parseInstallation(e, rawEnv, SWITCHED, e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test', problems, e.PLATFORM_SINGLE_ORG === '1')
@@ -3623,6 +3632,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     hostedModel,
     trials,
     previews,
+    attackTestDomains,
     hosted,
     givenCheckers,
     operators,
@@ -3847,6 +3857,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     // SHW-1
     previews_address: config.previews?.address.host ?? null,
     previews_days: config.previews?.days ?? null,
+    // SCN-6
+    attack_test_domains: config.attackTestDomains,
     // RDY-6: never a key of a region, or a login
     hosted_for: config.hosted?.for ?? null,
     hosted_regions: config.hosted?.regions.map(({ code, provider, address }) => `${code} ${provider} ${address.host}`) ?? [],

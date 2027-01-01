@@ -19,6 +19,11 @@ describe('run_slash_command (MSH-10)', () => {
     expect(text(result)).toBe('/deploy-notes expanded (the session switched to Ask mode, from the next message). Follow these instructions now:\n\nWrite notes for 2.1');
   });
 
+  it('says which mode the command is written for, where a person decides about that', async () => {
+    const { ctx } = ctxWith({ ok: true, name: 'deploy-notes', prompt: 'Write notes for 2.1', wantsMode: 'ask' });
+    expect(text(await handleRunSlashCommand(ctx, { name: 'deploy-notes' }))).toBe('/deploy-notes expanded (it is written for the mode "ask": call switch_mode first when you need it, and the person decides). Follow these instructions now:\n\nWrite notes for 2.1');
+  });
+
   it('reports a refusal as an error', async () => {
     const { ctx } = ctxWith({ ok: false, error: '/lint-all has disable-model-invocation: true, so only the user can run it.' });
     const result = await handleRunSlashCommand(ctx, { name: 'lint-all' });

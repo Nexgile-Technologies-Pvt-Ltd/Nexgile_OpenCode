@@ -248,6 +248,7 @@ export const LATE = [
   'settingsOff',
   'severity',
   'sheet',
+  'shell.areas',
   'shell.nobodyElse',
   'shell.signedInAgain',
   'sources',

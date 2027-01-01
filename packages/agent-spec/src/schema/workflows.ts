@@ -31,7 +31,7 @@ import { DescriptionSchema, DocumentFieldNameSchema, FieldNameSchema, IdSchema, 
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
 import { SCRIPT_LANGUAGES, type ScriptLanguage, type ScriptLimits, USUAL_SCRIPT_LIMITS } from './script-words.ts'
 import { didYouMean, kindMeant } from './unknown-field.ts'
-import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TIME_OR_DURATION_PATTERN, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type Json, type Money } from './values.ts'
+import { AnswerClockSchema, AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TIME_OR_DURATION_PATTERN, TemplateSchema, TimeZoneSchema, durationMs, giveUpAfterDeadline, type AnswerClock, type Json, type Money } from './values.ts'
 import { SiteSchema } from './web.ts'
 import { type Workbench, WorkbenchSchema } from './workbench.ts'
 import { type AmountsAs, AmountsAsSchema, type JsonLayout, JsonLayoutSchema, kindOfTemplate, KINDS_OF_WAY, type PageRules, PageRulesSchema, TemplateNameSchema, WRITTEN_KINDS, type WrittenBlock, WrittenBlocksSchema, type WrittenColumn, WrittenColumnsSchema, type WrittenKind } from './written-files.ts'
@@ -82,6 +82,7 @@ export interface AskStep extends Failing {
   deadline: string
   stand_in?: string
   give_up?: string
+  clock?: AnswerClock
   mail?: AskMail
   outside?: Outside
 }
@@ -234,7 +235,7 @@ export interface ImproveStep extends Failing {
 }
 export const USUAL_WITHOUT_GAIN = 2
 /** Who looks at the first plan before anybody begins. */
-export interface PlanApproval { to: string; deadline: string; stand_in?: string; give_up?: string }
+export interface PlanApproval { to: string; deadline: string; stand_in?: string; give_up?: string; clock?: AnswerClock }
 /** What one worker may use up at most, below what the file of the agent allows. */
 export interface WorkerLimits { model?: string; max_model_calls?: number; timeout?: string; budget?: StepBudget }
 /** Lets an agent plan its own work: it writes a list of jobs, workers do them side by side, it looks at the results, and at the end it puts them together. */
@@ -274,7 +275,7 @@ export interface ComputerBrowser {
   without_asking?: string[]
 }
 /** Who says yes before something is sent, bought, deleted or accepted, and who gives a code or signs in. */
-export interface ComputerAsks { to: string; deadline: string; stand_in?: string; give_up?: string }
+export interface ComputerAsks { to: string; deadline: string; stand_in?: string; give_up?: string; clock?: AnswerClock }
 /** Lets an agent work on a computer of its own, as a person does who has only a page and no interface for programs. It is a sealed box. */
 export interface ComputerStep extends Failing {
   kind: 'computer'
@@ -583,6 +584,7 @@ const STEP_SCHEMAS = [
       deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
       stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
       give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+      clock: AnswerClockSchema.optional(),
       mail: QuestionMailSchema.optional(),
       outside: QuestionOutsideSchema.optional(),
       on_failure,
@@ -776,6 +778,7 @@ const STEP_SCHEMAS = [
           deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
           stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
           give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+          clock: AnswerClockSchema.optional(),
         })
         .superRefine(giveUpAfterDeadline)
         .describe('A person looks at the first plan before anybody begins, and can have it changed. Without it, the work begins at once.')
@@ -818,6 +821,7 @@ const STEP_SCHEMAS = [
           deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
           stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
           give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+          clock: AnswerClockSchema.optional(),
         })
         .superRefine(giveUpAfterDeadline)
         .describe('Who sees the page and says yes, each time before something is sent, bought, deleted or accepted. They also give a code, and they can take over. Without it, the agent only reads: whatever would send something is refused.')

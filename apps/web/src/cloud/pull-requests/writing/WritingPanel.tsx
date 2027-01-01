@@ -42,7 +42,7 @@ function Sheet({ part, onClose, children }: { part: PanelPart; onClose(): void; 
   return createPortal(
     <dialog
       ref={ref} aria-label={t('web.pullRequests.panel')} data-panel="sheet"
-      className="ms-auto me-0 h-dvh max-h-none w-full max-w-md overflow-y-auto bg-background p-4 text-foreground backdrop:bg-scrim"
+      className="ms-auto me-0 h-[var(--seen,100dvh)] max-h-none w-full max-w-md overflow-y-auto bg-background p-4 text-foreground backdrop:bg-scrim"
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return
         event.preventDefault()

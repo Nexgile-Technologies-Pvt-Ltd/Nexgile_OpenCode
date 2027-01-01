@@ -15,7 +15,7 @@ import { dayOf } from '../../ledger/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { askedOf, askedOfQuestion, votesOf } from '../change.ts'
 import { isLostValue } from '../../record/private-part.ts'
-import { OPERATOR_ROLE, type PeopleDeps } from '../deps.ts'
+import { OPERATOR_ROLE, type PeopleDeps, timesIn } from '../deps.ts'
 import { allowsInMail } from '../outside/invite.ts'
 import { withoutForeignLinks } from '../outside/words.ts'
 import { stepDue } from '../times.ts'
@@ -213,7 +213,7 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
+async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | 'workTimes'>, tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'answers' | 'look' | 'pages' | 'request' | 'caseId' | 'base'> & { baseId?: string; /** Of the page of the base. */ below?: string }) | null> {
   if (!person.active) return null
   // it has happened, and whoever was told once goes to it, whatever has become of the run
   if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
@@ -269,7 +269,7 @@ async function stillWaits({ classes }: Pick<PeopleDeps, 'classes'>, tx: AreaTx, 
   // its class can have gone up since they were asked
   if (!isForOperators && classes && !(await classes.whoSees(tx, [row.caseId]))(row.caseId, person.roles)) return null
   // the clockwork has not been there yet, such as after a night in which nothing ran: whose time is over, nobody can answer any more, and whose stand-in is due now has longer
-  const due = stepDue<ApprovalRow | QuestionRow>(row, now)
+  const due = stepDue<ApprovalRow | QuestionRow>(row, now, timesIn({ ...(workTimes && { workTimes }) }, tx.area))
   if (due?.nextAt === null) return null
   const { standInAskedAt, endsAt, deadlineAt } = due?.row ?? row
   return { caseId: row.caseId, until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }

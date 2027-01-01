@@ -18,6 +18,7 @@ import {
   addFacts, type AreaTx, type BaseToCompare, carryFacts, countAllFacts, type DocumentToRead, dropThings, endFactReading, type FactReadingRow, factsToCompare, getFactMap, hasDocument, holdFactReading, holdReadingMoney, keepBase, letGoComparing, letGoFactReadings, listToCompare,
   nextDocuments, noteCompared, noteDocumentCompared, notePartRead, partsAfter, pauseFactReading, proposePairs, putThings, type ReadingPause, type ReadPart, restFactReading, settleReadingMoney, type Store, takeFactReading, takeToCompare, tryDocument,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { type DraftedFact, type DraftedThing, readDrafted } from './drafted.ts'
 import { readInstructions } from './instructions.ts'
 import { BY_HAND, type FactMap, KeptMapSchema } from './map.ts'
@@ -67,10 +68,12 @@ export class FactKeeper {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   private readonly heldMs: number
 
   constructor(private readonly parts: FactKeeperParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
+    this.where = whereWaits(parts, 'facts.where', ['factMaps', 'factReadings'])
   }
 
   ring(): void {
@@ -83,7 +86,7 @@ export class FactKeeper {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) {
+      for (const areaId of await this.where.among(areas())) {
         void works.run(`${areaId} compares`, () => this.compareAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         void works.run(`${areaId} reads`, () => this.readAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
       }

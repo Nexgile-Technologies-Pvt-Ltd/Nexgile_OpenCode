@@ -257,6 +257,19 @@ describe('only at this moment there are none, and so there is no answer: a momen
     expect([lists.length, stopped.length, open()]).toEqual([2, 2, 0])
   }, 5_000)
 
+  test('whoever asked stops it while the lists are read', async () => {
+    const stop = new AbortController()
+    const { outcome, open, lists } = await ask(EACH_CLAIM, {
+      signal: stop.signal, matching: { own: nobody },
+      says: (connection, part, until) => (part.startsWith('m') ? new Promise((done) => {
+        until.addEventListener('abort', () => done({ kind: 'not_known', code: 'canceled', message: 'Stopped.' }), { once: true })
+        if (connection === 'crm') setTimeout(() => stop.abort(), 20)
+      }) : null),
+    })
+    expect(outcome).toMatchObject({ kind: 'not_known', code: 'canceled' })
+    expect([lists.length, open()]).toEqual([2, 0])
+  }, 5_000)
+
   test('whoever asked stops it while the lists are compared', async () => {
     const stop = new AbortController()
     const { outcome } = await ask(EACH_CLAIM, {
@@ -264,6 +277,31 @@ describe('only at this moment there are none, and so there is no answer: a momen
     })
     expect(outcome).toMatchObject({ kind: 'not_known', code: 'canceled' })
   }, 30_000)
+})
+
+describe('two lists that are not as they should be', () => {
+  const CALLER = 'ontology/objects/caller.yaml'
+  test('one of them, or both, have no record: nobody has a pair, and nothing is wrong', async () => {
+    for (const rows of [{ ...ROWS, account: [] }, { ...ROWS, account: [], caller: [] }]) {
+      const { lines, notes, outcome } = await ask(EACH_CLAIM, { rows })
+      expect([outcome.kind, lines]).toEqual(['done', WITHOUT])
+      expect(notes).not.toContain('gives no pairs now')
+    }
+  }, 60_000)
+  test('two records of one list have the same key: nobody knows which of them it is, so neither has a pair, and the others keep theirs', async () => {
+    for (const twice of ['caller', 'account'] as const) {
+      const { lines } = await ask(EACH_CLAIM, { rows: { ...ROWS, [twice]: [...ROWS[twice]!, ROWS[twice]![0]!] } })
+      expect([twice, lines]).toEqual([twice, TOWN_OF_EACH.map(([no, town]) => [no, town === 'Bergen' ? null : town])])
+    }
+  }, 60_000)
+  test('a field that the agent may join by and not read is compared, and one that it may never use is not', async () => {
+    const rights = (may: string) => packageWith((files) => changed(CALLER, 'title: Name, agents_may: [show, join]', `title: Name, agents_may: ${may}`, files))
+    const { lines, notes, told } = await ask(EACH_CLAIM, { pkg: rights('[join]') })
+    expect(lines).toEqual(TOWN_OF_EACH)
+    expect(JSON.stringify([told, notes])).not.toMatch(/Lamp House|LAMP HOUSE/)
+    const never = await ask(EACH_CLAIM, { pkg: rights('never'), matching: { own: nobody } })
+    expect([never.lines, never.lists]).toEqual([WITHOUT, []])
+  }, 60_000)
 })
 
 describe('of what was compared', () => {

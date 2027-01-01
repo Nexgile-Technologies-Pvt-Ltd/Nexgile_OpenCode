@@ -54,8 +54,8 @@ import { briefSectionIds, registerBriefSection } from './brief.ts'
 import { countOfContext, liveContextCount, lockItemLinks } from './context-count.ts'
 import { readItem, type WorkItemRow } from './records.ts'
 import { uuidArray } from './rules.ts'
-import { likeWords } from '../../text-search/like-words.ts'
 import { recordContextChange, type WorkItemActor, type WorkItemsContext } from './service.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 type SpecDocumentKind = z.infer<typeof SpecDocumentKindSchema>
 
@@ -460,45 +460,41 @@ export async function contextTargets(tx: OrgTx, reader: ContextReader, projectId
 const base = { key: null, status: null, organisation: false, document: null, specType: null } as const
 
 async function documentTargets(tx: OrgTx, projectId: string, s: TargetSearch): Promise<WorkItemContextTarget[]> {
-  const like = s.q ? likeWords(s.q) : null
   const rows = await tx.named('specs.work_items.context_targets_documents')<{ id: string; title: string; docKind: SpecDocumentKind; docName: string | null; specId: string | null; specSlug: string | null; specTitle: string | null }>`
     select d.id, d.title, d.kind as "docKind", d.name as "docName", d.spec_id as "specId", s.slug as "specSlug", s.title as "specTitle"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge'
       and (${s.ids ? uuidArray(s.ids) : null}::uuid[] is null or d.id = any(${s.ids ? uuidArray(s.ids) : null}::uuid[]))
-      and (${like}::text[] is null or concat_ws(' ', s.title, d.title, d.kind, s.slug, d.name) ilike all(${like}::text[]))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.title, d.title, d.kind, s.slug, d.name)`, s.q)}
     order by d.updated_at desc, d.id desc
     limit ${s.ids ? s.ids.length : PAGE}`
   return rows.map((r) => ({ ...base, kind: 'document', id: r.id, title: r.title.slice(0, 300), document: documentOf({ docKind: r.docKind, specId: r.specId, specSlug: r.specSlug, specTitle: r.specTitle, docName: r.docName }) }))
 }
 
 async function specTargets(tx: OrgTx, projectId: string, s: TargetSearch): Promise<WorkItemContextTarget[]> {
-  const like = s.q ? likeWords(s.q) : null
   const rows = await tx.named('specs.work_items.context_targets_specs')<{ id: string; title: string; slug: string; type: string }>`
     select id, title, slug, type from specs
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
       and (${s.ids ? uuidArray(s.ids) : null}::uuid[] is null or id = any(${s.ids ? uuidArray(s.ids) : null}::uuid[]))
-      and (${like}::text[] is null or concat_ws(' ', title, slug) ilike all(${like}::text[]))
+      and ${holdsWords(tx, tx.fragment`concat_ws(' ', title, slug)`, s.q)}
     order by updated_at desc, id desc
     limit ${s.ids ? s.ids.length : PAGE}`
   return rows.map((r) => ({ ...base, kind: 'spec', id: r.id, title: r.title.slice(0, 300), key: r.slug.slice(0, 20), specType: r.type }))
 }
 
 async function fileTargets(tx: OrgTx, reader: ContextReader, s: TargetSearch): Promise<WorkItemContextTarget[]> {
-  const like = s.q ? likeWords(s.q) : null
   const rows = await tx.named('specs.work_items.context_targets_files')<{ id: string; name: string; status: string; projectId: string | null }>`
     select f.id, f.name, f.status, f.project_id as "projectId" from knowledge_files f
     where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${inScopes(tx, reader.knowledge)}
       and (${s.ids ? uuidArray(s.ids) : null}::uuid[] is null or f.id = any(${s.ids ? uuidArray(s.ids) : null}::uuid[]))
-      and (${like}::text[] is null or f.name ilike all(${like}::text[]))
+      and ${holdsWords(tx, tx.fragment`f.name`, s.q)}
     order by f.updated_at desc, f.id desc
     limit ${s.ids ? s.ids.length : PAGE}`
   return rows.map((r) => ({ ...base, kind: 'knowledge_file', id: r.id, title: r.name.slice(0, 300), status: r.status, organisation: r.projectId === null }))
 }
 
 async function feedbackTargets(tx: OrgTx, kind: 'feedback_item' | 'theme', projectId: string, s: TargetSearch): Promise<WorkItemContextTarget[]> {
-  const like = s.q ? likeWords(s.q) : null
   const number = numberIn(kind, s.q)
   const ids = s.ids ? uuidArray(s.ids) : null
   const limit = s.ids ? s.ids.length : PAGE
@@ -508,13 +504,13 @@ async function feedbackTargets(tx: OrgTx, kind: 'feedback_item' | 'theme', proje
           select id, number, title, status from feedback_items
           where org_id = ${tx.orgId} and project_id = ${projectId}
             and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
-            and (${like}::text[] is null or number = ${number}::int or title ilike all(${like}::text[]) or (${number}::int is null and concat_ws(' ', 'FB-' || number, title) ilike all(${like}::text[])))
+            and (number = ${number}::int or ${holdsWords(tx, number === null ? tx.fragment`concat_ws(' ', 'FB-' || number, title)` : tx.fragment`title`, s.q)})
           order by number desc limit ${limit}`
       : await tx.named('specs.work_items.context_targets_themes')<{ id: string; number: number; title: string; status: string }>`
           select id, number, title, status from feedback_themes
           where org_id = ${tx.orgId} and project_id = ${projectId}
             and (${ids}::uuid[] is null or id = any(${ids}::uuid[]))
-            and (${like}::text[] is null or number = ${number}::int or title ilike all(${like}::text[]) or (${number}::int is null and concat_ws(' ', 'THM-' || number, title) ilike all(${like}::text[])))
+            and (number = ${number}::int or ${holdsWords(tx, number === null ? tx.fragment`concat_ws(' ', 'THM-' || number, title)` : tx.fragment`title`, s.q)})
           order by number desc limit ${limit}`
   return rows.map((r) => ({ ...base, kind, id: r.id, title: r.title.slice(0, 300), key: kind === 'feedback_item' ? feedbackKey(r.number) : themeKey(r.number), status: r.status }))
 }

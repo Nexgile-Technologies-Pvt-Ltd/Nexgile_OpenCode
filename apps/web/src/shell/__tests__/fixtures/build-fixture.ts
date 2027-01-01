@@ -9,7 +9,8 @@
  * Knowledge page's PDF preview (KB-1.3, a lazy chunk) names pdf.js's worker with `?url`: the build gets an empty address
  * for each `?url` import (no fixture draws a PDF, and none dictates: EVR-3 names a worker and a worklet so). The legal
  * pages' texts (OPS-14) are Vite's virtual module `virtual:nexgile-legal-documents` (build/legal-documents.ts): the build
- * gets an empty set of pages, and none of the guides for administrators either (SRC-2, `virtual:nexgile-guides`). The texts
+ * gets an empty set of pages, and none of the guides for administrators either (SRC-2, `virtual:nexgile-guides`).
+ * The shared app's notices (chat-toast.browser.test.ts) ask for the theme, whose files only Vite can gather: there is none beside the standard one. The texts
  * that a build keeps out of the first page (`virtual:nexgile-locale-en-app`, `-specs`, `-studio`, `-settings` and the others) are empty: here one set has all.
  */
 const [entry, outdir] = process.argv.slice(2)
@@ -35,6 +36,11 @@ const built = await Bun.build({
     setup(build) {
       build.onResolve({ filter: /\?(?:worker&)?url(?:&no-inline)?$/ }, args => ({ path: args.path, namespace: 'url-import-stub' }))
       build.onLoad({ filter: /.*/, namespace: 'url-import-stub' }, () => ({ contents: 'export default ""', loader: 'js' }))
+    },
+  }, {
+    name: 'no-bundled-themes',
+    setup(build) {
+      build.onLoad({ filter: /[\\/]context[\\/]ThemeContext\.tsx$/ }, async args => ({ contents: (await Bun.file(args.path).text()).replaceAll('import.meta.glob', '((..._: unknown[]) => ({}))'), loader: 'tsx' }))
     },
   }, {
     name: 'stub-legal-documents',

@@ -97,6 +97,10 @@ const CATALOGUE = `
   -- only its owner reads how a view was made: https://docs.databricks.com/aws/en/sql/language-manual/information-schema/views
   create view wh_databricks.is_views as select ${OF_TABLE}, case when current_setting('wh.isAdmin') = 'yes' or pg_has_role(c.relowner, 'usage') then m.text end as view_definition
     from pg_class c join pg_namespace n on n.oid = c.relnamespace left join wh.made m on m.rel = c.oid where c.relkind = 'v' and n.nspname like '%.%' and ${SEES};
+  -- they name the function of a mask or of a filter. Nothing is hidden here: what an answer says then is a question for a real one
+  create table wh.hides (rel oid, column_name text, function text); grant select on wh.hides to public;
+  create view wh_databricks.is_column_masks as select ${OF_TABLE}, h.column_name, h.function as mask_name, ''::text as mask_col_usage from wh.hides h join pg_class c on c.oid = h.rel join pg_namespace n on n.oid = c.relnamespace where h.column_name is not null and ${SEES};
+  create view wh_databricks.is_row_filters as select ${OF_TABLE}, h.function as filter_name, ''::text as filter_col_usage from wh.hides h join pg_class c on c.oid = h.rel join pg_namespace n on n.oid = c.relnamespace where h.column_name is null and ${SEES};
   create view wh_databricks.is_schemata as select split_part(n.nspname, '.', 1) as catalog_name, split_part(n.nspname, '.', 2) as schema_name, ${NAME_OF} as schema_owner from pg_namespace n join pg_roles r on r.oid = n.nspowner where n.nspname like '%.%' and (current_setting('wh.isAdmin') = 'yes' or has_schema_privilege(n.oid, 'usage'));
   create view wh_databricks.is_table_constraints as select split_part(n.nspname, '.', 1) as constraint_catalog, split_part(n.nspname, '.', 2) as constraint_schema, k.conname::text as constraint_name, ${OF_TABLE}, case k.contype when 'p' then 'PRIMARY KEY' else 'FOREIGN KEY' end as constraint_type
     from pg_constraint k join pg_class c on c.oid = k.conrelid join pg_namespace n on n.oid = c.relnamespace where k.contype in ('p', 'f') and n.nspname like '%.%' and ${SEES};
@@ -112,7 +116,7 @@ const CATALOGUE = `
   create view wh_databricks.is_catalog_privileges as select 'admin@acme.test' as grantor, g.grantee, current_setting('wh.catalog') as catalog_name, g.privilege_type, 'NONE' as inherited_from from wh.catalog_rights g;
   create view wh_databricks.is_catalogs as select current_setting('wh.catalog') as catalog_name, 'admin@acme.test'::text as catalog_owner;
   grant select on all tables in schema wh_databricks to public;`
-const VIEWS = new Set(['tables', 'columns', 'views', 'schemata', 'table_constraints', 'key_column_usage', 'referential_constraints', 'table_privileges', 'schema_privileges', 'catalog_privileges', 'catalogs'])
+const VIEWS = new Set(['tables', 'columns', 'views', 'schemata', 'table_constraints', 'key_column_usage', 'referential_constraints', 'table_privileges', 'schema_privileges', 'catalog_privileges', 'catalogs', 'column_masks', 'row_filters'])
 
 export async function startDatabricks({ url, catalog = 'world', port }: { url: string; catalog?: string; port?: number }): Promise<FakeDatabricks> {
   const store = await openStore({ url, vendor: 'databricks', more: CATALOGUE })
@@ -431,6 +435,9 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
     }
     found = new RegExp(`^alter table ${PATH} set owner to \`([^\`]+)\`$`, 'i').exec(line)
     if (found) return await store.query(`alter table ${targetOf(found[1]!)} owner to ${quotedName(store.roleOf(found[2]!))}`)
+    // https://docs.databricks.com/aws/en/data-governance/unity-catalog/filters-and-masks/manually-apply
+    found = new RegExp(`^alter table ${PATH} (?:alter column (\`[^\`]+\`|\\w+) set mask|set row filter) ([\\w.]+)(?: on \\([\\w, \`]*\\))?$`, 'i').exec(line)
+    if (found) return await store.query('insert into wh.hides values ($1::regclass, $2, $3)', [targetOf(found[1]!), found[2]?.replaceAll('`', '').toLowerCase() ?? null, found[3]!])
     found = new RegExp(`^comment on (table|column) ${PATH} is '((?:[^']|'')*)'$`, 'i').exec(line)
     if (found) {
       const parts = [...found[2]!.matchAll(/`(?:[^`]|``)+`|\w+/g)].map(([all]) => all)

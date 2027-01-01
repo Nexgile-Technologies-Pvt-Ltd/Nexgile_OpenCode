@@ -230,18 +230,22 @@ export async function listRoleTimes(tx: AreaTx, { personId, role, search, during
     after === undefined ? part`` : part`and (coalesce(t.until, p.deactivated_at, t.since), t.key) < (${after.at}::timestamptz, ${after.key}::text)`,
   ] as const
   return all(await sqlOf(tx)<RoleTime>`
-    with t as (
+    with old as materialized (
+      select e.number, e.details ->> 'person' as person, e.details ->> 'role' as role from area_events e
+      where e.area_id = ${tx.area} and e.type = 'role.taken' and not e.details ? 'since' ${personId === undefined ? part`` : part`and e.details ->> 'person' = ${personId}`}
+    ), given as (
+      -- looked for once for all of them, because no index finds in the record what was said of one person
+      select distinct on (o.number) o.number, g.at, g.actor_id, g.details from old o join area_events g
+        on g.area_id = ${tx.area} and g.type = 'role.given' and g.details ->> 'person' = o.person and g.details ->> 'role' = o.role and g.number < o.number
+      order by o.number, g.number desc
+    ), t as (
       select 'now:' || r.person_id || ':' || r.role || ':' || r.source as key, r.person_id as person, r.role, r.source, r.through, r.given_at as since, r.given_by, r.reason, null::timestamptz as until, null::text as taken_by, null::text as taken_reason, null::text as "end"
       from area_roles r where r.area_id = ${tx.area}
       union all
       -- as long as the longest number, so that of several changes at one moment the last one comes first, also the tenth after the ninth
       select 'was:' || lpad(e.number::text, 19, '0'), e.details ->> 'person', e.details ->> 'role', coalesce(e.details ->> 'source', 'hand'), e.details ->> 'through', coalesce((e.details ->> 'since')::timestamptz, g.at), coalesce(e.details ->> 'givenBy', g.actor_id),
         coalesce(e.details ->> 'givenReason', g.details ->> 'reason'), e.at, e.actor_id, e.details ->> 'reason', case when e.details ->> 'hasLeft' = 'true' then 'left' when e.details ->> 'away' = 'true' then 'away' when e.actor_kind = 'system' then 'settings' else 'taken' end
-      from area_events e left join lateral (
-        select g.at, g.actor_id, g.details from area_events g
-        where g.area_id = e.area_id and g.type = 'role.given' and g.type in ('role.given', 'role.taken') and g.details ->> 'person' = e.details ->> 'person' and g.details ->> 'role' = e.details ->> 'role' and g.number < e.number
-        order by g.number desc limit 1
-      ) g on not e.details ? 'since'
+      from area_events e left join given g on g.number = e.number
       where e.area_id = ${tx.area} and e.type = 'role.taken' and e.type in ('role.given', 'role.taken')
     )
     select t.key, t.person as "personId", p.name as "personName", p.email as "personEmail", t.role, t.source, t.through, t.since, t.given_by as "givenBy", shown_name(b) as "givenByName", t.reason,

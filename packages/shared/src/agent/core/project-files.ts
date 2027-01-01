@@ -10,7 +10,8 @@
  */
 import { closeSync, constants, copyFileSync, fstatSync, ftruncateSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
+import { resolveConfigDir } from '../../config/paths.ts';
 import { isSandboxForced } from '../../sandbox/settings.ts';
 import { realPlace } from '../../utils/file-place.ts';
 import { atomicWriteFileSync } from '../../utils/files.ts';
@@ -199,9 +200,9 @@ export function removeProjectFile(path: string): void {
   }
 }
 
-/** As `mkdirSync(path, { recursive: true })`. */
+/** As `mkdirSync(path, { recursive: true })`. The app's own folder is made by its name, which no command can change; each file in it is asked about by itself. */
 export function makeProjectFolder(path: string, isClosed: IsClosed = isClosedInCloud): void {
-  if (!isSandboxForced()) return void mkdirSync(path, { recursive: true });
+  if (!isSandboxForced() || resolve(path) === resolve(resolveConfigDir())) return void mkdirSync(path, { recursive: true });
   const make = () => inItsFolder(path, isClosed, place => mkdirSync(place));
   try {
     make();

@@ -39,6 +39,7 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.did.outdated': 'companyMap.did.outdated',
   'studio.map.did.again': 'companyMap.did.again',
   'studio.map.done.area': 'companyMap.done.area',
+  'studio.map.done.give': 'companyMap.done.give',
   'studio.map.done.take_out': 'companyMap.done.take_out',
   'studio.map.done.want_out': 'companyMap.done.want_out',
   'studio.map.done.keep': 'companyMap.done.keep',

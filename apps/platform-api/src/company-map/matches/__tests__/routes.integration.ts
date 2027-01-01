@@ -51,6 +51,13 @@ describe('a match of the map, over its routes', () => {
     // the list and its filter name the sources of both lists
     expect(draft.sources).toEqual(['database support', 'database crm'])
     expect(draft.names.map(({ kind, id, title }) => [kind, id, title])).toEqual([['object', 'client', 'Client of Support'], ['object', 'customer', 'Customer']])
+    // one that somebody has only begun to write is shown, and says why nobody can make it
+    const begun = await w.write('match', matchEntry({ id: 'begun', compare: [{ as: 'city', from: ['f_town'], to: ['f_town'] }] }))
+    const why = { reason: 'not_complete', details: { entry: 'Clients of Support with Customer' } }
+    expect(await ok(call(editor, 'GET', '/matches/begun'))).toMatchObject({ counts: false, borders: null, runs: [], why, may: { run: false, keep: false } })
+    const early = await call(editor, 'POST', '/matches/begun/runs', {})
+    expect([early.status, early.body.error.details.reason, early.body.error.details.why]).toEqual([409, 'no_match', 'not_complete'])
+    await ok(call(admin, 'POST', '/entries/match/begun', { decision: 'reject', means: 'out', revision: begun.revision, note: 'Made up for a test' }))
     const refused = await call(editor, 'POST', `/matches/${ENTRY}/runs`, {})
     expect([refused.status, refused.body.error.details.reason, refused.body.error.details.why]).toEqual([409, 'no_match', 'closed_field'])
     await ok(call(editor, 'PUT', '/entries/object/client', { revision: client.revision, content: said(objectEntry('client', 'sales.clients', 'support')) }))

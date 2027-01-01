@@ -17,7 +17,7 @@ export interface ThingDone {
 /** What an entry is about. */
 export interface ThingOfEntry {
   name: string
-  /** The entry is this thing, and not an answer to it or something within it. So when the action has made it, the action has made the entry. */
+  /** The entry is this thing, and not an answer to it or something within it: a new ticket, and not a new mail of a conversation. So whoever has made the thing has made the entry. */
   isItself: boolean
 }
 
@@ -49,12 +49,22 @@ export function thingsDone(app: Pick<AppDescription, 'id' | 'starts'>, action: s
   return [...found.values()]
 }
 
+/** What the name of an entry is made from, beside the times: a new ticket has only its number, and a comment of a ticket has its own. */
+function namedBy({ ask, output }: Pick<StartDescription, 'ask' | 'output'>): string[] {
+  const isTime = (field: string): boolean => {
+    const type = output.properties[field]
+    return field === ask.time || (type?.type === 'string' && (type.format === 'date' || type.format === 'date-time'))
+  }
+  return [...ask.id.matchAll(/\{([^{}]*)\}/g)].map(([, field]) => field!).filter((field) => !isTime(field))
+}
+
 /** For an entry, as the catalogue gives it. A start in a version of before is about the same as that of today. */
 export function thingsOfEntry(app: Pick<AppDescription, 'id' | 'starts'>, start: string, output: JsonObject): ThingOfEntry[] {
-  const circle = Object.hasOwn(app.starts ?? {}, start) ? app.starts![start]!.circle : undefined
+  const described = Object.hasOwn(app.starts ?? {}, start) ? app.starts![start]! : undefined
+  const { circle } = described ?? {}
   return (circle?.of ?? []).flatMap((thing) => {
     const fields = Object.entries(thing)
     const name = nameOf(app.id, fields.map(([own]) => own), fields.map(([, field]) => valueOf(output[field])), circle!.by)
-    return name === null ? [] : [{ name, isItself: fields.every(([own, field]) => own === field) }]
+    return name === null ? [] : [{ name, isItself: namedBy(described!).every((field) => fields.some(([own, other]) => own === field && other === field)) }]
   })
 }

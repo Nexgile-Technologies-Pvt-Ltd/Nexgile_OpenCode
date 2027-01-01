@@ -166,7 +166,7 @@ describe('a draft that names other lists', () => {
     const never = new AbortController().signal
     const each = () => [
       () => pairs({ result: 'look' }, adam), () => lookView(env, adam, ENTRY, { has: [], later: false }, never),
-      () => inOrg((tx) => answerPair(env, tx, adam, ENTRY, { from, to, answer: 'same', instead: null }, BY)), () => inOrg((tx) => takeAnswerBack(env, tx, adam, ENTRY, Bun.randomUUIDv7(), BY)),
+      () => inOrg((tx) => answerPair(env, tx, adam, ENTRY, { from, to, answer: 'same', instead: null, waits: [] }, BY)), () => inOrg((tx) => takeAnswerBack(env, tx, adam, ENTRY, Bun.randomUUIDv7(), BY)),
     ]
     // whoever wrote the draft could choose two lists that everybody sees
     map = { counts: w.match, now: { ...w.match, to: { ...w.match.from, title: 'Clients again' } } }

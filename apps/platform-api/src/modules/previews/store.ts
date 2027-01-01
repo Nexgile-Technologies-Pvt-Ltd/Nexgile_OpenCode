@@ -12,6 +12,7 @@ import { standingAcross, standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { SessionTimes } from '../identity/session-expiry.ts'
 import { rulesFor, within } from '../rule-sets/hold.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Rows of ended previews are kept this long; their names stay taken until then. */
 export const PREVIEW_KEPT_MS = 30 * 86_400_000
@@ -187,12 +188,9 @@ export interface OrgPreviewRow extends PreviewRow {
   guestVisits: number
 }
 
-const pattern = (search: string): string => `%${search.replace(/[\\%_]/g, '\\$&')}%`
-
 /** The open addresses, the newest first. The id begins with the time, so the primary key has them in this order. */
 export async function orgPreviews(tx: OrgTx, of: { at: Date; search: string | null; before: string | null; limit: number }): Promise<{ rows: OrgPreviewRow[]; total: number }> {
-  const like = of.search === null ? null : pattern(of.search)
-  const found = tx.fragment`p.org_id = ${tx.orgId} and p.kind = 'app' and p.ended_at is null and p.expires_at > ${of.at} and (${like}::text is null or p.name ilike ${like} or p.title ilike ${like} or p.branch ilike ${like} or w.name ilike ${like} or c.display_name ilike ${like})`
+  const found = tx.fragment`p.org_id = ${tx.orgId} and p.kind = 'app' and p.ended_at is null and p.expires_at > ${of.at} and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.name, p.title, p.branch, w.name, c.display_name)`, of.search)}`
   const from = tx.fragment`previews p join workspaces w on w.id = p.workspace_id left join users c on c.id = p.created_by`
   const rows = await tx.named('previews.of_org')<OrgPreviewRow>`
     select ${columns(tx)}, w.name as "workspaceName", p.guest_visits as "guestVisits",

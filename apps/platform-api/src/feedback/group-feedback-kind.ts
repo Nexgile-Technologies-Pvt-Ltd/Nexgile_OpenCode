@@ -19,13 +19,14 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { feedbackKey, isFinalAgentJobStatus, themeKey } from '@nexgile/platform-client'
-import { buildGroupFeedbackPrompt, FEEDBACK_GROUPING_EXCERPT_CHARS, FEEDBACK_GROUPING_MAX_ITEMS, FEEDBACK_GROUPING_MAX_THEMES, parseGroupFeedbackReply } from '@nexgile/shared/specs/feedback-grouping'
+import { buildGroupFeedbackPrompt, FEEDBACK_GROUPING_DESCRIPTION_CHARS, FEEDBACK_GROUPING_EXCERPT_CHARS, FEEDBACK_GROUPING_MAX_ITEMS, FEEDBACK_GROUPING_MAX_THEMES, parseGroupFeedbackReply } from '@nexgile/shared/specs/feedback-grouping'
 import { ApiError } from '../http/errors.ts'
 import { AgentJobTargetGone, invalidTarget } from '../specs/agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../specs/agent-jobs/kinds/report.ts'
 import { registerAgentJobKind, type AgentJobKind } from '../specs/agent-jobs/service.ts'
 import { alarmFactsOf } from './alarms/view.ts'
 import { feedbackActionsOn } from './authz.ts'
+import { wordStems } from './verdict-candidates.ts'
 
 export const GROUP_FEEDBACK_KIND = 'group_feedback'
 
@@ -50,12 +51,24 @@ async function newItemsOf(tx: OrgTx, projectId: string, limit: number): Promise<
     order by number limit ${limit}`
 }
 
+interface OpenTheme { id: string; number: number; title: string; description: string | null }
+/** The themes whose title and description have most of the words of the items, of those that have as many the first. All of them while there are no more than an answer takes. */
+export function themesNear<T extends Pick<OpenTheme, 'title' | 'description'>>(themes: readonly T[], items: readonly { title: string; excerpt: string }[], limit: number): T[] {
+  if (themes.length <= limit) return [...themes]
+  const asked = wordStems(items.map((i) => `${i.title}\n${i.excerpt}`).join('\n'))
+  const all = themes.map((theme, i) => ({ theme, i, stems: [...wordStems(`${theme.title}\n${theme.description ?? ''}`)].filter((s) => asked.has(s)) }))
+  const having = new Map<string, number>()
+  for (const { stems } of all) for (const s of stems) having.set(s, (having.get(s) ?? 0) + 1)
+  const score = (stems: readonly string[]) => stems.reduce((n, s) => n + Math.log(1 + themes.length / having.get(s)!), 0)
+  return all.map((t) => ({ ...t, score: score(t.stems) })).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, limit).map(({ theme }) => theme)
+}
+
 /** The project's open themes, the most recently changed first. */
-async function openThemesOf(tx: OrgTx, projectId: string): Promise<Array<{ id: string; number: number; title: string; description: string | null }>> {
-  return tx.named('feedback.group.themes')<{ id: string; number: number; title: string; description: string | null }>`
-    select id, number, title, description from feedback_themes
+async function openThemesOf(tx: OrgTx, projectId: string): Promise<OpenTheme[]> {
+  return tx.named('feedback.group.themes')<OpenTheme>`
+    select id, number, title, left(description, ${FEEDBACK_GROUPING_DESCRIPTION_CHARS + 1}) as description from feedback_themes
     where org_id = ${tx.orgId} and project_id = ${projectId} and status = 'open'
-    order by updated_at desc, number desc limit ${FEEDBACK_GROUPING_MAX_THEMES}`
+    order by updated_at desc, number desc`
 }
 
 export const groupFeedbackKind: AgentJobKind = {
@@ -76,11 +89,13 @@ export const groupFeedbackKind: AgentJobKind = {
   async buildRequest(tx, job) {
     const items = await newItemsOf(tx, job.projectId, FEEDBACK_GROUPING_MAX_ITEMS)
     if (items.length === 0) throw new AgentJobTargetGone('no_new_items')
-    const themes = await openThemesOf(tx, job.projectId)
+    const open = await openThemesOf(tx, job.projectId)
+    const themes = themesNear(open, items, FEEDBACK_GROUPING_MAX_THEMES)
     const alarms = await alarmFactsOf(tx, job.projectId, items.map((i) => i.id))
     const prompt = buildGroupFeedbackPrompt({
       items: items.map((i) => ({ key: feedbackKey(i.number), title: i.title, excerpt: i.excerpt, alarm: alarms.get(i.id) })),
       themes: themes.map((t) => ({ key: themeKey(t.number), title: t.title, description: t.description })),
+      ...(open.length > themes.length ? { otherThemes: open.length - themes.length } : {}),
     })
     const context: GroupContext = {
       items: Object.fromEntries(items.map((i) => [feedbackKey(i.number), i.id])),

@@ -4,7 +4,7 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
+import { hiddenIn, NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
 import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
@@ -83,6 +83,13 @@ const referencesIn = (part: unknown): string[] => {
   return root === 'row' && Array.isArray(path) ? [path.join('.')] : Object.values(part).flatMap(referencesIn)
 }
 
+/** What the answer of a question has to say about what the database hides. `said`: in the answer of a system that says it. Rejects an answer that is made of hidden values. */
+export function hidingIn(asked: AskedOperation, described: ReadonlyMap<string, TableDescription>, said?: RawAnswer['hides']): string[] {
+  const { refused, notes } = hiddenIn(asked.asks, tablesIn(asked, described), said)
+  if (refused !== null) throw new SqlFailure('refused', 'values_hidden', refused)
+  return notes
+}
+
 /** Of a question to documents a database has no text, so it goes there in a form of its own. */
 type Made = { question: Extract<Question, { kind: 'query' }>; pipeline?: never; allowed: Allowed | null } | { question?: never; pipeline: PipelineQuestion; allowed: { mostBytes: number } }
 export type MadeQuestion = Made & {
@@ -96,13 +103,17 @@ export type MadeQuestion = Made & {
   early?: WrittenPipeline['early'] | undefined
 }
 
-export function madeFor({ asks, tables, asker, limit: usual, part }: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings, isPlain = false): MadeQuestion {
+const tablesIn = ({ asks, tables }: AskedOperation, described: ReadonlyMap<string, TableDescription>, clock = 'UTC'): Map<string, QuestionTable> =>
+  new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
+    const { fields, zone, seen } = tables.find((one) => one.id === id)!
+    return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: clock, to: zone ?? 'UTC' }, seen: seen.where }]
+  }))
+
+export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, TableDescription>, settings: SqlSettings, isPlain = false): MadeQuestion {
+  const { asks, asker, limit: usual, part } = asked
   if (settings.system === 'dynamodb') throw onlyFixedReads('DynamoDB')
   const limit = Math.min(asks.limit, settings.most_rows ?? Infinity)
-  const byAlias = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
-    const { fields, zone, seen } = tables.find((one) => one.id === id)!
-    return [as, { alias: as, fields, table: described.get(id)!, clocks: { from: settings.time_zone ?? 'UTC', to: zone ?? 'UTC' }, seen: seen.where }]
-  }))
+  const byAlias = tablesIn(asked, described, settings.time_zone)
   const mostBytes = mostBytesOf(settings)
   const among = part?.among ?? null
   const usually = { today: asks.today, person: asker, most: Math.min(usual, settings.most_rows ?? Infinity) }

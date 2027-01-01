@@ -5,7 +5,8 @@
  * A notice comes when somebody else did something, so it comes while the person is about to press or types. The foot of a page, of a panel and of a
  * dialog is where **Send**, **Save** and **Apply** stand, and on a phone the way to Home, Cowork and Specs: a notice there hides them, and takes the
  * press with its own **View**. What moves away when the person scrolls is not counted; what stays in its place is, and what they write most of all.
- * The button that was just pressed counts too, wherever it is: the notice may be the answer to it, and ask to press it again.
+ * The button that was just pressed counts too, wherever it is: the notice may be the answer to it, and ask to press it again. So does what the
+ * keyboard is on: whoever goes through the page with Tab presses what they stand on, and has to see it.
  */
 const PRESSED = 'a[href], button, input, select, textarea, summary, label, [contenteditable="true"], [role="button"], [role="option"], [role="menuitem"], [role="tab"]'
 /** The box in which the person writes to an agent. Over it stand the cards that say what comes next, so a notice does not go there either. */
@@ -42,6 +43,12 @@ export function notePressed({ target }: Event): void {
   if (one) pressedLast = new WeakRef(one)
 }
 
+/** What the keyboard is on, unless it is in a notice. A button that the mouse pressed is none: it counts as the one that was pressed last. */
+const focused = (): Element | null => {
+  const one = document.activeElement
+  return one?.matches(':focus-visible') && !one.closest(NOTICES) ? one : null
+}
+
 const shares = (a: Place, b: Place) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
 
 /** A panel or a dialog as high as the window is none. */
@@ -54,7 +61,7 @@ const isBar = (one: Element) => one.getBoundingClientRect().height < window.inne
 function weightOf(one: Element, place: Place, isUpper: boolean): { weight: number; bar: Element } {
   const { top, bottom, height } = one.getBoundingClientRect()
   if (height > window.innerHeight / 3) return { weight: 0, bar: one }
-  if (one === pressedLast?.deref()) return { weight: STAYS, bar: one }
+  if (one === pressedLast?.deref() || one === focused()) return { weight: STAYS, bar: one }
   let isInList = false
   for (let up: Element | null = one; up; up = up.parentElement) {
     const { position, overflowY } = getComputedStyle(up)
@@ -96,14 +103,19 @@ const seenAt = (x: number, y: number) => {
  */
 function pressedAt(place: Place): Set<Element> {
   const under = new Set<Element>()
-  const boxes = [...document.querySelectorAll(PRESSED)].flatMap((one) => {
+  // not only a button can have the focus: a row can, or a part that scrolls
+  const on = focused()
+  const all = new Set(document.querySelectorAll(PRESSED))
+  if (on) all.add(on)
+  const boxes = [...all].flatMap((one) => {
     const box = one.getBoundingClientRect()
     return shares(box, place) && box.height <= window.innerHeight / 3 && !one.closest(NOTICES) ? [{ one, box }] : []
   })
   for (const x of pointsOf(place.left, place.right)) {
     for (const y of pointsOf(place.top, place.bottom)) {
       if (!boxes.some(({ one, box }) => !under.has(one) && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)) continue
-      const pressed = seenAt(x, y)?.closest(PRESSED)
+      const seen = seenAt(x, y)
+      const pressed = on?.contains(seen ?? null) ? on : seen?.closest(PRESSED)
       if (pressed) under.add(pressed)
     }
   }

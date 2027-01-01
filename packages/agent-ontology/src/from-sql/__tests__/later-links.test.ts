@@ -1,7 +1,9 @@
 /** Links that no name says: a few telling values, tables that belong to the same things, and a number that is no key where it lives. */
 import { describe, expect, test } from 'bun:test'
 import { EMPTY_MAP, type BusinessMap } from '../../entry/index.ts'
-import { decideLinks, draftFromDatabase, emptyProgress, placeDrafts, type DraftOptions, type LinkGuess } from '../index.ts'
+import { decideLinks, draftFromDatabase, emptyProgress, mayGiveExamples, placeDrafts, type DraftOptions, type LinkGuess } from '../index.ts'
+import { Names } from '../names.ts'
+import { objectDraft } from '../objects.ts'
 import { memoryDatabase, rows, table, type MadeTable } from './memory-database.ts'
 
 async function draft(tables: MadeTable[], more: Partial<DraftOptions> = {}) {
@@ -190,8 +192,22 @@ describe('a whole number under the name of a thing', () => {
 test('a table of which the account sees only some rows says so', async () => {
   const moves = table('s.moves', { id: 'integer' }, { primaryKey: ['id'], someRowsOnly: true })
   const { drafts, map } = await draft([moves, table('s.stores', { id: 'text' }, { primaryKey: ['id'] })])
-  expect(drafts.questions).toEqual([{ code: 'some_rows_only', table: { schema: 's', name: 'moves' }, place: 's.moves', text: '"s.moves" has rules for its rows, and this account sees only some of them, or none. What was found here is about those. Does an agent need the others?' }])
+  expect(drafts.questions).toEqual([{ code: 'some_rows_only', table: { schema: 's', name: 'moves' }, place: 's.moves', text: '"s.moves" has rules for its rows, and the database shows this account only those that they let through. What was found here is about those. Does an agent need the others?' }])
   expect(map.entries.find((one) => one.content.id === 'move')!.open!.map((point) => point.code)).toEqual(['some_rows_only'])
+})
+
+test('a column in whose place the database shows something else is asked about, and no agent hears of it', async () => {
+  const pay = table('s.pay', { id: 'integer', amount: 'decimal', grade: 'text', bonus: 'decimal' }, { primaryKey: ['id'], data: rows(30, (n) => ({ id: n, amount: 0, grade: 'x', bonus: n })) })
+  for (const column of pay.columns) { if (column.name === 'amount') column.masked = 'shown'; if (column.name === 'grade') column.masked = 'everywhere'; if (column.name === 'bonus') column.masked = 'maybe' }
+  const { drafts, map } = await draft([pay], { questions: true, exampleValues: true })
+  expect(drafts.questions.map(({ code, place, text }) => [code, place, text])).toEqual([
+    ['masked', 's.pay', 'The database does not show this account what stands in "amount" and "grade" of "s.pay": it gives something else in its place, such as 0 or "xxxx" (a mask). Does an agent need it? Then somebody has to give the account the right to see it.'],
+    ['masked', 's.pay', 'The database has a mask for "bonus" of "s.pay", and does not say whether this account gets the real value. Look at a few rows with this account: is it the real one?'],
+  ])
+  const { fields } = objectDraft(memoryDatabase([pay]), new Names([pay]), pay, { key: null, linked: new Set(), at: '2026-12-25T00:00:00Z', ask: 'shop' }).content as unknown as { fields: Record<string, { agents_may?: unknown; examples?: unknown }> }
+  expect(Object.fromEntries(Object.entries(fields).map(([name, { agents_may }]) => [name, agents_may]))).toEqual({ id: ['show'], amount: 'never', grade: 'never', bonus: ['show', 'add_up'] })
+  expect(map.entries.find((one) => one.content.id === 'pay')!.open!.filter(({ code }) => code === 'masked').length).toBe(2)
+  expect(pay.columns.filter((column) => mayGiveExamples(pay, column)).map(({ name }) => name)).toEqual(['id'])
 })
 
 test('a text is not compared with whole numbers because its name could be a short form of the table', async () => {

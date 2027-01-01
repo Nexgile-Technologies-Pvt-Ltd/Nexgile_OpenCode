@@ -180,6 +180,7 @@ export function ServerDirectoryBrowser({
       {/* Path input */}
       <div className="flex gap-2">
         <Input
+          spellCheck={false}
           ref={inputRef}
           value={pathInput}
           onChange={e => {
@@ -282,6 +283,7 @@ export function ServerDirectoryBrowser({
         {t('serverFolders.enterTheFullPathOnThe')}
       </p>
       <Input
+        spellCheck={false}
         ref={inputRef}
         value={pathInput}
         onChange={e => setPathInput(e.target.value)}

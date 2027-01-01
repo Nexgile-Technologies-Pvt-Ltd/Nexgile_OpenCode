@@ -1,6 +1,7 @@
 /**
  * Real work in a Runtime that Nexgile hosts (RDY-6, docs/agents/hosted-runtime.md), on the local stack, where one is a real Runtime as a program of this machine behind a gateway of its own: a signed release
- * is installed, a run calls a business system once somebody allowed its address, a person approves, and the size changes while a run waits. The finance system and the people are made up; nothing else is.
+ * is installed, a run calls a business system once somebody allowed its address, a person approves, the size changes while a run waits, and the customer takes another sign-in service. The finance system, both services and
+ * the people are made up; nothing else is.
  */
 import type { Browser, Page } from '@playwright/test'
 import { refundByHand, REFUND_BY_HAND } from '../../../../packages/agent-runtime/src/releases/testing/refund-by-hand.ts'
@@ -48,12 +49,12 @@ class AtConsole {
   go = (rest: string) => this.page.goto(`${this.address}/areas/finance${rest}`)
 }
 
-test('a signed release, a system behind an address that is allowed, an approval, and another machine while a run waits', async ({ page, org, addMember, browser }) => {
+test('a signed release, a system behind an address that is allowed, an approval, another machine while a run waits, and another sign-in service', async ({ page, org, addMember, browser }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   test.setTimeout(420_000)
   const client = platformClient(page.request)
   const params = { orgId: org.id }
-  const people = await theirSignIn({ users: [{ email: ADA, name: 'Ada' }, { email: BO, name: 'Bo' }] })
+  let people = await theirSignIn({ users: [{ email: ADA, name: 'Ada' }, { email: BO, name: 'Bo' }] })
   const business = await startFakeBusiness({ port: BUSINESS_PORT })
   const customers: AtConsole[] = []
   try {
@@ -166,6 +167,32 @@ test('a signed release, a system behind an address that is allowed, an approval,
     // everything is done, so nothing says any more how far it is
     await expect(page.locator('[data-hosted-steps]')).toHaveCount(0)
     await page.screenshot({ path: test.info().outputPath('works.png'), fullPage: true })
+
+    // the customer takes another sign-in service, which gives everybody another number. Whether they are the same people only they know
+    const meOf = (one: AtConsole) => one.page.evaluate(async () => { const { id, areas } = await (await fetch('/api/v1/me')).json() as { id: string; areas: Array<{ id: string; roles: string[] }> }; return { id, areas: areas.map(({ id, roles }) => [id, roles]) } })
+    const was = await meOf(bo)
+    await people.close()
+    people = await theirSignIn({ users: [{ email: ADA, name: 'Ada', sub: 'next-1' }, { email: BO, name: 'Bo', sub: 'next-2' }] }, '/next')
+    await page.locator('[data-hosted-action="changeSignIn"]').click()
+    const signIn = page.locator('[data-settings-dialog="hosted-sign-in"]')
+    const same = signIn.getByRole('radio', { name: en('studio.hosted.signIn.people.same') })
+    await expect(same).toHaveCount(0)
+    await signIn.getByLabel(en('studio.hosted.signIn.issuer'), { exact: true }).fill(people.issuer)
+    await expect(same).not.toBeChecked()
+    await signIn.getByRole('button', { name: en('common.save') }).click()
+    await expect(signIn.getByRole('alert')).toHaveText(en('studio.hosted.signIn.peopleMissing'))
+    await expect(same).toBeFocused()
+    await same.check()
+    await page.screenshot({ path: test.info().outputPath('another-sign-in.png') })
+    await signIn.getByRole('button', { name: en('common.save') }).click()
+    await expect(signIn).toHaveCount(0)
+    await expect(page.locator('[data-hosted-formerly]')).toBeVisible()
+    await settled(({ state, takesOver, steps }) => state === 'ready' && !takesOver && steps.every(({ doneAt }) => doneAt !== null))
+    await expect.poll(() => bo.page.evaluate(async () => (await fetch('/api/v1/me')).status), { timeout: 60_000 }).toBe(401)
+    const again = await AtConsole.signIn(browser, address, 'Bo')
+    customers.push(again)
+    expect(await meOf(again)).toEqual(was)
+    await page.screenshot({ path: test.info().outputPath('another-sign-in-done.png'), fullPage: true })
   } catch (error) {
     // where each of them was
     await Promise.all(customers.map((one, at) => one.page.screenshot({ path: test.info().outputPath(`console-${at + 1}.png`), fullPage: true }).catch(() => {})))

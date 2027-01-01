@@ -1,18 +1,19 @@
-/** Runs as people look for them (CNS-3): by the key of the case or a receipt, with whom they wait for, and the names that ids stand for. */
+/** Runs as people look for them (CNS-3): by the key of the case or a number in another system, with whom they wait for, and the names that ids stand for. */
 import { spelled } from '../ledger/key.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
-import { runsThatFit } from './run-filter.ts'
+import { runsOfId, runsThatFit } from './run-filter.ts'
 import type { RunFilter, RunState } from './runs.ts'
 
 export interface RunSearch extends Omit<RunFilter, 'ids'> {
-  /** The beginning of the key of a case or of what a run is about, in any letters; a whole receipt, or the id of a run. */
+  /** The beginning of the key of a case or of what a run is about, in any letters. Or as a whole: a number of one of its actions (`numbers_of`), or the id of a run, an action or a read. */
   text: string
 }
 
 /**
- * The ids of the runs that fit, the newest first. Each of the four ways gives only its newest: for a text with which all cases begin,
- * PostgreSQL then walks from the newest run back until the page is full, and does not gather and sort all that ever were.
+ * The ids of the runs that fit, the newest first. Each of the ways gives only its newest: for a text with which all cases begin,
+ * PostgreSQL then walks from the newest run back until the page is full, and does not gather and sort all that ever were. In the numbers of the actions it
+ * walks by the ids of the runs, which are in the order of time, so that the number of a customer with 10,000 actions is as quick.
  */
 export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[]> {
   const fit = runsThatFit(tx, search)
@@ -25,10 +26,10 @@ export async function searchRuns(tx: AreaTx, search: RunSearch): Promise<string[
       union
       (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.search_subject ^@ lower(${key}) ${fit} ${newest})
       union
-      (select r.id, r.created_at from action_attempts a join runs r on r.area_id = a.area_id and r.id = a.run_id
-        where a.area_id = ${tx.area} and a.receipt = ${search.text} ${fit} ${newest})
+      (select distinct on (n.run_id) r.id, r.created_at from action_numbers n join runs r on r.area_id = n.area_id and r.id = n.run_id
+        where n.area_id = ${tx.area} and n.number = number_to_find(${search.text}) ${fit} order by n.run_id desc limit ${pageSize(search.limit)})
       union
-      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.id = ${search.text} ${fit})
+      (select r.id, r.created_at from runs r where r.area_id = ${tx.area} and r.id in (${runsOfId(tx, key)}) ${fit})
     )
     select r.id from found r ${newest}`
   return rows.map(({ id }) => id)

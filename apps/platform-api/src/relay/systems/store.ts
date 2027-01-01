@@ -8,11 +8,11 @@ import type { NetworkSystem, OpenFor, RelaySystem, RelaySystemKind } from '@nexg
 import { NETWORK_LIMITS } from '@nexgile/platform-client'
 import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
-import { like } from '../../specs/demands/store.ts'
 import { oneLine } from '../../knowledge/sync-rules.ts'
 import { ruleSetsOn } from '../../modules/rule-sets/switch.ts'
 import { worksInWorkspaceRow } from '../../modules/runners/access.ts'
 import { digestOf, SYSTEM_LIMITS, SYSTEMS_CHANNEL } from './rules.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 // ── what a relay offers ──────────────────────────────────────────────────────
 
@@ -333,7 +333,7 @@ const systemColumns = (tx: OrgTx, since: Date): SqlFragment => tx.fragment`s.id,
 export const usedSince = (now: number): Date => new Date(now - NETWORK_LIMITS.usedDays * 86_400_000)
 
 const matches = (tx: OrgTx, q: string | null): SqlFragment =>
-  q ? tx.fragment`and (s.name ilike ${like(q)} or s.address ilike ${like(q)} or s.ref ilike ${like(q)} or exists (select 1 from unnest(s.hosts) h where h ilike ${like(q)}))` : tx.fragment``
+  tx.fragment`and ${holdsWords(tx, tx.fragment`concat_ws(' ', s.name, s.address, s.ref, array_to_string(s.hosts, ' '))`, q)}`
 
 /** In the order of the relays, and of each one's file. */
 export const listSystems = (tx: OrgTx, of: { q: string | null; limit: number; after: { relayAt: Date; relayId: string; place: number; id: string } | null; now: number }): Promise<SystemRow[]> =>

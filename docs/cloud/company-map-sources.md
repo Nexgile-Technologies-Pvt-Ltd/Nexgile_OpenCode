@@ -2,7 +2,7 @@
 
 One list of the systems of a company that can be asked, whoever reaches them. The ERP that is a [database of Cowork](data-connections.md) and a connection of a Runtime in the house stands there once, with both ways. The map names it by one key, and each part of the product asks the same place how to get there.
 
-It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
+It belongs to the company map and is there when its switch, `cloud.company_map`, is on ([the switches](company-map-run.md#the-switches)). The words of this page are those of [the word list](company-map-words.md).
 
 ![Two sources with their systems, when each was read, how many entries rest on it, and that both are ready](assets/company-map-sources.webp)
 

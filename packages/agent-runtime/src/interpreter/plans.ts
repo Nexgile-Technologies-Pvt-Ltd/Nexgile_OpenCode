@@ -16,6 +16,7 @@ import { type AgentStepRequest, type AgentStepResult, fitsBefore, memoryProblem,
 import { isUsedUp } from '../agent-step/budget.ts'
 import { SameQuestions } from '../agent-step/same-questions.ts'
 import { type Actor, type Json, type JsonObject, type Question, questionSignal, recordedProblem, type RunEvent } from '../contracts/index.ts'
+import { answerUntil } from '../work-time/index.ts'
 import { planForPerson, type PlanWords, READ_OF_WHOLE, toLook, toPlan, toWhole, toWork } from '../plans/words.ts'
 import { budgetOfWork, forWork, lastOf, limitsWithin, plannerOf, toolsFor, workerOf } from '../plans/requests.ts'
 import { Listener } from '../plans/talk.ts'
@@ -221,7 +222,7 @@ class PlannedWork {
   }
 
   /** What a person says to the plan before anybody begins. Null: begin with it. A text: it has to be another one, with these words. */
-  private async askPerson({ to, stand_in, deadline, give_up }: NonNullable<PlanStep['approval']>): Promise<'overdue' | string | null> {
+  private async askPerson({ to, stand_in, deadline, give_up, clock }: NonNullable<PlanStep['approval']>): Promise<'overdue' | string | null> {
     const { run, work } = this
     const { ctx, services, scope } = run
     const { step, name, frame } = work
@@ -231,10 +232,9 @@ class PlannedWork {
     for (;;) {
       const key = this.nth('look')
       const asked = await run.begin(work, key, async () => {
-        const first = later(services.clock.now(), deadlineMs)
         const { questionId } = await services.questions.ask({
           scope, requestKey: key, title: step.title, text, form: formShape(PLAN_FORM) as unknown as JsonObject, details: formDetails(PLAN_FORM),
-          people: { role: to, standInRole: stand_in ?? null, deadline: first.toISOString(), end: later(first, endMs - deadlineMs).toISOString() },
+          people: { role: to, standInRole: stand_in ?? null, ...answerUntil(services.questions, scope.areaId, services.clock.now(), { deadlineMs, endMs, ...(clock !== undefined && { clock }) }) },
         })
         await services.journal.stepWaits(scope, name)
         return { questionId, retries: ctx.retries }

@@ -114,6 +114,11 @@ function keepAtEnd(deed: () => void, always = false): void {
   if (goes) talkPart.scrollTop = talkPart.scrollHeight
 }
 
+// the keyboard of a telephone takes half of the room: whoever reads the last lines still has them in front of them then
+let readsEnd = true
+talkPart.addEventListener('scroll', () => { readsEnd = isAtEnd() })
+new ResizeObserver(() => { if (readsEnd) talkPart.scrollTop = talkPart.scrollHeight }).observe(talkPart)
+
 const day = new Intl.DateTimeFormat(face.language, { dateStyle: 'long' })
 function show(message: Message): Turn {
   const known = all.get(message.turn)
@@ -649,6 +654,7 @@ function grow(): void {
   field.style.height = `${Math.min(field.scrollHeight + 2, innerHeight / 3)}px`
 }
 field.oninput = grow
+addEventListener('resize', grow)
 field.onkeydown = (event) => {
   // the first Enter of an input method takes the word, and sends nothing
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return

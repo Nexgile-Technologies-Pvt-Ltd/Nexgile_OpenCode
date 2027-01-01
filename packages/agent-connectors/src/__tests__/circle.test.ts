@@ -39,6 +39,18 @@ describe('the same thing has one name', () => {
     expect(entry('todoist', 'task-finished', { task: '7', title: 'Call' })).toEqual([{ name: made!.name, isItself: true }])
   })
 
+  test('and only a thing that is the entry itself can have made it: no answer in a conversation, and no comment of an issue', () => {
+    const itself = (app: string, start: string, output: JsonObject) => entry(app, start, output).map(({ isItself }) => isItself)
+    expect(itself('jira', 'issue-made', { issue: 'PAY-1' })).toEqual([true])
+    expect(itself('todoist', 'task-finished', { task: '7', finishedAt: '2027-01-01T10:00:00Z' })).toEqual([true])
+    expect(itself('github', 'release-published', { repo: 'a/b', release: '1' })).toEqual([true])
+    expect(itself('jira', 'comment-written', { comment: '1', issue: 'PAY-1' })).toEqual([false])
+    expect(itself('google-workspace', 'mail-came', { mail: 'm-1', conversation: 'c-1' })).toEqual([false])
+    expect(itself('instagram', 'message-came', { message: 'm-1', person: 'p-1' })).toEqual([false])
+    expect(itself('instagram', 'comment-came', { comment: '2', answerTo: '1' })).toEqual([true, false])
+    expect(itself('microsoft-365', 'row-added', { file: 'f', table: 't', entry: 'e' })).toEqual([false])
+  })
+
   test('whether a number is written as one or as a text', () => {
     expect(shared(done('todoist', 'finish-task', { task: 7 }), entry('todoist', 'task-finished', { task: '7' }))).toHaveLength(1)
   })

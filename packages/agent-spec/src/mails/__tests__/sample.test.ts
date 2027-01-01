@@ -33,6 +33,16 @@ describe('the preview of an email', () => {
     expect(mail.needs).toEqual([])
   })
 
+  test('only working days count: the day in the words is one on which somebody is there', () => {
+    const counted = structuredClone(offer)
+    Object.assign(counted.workflows.offer!.steps[1]!, { clock: 'working_days' })
+    // from a Thursday on, two days are over on Monday, and four on Wednesday
+    const thursday = { ...at, now: new Date('2026-12-31T09:00:00Z') }
+    const [mail, before] = [sampleMail(counted, QUESTION, 'en', thursday)!, sampleMail(offer, QUESTION, 'en', thursday)!]
+    expect([before.subject, mail.subject].map((subject) => /until (\w+)/.exec(subject)?.[1])).toEqual(['Saturday', 'Monday'])
+    expect(mail.outside!.only).toContain('until 6 January 2027 at 10:00 CET')
+  })
+
   test('is in the language that was chosen, and in the first one when nobody has written that', () => {
     expect(sampleMail(offer, QUESTION, 'de', at)).toMatchObject({ subject: expect.stringContaining('Bitte sehen Sie sich unser Angebot [number] bis Mittwoch, 30. Dezember 2026 an'), outside: { greeting: 'Guten Tag [contact name],' } })
     for (const wanted of [null, 'fr']) expect(sampleMail(offer, QUESTION, wanted, at)).toMatchObject({ language: 'en', languages: ['en', 'de'] })

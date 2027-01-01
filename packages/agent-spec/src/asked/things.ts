@@ -212,13 +212,13 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
  * customers there are. Nobody writes this link down: it is the rule of the key, so it has the id of the thing, and an answer rests on the thing.
  */
 export function partLinks(tables: ReadonlyMap<string, AskableTable>): AskableLink[] {
-  return [...tables.values()].flatMap((thing) => (thing.thing?.parts ?? []).slice(1).flatMap(({ table: { id }, key }): AskableLink[] => {
+  return [...tables.values()].flatMap((thing) => (thing.thing?.parts ?? []).slice(1).flatMap(({ table: { id }, key, missing }): AskableLink[] => {
     const object = tables.get(id)
     if (!object || object.thing || !mayJoin(object, key.fields)) return []
     const whole = keyOfThing(thing)
     const [own, other] = evenly(key.fields, whole.fields)
     // somebody who was typed in twice has two rows, and both are the one
-    return [{ id: idOfThing(thing.id), from: { table: id, fields: own }, to: { table: thing.id, fields: other }, many: 'from', when: null, keys: { from: key, to: whole } }]
+    return [{ id: idOfThing(thing.id), from: { table: id, fields: own }, to: { table: thing.id, fields: other }, many: 'from', when: null, ...(missing && { missing }), keys: { from: key, to: whole } }]
   }))
 }
 /** What a question may write for the key of a thing: the number that any of its parts has for it. They are all the same one. */

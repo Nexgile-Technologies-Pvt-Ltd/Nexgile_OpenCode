@@ -8,6 +8,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { errorWords, type Log } from '../log.ts'
 import type { Part } from '../parts.ts'
 import type { Settings } from '../settings.ts'
+import { endSessionsOfBefore } from './former.ts'
 import { giveSettingsRoles, rolesFromSettings } from './roles.ts'
 import { open, seal } from './sealed.ts'
 import { ServiceDown, SignInRefused, type Identity, type SignInService } from './service.ts'
@@ -51,6 +52,8 @@ export class SessionChecks implements Part {
     const { signal } = this.stopped
     while (!signal.aborted) {
       try {
+        // before any of them is asked for: what the service of before gave for a session is not sent to this one
+        if (this.base.settings.signIn) await endSessionsOfBefore(this.base, this.base.settings.signIn.issuer)
         while (!signal.aborted && (await this.look()) === AT_ONCE);
       } catch (err) {
         log.error('sign_in_check_failed', errorWords(err))

@@ -25,6 +25,7 @@ import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
 import { isConnectionError, sqlState } from './errors.ts'
 import { namesOf, untilThrough, watchWaiting } from './in-the-way.ts'
 import { tellToLetGo } from './let-go.ts'
+import { OWN_SETTINGS } from './pool.ts'
 import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
 import { ensureVectorIndexes, readVectorSupport, vectorAdvice, type VectorSupport } from './vector.ts'
 import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProductionReleases, readBaseFiles, splitStatements } from './migration-rules.ts'
@@ -288,7 +289,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     }
   }
 
-  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: OWN_SETTINGS })
   let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
   try {
     conn = await sql.reserve()
@@ -489,7 +490,7 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
     print(`error: ${(err as Error).message}`)
     return { code: 2, applied: [], pending: [] }
   }
-  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10, connection: OWN_SETTINGS })
   try {
     const exists = (await sql`select to_regclass('public.schema_migrations') as t`)[0]?.t
     const rows = exists ? ((await sql`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]) : []

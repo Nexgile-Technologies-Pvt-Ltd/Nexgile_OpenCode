@@ -23,7 +23,7 @@ import {
   type IncidentReport,
 } from '@nexgile/platform-client'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
-import { textArray } from '../../modules/oauth/clients.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** Starts the threads that wait for a place, as soon as there is one. */
 export const ROOM_JOB = 'cowork_threads.room'
@@ -364,8 +364,8 @@ export interface ThreadFilter {
   tokenId?: string
   /** What it is in its workspace: the `thread` of the address of its page. */
   runnerThreadId?: string
-  /** Its title has every one of them, in small letters. */
-  titleWords?: readonly string[]
+  /** Its title has every one of these words. */
+  titleWords?: string
   /** The first and the last id that are meant. */
   ids?: readonly [string, string]
   createdAfter?: Date
@@ -393,7 +393,7 @@ export async function listThreadRows(tx: OrgTx, userId: string, f: ThreadFilter,
       and (${f.actsFor ?? null}::uuid is null or t.acts_for = ${f.actsFor ?? null}::uuid)
       and (${f.tokenId ?? null}::uuid is null or t.token_id = ${f.tokenId ?? null}::uuid)
       and (${f.runnerThreadId ?? null}::text is null or t.runner_thread_id = ${f.runnerThreadId ?? null})
-      and (${f.titleWords ? textArray(f.titleWords) : null}::text[] is null or not exists (select 1 from unnest(${f.titleWords ? textArray(f.titleWords) : null}::text[]) word where position(word in lower(t.title)) = 0))
+      and ${holdsWords(tx, tx.fragment`t.title`, f.titleWords)}
       and (${f.ids?.[0] ?? null}::uuid is null or t.id between ${f.ids?.[0] ?? null}::uuid and ${f.ids?.[1] ?? null}::uuid)
       and (${f.createdAfter ?? null}::timestamptz is null or t.created_at > ${f.createdAfter ?? null}::timestamptz)
       and (${f.createdBefore ?? null}::timestamptz is null or t.created_at < ${f.createdBefore ?? null}::timestamptz)

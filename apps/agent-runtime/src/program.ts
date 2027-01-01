@@ -13,7 +13,7 @@ import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Benches, Clock, ContentPlace, ModelClient, WhyNotTo } from '@nexgile/agent-runtime/contracts'
 import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { type ContentPolicy, createContentChecks, forgottenValues, harmDesk, hidesInNames, holdsNotKept, type MeaningFinder, judgedCheck, MOVE_OF_RECORDINGS, processMeaningFinder, rulesOfRelease, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
-import { machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
+import { eachOf, machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
 import { checkKeys } from '@nexgile/agent-runtime/keys'
@@ -47,7 +47,7 @@ import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-r
 import { Installation, isNotOurs, OwnObjects, workedElsewhere } from '@nexgile/agent-runtime/recovery'
 import { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { whyNotThisCloud, whyNotThisMemory, whyNotThisModel, whyNotThisPlace } from '@nexgile/agent-runtime/organization-rules'
-import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, listDeletedAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, countTables, isDown, isFull, listAccessKeys, listAreas, listDeletedAreas, loadFile, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, VISITORS, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { partsFromStart } from '@nexgile/agent-spec/parts'
 import { LIBRARY_RELEASES } from '@nexgile/agent-spec/program-libraries'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
@@ -117,7 +117,7 @@ import { objectsOf } from './objects-part.ts'
 import { withOwnParts } from './new-parts/now.ts'
 import { onParts } from './new-parts/where-on.ts'
 import { needsMeanings } from './package-rules.ts'
-import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
+import { AREAS_AT_ONCE, startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { PagePieces, type PiecesReader, type ReadingTestsParts } from '@nexgile/agent-runtime/recognition'
 import { createPageReading } from './page-reading/part.ts'
 import { PageReaders } from './page-reading/readers.ts'
@@ -135,7 +135,7 @@ import { createPublicAgents, createVisitorProofs, OpenAgents, type PublicAgentsT
 import { placeOf } from './place.ts'
 import { createRecovery } from './recovery-part.ts'
 import { createReleases, releasesPart } from './releases-part.ts'
-import { DEVELOPMENT_ROUTES } from './routes/development.ts'
+import { DEVELOPMENT_ISSUER, DEVELOPMENT_ROUTES } from './routes/development.ts'
 import { readiness } from './routes/health.ts'
 import { labelsOfAgents } from './model-labels.ts'
 import { ROUTES } from './routes/index.ts'
@@ -143,6 +143,7 @@ import type { Runtime } from './runtime.ts'
 import { ReplayClock } from './recording/clock.ts'
 import { readRecording, Tape, tapeIn } from './recording/tape.ts'
 import { SessionChecks } from './sign-in/checks.ts'
+import { whyNotThisService } from './sign-in/former.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller, usedSince } from './sign-in/session.ts'
 import { settingsFilePart } from './settings-file-part.ts'
@@ -513,6 +514,14 @@ async function checkOwnAddress(settings: Settings, store: Store): Promise<void> 
 const sayWorkedElsewhere = ({ address, until }: { address: string; until: Date }): string =>
   `is not the address at which this Runtime has worked: that was ${address}, until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC. Nothing was changed. Is this the same Runtime at a new address, say so with the command "recovery moved". Is it a copy, for example to try something, say so with "recovery apart --from ${address}": it takes away every key and everything else with which a copy would do the work of the first one a second time (docs/agents/copies.md)`
 
+/** With another sign-in service everybody would be somebody new, so the program does not start before somebody has said whether they are the same people. */
+async function checkOwnPeople({ signIn }: Settings, store: Store, clock: Clock, log: Log, mayMove: boolean): Promise<void> {
+  const why = signIn && (await whyNotThisService({ store, clock }, signIn, [DEVELOPMENT_ISSUER, VISITORS, 'nexgile']))
+  if (!why) return
+  if (!mayMove) throw new SettingsError([{ field: 'signIn.issuer', message: why }])
+  log.warn('people_of_another_sign_in_service', { why })
+}
+
 /**
  * The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. While it has
  * open cases the program does not start: nobody could see them or answer for them, and what they need stood in the settings that are gone.
@@ -536,9 +545,9 @@ async function putAreas(settings: Settings, fromStart: (area: string) => readonl
   }, 'areas')
   for (const [area, parts] of made) log.info('area_made', { area, parts_from_start: parts.join(', ') })
   if (closed.length > 0) log.warn('areas_closed', { areas: closed.join(', ') })
-  for (const { id, recordDays } of settings.areas) {
+  await eachOf(settings.areas, AREAS_AT_ONCE, async ({ id, recordDays }) => {
     if (await setRecordDays({ store, clock }, id, recordDays)) log.info('record_days_set', { area: id, days: recordDays ?? 'for ever' })
-  }
+  })
   return last
 }
 
@@ -606,6 +615,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     await checkOwnObjects(settings, store, clock)
     // whoever gives it its address knows that it moves, and a developer has one of each
     if (!settings.development && !options.mayMove) await checkOwnAddress(settings, store)
+    await checkOwnPeople(settings, store, clock, log, Boolean(options.mayMove))
     const closedAreas = await putAreas(settings, options.partsFromStart ?? (() => partsFromStart()), store, log, clock)
     // what stands in for the way out in a test (`callsWith`) knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
     const rules = serverRules(settings, undefined, (host) => options.callsWith !== undefined || network.proxyOf(host) !== null)
@@ -665,7 +675,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const pieces = new PagePieces({ store, clock, record, keys: settings.encryptionKeys, planOf: (area, wished) => pageReaders.planOf(area, wished), isStopped: isStoppedArea })
     const { part: filesPart, files } = createFiles({ settings, areaSettings, engine, store, record, clock, log, policyOf: contentRules.policyOf, companyLooks, classes, pieces, fetchFile: (...args) => connectors.fetchFile(...args), links: linksOfAreas({ areaSettings, stops, systems: () => connectors.linked }), fetch: network.fetch, room: whole ?? undefined })
     const mailDesigns = new MailDesigns({ store, clock, trusted: settings.releases.keys, pageKeys: studioTrust, log })
-    const { part: inbox, approvals, questions, plans, outside, mailer } = createInbox({ settings, store, record, engine, content, classes, harm, files, designs: mailDesigns, isInTests: options.inTest !== undefined, signsInWith: { fetch: network.fetch, now: () => machineNow(machineClock), env }, log, clock })
+    const { part: inbox, approvals, questions, plans, outside, mailer } = createInbox({ settings, areaSettings, store, record, engine, content, classes, harm, files, designs: mailDesigns, isInTests: options.inTest !== undefined, signsInWith: { fetch: network.fetch, now: () => machineNow(machineClock), env }, log, clock })
     const { part: pageReadingPart, ring: readPagesNext } = createPageReading({
       settings, store, pieces, files, readers: pageReaders, stops, clock, log,
     }, options.pageReadingTimes)
@@ -678,7 +688,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { outsidePlaces, part: outsidePlacesPart } = createOutsidePlaces({ settings, areaSettings, above: outsideAbove, secrets, store, clock, network, boxes, log })
     const code = new CodeDesk({ store, clock, record, content, stops, boxes, whyNotTo, outside: outsidePlaces, isHere: (area) => hasFeature(settings, area, 'sealed_box') })
     const releases = createReleases({ settings, areaSettings, store, clock, pageKeys: studioTrust, code, inTest: options.inTest, onChange: (area) => {
-      search.ring()
+      search.ring(area)
       lookAtActive(area)
       namesGone.soon(area)
     }, accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)

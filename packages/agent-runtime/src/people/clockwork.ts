@@ -8,7 +8,8 @@
  */
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listOutsideDue, listSignalsDue, type InboxKind } from '../store/index.ts'
+import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listOutsideDue, listSignalsDue, rolesMarks, type InboxKind } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { stepApproval, stepQuestion } from './change.ts'
 import { lookAtRoles, type RolesSeen } from './changed-roles.ts'
 import type { PeopleDeps } from './deps.ts'
@@ -43,11 +44,16 @@ type Done = 'done' | 'nothing' | 'failed'
 export class InboxClockwork {
   private cleanedAt = 0
   private readonly rolesSeen = new Map<string, RolesSeen>()
+  private readonly where: WhereWaits
+  private readonly whereMails: WhereWaits
 
   constructor(
     private readonly deps: PeopleDeps & { clock: Pick<Clock, 'now' | 'waitUntil'> },
     private readonly options: ClockworkOptions,
-  ) {}
+  ) {
+    this.where = whereWaits(deps, 'inbox.where', ['inbox', 'answered'])
+    this.whereMails = whereWaits(deps, 'inbox.where_mails', ['emails'])
+  }
 
   /**
    * Works until `signal` is aborted. A round that fails is logged, and the next one begins after the pause. The emails have rounds of their
@@ -64,7 +70,7 @@ export class InboxClockwork {
         await pause(this.deps.clock, this.options.pauseMs ?? PAUSE_MS, signal).catch(() => {})
       }
     }
-    await Promise.all([again(() => this.look(signal)), this.options.mail !== null && again(() => this.send(signal))])
+    await Promise.all([again(() => this.look(signal, this.where)), this.options.mail !== null && again(() => this.send(signal, this.whereMails))])
   }
 
   /**
@@ -80,23 +86,30 @@ export class InboxClockwork {
     }
   }
 
-  /** Does what is due now in every area, and then sends the emails. */
+  /** Does what is due now in every area, without asking first where there is something, and then sends the emails. */
   async round(signal?: AbortSignal): Promise<Round> {
     return { ...(await this.look(signal)), mails: await this.send(signal) }
   }
 
   private readonly areas = () => this.deps.store.asAdministrator(tx => listAreas(tx), 'inbox.areas')
 
-  private async look(signal?: AbortSignal): Promise<Omit<Round, 'mails'>> {
+  private async look(signal?: AbortSignal, where?: WhereWaits): Promise<Omit<Round, 'mails'>> {
     const done = { steps: 0, signals: 0 }
     const isCleaning = this.deps.clock.now().getTime() - this.cleanedAt > DAY / 24
-    for (const { id } of await this.areas()) {
+    const areas = (await this.areas()).map(({ id }) => id)
+    const due = new Set(where ? await where.among(areas) : areas)
+    // read before anything of this round: who changes after it is seen in the next one
+    const marks = await this.deps.store.asAdministrator(rolesMarks, 'inbox.marks')
+    for (const id of areas) {
       // What goes wrong in one area does not stop the others
       try {
-        const { steps, signals } = await this.lookAt(id, signal)
-        done.steps += steps
-        done.signals += signals
-        this.rolesSeen.set(id, await this.deps.store.inArea(id, tx => lookAtRoles(this.deps, tx, this.rolesSeen.get(id), this.deps.clock.now()), 'inbox.roles'))
+        if (due.has(id)) {
+          const { steps, signals } = await this.lookAt(id, signal)
+          done.steps += steps
+          done.signals += signals
+        }
+        const seen = this.rolesSeen.get(id)
+        if (!seen?.isSure || seen.mark !== (marks.get(id) ?? '')) this.rolesSeen.set(id, await this.deps.store.inArea(id, tx => lookAtRoles(this.deps, tx, seen, this.deps.clock.now()), 'inbox.roles'))
         if (isCleaning) await this.deps.store.inArea(id, tx => deleteOldNotices(tx, new Date(this.deps.clock.now().getTime() - KEEP_NOTICES_MS)), 'notices.clean')
       } catch (error) {
         this.failed('people.area_failed', error, { area: id })
@@ -106,10 +119,11 @@ export class InboxClockwork {
     return done
   }
 
-  private async send(signal?: AbortSignal): Promise<number> {
+  private async send(signal?: AbortSignal, where?: WhereWaits): Promise<number> {
     if (this.options.mail === null) return 0
     let sent = 0
-    for (const { id } of await this.areas()) sent += await this.mails(id, this.options.mail, signal)
+    const areas = (await this.areas()).map(({ id }) => id)
+    for (const id of where ? await where.among(areas) : areas) sent += await this.mails(id, this.options.mail, signal)
     return sent
   }
 

@@ -100,6 +100,9 @@ export interface Possible {
   drift: boolean
 }
 
+/** At GitHub and GitLab others than its writer may change a comment, and the work would be done for the writer. */
+export const CHANGED = 'The comment was changed before Nexgile read it, so nothing starts. Write it again as a new comment.'
+
 const NO_TASK = {
   closed: 'The pull request is closed, and Nexgile changes nothing in it.',
   fork: 'The branch of this pull request is in a fork, and Nexgile changes nothing there.',

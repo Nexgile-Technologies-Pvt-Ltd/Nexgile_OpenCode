@@ -13,7 +13,6 @@ import {
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
-import { likePattern } from '../../automations/test-runs.ts'
 import { isArchivedSql } from '../../specs/repo-sync/unread.ts'
 import { addressOfProgram, channelOf, type ChatEnv } from './env.ts'
 import { healthOf, noteHealth } from './health.ts'
@@ -21,6 +20,7 @@ import type { ChatProgramKind } from './kinds.ts'
 import {
   knownRooms, listPrograms, pauseProgram, type ProgramRow, readAccount, readProgram, readRoom, ROOM, ROOM_FROM, type RoomRow, roomSeen, saveRoom, seeRoom, teamNames, unlinkAccount,
 } from './store.ts'
+import { holdsWords } from '../../text-search/looked-for.ts'
 
 /** A transaction with the caller's rights checked in it. */
 export type Run = <T>(work: (tx: OrgTx) => Promise<T>) => Promise<T>
@@ -206,11 +206,10 @@ function partsOf(cursor: string | undefined): [string, string, string] | null {
 
 export async function chatRooms(tx: OrgTx, env: Pick<ChatEnv, 'data'>, mayChange: boolean, query: Search): Promise<ChatRoomList> {
   const limit = Number(query.limit ?? 25)
-  const like = likePattern(query.q)
   const after = partsOf(query.cursor)
   const name = tx.fragment`lower(coalesce(r.name, ''))`
   const gone = tx.fragment`(not r.is_there or r.is_archived)`
-  const found = tx.fragment`${ROOM_FROM(tx)} where r.org_id = ${tx.orgId} and (${mayChange} or not r.is_private) and (${like}::text is null or r.name ilike ${like}::text or g.full_name ilike ${like}::text)`
+  const found = tx.fragment`${ROOM_FROM(tx)} where r.org_id = ${tx.orgId} and (${mayChange} or not r.is_private) and ${holdsWords(tx, tx.fragment`concat_ws(' ', r.name, g.full_name)`, query.q)}`
   const rows = await tx.named('cowork_chat.rooms')<RoomRow & { cursorName: string }>`
     select ${ROOM(tx)}, ${name} as "cursorName" from ${found} and (${after === null} or (${gone}, ${name}, r.id) > (${after?.[0] === '1'}, ${after?.[1] ?? ''}, ${after?.[2] ?? null}::uuid)) order by ${gone}, ${name}, r.id limit ${limit + 1}`
   const [all] = await tx.named('cowork_chat.rooms_count')<{ n: number }>`select count(*)::int as n from ${found}`
@@ -263,12 +262,11 @@ export async function updateRoom(tx: OrgTx, env: ChatEnv, caller: ConnectionCall
 /** Members with a link first, then accounts of which nobody knows whose they are. */
 export async function chatPeople(tx: OrgTx, query: Search): Promise<ChatPeopleList> {
   const limit = Number(query.limit ?? 25)
-  const like = likePattern(query.q)
   const after = partsOf(query.cursor)
   const groups = tx.fragment`(
     select coalesce(a.user_id, a.id) as id, a.user_id is null as unknown, min(lower(coalesce(nullif(u.display_name, ''), a.name))) as name, max(u.id::text) as "userId", max(u.display_name) as "displayName"
     from cowork_chat_accounts a left join users u on u.id = a.user_id
-    where a.org_id = ${tx.orgId} and (${like}::text is null or a.name ilike ${like}::text or a.outside_id ilike ${like}::text or u.display_name ilike ${like}::text) group by coalesce(a.user_id, a.id), a.user_id is null) g`
+    where a.org_id = ${tx.orgId} and ${holdsWords(tx, tx.fragment`concat_ws(' ', a.name, a.outside_id, u.display_name)`, query.q)} group by coalesce(a.user_id, a.id), a.user_id is null) g`
   const rows = await tx.named('cowork_chat.people')<{ id: string; unknown: boolean; name: string; userId: string | null; displayName: string | null }>`
     select g.* from ${groups} where ${after === null} or (g.unknown, g.name, g.id) > (${after?.[0] === '1'}, ${after?.[1] ?? ''}, ${after?.[2] ?? null}::uuid) order by g.unknown, g.name, g.id limit ${limit + 1}`
   const [all] = await tx.named('cowork_chat.people_count')<{ n: number }>`select count(*)::int as n from ${groups}`

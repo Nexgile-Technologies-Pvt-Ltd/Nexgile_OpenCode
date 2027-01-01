@@ -126,6 +126,7 @@ import { agentScriptCommand, agentScriptsRunApart, isTransformDataToolName } fro
 import { appRecordsRefusal, ownerSettingsRefusal } from './owner-settings-guard.ts';
 import { sharedChatRefusal } from './shared-chat-guard.ts';
 import { personToolRefusal, rightsOfNow, type PersonCall } from './person-rights.ts';
+import { parseMcpPromptCommand } from '../../slash-commands/mcp-prompts.ts';
 import { approvalByRules, approvalWords, refusedByRules, type RuledCall } from './rule-checks.ts';
 
 // ============================================================
@@ -908,14 +909,31 @@ function checked(ctx: PreToolUseInput): PreToolUseCheckResult {
 }
 
 function ruledCall({ toolName, input, sessionId, workspaceRootPath }: PreToolUseInput): RuledCall {
-  const [, slug = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
-  return { toolName, input, sessionId, workspaceRootPath, ...(tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(slug) ? { source: { slug, tool: tool.join('__') } } : {}) };
+  const source = askedSource(toolName, input);
+  return { toolName, input, sessionId, workspaceRootPath, ...(source ? { source } : {}) };
+}
+
+/** The app's own tools that ask a connected source for what it has to read, its prompts or its tools. */
+const ASK_A_SOURCE: ReadonlySet<string> = new Set(['source_list_resources', 'source_read_resource', 'source_list_prompts', 'source_get_prompt', 'source_test']);
+
+/** The connected source that a call goes to, by a tool of its own or by one of the app or the engine, with the name of the tool; null for any other call. */
+function askedSource(toolName: string, input: Record<string, unknown>): { slug: string; tool: string } | null {
+  const named = (slug: unknown, tool: string) => (typeof slug === 'string' && slug.trim() ? { slug: slug.trim(), tool } : null);
+  if (toolName === 'ReadMcpResourceTool' || toolName === 'ListMcpResourcesTool') return named(input.server, toolName);
+  const [, server = '', ...rest] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
+  const tool = rest.join('__');
+  if (rest.length > 0 && !BUILT_IN_MCP_SERVERS.has(server)) return { slug: server, tool };
+  if (server !== 'session') return null;
+  if (ASK_A_SOURCE.has(tool)) return named(input.sourceSlug, tool);
+  // A prompt of a source has the name of a command
+  const prompt = tool === 'run_slash_command' && typeof input.name === 'string' ? parseMcpPromptCommand(`/${input.name.trim().replace(/^\//, '')}`) : null;
+  return prompt && { slug: prompt.sourceSlug, tool: 'source_get_prompt' };
 }
 
 /** What a call does, as far as the rights of a person go. */
 function personCall(toolName: string, input: Record<string, unknown>): PersonCall {
-  const [, server = '', ...tool] = toolName.startsWith('mcp__') ? toolName.split('__') : [];
-  return tool.length > 0 && !BUILT_IN_MCP_SERVERS.has(server) ? { source: server, tool: tool.join('__'), input } : { command: input.command };
+  const source = askedSource(toolName, input);
+  return source ? { source: source.slug, tool: source.tool, input } : { command: input.command };
 }
 
 /** To wait for before `runPreToolUseChecks`: what a person may do is asked at this moment where the call cannot be taken back. Undefined: nothing to wait for. */
@@ -957,7 +975,7 @@ function askedByRules(ctx: PreToolUseInput, result: PreToolUseCheckResult): PreT
  */
 function withHandedOver(result: PreToolUseCheckResult, ctx: PreToolUseInput): PreToolUseCheckResult {
   if (result.type === 'block' || result.type === 'source_activation_needed') return result;
-  const [files, folders] = [filesHandedOver(ctx.toolName, ctx.input) ?? [], foldersHandedOver(ctx.toolName, ctx.input)];
+  const [files, folders] = [filesHandedOver(ctx.toolName, ctx.input, ctx.sessionId) ?? [], foldersHandedOver(ctx.toolName, ctx.input)];
   if (files.length + folders.length === 0) return result;
   const own = getSessionPath(ctx.workspaceRootPath, ctx.sessionId);
   const places = (paths: readonly string[]) => paths.flatMap(path => placesOf(path, [own, ctx.workingDirectory ?? ctx.workspaceRootPath])
@@ -1367,6 +1385,12 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     if (there !== null && ruleDecision?.effect !== 'deny') {
       const asCommand = evaluatePermissionRules('Bash', { command: there }, allRules, ruleContext);
       if (asCommand?.effect === 'deny') ruleDecision = asCommand;
+    }
+    // What somebody closed of a source is not read through the app's own tools either
+    const source = askedSource(toolName, input);
+    if (source && !toolName.startsWith(`mcp__${source.slug}__`) && ruleDecision?.effect !== 'deny') {
+      const asItsTool = evaluatePermissionRules(`mcp__${source.slug}__${source.tool}`, {}, allRules, ruleContext);
+      if (asItsTool?.effect === 'deny') ruleDecision = asItsTool;
     }
   } catch (error) {
     onDebug?.(`Permission rules not evaluated: ${error instanceof Error ? error.message : String(error)}`);

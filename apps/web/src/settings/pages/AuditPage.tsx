@@ -239,7 +239,7 @@ export default function AuditPage() {
     { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: 'lg', cell: e => (
       <>
         <code className="[overflow-wrap:anywhere] font-mono text-caption text-accent" data-audit-action="">{e.action}</code>
-        {e.means && <span className="mt-0.5 line-clamp-2 text-caption text-secondary" data-audit-means=""><AuditMeans means={e.means} /></span>}
+        {e.means && <span className="mt-0.5 line-clamp-2 text-caption text-secondary" lang="en" dir="ltr" data-audit-means=""><AuditMeans means={e.means} /></span>}
       </>
     ) },
     {
@@ -528,7 +528,7 @@ function AuditDetails({ event, actor, hasOverview, onClose, onShowAll }: { event
       <dl className="mb-4 flex flex-col gap-3 text-label-sm" data-audit-detail-list="">
         <DetailRow icon={Zap} label={t('web.settings.audit.column.action')}>
           <code className="font-mono font-medium text-accent">{event.action}</code>
-          {event.means && <p className="mt-1 text-foreground/80" data-audit-detail-means=""><AuditMeans means={event.means} /></p>}
+          {event.means && <p className="mt-1 text-foreground/80" lang="en" dir="ltr" data-audit-detail-means=""><AuditMeans means={event.means} /></p>}
         </DetailRow>
         <DetailRow icon={Clock3} label={t('web.settings.audit.column.when')}>
           <time dateTime={event.occurredAt}>{formatShortDateTime(event.occurredAt, locale) ?? event.occurredAt}</time>

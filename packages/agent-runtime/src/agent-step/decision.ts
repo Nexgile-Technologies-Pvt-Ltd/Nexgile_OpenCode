@@ -317,7 +317,7 @@ function ruleAsSource({ id, title, content, owner = STAND_IN, until = null }: Kn
 /** The owners of both are asked at the same moment, and the first answer counts. When both have one owner, a stand-in is asked after a while. */
 function peopleFor(a: Source, b: Source, askedAt: number): QuestionRequest['people'] {
   const at = (ms: number) => new Date(askedAt + ms).toISOString()
-  return a.owner === b.owner ? { role: a.owner, standInRole: a.owner === STAND_IN ? null : STAND_IN, deadline: at(ANSWER_MS), end: at(2 * ANSWER_MS) } : { role: a.owner, standInRole: b.owner, deadline: at(0), end: at(2 * ANSWER_MS) }
+  return a.owner === b.owner ? { role: a.owner, standInRole: a.owner === STAND_IN ? null : STAND_IN, deadline: at(ANSWER_MS), end: at(2 * ANSWER_MS), ours: true } : { role: a.owner, standInRole: b.owner, deadline: at(0), end: at(2 * ANSWER_MS), ours: true }
 }
 
 function questionAbout(place: AnswerPlace, a: Source, b: Source, fields: ReadonlyArray<{ field: ComparedField; ofA: Statement; ofB: Statement }>): Pick<QuestionRequest, 'title' | 'text' | 'form' | 'details' | 'same'> {

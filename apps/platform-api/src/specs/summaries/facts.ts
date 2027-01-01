@@ -36,6 +36,7 @@ export const FACTS_LIMITS = {
   /** Characters of one page that are looked at. */
   readChars: 60_000,
   points: 25,
+  releases: 30,
   themes: 6,
   changes: 12,
 } as const
@@ -150,9 +151,15 @@ export async function summaryFacts(tx: OrgTx, reader: SourcesReader, about: OneP
     return { ref: `doc:${d.id}`, title: pageTitle(d), kind: d.kind, opening: d.isWritten ? openingOf(d.markdown, isOverview ? L.overview : each) : '', dates: said, finished: finished.get(d.id) ?? false }
   })
 
+  // those that come next and those that came last; of both together in the order of their days
   const releases = await tx.named('specs.summaries.fact_releases')<{ id: string; name: string; date: string | null; released: boolean }>`
-    select id, name, release_date::text as date, state = 'frozen' as released from spec_releases
-    where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'release' and deleted_at is null order by release_date nulls last, created_at, id limit 30`
+    select id, name, release_date::text as date, released from (
+      select id, name, release_date, created_at, state = 'frozen' as released,
+        case when state = 'frozen' then 2 * row_number() over (partition by state = 'frozen' order by release_date desc nulls last, created_at desc, id)
+          else row_number() over (partition by state = 'frozen' order by release_date nulls last, created_at, id) end as place
+      from spec_releases where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'release' and deleted_at is null
+      order by place, released limit ${L.releases}) r
+    order by release_date nulls last, created_at, id`
   const points = await tx.named('specs.summaries.fact_points')<{ number: number; title: string; owner: string | null; due: string | null }>`
     select o.number, o.title, left(u.display_name, 200) as owner, o.due_on::text as due from open_points o left join users u on u.id = o.owner_user_id
     where o.org_id = ${tx.orgId} and o.project_id = ${projectId} and o.state = 'open' order by o.due_on nulls last, o.number limit ${L.points}`
@@ -173,7 +180,7 @@ export async function summaryFacts(tx: OrgTx, reader: SourcesReader, about: OneP
 async function loudestThemes(tx: OrgTx, reader: SourcesReader, now: number): Promise<SummaryFacts['themes']> {
   if (!(await mayOnFeedback(tx, reader.userId, reader.projectId, 'feedback.read'))) return []
   const rows = await tx.named('specs.summaries.fact_themes')<{ id: string; number: number; title: string }>`
-    select id, number, title from feedback_themes where org_id = ${tx.orgId} and project_id = ${reader.projectId} and status in ('open', 'planned') order by number desc limit 500`
+    select id, number, title from feedback_themes where org_id = ${tx.orgId} and project_id = ${reader.projectId} and status in ('open', 'planned') order by number desc`
   const people = await peopleBehind(tx, rows.map((r) => r.id), now)
   return rows
     .map((r) => ({ ref: themeKey(r.number), title: r.title, people: people.get(r.id)?.people ?? 0 }))

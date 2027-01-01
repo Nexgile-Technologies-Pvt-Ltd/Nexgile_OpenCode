@@ -3,7 +3,8 @@ import { useEffect, useId, useLayoutEffect, useRef, type HTMLAttributes, type Re
 import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { type AreaOfMe, isHere } from '../pages/index.ts'
 import { AfterRestore } from '../shell/AfterRestore.tsx'
-import { LanguageChoice, SELECT } from '../shell/Frame.tsx'
+import { AreaChoice } from '../shell/AreaChoice.tsx'
+import { LanguageChoice } from '../shell/Frame.tsx'
 import { Help } from '../shell/Help.tsx'
 import { Notices } from '../shell/Notices.tsx'
 import { useSignOut } from '../shell/use-sign-out.ts'
@@ -73,7 +74,7 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
           </nav>
         )}
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 md:flex-nowrap">
-          {area && areas.length > 1 && <AreaChoice areas={areas} area={area} page={page} />}
+          {area && areas.length > 1 && <AreaChoice areas={areas} area={area} pathOf={({ id }) => workPath(id, ...(page ? [page] : []))} isNarrow />}
           <span className="hidden min-w-0 truncate text-label text-secondary lg:inline">{visible(me.name)}</span>
           {area && <Help key={area.id} area={area} me={me.id} isAtWork />}
           <LanguageChoice />
@@ -115,26 +116,6 @@ function Waiting({ area, id }: { area: AreaOfMe; id: string }) {
       <span id={id} hidden>
         {count > 0 && t('work.cases.waiting', { count })}
       </span>
-    </>
-  )
-}
-
-function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: AreaOfMe; page: string }) {
-  const { address } = useConsole()
-  const { t } = useTexts()
-  const id = useId()
-  return (
-    <>
-      <label htmlFor={id} className="sr-only">
-        {t('shell.area')}
-      </label>
-      <select id={id} value={area.id} onChange={(event) => address.go(workPath(event.target.value, ...(page ? [page] : [])))} className={`${SELECT} max-w-40 sm:max-w-60`}>
-        {areas.map(({ id: value, name }) => (
-          <option key={value} value={value}>
-            {name}
-          </option>
-        ))}
-      </select>
     </>
   )
 }

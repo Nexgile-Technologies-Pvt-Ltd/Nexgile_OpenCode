@@ -42,6 +42,8 @@ PGOPTIONS='-c agent_runtime.area_id=*' pg_dump --enable-row-security --format cu
 
 PostgreSQL shows a login only the rows of the area that it names ([Areas](database.md#areas)), and `*` names all. Without `--enable-row-security`, `pg_dump` stops with an error. **Without `PGOPTIONS`, it ends well, and the copy lacks every case.** Only a superuser, or a login that may `bypassrls`, needs neither of the two. The administrator of Amazon RDS is no such login, and cannot make one.
 
+Take both programs in the version of the **new** server, which may be newer than the old one, and never older. `pg_dump --version` and `pg_restore --version` say which you have. An older `pg_dump` refuses a newer server. The other way round, `pg_restore` of PostgreSQL 17 or later stops at a server with 16: `unrecognized configuration parameter "transaction_timeout"`.
+
 It is brought back into a new, empty database that belongs to the same login:
 
 ```sh
@@ -50,7 +52,7 @@ pg_restore --no-owner --no-comments --exit-on-error --dbname "$NEW_OWNER_URL" ag
 
 The roles `nexgile_agents` and that of the owner are there already, with the names of before: [step 2 of the installation](install.md#2-make-two-logins-for-the-database) makes them on another server. Has the old database the extension [`vector`](search.md), an administrator makes it in the new one first: `create extension vector`.
 
-Does the new database belong to a login of another name? Then leave out the two rules of the search that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
+Does the new database belong to a login of another name? Then leave out the few rules that name the one of before. The next `migrate`, which step 4 below does too, makes them again with the new name:
 
 ```sh
 pg_restore --list agents.dump | grep -v ' POLICY .* found_by_words ' > agents.list

@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { azureEventOf, AZURE_COMMENT_EVENT } from '../../../modules/git/azure-devops/events.ts'
 import { azureCommentId } from '../../../review/hosts/azure-devops.ts'
+import { saidThen } from '../read.ts'
 import { closedIn, saidIn } from '../webhooks.ts'
 
 type Event = Parameters<typeof saidIn>[0]
@@ -11,10 +12,12 @@ const gitHub = (event: string, action: string, payload: object): Event => ({ pro
 const issue = { number: 12, pull_request: { url: 'https://api.github.test/x' } }
 
 describe('saidIn', () => {
+  // others than its writer may change a comment there
+  const said = saidThen(BODY, true)!
   test('GitHub: a new comment below, beside a line or in a review', () => {
-    expect(saidIn(gitHub('issue_comment', 'created', { issue, comment: { id: 5, body: BODY, user: person } }))).toEqual({ number: 12, place: 'talk', id: 5 })
-    expect(saidIn(gitHub('pull_request_review_comment', 'created', { pull_request: { number: 12 }, comment: { id: 6, body: BODY, user: person } }))).toEqual({ number: 12, place: 'line', id: 6 })
-    expect(saidIn(gitHub('pull_request_review', 'submitted', { pull_request: { number: 12 }, review: { id: 7, body: BODY, user: person } }))).toEqual({ number: 12, place: 'review', id: 7 })
+    expect(saidIn(gitHub('issue_comment', 'created', { issue, comment: { id: 5, body: BODY, user: person } }))).toEqual({ number: 12, place: 'talk', id: 5, said })
+    expect(saidIn(gitHub('pull_request_review_comment', 'created', { pull_request: { number: 12 }, comment: { id: 6, body: BODY, user: person } }))).toEqual({ number: 12, place: 'line', id: 6, said })
+    expect(saidIn(gitHub('pull_request_review', 'submitted', { pull_request: { number: 12 }, review: { id: 7, body: BODY, user: person } }))).toEqual({ number: 12, place: 'review', id: 7, said })
   })
   test.each([
     ['of an issue', gitHub('issue_comment', 'created', { issue: { number: 12 }, comment: { id: 5, body: BODY, user: person } })],
@@ -33,8 +36,11 @@ describe('saidIn', () => {
 
   const note = (more: object = {}, mr: object = { iid: 4 }): Event => ({ provider: 'gitlab', event: 'Note Hook', action: null, payload: { object_attributes: { id: 88, note: BODY, noteable_type: 'MergeRequest', action: 'create', ...more }, merge_request: mr } })
   test('GitLab: a new comment on a merge request, also from a server that does not say whether it is new', () => {
-    expect(saidIn(note())).toEqual({ number: 4, place: 'talk', id: 88 })
-    expect(saidIn(note({ action: undefined }))).toEqual({ number: 4, place: 'talk', id: 88 })
+    // without its writer it came through a relay, which passes on the first line alone
+    const first = saidThen(BODY, false)!
+    expect([said.startsWith('all:'), first.startsWith('first:')]).toEqual([true, true])
+    expect(saidIn(note())).toEqual({ number: 4, place: 'talk', id: 88, said: first })
+    expect(saidIn(note({ action: undefined, author_id: 7 }))).toEqual({ number: 4, place: 'talk', id: 88, said })
     for (const wrong of [note({ action: 'update' }), note({ noteable_type: 'Issue' }), note({ note: 'thank you' }), note({}, {}), { ...note(), event: 'Push Hook' }]) expect(saidIn(wrong)).toBeNull()
   })
 

@@ -55,6 +55,14 @@ async function comes(things: NonNullable<AppEntry['things']>, { after = 5 * MINU
 /** An action of the run changes this there, now. */
 const works = (runId: string, name: string, isMade = false) =>
   area.inArea((tx) => addDoneThings(tx, { runId, things: [{ thing: nameOf(name), isMade }], sentAt: area.clock.now(), doneAt: area.clock.now() }))
+/** An action of the run has done something somewhere, over a connection that says nothing about it. */
+async function acts(runId: string, state: 'done' | 'failed' | 'answered' = 'done'): Promise<void> {
+  const [id, at] = [crypto.randomUUID(), area.clock.now()]
+  const mine = world.sql`area_id = ${area.id} and id = ${id}`
+  await world.sql`insert into action_attempts (area_id, id, run_id, request_key, action, key, input_digest, claimed_at) values (${area.id}, ${id}, ${runId}, ${id}, 'book', ${id}, 'd', ${at})`
+  await world.sql`update action_attempts set state = 'sent', sends = 1, sent_at = ${at}, answered_at = ${state === 'answered' ? at : null} where ${mine}`
+  if (state !== 'answered') await world.sql`update action_attempts set state = ${state}, ended_at = ${at} where ${mine}`
+}
 const ready = async (files = waits(), name?: string) => {
   await area.activate(files, name ? { name } : {})
   await area.program.asker.begin()
@@ -182,7 +190,7 @@ describe('`about`', () => {
     await area.activate(shop('about: "${input.order}", limit: { in_a_row: 2 }'))
     const order = async (value: string) => {
       const id = await area.started({ order: value })
-      await works(id, `anything/${id}`)
+      await acts(id)
       await area.clock.advance(MINUTE)
       return (await runs()).find((run) => run.id === id)!
     }
@@ -194,11 +202,36 @@ describe('`about`', () => {
     expect(rows.every(({ about }) => /^[0-9a-zA-Z_-]{20,}$/.test(about) && !about.includes('A-1'))).toBeTrue()
   })
 
-  test('counts nothing without work, and nothing without a value', async () => {
-    await area.activate(shop('about: "${input.order}", limit: { in_a_row: 1 }'))
-    await area.started({ order: 'A-1' })
-    await area.started({ order: 'A-1' })
-    expect((await runs()).every(({ held }) => held === null)).toBeTrue()
+  test('counts nothing without work, nothing that failed, and nothing without a value', async () => {
+    await area.activate(shop('about: "${input.note}", limit: { in_a_row: 1 }'))
+    const held = async () => (await runs()).filter((run) => run.held !== null).length
+    for (const note of ['A-1', 'A-1', ' ', ' ', undefined, undefined]) {
+      const id = await area.started({ order: 'x', ...(note !== undefined && { note }) })
+      await acts(id, note === 'A-1' ? 'failed' : 'done')
+    }
+    expect(await held()).toBe(0)
+    // the system has said yes, and the look at it is not over yet
+    await acts(await area.started({ order: 'x', note: 'A-1' }), 'answered')
+    await area.started({ order: 'x', note: 'A-1' })
+    expect(await held()).toBe(1)
+  })
+
+  test('counts the work of an inner run, a repeat and a new try for the run that they belong to', async () => {
+    await area.activate(shop('about: "${input.order}", limit: { in_a_row: 3 }'))
+    const like = (id: string, more: object) => world.sql`insert into runs select (jsonb_populate_record(null::runs, to_jsonb(r) || ${JSON.stringify(more)}::text::jsonb)).* from runs r where area_id = ${area.id} and id = ${id}`
+    const begins = async () => {
+      const id = await area.started({ order: 'A-1' })
+      return (await runs()).find((run) => run.id === id)!
+    }
+    const first = await begins()
+    await like(first.id, { id: `${first.id}-inner`, parent_run_id: first.id })
+    await like(first.id, { id: `${first.id}-inner-inner`, parent_run_id: `${first.id}-inner` })
+    await acts(`${first.id}-inner-inner`)
+    const second = await begins()
+    expect(second.rounds).toBe(1)
+    await like(second.id, { id: `${second.id}-again`, repeats_run_id: second.id, origin_run_id: second.id, origin_at: area.clock.now(), repeats_from: 'done' })
+    await acts(`${second.id}-again`)
+    expect((await begins()).rounds).toBe(2)
   })
 })
 

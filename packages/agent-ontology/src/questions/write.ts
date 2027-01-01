@@ -8,7 +8,7 @@
  */
 import { FIRST_MONDAY, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
-import type { KeyReading } from '@nexgile/agent-spec/schema'
+import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn, type TableDescription } from '../from-sql/describe.ts'
 import { UNKNOWN_SORT, type ColumnSort } from '../from-sql/plain.ts'
@@ -83,6 +83,11 @@ export type CompareOp = Extract<Expr, { kind: 'compare' }>['op']
 export const FLIPPED: Record<CompareOp, CompareOp> = { '==': '==', '!=': '!=', '<': '>', '<=': '>=', '>': '<', '>=': '<=' }
 const SIGN: Record<Exclude<CompareOp, '!='>, string> = { '==': '=', '<': '<', '<=': '<=', '>': '>', '>=': '>=' }
 const [ALWAYS, NEVER] = ['1 = 1', '1 = 0']
+const later = (one: string, other: string): string => (one > other ? one : other)
+/** The parts of a condition that all have to be true. */
+const allOf = (expr: Expr): Expr[] => (expr.kind === 'logic' && expr.op === 'and' ? [...allOf(expr.left), ...allOf(expr.right)] : [expr])
+/** So many of the times at which a clock changes stand beside each other in a statement. */
+const MOST_BESIDE = 6
 
 /** Of a time as its source writes it. `shift`: so many minutes later is it by the clock of UTC. */
 interface MinuteParts { time: string; shift: string }
@@ -100,7 +105,11 @@ interface Column {
   isFilled: boolean
   /** Of its table. */
   clocks: Clocks
+  /** The digits of a day, as its source keeps them. `name` is the day that is made of them. */
+  digits?: Digits
 }
+/** `isInOrder`: a smaller one is an earlier day, and the database can say so. */
+interface Digits { name: string; sort: ColumnSort; written: WrittenDay; isWritten: string; isInOrder: boolean }
 type Side =
   | { is: 'text column'; column: Column }
   | { is: 'day column'; column: Column }
@@ -139,12 +148,52 @@ export class RowsWriter {
 
   /** A condition that is true for the rows that fit. For the others it is not true, or nothing. */
   condition(expr: Expr): string {
-    return this.asked(expr, true)
+    // the first and the last day of a column in digits belong together, in whatever order somebody writes them
+    const parts = allOf(expr)
+    const spans = this.spansIn(parts)
+    if (spans.size === 0) return this.asked(expr, true)
+    const written = parts.flatMap((part) => {
+      const span = this.spanOf(part)
+      const all = span && spans.get(span.name)
+      if (!span || !all) return [this.asked(part, true)]
+      return all.at === part ? [this.between(span.name, all.first, all.last)] : []
+    })
+    return written.length === 1 ? written[0]! : `(${written.join(' and ')})`
+  }
+  /** The columns in digits that have a first and a last day, by their names. `at`: the part that says so first. */
+  private spansIn(parts: readonly Expr[]): Map<string, { first: string; last: string; at: Expr }> {
+    const found = new Map<string, { first: string; last: string; at: Expr }>()
+    for (const at of parts) {
+      const span = this.spanOf(at)
+      if (!span) continue
+      const before = found.get(span.name) ?? { ...EVERY, at }
+      found.set(span.name, { ...before, first: later(before.first, span.first), last: later(before.last, span.last) === before.last ? span.last : before.last })
+    }
+    for (const [name, { first, last }] of found) if (first === EVERY.first || last === EVERY.last) found.delete(name)
+    return found
+  }
+  private spanOf(expr: Expr): { name: string; first: string; last: string } | null {
+    if (expr.kind !== 'compare' || expr.op === '!=') return null
+    const isLeft = columnOf(expr.left) !== null
+    const name = columnOf(isLeft ? expr.left : expr.right)
+    if (name === null || !this.column(name).digits?.isInOrder) return null
+    const day = this.side(isLeft ? expr.right : expr.left)
+    if (day.is !== 'day') return null
+    const op = isLeft ? expr.op : FLIPPED[expr.op]
+    if (day.day >= FAR.last) return null
+    const [first, last] = [op === '>' ? dayAfter(day.day) : day.day, op === '<' ? dayAfter(day.day, -1) : day.day]
+    return { name, first: op === '<' || op === '<=' ? EVERY.first : first, last: op === '>' || op === '>=' ? EVERY.last : last }
   }
 
   /** Only the rows of these days, the first and the last one among them. */
   between(name: string, first: string, last: string): string {
     const column = this.column(name)
+    const { digits } = column
+    if (digits?.isInOrder) {
+      // every whole number from the 1st to the last day of a month is a day of it, so that nobody has to look at the calendar
+      const isDay = first.slice(0, 7) !== last.slice(0, 7) ? `${column.name} is not null` : digits.sort.kind === 'integer' ? '' : digits.isWritten
+      return [...(first === last ? [digitsBeside(digits, '==', first)] : [digitsBeside(digits, '>=', first), digitsBeside(digits, '<=', last)]), ...(isDay === '' ? [] : [isDay])].join(' and ')
+    }
     return `${this.withDay(column, '>=', first)} and ${this.withDay(column, '<=', last)}`
   }
 
@@ -169,7 +218,7 @@ export class RowsWriter {
     const { field, name, sort } = column
     if (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) {
       const numbers = keys.map((value) => this.worked({ kind: 'literal', type: 'decimal', value, from: 0, to: 0 }).sql)
-      const own = numbers.map((number) => this.sql.beside?.(name, sort, number) ?? name)
+      const own = numbers.map((number) => this.besideNumber(column, number))
       return `${own.find((one) => one !== name) ?? name} in (${numbers.join(', ')})`
     }
     if (field.type === 'string' && (field.format === 'date' || field.format === 'date-time')) return `(${keys.map((value) => {
@@ -285,9 +334,16 @@ export class RowsWriter {
       return `(${this.asked(a, true)} and ${this.asked(b, wanted)} or ${this.asked(a, false)} and ${this.asked(b, !wanted)})`
     }
     if (left.is === 'day' && right.is === 'day') return isTrue(op, left.day, right.day) === wanted ? ALWAYS : NEVER
-    if (left.is === 'day column' && right.is === 'day') return this.wanted(wanted, [this.dayOrNull(left.column)], () => this.withDay(left.column, op, right.day))
-    if (left.is === 'day column' && right.is === 'day column') return this.wanted(wanted, [this.dayOrNull(left.column), this.dayOrNull(right.column)], () => `${this.dayIn(left.column)} ${sign} ${this.dayIn(right.column)}`)
-    if (left.is === 'number' && right.is === 'number') return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql }) => sql), () => `${this.beside(left, right)} ${sign} ${this.beside(right, left)}`)
+    if (left.is === 'day column' && right.is === 'day') return this.wanted(wanted, [this.orNull(left.column)], () => this.withDay(left.column, op, right.day))
+    if (left.is === 'day column' && right.is === 'day column') return this.wanted(wanted, [this.orNull(left.column), this.orNull(right.column)], () => `${this.dayIn(left.column)} ${sign} ${this.dayIn(right.column)}`)
+    if (left.is === 'number' && right.is === 'number') {
+      // nothing that is no number has an equal sign for one that somebody has written there
+      const columns = op === '==' && (left.isFixed || right.isFixed) ? [] : [left, right].flatMap(({ column }) => (column && this.holdsNone(column) ? [column] : []))
+      return this.wanted(wanted, [left, right].filter(({ isFixed }) => !isFixed).map(({ sql, column }) => (column ? this.orNull(column) : sql)), () => {
+        const compared = `${this.beside(left, right)} ${sign} ${this.beside(right, left)}`
+        return columns.length === 0 ? compared : `(${[compared, ...columns.map(({ name, sort }) => this.sql.hasValue(name, sort))].join(' and ')})`
+      })
+    }
     if (op === '==' && left.is === 'text column') {
       const { name, sort } = left.column
       if (right.is === 'text') return this.wanted(wanted, [name], () => this.sameText(name, sort, right.text))
@@ -303,7 +359,24 @@ export class RowsWriter {
   }
 
   private beside({ sql, column }: NumberSide, other: NumberSide): string {
-    return (column && this.sql.beside?.(column.name, column.sort, other.isFixed ? other.sql : null)) ?? sql
+    return column ? this.besideNumber(column, other.isFixed ? other.sql : null) : sql
+  }
+  private besideNumber(column: Column, number: string | null): string {
+    const own = this.sql.beside?.(column.name, column.sort, number) ?? null
+    return own === null ? column.name : this.ifThere(column, own)
+  }
+
+  /** A day that is made of digits is one of the calendar, or nothing. */
+  private holdsNone({ sort, digits }: Column): boolean {
+    return digits === undefined && (this.sql.holdsNone?.(sort) ?? null) !== null
+  }
+  /** What is worked out of a column, and null where the column holds no value. */
+  private ifThere(column: Column, worked: string): string {
+    return this.holdsNone(column) ? `(case when ${this.sql.hasValue(column.name, column.sort)} then ${worked} end)` : worked
+  }
+  /** What is null where a column holds no value. */
+  private orNull(column: Column): string {
+    return this.holdsNone(column) ? this.ifThere(column, '1') : column.name
   }
 
   private sameText(name: string, sort: ColumnSort, text: string): string {
@@ -337,15 +410,17 @@ export class RowsWriter {
 
   /** A day beside a column. The column stays as it is, so that its index is used: a day is everything from its first moment to the first one of the next day. */
   private withDay(column: Column, op: CompareOp, day: string): string {
-    const { name, sort, field } = column
+    const { name, sort, field, digits } = column
+    // the index of the company has the digits, and between two days there are also digits that are none
+    if (digits?.isInOrder) return `(${digitsBeside(digits, op, day)} and ${name} is not null)`
     const isDay = this.sql.timeSort(this.timed(column)) === 'day'
     const isOutermost = day === FAR.last || (day === FAR.first && this.sql.isEndless === true)
-    if (isDay && !isOutermost && !(this.sql.hasZeroDays && op.startsWith('<'))) return `${name} ${SIGN[op as keyof typeof SIGN]} ${this.sql.fixedDay(day)}`
+    if (isDay && !isOutermost && !(this.holdsNone(column) && op.startsWith('<'))) return `${name} ${SIGN[op as keyof typeof SIGN]} ${this.sql.fixedDay(day)}`
     const isDayAlone = isDay || (field.type === 'string' && field.format === 'date')
     const begin = (one: string) => (isDay ? this.sql.fixedDay(one) : this.sql.fixedTime(isDayAlone ? `${one} 00:00:00` : beginOf(one, this.clocksOf(column)), sort))
     // nothing comes after the last day there is, and nothing before the first one
     const isThere = this.sql.hasValue(name, this.timed(column))
-    const before = (condition: string) => (this.sql.hasZeroDays ? `(${isThere} and ${condition})` : condition)
+    const before = (condition: string) => (this.holdsNone(column) ? `(${isThere} and ${condition})` : condition)
     // some types of a time begin in the year 1970, and what lies before it is the same to them as no day at all
     const since = (one: string) => (one < '1971-01-01' ? before : String)(`${name} >= ${begin(one)}`)
     const from = day === FAR.first && this.sql.isEndless ? null : since(day)
@@ -363,15 +438,12 @@ export class RowsWriter {
     return { from: this.sql.timeSort(sort) === 'instant' ? 'UTC' : from, to }
   }
 
-  /** What is null where a column of days holds none. */
-  private dayOrNull(column: Column): string {
-    return this.sql.hasZeroDays ? `(case when ${this.sql.hasValue(column.name, this.timed(column))} then 1 end)` : column.name
-  }
-
   /** The day of a column in each row, by the clock of the company. */
   dayIn(column: Column): string {
-    const day = this.calendarDay(column)
-    return this.sql.hasZeroDays && (this.asking.daysOf?.(column.id) ?? EVERY).first === FAR.first ? `(case when ${this.sql.hasValue(column.name, this.timed(column))} then ${day} end)` : day
+    return this.orNoDay(column, this.calendarDay(column))
+  }
+  private orNoDay(column: Column, day: string): string {
+    return (this.asking.daysOf?.(column.id) ?? EVERY).first === FAR.first ? this.ifThere(column, day) : day
   }
   private calendarDay(column: Column): string {
     if (this.sql.timeSort(this.timed(column)) === 'day') return this.sql.isEndless ? this.without(column, column.name, (day, sign) => ({ when: `${column.name} ${sign} ${this.sql.fixedDay(day)}`, then: this.sql.fixedDay(day) })) : column.name
@@ -383,11 +455,19 @@ export class RowsWriter {
   private localTime(column: Column): string {
     const { time, isInstant } = this.ownTime(column)
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : column.sort.type }
-    const clocks = this.clocksOf(column)
-    const shifts = shiftsWithin(shiftsOf(clocks, this.asking.today), this.asking.daysOf?.(column.id) ?? EVERY, clocks)
+    const shifts = this.shiftsOf(column)
     if (shifts.length === 1) return this.withinTime(column, time, shifts[0]!.minutes === 0 ? time : this.sql.later(time, String(shifts[0]!.minutes)), local)
-    const known = clocks.from === 'UTC' && /^[A-Za-z][\w+-]*(?:\/[\w+-]+)*$/.test(clocks.to) ? this.sql.inZone?.(column.name, isInstant, clocks.to) : undefined
-    return this.withinTime(column, time, known ?? this.sql.later(time, this.shifted(column, shifts)), local)
+    return this.withinTime(column, time, this.inZone(column) ?? this.sql.later(time, this.shifted(column, shifts)), local)
+  }
+  /** How the clock of the company differs from that of this column, on the days that the question asks for. */
+  private shiftsOf(column: Column): Shift[] {
+    const clocks = this.clocksOf(column)
+    return shiftsWithin(shiftsOf(clocks, this.asking.today), this.asking.daysOf?.(column.id) ?? EVERY, clocks)
+  }
+  /** The time by the clock of the company, where the database itself knows that clock. */
+  private inZone(column: Column): string | undefined {
+    const clocks = this.clocksOf(column)
+    return clocks.from === 'UTC' && /^[A-Za-z][\w+-]*(?:\/[\w+-]+)*$/.test(clocks.to) ? this.sql.inZone?.(column.name, this.ownTime(column).isInstant, clocks.to) : undefined
   }
 
   /**
@@ -402,8 +482,15 @@ export class RowsWriter {
       ? { when: `${time} >= ${at(`${day} 00:00:00`)}`, then: this.sql.isEndless ? `least(${time}, ${outermost(day, sign)})` : time }
       : { when: `${time} < ${at(`${FAR.second} 00:00:00`)}`, then: this.sql.isEndless ? `greatest(${time}, ${outermost(day, sign)})` : time }))
   }
+  /** The minutes to the other clock, and none for the last day and the first one, as `withinTime` leaves them. */
+  private withoutShift(column: Column, minutes: string): string {
+    const { time, isInstant } = this.ownTime(column)
+    const at = (day: string) => this.sql.fixedTime(`${day} 00:00:00`, { kind: 'moment', type: isInstant ? '' : column.sort.type })
+    return this.without(column, minutes, (day, sign) => ({ when: sign === '>' ? `${time} >= ${at(day)}` : `${time} < ${at(FAR.second)}`, then: '0' }))
+  }
   /** `shown`, and something else for what is as far away as the last day or the first one, if the conditions of the question let such a row in. */
   private without(column: Column, shown: string, far: (day: string, sign: '<' | '>') => { when: string; then: string }): string {
+    if (column.digits) return shown
     const { first, last } = this.asking.daysOf?.(column.id) ?? EVERY
     const ends = [...(last === FAR.last ? [far(FAR.last, '>')] : []), ...(first === FAR.first ? [far(FAR.first, '<')] : [])]
     return ends.length === 0 ? shown : `(case ${ends.map(({ when, then }) => `when ${when} then ${then}`).join(' ')} else ${shown} end)`
@@ -414,12 +501,23 @@ export class RowsWriter {
     const isInstant = this.sql.timeSort(this.timed(column)) === 'instant'
     return { time: isInstant ? this.sql.inUtc(column.name) : column.name, isInstant }
   }
-  /** So many minutes later is it by the other clock. */
+  /**
+   * So many minutes later is it by the other clock. Since 1995 a clock with a summer was changed 70 times, and two of them 140 times. They stand in groups, and the groups in groups, so that an old row
+   * is compared with a few of them, and that no statement has all of them in one row: its check takes such a row for an attack, and refuses it.
+   */
   private shifted(column: Column, shifts: readonly Shift[]): string {
     if (shifts.length === 1) return String(shifts[0]!.minutes)
     const { time, isInstant } = this.ownTime(column)
     const local: ColumnSort = { kind: 'moment', type: isInstant ? '' : column.sort.type }
-    return `(case ${shifts.map(({ since, minutes }) => (since === null ? `else ${minutes}` : `when ${time} >= ${this.sql.fixedTime(since, local)} then ${minutes}`)).join(' ')} end)`
+    const chosen = (of: ReadonlyArray<{ since: string | null; then: string }>): string =>
+      of.length === 1 ? of[0]!.then : `(case ${of.map(({ since, then }, at) => (at === of.length - 1 ? `else ${then}` : `when ${time} >= ${this.sql.fixedTime(since!, local)} then ${then}`)).join(' ')} end)`
+    let each = shifts.map(({ since, minutes }) => ({ since, then: String(minutes) }))
+    while (each.length > MOST_BESIDE) {
+      // the newest time stands first, so the last one of a group is where it begins
+      const groups = Array.from({ length: Math.ceil(each.length / MOST_BESIDE) }, (_, at) => each.slice(at * MOST_BESIDE, (at + 1) * MOST_BESIDE))
+      each = groups.map((group) => ({ since: group.at(-1)!.since, then: chosen(group) }))
+    }
+    return chosen(each)
   }
 
   /** The minutes from one time to the other. In the night in which the clock changes an hour is there twice, or not at all, so both are counted by the clock of UTC. */
@@ -477,7 +575,12 @@ export class RowsWriter {
     const column = this.column(name)
     const day = this.dayIn(column)
     if (this.sql.timeSort(this.timed(column)) === 'day') return `(${this.sql.daysBetween(this.sql.fixedDay(FIRST_MONDAY), day)} * ${this.sql.minutesOfDay ?? '1440'})`
-    return `(${this.sinceMonday(this.localTime(column), day)})`
+    const shifts = this.shiftsOf(column)
+    if (shifts.length === 1 || this.inZone(column) !== undefined) return `(${this.sinceMonday(this.localTime(column), day)})`
+    // its day, its hour and its minute are those of its own clock, so that the long list of the differences stands here once
+    const { time, isInstant } = this.ownTime(column)
+    const own = this.withinTime(column, time, time, { kind: 'moment', type: isInstant ? '' : column.sort.type })
+    return `(${this.sinceMonday(own, this.orNoDay(column, this.sql.dayOf(own)))} + ${this.withoutShift(column, this.shifted(column, shifts))})`
   }
 
   /** Whether a column holds a time and not only a day. */
@@ -506,13 +609,16 @@ export class RowsWriter {
   byIndex(name: string, isDescending: boolean, isOptional: boolean): { sql: string; isSame: boolean; only: string | null } | null {
     const { byIndex } = this.sql
     if (!byIndex) return null
-    const { name: sql, sort, field, isFilled } = this.column(name)
+    const column = this.column(name)
+    const { name: sql, sort, field, isFilled, digits } = column
+    if (digits) return digits.isInOrder ? { sql: digits.name, isSame: true, only: `${sql} is not null` } : null
     if (this.isText(name)) return sort.kind !== 'text' || this.sql.inOrder || this.sql.text(sql, sort) !== sql ? null : { sql, isSame: true, only: byIndex.filled(sql, sort) }
     const isDay = sort.kind === 'date' || sort.kind === 'moment'
     if (field.type === 'boolean' || (!isDay && sort.kind !== 'integer' && sort.kind !== 'decimal')) return null
-    const isAlwaysThere = isFilled && !isOptional && !(isDay && this.sql.hasZeroDays)
+    const isAlwaysThere = isFilled && !isOptional && !this.holdsNone(column)
+    const isBehind = this.sql.holdsNone?.(sort) !== 'at both ends' && byIndex.empty === (isDescending ? 'first' : 'last')
     const isSame = isDay ? this.sql.timeSort(sort) === 'day' : !/float|double|real/i.test(sort.type)
-    return { sql, isSame, only: isAlwaysThere || byIndex.empty === (isDescending ? 'first' : 'last') ? null : byIndex.filled(sql, sort) }
+    return { sql, isSame, only: isAlwaysThere || isBehind ? null : byIndex.filled(sql, sort) }
   }
 
   /** A value of a key as the database gave it, to be compared with the same key. */
@@ -537,12 +643,19 @@ export class RowsWriter {
   /** Two columns that are the same thing, as the link of the map says. They stay as they are, so that an index is used. */
   joined(left: string, right: string): string {
     const [a, b] = [this.column(left), this.column(right)]
-    return a.sort.kind === b.sort.kind ? `${a.name} = ${b.name}` : `${this.sql.text(a.name, a.sort)} = ${this.sql.text(b.name, b.sort)}`
+    if (a.digits && b.digits && a.digits.sort.kind === b.digits.sort.kind && a.digits.written === b.digits.written) return `${a.digits.name} = ${b.digits.name} and ${a.name} is not null`
+    // beside a column of which nobody said that it holds days, the digits are compared as they stand there
+    const beside = (column: Column, other: Column) => (column.digits && !other.digits && other.sort.kind !== 'date' && other.sort.kind !== 'moment' ? { ...column.digits, only: ` and ${column.name} is not null` } : { ...column, only: '' })
+    const [one, two] = [beside(a, b), beside(b, a)]
+    return `${one.sort.kind === two.sort.kind ? `${one.name} = ${two.name}` : `${this.sql.text(one.name, one.sort)} = ${this.sql.text(two.name, two.sort)}`}${one.only}${two.only}`
   }
 
   /** The sort of a column that holds a day or a time, or a sentence that says what to do about one that does not. */
   private timed({ sort, name, field }: Column): ColumnSort {
     if (sort.kind === 'date' || sort.kind === 'moment') return sort
+    const isDay = field.type === 'string' && field.format === 'date'
+    if (isDay && field.written !== undefined) throw new NotWritten(`The database keeps ${this.saidOf(name)} as ${inWords(sort)}, and the entry says that a day stands there as ${field.written === 'yyyymmdd' ? '20261104' : '2026-11-04'}. Correct "written" in the entry.`)
+    if (isDay && canWriteDay(sort.kind, 'yyyymmdd')) throw new NotWritten(`The database keeps ${this.saidOf(name)} as ${inWords(sort)}, and the entry says that it is a day. If it stands there as 20261104, say so in the entry with "written: yyyymmdd". Else let the database give it as a day, for example in a view.`)
     throw new NotWritten(`The database keeps ${this.saidOf(name)} as ${inWords(sort)}, and the entry says that it is a day. Let the database give it as a day, for example in a view${field.type === 'string' ? '' : ', or correct the entry'}.`)
   }
   private flagSort({ sort, name }: Column): ColumnSort {
@@ -577,9 +690,10 @@ export class RowsWriter {
         return { is: 'number', sql: `(${sql})`, isFixed: left.isFixed && right.isFixed && expr.op !== '/' }
       }
       case 'reference': {
-        const { name, sort } = this.column(this.nameOf(expr))
+        const column = this.column(this.nameOf(expr))
+        const { name, sort } = column
         if (sort.kind !== 'integer' && sort.kind !== 'decimal' && sort.kind !== 'boolean') throw new NotWritten(`The database keeps ${this.saidOf(name)} as ${inWords(sort)}, and the entry says that it is a number. Let the database give it as a number, for example in a view.`)
-        return { is: 'number', sql: this.sql.number(name, sort), isFixed: false }
+        return { is: 'number', sql: this.ifThere(column, this.sql.number(name, sort)), isFixed: false }
       }
       case 'call': {
         // of a question over several sources: how many rows stand behind a line in which this source has none
@@ -605,7 +719,7 @@ export class RowsWriter {
     const column = this.column(name)
     const { sort, field } = column
     if (field.type === 'string' && (field.format === 'date' || field.format === 'date-time')) return this.dayIn(column)
-    if (sort.kind !== 'text') return column.name
+    if (sort.kind !== 'text') return this.ifThere(column, column.name)
     return `case when ${this.sql.hasValue(column.name, sort)} then ${this.sql.apart(this.sql.text(column.name, sort))} end`
   }
 
@@ -665,17 +779,36 @@ export class RowsWriter {
 
   private column(path: string): Column {
     const at = path.indexOf('.')
-    const own = this.tables.get(at < 0 ? '' : path.slice(0, at))
-    if (!own) throw new NotWritten(`Nobody knows the table of "${path}".`)
-    const { fields, table, alias, clocks } = own
+    const rows = this.tables.get(at < 0 ? '' : path.slice(0, at))
+    if (!rows) throw new NotWritten(`Nobody knows the table of "${path}".`)
+    const { fields, table, alias, clocks } = rows
     const name = path.slice(at + 1)
     if (!Object.hasOwn(fields, name)) throw new NotWritten(`This table has no field "${name}".`)
     const field = fields[name]!
-    const written = field.column ?? name
+    const inEntry = field.column ?? name
     // whether capitals count in a name, the check of the table has asked already
-    const there = columnIn(table, written) ?? table.columns.find((column) => column.name.toLowerCase() === written.toLowerCase())
-    return { id: path, name: `${alias}.${this.sql.quoted(there?.name ?? field.column ?? name)}`, sort: there ?? UNKNOWN_SORT, field, isFilled: there?.nullable === false, clocks }
+    const there = columnIn(table, inEntry) ?? table.columns.find((column) => column.name.toLowerCase() === inEntry.toLowerCase())
+    const own: Column = { id: path, name: `${alias}.${this.sql.quoted(there?.name ?? field.column ?? name)}`, sort: there ?? UNKNOWN_SORT, field, isFilled: there?.nullable === false, clocks }
+    return field.type === 'string' && field.written !== undefined ? this.madeDay(own, field.written) : own
   }
+
+  /** A day that stands there in digits. Where the source keeps a real day by now, that one counts. */
+  private madeDay(column: Column, written: WrittenDay): Column {
+    const { name, sort } = column
+    if (!canWriteDay(sort.kind, written)) return column
+    const isInOrder = sort.kind !== 'text' || !this.sql.hasNoOrder?.(sort.type)
+    const { day, isWritten } = this.sql.writtenDay(name, sort, written)
+    return { ...column, name: day, sort: MADE_DAY, isFilled: false, digits: { name, sort, written, isWritten, isInOrder } }
+  }
+}
+
+const MADE_DAY: ColumnSort = { kind: 'date', type: 'date' }
+/** Whether a column of this kind can keep its days so: a whole number has no lines between its digits. */
+export const canWriteDay = (kind: ColumnSort['kind'], written: WrittenDay): boolean => kind === 'text' || (written === 'yyyymmdd' && (kind === 'integer' || kind === 'decimal'))
+/** A day beside the digits of a column, which stays as it is, so that its index is used. */
+function digitsBeside({ name, sort, written }: Digits, op: CompareOp, day: string): string {
+  const digits = written === 'yyyymmdd' ? day.replaceAll('-', '') : day
+  return `${name} ${SIGN[op as keyof typeof SIGN]} ${sort.kind === 'text' ? `'${digits}'` : String(Number(digits))}`
 }
 
 export const isTrue = (op: CompareOp, left: string, right: string): boolean =>

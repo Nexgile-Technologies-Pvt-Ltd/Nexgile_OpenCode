@@ -1,3 +1,5 @@
+import { isTypedIn } from '@nexgile/ui/typed-in'
+
 /**
  * Room for the text while the keyboard of a phone is open. It takes half of the screen, and the bars at the bottom of a page, which
  * otherwise stand in reach of the thumb, would now stand above it and take a third of what is left. They come back with its closing.
@@ -9,14 +11,6 @@
 export const KEYBOARD_CLASS = 'has-keyboard'
 /** Lower than the lowest keyboard of a phone held sideways, higher than the address bar and the buttons of a browser together. */
 const KEYBOARD_PX = 130
-const NOT_TYPED_IN = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'])
-
-/** Whether a press on `element` opens a keyboard. */
-export function isTypedIn(element: Element | null): boolean {
-  if (element === null) return false
-  if (element.tagName === 'INPUT') return !NOT_TYPED_IN.has((element as HTMLInputElement).type)
-  return element.tagName === 'TEXTAREA' || (element as HTMLElement).isContentEditable
-}
 
 export function installRoomWhileTyping(root: HTMLElement): () => void {
   if (!window.matchMedia?.('(pointer: coarse)').matches) return () => {}

@@ -99,9 +99,9 @@ async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<vo
 
 /**
  * The policies that are for the owner of the tables alone name its login, and that is another one where a dump came into the database of another login. `pg_restore` leaves them out there
- * (docs/agents/restore.md), and without them the owner finds nothing by words. Every one that a migration makes `to current_user` stands here, each under a name of its table.
+ * (docs/agents/restore.md), and without them the owner finds nothing by words, by titles or by whom a memory is about. Every one that a migration makes `to current_user` stands here, each under a name of its table.
  */
-export const OWNERS_POLICIES: readonly (readonly [table: string, policy: string])[] = [['search_parts', 'found_by_words'], ['agent_memory_search', 'found_by_words']]
+export const OWNERS_POLICIES: readonly (readonly [table: string, policy: string])[] = [['search_parts', 'found_by_words'], ['agent_memory_search', 'found_by_words'], ['knowledge_source_nodes', 'found_by_words'], ['agent_memories', 'found_by_words']]
 async function keepOwnersPolicies(sql: SQL): Promise<void> {
   for (const [table, policy] of OWNERS_POLICIES) {
     const [found] = (await sql`
