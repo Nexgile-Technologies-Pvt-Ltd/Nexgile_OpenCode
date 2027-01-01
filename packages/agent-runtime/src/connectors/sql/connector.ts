@@ -9,10 +9,10 @@ import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
 import { type AskedDatabase, type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
-import type { Fetch } from '../../http/index.ts'
+import type { Fetch, MayCall } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
-import { whyNoSettings } from '../failure.ts'
+import { notNamed, whyNoSettings } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { smallerWords } from '../question-answer.ts'
 import { ifUsable, WhichFirst } from '../which-first.ts'
@@ -56,6 +56,8 @@ export interface SqlConnectorOptions {
   now?: () => Date
   /** `Network.fetch` of the program, for the systems that are asked over HTTPS. */
   fetch?: Fetch
+  /** `OpenNetwork.mayCall` of the program, for the systems that have a line of their own. Without it, every machine is called. */
+  mayCall?: MayCall
 }
 
 export interface SqlConnector extends ToolConnector {
@@ -122,7 +124,7 @@ class OverError extends Error {
   }
 }
 
-export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init) }: SqlConnectorOptions): SqlConnector {
+export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init), mayCall = () => true }: SqlConnectorOptions): SqlConnector {
   const pools = new Map<string, { digest: string; pool: SessionPool; tables: KnownTables; signedOut: () => void }>()
   const whichFirst = new WhichFirst(now)
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
@@ -146,6 +148,12 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const problem = settingsProblem(connection.settings)
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = SqlSettingsSchema.parse(connection.settings)
+    const system = systemOf(settings)
+    // what is asked over HTTPS goes by `fetch`, which looks itself
+    if (!system.addressOf && !mayCall(settings.host!, system.portOf(settings))) {
+      const { code, message } = notNamed(settings.host!, `the database of the connection "${name}"`)
+      throw new SqlFailure('not_sent', code, message)
+    }
     const secret = secretOf(settings, connection.password)
     const { old: from } = connection
     const before = from ? ifUsable(() => secretOf(settings, from.value)) : null

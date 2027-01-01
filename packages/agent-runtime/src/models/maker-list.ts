@@ -5,6 +5,7 @@
  */
 import { makerAt, type MakerId, makerOf } from '@nexgile/agent-spec/model-makers'
 import type { ModelFailure } from '../contracts/index.ts'
+import { whyHeldBack } from '../http/broken.ts'
 import type { Fetch } from '../http/index.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
@@ -164,9 +165,9 @@ export async function askMaker({ name, connection, secrets, fetch, signal, today
   const all: Loose[] = []
   let next: string | null = null
   for (let page = 0; page < MOST_PAGES; page++) {
-    const answer = await readPage(addressOf(maker, connection.address, next), { headers, fetch, signal })
+    const answer = await readPage(addressOf(maker, connection.address, next), its, { headers, fetch, signal })
     if (answer.kind === 'none') return { kind: 'no_list', models: await ofThisProgram(connection, today), message: clean(withAnswer(`${its} gives no list of its models at this address.`, answer.said)) }
-    if (answer.kind === 'failed') return { kind: 'failed', code: answer.code, message: clean(withAnswer(sentenceOf(answer.code, its, name), answer.said)) }
+    if (answer.kind === 'failed') return { kind: 'failed', code: answer.code, message: clean(answer.why ?? withAnswer(sentenceOf(answer.code, its, name), answer.said)) }
     all.push(...answer.items.filter(isObject))
     next = answer.next
     if (next === null || all.length > MOST_MODELS) break
@@ -176,9 +177,9 @@ export async function askMaker({ name, connection, secrets, fetch, signal, today
   return { kind: 'list', models: models.found, others: models.others, isWhole: next === null && all.length <= MOST_MODELS, provesKey: key !== null && !FOR_EVERYBODY.has(maker) }
 }
 
-type Page = { kind: 'page'; items: unknown[]; next: string | null } | { kind: 'none'; said: string } | { kind: 'failed'; code: ModelFailure; said: string }
+type Page = { kind: 'page'; items: unknown[]; next: string | null } | { kind: 'none'; said: string } | { kind: 'failed'; code: ModelFailure; said: string; /** More than the usual sentence for the code says. */ why?: string | null }
 
-async function readPage(address: URL, { headers, fetch, signal }: Pick<AskForList, 'fetch' | 'signal'> & { headers: Record<string, string> }): Promise<Page> {
+async function readPage(address: URL, its: string, { headers, fetch, signal }: Pick<AskForList, 'fetch' | 'signal'> & { headers: Record<string, string> }): Promise<Page> {
   let status: number | null = null
   let text: string
   try {
@@ -194,7 +195,7 @@ async function readPage(address: URL, { headers, fetch, signal }: Pick<AskForLis
     if (error instanceof TooMuch) return { kind: 'failed', code: 'broken_answer', said: `more than ${MOST_BYTES / 1_000_000} MB` }
     // the text of the error can hold the address with a login in it
     const isLate = signal.aborted
-    return { kind: 'failed', code: status === null ? (isLate ? 'server_error' : 'no_connection') : 'broken_answer', said: isLate ? 'none in time' : '' }
+    return { kind: 'failed', code: status === null ? (isLate ? 'server_error' : 'no_connection') : 'broken_answer', said: isLate ? 'none in time' : '', why: status === null && !isLate ? whyHeldBack(error, its.replace(/^The /, 'the ')) : null }
   }
   if (status === 404 || status === 405 || status === 501) return { kind: 'none', said: said(text, status) }
   if (status !== 200) return { kind: 'failed', code: codeOf(status, text), said: said(text, status) }
@@ -228,7 +229,7 @@ function sentenceOf(code: ModelFailure, its: string, name: string): string {
     case 'not_allowed':
       return `${its} does not take the key of the connection "${name}".`
     case 'no_connection':
-      return `There is no connection to ${its} at this address.`
+      return `There is no connection to ${its.replace(/^The /, 'the ')} at this address.`
     case 'rate_limited':
       return `${its} takes no more requests for now.`
     case 'server_error':

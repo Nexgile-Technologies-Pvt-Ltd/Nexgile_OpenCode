@@ -9,7 +9,7 @@ import { connectionWithSecret } from '@nexgile/agent-runtime/connectors'
 import { aboutStore, addressOf, type Around, CompanyIndexLines, type CompanyIndexSettings, IndexAway, indexDoor, keepsFiles, type LineParts, ownNamesOf, saysRights, StoreProblem, testOfIndex } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, Json, JsonObject, OfTexts, Stops, TestAsked } from '@nexgile/agent-runtime/contracts'
 import { StoredSignIns } from '@nexgile/agent-runtime/gateway'
-import type { Network } from '@nexgile/agent-runtime/http'
+import type { Network, OpenNetwork } from '@nexgile/agent-runtime/http'
 import type { IndexOfBase } from '@nexgile/agent-runtime/knowledge-bases'
 import type { IndexDoor } from '@nexgile/agent-runtime/proof'
 import { type IndexThere, type OutsideIndex, OutsideSearch, type OutsideSearchParts, OwnIndexSearch, type OwnIndexPlace, type OwnIndexPlaces, ownName, readersOf, type TriedIndex, type TriedOwn, tryIndex, tryOwnIndex } from '@nexgile/agent-runtime/search'
@@ -30,7 +30,7 @@ interface Base {
   settings: Settings
   now: Pick<ConnectionsNow, 'of'>
   store: Store
-  network: Pick<Network, 'fetch'>
+  network: Pick<Network, 'fetch'> & Partial<Pick<OpenNetwork, 'mayCall'>>
   secrets: Pick<AreaSecrets, 'toTry'>
   env: Readonly<Record<string, string | undefined>>
   search: Pick<SearchInProgram, 'models' | 'questions' | 'second' | 'forSystem'>
@@ -61,7 +61,7 @@ export class CompanyIndexes {
 
   constructor(private readonly base: Base) {
     const { settings, store, network, secrets, env, search, stops, classes, clock, log } = base
-    this.lineParts = { fetch: network.fetch, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
+    this.lineParts = { fetch: network.fetch, mayCall: network.mayCall, now: () => clock.now(), secrets: localSecrets(env, settings.folder) }
     const withSecret = connectionWithSecret({ store, secretOf: (areaId, name) => secrets.toTry(areaId, name), kind: 'index' })
     this.lines = new CompanyIndexLines({
       ...this.lineParts,

@@ -7,7 +7,7 @@ import type { SecretSource } from '../../secrets/local.ts'
 import { azureLogin } from '../../secrets/azure.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
 import type { JsonObject } from '../../contracts/index.ts'
-import type { Fetch } from '../../http/index.ts'
+import type { Fetch, MayCall } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
 import { type HttpLine, IndexAway, StoreProblem, type StoreRequest } from '../../search/stores/index.ts'
 import { CallFailure, SIGN_IN_NEEDED } from '../failure.ts'
@@ -25,6 +25,8 @@ export interface OpenConnection {
 export interface LineParts {
   connectionOf(areaId: string, connection: string): Promise<OpenConnection | null>
   fetch?: Fetch
+  /** `OpenNetwork.mayCall` of the program, for the stores that are databases with a line of their own. Without it, every machine is called. */
+  mayCall?: MayCall
   now?: () => Date
   /** Where a sign-in as the machine reads what the settings of the Runtime name. */
   secrets?: SecretSource

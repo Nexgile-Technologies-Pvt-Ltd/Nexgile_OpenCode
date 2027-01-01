@@ -13,7 +13,7 @@ export type Post = (url: string, init: BunFetchRequestInit) => Promise<Response>
 export class NotSent extends Error {
   override readonly name = 'NotSent'
   constructor(
-    /** Such as `timeout`, `certificate`, `handshake`, `connection` or `http_503`. */
+    /** Such as `timeout`, `certificate`, `handshake`, `connection`, `proxy`, `host_refused` or `http_503`. */
     readonly code: string,
     /** The receiver does not take this content, now or later. */
     readonly isRefused: boolean,
@@ -56,6 +56,7 @@ export function codeOf(err: unknown): string {
   // Also when the receiver refuses our certificate, or misses one: it ends the talk without a word
   if (/EPROTO|SSL|TLS|HANDSHAKE/i.test(code)) return 'handshake'
   if (/PROXY/i.test(code)) return 'proxy'
+  if (code === 'host_refused') return code
   if (/ECONN|ENOTFOUND|EAI_|EHOST|ENET|EPIPE|Connection|Socket|FailedToOpen/i.test(code)) return 'connection'
   return 'not_sent'
 }

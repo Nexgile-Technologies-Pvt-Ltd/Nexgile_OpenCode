@@ -14,6 +14,7 @@ const WHY: Readonly<Record<string, string>> = {
   certificate: 'Its certificate is not trusted here.',
   handshake: 'No encrypted connection came about.',
   proxy: 'The proxy did not let the request through.',
+  host_refused: 'Its host is not among those that the settings of this installation let the Runtime call ("network.only").',
   connection: 'Nothing answers at its address.',
   too_large: 'What it had to look at has more than 4 MB, and so much is not sent.',
   answer_too_large: 'Its answer has more than 1 MB.',

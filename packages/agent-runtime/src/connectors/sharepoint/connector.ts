@@ -42,7 +42,7 @@ const DOCUMENTS_AT_ONCE = 4
 const READING_ENDS_AT = 0.8
 
 /** Those end the call. Others say something about one document only. */
-const ENDS_THE_CALL: readonly string[] = [NO_PERSON_ACCESS, 'sign_in_needed', 'too_many_calls', 'proxy_refused', 'no_settings', SETTINGS_AWAY, 'bad_connection']
+const ENDS_THE_CALL: readonly string[] = [NO_PERSON_ACCESS, 'sign_in_needed', 'too_many_calls', 'proxy_refused', 'host_refused', 'no_settings', SETTINGS_AWAY, 'bad_connection']
 
 export function createSharePointConnector({ reader = createDocumentReader(), readsEveryKind = () => false, ...options }: SharePointConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
   const way = new HttpWay(SharePointSettingsSchema, options)
