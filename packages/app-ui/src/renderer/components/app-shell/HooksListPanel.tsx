@@ -40,6 +40,7 @@ import { Info_Badge } from '@/components/info/Info_Badge'
 import { cn } from '@/lib/utils'
 import type { HookScope, LoadedHook } from '../../../shared/types'
 import type { AutomationHookEntry, HookLoadIssue, HooksJsonListEntry } from '@nexgile/shared/hooks/types'
+import { useRoleAllows } from '@/host'
 import { useHooksList } from '../hooks-panel/useHooksList'
 import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
 import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialog'
@@ -154,6 +155,10 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   const { data, error, reload } = useHooksList(workspaceId, workingDirectory)
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
+  const maySave = useRoleAllows('hooks:save')
+  const maySwitch = useRoleAllows('hooks:setEnabled')
+  const mayReview = useRoleAllows('hooks:approve')
+  const mayRevoke = useRoleAllows('hooks:revoke')
   // Optimistic switch state while the file is rewritten
   const [pendingEnabled, setPendingEnabled] = useState<Record<string, boolean>>({})
 
@@ -206,6 +211,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         trailing={
           <Switch
             checked={enabled}
+            disabled={!maySwitch}
             aria-label={t('hooks.enabled')}
             onCheckedChange={(checked) => { void toggle(hook, checked) }}
           />
@@ -331,9 +337,11 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         description={t('hooks.emptyDescription')}
       >
         {offBanner}
-        <Button variant="secondary" onClick={() => setGalleryOpen(true)}>
-          {t('hooks.gallery.browse')}
-        </Button>
+        {maySave && (
+          <Button variant="secondary" onClick={() => setGalleryOpen(true)}>
+            {t('hooks.gallery.browse')}
+          </Button>
+        )}
         {!offBanner && (
           <Button variant="ghost" onClick={openHookSettings}>
             {t('hooks.openSettings')}
@@ -352,10 +360,10 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
         <Group label={t('hooks.groupWorkspace')} note={projectNote}>
           {projectItems.map(i => i.node)}
         </Group>
-        {trustedProjectHooks.length > 0 && (
+        {trustedProjectHooks.length > 0 && (mayReview || mayRevoke) && (
           <div className="flex flex-wrap gap-2 px-gutter pb-2">
-            <Button variant="secondary" size="sm" onClick={() => setReviewOpen(true)}>{t('hooks.review.reviewWorkspaceHooks')}</Button>
-            {trustedProjectHooks.some(h => h.approval !== 'pending') && (
+            {mayReview && <Button variant="secondary" size="sm" onClick={() => setReviewOpen(true)}>{t('hooks.review.reviewWorkspaceHooks')}</Button>}
+            {mayRevoke && trustedProjectHooks.some(h => h.approval !== 'pending') && (
               <Button variant="ghost" size="sm" onClick={() => void revoke()}>{t('hooks.review.revoke')}</Button>
             )}
           </div>

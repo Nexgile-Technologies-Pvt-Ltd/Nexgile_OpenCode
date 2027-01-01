@@ -41,6 +41,7 @@ import type { SteeringFile, SteeringInclusion, SteeringListResult, SteeringScope
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
 import { useInOrder } from '@/hooks/useInOrder'
+import { useRoleAllows } from '@/host'
 
 export const STEERING_INCLUSIONS: SteeringInclusion[] = ['always', 'fileMatch', 'manual', 'auto']
 
@@ -178,6 +179,8 @@ export function NewSteeringFileButton({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const mayWrite = useRoleAllows('steering:create')
+  if (!mayWrite) return null
   return (
     <>
       {variant === 'icon' ? (
@@ -362,6 +365,8 @@ export function GenerateSteeringDocsButton({
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = React.useState(false)
+  const mayWrite = useRoleAllows('steeringDocs:generate')
+  if (!mayWrite) return null
   return (
     <>
       {variant === 'icon' ? (

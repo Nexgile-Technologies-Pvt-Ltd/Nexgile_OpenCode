@@ -10,6 +10,7 @@
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { useSettingOff } from './OwnerOnlySettings'
 
 export interface SettingsSegmentedOption<T extends string = string> {
   /** Value for this option */
@@ -29,6 +30,8 @@ export interface SettingsSegmentedControlProps<T extends string = string> {
   onValueChange: (value: T) => void
   /** Available options */
   options: SettingsSegmentedOption<T>[]
+  /** The channel that this row calls (`useSettingOff`); none is needed on a page that is wholly the workspace's */
+  changes?: string
   /** Size variant */
   size?: 'sm' | 'md'
   /** Additional className */
@@ -55,10 +58,12 @@ export function SettingsSegmentedControl<T extends string = string>({
   value,
   onValueChange,
   options,
+  changes,
   size = 'md',
   className,
   'aria-label': ariaLabel,
 }: SettingsSegmentedControlProps<T>) {
+  const isOff = useSettingOff(changes)
   return (
     <div
       role="radiogroup"
@@ -77,7 +82,7 @@ export function SettingsSegmentedControl<T extends string = string>({
             type="button"
             role="radio"
             aria-checked={isSelected}
-            disabled={option.disabled}
+            disabled={isOff || option.disabled}
             onClick={() => onValueChange(option.value)}
             className={cn(
               'motion-press inline-flex h-control-sm in-data-compact:h-9 min-w-[var(--finger-room,0px)] items-center justify-center gap-1.5 whitespace-nowrap rounded-sm font-medium',

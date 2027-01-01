@@ -22,6 +22,7 @@ import {
   type SpecTaskStatus,
 } from '@nexgile/shared/specs/tasks-md'
 import type { SpecSyncFilesResult } from '@nexgile/shared/specs/types'
+import { useRoleAllows } from '@/host'
 
 export interface SpecTasksPanelProps {
   markdown: string
@@ -62,6 +63,9 @@ const STATUS_KEYS: Record<SpecTaskStatus, string> = {
 
 export function SpecTasksPanel({ markdown, busy, onRun, onStop, onSync, syncing, syncWaiting, onOpenSyncChat, syncResult }: SpecTasksPanelProps) {
   const { t } = useTranslation()
+  const mayRun = useRoleAllows('specs:runTasks')
+  const mayStop = useRoleAllows('specs:stopTasks')
+  const maySync = useRoleAllows('specs:syncFiles')
   const { parsed, progress, waveOf, waveCount, running, runnable } = React.useMemo(() => {
     const parsed = parseTasksMd(markdown)
     const progress = tasksProgress(parsed)
@@ -85,28 +89,32 @@ export function SpecTasksPanel({ markdown, busy, onRun, onStop, onSync, syncing,
           : runnable > 0
             ? t(waveCount > 1 ? 'specs.tasks.readyInWaves' : 'specs.tasks.ready', { count: runnable, waves: waveCount })
             : t('specs.tasks.allDone')}
-        actions={running ? (
+        actions={running ? mayStop && (
           <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onStop}>
             <Square className="size-3.5" aria-hidden />
             {t('specs.tasks.stop')}
           </Button>
         ) : (
           <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={busy || syncing || runnable === 0}
-              title={t('specs.sync.tooltip')}
-              onClick={onSync}
-            >
-              {syncing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <FileSearch className="size-3.5" aria-hidden />}
-              {syncing ? t('specs.sync.running') : t('specs.sync.button')}
-            </Button>
-            <Button type="button" variant="primary" size="sm" disabled={busy || syncing || runnable === 0} onClick={() => onRun()}>
-              <Play className="size-3.5" aria-hidden />
-              {t('specs.tasks.runAll')}
-            </Button>
+            {maySync && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={busy || syncing || runnable === 0}
+                title={t('specs.sync.tooltip')}
+                onClick={onSync}
+              >
+                {syncing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <FileSearch className="size-3.5" aria-hidden />}
+                {syncing ? t('specs.sync.running') : t('specs.sync.button')}
+              </Button>
+            )}
+            {mayRun && (
+              <Button type="button" variant="primary" size="sm" disabled={busy || syncing || runnable === 0} onClick={() => onRun()}>
+                <Play className="size-3.5" aria-hidden />
+                {t('specs.tasks.runAll')}
+              </Button>
+            )}
           </div>
         )}
       >
@@ -162,7 +170,7 @@ export function SpecTasksPanel({ markdown, busy, onRun, onStop, onSync, syncing,
                 {wave !== undefined && !running && (
                   <span className="shrink-0 text-xs tabular-nums text-tertiary" data-wave={wave}>{t('specs.tasks.wave', { n: wave })}</span>
                 )}
-                {status !== 'done' && !running && (
+                {status !== 'done' && !running && mayRun && (
                   <Button
                     type="button"
                     variant="ghost"

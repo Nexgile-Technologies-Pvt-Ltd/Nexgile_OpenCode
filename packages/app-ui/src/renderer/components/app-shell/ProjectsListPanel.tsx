@@ -85,8 +85,8 @@ export function ProjectsListPanel({
                 isSelected={selectedProjectSlug === project.config.slug}
                 isFirst={index === 0}
                 onClick={() => onProjectClick(project.config.slug)}
-                onArchive={() => { void projectActions.archive(project) }}
-                onDelete={() => projectActions.requestDelete(project)}
+                onArchive={projectActions.mayArchive ? () => { void projectActions.archive(project) } : undefined}
+                onDelete={projectActions.mayDelete ? () => projectActions.requestDelete(project) : undefined}
                 onJumpToSessions={onJumpToSessions ? () => onJumpToSessions(project.config.id) : undefined}
               />
             ))}
@@ -103,8 +103,8 @@ interface ProjectRowProps {
   isSelected: boolean
   isFirst: boolean
   onClick: () => void
-  onArchive: () => void
-  onDelete: () => void
+  onArchive?: () => void
+  onDelete?: () => void
   onJumpToSessions?: () => void
 }
 
@@ -114,7 +114,7 @@ function ProjectRow({ project, isSelected, isFirst, onClick, onArchive, onDelete
 
   return (
     <ContextMenu modal={true}>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={!onArchive && !onDelete && !onJumpToSessions}>
         <div>
           <EntityRow
             showSeparator={!isFirst}
@@ -138,7 +138,7 @@ function ProjectRow({ project, isSelected, isFirst, onClick, onArchive, onDelete
   )
 }
 
-function ProjectRowMenu({ onArchive, onDelete, onJumpToSessions }: { onArchive: () => void; onDelete: () => void; onJumpToSessions?: () => void }) {
+function ProjectRowMenu({ onArchive, onDelete, onJumpToSessions }: { onArchive?: () => void; onDelete?: () => void; onJumpToSessions?: () => void }) {
   const { t } = useTranslation()
   const { MenuItem, Separator } = useMenuComponents()
   return (
@@ -149,17 +149,21 @@ function ProjectRowMenu({ onArchive, onDelete, onJumpToSessions }: { onArchive: 
             <MessageSquare className="h-3.5 w-3.5" />
             <span className="flex-1">{t('projectsList.jumpToSessions')}</span>
           </MenuItem>
-          <Separator />
+          {(onArchive || onDelete) && <Separator />}
         </>
       )}
-      <MenuItem onClick={onArchive}>
-        <Archive className="h-3.5 w-3.5" />
-        <span className="flex-1">{t('projectArchive.archive')}</span>
-      </MenuItem>
-      <MenuItem onClick={onDelete} variant="destructive">
-        <Trash2 className="h-3.5 w-3.5" />
-        <span className="flex-1">{t('projectsList.delete')}</span>
-      </MenuItem>
+      {onArchive && (
+        <MenuItem onClick={onArchive}>
+          <Archive className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('projectArchive.archive')}</span>
+        </MenuItem>
+      )}
+      {onDelete && (
+        <MenuItem onClick={onDelete} variant="destructive">
+          <Trash2 className="h-3.5 w-3.5" />
+          <span className="flex-1">{t('projectsList.delete')}</span>
+        </MenuItem>
+      )}
     </>
   )
 }

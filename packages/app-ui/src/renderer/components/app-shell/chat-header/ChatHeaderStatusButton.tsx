@@ -6,6 +6,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useMayChangeChat } from '@/host'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { PanelHeaderCenterButton } from '@/components/ui/PanelHeaderCenterButton'
 import { SessionStatusMenu, statusDisplayLabel } from '@/components/ui/session-status-menu'
@@ -37,6 +38,8 @@ export function ChatHeaderStatusButton({
   compactExpanded = false,
 }: ChatHeaderStatusButtonProps) {
   const { t } = useTranslation()
+  // Whoever may not change the chat reads its status, and has no menu of them
+  const mayChange = useMayChangeChat()
   const [open, setOpen] = React.useState(false)
   // The desktop popover must not come back open after a trip through the compact layout.
   const isCompact = !!onOpenCompact
@@ -53,6 +56,8 @@ export function ChatHeaderStatusButton({
       {getStateIcon(statusId, statuses)}
     </span>
   )
+
+  if (!mayChange) return <span role="img" aria-label={label} title={label} className="inline-flex size-control shrink-0 items-center justify-center">{glyph}</span>
 
   if (onOpenCompact) {
     return (

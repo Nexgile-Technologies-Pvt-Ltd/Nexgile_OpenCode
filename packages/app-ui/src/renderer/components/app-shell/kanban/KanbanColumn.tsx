@@ -65,6 +65,8 @@ interface KanbanColumnProps {
    * pointer is over the column — it shows where the card will actually go (cards sort by recency).
    */
   dropIndicatorIndex?: number
+  /** Whether a tile can be dragged to another column. */
+  isMovable?: boolean
 }
 
 /**
@@ -98,6 +100,7 @@ export function KanbanColumn({
   onSetColor,
   onRemove,
   dropIndicatorIndex,
+  isMovable = true,
 }: KanbanColumnProps) {
   const { t } = useTranslation()
   // Built-in columns carry an i18n key; custom (per-project) columns a verbatim name.
@@ -175,6 +178,7 @@ export function KanbanColumn({
             <DraggableTile
               key={task.id}
               taskId={task.id}
+              isMovable={isMovable}
               dropBar={dropIndex === index ? 'before' : dropIndex === tasks.length && index === tasks.length - 1 ? 'after' : undefined}
             >
               <TaskTile
@@ -419,15 +423,17 @@ function ColumnHeader({
  */
 function DraggableTile({
   taskId,
+  isMovable,
   dropBar,
   children,
 }: {
   taskId: string
+  isMovable: boolean
   /** Draw the drop bar centered in the gap above ('before') or below ('after') this tile. */
   dropBar?: 'before' | 'after'
   children: React.ReactNode
 }) {
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: taskId })
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: taskId, disabled: !isMovable })
   return (
     <div
       ref={setNodeRef}

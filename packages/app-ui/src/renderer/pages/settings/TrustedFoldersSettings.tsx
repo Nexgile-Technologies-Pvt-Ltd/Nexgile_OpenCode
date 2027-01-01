@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { FolderPlus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { SettingsCard, SettingsRow, SettingsSection } from '@/components/settings'
+import { SettingsCard, SettingsRow, SettingsSection, useSettingOff } from '@/components/settings'
 import { useHostCapabilities } from '@/host'
 
 interface TrustedFolder {
@@ -22,6 +22,7 @@ interface TrustedFolder {
 
 export function TrustedFoldersSettings() {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const [folders, setFolders] = useState<TrustedFolder[] | null>(null)
   const inCloud = useHostCapabilities().kind === 'web'
 
@@ -61,12 +62,12 @@ export function TrustedFoldersSettings() {
     <SettingsSection
       title={t('settings.permissions.trustedFolders')}
       description={t(inCloud ? 'settings.permissions.trustedFoldersDescCloud' : 'settings.permissions.trustedFoldersDesc')}
-      action={
+      action={!isOff && (
         <Button variant="secondary" size="sm" onClick={() => void handleAdd()} data-testid="trusted-folders-add">
           <FolderPlus className="size-3.5" />
           {t('settings.permissions.trustedFoldersAdd')}
         </Button>
-      }
+      )}
     >
       <div data-testid="trusted-folders">
         <SettingsCard className="p-0" divided={false}>
@@ -78,14 +79,16 @@ export function TrustedFoldersSettings() {
               {folders.map(folder => (
                 <li key={folder.path} className="h-14 border-b border-separator last:border-b-0">
                   <SettingsRow inCard className="h-full min-h-0" label={<span className="block truncate font-mono text-mono-ui" title={folder.path}>{folder.path}</span>}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => void handleRemove(folder.path)}
-                      aria-label={t('settings.permissions.trustedFoldersRemove', { path: folder.path })}
-                    >
-                      <X className="size-3.5" />
-                    </Button>
+                    {!isOff && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void handleRemove(folder.path)}
+                        aria-label={t('settings.permissions.trustedFoldersRemove', { path: folder.path })}
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    )}
                   </SettingsRow>
                 </li>
               ))}

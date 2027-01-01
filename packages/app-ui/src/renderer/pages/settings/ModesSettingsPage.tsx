@@ -48,7 +48,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { TypedTextTrans } from '@/components/ui/typed-text-trans'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { SettingsPage, SettingsSection } from '@/components/settings'
+import { SettingsPage, SettingsSection, useSettingOff } from '@/components/settings'
 import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
@@ -72,10 +72,11 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message.re
 
 /** A field label row: bold title, optional Reset to default at the right. */
 function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: string; resetLabel?: string; onReset?: () => void; resetTestId?: string }) {
+  const isOff = useSettingOff()
   return (
     <div className="mb-1 flex items-center justify-between">
       <div className="text-label font-semibold">{title}</div>
-      {onReset && resetLabel && (
+      {onReset && resetLabel && !isOff && (
         <Button variant="ghost" size="icon-sm" aria-label={resetLabel} title={resetLabel} onClick={onReset} data-testid={resetTestId}>
           <RotateCcw aria-hidden />
         </Button>
@@ -86,6 +87,8 @@ function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: strin
 
 /** A file path in a sentence that opens (creating it if missing) when clicked. */
 function RulesLink({ onOpen, testId, children }: { onOpen: () => void; testId: string; children?: React.ReactNode }) {
+  const isOff = useSettingOff()
+  if (isOff) return <span className="font-mono">{children}</span>
   return (
     <button type="button" onClick={onOpen} data-testid={testId}
       className="inline cursor-pointer p-0 font-mono text-accent underline underline-offset-2 hover:text-foreground">
@@ -104,14 +107,15 @@ function CommitField({ value, onCommit, multiline, rows, testId, ariaLabel, plac
   ariaLabel: string
   placeholder?: string
 }) {
+  const isOff = useSettingOff()
   const [draft, setDraft] = React.useState(value)
   React.useEffect(() => { setDraft(value) }, [value])
   const commit = () => { if (draft !== value) onCommit(draft) }
   return multiline ? (
-    <Textarea value={draft} rows={rows} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
+    <Textarea value={draft} rows={rows} readOnly={isOff} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit} className="min-h-0 text-label" />
   ) : (
-    <Input value={draft} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
+    <Input value={draft} readOnly={isOff} aria-label={ariaLabel} placeholder={placeholder} data-testid={testId}
       onChange={event => setDraft(event.target.value)} onBlur={commit}
       enterKeyHint="done"
       onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }} />
@@ -142,6 +146,7 @@ export default function ModesSettingsPage() {
   const workspaceId = activeWorkspaceId ?? undefined
   // A cloud workspace's runner keeps its own settings files to itself: only the folder's files open there
   const sharedWorkspace = useSharedWorkspace()
+  const isOff = useSettingOff()
   const { listing, customModes, refresh } = useCustomModes(workspaceId, workingDirectory)
 
   const [selected, setSelected] = React.useState<string>(() => session?.modeSlug || 'code')
@@ -433,7 +438,7 @@ export default function ModesSettingsPage() {
 
       <SettingsSection
         title={t('prompts.modes.modeLabel')}
-        action={(
+        action={!isOff && (
           <div className="flex items-center gap-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -510,9 +515,9 @@ export default function ModesSettingsPage() {
                   </div>
                 </PopoverContent>
               </Popover>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.modes.createNewMode')} title={t('prompts.modes.createNewMode')} onClick={openCreate} disabled={!workspaceId} data-testid="add-mode-button"><Plus aria-hidden /></Button>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.modes.renameMode')} title={t('prompts.modes.renameMode')} onClick={startRename} disabled={!isCustom} data-testid="rename-mode-button"><Pencil aria-hidden /></Button>
-              <Button variant="ghost" size="icon" aria-label={t('prompts.createModeDialog.deleteMode')} title={t('prompts.createModeDialog.deleteMode')} onClick={() => void askDelete()} disabled={!isCustom} data-testid="delete-mode-button"><Trash2 aria-hidden /></Button>
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.modes.createNewMode')} title={t('prompts.modes.createNewMode')} onClick={openCreate} disabled={!workspaceId} data-testid="add-mode-button"><Plus aria-hidden /></Button>}
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.modes.renameMode')} title={t('prompts.modes.renameMode')} onClick={startRename} disabled={!isCustom} data-testid="rename-mode-button"><Pencil aria-hidden /></Button>}
+              {!isOff && <Button variant="ghost" size="icon" aria-label={t('prompts.createModeDialog.deleteMode')} title={t('prompts.createModeDialog.deleteMode')} onClick={() => void askDelete()} disabled={!isCustom} data-testid="delete-mode-button"><Trash2 aria-hidden /></Button>}
               <Button variant="ghost" size="icon" aria-label={t('prompts.exportMode.title')} title={t('prompts.exportMode.title')} onClick={() => void exportCurrent()} disabled={exporting || !workspaceId} data-testid="export-mode-toolbar-button"><Upload aria-hidden /></Button>
             </>
           )}
@@ -530,7 +535,7 @@ export default function ModesSettingsPage() {
           <FieldHeader title={t('prompts.apiConfiguration.title')} />
           <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.apiConfiguration.select')}</p>
           <select className="h-8 w-full rounded-[6px] border border-[color:var(--border-control)] bg-background px-2 text-label" value={modeProfiles[slug] ?? ''}
-            aria-label={t('prompts.apiConfiguration.title')} onChange={event => void setProfile(event.target.value)} data-testid="mode-api-configuration">
+            disabled={isOff} aria-label={t('prompts.apiConfiguration.title')} onChange={event => void setProfile(event.target.value)} data-testid="mode-api-configuration">
             <option value="">{t('prompts.apiConfiguration.notSet')}</option>
             {llmConnections.map(connection => <option key={connection.slug} value={connection.slug}>{connection.name}</option>)}
           </select>
@@ -558,7 +563,7 @@ export default function ModesSettingsPage() {
         <div data-testid="mode-tools">
           <div className="mb-1 flex items-center justify-between">
             <div className="text-label font-semibold">{t('prompts.tools.title')}</div>
-            {isCustom && (
+            {isCustom && !isOff && (
               <Button variant="ghost" size="icon-sm" aria-label={toolsEditing ? t('prompts.tools.doneEditing') : t('prompts.tools.editTools')} title={toolsEditing ? t('prompts.tools.doneEditing') : t('prompts.tools.editTools')}
                 onClick={() => setToolsEditing(!toolsEditing)} data-testid="edit-tools-button">
                 {toolsEditing ? <Check aria-hidden /> : <Pencil aria-hidden />}

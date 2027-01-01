@@ -24,7 +24,7 @@ import { hookActionTypeName, hookEventLabel, hookFileOpens, loadedHookMatcherTex
 import { formatShortRelativeTime } from '@/components/automations/utils'
 import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
-import { useSharedWorkspace } from '@/host'
+import { useSharedWorkspace, useRoleCheck } from '@/host'
 import { canHookTriggerBlock, canHookTriggerConfirm, hookRunRecordOutcome, type HookRunOutcome, type HookRunRecord } from '@nexgile/shared/hooks/types'
 import type { HookDetailResult, HookScope } from '../../shared/types'
 
@@ -103,6 +103,7 @@ function RunOutput({ run }: { run: HookRunRecord }) {
 export default function HookInfoPage({ scope, hookId, workspaceId, workingDirectory }: HookInfoPageProps) {
   const { t } = useTranslation()
   const { onOpenFile } = useAppShellContext()
+  const may = useRoleCheck()
   const canOpenFile = hookFileOpens(scope, useSharedWorkspace())
   const [detail, setDetail] = useState<HookDetailResult | null>(null)
   const [loading, setLoading] = useState(true)
@@ -232,7 +233,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                 <Button variant="secondary" onClick={() => navigate(routes.view.hooks('project', automation.conversions[0]!.id))}>
                   {t('hooks.automation.openHook')}
                 </Button>
-              ) : (
+              ) : may('hooks:save') && (
                 <Button variant="primary" disabled={automation.conversions.length === 0 || converting} onClick={() => { void handleConvert() }}>
                   {t('hooks.automation.convert')}
                 </Button>
@@ -294,13 +295,13 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             tagline={def?.description ?? (scope === 'global' ? t('hooks.groupGlobal') : t('hooks.groupWorkspace'))}
             actions={
               <>
-                {def?.trigger === 'manual' && (
+                {def?.trigger === 'manual' && may('hooks:run') && (
                   <Button variant="primary" onClick={() => { void handleRun() }} disabled={running}>
                     <Play />
                     {running ? t('hooks.detail.running') : t('hooks.detail.run')}
                   </Button>
                 )}
-                {loaded && (
+                {loaded && may('hooks:save') && (
                   <Button variant="secondary" onClick={() => setEditOpen(true)}>{t('hooks.detail.edit')}</Button>
                 )}
               </>
@@ -361,7 +362,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                   )}
                 </Info_Table.Row>
                 <Info_Table.Row label={t('hooks.enabled')}>
-                  <Switch checked={def.enabled} aria-label={t('hooks.enabled')} onCheckedChange={(checked) => { void handleToggle(checked) }} />
+                  <Switch checked={def.enabled} disabled={!may('hooks:setEnabled')} aria-label={t('hooks.enabled')} onCheckedChange={(checked) => { void handleToggle(checked) }} />
                 </Info_Table.Row>
               </Info_Table>
             </Info_Section>
@@ -409,7 +410,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             title={t('hooks.detail.file')}
             actions={
               <div className="flex items-center gap-1">
-                {canOpenFile && filePath && (
+                {canOpenFile && filePath && may('hooks:openFile') && (
                   <Button size="sm" variant="ghost" onClick={handleOpenFile}>{t('hooks.detail.openFile')}</Button>
                 )}
                 {confirmDelete ? (
@@ -417,7 +418,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                     <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>{t('common.cancel')}</Button>
                     <Button size="sm" variant="danger-solid" onClick={() => { void handleDelete() }}>{t('hooks.detail.confirmDelete')}</Button>
                   </>
-                ) : (
+                ) : may('hooks:delete') && (
                   <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>{t('hooks.detail.delete')}</Button>
                 )}
               </div>

@@ -269,7 +269,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   }), [replyKey, setReplyDrafts, state.chat, t])
 
   return (
-    <ChatReplyContext.Provider value={chatReply}>
+    <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="project-chat">
       {instead}
       <div

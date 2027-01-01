@@ -18,7 +18,8 @@ interface LibraryVersionsProps {
   busy: boolean
   formatSize: (bytes: number) => string
   onOpen: (version: ProjectLibraryVersionEntry) => void
-  onRestore: (version: ProjectLibraryVersionEntry) => Promise<void> | void
+  /** Absent: the person may read the versions, not bring one back. */
+  onRestore?: (version: ProjectLibraryVersionEntry) => Promise<void> | void
 }
 
 /** The "v3" badge: shown once a file has more than one version. */
@@ -93,7 +94,7 @@ export function LibraryVersions({ entry, busy, formatSize, onOpen, onRestore }: 
                   <ExternalLink className="size-3.5" />
                   {t('deliverables.open')}
                 </Button>
-                {!version.current && (
+                {!version.current && onRestore && (
                   <Button
                     size="sm"
                     variant="ghost"

@@ -107,7 +107,7 @@ interface SidebarHistoryProps {
   onViewChange: (view: HistoryViewOptions) => void
   /** A group's "+" */
   onNewSessionIn: (params: HistoryGroupNewSession) => void
-  onNewProject: () => void
+  onNewProject?: () => void
   onMarkAllRead: () => void
   /** "View all": the full session list (filters, search) */
   onViewAll: () => void
@@ -397,7 +397,7 @@ interface GroupActions {
   view: HistoryViewOptions
   onViewChange: (view: HistoryViewOptions) => void
   onNewSessionIn: (params: HistoryGroupNewSession) => void
-  onNewProject: () => void
+  onNewProject?: () => void
   onMarkAllRead: () => void
   hasUnread: boolean
   onViewAll: () => void
@@ -534,9 +534,9 @@ function GroupAndSortMenu({ view, onViewChange, onNewProject, onMarkAllRead, has
       {choice("sortBy", sortLabels, t("historyView.sortBy"))}
       {choice("show", showLabels, t("historyView.show"))}
       <StyledDropdownMenuSeparator />
-      <StyledDropdownMenuItem onClick={onNewProject}>
+      {onNewProject && <StyledDropdownMenuItem onClick={onNewProject}>
         <span className="flex-1">{t("projectsPage.newProject")}</span>
-      </StyledDropdownMenuItem>
+      </StyledDropdownMenuItem>}
       <StyledDropdownMenuItem disabled={!hasUnread} onClick={onMarkAllRead}>
         <span className="flex-1">{t("historyView.markAllRead")}</span>
       </StyledDropdownMenuItem>

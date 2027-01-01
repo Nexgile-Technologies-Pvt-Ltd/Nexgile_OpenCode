@@ -37,6 +37,7 @@ import {
   SettingsSection,
   SettingsCard,
   SettingsToggle,
+  useSettingOff,
   SettingsMenuSelectRow,
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
@@ -364,6 +365,7 @@ function marketplaceNote(
 /** Comma-separated keywords editor */
 function KeywordsEditor({ plugin, onSave }: { plugin: LoadedPlugin; onSave: (keywords: string[] | null) => void }) {
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const current = plugin.activation.keywords.join(', ')
   const [value, setValue] = React.useState(current)
   React.useEffect(() => setValue(current), [current])
@@ -379,16 +381,19 @@ function KeywordsEditor({ plugin, onSave }: { plugin: LoadedPlugin; onSave: (key
       <div className="flex items-center gap-2 shrink-0">
         <Input
           aria-label={t('settings.plugins.keywordsFor', { name: plugin.name })}
+          readOnly={isOff}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter' && dirty) save() }}
           className="w-64"
         />
-        <Button variant="secondary" size="sm" disabled={!dirty} onClick={save}>
-          {t('common.save')}
-        </Button>
-        {plugin.install?.customization?.keywords !== undefined && (
+        {!isOff && (
+          <Button variant="secondary" size="sm" disabled={!dirty} onClick={save}>
+            {t('common.save')}
+          </Button>
+        )}
+        {!isOff && plugin.install?.customization?.keywords !== undefined && (
           <Button variant="ghost" size="sm" onClick={() => onSave(null)}>
             {t('settings.plugins.reset')}
           </Button>
@@ -404,6 +409,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
   // The organisation's copy is nobody's here to open or change
   const canShowFolder = useHostCapabilities().isMethodAvailable('openPluginFolder') && !listed
   const { t } = useTranslation()
+  const isOff = useSettingOff()
   const fromMarketplace = marketplaceNote(plugin, marketplaces, t)
   const [expanded, setExpanded] = React.useState(false)
   const [confirmUninstall, setConfirmUninstall] = React.useState(false)
@@ -516,9 +522,11 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
         <div className={cn(settingsUI.cardPadding, 'flex items-center gap-2 bg-destructive-tint')} role="alert">
           <ShieldAlert className="size-4 shrink-0 text-destructive" aria-hidden />
           <p className="min-w-0 flex-1 text-label-sm">{t('settings.plugins.reviewPending')}</p>
-          <Button size="sm" aria-label={t('settings.plugins.reviewFor', { name: plugin.name })} onClick={() => setReviewOpen(true)}>
-            {t('settings.plugins.reviewAndTurnOn')}
-          </Button>
+          {!isOff && (
+            <Button size="sm" aria-label={t('settings.plugins.reviewFor', { name: plugin.name })} onClick={() => setReviewOpen(true)}>
+              {t('settings.plugins.reviewAndTurnOn')}
+            </Button>
+          )}
         </div>
       )}
       <SecurityReviewDialog
@@ -543,13 +551,13 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
           {t('settings.plugins.details')}
         </Button>
         <div className="flex-1" />
-        {updateAvailable && (
+        {updateAvailable && !isOff && (
           <Button size="sm" disabled={updating} aria-label={t('settings.plugins.updateNamed', { name: plugin.name })} onClick={() => void update()}>
             {updating ? <Spinner className="text-sm" /> : null}
             {t('settings.plugins.update')}
           </Button>
         )}
-        {!listed && !heldBack && (
+        {!listed && !heldBack && !isOff && (
           <EditPopover
             trigger={<Button variant="secondary" size="sm">{t('settings.plugins.customizeWithAgent')}</Button>}
             context={editConfig.context}
@@ -563,7 +571,7 @@ function PluginCard({ plugin, workspaceId, marketplaces }: { plugin: LoadedPlugi
             {t('settings.plugins.showFolder')}
           </Button>
         )}
-        {listed?.isGiven ? null : confirmUninstall ? (
+        {listed?.isGiven || isOff ? null : confirmUninstall ? (
           <>
             <Button
               variant="danger-solid"
@@ -686,7 +694,7 @@ export default function PluginsSettingsPage() {
   const { plugins, isLoading } = usePlugins(activeWorkspaceId)
   const ofOrganization = useOrganizationPlugins(activeWorkspaceId, plugins)
   // Where only the list counts, nothing else can be added here
-  const mayAdd = !ofOrganization || ofOrganization.which === 'all'
+  const mayAdd = !useSettingOff() && (!ofOrganization || ofOrganization.which === 'all')
   const rootPath = activeWorkspace?.rootPath || ''
   const createConfig = getEditConfig('add-plugin', rootPath)
   const [checking, setChecking] = React.useState(false)
