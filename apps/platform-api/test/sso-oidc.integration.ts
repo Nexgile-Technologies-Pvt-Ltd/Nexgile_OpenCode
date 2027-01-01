@@ -888,3 +888,126 @@ describe('the outbound rules (acceptance criterion 11, NEXGILE_ENV=production)',
     expect(ssoMetrics.issuerRequests.get({ outcome: 'address_blocked' }) - refusedBefore).toBe(3)
   })
 })
+
+/**
+ * People marry, a company takes another domain, and a year later lena.meier@ goes to the next Lena Meier. The address moves, and the number that the
+ * provider gives somebody stays: an account belongs to the number.
+ */
+describe('an address that goes to somebody else', () => {
+  /** Signs somebody in through the company who has this number there, and this address today. */
+  async function comes(email: string, sub: string): Promise<SsoSignIn> {
+    idp.tamperIdTokens((claims) => ({ ...claims, sub }))
+    try {
+      return await ssoSignIn(email)
+    } finally {
+      idp.tamperIdTokens(null)
+    }
+  }
+  const addressOf = async (userId: string) => ((await w.t.admin`select primary_email::text as email from users where id = ${userId}`) as Array<{ email: string | null }>)[0]!.email
+
+  test('a new colleague with the address of somebody who has left gets an account of their own, and nothing of the person before', async () => {
+    const o = await ssoOrg()
+    await activated(o, { jitEnabled: true })
+    const address = `lena.meier@${o.domain}`
+    const before = (await comes(address, 'number-1')).person!
+    await w.t.admin`update memberships set role = 'admin' where org_id = ${o.org.id} and user_id = ${before.userId}`
+
+    const next = (await comes(address, 'number-2')).person!
+    expect(next.userId).not.toBe(before.userId)
+    expect(await membership(o.org.id, next.userId)).toBe('viewer')
+    expect([await addressOf(before.userId), await addressOf(next.userId)]).toEqual([null, address])
+    // both come back to their own account; the first one has another address by now, or none that anybody else has
+    expect((await comes(address, 'number-2')).person!.userId).toBe(next.userId)
+    expect((await comes(`lena.schmidt@${o.domain}`, 'number-1')).person!.userId).toBe(before.userId)
+    expect(await addressOf(before.userId)).toBe(`lena.schmidt@${o.domain}`)
+  })
+
+  const store = () => new IdentityStore(w.t.db, app.config.identity, () => w.clock.now, undefined, auditSink)
+  const from = { ip: '203.0.113.7', userAgent: null, requestId: 'test', previousTokenHash: null }
+  /** A sign-in with a code that was sent to this address. */
+  const byCode = async (address: string) => {
+    const done = await store().finishSignIn({ identity: { provider: 'email', subject: address, email: address, emailVerified: true, name: null, organizationHint: null, authenticatedAt: null }, linkVerifiedEmail: true, ...from })
+    return done.kind === 'ok' ? done.userId : done.kind
+  }
+
+  test('a code that is sent to the address opens the account of whoever has it today, also when the person before had signed in by email', async () => {
+    const o = await ssoOrg()
+    const address = `lena.meier@${o.domain}`
+    const byEmail = await byCode(address)
+    await activated(o)
+    const before = (await comes(address, 'number-1')).person!
+    expect(before.userId).toBe(byEmail)
+    const next = (await comes(address, 'number-2')).person!
+    expect(await byCode(address)).toBe(next.userId)
+
+    // she has another address first, and her old one goes to the next one later
+    const other = `mia.koch@${o.domain}`
+    const mia = await byCode(other)
+    expect((await comes(other, 'number-3')).person!.userId).toBe(mia)
+    expect((await comes(`mia.berg@${o.domain}`, 'number-3')).person!.userId).toBe(mia)
+    const third = (await comes(other, 'number-4')).person!
+    expect(third.userId).not.toBe(mia)
+    expect([await byCode(other), await byCode(`mia.berg@${o.domain}`)]).toEqual([third.userId, mia])
+  })
+
+  test('somebody gets the address of a colleague who has left: it is theirs, and their account stays the same', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const left = (await comes(`lena.schmidt@${o.domain}`, 'number-1')).person!
+    const bride = (await comes(`lena.meier@${o.domain}`, 'number-2')).person!
+    expect((await comes(`lena.schmidt@${o.domain}`, 'number-2')).person!.userId).toBe(bride.userId)
+    expect([await addressOf(left.userId), await addressOf(bride.userId)]).toEqual([null, `lena.schmidt@${o.domain}`])
+  })
+
+  test('an account of which nobody knows whose it is keeps its address, and the one who comes is not refused', async () => {
+    const o = await ssoOrg()
+    // made by email, and never came through the company: it can be the same person
+    const private_ = await byCode(`lena.schmidt@${o.domain}`)
+    await activated(o)
+    const bride = (await comes(`lena.meier@${o.domain}`, 'number-2')).person!
+    expect((await comes(`lena.schmidt@${o.domain}`, 'number-2')).person!.userId).toBe(bride.userId)
+    expect([await addressOf(private_), await addressOf(bride.userId)]).toEqual([`lena.schmidt@${o.domain}`, `lena.meier@${o.domain}`])
+  })
+
+  test('with another client at the provider everybody can have another number, and keeps their account', async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    const address = `lena.meier@${o.domain}`
+    const before = (await comes(address, 'number-1')).person!
+    const settings = ((await w.t.admin`select issued_by from user_identities where provider = ${`org:${p.id}`} and subject = 'number-1'`) as Array<{ issued_by: string }>)[0]!.issued_by
+    expect(settings).toBe(`${idp.issuer} ${idp.clientId}`)
+    await w.t.admin`update user_identities set issued_by = ${`${idp.issuer} the-client-before`} where provider = ${`org:${p.id}`} and subject = 'number-1'`
+    expect((await comes(address, 'number-of-the-new-client')).person!.userId).toBe(before.userId)
+    // and the one after that is somebody else again
+    expect((await comes(address, 'number-2')).person!.userId).not.toBe(before.userId)
+  })
+
+  test('whoever came before this was kept counts as known: their account is not given away', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const address = `lena.meier@${o.domain}`
+    const before = (await comes(address, 'number-1')).person!
+    await w.t.admin`update user_identities set issued_by = null where user_id = ${before.userId}`
+    expect((await comes(address, 'number-2')).person!.userId).not.toBe(before.userId)
+  })
+
+  test.each([['nobody had it before', false], ['an account was there that had never come through the company', true]])('both at the same moment, twenty times, where %s: each in their own account, and the address is with one of them', async (_, wasThere) => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    for (let i = 0; i < 20; i++) {
+      const address = `lena-${i}@${o.domain}`
+      const there = wasThere ? await byCode(address) : null
+      const signs = (subject: string, email = address) =>
+        store().finishSignIn({
+          identity: { provider: `org:${p.id}`, subject, email, emailVerified: true, name: 'Lena', organizationHint: null, authenticatedAt: null },
+          org: { orgId: o.org.id, providerId: p.id, issuedBy: `${idp.issuer} ${idp.clientId}`, linkByEmail: true, sessionMaxHours: 8 },
+          ...from,
+        })
+      const [first, second, again] = await Promise.all([signs(`a-${i}`), signs(`b-${i}`), signs(`b-${i}`)])
+      if (first.kind !== 'ok' || second.kind !== 'ok' || again.kind !== 'ok') throw new Error(`${first.kind} ${second.kind} ${again.kind}`)
+      expect([second.userId === again.userId, first.userId === second.userId]).toEqual([true, false])
+      expect([await addressOf(first.userId), await addressOf(second.userId)].filter((one) => one !== null)).toEqual([address])
+      if (there !== null) expect([first.userId, second.userId]).toContain(there)
+    }
+  })
+})

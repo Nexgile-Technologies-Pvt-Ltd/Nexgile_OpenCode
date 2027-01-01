@@ -46,7 +46,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | Runbook | Owner | Alerts | Severity | Last reviewed |
 |---|---|---|---|---|
 | [abuse.md](abuse.md) | OPS-13 | `AbuseMining` (page), `AbuseSignal`, `AbuseDetectorStale`, `AbuseSourceFailing` (ticket) (OPS-13); also suspending and unsuspending, started from abuse reports and security incidents | page, ticket | 2026-12-10 |
-| [account-recovery.md](account-recovery.md) | PLT-03 | started by people: a person cannot sign in; both paths of D4, single sign-on and the break-glass (PLT-03) | by the case | 2026-12-03 |
+| [account-recovery.md](account-recovery.md) | PLT-03 | started by people: a person cannot sign in; both paths of D4, single sign-on and the break-glass (PLT-03) | by the case | 2027-01-01 |
 | [agent-action-unknown.md](agent-action-unknown.md) | CNS-5 | `AgentActionUnknown` (CNS-5): an agent sent an action, and nobody can say whether it happened | ticket | 2026-12-25 |
 | [agent-gateway-refuses-all.md](agent-gateway-refuses-all.md) | CNS-5 | `AgentGatewayRefusesAll` (CNS-5): in one area no read and no action of an agent goes through | page | 2026-12-25 |
 | [agent-runs-fail.md](agent-runs-fail.md) | OBS-4 | `AgentRunsFail` (OBS-4): more than 5 % of the runs of an area failed within an hour | ticket | 2026-12-28 |

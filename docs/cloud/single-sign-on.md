@@ -43,6 +43,7 @@ Setup guides: [Okta](single-sign-on-okta.md), [Microsoft Entra ID](single-sign-o
 - [Identity providers](#identity-providers)
 - [Signing in through an organisation's provider](#signing-in-through-an-organisations-provider)
 - [Accounts, membership and sessions](#accounts-membership-and-sessions)
+- [When an address goes to somebody else](#when-an-address-goes-to-somebody-else)
 - [Roles from groups](#roles-from-groups)
 - [Enforcement](#enforcement)
 - [The settings page](#the-settings-page)
@@ -265,7 +266,8 @@ start such a sign-in by hand: `GET /api/v1/auth/sso/:orgSlug?prompt=login&maxAge
   email's domain is verified by this organisation (its provider speaks for those mailboxes). Otherwise the default
   rule stands: `/sign-in?error=account_exists`. Outside the organisation's verified domains the provider's email
   counts as unverified, whatever its `email_verified` claim says, so it never accepts another organisation's
-  invitation.
+  invitation. An account of which the provider has said before that it is somebody else's is never linked
+  ([When an address goes to somebody else](#when-an-address-goes-to-somebody-else)).
 - **Just-in-time membership.** With `jitEnabled`, a person who is not a member gets one with `defaultRole`, under the
   same seat count as invitations (the plan's `members.max`): a full organisation refuses the sign-in with
   `seats_full` before any session is made. A person whom an owner or admin removed after they last joined gets no
@@ -277,6 +279,30 @@ start such a sign-in by hand: `GET /api/v1/auth/sso/:orgSlug?prompt=login&maxAge
 - **Sessions** made through the provider record it (`user_sessions.identity_provider_id`) and end at most
   `sessionMaxHours` after they start, so a person removed at the company's provider loses access within that time. With the
   [company's directory](directory.md) connected they lose it at once, and their membership and API tokens with it.
+
+## When an address goes to somebody else
+
+People marry, a company takes another domain, and a year after Lena Meier has left, `lena.meier@` goes to the next Lena Meier. An account belongs to
+the person, and the provider tells two people apart by the number that it gives each of them (`sub`, or the persistent NameID of SAML).
+
+| What happens at the company | What happens here |
+|---|---|
+| Somebody gets another address | With their next sign-in their account has the new one. Nothing else changes |
+| A new colleague gets the address of somebody who has left | They get an account of their own with their first sign-in. The account of the person before goes on without an address: a code sent to it opens the new colleague's account from then on, and no email for the one before goes there. If the one before is still a member, remove them on the Members page: they stand there without an address |
+| The directory deletes somebody and adds them again | Their account is the same one, also with another address |
+| An administrator deletes an account at the provider and makes a new one for the same person | That is a new number, so it is a new person here as well, with an account of their own |
+| The provider gets another client, or the organisation another provider | Everybody can have another number then, so an account is found by its address once more |
+
+The audit row of the sign-in (`auth.sso.sign_in.succeeded`) names the account that had the address until then as `address_from`.
+
+**Without such a number nobody can tell.** A SAML provider that sends only the address, in whatever format of the NameID, does not say that
+somebody else has it now. With the [company's directory](directory.md) connected, the directory says it. Without one, somebody with another
+address gets a new and empty account, and a new colleague with an old address gets the account of the one before. So choose a NameID
+that never changes: [Entra ID](single-sign-on-entra-id.md), [Okta](single-sign-on-okta.md), [Google Workspace](single-sign-on-google-workspace.md). OpenID
+Connect always has one.
+
+**A sign-in by email knows the mailbox and nothing else.** Before an address goes to somebody else in an organisation without single sign-on,
+have the account of the one before deleted.
 
 ## Roles from groups
 
@@ -477,7 +503,7 @@ runs there, all of them required, in this order:
    - a bearer `SubjectConfirmationData` has the ACS URL as `Recipient`, and names this request when it names one;
    - the response's `Destination` is the ACS URL: required when the response is signed, checked whenever present;
    - the configured email attribute is present (`attribute_missing`). The subject is the NameID when its format is
-     persistent (at most 240 characters), else `email:<address>`.
+     persistent (at most 240 characters), else `email:<address>`. A persistent NameID that is the address itself tells no more than the address.
 5. Replay: the assertion id is recorded in `sso_saml_assertions`, which every platform-api instance shares, with
    `on conflict do nothing`; an id seen before is `replayed`, on any instance. The row is kept until the assertion
    could no longer be accepted (its latest `NotOnOrAfter`, at most an hour after `IssueInstant`, plus the skew); the

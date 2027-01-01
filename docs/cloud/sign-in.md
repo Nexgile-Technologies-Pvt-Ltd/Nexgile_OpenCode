@@ -368,6 +368,6 @@ the person's gateway connections close too. The next request answers 401, and a 
 
 `users` (primary email cut to 320 characters, display name cut to 200; while suspended, OPS-13's `suspended_at`,
 `suspended_reason` (500 characters) and `suspended_by`, the operator's email address, kept with the audit event as a
-security record), `user_identities` (provider, subject, email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512), `sign_in_attempts` and `email_sign_in_codes` (the address a code went to, the hashes of its binding token and of the code, `return_to`, times, wrong tries, `created_ip`).
+security record), `user_identities` (provider, subject, email, and `issued_by`: the settings of an organisation's provider under which it gave the number), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512), `sign_in_attempts` and `email_sign_in_codes` (the address a code went to, the hashes of its binding token and of the code, `return_to`, times, wrong tries, `created_ip`).
 The daily `identity.cleanup` job deletes sign-in attempts and codes after a day and sessions revoked or expired more
 than 30 days ago (OPS-07 may change both). Account deletion and export are OPS-07's.

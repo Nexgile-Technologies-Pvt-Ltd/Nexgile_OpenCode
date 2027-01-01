@@ -3,10 +3,13 @@
  * part of it by itself (`setCounts(page.counts)`) takes every answer, also the one for the filter of before when that comes last: the cost
  * report showed 0 dollars for this month that way. `useSaidBeside` gives what an answer says beside its rows.
  */
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 import { Glob } from 'bun'
 import ts from 'typescript'
+
+// it reads every file of the web app, which takes longer than Bun's 5 s on a busy computer
+setDefaultTimeout(60_000)
 
 const SRC = join(import.meta.dir, '../..')
 
