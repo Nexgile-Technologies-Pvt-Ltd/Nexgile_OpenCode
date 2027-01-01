@@ -157,6 +157,8 @@ test('RPL-6: a night with 3,000 differences leaves two kinds, each decided once;
   const [open] = (await client.call('specs.parityRuns.get', { params })).open
   await client.call('specs.parityRuns.decide', { params, body: { state: 'unknown', groups: [{ id: open!.id, version: open!.version }], note: 'Das Lager fragen.' } })
   await expect(kind(cal, 'Hinweis')).toContainText('Das Lager fragen.')
+  // her form says so before she saves: each page hears of it in its own time
+  await expect(dialog(ana).locator('[data-runs-meanwhile]')).toContainText('Hinweis, the new system has no value: Not known yet.')
   await ana.locator('[data-runs-bug="title"]').fill('Der Hinweis fehlt auf der Rechnung')
   await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
   await save(ana)

@@ -22,11 +22,12 @@ import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
-import { navigateShell } from '../../shell/router'
+import { currentPath, navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
 import { copyText } from '../components/copy-text'
 import { useLastWords } from '../hooks/last-words'
+import { tellRefused, tellUnsaved } from '../components/unsaved-elsewhere'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordPicker } from '../model-words/ModelWordPicker'
@@ -340,7 +341,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     }
   }, [])
 
-  const specId = plan.spec.id
+  const { id: specId, title: specTitle } = plan.spec
   const readOptions = useCallback(async () => {
     setLoad({ status: 'loading' })
     try {
@@ -382,25 +383,29 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   const mustTakeOver = others.length > 0 && (builder === 'cloud' || builder === 'computer')
   const count = chosen.length
 
+  /** For whoever went on before the answer was there. */
+  const leftAt = useCallback((path: string) => ({ orgId, name: specTitle, action: t('specs.plan.build.go.cloud'), path }), [orgId, specTitle, t])
   const startRuns = useCallback(async (body: CreateStoryRunsBody, idempotencyKey: string) => {
     setBusy(true)
     setProblem(null)
     failed(null)
+    const from = leftAt(currentPath())
+    const start = () => client.call('specs.cloudRuns.createForStories', { params: { orgId, specId }, body }, { idempotencyKey })
     try {
-      const { runs } = await client.call('specs.cloudRuns.createForStories', { params: { orgId, specId }, body }, { idempotencyKey })
+      const { runs } = await start()
       if (!live.current) return
       sent.current = null
       onDone(t('specs.plan.build.done.cloud', { count: runs.length }))
     } catch (error) {
+      if (!live.current) return tellRefused(from, error, buildProblem, start)
       const found = buildProblem(error)
       failed(found)
-      if (!live.current) return
       setProblem(found)
       if (found.planChanged) onPlanChanged()
     } finally {
       if (live.current) setBusy(false)
     }
-  }, [client, failed, orgId, specId, onDone, onPlanChanged, t])
+  }, [client, failed, orgId, specId, leftAt, onDone, onPlanChanged, t])
 
   const started = useRef(false)
   useEffect(() => {
@@ -413,14 +418,16 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   async function makeWorkspace(cloud: CloudChoice, repository: string) {
     setBusy(true)
     setProblem(null)
+    const from = leftAt(currentPath())
     try {
       const workspaceId = await newWorkspace({ id: cloud.repositoryId, fullName: repository })
-      if (!live.current) return
+      // nobody is taken from another page to this workspace, and without its page nothing builds in it
+      if (!live.current) return tellUnsaved({ ...from, problem: { key: 'specs.plan.build.errors.left' } })
       keepBuild(tabStorage(), { specId, body: storyRunsBody(chosen, { ...cloud, workspaceId }, takeOver), idempotencyKey: createIdempotencyKey() }, serverNow())
       navigateShell(confirmIn(orgSlug, workspaceId, planWithWorkspace(orgSlug, projectKey, plan.spec.slug, workspaceId)))
     } catch (error) {
-      if (!live.current) return
       const { key, values } = workspaceProblem(error)
+      if (!live.current) return tellUnsaved({ ...from, problem: { key, ...(values ? { values } : {}) } })
       setProblem({ key, ...(values ? { values } : {}) })
       setBusy(false)
     }

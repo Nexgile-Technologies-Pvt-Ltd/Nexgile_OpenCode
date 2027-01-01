@@ -42,10 +42,11 @@ import { openThread } from '../comments/attach'
 import { commentStoreFor } from '../comments/store'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA } from '../components/specs-styles'
+import { tellRefused } from '../components/unsaved-elsewhere'
 import { choosingWords } from '../editor/chosen-words'
 import { uncoverText } from '../editor/document-frame'
 import { showPlace } from '../editor/reveal'
-import type { SpecDocumentContext } from '../editor/registries'
+import { nameOfDocument, type SpecDocumentContext } from '../editor/registries'
 import { shownText } from '../editor/shown-text'
 import { asksForRequest, WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { useAnswerOrder } from '../hooks/answer-order'
@@ -86,9 +87,10 @@ import { filtersKeyOf } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { basisOf, SuggestionBasis } from './SuggestionBasis'
 import { sourcesStoreFor, useSourcesSnapshot } from '../sources/store'
-import { useShellPath } from '../../shell/router'
+import { currentPath, useShellPath } from '../../shell/router'
 import { useFlag, useSetFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
+import { isHandledBySession } from '../../shell/errors'
 import { useAgentDrawer } from '../agent/chat/drawer-state'
 import { askPath } from '../paths'
 import { serverNow } from '../../server-clock'
@@ -734,6 +736,7 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
   const hidesModels = useSetFlag('specs.full_depth', ctx.guest ? null : ctx.orgId)
   const { proposed } = useSourcesSnapshot(sourcesStoreFor(client, ctx.orgId, ctx.documentId))
   const pathname = useShellPath()
+  const documentWords = nameOfDocument(ctx)
   const right = useDecideRight(client, ctx)
   const [busy, setBusy] = useState(false)
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set())
@@ -861,16 +864,19 @@ export function SuggestionsPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps
       setBusy(true)
       setError(null)
       setOutcome([])
+      const path = currentPath()
       try {
         await action()
       } catch (err) {
         if (alive.current) setError({ key: keyOf(err), ids, retry: () => void run(action, ids, keyOf) })
+        // they went on before the answer was there
+        else tellRefused({ orgId: ctx.orgId, name: documentWords, path }, err, (e) => ({ key: keyOf(e), retryable: RETRYABLE_ERRORS.has(keyOf(e)), silent: isHandledBySession(e) }), action)
       } finally {
         if (alive.current) setBusy(false)
         void reload()
       }
     },
-    [reload],
+    [ctx.orgId, documentWords, reload],
   )
 
   const decideOne = useCallback(
