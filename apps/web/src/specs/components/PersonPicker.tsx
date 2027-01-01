@@ -61,6 +61,8 @@ export interface PersonInputProps<P extends Pickable = Member> {
   label: string
   value: P | null
   onChange(person: P | null): void
+  /** Every word that is typed, for a form in which an empty field has a meaning of its own. */
+  onTyped?(words: string): void
   /** Enter while no list is open. */
   onEnter?(): void
   /** Whom can be found, under the field; left out: somebody in the organisation. */
@@ -75,7 +77,7 @@ export interface PersonInputProps<P extends Pickable = Member> {
 }
 
 /** The type-ahead: `value` is the person chosen, null while something else is typed. */
-export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onEnter, hint, noMatch, problem, inputRef, children }: PersonInputProps<P>) {
+export function PersonInput<P extends Pickable = Member>({ people, exclude, busy, label, value, onChange, onTyped, onEnter, hint, noMatch, problem, inputRef, children }: PersonInputProps<P>) {
   const { t } = useTranslation()
   const id = useId()
   const unnamed = t('specs.members.unnamed')
@@ -142,12 +144,15 @@ export function PersonInput<P extends Pickable = Member>({ people, exclude, busy
             disabled={people.status === 'error'}
             onChange={(event) => {
               setQuery(event.target.value)
+              onTyped?.(event.target.value)
               setOpen(true)
               setActive(0)
               if (value) onChange(null)
             }}
             enterKeyHint="done"
             onKeyDown={onKey}
+            // another name takes the place of the one that is chosen
+            onFocus={(event) => { if (value) event.currentTarget.select() }}
             onBlur={() => setOpen(false)}
             className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-person-input=""
