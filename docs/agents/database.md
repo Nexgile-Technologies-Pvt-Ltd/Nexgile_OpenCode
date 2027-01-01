@@ -487,6 +487,8 @@ A program that has read a document, cut it, measured it or taken facts from it w
 
 A step of a workflow that [keeps a document](knowledge-bases.md#a-step-that-keeps-a-document) looks at its run and its case first and then holds the base. Who deletes the data of a case holds the case, then its runs, and then the bases into which the case has put something, in the order of their ids.
 
+A row is also held so that whoever waits for it decides by what is there after the wait. PostgreSQL gives a statement that has waited the newest version of the row itself, and every other table as it was when the statement began. So `delete … where not exists (…)` on a memory took away an entry that somebody had written down a moment before, together with the memory. Who decides about a row by what stands in another table does it in two statements: the first one holds the row (`select … for update`), and the second one looks and writes. And whoever changes the other table holds the same row before. `after-waiting.integration.ts` has an example for each place where this went wrong once.
+
 On 25 December 2026 we compared this with what the program does: PostgreSQL wrote down all statements of the integration tests, and a script took from them which rows each kind of transaction holds, one after the other. On 1 January 2027 we did it again with the plans of all statements, so that also the rows are seen that triggers and keys take, and compared every two kinds of transactions with each other.
 
 ## For developers

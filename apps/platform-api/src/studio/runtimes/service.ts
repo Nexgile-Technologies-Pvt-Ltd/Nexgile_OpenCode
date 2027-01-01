@@ -14,7 +14,7 @@ import { hashOfCode, newPairingCode } from '../../signed-link/pairing.ts'
 import type { StudioActor, StudioEnv } from '../projects/service.ts'
 import { unitForNew } from '../units/rights.ts'
 import { failOpenOrders, tellRuntime } from './orders.ts'
-import { countRuntimes, findRuntime, lockRuntime, runtimeJson, type RuntimeRow } from './store.ts'
+import { countRuntimes, findRuntime, holdWorkOf, lockRuntime, runtimeJson, type RuntimeRow } from './store.ts'
 
 const missing = () => new ApiError('not_found', 'There is no such Runtime.')
 
@@ -103,6 +103,7 @@ export async function takeKeyBack(env: StudioEnv, tx: OrgTx, actor: StudioActor,
 
 /** The row goes, with its numbers and its orders. How many tries there were on a day stays, for the report of who builds. */
 export async function deleteRuntime(env: StudioEnv, tx: OrgTx, actor: StudioActor, id: string): Promise<void> {
+  await holdWorkOf(tx, id)
   const row = await hold(tx, id)
   await failOpenOrders(tx, id, 'key_taken_back', new Date(env.now()))
   await tx.named('studio.runtimes.keep_tries')`select studio_keep_tries(${id})`

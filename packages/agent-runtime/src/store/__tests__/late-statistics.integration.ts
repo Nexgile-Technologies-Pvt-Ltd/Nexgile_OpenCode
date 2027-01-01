@@ -1,0 +1,55 @@
+/**
+ * Right after many rows were written PostgreSQL does not know yet how many there are, and takes each condition for one that finds a row or two. Work that goes over all of them stays quick in that minute:
+ * it reads each side once, and does not choose again for each row (docs/cloud/database.md).
+ */
+import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
+import { SQL } from 'bun'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import * as store from '../index.ts'
+import { createTestStore, type TestStore } from '../testing/index.ts'
+
+let t: TestStore
+let owner: SQL
+const at = new Date('2026-12-05T09:00:00Z')
+beforeAll(async () => {
+  t = await createTestStore({ connections: 2 })
+  owner = new SQL(t.ownerUrl, { max: 1 })
+})
+afterAll(async () => {
+  await owner?.close()
+  await t?.drop()
+})
+
+const inFinance = <T>(work: (tx: store.AreaTx) => Promise<T>): Promise<T> => t.store.inArea('finance', work)
+const tookMs = async (work: () => Promise<unknown>): Promise<number> => {
+  const began = performance.now()
+  await work()
+  return performance.now() - began
+}
+
+for (const [turn, known] of LATE_STATISTICS.entries()) {
+  describe(`what PostgreSQL knows: ${known}`, () => {
+    test('the vectors of the model before go', async () => {
+      const shelf = `01a2d000-0000-7000-8000-0000000000a${turn}`
+      await lateStatistics(owner, known, ['search_documents', 'search_parts', 'search_models', 'search_vectors'])
+      await inFinance(async (tx) => {
+        await store.takeShelf(tx, 'release', `digest-${turn}`, { id: shelf, at })
+        for (const model of ['old', 'new']) await store.addShelfModel(tx, shelf, { model, uses: {} }, at)
+      })
+      await owner`update search_models set ready_at = ${at}`
+      const document = (n: number) => `01a2d000-0000-7000-800${turn}-${String(n).padStart(12, '0')}`
+      await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words)
+        select 'finance', x::uuid, ${shelf}::uuid, x, 'Handbook', x, 10, 10 from jsonb_array_elements_text(${JSON.stringify(Array.from({ length: 1_000 }, (_, n) => document(n)))}::text::jsonb) x`
+      await owner`insert into search_parts (area_id, document_id, number, shelf_id, length, place, text, words) select 'finance', id, n, shelf_id, 1, 'Page', 'Part', '' from search_documents, generate_series(1, 10) n where shelf_id = ${shelf}::uuid`
+      await owner`insert into search_vectors (area_id, document_id, model, number, shelf_id, embedding) select 'finance', document_id, m, number, ${shelf}::uuid, '{1,0,0}' from search_parts join search_documents d on d.id = document_id, unnest('{old,new}'::text[]) m where d.shelf_id = ${shelf}::uuid`
+      const gone: number[] = []
+      const ms = await tookMs(async () => {
+        do gone.push(await inFinance((tx) => store.deleteOldVectors(tx, 'new', 5_000)))
+        while (gone.at(-1)! > 0)
+      })
+      expect([...(await owner`select model, count(*)::int as count from search_vectors where shelf_id = ${shelf}::uuid group by model`)]).toEqual([{ model: 'new', count: 10_000 }])
+      expect(gone.reduce((sum, one) => sum + one, 0)).toBe(10_001)
+      expect(ms).toBeLessThan(5_000)
+    }, 60_000)
+  })
+}

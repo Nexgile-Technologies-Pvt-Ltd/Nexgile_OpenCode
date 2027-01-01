@@ -162,6 +162,8 @@ export async function stopFollowing(tx: OrgTx, textId: string): Promise<boolean>
 }
 /** A source that no skill follows. */
 export async function forgetSource(tx: OrgTx, id: string): Promise<void> {
+  // held by a statement of its own: one that waited here for a skill that has just begun to follow would delete what it follows, and with it that it does
+  await forNobody(tx, () => tx.named('studio.skills.hold_source')`select from studio_skill_sources where org_id = ${tx.orgId} and id = ${id} for update`)
   await forNobody(tx, () => tx.named('studio.skills.forget_source')`
     delete from studio_skill_sources s where s.org_id = ${tx.orgId} and s.id = ${id} and not exists (select 1 from studio_skill_follows f where f.org_id = s.org_id and f.source_id = s.id)`)
 }

@@ -69,6 +69,7 @@ export async function takeDueLooks(tx: AreaTx, now: Date, until: Date, limit: nu
  */
 export async function endNewsLook(tx: AreaTx, source: string, { claimed, isDone, next }: { claimed: number; isDone: boolean; next: Date | 'usual' | null }, now: Date): Promise<void> {
   const [at, done] = [next === 'usual' ? null : next, isDone ? claimed : 0]
+  await holdNews(tx, source)
   // whoever has heard something since then has said when the next question comes
   await sqlOf(tx)`
     update knowledge_source_news n set look_at = case when n.heard > ${claimed}::int then n.look_at when ${next === 'usual'}::boolean and ${arrives(tx, partOf(tx)`n.watch_id`)} then null
@@ -96,6 +97,7 @@ const PART_OF_TIME = 10
  */
 export async function newsAfterReading(tx: AreaTx, source: string, number: number, state: 'done' | 'in_part' | 'failed' | 'stopped', at: Date): Promise<void> {
   const part = partOf(tx)
+  await holdNews(tx, source)
   await sqlOf(tx)`
     update knowledge_source_news n set look_at = case
         when ${state} = 'stopped' or not ${isAtOnce(tx)} then null
@@ -108,6 +110,8 @@ export async function newsAfterReading(tx: AreaTx, source: string, number: numbe
     from knowledge_sources s, knowledge_readings r
     where n.area_id = ${tx.area} and n.source_id = ${source}::uuid and s.area_id = n.area_id and s.id = n.source_id and r.area_id = n.area_id and r.source_id = n.source_id and r.number = ${number}`
 }
+/** Held by a statement of its own: one that waited here for a watch whose notices have just stopped would still take them for arriving, and nobody would ask about the source again. */
+const holdNews = (tx: AreaTx, source: string) => sqlOf(tx)`select from knowledge_source_news where area_id = ${tx.area} and source_id = ${source}::uuid for no key update`
 const arrives = (tx: AreaTx, watch: ReturnType<ReturnType<typeof partOf>>) => partOf(tx)`exists (select 1 from knowledge_source_watches w where w.area_id = ${tx.area} and w.id = ${watch} and w.state = 'arrive')`
 
 /** Others may read some documents of this source now, or a group has other people in it. `reading`: the one that has seen it. */
@@ -241,7 +245,10 @@ export async function dropChannel(tx: AreaTx, id: string): Promise<void> {
 }
 /** False: a source wants it again, or there is still something to end over there. */
 export async function dropWatch(tx: AreaTx, id: string): Promise<boolean> {
-  return (await sqlOf(tx)`
+  const sql = sqlOf(tx)
+  // held by a statement of its own: one that waited here for a source that has just chosen this watch would take it away from it
+  await sql`select from knowledge_source_watches where area_id = ${tx.area} and id = ${id}::uuid for update`
+  return (await sql`
     delete from knowledge_source_watches w where w.area_id = ${tx.area} and w.id = ${id}::uuid
       and not exists (select 1 from knowledge_source_news n where n.area_id = w.area_id and n.watch_id = w.id) and not exists (select 1 from knowledge_source_channels c where c.area_id = w.area_id and c.watch_id = w.id)
     returning w.id`).length > 0

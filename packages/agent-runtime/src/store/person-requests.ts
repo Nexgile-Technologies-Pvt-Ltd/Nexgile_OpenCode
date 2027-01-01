@@ -285,7 +285,10 @@ export async function isMemoryHeld(tx: AreaTx, memory: string, number: number): 
 }
 /** A memory in which nothing stands or waits: whom it was about goes too. */
 export async function dropEmptyMemory(tx: AreaTx, memory: string): Promise<void> {
-  await sqlOf(tx)`
+  const sql = sqlOf(tx)
+  // held by a statement of its own: one that waited here for somebody who writes an entry down would delete it with the memory
+  await sql`select from agent_memories where area_id = ${tx.area} and id = ${memory} for update`
+  await sql`
     delete from agent_memories m where m.area_id = ${tx.area} and m.id = ${memory} and not exists (select from agent_memory_entries e where e.area_id = m.area_id and e.memory_id = m.id)
       and not exists (select from agent_memory_proposals p where p.area_id = m.area_id and p.memory_id = m.id and p.decided_at is null)`
 }

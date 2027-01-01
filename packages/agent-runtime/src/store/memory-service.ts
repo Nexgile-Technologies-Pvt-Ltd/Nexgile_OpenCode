@@ -278,7 +278,11 @@ export interface Carried {
 
 /** False: somebody else has it by now. A state is written only as long as nobody has changed or deleted the entry in the meantime. */
 export async function noteCarried(tx: AreaTx, service: string, { memory, number }: MemoryEntryKey, holder: string, { state, of, there, version, sent, after = null, triedAt, seenAt, isInVain = false, goesOn = false }: Carried): Promise<boolean> {
-  const rows = await sqlOf(tx)`
+  const sql = sqlOf(tx)
+  // held by a statement of its own: one that waited here for a correction would still see the version of before it
+  const held = await sql`select from memory_outside where area_id = ${tx.area} and service = ${service} and memory_id = ${memory} and number = ${number} and holder = ${holder} for no key update`
+  if (held.length === 0) return false
+  const rows = await sql`
     update memory_outside o set
       state = case when ${state ?? null}::text is null or o.state = 'goes' then o.state
         when ${of ?? null}::int is distinct from (select s.version from agent_memory_state s where s.area_id = o.area_id and s.memory_id = o.memory_id and s.number = o.number) then 'waits'

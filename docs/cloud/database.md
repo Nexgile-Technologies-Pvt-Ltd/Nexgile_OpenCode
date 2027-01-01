@@ -2914,7 +2914,9 @@ await db.withOrg(orgId, async (tx) => {
   (`pg_advisory_xact_lock`), the project, the spec, its documents and work items, and of several rows of one kind `order by id`. More of that order:
   - the line of all agent jobs (`lockOrgAgentJobs`) and the lock of new test cases (`lockNewCases`), then the project's next number, then its labels;
   - a work item, the difference that it came from, its bugs, their test cases; a test run before its tests; the work items before the statuses of the board;
-  - an automation before its runs; the connected project of a tracker before its tickets (`lockTracker`).
+  - an automation before its runs; the connected project of a tracker before its tickets (`lockTracker`);
+  - the turn of the looks of a project of Studio (`takeTurns`) before its findings; the looks that begin by themselves, the orders and the findings of a Runtime
+    before the Runtime, when it is deleted (`holdWorkOf`).
 
   A job that cannot keep the order waits for less than a second, lets go and begins again (`givingWay` in `modules/storage/objects-service.ts`).
   `answeredOrWaiting` in `test/helpers/at-once.ts` is for the test of one such pair: the test holds the first row, the change waits for it, and the test
@@ -2923,6 +2925,11 @@ await db.withOrg(orgId, async (tx) => {
   `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/__tests__/api.integration.ts -t 'chosen by chance'` has the routes of Specs.
   In the third three people work and type in a project while an agent writes in it, and nothing of theirs may go:
   `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/recovery/__tests__/beside-people.integration.ts`.
+- A statement that had to wait for a row sees the newest version of that row and every other table as it was before the wait. So
+  `delete … where not exists (…)` on a limit of money took the limit from an agent that somebody had just put under it. Who decides about a
+  row by another table holds the row by a statement of its own first (`select … for update`) and looks and writes in the next one, as
+  `dropLimits` in `studio/improve/limits-store.ts` does; and whoever changes the other table holds the same row before. `oneAfterTheOther` in
+  `test/helpers/at-once.ts` is for the test of such a pair.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.
