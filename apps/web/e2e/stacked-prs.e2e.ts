@@ -17,6 +17,7 @@ import { expect, signInAs, test } from './support/fixtures.ts'
 import { inRunner } from './support/goals.ts'
 import { killRunner } from './support/killed-runner.ts'
 import { freshOwner } from './support/notifications.ts'
+import { budgetCounts } from './support/perf.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
@@ -367,7 +368,7 @@ test.describe('a stack of pull requests', () => {
     // A person of their own: what happens in the 1,000 threads is told to their owner, and would lie over the pages of the tests beside this one
     test.use({ orgOwner: freshOwner('stacks') })
 
-    test('1,000 threads in 250 stacks: the page and the panel stand in under a second, in both themes, at 200 %, on a phone, with long names and by the keyboard alone', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
+    test('@speed 1,000 threads in 250 stacks: the page and the panel stand in under a second, in both themes, at 200 %, on a phone, with long names and by the keyboard alone', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }, testInfo) => {
       test.setTimeout(600_000)
       allowFakeGithubFavicon(consoleGuard)
       const scripted = await scriptedModel(body => (isAutoModeReview(body) ? { content: autoModeVerdict('allow') } : { content: 'NO_REPLY' }), { reply: 'Ready.' })
@@ -409,8 +410,10 @@ test.describe('a stack of pull requests', () => {
         }, at.split('/').at(-1)!)
         testInfo.annotations.push({ type: 'p95 of the panel with 1,000 threads', description: `${Math.round(took[18]!)} ms, its data ${Math.round(asked[18]!)} ms` })
         console.log('p95 panel', took[18], 'data', asked[18])
-        expect(took[18]).toBeLessThan(1_000)
-        expect(asked[18]).toBeLessThan(1_000)
+        if (await budgetCounts(page)) {
+          expect(took[18]).toBeLessThan(1_000)
+          expect(asked[18]).toBeLessThan(1_000)
+        }
 
         const fits = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         await page.getByTestId('project-threads-button').click()

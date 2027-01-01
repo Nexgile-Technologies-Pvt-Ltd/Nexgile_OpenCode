@@ -206,7 +206,7 @@ test('in German, on a phone, a run that still goes on, one that was refused, and
   }
 })
 
-test('forty parts: the page is there within a second', async ({ bench, browser }) => {
+test('forty parts: the page is there within a second', { tag: '@speed' }, async ({ bench, browser }) => {
   test.slow()
   const parts = Array.from({ length: 40 }, (_, at): Part => ({ connection: ['crm', 'erp', 'support', 'shop'][at % 4]!, title: `Part ${at} of what is known`, tables: [`table-${at}`], rows: 100 + at, ms: 10 * at, readBytes: 100_000 * (at + 1), keys: at === 0 ? null : { count: 50, from: `p${at - 1}` } }))
   const { id } = await recorded(bench, eventsOf({ parts }), { caseKey: `FORTY-${Date.now()}` })
@@ -300,7 +300,7 @@ test('the runs with a question over several sources, those without an answer, an
   await context.close()
 })
 
-test('a thousand runs over several sources, and a connection on which a thousand entries of the map stand: each page is there within a second', async ({ bench, browser }) => {
+test('a thousand runs over several sources, and a connection on which a thousand entries of the map stand: each page is there within a second', { tag: '@speed' }, async ({ bench, browser }) => {
   test.setTimeout(240_000)
   const one = eventsOf({ parts: PARTS.slice(0, 1), more: { partners: [] } })
   for (let first = 0; first < 1000; first += 25) await Promise.all(Array.from({ length: 25 }, (_, at) => recorded(bench, one, { caseKey: `MANY-${first + at}` })))
