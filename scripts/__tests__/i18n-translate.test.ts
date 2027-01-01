@@ -1,6 +1,6 @@
 /** EVR-5: the tool that translates (scripts/i18n), with a model that is made up. */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { itemsOf, MadeFrom, type Messages } from '../../packages/shared/src/i18n/translation-items'
+import { hashOf, itemsOf, MadeFrom, type Messages } from '../../packages/shared/src/i18n/translation-items'
 import { checkLanguage } from '../check-translations'
 import { askJson, Usage } from '../i18n/model'
 import { rulesFor, translate, type Around, type Options } from '../i18n/translate'
@@ -44,6 +44,21 @@ describe('translating', () => {
     const before = files.asked.length
     await translate('de', items(ENGLISH), madeFrom, OPTIONS, around)
     expect(files.asked.length).toBe(before)
+  })
+
+  it('asks again for a name that leaves out the words on its button, also when nothing else is to do, and says which ones somebody has to write', async () => {
+    const english: Messages = { 'b.end': 'End', 'b.endOf': 'End: {{name}}', 'b.stop': 'Stop', 'b.stopOf': 'Stop: {{name}}' }
+    const names = new Map([['b.endOf', new Set(['b.end'])], ['b.stopOf', new Set(['b.stop'])]])
+    const start = { 'b.end': 'Beenden', 'b.endOf': 'Ende: {{name}}', 'b.stop': 'Stoppen', 'b.stopOf': 'Halt: {{name}}' }
+    const { files, around } = made(start, (key) => (key === 'b.endOf' ? 'Beenden: {{name}}' : 'Anhalten: {{name}}'))
+    const madeFrom = new MadeFrom({})
+    for (const item of items(english)) madeFrom.set('de', item.key, hashOf(item))
+    await translate('de', items(english), madeFrom, OPTIONS, { ...around, names })
+    expect(files.messages['b.endOf']).toBe('Beenden: {{name}}')
+    const asked = files.asked.map((question) => Object.values(question.texts).map(({ key, before, wrong }) => [key, before, wrong]))
+    expect(asked[0]).toEqual([['b.endOf', 'Ende: {{name}}', expect.stringContaining('"Beenden"')], ['b.stopOf', 'Halt: {{name}}', expect.stringContaining('"Stoppen"')]])
+    expect(asked.length).toBe(3)
+    expect(files.lines.filter((line) => line.includes('write by hand'))).toEqual([expect.stringContaining('b.stopOf')])
   })
 
   it('sends a wrong text back with the reason, and leaves it in English after three tries', async () => {

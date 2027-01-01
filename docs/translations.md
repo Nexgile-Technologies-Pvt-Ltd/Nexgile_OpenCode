@@ -65,6 +65,8 @@ Change the text in `locales/<language>.json`. It stays as you wrote it until its
 bun run i18n:translate de --keys '^web\.data\.' --again
 ```
 
+**What a screen reader says for a button holds the words on the button.** "End" on the page and "End: this phone" for the ear belong together, so that "press End" works for somebody who speaks to their computer. Each translation keeps that: "Beenden" and "Beenden: dieses Telefon", not "Ende: dieses Telefon". The safest form is the words of the button, a colon, and the rest. `bun run lint:i18n:translations` finds the pairs in the pages (`scripts/i18n/heard-names.ts`) and refuses a name that leaves the words out, and the command that translates asks for such a name again.
+
 **Read a language as a person.** Turn the switch on for a test organisation, choose the language, and work through the pages. Correct what sounds wrong, then set `read: 'person'` for the language in `app-languages.ts`: the note beside the choice goes away. `read: 'agent'` means that an agent has read the pages and samples of the texts, and no person.
 
 ## Add a language
