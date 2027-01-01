@@ -55,3 +55,18 @@ describe('config-validate automations target', () => {
     expect(result.content[0]?.text).toContain('No automations.json');
   });
 });
+
+describe('config-validate of a source', () => {
+  it('takes the name of a source, and no path to another folder', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'config-validate-source-'));
+    try {
+      for (const sourceSlug of ['../sessions/theirs', '..', '/etc', 'a\\b']) {
+        const result = await handleConfigValidate(createCtx(workspace), { target: 'sources', sourceSlug });
+        expect([sourceSlug, result.isError, result.content[0]?.text]).toEqual([sourceSlug, true, expect.stringContaining('Invalid source')]);
+      }
+      expect((await handleConfigValidate(createCtx(workspace), { target: 'sources', sourceSlug: 'tickets' })).content[0]?.text).not.toContain('Invalid source');
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
+  });
+});

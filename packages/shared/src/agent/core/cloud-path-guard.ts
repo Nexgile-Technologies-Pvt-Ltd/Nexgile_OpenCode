@@ -264,7 +264,7 @@ export function cloudFileToolRefusal(toolName: string, input: Record<string, unk
   try {
     if (!isSandboxForced(ctx.env ?? process.env)) return null;
     const tool = FILE_TOOLS[toolName];
-    const attached = tool ? null : filesHandedOver(toolName, input);
+    const attached = tool ? null : filesHandedOver(toolName, input, ctx.sessionId);
     if (!tool && !attached) return null;
     const home = ctx.homeDir ?? ctx.env?.HOME ?? process.env.HOME ?? homedir();
     const list = closedToFileTools(ctx, !!tool);

@@ -94,14 +94,15 @@ function writtenPaths(toolName: string, input: Record<string, unknown>, { cwd, e
 }
 
 export const APP_RECORDS_REFUSAL =
-  'The app writes down itself what the threads of a workstream do and may spend, its goal with the measured values, and what people decided about notes and about proposals for the next time. No file tool changes that. '
-  + 'Do not try another way: a person changes the goal on the page Goal of the workstream, a budget on the card of its thread, a note on the page of the memory, and a proposal in the look back at its chat.';
+  'The app writes down itself what the threads of a workstream do and may spend, its goal with the measured values, what people decided about notes and about proposals for the next time, and what a page is and may do. No file tool changes that. '
+  + 'Do not try another way: a person changes the goal on the page Goal of the workstream, a budget on the card of its thread, a note on the page of the memory, and a proposal in the look back at its chat. You change a page with `update_page`.';
 
-/** Whether a file is one that the app keeps of the threads or the notes of a workstream, or of the look back at chats. */
+/** Whether a file is one that the app keeps of the threads or the notes of a workstream, of the look back at chats, or of a page. */
 function isAppRecord(path: string, workspaceRootPath: string): boolean {
   return [workspaceRootPath, join(workspaceRootPath, '.nexgile')].some(given => [resolve(given), realPlace(resolve(given))].some(root => {
     const [folder, , inside] = path.startsWith(root + sep) ? path.slice(root.length + 1).split(sep) : [];
-    return (folder === 'projects' && inside === 'threads') || folder === 'look-back.json' || (folder === 'sessions' && inside === 'look-back.json');
+    // what people allowed a page stands in its record, which `create_page` and `update_page` write
+    return (folder === 'artifacts' && (inside === 'page.json' || inside === 'artifact.json')) || (folder === 'projects' && inside === 'threads') || folder === 'look-back.json' || (folder === 'sessions' && inside === 'look-back.json');
   }));
 }
 

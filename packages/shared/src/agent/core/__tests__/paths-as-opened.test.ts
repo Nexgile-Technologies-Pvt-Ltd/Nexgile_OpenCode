@@ -225,6 +225,20 @@ describe('a call that hands a file over', () => {
     }
   });
 
+  /** What the app copies or shows out of a file: an agent that may not read one must not get it as an artifact, as a picture, or from the Library. */
+  const COPIES: [tool: string, input: (path: string) => Record<string, unknown>][] = [
+    ['create_artifact', path => ({ type: 'markdown', name: 'A', description: 'B', icon: 'note', src: path })],
+    ['project_library_save', path => ({ path })],
+    ['look_at_3d_model', path => ({ path })],
+    ['report_to_project', path => ({ outcome: 'finished', summary: 'x', delivered: [own('a.txt'), path] })],
+    ['report_to_project', path => ({ outcome: 'finished', summary: 'x', screenshots: [path], delivered: null })],
+  ];
+  it.each(COPIES)('%s asks for a file outside, is refused for an ignored one, and runs as before with one of the folder', (tool, input) => {
+    for (const way of waysTo(secret('key.txt'))) expect([way, judge(`mcp__session__${tool}`, input(way)).type]).toEqual([way, 'prompt']);
+    for (const way of waysTo(own('hidden.key'))) expect(judge(`mcp__session__${tool}`, input(way))).toMatchObject({ type: 'block', reason: expect.stringContaining('hidden.key') });
+    for (const path of [own('a.txt'), 'a.txt', join(workspaceRootPath, 'sessions', SESSION, 'data', 'own.txt'), 'nowhere.txt']) expect([path, judge(`mcp__session__${tool}`, input(path)).type]).toEqual([path, 'allow']);
+  });
+
   it('asks once for all of them, and remembers a folder only when it is the only one', () => {
     writeFileSync(secret('b.txt'), 'x');
     const one = { prompt: 'x', attachments: [own('a.txt'), secret('key.txt')] };
@@ -239,7 +253,23 @@ describe('a call that hands a file over', () => {
   it('refuses a plan that is no plan in the cloud: everybody in the workspace would read it', () => {
     process.env.NEXGILE_SANDBOX_REQUIRED = '1';
     setCloudDenyList([{ path: secret(), pathClass: 'proc', kind: 'tree' }]);
-    for (const [tool, input] of HANDS) expect([tool, judge(`mcp__session__${tool}`, input(secret('key.txt')))]).toEqual([tool, { type: 'block', reason: CLOUD_PATH_REFUSAL }]);
+    for (const [tool, input] of [...HANDS, ...COPIES]) expect([tool, judge(`mcp__session__${tool}`, input(secret('key.txt')))]).toEqual([tool, { type: 'block', reason: CLOUD_PATH_REFUSAL }]);
+  });
+
+  it('a report names what the browser of its chat saved, and nothing of another chat or beside it', () => {
+    const browser = join(root, 'config', 'browser');
+    const report = (path: string) => judge('mcp__session__report_to_project', { outcome: 'finished', summary: 'x', screenshots: [path], delivered: [path] });
+    for (const folder of [join(browser, 'artifacts', SESSION, 'screenshots'), join(browser, 'artifacts', 'another', 'screenshots'), join(browser, 'profiles')]) {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, 'a.png'), 'x');
+    }
+    if (!isWindows) symlinkSync(join(browser, 'profiles', 'a.png'), join(browser, 'artifacts', SESSION, 'linked.png'));
+    process.env.NEXGILE_SANDBOX_REQUIRED = '1';
+    setCloudDenyList([{ path: browser, pathClass: 'config', kind: 'tree' }]);
+    expect(report(join(browser, 'artifacts', SESSION, 'screenshots', 'a.png')).type).toBe('allow');
+    const others = [join(browser, 'artifacts', 'another', 'screenshots', 'a.png'), join(browser, 'artifacts', SESSION, '..', 'another', 'screenshots', 'a.png'), join(browser, 'profiles', 'a.png'), ...(isWindows ? [] : [join(browser, 'artifacts', SESSION, 'linked.png')])];
+    for (const path of others) expect([path, report(path)]).toEqual([path, { type: 'block', reason: CLOUD_PATH_REFUSAL }]);
+    rmSync(browser, { recursive: true });
   });
 
   it('knows the plan of a mode that plans', () => {
