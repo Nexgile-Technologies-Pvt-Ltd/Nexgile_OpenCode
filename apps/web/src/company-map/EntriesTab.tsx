@@ -40,7 +40,7 @@ import { MatchOfEntry } from './matches/MatchOfEntry'
 import type { MatchClient } from './matches/use-match'
 import { GivenFrom } from './GivenFrom'
 import { LeadingFields } from './leads/LeadingFields'
-import type { LeadsClient } from './leads/use-leading'
+import { readAhead, type LeadsClient } from './leads/use-leading'
 import { FromNotes, useNotesOf } from './notes/FromNotes'
 import type { NotesClient } from './notes/words'
 import { ALL, placeOf, queryOf, type CompanyFilters, type EntriesPlace } from './place'
@@ -112,6 +112,9 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, pathOf
     // whoever may not approve has nothing to decide next, and looks at what they wrote
     staysAfter: () => about?.may?.approve !== true,
   })
+  // a link to a thing: its fields come together with it
+  const isThing = openKey?.kind === 'thing'
+  useEffect(() => { if (leads && isThing && openKey && !isShown) readAhead(leads, org.orgId, openKey.id) }, [leads, org.orgId, openText]) // eslint-disable-line react-hooks/exhaustive-deps -- once for each address
   /** The entry whose form is open. */
   const [writes, setWrites] = useState<string | null>(null)
   const again = useRef<ReturnType<typeof setTimeout> | null>(null)

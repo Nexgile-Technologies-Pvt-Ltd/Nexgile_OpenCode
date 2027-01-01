@@ -8,10 +8,9 @@ import { useMapText } from '../../studio/ontology/map-text'
 import { LABEL } from '../../studio/ontology/parts'
 import { isGroup, isText, keepUnsent, unsentOf } from '../../studio/unsent'
 import { CHIP } from '../Chips'
-import { leadIn, nameIn, reasonWords, withLead } from './leads-words'
+import { choiceNow, type LeadChoice, leadIn, nameIn, reasonWords, withLead } from './leads-words'
 
-interface Kept { part: string | null }
-const isKept = (kept: unknown): kept is Kept => isGroup(kept) && (kept.part === null || isText(kept.part))
+const isKept = (kept: unknown): kept is LeadChoice => isGroup(kept) && [kept.part, kept.from].every((one) => one === null || isText(one))
 
 export interface DecideLeadsProps {
   /** Where the choice is kept until it is sent, for whoever has to sign in again meanwhile. */
@@ -30,11 +29,12 @@ export function DecideLeads({ place, field: { field, title, parts, state, propos
   const t = useMapText()
   const id = useId()
   const now = leadIn(content, field)
-  const [kept, setKept] = useState<Kept | null>(() => unsentOf(place, isKept))
+  const [kept, setKept] = useState<LeadChoice | null>(() => unsentOf(place, isKept))
   const choices = [...parts].sort((one, other) => systems.findIndex(({ part }) => part === one) - systems.findIndex(({ part }) => part === other))
-  // the proposal is chosen where nobody has decided: one press less, and the person sees why
-  const chosen = kept && (kept.part === null || parts.includes(kept.part)) ? kept.part : (now ?? proposal?.part ?? null)
-  const choose = (part: string | null): void => { const next = { part }; setKept(next); keepUnsent(place, next) }
+  const [opened] = useState(now)
+  // somebody else may have decided since: whoever is here hears it before they put their own choice in its place
+  const { chosen, from, isOther } = choiceNow(kept, { opened, now, proposed: proposal?.part ?? null, parts })
+  const choose = (part: string | null): void => { const next = { part, from }; setKept(next); keepUnsent(place, next) }
   const end = (then: () => void): void => { keepUnsent(place, null); then() }
   const save = (approve: boolean): void => end(() => onDecide(withLead(content, field, chosen), approve))
   const reasonOf = (part: string) => (proposal?.part === part ? proposal.reason : proposal?.but?.part === part ? proposal.but.reason : null)
@@ -63,6 +63,12 @@ export function DecideLeads({ place, field: { field, title, parts, state, propos
         </>
       )}
     >
+      {isOther && (
+        <p role="status" className="rounded-lg bg-sunken px-3 py-2 text-label-sm wrap-anywhere" data-lead-other="">
+          {now === null ? t('companyMap.leading.dialog.otherBack') : t('companyMap.leading.dialog.other', { system: written(nameIn(systems, now)) })}
+          {!isSame && ` ${t('companyMap.leading.dialog.otherSave')}`}
+        </p>
+      )}
       <fieldset className="flex min-w-0 flex-col gap-2">
         <legend className={`${LABEL} mb-1`}>{t('companyMap.leading.dialog.choose')}</legend>
         {choices.map((part) => {

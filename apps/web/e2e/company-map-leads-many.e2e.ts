@@ -6,14 +6,16 @@ import { setCompanyMap } from './support/company-map-ask.ts'
 import { asOther } from './support/company-map-graph.ts'
 import { sendDrafts } from './support/company-map.ts'
 import { closeShop, setDatabases } from './support/databases.ts'
-import { dialog, WIDE } from './support/databases-page.ts'
+import { dialog, shot, WIDE } from './support/databases-page.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
 import { THING, twoClients, type TwoClients } from './support/two-clients.ts'
 
 const ENTRIES = 1_000
+const words = (key: string, values?: Record<string, string | number>): string => en(`companyMap.leading.${key}`, values)
 let clients: TwoClients | undefined
 test.beforeEach(() => test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not'))
 test.afterEach(async ({ page, org }) => {
@@ -44,9 +46,13 @@ test('@speed among 1,000 entries the fields of a thing are there within a second
       const shown = (): void => { if (document.querySelector('[data-leading-field="country"]')) (window as { fieldsAt?: number }).fieldsAt ??= performance.now(); else requestAnimationFrame(shown) }
       requestAnimationFrame(shown)
     })
-    await page.goto(`/o/${org.slug}/map/entries?entry=thing/${THING}`)
+    await page.goto(`/o/${org.slug}/map/entries?entry=thing/${THING}`, { waitUntil: 'commit' })
+    // Playwright looks once and waits in the page: its looks at the whole page take time from it
+    times.push(Math.round(await page.evaluate(async () => {
+      while ((window as { fieldsAt?: number }).fieldsAt === undefined) await new Promise((resolve) => setTimeout(resolve, 20))
+      return (window as { fieldsAt?: number }).fieldsAt!
+    })))
     await expect(fields).toBeVisible()
-    times.push(Math.round((await page.waitForFunction(() => (window as { fieldsAt?: number }).fieldsAt).then((at) => at.jsonValue()))!))
   }
   times.sort((a, b) => a - b)
   console.log(`[which system leads] ${ENTRIES} entries: from opening the page to its fields ${times.join(', ')} ms`)
@@ -75,11 +81,27 @@ test('two people decide at the same moment: the second one is told, and nothing 
     await expect(theirs).toHaveCount(0)
     await expect(mia.locator('[data-leading-field="in_charge"] [data-leading-waits="crm"]')).toBeVisible()
   })
+  // theirs is there before this one is saved, so whoever is second hears it in the dialog, and their own choice stays
+  await expect(mine.locator('[data-lead-other]')).toHaveText(`${words('dialog.other', { system: 'CRM' })} ${words('dialog.otherSave')}`)
+  await expect(mine.locator('[data-lead-choice="erp"] input')).toBeChecked()
+  await shot(page, 'other', false)
+  await mine.locator('[data-lead-choice="crm"] input').check()
+  await expect(mine.locator('[data-lead-save="draft"]')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  const leads = async () => (await entry()).content.leads
+  expect([await leads(), (await entry()).revision]).toEqual([{ name: 'crm', country: 'erp', in_charge: 'crm' }, before + 1])
+
+  // the news has not come yet: the service says it, and nothing was overwritten
+  consoleGuard.allow(/net::ERR_FAILED/)
+  await page.route(/\/company-map\/events/, (route) => route.abort())
+  await page.goto(path)
+  await page.locator('[data-leading-field="country"] [data-leading-decide]').click()
+  await mine.locator('[data-lead-choice="crm"] input').check()
+  await platformClient(page.request).call('companyMap.change', { params: { orgId: org.id, kind: 'thing', entryId: THING } as never, body: { revision: before + 1, content: { ...(await entry()).content, leads: { name: 'erp', country: 'erp', in_charge: 'crm' } } } as never })
   await mine.locator('[data-lead-save="draft"]').click()
-  // theirs stands, and whoever was second hears that it is another one now
-  await expect.poll(async () => (await entry()).content.leads).toEqual({ name: 'crm', country: 'erp', in_charge: 'crm' })
-  expect((await entry()).revision).toBe(before + 1)
-  await expect(page.locator('main, [role="dialog"], [data-sonner-toaster]').filter({ hasText: /changed|another version|meanwhile/i }).first()).toBeVisible()
+  await expect(page.locator('[data-entry-news]')).toBeVisible()
+  expect(await leads()).toEqual({ name: 'erp', country: 'erp', in_charge: 'crm' })
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 
   // a second tab sees what the first one saves
   const second = await page.context().newPage()

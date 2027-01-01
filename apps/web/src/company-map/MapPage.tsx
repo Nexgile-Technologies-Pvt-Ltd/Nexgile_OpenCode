@@ -20,7 +20,9 @@ import { type MapFacts, MapFactsOf } from './facts'
 import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
 import { MapSources } from './sources'
-import { MAP_TABS, type MapTab } from './tabs'
+import { loadAhead, MAP_TABS, type MapTab } from './tabs'
+
+if (typeof window !== 'undefined') void loadAhead(window.location.pathname)
 
 /** A made-up company, to try everything before anything is connected. */
 const ExamplePage = lazy(() => import('./example/ExamplePage'))

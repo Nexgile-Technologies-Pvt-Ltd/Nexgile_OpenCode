@@ -22,6 +22,14 @@ export const leadIn = (content: Record<string, unknown>, field: string): string 
 
 export const nameIn = (systems: readonly MapSystem[], part: string): string => systems.find((one) => one.part === part)?.name ?? part
 
+/** What a person has chosen and not sent yet. `from`: what the entry said when they opened the dialog. */
+export interface LeadChoice { part: string | null; from: string | null }
+/** What is chosen in the dialog. The proposal is chosen where nobody has decided: one press less, and the person sees why. `isOther`: somebody else has decided since it was opened. */
+export function choiceNow(kept: LeadChoice | null, { opened, now, proposed, parts }: { opened: string | null; now: string | null; proposed: string | null; parts: readonly string[] }): { chosen: string | null; from: string | null; isOther: boolean } {
+  const own = kept && (kept.part === null || parts.includes(kept.part)) ? kept : null
+  const from = own ? own.from : opened
+  return { chosen: own ? own.part : (now ?? proposed), from, isOther: now !== from }
+}
 /** What an answer does where the systems differ. Null: they cannot, or nobody here hears that there is another one. */
 export function whenWords(t: TFunction, { state, parts }: Pick<MapThingField, 'state' | 'parts'>, systems: readonly MapSystem[]): string | null {
   const many = parts.length > 2 ? 'more' : 'two'

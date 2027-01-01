@@ -11,6 +11,25 @@ const SOON = 10
 /** In how long the fields are worth a look again, after so many looks that found somebody counting. Null: nobody counts. */
 export const readAgainIn = (fields: Pick<MapThingFields, 'isCounting'> | null, looks: number): number | null => (!fields?.isCounting ? null : looks < SOON ? SOON_MS : LATER_MS)
 
+/** The fields that were asked for before their card is there, each for one card. */
+const ahead = new Map<string, { at: number; answer: Promise<MapThingFields> }>()
+const AHEAD_MS = 10_000
+const aheadOf = (orgId: string, entryId: string): string => `${orgId} ${entryId}`
+/** A page that reads an entry by its address knows that it is a thing: its fields come with it, and not after it. */
+export function readAhead(client: LeadsClient, orgId: string, entryId: string, now = Date.now()): void {
+  const answer = client.call('companyMap.leads.get', { params: { orgId, entryId } })
+  // whoever takes it says what went wrong
+  answer.catch(() => {})
+  ahead.clear()
+  ahead.set(aheadOf(orgId, entryId), { at: now, answer })
+}
+/** Null: nobody has asked for them, or it is a while ago. */
+export function takeAhead(orgId: string, entryId: string, now = Date.now()): Promise<MapThingFields> | null {
+  const found = ahead.get(aheadOf(orgId, entryId))
+  ahead.clear()
+  return found && now - found.at < AHEAD_MS ? found.answer : null
+}
+
 export interface LeadingState {
   fields: MapThingFields | null
   error: unknown
@@ -51,20 +70,21 @@ export function useLeading(client: LeadsClient, orgId: string, entryId: string, 
     }
   }, [])
   const params = useMemo(() => ({ orgId, entryId }), [orgId, entryId])
-  const read = useCallback(async () => {
+  const look = useCallback(async (answer: Promise<MapThingFields>) => {
     setIsReading(true)
-    await ask(client.call('companyMap.leads.get', { params }), setError)
+    await ask(answer, setError)
     if (isHere.current) setIsReading(false)
-  }, [client, params, ask])
-  useEffect(() => void read(), [read, revision])
+  }, [ask])
+  const read = useCallback(() => look(client.call('companyMap.leads.get', { params })), [client, params, look])
+  useEffect(() => { const answer = takeAhead(orgId, entryId); void (answer ? look(answer) : read()) }, [orgId, entryId, look, read, revision])
 
   useEffect(() => {
     const again = readAgainIn(fields, looks.current)
     if (again === null) return
-    const look = () => { if (document.visibilityState === 'visible') void read() }
-    const timer = setTimeout(look, again)
-    document.addEventListener('visibilitychange', look)
-    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', look) }
+    const lookAgain = () => { if (document.visibilityState === 'visible') void read() }
+    const timer = setTimeout(lookAgain, again)
+    document.addEventListener('visibilitychange', lookAgain)
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', lookAgain) }
     // a lost connection does not end it: `error` changes, and the next look comes
   }, [fields, error, read])
 
