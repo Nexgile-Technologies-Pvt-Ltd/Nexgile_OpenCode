@@ -11849,6 +11849,8 @@
   "projectGoal.planned.waits": "Waits to be merged",
   "projectGoal.planned.waitsForPerson": "Waits for a person",
   "projectGoal.planned.works": "At work",
+  "projectGoal.points_one": "{{change}} point",
+  "projectGoal.points_other": "{{change}} points",
   "projectGoal.problem": "The last round could not measure",
   "projectGoal.readReport": "Read the last report",
   "projectGoal.report.head": "Goal, round {{number}}: measured {{value}} (goal {{target}})",
