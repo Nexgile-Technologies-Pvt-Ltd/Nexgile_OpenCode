@@ -115,11 +115,13 @@ export function Test(props: TestProps) {
   useEffect(() => {
     const was = before.current
     before.current = state
-    if (was !== 'draft' || state === 'draft') return
+    if (was === state) return
+    // the list beside it says the same, also when somebody else or Studio took the step
+    onChanged()
+    if (was !== 'draft') return
     if (!isMine) return setBehind(true)
     // it was sent, whether the answer came or got lost
     written.delete(test.id)
-    onChanged()
   }, [state])
   if (open === null) return <p className="text-label text-secondary">{hiddenText(texts, test) ?? t('caseTests.deleted')}</p>
   return (
