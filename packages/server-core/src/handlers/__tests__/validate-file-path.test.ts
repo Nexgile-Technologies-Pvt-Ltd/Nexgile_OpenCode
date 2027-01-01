@@ -61,6 +61,15 @@ describe('validateFilePath', () => {
       // A file not written yet is checked where it would be written
       await expect(validateFilePath(join(inside, 'escape', 'new', 'file.txt'))).rejects.toThrow('Access denied')
       expect(await validateFilePath(join(inside, 'alias', 'new', 'file.txt'))).toBe(join(inside, 'alias', 'new', 'file.txt'))
+      // So is a link to a file that is not there: a write through it would make the file (a link to a file needs more rights on Windows)
+      if (sep === '/') {
+        symlinkSync(join(outside, 'new.txt'), join(inside, 'new-outside'))
+        symlinkSync('new-outside', join(inside, 'twice'))
+        symlinkSync(join(inside, 'new.txt'), join(inside, 'new-inside'))
+        symlinkSync(join(inside, 'round'), join(inside, 'round'))
+        for (const name of ['new-outside', 'twice']) await expect(validateFilePath(join(inside, name))).rejects.toThrow('Access denied')
+        for (const name of ['new-inside', 'round']) expect(await validateFilePath(join(inside, name))).toBe(join(inside, name))
+      }
     } finally {
       for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key]

@@ -10,8 +10,8 @@
  */
 
 import { spawn } from 'child_process'
-import { existsSync } from 'fs'
-import { realpath, stat, writeFile } from 'fs/promises'
+import { constants, existsSync } from 'fs'
+import { type FileHandle, realpath, stat } from 'fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'path'
 import {
   WORKBENCH_SEARCH_MAX_FILES,
@@ -24,9 +24,9 @@ import {
   type WorkbenchSearchQuery,
   type WorkbenchSearchResult,
 } from '@nexgile/shared/protocol'
+import { openJudged, overwrite } from '../handlers/allowed-files'
 import { isSensitivePath, validateFilePath } from '../handlers/utils'
 import { decodeBytes, formLabel, missingCharacters, readTextBytes, UTF8, writeTextBytes } from '@nexgile/shared/utils/text-file'
-import { readProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** Hard ceilings, whatever the client asks for. */
 const HARD_MAX_RESULTS = 20_000
@@ -581,10 +581,17 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
   const replacementError = await attachReplacements(rgPath, root, request, request.replacement, picked, control)
   if (replacementError) return { ...result, error: replacementError }
 
+  // The place of the open file is judged again: ripgrep named it a while ago
+  const realRoot = await realpath(root).catch(() => root)
+  const isInRoot = (place: string) => {
+    if (!place.startsWith(realRoot + sep) || isSensitivePath(place)) throw new Error('The file is not in the folder any more')
+  }
   for (const file of picked) {
+    let open: FileHandle | undefined
     try {
-      const before = await stat(file.path)
-      const { text, toFile } = countedText(await readProjectFile(file.path))
+      open = await openJudged(file.path, isInRoot, request.dryRun ? constants.O_RDONLY : constants.O_RDWR)
+      const before = await open.stat()
+      const { text, toFile } = countedText(await open.readFile())
       const usable = file.matches.filter(m =>
         m.replacement != null && text.subarray(m.byteStart, m.byteStart + m.matched.length).equals(m.matched))
       // The file changed after ripgrep read it: leave it alone rather than patch stale offsets.
@@ -623,13 +630,15 @@ export async function replaceText(rgPath: string, request: WorkbenchReplaceReque
           result.skipped.push({ path: file.path, reason: 'changed' })
           continue
         }
-        await writeFile(file.path, toFile(Buffer.concat(pieces)))
+        await overwrite(open, toFile(Buffer.concat(pieces)))
       }
       const entry: WorkbenchReplaceFileResult = { path: file.path, relativePath: file.relativePath, replacements: usable.length, lines, moreLines: byLine.size > lines.length }
       result.files.push(entry)
       result.totalReplacements += usable.length
     } catch (error) {
       result.skipped.push({ path: file.path, reason: 'error', message: error instanceof Error ? error.message : String(error) })
+    } finally {
+      await open?.close()
     }
   }
   return result

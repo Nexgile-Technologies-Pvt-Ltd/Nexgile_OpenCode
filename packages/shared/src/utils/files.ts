@@ -354,17 +354,17 @@ export function getMimeType(filePath: string): string {
 }
 
 /**
- * Read a file and return attachment info
+ * Read a file and return attachment info. `readFrom`: another path to the same file, when the one that names it is not to be opened again.
  */
-export function readFileAttachment(filePath: string): FileAttachment | null {
+export function readFileAttachment(filePath: string, readFrom: string = resolvePath(filePath)): FileAttachment | null {
   try {
     const resolved = resolvePath(filePath);
 
-    if (!existsSync(resolved)) {
+    if (!existsSync(readFrom)) {
       return null;
     }
 
-    const stats = statSync(resolved);
+    const stats = statSync(readFrom);
 
     if (!stats.isFile()) {
       return null;
@@ -388,32 +388,32 @@ export function readFileAttachment(filePath: string): FileAttachment | null {
 
     if (type === 'image') {
       // Read as base64 for images
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     } else if (type === 'text') {
       // Read as text for text files (with size limit)
       if (stats.size > MAX_TEXT_SIZE) {
         // Read only first part of large text files
-        const buffer = readFileSync(resolved);
+        const buffer = readFileSync(readFrom);
         attachment.text = buffer.toString('utf-8').slice(0, MAX_TEXT_SIZE) +
           `\n\n[File truncated - showing first ${MAX_TEXT_SIZE / 1024}KB of ${Math.round(stats.size / 1024)}KB]`;
       } else {
-        attachment.text = readFileSync(resolved, 'utf-8');
+        attachment.text = readFileSync(readFrom, 'utf-8');
       }
     } else if (type === 'pdf') {
       // Read PDF as base64
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     } else if (type === 'office') {
       // Read Office files as base64 (will be converted to markdown later)
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     } else if (type === 'audio') {
       // Read audio as base64 — backends that recognize 'audio' decide how to
       // forward it (transcription, native audio input, etc). Backends that
       // don't recognize 'audio' fall through to their existing 'unknown'
       // branches so the attachment is at least visible.
-      const buffer = readFileSync(resolved);
+      const buffer = readFileSync(readFrom);
       attachment.base64 = buffer.toString('base64');
     }
 

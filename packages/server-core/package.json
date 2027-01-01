@@ -13,6 +13,7 @@
     "./runtime": "./src/runtime/index.ts",
     "./runtime/shipped-tools": "./src/runtime/shipped-tools.ts",
     "./handlers": "./src/handlers/index.ts",
+    "./handlers/allowed-files": "./src/handlers/allowed-files.ts",
     "./bootstrap": "./src/bootstrap/index.ts",
     "./bootstrap/engine-endpoint": "./src/bootstrap/engine-endpoint.ts",
     "./bootstrap/take-place": "./src/bootstrap/take-place.ts",

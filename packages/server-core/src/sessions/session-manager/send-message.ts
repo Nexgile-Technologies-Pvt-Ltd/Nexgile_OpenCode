@@ -24,8 +24,9 @@ import { loadAllSources, getSourcesBySlugs, isSourceUsable, type LoadedSource } 
 import { toolMetadataStore, getLastApiError } from '@nexgile/shared/interceptor'
 import { type FileAttachment, type SendMessageOptions, generateMessageId } from '@nexgile/shared/protocol'
 import type { Message, StoredAttachment } from '@nexgile/core/types'
-import { perf, readFileAttachment } from '@nexgile/shared/utils'
-import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { perf } from '@nexgile/shared/utils'
+import { getWorkspaceAllowedDirs, judgeOfPlaces } from '@nexgile/server-core/handlers'
+import { readAllowedAttachment } from '../../handlers/allowed-files'
 import { loadSkillBySlug } from '@nexgile/shared/skills'
 import { planPluginTurn, type PluginTurnPlan } from '@nexgile/shared/plugins'
 import { evaluateAutoLabels } from '@nexgile/shared/labels/auto'
@@ -1333,8 +1334,7 @@ export async function deliverAgentMessage(
     for (const a of attachments) {
       try {
         const extraDirs = getWorkspaceAllowedDirs(sender.workspace.id)
-        const safePath = await validateFilePath(a.path, extraDirs)
-        const attachment = readFileAttachment(safePath)
+        const attachment = await readAllowedAttachment(a.path, extraDirs, judgeOfPlaces)
         if (attachment) {
           if (a.name) attachment.name = a.name
           builtAttachments.push(attachment)

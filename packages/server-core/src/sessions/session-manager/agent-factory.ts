@@ -14,7 +14,8 @@ import { idleAgentEnded, makeRoomForAgent } from './idle-agents'
 import { BACKGROUND_SUBAGENT_REFUSAL, EXPLORE_MODE_SLUG, getModeBySlug, isPlanningModeSlug } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
 import { resolveMemoryPolicyForSession, formatMemoryForAgent } from '@nexgile/shared/memory'
-import { validateFilePath, getWorkspaceAllowedDirs } from '@nexgile/server-core/handlers'
+import { getWorkspaceAllowedDirs, judgeOfPlaces } from '@nexgile/server-core/handlers'
+import { readAllowedAttachment } from '../../handlers/allowed-files'
 import { join } from 'path'
 import { writeFile, mkdir } from 'fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -63,7 +64,7 @@ import { McpClientPool, McpPoolServer } from '@nexgile/shared/mcp'
 import { type FileAttachment, generateMessageId, DEFAULT_BROWSER_SESSION } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import { checkPlanReviewToolUse, isPlanUnchangedSinceKept } from './plan-execution'
-import { perf, readFileAttachment } from '@nexgile/shared/utils'
+import { perf } from '@nexgile/shared/utils'
 import { loadAllSkills } from '@nexgile/shared/skills'
 import { getUtilityModel } from '@nexgile/shared/config'
 import { isCodeGraphOffered } from '@nexgile/shared/code-graph'
@@ -1332,8 +1333,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
             const extraDirs = getWorkspaceAllowedDirs(managed.workspace.id)
             const childFolder = request.worktreePath ?? request.workingDirectory
             if (childFolder) extraDirs.push(childFolder)
-            const safePath = await validateFilePath(a.path, extraDirs)
-            const attachment = readFileAttachment(safePath)
+            const attachment = await readAllowedAttachment(a.path, extraDirs, judgeOfPlaces)
             if (attachment) {
               if (a.name) attachment.name = a.name
               attachments.push(attachment)

@@ -47,7 +47,7 @@
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path'
-import type { HandlerDeps } from '@nexgile/server-core/handlers'
+import { type HandlerDeps, realPathOf } from '@nexgile/server-core/handlers'
 import { getEditorFileDirs, getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
 import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
@@ -79,14 +79,6 @@ async function realOrNull(path: string): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-/** The real path of a file that may not exist yet: its nearest existing folder's, plus the rest. */
-async function realPathOf(path: string): Promise<string> {
-  const real = await realOrNull(path)
-  if (real) return real
-  const parent = dirname(path)
-  return parent === path ? path : join(await realPathOf(parent), basename(path))
 }
 
 function pathRefused(ctx: RequestContext, channel: string): void {
