@@ -16,6 +16,7 @@ import { openMap } from '../../apps/terminal/src/data/client.ts'
 import { answer as askFromTerminal } from '../../apps/terminal/src/data/data.ts'
 import { jsonOf } from '../../apps/terminal/src/data/show.ts'
 import { t } from '../../apps/terminal/src/words.ts'
+import { OwnMap } from '../../packages/server-core/src/cloud/own-map.ts'
 import { restsInWords } from '../../packages/shared/src/databases/missing.ts'
 import { ASKERS, readQuestions } from '../../infra/dev/company/questions.ts'
 import { type MeasuredWorld, readOverTheMap } from './world.ts'
@@ -163,11 +164,36 @@ async function api({ inside: { x, app, people } }: MeasuredWorld, numbers: reado
   }
 }
 
-/** `nexgile data` in a terminal or a script, with a token of this person in place of the sign-in of the computer. What is read here is its `--json`. */
-async function terminal({ inside: { x, app, people } }: MeasuredWorld): Promise<Place> {
-  const made = await app.call(people.get(WHO)!, 'POST', `/api/v1/orgs/${x.A}/me/api-tokens`, { name: 'terminal', scopes: ['data:read'] })
+/** In place of the sign-in of a computer: both programs on it ask over the same routes as the page Ask. */
+async function signIn({ inside: { x, app, people } }: MeasuredWorld, name: string): Promise<string> {
+  const made = await app.call(people.get(WHO)!, 'POST', `/api/v1/orgs/${x.A}/me/api-tokens`, { name, scopes: ['data:read'] })
   if (made.status !== 201) throw new Error(`The token was not made: ${made.status} ${made.text.slice(0, 500)}`)
-  const map = openMap(null as never, { NEXGILE_TOKEN: made.body.token, NEXGILE_API: BASE }, { fetchFn: app.fetch as typeof fetch, waits: [], looks: [] })
+  return made.body.token
+}
+/** A chat on somebody's own computer. The agent hears that it is answered, and the card of the app reads what is read here. */
+async function desktop(world: MeasuredWorld): Promise<Place> {
+  const { x, app } = world.inside
+  const token = await signIn(world, 'desktop')
+  const mine = async () => token
+  const own = new OwnMap({
+    address: () => BASE, fetch: app.fetch as typeof fetch, waits: [], log: { warn(line) { throw new Error(line) } },
+    account: {
+      status: () => ({ address: BASE, signedIn: true, needsSignIn: false, signInPending: false, profile: null }), hasMap: () => true, offersMap: async () => true, wantsMap() {}, forgetApiToken() {},
+      getMapToken: mine, getApiToken: mine,
+    },
+  })
+  if ((await own.where()).places.every(({ id }) => id !== x.A)) throw new Error('The app finds no company to ask.')
+  return {
+    name: 'Desktop app',
+    async ask({ text, label }) {
+      const { end } = await own.ask({ id: Bun.randomUUIDv7(), orgId: x.A, question: text, follows: null })
+      return ('answer' in end ? ofAnswer(end.answer, label !== undefined) : null) ?? { no: JSON.stringify(end) }
+    },
+  }
+}
+/** `nexgile data` in a terminal or a script. What is read here is its `--json`. */
+async function terminal(world: MeasuredWorld): Promise<Place> {
+  const map = openMap(null as never, { NEXGILE_TOKEN: await signIn(world, 'terminal'), NEXGILE_API: BASE }, { fetchFn: world.inside.app.fetch as typeof fetch, waits: [], looks: [] })
   return {
     name: 'Terminal',
     async ask({ text, label }) {
@@ -234,5 +260,5 @@ async function runtime(): Promise<Place> {
 /** One process is the bot of one chat program at a time, so this one is opened when that of Slack is closed. */
 export const openTeams = (world: MeasuredWorld): Promise<Place> => chat('Teams', world)
 export async function openPlaces(world: MeasuredWorld, questions: readonly PlaceQuestion[]): Promise<Place[]> {
-  return [ask(world), await cowork(world), await otherTool(world), await api(world, questions), await terminal(world), await kept(world), specs(world), await chat('Slack', world), await runtime()]
+  return [ask(world), await cowork(world), await otherTool(world), await api(world, questions), await desktop(world), await terminal(world), await kept(world), specs(world), await chat('Slack', world), await runtime()]
 }

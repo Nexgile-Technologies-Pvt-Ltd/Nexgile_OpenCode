@@ -36,7 +36,7 @@ test('twenty questions have one answer, wherever somebody asks them, and it is t
   await slack!.close!()
   places.push(await openTeams(world))
   got.set(...(await askAll(places.at(-1)!)))
-  expect([...got.keys()]).toEqual(['Ask', 'Cowork', 'MCP', 'API', 'Terminal', 'Kept answer', 'Specs', 'Slack', 'Runtime', 'Teams'])
+  expect([...got.keys()]).toEqual(['Ask', 'Cowork', 'MCP', 'API', 'Desktop app', 'Terminal', 'Kept answer', 'Specs', 'Slack', 'Runtime', 'Teams'])
   // one number stands in a document, and not one for each country
   for (const [name, given] of got) expect([name, given.filter((one) => one !== null).length]).toEqual([name, name === 'Specs' ? QUESTIONS.filter(({ by }) => !by).length : 20])
 
