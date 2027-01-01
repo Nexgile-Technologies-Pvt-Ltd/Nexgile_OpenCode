@@ -58,6 +58,12 @@ export function askedBase(query: URLSearchParams): { id: string; title: string; 
   return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')), release: isRelease(release) ? release : null }
 }
 
+/** Those words of the address, for as long as nobody has made the base. The list writes its filters into the address and leaves them there, so the form opens again after a new load or a sign-in. */
+export function stillAsked(query: URLSearchParams, bases: readonly Pick<Base, 'id'>[]): { new?: string; let?: string; for?: string } {
+  const asked = askedBase(query)
+  return asked === null || bases.some(({ id }) => id === asked.id) ? {} : { new: asked.id, let: asked.searchers.join(','), for: asked.release ?? '' }
+}
+
 export function writtenOf({ title, about, labels, examples, owner, editors, searchers, agents, writers, needsApproval, forTests, keepDays }: Base): Written {
   const isForAll = agents.includes(EVERY_AGENT)
   return { title, about, labels: labels.join(', '), examples: examples.join('\n'), owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, writers, needsApproval, forTests, keepDays: String(keepDays) }

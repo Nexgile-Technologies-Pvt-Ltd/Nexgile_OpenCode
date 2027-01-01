@@ -230,6 +230,14 @@ test('the list of five hundred finds one by its name, its owner and its state, a
   await expect(main(page)).toContainText('0 knowledge bases fit.')
   await main(page).getByRole('button', { name: 'Show all' }).click()
   await expect(rows.first()).toBeVisible()
+  // the link to this page in the navigation shows the whole list again
+  await main(page).getByRole('searchbox', { name: 'Find a knowledge base' }).fill('base 12')
+  await expect(rows).toHaveCount(10)
+  await expect(page).toHaveURL(/search=base\+12$/)
+  await navigation(page).getByRole('link', { name: 'Knowledge bases' }).click()
+  await expect(rows).toHaveCount(50)
+  await expect(main(page).getByRole('searchbox', { name: 'Find a knowledge base' })).toHaveValue('')
+  await expect(page).toHaveURL(/\/knowledge-bases$/)
   // nobody makes one more than the area can have
   await main(page).getByRole('button', { name: 'New knowledge base' }).click()
   await dialog(page).getByLabel('Name', { exact: true }).fill('One too many')
@@ -329,6 +337,8 @@ test('an area with sixty packages: somebody finds the one whose agents search in
 test('the page of a release leads to the form with everything filled in: for a base that is missing, and for people who may not search yet (#2087)', async ({ page, context, bench }) => {
   const id = `asked-${Math.random().toString(36).slice(2, 8)}`.replace(/-(\d)/, '-r$1')
   await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator', 'support'] })
+  // with a list on the page, which writes its filters into the address
+  await bench.tell('filledBase', { area: AREA, id: `beside-${id}`, count: 1 })
   await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases?new=${id}&let=support,visitor`)
   const words = id.replace(/-/g, ' ')
   await expect(dialog(page).getByLabel('Name', { exact: true })).toHaveValue(words[0]!.toUpperCase() + words.slice(1))
@@ -339,6 +349,8 @@ test('the page of a release leads to the form with everything filled in: for a b
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: 'New knowledge base' })).toBeFocused()
+  await main(page).getByLabel('Find a knowledge base').fill('a')
+  await expect(page).toHaveURL(new RegExp(`search=a&new=${id}&let=support%2Cvisitor$`))
   await page.reload()
   await settled(page)
   // another name for people changes nothing of the one that the release needs
@@ -352,6 +364,7 @@ test('the page of a release leads to the form with everything filled in: for a b
   await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases?new=${id}&let=support`)
   await expect(main(page).getByRole('link', { name: 'How things work here' })).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\/knowledge-bases$/)
 
   // somebody writes to an agent and may not search in its base
   await page.goto(`${ofBase(bench, id, '/who')}?let=employee,visitor`)

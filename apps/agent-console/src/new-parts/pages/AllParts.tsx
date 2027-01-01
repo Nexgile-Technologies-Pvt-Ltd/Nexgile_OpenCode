@@ -1,7 +1,7 @@
 /** `areas/<area>/new-parts`: every part in one table, with the search and the switch of each. */
 import { type ReactNode, useEffect, useState } from 'react'
 import { areaPath } from '../../state/address.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -31,6 +31,13 @@ export function AllParts(props: AllPartsProps) {
   const { all, waiting, area } = props
   const [search, setSearch] = useState(() => address.query().get('search') ?? '')
   const [show, setShow] = useState<Show>(() => showIn(address.query()))
+  const place = usePlace()
+  // the link to this page in the navigation, which names no filter
+  useEffect(() => {
+    const there = address.query().get('search') ?? ''
+    setSearch((now) => (now.trim() === there ? now : there))
+    setShow(showIn(address.query()))
+  }, [address, place])
   // "back" and a link come to the same list
   useEffect(() => {
     const timer = setTimeout(() => {

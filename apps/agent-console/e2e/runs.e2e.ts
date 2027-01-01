@@ -283,7 +283,7 @@ test('a team of agents is a tree, and what was stopped or hangs says so', async 
   await expect(page.locator('dl').first()).toContainText('Broken off')
 
   const { id: hangs } = await bench.tell('run', { caseKey: 'INV-hangs', isOver: false, events: [started(), begin('check', 'read')] })
-  for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000).toISOString() })
+  for (const number of [1, 2]) await bench.tell('changeEvent', { run: hangs, number, at: new Date(Date.now() - 3 * 3_600_000 - 5_000).toISOString() })
   await open(page, bench, hangs)
   await expect(main(page).getByText(/^Nothing has happened since .*\(3 hours ago\)$/)).toBeVisible()
 })
