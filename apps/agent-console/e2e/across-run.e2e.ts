@@ -207,6 +207,48 @@ test('in German, on a phone, a run that still goes on, one that was refused, and
   }
 })
 
+test('a question over a match: the two lists that were read only to compare them are told from what was asked, and the match stands among the entries', async ({ bench, browser }) => {
+  const parts: Part[] = [
+    ...PARTS,
+    { id: 'm3', connection: 'support', title: 'Client', tables: ['client'], rows: 1604, ms: 410, readBytes: 900_000 },
+    { id: 'm4', connection: 'crm', title: 'Customer', tables: ['account'], rows: 12_004, ms: 980, readBytes: 3_100_000 },
+  ]
+  const map = [...MAP, { entry: 'match/client-account', title: 'Clients of Support and customers of the CRM', from: '2026-11-01T10:00:00.000Z' }]
+  const { id } = await recorded(bench, eventsOf({ parts, more: { map } }), { caseKey: `MATCH-${Date.now()}` })
+  for (const [locale, width, { heading, compared, entry, together, statement }] of [
+    ['en-GB', 1440, { heading: 'How the answer was made', compared: 'read as a whole only to compare it with another list', entry: 'Clients of Support and customers of the CRM (match): ', together: '“Clients of Support and customers of the CRM”', statement: /Statement/ }],
+    ['de-DE', 390, { heading: 'So entstand die Antwort', compared: 'ganz gelesen, nur um sie mit einer anderen Liste zu vergleichen', entry: 'Clients of Support and customers of the CRM (Abgleich): ', together: '„Clients of Support and customers of the CRM“', statement: /Anweisung/ }],
+  ] as const) {
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, locale, deviceScaleFactor: 2 })
+    const page = await opens(bench, context, id)
+    const card = cards(page)
+    await expect(card.getByRole('heading', { level: 2, name: heading })).toBeVisible()
+    // after what was asked, whatever order the sources answered in, and no box of the picture: no row of the answer comes from them
+    expect(await card.locator('[data-source]').evaluateAll((all) => all.map((one) => one.getAttribute('data-source')))).toEqual(expect.arrayContaining(['p0', 'p1', 'p2', 'm3', 'm4']))
+    for (const list of ['m3', 'm4']) {
+      await expect(card.locator(`[data-source="${list}"]`)).toContainText(compared)
+      await expect(card.locator(`[data-across-picture] [data-box="${list}"]`)).toHaveCount(0)
+    }
+    for (const part of ['p0', 'p1', 'p2']) await expect(card.locator(`[data-source="${part}"]`)).not.toContainText(compared)
+    await expect(card.locator('[data-source]').last()).toContainText(together)
+    await card.locator('[data-across-entries] > summary').press('Enter')
+    await expect(card.locator('[data-across-entries]')).toContainText(entry)
+    await expect(card).not.toContainText('runs.across')
+    // what was read for the match can be looked at like the rest, by whoever may read data
+    await card.locator('[data-source="m4"]').getByRole('button', { name: statement }).press('Enter')
+    await expect(card.locator('[data-source-sql] pre')).toContainText('from "account"')
+    await looksRight(page, `match-${width}`)
+    await context.close()
+  }
+  // a builder sees that two lists were compared, and not with what
+  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, locale: 'en-GB' })
+  const page = await opens(bench, context, id, 'builder')
+  await expect(cards(page).locator('[data-source="m3"]')).toContainText('read as a whole only to compare it with another list')
+  await expect(cards(page).getByRole('button', { name: /Statement/ })).toHaveCount(0)
+  expect(await page.content()).not.toContain(SECRET)
+  await context.close()
+})
+
 test('forty parts: the page is there within a second', { tag: '@speed' }, async ({ bench, browser }) => {
   test.slow()
   const parts = Array.from({ length: 40 }, (_, at): Part => ({ connection: ['crm', 'erp', 'support', 'shop'][at % 4]!, title: `Part ${at} of what is known`, tables: [`table-${at}`], rows: 100 + at, ms: 10 * at, readBytes: 100_000 * (at + 1), keys: at === 0 ? null : { count: 50, from: `p${at - 1}` } }))

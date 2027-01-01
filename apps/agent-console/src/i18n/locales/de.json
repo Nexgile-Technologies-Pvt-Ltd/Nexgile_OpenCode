@@ -16235,7 +16235,7 @@
   "runs.across.noStatements": "Die Anweisungen stehen nicht hier.",
   "runs.across.notKept": "Die Zeilen stehen nicht im Protokoll, nur wie viele es waren.",
   "runs.across.onlyCounted": "nur um die Zeilen ohne Partner zu zählen",
-  "runs.across.onlyMatched": "nur ganz gelesen, um sie mit einer anderen Liste zu vergleichen",
+  "runs.across.onlyMatched": "ganz gelesen, nur um sie mit einer anderen Liste zu vergleichen",
   "runs.across.partners.beside": "steht neben der Zahl",
   "runs.across.partners.empty_one": "{{without}} von {{rows}} Zeilen von {{of}} hat keinen Partner in {{partner}} ({{share}}), und was er sagen würde, ist leer.",
   "runs.across.partners.empty_other": "{{without}} von {{rows}} Zeilen von {{of}} haben keinen Partner in {{partner}} ({{share}}), und was er sagen würde, ist leer.",
