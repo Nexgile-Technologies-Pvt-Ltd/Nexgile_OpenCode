@@ -7,6 +7,7 @@ import { PlatformApiError, type PastWork, type PastWorkItem, type PastWorkPhase,
 import { PAST_WORK_LEFT_OUT, PAST_WORK_PAUSES, PAST_WORK_STATES } from '@nexgile/platform-client'
 import { en, i18n, PROJECT_ID, render, textOf } from '../../../__tests__/fixtures'
 import { budgetOffered, countOf, everyYear, isAtWork, LEFT_OUT_KEYS, mayCorrect, mayStartFirst, monthsOf, PAST_SHOWS, pastWorkProblem, PAUSE_KEYS, queryOf, seenOf, sourceBrief, sourceWords, stateWords, toTakeOver, type PastShow, type Reading } from '../model'
+import { FeatureOptions, featureValue } from '../FeatureCell'
 import { PhaseSection } from '../PhaseSection'
 import { nextOfPast } from '../use-past-next'
 import type { ItemsPlace } from '../PastItems'
@@ -215,4 +216,14 @@ describe('the parts of the page', () => {
     expect(running).toContain('data-past-stop')
     expect(running).not.toContain('data-past-continue')
   })
+})
+
+test('features that could not be read are no empty list: the choice says so, and keeps the one that is there', () => {
+  const now = item().feature
+  const options = (features: Parameters<typeof FeatureOptions>[0]['features']) => textOf(render(<select><FeatureOptions features={features} now={now} /></select>))
+  expect(options('notRead')).toContain(en('specs.project.notRead.features'))
+  expect(options('notRead')).toContain('Checkout')
+  expect(options(null)).toContain(en('specs.pastWork.feature.loading'))
+  expect(options([{ id: id(801), title: 'Basket', level: 1 }])).not.toContain(en('specs.project.notRead.features'))
+  expect([featureValue(now, 'notRead'), featureValue(now, null), featureValue(null, 'notRead')]).toEqual(['now', 'now', 'none'])
 })

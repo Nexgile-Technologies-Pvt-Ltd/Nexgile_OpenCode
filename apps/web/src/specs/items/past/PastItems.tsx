@@ -16,7 +16,7 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { workItemPath } from '../../paths'
 import { FeatureCell } from './FeatureCell'
 import { ITEM_SHEET, mayCorrect, pastWorkProblem, seenOf, sourceBrief, sourceWords, type PastShow } from './model'
-import { usePastItems, type FeatureChoice, type PastParams, type Send } from './use-past-work'
+import { usePastItems, type PastFeatures, type PastParams, type Send } from './use-past-work'
 
 /** What can be done with one item, in a dialog of the page. */
 export type ItemTask = 'rename' | 'feature' | 'move' | 'divide'
@@ -29,7 +29,7 @@ export interface ItemsPlace {
   round: number
   /** The rights and what is under way: nobody corrects while it is read. */
   canCorrect: boolean
-  features: readonly FeatureChoice[] | null
+  features: PastFeatures
   askFeatures(): void
   /** What is chosen, over all phases; the items themselves with the version that was seen are in `known`. */
   chosen: ReadonlySet<string>

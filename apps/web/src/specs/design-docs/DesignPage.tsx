@@ -44,7 +44,7 @@ import { useDriftOffer } from '../automations/drift-offer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { MapPage } from '../design-map/MapPage'
 import { PartMap } from '../design-map/PartMap'
-import { specsProblem } from '../specs-errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { UploadedCodePanel } from '../uploads/UploadedCode'
 import { useVariantChoice } from '../variants/VariantChoice'
 import { CodeCoveragePanel } from './CodeCoveragePanel'
@@ -56,7 +56,7 @@ import { linkCodeOf, linkCounts } from './links-model'
 import { MissingHereNote } from './MissingHereNote'
 import { NewCodeSection } from './NewCodeSection'
 import { NewDesignDocDialog } from './NewDesignDocDialog'
-import { listsIntegrations, useDesignRegistry } from './registry-store'
+import { listsIntegrations, loadRegistry, useDesignRegistry, useRegistryProblem } from './registry-store'
 import { UsedBy } from './UsedBy'
 
 type ListState = { status: 'loading' } | { status: 'ready'; items: DesignDocumentSummary[]; missingHere: MissingHere | null } | { status: 'error'; error: unknown }
@@ -170,14 +170,16 @@ function byName(entries: readonly DesignComponentEntry[] | null): DesignComponen
 }
 
 /** DOC-3: the registry by name (the service's order), each name once with where it is defined. */
-export function ComponentList({ orgSlug, projectKey, entries }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null }) {
+export function ComponentList({ orgSlug, projectKey, entries, problem = null, onRetry }: { orgSlug: string; projectKey: string; entries: readonly DesignComponentEntry[] | null; problem?: SpecsProblem | null; onRetry?(): void }) {
   const { t } = useTranslation()
   const names = byName(entries)
   const drawn = useFilling(names.length, ROWS_AT_ONCE)
   return (
     <section aria-labelledby="design-components" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4 sm:p-5`} data-design-components="">
       <h2 id="design-components" className="text-label-lg font-semibold">{t('specs.designDocs.page.components')}</h2>
-      {entries === null ? (
+      {entries === null && problem !== null ? (
+        <SpecsProblemNotice problem={problem} onRetry={onRetry} />
+      ) : entries === null ? (
         <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />
       ) : names.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.designDocs.page.noComponents')}</p>
@@ -325,6 +327,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
   const releasesOn = useFlag('specs.code_releases', org.orgId)
   const syncOn = useFlag('specs.repo_sync', org.orgId)
   const registry = useDesignRegistry(org.orgId, documentsOnly ? null : project.id, client)
+  const registryProblem = useRegistryProblem(project.id)
   const integrations = registry?.filter(e => e.kind === 'integration') ?? null
 
   const load = useCallback(
@@ -423,7 +426,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
             documents={state.status === 'ready' ? state.items : []}
             client={client}
           />
-          {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
+          {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} problem={registryProblem === null ? null : specsProblem(registryProblem)} onRetry={() => void loadRegistry(client, org.orgId, project.id)} />}
           {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(19rem,100%),1fr))] gap-4 empty:hidden">
             {usesOn && (

@@ -22,8 +22,10 @@ import { SystemSignInButton, SystemSignInNotes } from '../../system-sign-in/Syst
 import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
 import { CodeReadList } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
-import { NotRead, useChoices } from '../components/choices'
+import { isNotTheirs, NotRead, notRead, useChoices } from '../components/choices'
+import { SpecsProblemNotice } from '../components/parts'
 import { allRepositories } from '../every-page'
+import type { SpecsProblem } from '../specs-errors'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
 import { connectSystemPath } from '../knowledge/ConnectedSystems'
@@ -139,12 +141,16 @@ export function DocumentsThere({ client, files, lost, disabled, isInProject, has
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const [connections, setConnections] = useState<readonly KnowledgeConnection[] | null>(null)
+  const [unread, setUnread] = useState<SpecsProblem | null>(null)
   const latest = useRef(0)
   const read = useCallback(async () => {
     if (!mayConnect && !mayConnectSystems) return
     const mine = ++latest.current
-    const found = await client.call('specs.knowledgeConnections.list', { params: { orgId } }).catch(() => null)
-    if (mine === latest.current) setConnections(found && found.connections.filter(one => one.state !== 'paused'))
+    const found = await client.call('specs.knowledgeConnections.list', { params: { orgId } }).catch((error: unknown) => notRead('connections', error))
+    if (mine !== latest.current) return
+    const isRead = 'connections' in found
+    setConnections(isRead ? found.connections.filter(one => one.state !== 'paused') : null)
+    setUnread(isRead || isNotTheirs(found) ? null : found)
   }, [client, orgId, mayConnect, mayConnectSystems])
   useEffect(() => {
     void read()
@@ -167,6 +173,7 @@ export function DocumentsThere({ client, files, lost, disabled, isInProject, has
       <AttachedFiles files={files} />
       {lost.length > 0 && <p className="text-label-sm wrap-anywhere" role="status" data-spec-files-lost="">{t('specs.start.documents.lost', { count: lost.length, names: formatList(lost) })}</p>}
       {hasPlaces && !mayConnect && <p className="chat-note">{t('specs.start.documents.askPlaces')}</p>}
+      <SpecsProblemNotice problem={unread} onRetry={() => void read()} />
       {mayConnect && connections !== null && (
         <div role="group" aria-labelledby={`${id}-places`} className="spec-places">
           <p id={`${id}-places`}>{t('specs.start.documents.places')}</p>

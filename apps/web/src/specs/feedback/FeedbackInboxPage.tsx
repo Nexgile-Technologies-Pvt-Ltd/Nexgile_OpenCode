@@ -26,7 +26,9 @@ import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { refOfItem } from '../agent/chat/references'
 import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, SaidAtFoot } from '../components/AtFoot'
-import { ShellLink, SkeletonRows } from '../components/parts'
+import { notRead } from '../components/choices'
+import type { SpecsProblem } from '../specs-errors'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -76,6 +78,8 @@ export interface FeedbackInboxViewProps {
   projectKey: string
   filters: InboxFilters
   themes: readonly Theme[]
+  /** Says that the themes could not be read, with Retry. */
+  themesUnread?: ReactNode
   list: InboxList
   /** Everybody who sees the project, unless its system was switched off (RPL-9). */
   canSend: boolean
@@ -202,6 +206,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
       {props.newFeedback}
       {props.proposals}
       <Filters filters={filters} themes={themes} onFilters={props.onFilters} />
+      {props.themesUnread}
       <AtFoot>
         <SaidAtFoot takesFocus onDismiss={props.onResultRead} data-feedback-bulk-result="">
           {props.bulkResult && [
@@ -318,6 +323,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   )
   const [list, setList] = useState<InboxList>({ status: 'loading', items: [], next: null, problem: null, more: false })
   const [themes, setThemes] = useState<readonly Theme[]>([])
+  const [themesUnread, setThemesUnread] = useState<SpecsProblem | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null)
@@ -331,8 +337,12 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   const loadThemes = useCallback(() => {
     const mine = ++themesRound.current
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then(
-      (answer) => { if (mine === themesRound.current) setThemes(answer.items) },
-      () => {},
+      (answer) => {
+        if (mine !== themesRound.current) return
+        setThemes(answer.items)
+        setThemesUnread(null)
+      },
+      (error: unknown) => { if (mine === themesRound.current) setThemesUnread(notRead('themes', error)) },
     )
   }, [client, org.orgId, project.id])
 
@@ -439,6 +449,7 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
         projectKey={project.key}
         filters={filters}
         themes={themes}
+        themesUnread={<SpecsProblemNotice problem={themesUnread} onRetry={loadThemes} />}
         list={list}
         canSend={!project.switchedOff}
         canTriage={canTriage}
