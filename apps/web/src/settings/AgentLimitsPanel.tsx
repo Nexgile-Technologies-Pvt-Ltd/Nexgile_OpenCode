@@ -208,7 +208,7 @@ function LimitRow({ id, name, limits, locale, value, problem, busy, onChange }: 
             aria-invalid={problem ? true : undefined}
             aria-describedby={`${id}-hint ${id}-standard${problem ? ` ${id}-problem` : ''}`}
             onChange={event => onChange(event.target.value)}
-            className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${usd ? 'rounded-l-none' : ''} ${problem ? 'border-destructive' : 'border-border'}`}
+            className={`h-9 w-full min-w-0 rounded-md border bg-background px-3 text-label-sm tabular-nums text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${usd ? 'rounded-l-none' : ''} ${problem ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           />
         </div>
         {problem && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive">{problem}</p>}

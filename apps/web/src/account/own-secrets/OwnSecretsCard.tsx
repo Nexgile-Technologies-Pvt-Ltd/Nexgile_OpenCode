@@ -97,7 +97,7 @@ export function OwnSecretsCard({ spaces, chosen, onChoose }: { spaces: readonly 
             {spaces.length > 1 && (
               <label className="flex min-w-0 max-w-full flex-col gap-1.5 text-label-sm font-medium">
                 {t('web.account.usage.space')}
-                <select value={chosen.orgId} onChange={(event) => { setNotice(null); onChoose(event.target.value) }} className="h-10 min-w-0 max-w-full rounded-md border border-border bg-background px-2 font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-own-secrets-space="">
+                <select value={chosen.orgId} onChange={(event) => { setNotice(null); onChoose(event.target.value) }} className="h-10 min-w-0 max-w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11" data-own-secrets-space="">
                   {spaces.map((space) => <option key={space.orgId} value={space.orgId}>{spaceName(space, t)}</option>)}
                 </select>
               </label>

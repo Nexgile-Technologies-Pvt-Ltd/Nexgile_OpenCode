@@ -603,7 +603,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
                 spellCheck={false}
                 autoCapitalize="none"
                 onChange={event => setTestId(event.target.value)}
-                className={`h-9 w-64 max-w-full font-mono ${INPUT} border-border`}
+                className={`h-9 w-64 max-w-full font-mono ${INPUT} border-[color:var(--border-control)]`}
                 aria-describedby={`${id}-verdict`}
                 data-ai-test-model=""
               />
@@ -638,7 +638,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             value={form.permissionMode}
             disabled={busy}
             onChange={event => change({ permissionMode: event.target.value as PolicyForm['permissionMode'] })}
-            className={`${SELECT} ${INPUT} ${fieldProblem('defaultPermissionMode') ? 'border-destructive' : 'border-border'}`}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultPermissionMode') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             aria-describedby={`${id}-mode-hint${fieldProblem('defaultPermissionMode') ? ` ${id}-mode-error` : ''}`}
             data-ai-policy-field="defaultPermissionMode"
           >
@@ -655,7 +655,7 @@ function PolicyFormView({ stored, connections, onStored }: { stored: AiPolicy; c
             value={form.defaultConnectionSlug}
             disabled={busy}
             onChange={event => change({ defaultConnectionSlug: event.target.value })}
-            className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-border'}`}
+            className={`${SELECT} ${INPUT} ${fieldProblem('defaultConnectionSlug') ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             aria-describedby={`${id}-default-hint${fieldProblem('defaultConnectionSlug') ? ` ${id}-default-error` : ''}`}
             data-ai-policy-field="defaultConnectionSlug"
           >
@@ -759,7 +759,7 @@ function GlobList({ id, title, toggleLabel, hint, on, text, count, error, busy, 
             aria-invalid={error ? true : undefined}
             aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
             onChange={event => onText(event.target.value)}
-            className={`min-h-28 py-2 font-mono ${INPUT} ${error ? 'border-destructive' : 'border-border'}`}
+            className={`min-h-28 py-2 font-mono ${INPUT} ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
             data-ai-policy-text={name}
           />
           <p id={`${id}-hint`} className="text-label-sm text-tertiary">{hint}</p>

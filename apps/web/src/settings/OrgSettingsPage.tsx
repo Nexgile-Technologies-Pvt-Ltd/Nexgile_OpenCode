@@ -183,7 +183,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           id="settings-page-picker"
           value={pages.some(page => page.id === navId) ? navId : ''}
           onChange={event => go(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
+          className="h-10 min-w-0 flex-1 rounded-md border border-[color:var(--border-control)] bg-raised px-2 text-label-sm"
         >
           {!pages.some(page => page.id === navId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
           {groups.map(group => (

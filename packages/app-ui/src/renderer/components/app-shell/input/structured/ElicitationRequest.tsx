@@ -254,7 +254,7 @@ function FieldInput({
           id={id}
           value={typeof current === 'string' ? current : ''}
           onChange={event => onChange(event.target.value)}
-          className="h-9 w-full rounded-md border border-border/60 bg-background px-2 text-label"
+          className="h-9 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label"
           autoFocus={autoFocus}
         >
           {field.required && <option value="" disabled>{t('mcp.elicitation.choose')}</option>}

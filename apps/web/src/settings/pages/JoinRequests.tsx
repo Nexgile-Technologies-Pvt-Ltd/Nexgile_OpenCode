@@ -28,7 +28,7 @@ export function JoinRequests({ orgId, requests, list, onDecided }: JoinRequestsP
   const [roleForAll, setRoleForAll] = useState<InvitableRole>('editor')
   const roleOf = (request: JoinRequest): InvitableRole => roles[request.id] ?? roleForAll
   const roleSelect = (value: InvitableRole, label: string, disabled: boolean, onChange: (role: InvitableRole) => void) => (
-    <select value={value} aria-label={label} disabled={disabled} onChange={event => onChange(event.target.value as InvitableRole)} className="h-9 rounded-md border border-border bg-background px-2 text-label-sm">
+    <select value={value} aria-label={label} disabled={disabled} onChange={event => onChange(event.target.value as InvitableRole)} className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm">
       {INVITABLE_ROLES.map(role => <option key={role} value={role}>{roleLabel(role)}</option>)}
     </select>
   )

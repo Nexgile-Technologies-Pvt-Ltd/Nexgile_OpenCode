@@ -352,7 +352,7 @@ function TransferOwnership({ userId, onTransferred }: { userId: string; onTransf
               id={`${id}-to`}
               value={to}
               onChange={event => setTo(event.target.value)}
-              className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm"
+              className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm"
             >
               <option value="">{t('web.settings.general.transferChoose')}</option>
               {members.map(m => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}

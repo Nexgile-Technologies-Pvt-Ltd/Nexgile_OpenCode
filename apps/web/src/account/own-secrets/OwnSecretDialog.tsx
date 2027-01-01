@@ -124,7 +124,7 @@ export function OwnSecretDialog({ space, mine, one, kept = null, onSaved, onStal
     id: `${id}-value`, value: form.value, disabled: isBusy, autoComplete: 'off', spellCheck: false, autoCapitalize: 'off', 'data-own-secret-field': 'value', 'data-is-secret': '',
     'aria-invalid': shown.value ? true : undefined, 'aria-describedby': `${id}-value-hint${shown.value ? ` ${id}-value-fault` : ''}`, onBlur: () => leave('value'),
   } as const
-  const border = shown.value ? 'border-destructive' : 'border-border'
+  const border = shown.value ? 'border-destructive' : 'border-[color:var(--border-control)]'
   return (
     <SettingsDialog
       name="own-secret"
@@ -171,7 +171,7 @@ export function OwnSecretDialog({ space, mine, one, kept = null, onSaved, onStal
       <Field id={`${id}-ends`} label={t('web.ownSecrets.lastDay')} hint={t('web.ownSecrets.lastDayHint')} fault={words(shown.ends)}>
         <input
           id={`${id}-ends`} type="date" value={form.ends} min={dayIn(new Date(serverNow()))} disabled={isBusy} aria-invalid={shown.ends ? true : undefined} aria-describedby={`${id}-ends-hint${shown.ends ? ` ${id}-ends-fault` : ''}`}
-          className={`h-10 !w-fit max-w-full font-sans ${INPUT} ${shown.ends ? 'border-destructive' : 'border-border'}`} data-own-secret-field="ends" onChange={(event) => change('ends', { ends: event.target.value })} onBlur={() => leave('ends')}
+          className={`h-10 !w-fit max-w-full font-sans ${INPUT} ${shown.ends ? 'border-destructive' : 'border-[color:var(--border-control)]'}`} data-own-secret-field="ends" onChange={(event) => change('ends', { ends: event.target.value })} onBlur={() => leave('ends')}
         />
       </Field>
       <ProblemNotice problem={problem && { ...problem, values: { ...problem.values, ...wordsFor(space) } }} inline />

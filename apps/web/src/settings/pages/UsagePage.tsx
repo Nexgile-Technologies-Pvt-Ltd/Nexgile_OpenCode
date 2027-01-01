@@ -70,7 +70,7 @@ import { workspaceTitle } from './workspaces-model'
 
 const UsageChart = lazy(() => import('./UsageChart'))
 
-const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export default function UsagePage() {
   const { t } = useTranslation()

@@ -34,7 +34,7 @@ export function GuestTree({ id, title, items, org }: { id: string; title: string
             value={words}
             maxLength={200}
             onChange={event => setWords(event.target.value)}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-sm"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:max-w-sm"
             data-guest-find=""
           />
         </div>

@@ -21,7 +21,7 @@ import { useLoaded } from '../components/use-loaded'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { daysFor, isSameRules, isStricter, REACH_KEYS, reachesFor, rulesWithTheirs } from './published-pages-model'
 
-const SELECT = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
+const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
 
 export default function PublishedPagesPage() {
   const { t } = useTranslation()

@@ -508,7 +508,7 @@ function SamlMetadataField({ id, value, error, onChange }: { id: string; value: 
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-hint${error ? ` ${id}-error` : ''}`}
         onChange={e => onChange(e.target.value)}
-        className={`rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'}`}
+        className={`rounded-md border bg-background px-3 py-2 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
         data-sso-metadata=""
       />
       <label className="text-label-sm">
@@ -617,7 +617,7 @@ function EnforcementSection({ data, directory, onChange }: { data: SsoData; dire
           <p className="text-label-sm text-secondary">{t('web.sso.jit.hint')}</p>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-role`} className="text-label-sm font-medium">{t('web.sso.jit.defaultRole')}</label>
-            <select id={`${id}-role`} value={draft.role} onChange={e => set({ role: e.target.value as 'editor' | 'viewer' })} className="h-9 w-48 rounded-md border border-border bg-background px-2 text-label-sm">
+            <select id={`${id}-role`} value={draft.role} onChange={e => set({ role: e.target.value as 'editor' | 'viewer' })} className="h-9 w-48 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm">
               <option value="viewer">{t('web.sso.jit.role.viewer')}</option>
               <option value="editor">{t('web.sso.jit.role.editor')}</option>
             </select>

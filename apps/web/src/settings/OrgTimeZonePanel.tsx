@@ -60,7 +60,7 @@ export function OrgTimeZoneView({ saved, canEdit, busy, done, problem, mine, onS
             disabled={busy}
             aria-describedby={`${id}-help`}
             onChange={(event) => choose(event.target.value)}
-            className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <option value="">{t('web.settings.general.timeZone.none')}</option>
             {zones.map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}

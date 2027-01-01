@@ -346,7 +346,7 @@ function TextArea({ id, label, value, hint, invalid, disabled, rows, autoFocus, 
         aria-invalid={invalid ? true : undefined}
         aria-describedby={`${id}-hint`}
         onChange={event => onChange(event.target.value)}
-        className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${invalid ? 'border-destructive' : 'border-border'}`}
+        className={`rounded-md border bg-background px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${invalid ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
       />
       <p id={`${id}-hint`} className={`text-label-sm ${invalid ? 'text-destructive' : 'text-foreground/70'}`}>{hint}</p>
     </div>

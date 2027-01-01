@@ -54,7 +54,7 @@ function SpaceChoice({ spaces, chosen, onChoose }: { spaces: readonly Membership
   return (
     <div className="flex flex-wrap items-center gap-2 text-label-sm">
       <label htmlFor={id} className="font-medium">{t('web.account.usage.space')}</label>
-      <select id={id} value={chosen.slug} onChange={e => onChoose(e.target.value)} className="h-9 max-w-full min-w-0 rounded-md border border-border bg-background px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-usage-space="">
+      <select id={id} value={chosen.slug} onChange={e => onChoose(e.target.value)} className="h-9 max-w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-usage-space="">
         {spaces.map(space => <option key={space.orgId} value={space.slug}>{spaceName(space, t)}</option>)}
       </select>
     </div>

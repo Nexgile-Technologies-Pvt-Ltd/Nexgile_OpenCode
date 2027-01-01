@@ -181,7 +181,7 @@ function DialogCard({ card, canAnswer, onAnswer, onTakeOver }: BrowserPageCardPr
           disabled={disabled}
           aria-label={t('browser.pageCard.answerLabel')}
           onChange={(e) => setText(e.target.value)}
-          className="h-8 rounded-md border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-8 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
         />
       )}
       {!canAnswer && (
@@ -368,7 +368,7 @@ function WorkspaceFileList({ card, projectFolder, onChoose }: { card: BrowserFil
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('browser.pageCard.searchFiles')}
         aria-label={t('browser.pageCard.searchFiles')}
-        className="h-7 rounded border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+        className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
       />
       <ul role="listbox" aria-multiselectable={card.multiple || undefined} className="max-h-48 overflow-y-auto">
         {files === null && <li className="px-2 py-1 text-secondary">{t('common.loading')}</li>}
@@ -494,7 +494,7 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
           }}
           placeholder={t('browser.pageCard.searchOptions')}
           aria-label={t('browser.pageCard.searchOptions')}
-          className="h-7 rounded border border-subtle bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
+          className="h-7 rounded border border-[color:var(--border-control)] bg-background px-2 text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid"
         />
       )}
       <ul ref={listRef} role="listbox" aria-multiselectable={card.multiple || undefined} onKeyDown={onListKey} className="max-h-56 overflow-y-auto rounded-md border border-subtle p-1">
@@ -750,7 +750,7 @@ function TimeColumns({ step, value, onChange }: { step?: string; value: CivilTim
       aria-label={label}
       value={current}
       onChange={(e) => onChange(apply(Number(e.target.value)))}
-      className="h-7 rounded border border-subtle bg-background px-1 text-foreground"
+      className="h-7 rounded border border-[color:var(--border-control)] bg-background px-1 text-foreground"
     >
       {Array.from({ length: Math.ceil(count / every) }, (_, i) => i * every).map(n => <option key={n} value={n}>{String(n).padStart(2, '0')}</option>)}
     </select>
@@ -829,7 +829,7 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
           enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter' && valid) { e.preventDefault(); onSet(valid) } }}
           aria-label={t('browser.pageCard.hex')}
-          className="h-7 w-28 rounded border border-subtle bg-background px-2 font-mono text-foreground"
+          className="h-7 w-28 rounded border border-[color:var(--border-control)] bg-background px-2 font-mono text-foreground"
         />
       </div>
       <PickerActions card={card} onSet={onSet} onConfirm={() => { if (valid) onSet(valid) }} confirmDisabled={!valid} />

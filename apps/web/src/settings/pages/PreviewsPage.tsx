@@ -193,7 +193,7 @@ function Rules({ orgId, isPersonal, onSaved }: { orgId: string; isPersonal: bool
   )
 }
 
-const SELECT = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
+const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm sm:max-w-80 max-sm:h-11'
 
 function RulesForm({ orgId, isPersonal, saved, said, onEdited, onSaved }: { orgId: string; isPersonal: boolean; saved: PreviewRulesResponse; said: string | null; onEdited(): void; onSaved(data: PreviewRulesResponse, sentence: string): void }) {
   const { t } = useTranslation()

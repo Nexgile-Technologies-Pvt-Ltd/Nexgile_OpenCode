@@ -67,7 +67,7 @@ function LongField({ id, field: { name, label, hint, isSecret }, error, value, b
       <textarea
         id={id} rows={5} value={value} disabled={busy} autoComplete="off" spellCheck={false} autoCapitalize="none" maxLength={MOST} data-chat-field={name} data-is-secret={isSecret ? '' : undefined} aria-invalid={error ? true : undefined}
         aria-describedby={[hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined} onChange={(event) => onChange(event.target.value)}
-        className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'}`}
+        className={`w-full rounded-md border bg-background px-3 py-2 font-mono text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
       />
       {hint && <p id={`${id}-hint`} className="text-label-sm text-foreground/65 wrap-anywhere">{hint}</p>}
       {error && <p id={`${id}-error`} className="text-label-sm text-destructive wrap-anywhere">{error}</p>}

@@ -22,7 +22,7 @@ export interface ShowCardProps {
   children?: ReactNode
 }
 const CHIP = 'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-label-sm outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent aria-pressed:border-transparent aria-pressed:bg-accent-tint aria-pressed:font-medium aria-pressed:text-accent pointer-coarse:min-h-11 pointer-coarse:px-3.5 forced-colors:aria-pressed:outline-2'
-const FIELD = 'h-8 w-full min-w-0 rounded-lg border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]'
+const FIELD = 'h-8 w-full min-w-0 rounded-lg border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]'
 /** More of them are quicker to choose from a list. */
 const MOST_CHIPS = 8
 

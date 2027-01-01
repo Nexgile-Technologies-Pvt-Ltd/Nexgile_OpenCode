@@ -623,7 +623,7 @@ export function SheetGrid({
           <input
             aria-label={t('sheet.formulaBar')}
             data-sheet-formula-bar=""
-            className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[0.75rem] outline-none focus:border-focus"
+            className="h-7 min-w-0 flex-1 rounded-sm border border-[color:var(--border-control)] bg-transparent px-2 font-mono text-[0.75rem] outline-none focus:border-focus"
             value={editing ? editing.text : cellInputText(activeCell)}
             readOnly={readOnly}
             onFocus={() => {
@@ -639,7 +639,7 @@ export function SheetGrid({
             <>
               <select
                 aria-label={t('sheet.numberFormat')}
-                className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[0.75rem]"
+                className="h-7 rounded-sm border border-[color:var(--border-control)] bg-transparent px-1 text-[0.75rem]"
                 value={activeFormat === 'currency' ? activeCurrency : activeFormat}
                 onChange={(e) => {
                   const isCurrency = currencies.includes(e.target.value)

@@ -106,7 +106,7 @@ function RefusalList({ orgId, list, onAdd }: { orgId: string; list: AddressList;
         <h3 id={id} className="text-label font-semibold">{t(TITLE_KEYS[mode][days], { number: total === null ? '…' : formatNumber(total) })}</h3>
         <label className="flex items-center gap-2 text-label-sm">
           <span className="sr-only">{t('web.settings.addresses.days.label')}</span>
-          <select value={days} onChange={(event) => setDays(Number(event.target.value) as Days)} className="h-9 rounded-md border border-border bg-background px-2 text-label-sm max-sm:h-11 pointer-coarse:h-11" data-refusal-days="">
+          <select value={days} onChange={(event) => setDays(Number(event.target.value) as Days)} className="h-9 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm max-sm:h-11 pointer-coarse:h-11" data-refusal-days="">
             {DAYS.map((one) => <option key={one} value={one}>{t(DAYS_KEYS[one])}</option>)}
           </select>
         </label>

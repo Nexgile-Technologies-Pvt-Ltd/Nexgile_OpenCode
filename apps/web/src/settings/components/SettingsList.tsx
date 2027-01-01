@@ -18,7 +18,7 @@ export function ListSearch({ label, value, onChange, isWide = false }: { label: 
         onChange={event => onChange(event.target.value)}
         autoComplete="off"
         spellCheck={false}
-        className="h-9 w-full min-w-0 rounded-md border border-border bg-background pl-9 pr-3 text-label-sm placeholder:text-tertiary"
+        className="h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background pl-9 pr-3 text-label-sm placeholder:text-tertiary"
       />
     </div>
   )

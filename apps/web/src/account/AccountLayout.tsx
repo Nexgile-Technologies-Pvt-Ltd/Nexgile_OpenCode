@@ -187,7 +187,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
             value={active.id}
             onChange={event => open(event.target.value)}
             data-account-tab-select=""
-            className="min-h-11 w-full appearance-none rounded-lg border border-border bg-raised ps-3 pe-9 text-label-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="min-h-11 w-full appearance-none rounded-lg border border-[color:var(--border-control)] bg-raised ps-3 pe-9 text-label-sm font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             {tabs.map(tab => (
               <option key={tab.id} value={tab.id}>{t(tab.labelKey)}</option>

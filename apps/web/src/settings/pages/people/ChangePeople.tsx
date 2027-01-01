@@ -17,7 +17,7 @@ import { chosenOf, useLook, type Change } from './use-look'
 import { changedWords, keptWords, leavesWords } from './words'
 
 const FAULTS = { required: 'web.settings.members.lastDay.required', over: 'web.settings.members.lastDay.over', tooLate: 'web.settings.members.lastDay.tooLate' } as const
-const FIELD = 'h-9 w-full min-w-0 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive pointer-coarse:h-11 sm:max-w-60'
+const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent aria-invalid:border-destructive pointer-coarse:h-11 sm:max-w-60'
 
 export interface ChangePeopleProps {
   orgId: string

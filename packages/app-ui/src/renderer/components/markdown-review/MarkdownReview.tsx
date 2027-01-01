@@ -211,7 +211,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
     {fileError && <p role="alert" className="shrink-0 px-4 py-2 text-label-sm text-destructive">{fileError}</p>}
     {fileNotice && <p role="status" className="shrink-0 px-4 py-2 text-label-sm">{fileNotice}</p>}
     {sourceEdit && <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
-      <textarea aria-label={t('markdownReview.markdownSource')} autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-subtle bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
+      <textarea aria-label={t('markdownReview.markdownSource')} autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-[color:var(--border-control)] bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
         if ((event.ctrlKey || event.metaKey) && event.key === 's') { event.preventDefault(); void saveSource() }
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) setSourceEdit(null) }
       }} />

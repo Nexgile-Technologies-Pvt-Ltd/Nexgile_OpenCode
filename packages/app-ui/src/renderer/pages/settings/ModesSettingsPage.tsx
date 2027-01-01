@@ -529,7 +529,7 @@ export default function ModesSettingsPage() {
         <div>
           <FieldHeader title={t('prompts.apiConfiguration.title')} />
           <p className="m-0 mb-2 text-label-sm text-secondary">{t('prompts.apiConfiguration.select')}</p>
-          <select className="h-8 w-full rounded-[6px] border border-border bg-background px-2 text-label" value={modeProfiles[slug] ?? ''}
+          <select className="h-8 w-full rounded-[6px] border border-[color:var(--border-control)] bg-background px-2 text-label" value={modeProfiles[slug] ?? ''}
             aria-label={t('prompts.apiConfiguration.title')} onChange={event => void setProfile(event.target.value)} data-testid="mode-api-configuration">
             <option value="">{t('prompts.apiConfiguration.notSet')}</option>
             {llmConnections.map(connection => <option key={connection.slug} value={connection.slug}>{connection.name}</option>)}

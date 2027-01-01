@@ -91,7 +91,7 @@ export function CommandLimitsDialog({ orgId, repository, host, setting, bounds, 
           aria-invalid={wrong ? true : undefined}
           aria-describedby={wrong ? `${id}-hint ${id}-error` : `${id}-hint`}
           onChange={(event) => change({ actsFor: event.target.value })}
-          className={`h-9 w-full min-w-0 rounded-md border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 ${wrong ? 'border-destructive' : 'border-border'}`}
+          className={`h-9 w-full min-w-0 rounded-md border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 ${wrong ? 'border-destructive' : 'border-[color:var(--border-control)]'}`}
           data-commands-field="actsFor"
         >
           <option value="">{t('web.settings.git.commands.form.nobody')}</option>

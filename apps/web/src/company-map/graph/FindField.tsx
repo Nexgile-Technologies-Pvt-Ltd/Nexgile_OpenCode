@@ -75,7 +75,7 @@ export function FindField({ all, shown, names, words: asked, more, onWords, onFo
         {...(onFound && { role: 'combobox', 'aria-expanded': hasList, 'aria-controls': `${id}-list`, 'aria-autocomplete': 'list' as const, ...(active && { 'aria-activedescendant': optionId(first.indexOf(active)) }) })}
         onChange={(event) => { setWords(event.target.value); setAt(0); setIsOpen(true) }}
         onFocus={() => setIsOpen(true)} onClick={() => setIsOpen(true)} onKeyDown={onKey}
-        className="h-9 w-full rounded-lg border border-border bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
+        className="h-9 w-full rounded-lg border border-[color:var(--border-control)] bg-raised ps-8 pe-9 text-label shadow-lift-1 outline-none placeholder:text-tertiary focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:h-11 pointer-coarse:text-[1rem]"
         data-map-find=""
       />
       {words !== '' && (

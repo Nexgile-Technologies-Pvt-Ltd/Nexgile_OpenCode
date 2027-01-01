@@ -14,7 +14,7 @@ import { KeySteps } from './KeySteps'
 import { KEY_CLOUD_NAMES, KEY_FIELDS, type KeyForm, keyFaults, keyFormOf, settingsTyped } from './model'
 import { isKeyChanged, keyFaultsSaid, keyProblem } from './problems'
 
-const SELECT = 'h-10 min-w-0 rounded-md border border-border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11'
+const SELECT = 'h-10 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:h-11 pointer-coarse:h-11'
 
 export interface NameKeyDialogProps {
   orgId: string
