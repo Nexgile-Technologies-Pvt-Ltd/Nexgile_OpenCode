@@ -142,7 +142,7 @@ export function ModelWordsView({ stored, form, busy, done, problem, refused, onC
           )
         })}
       </div>
-      <p role="status" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-model-words-done={done ?? undefined}>
+      <p role="status" data-press-result="" className="flex items-center gap-2 text-label-sm text-secondary empty:hidden" data-model-words-done={done ?? undefined}>
         {done && (done === 'takenBack' || !toSave) && (
           <>
             <CheckCircle2 aria-hidden="true" className="size-4 shrink-0 text-success" />

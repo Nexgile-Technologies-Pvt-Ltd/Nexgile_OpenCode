@@ -208,7 +208,7 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
             {RULE_SHOWN.map((s) => <option key={s} value={s}>{t('specs.recovery.areas.option', { label: t(shownKey(s, isOver(run))), number: formatNumber(countOf(run.rules, s)) })}</option>)}
           </select>
         </label>
-        <p role="status" className="text-label-sm wrap-anywhere empty:hidden" data-recovery-rules-said="">{said.text}</p>
+        <p role="status" data-press-result="" className="text-label-sm wrap-anywhere empty:hidden" data-recovery-rules-said="">{said.text}</p>
         <SpecsProblemNotice problem={refused ?? problem} onRetry={refused ? undefined : () => void load(null)} />
         {!list && !problem && <SkeletonRows rows={3} label={t('specs.recovery.rules.loading')} />}
       </div>

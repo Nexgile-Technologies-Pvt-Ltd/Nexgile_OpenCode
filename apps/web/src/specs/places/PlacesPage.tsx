@@ -139,7 +139,7 @@ function PlacesOf({ org, project, client }: { org: CurrentOrg; project: SpecProj
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {data && !data.enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-places-off="">{t('specs.places.off')}</p>}
       {data && !none && !data.named && <p className="text-label-sm text-foreground/70" data-places-hidden-names="">{t('specs.places.hiddenNames')}</p>}
-      <div role="status" className="empty:hidden">
+      <div role="status" data-press-result="" className="empty:hidden">
         {done && (
           <p ref={statusLine} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-places-done="">
             <span>{done.text}</span>

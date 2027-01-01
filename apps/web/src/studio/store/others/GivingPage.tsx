@@ -149,7 +149,7 @@ export default function GivingPage({ client = platform }: { client?: StudioClien
       </header>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!giving && error === null && <LoadingRows label={t('studio.gift.page.loading')} />}
-      <SaidHere>{said && <p dir="auto" className="text-label wrap-anywhere" data-giving-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p dir="auto" className="text-label wrap-anywhere" data-giving-said="">{said}</p>}</SaidHere>
       {giving && (
         <>
           <Allowed giving={giving} mayAllow={memberAllows(org, 'studio.store.give')} onAsk={setAsked} />

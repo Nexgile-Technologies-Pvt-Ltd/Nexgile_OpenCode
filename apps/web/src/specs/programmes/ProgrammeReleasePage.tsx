@@ -304,7 +304,7 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
           )}
         </div>
       </div>
-      <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-programme-release-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-programme-release-said="">{said}</p>
       <SpecsProblemNotice problem={problem} />
       {view.projects.length === 0 ? (
         <ProjectEmpty icon={Archive} data-programme-release-empty=""><p>{t('specs.programmes.release.empty')}</p></ProjectEmpty>

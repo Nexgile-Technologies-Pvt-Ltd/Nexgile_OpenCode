@@ -121,7 +121,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
   )
   return (
     <SettingsCard id="settings-messages" icon={ShieldCheck} title={t('web.settings.messages.cardTitle')} subtitle={t('web.settings.messages.cardHint')} toolbar={count > 0 ? adding : undefined}>
-      <span role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-rules-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-rules-said="">{said}</span>
       {list.notHeld.count > 0 && <NotHeld list={list} locale={locale} />}
       {count >= SEARCH_FROM && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

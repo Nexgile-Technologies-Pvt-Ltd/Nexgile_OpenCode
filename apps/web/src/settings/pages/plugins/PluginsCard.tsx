@@ -87,7 +87,7 @@ export function PluginsCard({ orgId, orgSlug, rules, here, market = null, onAllM
   return (
     <Frame isShort={isShort} which={<Which orgId={orgId} rules={rules} here={here} onSaid={setSaid} />}>
       <p className="text-label-sm text-secondary" data-plugins-which={rules.allowed}>{t(ALLOWED_KEYS[rules.allowed].hint)}</p>
-      <span role="status" className={said ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'} data-plugins-said="">{said}</span>
+      <span role="status" data-press-result="" className={said ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'} data-plugins-said="">{said}</span>
       {!isShort && <NotHeld workspaces={rules.workspaces} locale={locale} />}
       {!isShort && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">

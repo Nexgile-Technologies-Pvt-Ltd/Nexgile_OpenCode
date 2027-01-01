@@ -133,7 +133,7 @@ export function WatchCard({ client, params, watch, mayEdit, level = 2, onChanged
             </div>
           )}
           <Refused error={error} />
-          <SaidHere>{said && <p className="text-label-sm" data-watch-said={said}>{t(said === 'on' ? 'studio.findings.watch.did.on' : said === 'off' ? 'studio.findings.watch.did.off' : 'studio.findings.watch.did.saved')}</p>}</SaidHere>
+          <SaidHere isResult>{said && <p className="text-label-sm" data-watch-said={said}>{t(said === 'on' ? 'studio.findings.watch.did.on' : said === 'off' ? 'studio.findings.watch.did.off' : 'studio.findings.watch.did.saved')}</p>}</SaidHere>
         </>
       ) : (
         <>

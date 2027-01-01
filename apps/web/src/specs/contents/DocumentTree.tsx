@@ -357,7 +357,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       )}
       {state.error !== null && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />}
       {!tree.counted && <p className="px-1.5 text-label-sm text-foreground/70" data-tree-uncounted="">{t('specs.tree.uncounted')}</p>}
-      <p role="status" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
+      <p role="status" data-press-result="" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
       {rows.length > 0 && (
         <TreeRows
           rows={rows}

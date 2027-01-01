@@ -92,7 +92,7 @@ export function Versions({ org, client }: { org: CurrentOrg; client: VersionsPag
   }
   return (
     <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-5" data-versions-page="" data-versions-turn={turn}>
-      <div role="status" className="empty:hidden">{done !== null && <p className="rounded-lg bg-fill-selected px-4 py-2 text-label-sm" data-went-back="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done !== null && <p className="rounded-lg bg-fill-selected px-4 py-2 text-label-sm" data-went-back="">{done}</p>}</div>
       {place.entry !== null && (
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-versions-of={place.entry}>
           <span className="min-w-0 wrap-anywhere">{t('companyMap.versions.only', { name: nameIn(versions, place.entry) })}</span> <ShellLink href={mapPath(slug, 'versions')} className={`${LINK} ${THUMB}`}>{t('companyMap.versions.every')}</ShellLink>

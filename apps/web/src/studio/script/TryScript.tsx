@@ -138,7 +138,7 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
           <button type="submit" aria-disabled={state !== null || last.reading || undefined} className={`${PANEL_BUTTON} ${OFF} self-start`} data-start-script="">
             <Play aria-hidden="true" className="size-4 shrink-0" />{t(state === null ? 'studio.script.try.go' : state === 'saving' ? 'studio.script.try.saving' : 'studio.try.start.starting')}
           </button>
-          <SaidHere>{isHeld && <p className="text-label-sm text-destructive" data-script-held="">{t('studio.script.try.held')}</p>}</SaidHere>
+          <SaidHere isResult>{isHeld && <p className="text-label-sm text-destructive" data-script-held="">{t('studio.script.try.held')}</p>}</SaidHere>
           <Refused error={error} />
         </form>
       )}
@@ -168,7 +168,7 @@ function Came({ client, params, step, hrefOf, store, isOther, onLine }: Pick<Tri
   const problem = did?.problem ?? seen?.result?.problem ?? null
   const isBad = isOver && one!.state !== 'done'
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" data-script-try={one?.state ?? 'waiting'}>
+    <div data-press-result="" className="flex min-w-0 flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" data-script-try={one?.state ?? 'waiting'}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         {/* Read out once when it changes */}
         <p role="status" className={`font-medium ${isBad ? 'text-destructive' : ''}`}>{took === null || !isOver ? t(TRY_STATES[one?.state ?? 'waiting']) : t('studio.script.try.took', { state: t(TRY_STATES[one!.state]), time: tookWords(t, took) })}</p>

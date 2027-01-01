@@ -227,7 +227,7 @@ export function CommitNamesView({ commits, accountsStay = false, canEdit, busy, 
             )}
           </div>
         )}
-        <div role="status" className="contents">
+        <div role="status" data-press-result="" className="contents">
           {said?.kind === 'chosen' && <Notice tone="info">{t(SAVED[identity])}</Notice>}
           {said?.kind === 'reminded' && (
             <Notice tone="info">

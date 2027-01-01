@@ -88,7 +88,7 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
         </dl>
       </div>
       {file && !found && <Notice>{t('studio.map.file.notReadable', { name: file.name })}</Notice>}
-      <SaidHere>
+      <SaidHere isResult>
         {found && numbers && <p data-file-found={found.kind}>{found.kind === 'drafts' ? t('studio.map.drafts.found', numbers) : t('studio.map.results.found', { ...numbers, time: formatDateTime(found.body.at) })}</p>}
       </SaidHere>
       {found && (
@@ -98,7 +98,7 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
         </form>
       )}
       <Problem error={error} />
-      <SaidHere>
+      <SaidHere isResult>
         {report?.kind === 'drafts' && <Drafted said={report.said} />}
         {report?.kind === 'checks' && <Checked said={report.said} />}
       </SaidHere>

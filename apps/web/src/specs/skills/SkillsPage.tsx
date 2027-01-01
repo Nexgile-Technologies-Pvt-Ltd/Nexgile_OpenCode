@@ -195,7 +195,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
         {items !== null && <SkillsHome org={org} project={project} items={items} numbers={numbers} onReadNumbers={readNumbers} shown={shown} onShow={show} deeds={deeds} keepProblemOf={keepProblemOf} />}
       </div>
       {said !== null && (
-        <p className="mt-3 text-label-sm text-foreground/70" role="status" data-skills-said="">{said}</p>
+        <p className="mt-3 text-label-sm text-foreground/70" role="status" data-press-result="" data-skills-said="">{said}</p>
       )}
       {/* under the list: before its answer the section would stand high on the page, and be pushed far down by it */}
       {state.status !== 'loading' && projectAllows(project, 'project.manage') && <SkillRatingsSection client={client} orgId={org.orgId} projectId={project.id} />}

@@ -37,7 +37,7 @@ function FileRow({ repository, mayRead, onRead }: { repository: CodeOwnerReposit
         </p>
         {repository.readAt && <p className="text-foreground/70">{t('specs.codeOwners.file.at', { time: formatDateTime(repository.readAt), sha: (repository.commitSha ?? '').slice(0, 7) })}</p>}
         <SpecsProblemNotice problem={problem} />
-        <p role="status" className="empty:hidden" data-code-owners-said="">{said}</p>
+        <p role="status" data-press-result="" className="empty:hidden" data-code-owners-said="">{said}</p>
       </div>
       {mayRead && canBeRead(repository) && <SecondaryButton onClick={read} disabled={busy} aria-label={t('specs.codeOwners.file.againOf', { name: repository.fullName })} data-code-owners-read="">{t(busy ? 'specs.codeOwners.file.reading' : 'specs.codeOwners.file.again')}</SecondaryButton>}
     </li>

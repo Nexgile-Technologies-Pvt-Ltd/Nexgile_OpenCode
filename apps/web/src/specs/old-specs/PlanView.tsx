@@ -283,7 +283,7 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
       </div>
       {unread && <SpecsProblemNotice problem={unread} onRetry={readAgain} />}
       {refused && <SpecsProblemNotice problem={refused} />}
-      <p role="status" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
+      <p role="status" data-press-result="" className="rounded-md bg-accent/10 px-3 py-2 text-label-sm wrap-anywhere empty:hidden" data-old-specs-said="">{said ?? ''}</p>
       <PlanSummary projectId={params.projectId} plan={plan} busy={busy} onStart={() => setDialog('start')} onStop={onStop} onDelete={() => setDialog('delete')} />
       {plan.state !== 'draft' && differences.numbers && (
         <KindBars kinds={differences.numbers.kinds} same={differences.numbers.same} kind={ofKinds ? query.kind : null} hrefOf={differencesHref} />

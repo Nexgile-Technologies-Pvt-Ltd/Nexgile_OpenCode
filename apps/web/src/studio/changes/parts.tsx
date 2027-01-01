@@ -67,8 +67,13 @@ export function FieldMissing({ label, answer }: { label: string; answer: Pick<An
 /**
  * The place of a message that comes later: what is saved, what an answer brought. It is on the page before its first message, and while it is
  * empty it is only out of sight (`sr-only`), not away (`hidden`). Many screen readers pass over a place that comes together with its words.
+ *
+ * `isResult`: it says what came of a press, so it is also brought into the window (`@nexgile/ui/answer-in-sight`). Not for what changes by itself
+ * or while somebody types, such as how many a search finds.
  */
-export const SaidHere = ({ children }: { children: ReactNode }) => <div role="status" className="min-w-0 empty:sr-only">{children}</div>
+export const SaidHere = ({ isResult, children }: { isResult?: boolean; children: ReactNode }) => (
+  <div role="status" data-press-result={isResult ? '' : undefined} className="min-w-0 empty:sr-only">{children}</div>
+)
 
 export const Reading = ({ text }: { text: string }) => <LoadingStatus>{text}</LoadingStatus>
 

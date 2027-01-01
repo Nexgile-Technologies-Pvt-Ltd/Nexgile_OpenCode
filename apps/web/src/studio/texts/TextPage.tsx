@@ -94,7 +94,7 @@ function Change({ client, now, onWritten }: { client: StudioClient; now: StudioT
       <div className="flex min-w-0 flex-wrap items-center gap-3">
         <PrimaryButton type="submit" disabled={busy !== null} data-text-save="">{isBehind ? t('studio.texts.saveOver', { version: version + 1 }) : t('studio.texts.save', { version: version + 1 })}</PrimaryButton>
         {(isBehind || !isSame(fields, newest)) && <SecondaryButton onClick={() => { start(now); setSaid(null) }} disabled={busy !== null} data-text-undo="">{t('studio.texts.undo')}</SecondaryButton>}
-        <SaidHere>{said && <p className="text-label-sm" data-text-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said && <p className="text-label-sm" data-text-said="">{said}</p>}</SaidHere>
       </div>
     </TextForm>
   )

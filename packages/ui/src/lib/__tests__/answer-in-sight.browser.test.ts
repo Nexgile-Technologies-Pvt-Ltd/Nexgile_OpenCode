@@ -193,6 +193,42 @@ describe.skipIf(typeof browser === 'string')('the sentence that answers a press'
     })
   }, 30_000)
 
+  test('also in a box that has no shape of its own, only its content', async () => {
+    for (const kind of ['role="alert"', 'data-press-result']) {
+      const body = FORM.replace('<div id="why" role="alert"></div>', `<div ${kind} style="display: contents"><p id="why" style="margin: 0"></p></div>`)
+      await on(page(body), async (tab) => {
+        await tab.click('#go')
+        await rest(tab)
+        expect(await at(tab)).toEqual({ isSeen: true, moved: 20 })
+      })
+    }
+  }, 30_000)
+
+  test('what came out moves nobody away from the button: whoever goes down a long list keeps their place', async () => {
+    const list = (rows: number, kind: string, goes = '') =>
+      page(`<div id="why" ${kind}></div>${'<div style="height: 30px">An entry</div>'.repeat(rows)}<button id="go">Take back</button><div class="far">More entries</div>`, `${SAYS}
+        ${goes}; document.getElementById('go')?.scrollIntoView({ block: 'end' })`)
+    const removed = "document.getElementById('go').addEventListener('click', ({ target }) => target.remove())"
+    for (const [rows, kind, goes, moves] of [
+      [12, 'data-press-result', '', false],
+      [13, 'data-press-result', '', false],
+      [11, 'data-press-result', '', true],
+      [40, 'data-press-result', '', false],
+      [40, 'data-press-result', removed, false],
+      // the sentence is seen from where the button was
+      [11, 'data-press-result', removed, true],
+      [40, 'role="alert"', '', true],
+    ] as const) {
+      await on(list(rows, kind, goes), async (tab) => {
+        // the entries above have gone up a little
+        const from = await tab.evaluate(() => { scrollBy(0, 30); return scrollY })
+        await tab.click('#go')
+        await rest(tab)
+        expect([rows, kind, (await at(tab)).isSeen, (await at(tab)).moved < from]).toEqual([rows, kind, moves, moves])
+      })
+    }
+  }, 30_000)
+
   test('stays in sight when the page gives the keyboard back to the button; whoever goes back to it by themselves is not moved', async () => {
     const question = `<dialog id="in">Sign in</dialog><div id="why" role="alert"></div><div style="height: 900px"></div><button id="go">Go</button>${'<button>Other</button>'.repeat(3)}`
     const gives = `const go = document.getElementById('go')

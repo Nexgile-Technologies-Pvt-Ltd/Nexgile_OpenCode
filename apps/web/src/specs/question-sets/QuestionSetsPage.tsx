@@ -70,7 +70,7 @@ function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
         {title('sr-only')}
         {/* what waits for a decision is not hidden in a menu */}
         {answers && isAnswerWaiting && <p className="text-label-sm"><ShellLink href={answers.href} className="font-medium text-accent underline-offset-2 hover:underline" data-sets-answers={list.toSettle}>{answers.label}</ShellLink></p>}
-        <p role="status" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-set-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.questionSets.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={questionSetsProblem(state.error)} onRetry={reload} />}
         {list && list.items.length === 0 && (

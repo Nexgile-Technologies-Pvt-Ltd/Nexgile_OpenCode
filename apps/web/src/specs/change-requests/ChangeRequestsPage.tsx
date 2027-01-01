@@ -205,7 +205,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
         <h2 id={`${id}-title`} className="sr-only">{t('specs.changes.title')}</h2>
         {value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
         <SpecsProblemNotice problem={csv.problem} />
-        <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
         {(states.length > 0 || hasSearch) && <div className="flex min-w-0 flex-wrap items-center gap-2">
           {states.length > 0 && <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments="compact" className="flex min-w-0 flex-wrap gap-1">
             {states.map((s) => (

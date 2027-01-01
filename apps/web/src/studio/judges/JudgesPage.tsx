@@ -188,7 +188,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   }, [isReady, open, onShown])
   return (
     <CardLevel.Provider value={2}>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-judges-said="">{said}</p>}</SaidHere>
       <Refused error={error} />
       {library.error !== null && <Problem error={library.error} onRetry={library.again} />}
       {library.error === null && ofProject.error !== null && <Problem error={ofProject.error} onRetry={ofProject.again} />}

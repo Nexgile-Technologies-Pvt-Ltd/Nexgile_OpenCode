@@ -225,7 +225,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
             <SyncOwners view={view} draft={draft} busy={busy !== null} onChange={change} />
 
             <SyncSending orgId={orgId} orgSlug={orgSlug} projectKey={project.key} view={view} owners={draft.owners} client={client} busy={busy !== null} blocked={unsaveable} locale={locale} now={now} readAt={now} onAskStart={() => setStarting(true)} onAskFollow={() => setAsking(true)} onUnfollow={() => void turnOff()} onStop={(forget) => (forget ? setAskingToEnd('writer') : void stop(false))} onRetry={() => void retry()}>
-              <p ref={told} tabIndex={-1} role="status" className="text-label-sm font-medium outline-none wrap-anywhere empty:absolute" data-sync-notice="">{notice}</p>
+              <p ref={told} tabIndex={-1} role="status" data-press-result="" className="text-label-sm font-medium outline-none wrap-anywhere empty:absolute" data-sync-notice="">{notice}</p>
               {said('off')}
               {said('sending')}
             </SyncSending>

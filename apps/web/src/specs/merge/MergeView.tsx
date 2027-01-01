@@ -145,7 +145,7 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
         </span>
       </div>
       {!enabled && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-merge-off="">{t('specs.productMerge.off')}</p>}
-      <div role="status" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-merge-done="">{done}</p>}</div>
+      <div role="status" data-press-result="" className="empty:hidden">{done && <p className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere" data-merge-done="">{done}</p>}</div>
       <SpecsProblemNotice problem={problem ?? failed} onRetry={problem ? again : undefined} />
       <Progress counts={counts} />
       <Sides merge={merge} orgSlug={org.slug} projectKey={project.key} />

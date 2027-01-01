@@ -207,7 +207,7 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
                   </SecondaryButton>
                 )}
               </div>
-              <p ref={told} tabIndex={-1} role="status" className="text-label-sm outline-none wrap-anywhere" data-mapping-notice="">{notice}</p>
+              <p ref={told} tabIndex={-1} role="status" data-press-result="" className="text-label-sm outline-none wrap-anywhere" data-mapping-notice="">{notice}</p>
             </form>
           )}
         </>

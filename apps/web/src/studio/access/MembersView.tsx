@@ -188,7 +188,7 @@ export default function MembersView({ project, files, onReload, client = platfor
                 {value.mayManage && entries.length >= value.limit && <p className="text-label-sm" data-access-full="">{t('studio.access.refused.entries', { max: formatNumber(value.limit) })}</p>}
                 {value.mayManage && <NextWhy value={why} onChange={setWhy} />}
                 <Refused error={refused} />
-                <SaidHere>{said && refused === null && <p className="text-label-sm" data-access-said="">{said}</p>}</SaidHere>
+                <SaidHere isResult>{said && refused === null && <p className="text-label-sm" data-access-said="">{said}</p>}</SaidHere>
                 {entries.length > FEW && (
                   <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
                     <label htmlFor={`${id}-find`} className="text-label-sm font-medium">{t('studio.access.findHere')}</label>

@@ -139,7 +139,7 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
       </div>
       {mayChange && total > 0 && <NextWhy of={`${id}-title`} value={why} onChange={setWhy} />}
       <Refused error={refused} />
-      <SaidHere>{said && refused === null && <p className="text-label-sm" data-unit-people-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && refused === null && <p className="text-label-sm" data-unit-people-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}
       {!value && error === null && <LoadingRows label={t('studio.unit.people.reading')} />}
       {value && (total > 12 || q !== '') && <Find name={`unit-${which}`} label={t('studio.access.findHere')} asked={q} onSearch={setQ} />}

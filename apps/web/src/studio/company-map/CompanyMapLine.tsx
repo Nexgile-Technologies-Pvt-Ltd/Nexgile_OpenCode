@@ -83,7 +83,7 @@ function Line({ client, project, version, isMap, onReload, of, again }: CompanyM
         {newer.length > 0 && <p className="text-secondary wrap-anywhere" data-map-changed="">{t('studio.companyMap.line.changed', { names: names(t, newer) })}{has}</p>}
         {gone.length > 0 && <p className="wrap-anywhere" data-map-gone={gone.length}>{t('studio.companyMap.line.gone', { ...counted(gone.length), names: names(t, gone) })}</p>}
         {copies.length > 0 && isOffered && isMap && <p className="text-secondary wrap-anywhere" data-map-offers={offers.length}>{offered}</p>}
-        <SaidHere>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="font-medium" data-map-said="">{said}</p>}</SaidHere>
         {refused}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-2">

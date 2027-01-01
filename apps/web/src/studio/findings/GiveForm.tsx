@@ -130,7 +130,7 @@ export function GiveForm({ client, orgId, finding, mayEdit, onChanged }: GiveFor
       )}
       {people.error !== null && <Problem error={people.error} reading={people.reading} onRetry={people.again} />}
       <Refused error={error} />
-      <SaidHere>{isSaved && <p className="text-label-sm" data-give-saved="">{t('studio.findings.give.saved')}</p>}</SaidHere>
+      <SaidHere isResult>{isSaved && <p className="text-label-sm" data-give-saved="">{t('studio.findings.give.saved')}</p>}</SaidHere>
     </form>
   )
 }

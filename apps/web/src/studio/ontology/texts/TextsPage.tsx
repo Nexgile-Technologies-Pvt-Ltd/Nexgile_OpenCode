@@ -176,7 +176,7 @@ function Texts({ client, params, mayEdit, place, onPlace, onChanged }: TextsPage
       {round && <RoundPart round={round} busy={busy} onWork={mayEdit ? (what) => void then(async () => { await store.work(what); return true }, () => null, () => title.current) : null} />}
       {aboutError !== null && <Problem error={aboutError} problemOf={textsProblem} onRetry={() => void store.again()} />}
       {(error?.doing === 'stop' || error?.doing === 'go_on' || error?.doing === 'measure' || error?.doing === 'take_all') && <Problem error={error.error} problemOf={textsProblem} />}
-      <SaidHere>{done && <p className="rounded-lg bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-texts-did="">{done}</p>}</SaidHere>
+      <SaidHere isResult>{done && <p className="rounded-lg bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-texts-did="">{done}</p>}</SaidHere>
       <div className="grid min-w-0 items-start gap-4 min-[70rem]:grid-cols-[minmax(0,1fr)_33.5rem]">
         <div className="flex min-w-0 flex-col gap-4">
           {call && list && (

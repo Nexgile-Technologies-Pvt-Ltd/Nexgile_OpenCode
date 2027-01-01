@@ -344,7 +344,7 @@ function ClosedPlace({ orgId, connection, place, client, onChecked }: CheckProps
           <SecondaryButton className="min-h-8 !px-3 !text-label-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50" aria-disabled={busy || undefined} aria-label={t('specs.knowledge.places.closed.checkOf', { name: place.name })} onClick={() => void check()} data-place-check="">
             {t(busy ? 'specs.knowledge.places.closed.checking' : 'specs.knowledge.places.closed.check')}
           </SecondaryButton>
-          <span role="status">{said}</span>
+          <span role="status" data-press-result="">{said}</span>
         </div>
       )}
       <SpecsProblemNotice problem={problem} />
@@ -414,7 +414,7 @@ function OtherSite({ orgId, connection, client, onFound }: CheckProps & { onFoun
         <SecondaryButton className="min-h-9 !px-3 !text-label-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50" aria-disabled={busy || undefined} onClick={() => void find()} data-place-find="">
           {t(busy ? 'specs.knowledge.places.address.looking' : 'specs.knowledge.places.address.look')}
         </SecondaryButton>
-        <span role="status" className="min-w-0 wrap-anywhere" data-place-address-said="">
+        <span role="status" data-press-result="" className="min-w-0 wrap-anywhere" data-place-address-said="">
           {said}
         </span>
       </div>

@@ -117,7 +117,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
           </div>
         )}
       </div>
-      <p role="status" className="empty:sr-only rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere" data-sources-done="">
+      <p role="status" data-press-result="" className="empty:sr-only rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere" data-sources-done="">
         {done && <>{done.words}{done.key !== null && <>{' '}<ShellLink href={sourcesPath(slug, done.key)} className={LINK}>{t('companyMap.sources.done.look')}</ShellLink></>}</>}
       </p>
       <Changes read={changes} onChanged={read.again} />

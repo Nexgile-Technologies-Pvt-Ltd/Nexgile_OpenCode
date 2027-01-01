@@ -167,7 +167,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
                 {value.enabled && project.allowed.includes('document.edit') && <SecondaryButton onClick={() => setDialog({ kind: 'delete' })} data-upgrade-delete="">{t('specs.upgrades.delete')}</SecondaryButton>}
               </div>
             </div>
-            <div role="status" className="empty:hidden">
+            <div role="status" data-press-result="" className="empty:hidden">
               {said && <p ref={saidLine} tabIndex={-1} className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere focus:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-upgrade-done="">{said}</p>}
             </div>
             <SpecsProblemNotice problem={problem} />

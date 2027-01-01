@@ -108,7 +108,7 @@ export default function SharePanel({ chatId, isWorking, share, most, store, plac
           </ul>
         )}
         {share && <LinkRow url={`${window.location.origin}${sharedChatPath(place.orgSlug, share.id)}`} />}
-        <p role="status" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-share-said="">{said}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm text-secondary' : 'sr-only'} data-share-said="">{said}</p>
         {problem && <p role="alert" className="text-label-sm text-destructive wrap-anywhere" data-share-problem="">{t(problem.key, problem.values)}</p>}
       </section>
       {(most !== 'nobody' || share) && <LookCard key={share?.id ?? 'new'} chatId={chatId} isWorking={isWorking} hides={hides} revision={share?.revision ?? null} onHides={onHides} isAskable={isAskable(share, draft?.can ?? null)} store={store} problemOf={shareProblem} onTitle={setSeenTitle} />}

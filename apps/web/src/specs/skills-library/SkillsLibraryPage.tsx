@@ -272,7 +272,7 @@ export function LibrarySettingsForm({ settings, who, saving, problem, saved, loc
           <PrimaryButton className={SPECS_CONTROL} type="submit" disabled={!changed || saving} aria-disabled={!changed || saving} data-library-settings-save="">
             {saving ? t('specs.skillsLibrary.settings.saving') : t('specs.skillsLibrary.settings.save')}
           </PrimaryButton>
-          <p role="status" className="text-label-sm text-foreground/70" data-library-settings-saved={saved ? 'yes' : ''}>
+          <p role="status" data-press-result="" className="text-label-sm text-foreground/70" data-library-settings-saved={saved ? 'yes' : ''}>
             {saved ? t('specs.skillsLibrary.settings.saved') : when ? t('specs.skillsLibrary.settings.updatedAt', { when }) : ''}
           </p>
         </div>

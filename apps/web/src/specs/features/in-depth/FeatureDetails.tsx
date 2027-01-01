@@ -145,7 +145,7 @@ export function FeatureDetails({ sheet, feature, facts, below, isReading, number
                 </div>
               )}
               {/* there before it says something: a screen reader reads what changes in it */}
-              <p className={said ? `text-label-sm ${said.tone === 'refused' ? 'text-destructive' : 'text-secondary'}` : 'sr-only'} role="status" data-about-said={said?.tone ?? ''}>{said?.text}</p>
+              <p className={said ? `text-label-sm ${said.tone === 'refused' ? 'text-destructive' : 'text-secondary'}` : 'sr-only'} role="status" data-press-result="" data-about-said={said?.tone ?? ''}>{said?.text}</p>
             </section>
           )}
         </div>

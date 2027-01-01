@@ -108,7 +108,7 @@ export function UseNumberDialog({ place: { client, orgId }, page, onSaved, onOld
             {offer.noDays !== null && <p className="basis-full text-label-sm text-secondary wrap-anywhere" dir="auto" data-no-days="">{offer.noDays}</p>}
           </div>
         )}
-        <div role="status" className="text-label-sm empty:hidden" data-page-says="">{tried !== null && (before === null ? t('web.data.number.tried') : t('web.data.number.triedBeside', { value: before }))}</div>
+        <div role="status" data-press-result="" className="text-label-sm empty:hidden" data-page-says="">{tried !== null && (before === null ? t('web.data.number.tried') : t('web.data.number.triedBeside', { value: before }))}</div>
         {tried !== null && <DataAnswerCard card={tried} hasTitle isStatementClosed />}
         {tried !== null && (
           <p className="text-label-sm text-secondary" data-number-then="">

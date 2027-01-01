@@ -305,7 +305,7 @@ function BillingEmail({ view, onSaved }: { view: BillingViewData; onSaved(email:
       />
       <div className="flex flex-wrap items-center gap-3 lg:mt-6">
         <SecondaryButton type="submit" className="min-h-9 max-sm:w-full" aria-disabled={saving || !changed} data-billing-email-save="">{saving ? t('web.settings.billing.emailSaving') : t('web.settings.billing.emailSave')}</SecondaryButton>
-        <span role="status" className="text-label-sm text-foreground/70">{saved ? t('web.settings.billing.emailSaved') : ''}</span>
+        <span role="status" data-press-result="" className="text-label-sm text-foreground/70">{saved ? t('web.settings.billing.emailSaved') : ''}</span>
       </div>
       <ProblemNotice problem={problem && problem.key !== 'web.settings.billing.emailInvalid' ? problem : null} />
     </form>

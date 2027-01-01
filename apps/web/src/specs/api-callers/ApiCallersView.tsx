@@ -144,7 +144,7 @@ export function Callers({ callers, asking, problem, said, onLook, onOpen }: Call
     <section className="flex min-w-0 flex-col gap-6" aria-label={t('specs.apiCallers.label')} data-api-callers={isEmpty ? 'empty' : 'known'}>
       <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.apiCallers.intro')}</p>
       <SpecsProblemNotice problem={problem && { ...problem, field: undefined }} />
-      <div role="status" className="empty:hidden" data-api-callers-said={said ?? ''}>{said && <Notice tone="info">{t(said)}</Notice>}</div>
+      <div role="status" data-press-result="" className="empty:hidden" data-api-callers-said={said ?? ''}>{said && <Notice tone="info">{t(said)}</Notice>}</div>
       <CodeLook callers={callers} asking={asking} onLook={onLook} />
       <Logs callers={callers} onOpen={onOpen} />
       {!callers.isReadable && <Notice tone="info"><span data-api-callers-unreadable="">{t('specs.apiCallers.unreadable')}</span></Notice>}

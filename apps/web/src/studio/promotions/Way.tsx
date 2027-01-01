@@ -295,7 +295,7 @@ export function Way({ client, params, orgSlug, around, news, last, onChanged }: 
           {(may.change || ways.length > 0) && <ShellLink href={studioWaysPath(orgSlug)} className={LINK} data-to-ways="">{t(may.change ? 'studio.ways.manage' : 'studio.ways.see')}</ShellLink>}
         </div>
       </div>
-      <SaidHere>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said !== '' && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm" data-way-said="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} reading={reading} />}
       {problem && !problem.silent && <div data-way-refused={problem.key}><RequestError problem={problem} /></div>}
       {steps.length === 0 && <p className="text-label" data-no-way="">{t(ways.length === 0 ? (may.change ? 'studio.ways.emptyMake' : 'studio.ways.empty') : 'studio.ways.goesNone')}</p>}

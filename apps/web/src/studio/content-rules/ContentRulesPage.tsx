@@ -197,7 +197,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
           )}
         </div>
       </header>
-      <SaidHere>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-rules-done="">{said}</p>}</SaidHere>
+      <SaidHere isResult>{said && <p className="rounded-md bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere" data-rules-done="">{said}</p>}</SaidHere>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!page && error === null && <LoadingRows label={t('studio.contentRules.reading')} />}
       {page && isKeyOpen && <Key client={client} orgId={orgId} onSay={setSaid} onChanged={again} />}

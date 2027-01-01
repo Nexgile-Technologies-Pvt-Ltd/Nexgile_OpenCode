@@ -136,7 +136,7 @@ function Change({ open, change, ctx, at, missed, onUse, onGo }: { open: OpenValu
         </p>
         {change.kind === 'rule' && <Rule change={change} />}
       </header>
-      {outcome && <p role="status" className="value-change-outcome" data-tone={outcome.tone}>{outcome.words}</p>}
+      {outcome && <p role="status" data-press-result="" className="value-change-outcome" data-tone={outcome.tone}>{outcome.words}</p>}
       {change.meaning === 'silent' && allowed.includes('change') && untold.length > 1 && (
         <SecondaryButton
           className="value-change-tick-all" disabled={isLocked} data-value-tick-all

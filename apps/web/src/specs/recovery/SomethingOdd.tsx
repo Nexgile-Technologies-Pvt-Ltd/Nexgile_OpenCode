@@ -63,7 +63,7 @@ export function SomethingOdd({ products, orders, place, onUse = null, onRead = (
           ))}
         </ul>
       )}
-      <p role="status" className="text-label-sm wrap-anywhere empty:sr-only" data-odd-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm wrap-anywhere empty:sr-only" data-odd-said="">{said}</p>
       <SpecsProblemNotice problem={problem} onRetry={onRead} />
       {orders.length > 0 && (
         <div className="flex min-w-0 flex-col gap-2 text-label-sm" data-odd-orders={orders.length}>

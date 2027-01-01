@@ -194,7 +194,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
       {program && (
         <div className="flex min-w-0 flex-col gap-4" data-lost-program-page={program.id} aria-busy={busy}>
           {!program.enabled && <OffNotice />}
-          <p ref={saidLine} role="status" tabIndex={-1} className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:sr-only" data-lost-said={said?.key ?? ''}>{said && t(said.key, said.values)}</p>
+          <p ref={saidLine} role="status" data-press-result="" tabIndex={-1} className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:sr-only" data-lost-said={said?.key ?? ''}>{said && t(said.key, said.values)}</p>
           <LostProblemNotice problem={problem} orgSlug={org.slug} />
           <AboutPanel program={program} onChange={() => setDialog({ kind: 'program' })} onDelete={() => setDialog({ kind: 'delete-program' })} />
           {((program.enabled && usesAi) || program.session) && (

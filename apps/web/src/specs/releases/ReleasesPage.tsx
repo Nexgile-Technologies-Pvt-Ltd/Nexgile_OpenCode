@@ -190,7 +190,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
     <ProjectFrame orgSlug={org.slug} project={project} current="releases" own={own}>
       <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-releases="">
         <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="sr-only">{t('specs.releases.title')}</h2>
-        <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-releases-said="">{said}</p>
+        <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-releases-said="">{said}</p>
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.releases.loading')} />}
         {list.status === 'error' && <SpecsProblemNotice problem={releaseProblem(list.error)} onRetry={() => void reads.load()} />}
         {list.status === 'ready' && list.items.length === 0 && (

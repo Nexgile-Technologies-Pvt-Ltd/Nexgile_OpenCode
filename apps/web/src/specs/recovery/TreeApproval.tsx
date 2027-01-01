@@ -436,7 +436,7 @@ function TreeCard({ org, project, client, params, tree, features, store, isReadi
       {stuck && <NotStored stuck={stuck} features={features} store={store} onSaid={say} />}
       <SpecsProblemNotice problem={undo.problem} />
       <div className={said || isSaving || changing !== null ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1' : 'contents'}>
-        <p role="status" className={said ? `min-w-0 flex-1 text-label-sm wrap-anywhere ${said.isRefused ? 'text-destructive' : 'text-secondary'}` : 'sr-only'} data-tree-said={said ? (said.isRefused ? 'refused' : 'done') : undefined}>{said?.text}</p>
+        <p role="status" data-press-result="" className={said ? `min-w-0 flex-1 text-label-sm wrap-anywhere ${said.isRefused ? 'text-destructive' : 'text-secondary'}` : 'sr-only'} data-tree-said={said ? (said.isRefused ? 'refused' : 'done') : undefined}>{said?.text}</p>
         {isSaving && <span className="inline-flex items-center gap-1.5 text-label-sm text-secondary" data-tree-saving=""><LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />{t('specs.recovery.tree.saving')}</span>}
         {!isReading && tree.allowed.includes('undo') && (said || changing !== null) && !stuck && (
           <button type="button" className={`inline-flex items-center gap-1.5 text-label-sm ${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} disabled={undo.busy} onClick={() => void undo.send(async () => { await store.undo(); say(t('specs.recovery.tree.undone')) })} data-tree-undo=""><Undo2 aria-hidden="true" className="size-4" />{t('specs.recovery.tree.undo')}</button>

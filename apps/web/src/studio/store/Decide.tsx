@@ -86,7 +86,7 @@ export function Decide({ client, entry, version, onChanged }: { client: StudioCl
   if (words === null && buttons.length === 0 && !other) return null
   return (
     <section aria-label={t('studio.store.say.label')} className={CARD} data-store-decide={entry.withdrawn ? 'withdrawn' : state}>
-      <SaidHere>{words !== null && <p dir="auto" className="text-label wrap-anywhere">{words}</p>}</SaidHere>
+      <SaidHere isResult>{words !== null && <p dir="auto" className="text-label wrap-anywhere">{words}</p>}</SaidHere>
       {!entry.withdrawn && decided?.reason && <blockquote dir="auto" className="border-s-2 border-border ps-3 text-label-sm whitespace-pre-line wrap-anywhere" data-store-reason="">{written(decided.reason)}</blockquote>}
       {other && <p className="text-label-sm"><ShellLink href={studioStoreEntryPath(slug, entry.id, { version: other === entry.newest ? null : String(other.number) })} className={LINK} data-store-other={other.number}>{t(other === entry.newest ? 'studio.store.say.approvedOne' : other.state === 'waiting' ? 'studio.store.say.waitingOne' : 'studio.store.say.refusedOne', { number: other.number })}</ShellLink></p>}
       <Refused error={error} />

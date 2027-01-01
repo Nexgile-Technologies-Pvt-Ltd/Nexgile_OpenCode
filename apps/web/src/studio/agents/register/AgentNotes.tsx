@@ -127,7 +127,7 @@ export function AgentNotes({ client, orgId, item, title, names, headingId, versi
               </tbody>
             </table>
           )}
-          <SaidHere>{isDone && <p className="text-label-sm" data-notes-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
+          <SaidHere isResult>{isDone && <p className="text-label-sm" data-notes-done="">{t('studio.registry.note.doneHere')}</p>}</SaidHere>
           <p className="text-label-sm text-secondary">{t('studio.registry.notes.belong')}</p>
           {value.history.length > 0 && <Past history={value.history} />}
         </>

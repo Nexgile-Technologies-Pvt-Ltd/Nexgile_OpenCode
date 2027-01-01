@@ -141,7 +141,7 @@ function Report({ org, project, client, runId, others }: PageProps & { runId: st
           {clean > 0 && <ShellLink href={`${readHref}#take-over-clean`} className={`${PRIMARY_BUTTON_CLASS} gap-2`} data-report-accept={clean}><Check aria-hidden="true" className="size-4 shrink-0" />{t(`${K}.act.accept`, { count: clean, formatted: formatNumber(clean) })}</ShellLink>}
         </div>}
       </header>
-      <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-report-status="">{said}</p>
+      <p role="status" data-press-result="" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-report-status="">{said}</p>
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
       {report.early && <WhatIsMissing report={report} place={place} />}
       <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

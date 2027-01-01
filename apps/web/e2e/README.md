@@ -197,6 +197,19 @@ something else, `new`: another field stands in its place, `gone`: there is none)
 nobody wrote, and which showed for a moment what had stood there before the change. A field of a form that closes with the change is `gone`
 rightly. The pages are slower and a form counts as changed for that moment, so tests may be red with it.
 
+### What is seen after a press
+
+```bash
+NEXGILE_E2E_SEEN_AFTER=/tmp/seen.jsonl bun run test:e2e:web -- studio/home.e2e.ts --project=chromium
+```
+
+A result that is written below its button can stand outside the window, and the person presses again. With this switch each press that changed
+something compares the window before it with the window 1.5 seconds after its last answer (`support/seen-after.ts`), and is a line of the log. Look at
+the lines whose `what` is `nothing` (nothing in the window is different) or `below` (all that is different stands below the button, so it is not seen
+from the lower edge of the window; a test brings the button to the middle). `soon` says that the test went on at once, and that says nothing. The repair is mostly
+`data-press-result` on the place of the result, in Studio `<SaidHere isResult>`: the page then brings it into the window by itself
+(`@nexgile/ui/answer-in-sight`).
+
 ### Wider spaces, a contrast theme, and what is too pale
 
 ```bash

@@ -308,7 +308,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
             )}
             {interview.state !== 'draft' && interview.questions.length > 0 && <SentQuestions interview={interview} place={place} actions={actions} />}
             <SpecsProblemNotice problem={problem} />
-            <p role="status" className="text-label-sm empty:sr-only" data-interview-said="">{said}</p>
+            <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-interview-said="">{said}</p>
             <div className="flex min-w-0 flex-wrap gap-2">
               {interview.state === 'draft' && <PrimaryButton className="min-h-11" disabled={busy} aria-disabled={busy} onClick={() => send(true)} data-interview-send="">{t('specs.expertInterviews.page.send')}</PrimaryButton>}
               {interview.state === 'draft' && <SecondaryButton className="min-h-11" disabled={busy || !changed} onClick={() => send(false)} data-interview-save="">{t('specs.expertInterviews.page.save')}</SecondaryButton>}

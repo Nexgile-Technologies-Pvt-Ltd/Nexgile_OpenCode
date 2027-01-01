@@ -97,7 +97,7 @@ export default function NotesPage() {
             ))}
           </fieldset>
         )}
-        <p role="status" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
+        <p role="status" data-press-result="" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
         {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={noteProblem} />}
         {items === null && rows.error === null && <LoadingRows label={t('companyMap.notes.loading')} />}
         {items?.length === 0 && !rows.isOther && <ListEmpty icon={FileText} title={t(isNothing ? 'companyMap.notes.none.title' : 'companyMap.notes.none.found')}>{isNothing && t('companyMap.notes.none.about')}</ListEmpty>}

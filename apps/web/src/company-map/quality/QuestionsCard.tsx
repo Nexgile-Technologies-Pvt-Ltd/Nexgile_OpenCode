@@ -53,7 +53,7 @@ export function QuestionsCard({ client, org, value, stamp, only, onOnly, onChang
         {value.may.write && <SecondaryButton aria-haspopup="dialog" className="gap-1.5 max-sm:min-h-11" disabled={isFull} onClick={() => setDialog({ question: null })} data-add-question=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.quality.questions.add')}</SecondaryButton>}
       </div>
       {isFull && <p className="text-label-sm text-secondary">{t('companyMap.quality.refused.tooMany')}</p>}
-      <p role="status" className="text-label-sm text-secondary empty:hidden" data-question-said="">{said}</p>
+      <p role="status" data-press-result="" className="text-label-sm text-secondary empty:hidden" data-question-said="">{said}</p>
       {(value.questions >= SEARCH_FROM || text !== '' || only !== '') && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <ListSearch label={t('companyMap.quality.questions.search')} value={text} onChange={setText} />

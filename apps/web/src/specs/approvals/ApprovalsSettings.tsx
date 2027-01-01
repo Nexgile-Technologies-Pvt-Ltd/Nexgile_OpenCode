@@ -173,7 +173,7 @@ export function ApprovalsSettingsView({ templates, chosen, canChoose, canManage,
           {t('specs.approvals.templates.defaultHint')}
           {!canChoose && ` ${t('specs.approvals.templates.defaultReadOnly')}`}
         </p>
-        <div role="status" className="text-label-sm empty:hidden">{saved && t('specs.approvals.templates.chosen')}</div>
+        <div role="status" data-press-result="" className="text-label-sm empty:hidden">{saved && t('specs.approvals.templates.chosen')}</div>
         <SpecsProblemNotice problem={problem} />
       </section>
       <section aria-labelledby={`${id}-list`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-approval-templates={templates.length}>

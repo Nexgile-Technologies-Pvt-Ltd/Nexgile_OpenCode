@@ -479,7 +479,7 @@ export function WritingBoard({ org, project, client, params, run, userId, seq, i
       {notices}
       {lost && !isOutOfReach(lost) && <SpecsProblemNotice problem={lost} onRetry={readAgain} />}
       {goneSince !== null && isOutOfReach(lost) && <Notice tone="info"><span data-work-gone="">{t('specs.recovery.work.gone', { time: formatDateTime(goneSince) })} <button type="button" className={SPECS_LINK_ACTION} onClick={readAgain}>{t('specs.recovery.work.goneAgain')}</button></span></Notice>}
-      <p role="status" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
+      <p role="status" data-press-result="" className="rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm wrap-anywhere empty:sr-only" data-work-status="">{said}</p>
       <SaidOnceAMinute words={words} />
       {!work ? (
         error ? <SpecsProblemNotice problem={recoveryProblem(error)} onRetry={readAgain} /> : <SkeletonRows rows={8} label={t('specs.recovery.work.loading')} />

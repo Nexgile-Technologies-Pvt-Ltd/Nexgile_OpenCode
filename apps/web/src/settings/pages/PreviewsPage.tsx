@@ -268,7 +268,7 @@ function RulesForm({ orgId, isPersonal, saved, said, onEdited, onSaved }: { orgI
         <ProblemNotice problem={problem} />
         <div className="flex flex-wrap items-center gap-3">
           <PrimaryButton type="submit" disabled={isBusy || !isChanged}>{t('web.settings.previews.save')}</PrimaryButton>
-          <span role="status" data-preview-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
+          <span role="status" data-press-result="" data-preview-rules-said className="text-label-sm text-secondary">{said ?? ''}</span>
         </div>
       </SettingsCard>
       {isAsked && (

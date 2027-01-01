@@ -190,7 +190,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
           </div>
         )}
       </div>
-      <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-week-said="">{said}</p>
+      <p role="status" data-press-result="" className={said ? 'text-label-sm' : 'sr-only'} data-week-said="">{said}</p>
       {editing ? (
         <WeekEditor
           markdown={editing.markdown}

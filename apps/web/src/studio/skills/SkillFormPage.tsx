@@ -149,7 +149,7 @@ function Form({ client, now }: FormProps) {
         <PrimaryButton type="submit" disabled={disabled} aria-busy={disabled} data-skill-save="">{!skill ? t('studio.skills.form.make') : t(behind ? 'studio.texts.saveOver' : 'studio.texts.save', { version: number })}</PrimaryButton>
         {!isEqual && <SecondaryButton onClick={() => { setFields(start); setFiles(before); setAsked(false); setMissing([]); keepUnsent(place, null) }} disabled={disabled} data-skill-undo="">{t('studio.texts.undo')}</SecondaryButton>}
         <p className="min-w-0 text-label-sm text-secondary">{t('studio.skills.form.waits')}</p>
-        <SaidHere>{said !== null && <p className="text-label-sm" data-skill-said="">{said}</p>}</SaidHere>
+        <SaidHere isResult>{said !== null && <p className="text-label-sm" data-skill-said="">{said}</p>}</SaidHere>
       </div>
     </form>
   )

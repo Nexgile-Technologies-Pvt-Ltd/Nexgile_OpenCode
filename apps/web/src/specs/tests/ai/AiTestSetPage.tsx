@@ -235,7 +235,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
         </div>
       </div>
       {!isOn && <Notice tone="info">{t('specs.ai.sets.off')}</Notice>}
-      <p ref={status} role="status" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-ai-said="">{said ? t(said.words.key, said.words.values) : ''}</p>
+      <p ref={status} role="status" data-press-result="" tabIndex={-1} className="rounded-md bg-accent/10 px-3 py-2 text-label-sm outline-none wrap-anywhere empty:hidden" data-ai-said="">{said ? t(said.words.key, said.words.values) : ''}</p>
       <TestsProblemNotice problem={action.problem} />
       <OtherModel set={set} at={at} />
 
