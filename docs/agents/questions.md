@@ -177,7 +177,10 @@ FROM customer GROUP BY region
 - **`FROM` and `JOIN` only name the tables by whose columns it is split or chosen.** Each number brings its own rows, so nothing counts twice, whatever is named there. Without a split the query needs no table at all.
 - **Days are written without a column**, because each sum has a day of its own: `date_trunc('month')` and `during('last quarter')`. `ordered_on` in their place is refused when one of the sums counts by another day.
 - **A line without a name** holds what belongs to none of the others, such as the orders of a customer whom the CRM does not know. It stays in the answer, so the lines add up to the whole.
-- **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `EXISTS`, `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
+- **What is refused, with the reason:** a sum of one's own beside it (`sum(x)` goes through the rows of one table), `SELECT DISTINCT`, groups by `CASE`, a split that would count something twice, and a question with more than 24 sums in all its numbers.
+- **`EXISTS` chooses which rows count:** "turnover of the customers with an open complaint". Each of the sums needs a way to the customer.
+- **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
+- **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
 
 ### Amounts in several currencies

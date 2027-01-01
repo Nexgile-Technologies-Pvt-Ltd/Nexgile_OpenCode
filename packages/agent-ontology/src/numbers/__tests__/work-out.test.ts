@@ -42,6 +42,14 @@ describe('a number over several sources', () => {
     const spans = await Promise.all((['year', 'quarter', 'month', 'week', 'day'] as const).map(async (day) => Object.keys((await of('turnover', { day })).values)))
     expect(spans).toEqual([['2026'], ['2026-Q4'], ['2026-10', '2026-11', '2026-12'], ['2026-W41', '2026-W44', '2026-W47', '2026-W52'], ['2026-10-05', '2026-10-31', '2026-11-01', '2026-11-20', '2026-12-24'].sort()].map((all) => all.sort()) as string[][])
   })
+  test('has no days where the map knows of none that all of it share, whoever asks for them, and no source hears of it', async () => {
+    const map = company()
+    const memory = new Memory(map, rows())
+    const own = { ...checked(map, 'claims-per-thousand'), noDays: 'The sources go by two clocks.' }
+    for (const wanted of [{ ...WHOLE, day: 'month' as const }, { ...WHOLE, days: [{ from: '2026-10-01', to: '2026-10-31' }] }]) await expect(workOut([own], [wanted], memory)).rejects.toThrow('The sources go by two clocks.')
+    expect(memory.asked).toEqual([])
+    expect((await workOut([own], [WHOLE], memory)).lines).toHaveLength(1)
+  })
   test('counts every row of its own table once, and a claim of three letters once', async () => {
     expect((await of('claims', { digits: 0 })).values).toEqual({ '': '3' })
     // in each month in which a letter of it came

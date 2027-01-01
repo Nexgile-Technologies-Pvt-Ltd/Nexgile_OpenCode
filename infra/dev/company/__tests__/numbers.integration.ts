@@ -2,7 +2,7 @@
  * Numbers that lie in several systems of Lumina Lamps (ACR-7, #2462): worked out from the right map, over the plan that every question takes, and held against a count by hand (`by-hand.ts`) for
  * every group.
  *
- * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md).
+ * It needs a PostgreSQL of this machine in TEST_DATABASE_URL (docs/cloud/database.md). With COMPANY_TEST_KINDS=1 the ERP is a SQL Server and Support a MySQL (`own-kinds.ts`).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
@@ -20,12 +20,16 @@ import { installInPostgres, removeFromPostgres } from '../install.ts'
 import { LAST_DAY } from '../numbers.ts'
 import { filesOfRightMap } from '../right-map.ts'
 import { makeCompany } from '../truth.ts'
+import { ownKinds } from './own-kinds.ts'
 
 const adminUrl = process.env.TEST_DATABASE_URL
 if (!adminUrl) throw new Error('TEST_DATABASE_URL is missing: a PostgreSQL of this machine (docs/cloud/database.md)')
 const database = `lumina_numbers_${randomBytes(4).toString('hex')}`
 const company = makeCompany({ size: 'small' })
 const hand = new ByHand(company, LAST_DAY)
+const kinds = ownKinds(company)
+/** How the check of SQL names them. */
+const DIALECTS = { postgresql: 'postgres', sqlserver: 'sqlserver', mysql: 'mysql' } as const
 
 const text = new TextEncoder()
 const files = filesOfRightMap()
@@ -102,9 +106,11 @@ beforeAll(async () => {
   // an account that can read, and a connection that cannot write even if the account could
   client = new pg.Client({ connectionString: made.readerUrl, options: '-c default_transaction_read_only=on' })
   await client.connect()
-  way = await openWay(client)
-}, 120_000)
+  way = await openWay(client, kinds ? await kinds.start() : {})
+}, 400_000)
 afterAll(async () => {
+  await way?.close()
+  await kinds?.remove()
   await client?.end()
   await removeFromPostgres(adminUrl, database)
 })
@@ -211,5 +217,6 @@ describe('no number comes out of', () => {
 
 test('every statement that went to a system only reads', () => {
   expect(way.statements.length).toBeGreaterThan(100)
-  for (const { text } of way.statements) expect({ text, problem: sqlProblem(text, 'postgres') }).toEqual({ text, problem: null })
+  expect([...new Set(way.statements.map(({ engine }) => engine))].sort()).toEqual(kinds ? ['mysql', 'postgresql', 'sqlserver'] : ['postgresql'])
+  for (const { text, engine } of way.statements) expect({ text, problem: sqlProblem(text, DIALECTS[engine as keyof typeof DIALECTS]) }).toEqual({ text, problem: null })
 })
