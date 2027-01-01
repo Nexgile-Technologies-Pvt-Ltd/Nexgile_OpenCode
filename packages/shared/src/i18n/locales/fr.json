@@ -19023,6 +19023,7 @@
   "web.invite.wrongEmail": "Cette invitation est destinée à une autre adresse e-mail.",
   "web.keptTyping.body": "Votre session s’est terminée avant l’envoi : le texte n’est pas encore enregistré. Remettez-le ou copiez-le.",
   "web.keptTyping.close": "Retirer",
+  "web.keptTyping.closed": "Le formulaire s’est fermé pendant que vous écriviez : quelqu’un a été plus rapide, ou ce dont il s’agissait n’existe plus. Rien de ceci n’a été envoyé. Copiez-le si vous en avez encore besoin.",
   "web.keptTyping.copied": "Copié",
   "web.keptTyping.copy": "Copier",
   "web.keptTyping.copyFailed": "Ce navigateur ne l’a pas copié. Sélectionnez le texte et copiez-le vous-même.",

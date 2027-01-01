@@ -17703,6 +17703,7 @@
   "web.invite.wrongEmail": "この招待は別のメールアドレス宛てです。",
   "web.keptTyping.body": "送信前にサインインが終了したため、まだ保存されていません。元に戻すか、コピーしてください。",
   "web.keptTyping.close": "削除",
+  "web.keptTyping.closed": "入力中にフォームが閉じました。ほかの人が先に対応したか、対象がなくなったためです。この内容は送信されていません。必要な場合はコピーしてください。",
   "web.keptTyping.copied": "コピーしました",
   "web.keptTyping.copy": "コピー",
   "web.keptTyping.copyFailed": "このブラウザーではコピーできませんでした。テキストを選択して手動でコピーしてください。",

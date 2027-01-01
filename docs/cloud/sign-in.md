@@ -92,6 +92,10 @@ words again when it is opened. The card with them can be made small when it lies
 searches, passwords and codes are not kept, and a file that was chosen has to be chosen again. Only the same person sees the
 words; signing out, or closing the tab, forgets them. When somebody else signs in instead, the page is loaded anew.
 
+The same card, on the same pages, has the words of a form that closed while its person still wrote in it, because a colleague answered the
+question first, ended it, or took away what it was about (`apps/web/src/shell/closed-typing.ts`). Whoever sent the form, or closed it themselves
+with a button, Escape or Back, gets no card; whoever sent it a moment too late, so that the server refused it, does.
+
 Revoking a session sends a `session_revoked` notification (`{ session_id, user_id, reason }`, through `pg_notify`
 when the change commits); PLT-08 listens for it and closes that session's gateway connections.
 

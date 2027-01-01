@@ -19023,6 +19023,7 @@
   "web.invite.wrongEmail": "Questo invito è per un altro indirizzo email.",
   "web.keptTyping.body": "L'accesso è scaduto prima dell'invio, quindi non è ancora salvato. Rimettilo o copialo.",
   "web.keptTyping.close": "Rimuovilo",
+  "web.keptTyping.closed": "Il modulo si è chiuso mentre scrivevi: qualcuno è stato più veloce, o ciò di cui si trattava non c’è più. Nulla di tutto questo è stato inviato. Copialo se ti serve ancora.",
   "web.keptTyping.copied": "Copiato",
   "web.keptTyping.copy": "Copia",
   "web.keptTyping.copyFailed": "Questo browser non l'ha copiato. Seleziona il testo e copialo tu.",

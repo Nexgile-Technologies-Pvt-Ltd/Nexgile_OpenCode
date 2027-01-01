@@ -58,6 +58,7 @@ import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComm
 import { ShellLink, SkeletonRows } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
@@ -693,6 +694,7 @@ export function TestCaseView(props: TestCaseViewProps) {
         {rights.comment && (
           <form
             className="flex flex-col gap-2"
+            onKeyDown={sendWithKeys}
             onSubmit={(event) => {
               event.preventDefault()
               if (!comment.text.trim() || props.commentBusy) return

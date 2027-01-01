@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, RECOVERY_LIMITS, type AutomationOfferId, type ModelWord, type ProjectModelWords, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type AutomationOfferId, type ModelWord, type ProjectModelWords, type RecoveryArea, type RecoveryRun, type RecoveryRunList } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -14,6 +14,7 @@ import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { FirstWeek, switchOnFirstWeek, useFirstWeek, type FirstWeekAnswer } from '../automations/FirstWeek'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { mayChooseModel } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
@@ -74,7 +75,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   const [repositories, setRepositories] = useState<readonly UsesRepository[] | null>(null)
   const [unread, setUnread] = useState<RecoveryProblem | null>(null)
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set())
@@ -118,7 +119,7 @@ export function PlanDialog({ client, params, may, onClose, onStale, onPlanned }:
         ...(left.size > 0 ? { repositoryIds: chosen.map((r) => r.id) } : {}),
         ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }),
       }
-      onPlanned(await client.call('specs.recovery.create', { params, body }, { idempotencyKey: key }))
+      onPlanned(await client.call('specs.recovery.create', { params, body }, { idempotencyKey: keyFor(body) }))
     })
   const none = repositories?.length === 0
   return (
@@ -178,7 +179,7 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   const [budget, setBudget] = useState('')
   const [model, setModel] = useState(RECOMMENDED)
   const words = useModelWords(client, params.orgId, useSetFlag('specs.full_depth', params.orgId) ? params.projectId : null, 'agent')
@@ -201,7 +202,8 @@ export function CheckDialog({ client, params, may, onClose, onStale, onPlanned }
       onSubmit={() => {
         setTouched(true)
         if (fault) return void document.getElementById(id)?.focus()
-        void send(async () => onPlanned(await client.call('specs.recovery.create', { params, body: { kind: 'check', ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }), ...modelOfBody(words, model) } }, { idempotencyKey: key })))
+        const body = { kind: 'check' as const, ...(budget.trim() === '' ? {} : { budgetUsd: amountOf(budget)! }), ...modelOfBody(words, model) }
+        void send(async () => onPlanned(await client.call('specs.recovery.create', { params, body }, { idempotencyKey: keyFor(body) })))
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.check.save')} />}
     >

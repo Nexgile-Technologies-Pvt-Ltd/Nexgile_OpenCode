@@ -27,6 +27,8 @@ export interface KeptTyping {
   /** The page: its path and query. */
   page: string
   fields: KeptField[]
+  /** The form closed while they typed (`closed-typing.ts`); without it the sign-in ended. */
+  isClosed?: boolean
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement
@@ -90,6 +92,16 @@ export const wasTyped = (field: Field): boolean => typed.has(field)
 /** The fields that somebody typed in and that are on the page, in its order. What an area holds that is covered now is not on the page. */
 export const typedFields = (): Field[] => [...typed].filter((field) => field.isConnected && !field.closest('[data-app-covered]')).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
 
+/** Somebody typed in them and they are not on the page any more. Each is told once. */
+export function typedGone(): Field[] {
+  const gone = [...typed].filter((field) => !field.isConnected)
+  for (const field of gone) typed.delete(field)
+  return gone
+}
+/** The words of these stand where they were typed, on what says that the thing is gone. */
+const told = new WeakSet<Field>()
+export const wasTold = (field: Field): boolean => told.has(field)
+
 /** From now on it is known which fields somebody typed in. */
 export function watchTyping(where: Document = document): () => void {
   const onInput = (event: Event) => {
@@ -115,11 +127,12 @@ export function watchTyping(where: Document = document): () => void {
 
 /**
  * What stands unsent on the page now, in the order of the page. `isGone`: the page itself is gone (`NotFoundPage`), so a field that keeps
- * its words for the next visit of the page counts too, because there is none.
+ * its words for the next visit of the page counts too, because there is none. `isMeant`: only these fields, for a part of the page that is gone.
  */
-export function typedNow(isGone = false): KeptField[] {
-  const fields = typedFields()
-    .filter((field) => isForKeeping(field, isGone) && field.value.trim() !== '')
+export function typedNow(isGone = false, isMeant: (field: HTMLInputElement | HTMLTextAreaElement) => boolean = () => true): KeptField[] {
+  const meant = typedFields().filter((field) => isForKeeping(field, isGone) && field.value.trim() !== '' && isMeant(field))
+  if (isGone) for (const field of meant) told.add(field)
+  const fields = meant
     .slice(0, FIELDS_MAX)
     .map((field) => ({ dialog: dialogOf(field), label: labelOf(field), text: field.value }))
   return fields.some(({ text }) => text.trim().length >= KEPT_FROM_CHARS) ? fields : []

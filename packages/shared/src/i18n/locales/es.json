@@ -19023,6 +19023,7 @@
   "web.invite.wrongEmail": "Esta invitación es para otra dirección de correo.",
   "web.keptTyping.body": "Tu sesión terminó antes de que lo enviaras, así que aún no está guardado. Vuelve a ponerlo o cópialo.",
   "web.keptTyping.close": "Quitarlo",
+  "web.keptTyping.closed": "El formulario se cerró mientras escribías, porque otra persona fue más rápida o porque aquello de lo que trataba ya no existe. No se envió nada de esto. Cópialo si aún lo necesitas.",
   "web.keptTyping.copied": "Copiado",
   "web.keptTyping.copy": "Copiar",
   "web.keptTyping.copyFailed": "Este navegador no lo copió. Selecciona el texto y cópialo tú.",

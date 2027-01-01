@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, PLACE_LIMITS, PLACE_STATES, type Places, type PlaceState, type PlatformClient } from '@nexgile/platform-client'
+import { PLACE_LIMITS, PLACE_STATES, type Places, type PlaceState, type PlatformClient } from '@nexgile/platform-client'
 import { PLACE_DAY } from '@nexgile/spec-model/places'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -12,6 +12,7 @@ import { saveBlobAs } from '../../settings/audit-export'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
 import { spreadsheetQuery } from '../spreadsheet'
@@ -184,7 +185,7 @@ export function AddDialog({ client, params, places, onClose, onStale, onSaved }:
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   const [text, setText] = useState('')
   const [group, setGroup] = useState('')
   const [first] = useState(places.places.length === 0)
@@ -214,7 +215,8 @@ export function AddDialog({ client, params, places, onClose, onStale, onSaved }:
       onSubmit={() => {
         setTouched(true)
         if (fault) return document.getElementById(`${id}-names`)?.focus()
-        void send(async () => onSaved(await client.call('specs.places.add', { params, body: { names, ...(group.trim() ? { group: group.trim() } : {}), ...(word.trim() ? { word: word.trim() } : {}) } }, { idempotencyKey: key })), names)
+        const body = { names, ...(group.trim() ? { group: group.trim() } : {}), ...(word.trim() ? { word: word.trim() } : {}) }
+        void send(async () => onSaved(await client.call('specs.places.add', { params, body }, { idempotencyKey: keyFor(body) })), names)
       }}
       actions={<Buttons busy={busy} onClose={onClose}><Save busy={busy}>{names.length === 0 ? t('specs.places.add.button') : t('specs.places.add.save', { count: names.length, formatted: formatNumber(names.length) })}</Save></Buttons>}
     >

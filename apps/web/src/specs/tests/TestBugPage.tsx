@@ -58,6 +58,7 @@ import { useAskedField } from '../components/asked-field'
 import type { OwnInBar } from '../components/FrameBar'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sendWithKeys } from '../components/send-with-keys'
 import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useHeldRights } from '../hooks/use-own-rights'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -594,6 +595,7 @@ export function TestBugView(props: TestBugViewProps) {
       {rights.comment && (
         <form
           className="flex flex-col gap-2"
+          onKeyDown={sendWithKeys}
           onSubmit={(event) => {
             event.preventDefault()
             if (!comment.text.trim() || props.commentBusy) return

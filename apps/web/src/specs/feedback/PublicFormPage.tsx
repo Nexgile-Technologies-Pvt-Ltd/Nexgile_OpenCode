@@ -85,7 +85,7 @@ export function PublicFormView({ form, values, problems, problem, busy = false, 
         }}
       >
         <div aria-live="assertive">{count > 0 && <Notice>{t('specs.feedback.public.fixFields', { count })}</Notice>}</div>
-        <TextField id={`${id}-title`} name="title" label={t('specs.feedback.field.title')} autoComplete="off" required maxLength={FEEDBACK_LIMITS.titleChars + 50} value={values.title} error={errorOf('title')} onChange={(event) => onChange({ ...values, title: event.target.value })} data-public-field="title" />
+        <TextField id={`${id}-title`} name="title" label={t('specs.feedback.field.title')} autoComplete="off" required maxLength={FEEDBACK_LIMITS.titleChars + 50} value={values.title} readOnly={busy} error={errorOf('title')} onChange={(event) => onChange({ ...values, title: event.target.value })} data-public-field="title" />
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-body`} className="text-label-sm font-medium">{t('specs.feedback.public.body')}</label>
           <textarea
@@ -95,6 +95,8 @@ export function PublicFormView({ form, values, problems, problem, busy = false, 
             required
             maxLength={FEEDBACK_LIMITS.bodyChars + 100}
             value={values.body}
+            // what is added while it is sent would not be in it, and would go with the fields
+            readOnly={busy}
             aria-invalid={bodyError ? true : undefined}
             aria-describedby={bodyError ? `${id}-body-error` : undefined}
             onChange={(event) => onChange({ ...values, body: event.target.value })}
@@ -105,8 +107,8 @@ export function PublicFormView({ form, values, problems, problem, busy = false, 
         </div>
         {form.allowAnonymous && (
           <>
-            <TextField id={`${id}-name`} name="name" label={t('specs.feedback.public.name')} autoComplete="name" maxLength={FEEDBACK_LIMITS.nameChars + 20} value={values.name} error={errorOf('name')} onChange={(event) => onChange({ ...values, name: event.target.value })} data-public-field="name" />
-            <TextField id={`${id}-email`} name="email" type="email" label={t('specs.feedback.public.email')} autoComplete="email" maxLength={FEEDBACK_LIMITS.emailChars + 20} value={values.email} error={errorOf('email')} onChange={(event) => onChange({ ...values, email: event.target.value })} data-public-field="email" />
+            <TextField id={`${id}-name`} name="name" label={t('specs.feedback.public.name')} autoComplete="name" maxLength={FEEDBACK_LIMITS.nameChars + 20} value={values.name} readOnly={busy} error={errorOf('name')} onChange={(event) => onChange({ ...values, name: event.target.value })} data-public-field="name" />
+            <TextField id={`${id}-email`} name="email" type="email" label={t('specs.feedback.public.email')} autoComplete="email" maxLength={FEEDBACK_LIMITS.emailChars + 20} value={values.email} readOnly={busy} error={errorOf('email')} onChange={(event) => onChange({ ...values, email: event.target.value })} data-public-field="email" />
             <p className="text-label-sm text-foreground/70" data-public-form-consent="">{t('specs.feedback.public.consent')}</p>
           </>
         )}

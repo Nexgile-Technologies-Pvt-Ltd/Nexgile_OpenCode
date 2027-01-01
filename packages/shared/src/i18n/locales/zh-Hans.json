@@ -17705,6 +17705,7 @@
   "web.invite.wrongEmail": "此邀请是发给另一个邮箱地址的。",
   "web.keptTyping.body": "你发送前登录已结束，因此内容尚未保存。请放回去，或复制它。",
   "web.keptTyping.close": "移除",
+  "web.keptTyping.closed": "你输入时表单已关闭，因为其他人更快处理了，或者相关内容已不存在。这些内容没有发送。如果仍需要，请复制。",
   "web.keptTyping.copied": "已复制",
   "web.keptTyping.copy": "复制",
   "web.keptTyping.copyFailed": "此浏览器未能复制。请选中文本并自行复制。",

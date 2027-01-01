@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, PARITY_LIMITS, type FeatureTreeNode, type ParityChanged, type ParityItem, type ParityPlan, type SpecProject, type SpecProjectMember, type TestCaseExecution, type TestCaseSummary } from '@nexgile/platform-client'
+import { PARITY_LIMITS, type FeatureTreeNode, type ParityChanged, type ParityItem, type ParityPlan, type SpecProject, type SpecProjectMember, type TestCaseExecution, type TestCaseSummary } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -16,6 +16,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
 import { allMembers, everyPage, pageAt } from '../every-page'
 import { holding } from '../feature-rules/model'
+import { useRequestKey } from '../hooks/useRequestKey'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
@@ -61,7 +62,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useAction()
-  const [key] = useState(createIdempotencyKey)
+  const keyFor = useRequestKey()
   // what the person changed is told from the plan as it was when the dialog opened
   const [opened] = useState(plan)
   const versionOf = useEditVersion(plan, planFields)
@@ -90,7 +91,8 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
 
   async function save(): Promise<ParityPlan> {
     if (!plan || !opened) {
-      return client.call('specs.parity.create', { params: { orgId, projectId: project.id }, body: { name: text, old: { projectId: oldProject, folderId: oldFolder || null }, new: { folderId: newFolder || null } } }, { idempotencyKey: key })
+      const body = { name: text, old: { projectId: oldProject, folderId: oldFolder || null }, new: { folderId: newFolder || null } }
+      return client.call('specs.parity.create', { params: { orgId, projectId: project.id }, body }, { idempotencyKey: keyFor(body) })
     }
     const changed = {
       ...(text !== opened.name ? { name: text } : {}),

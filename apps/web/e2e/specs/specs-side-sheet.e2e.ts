@@ -327,6 +327,34 @@ test.describe('the side sheet', () => {
     await expect(text(page)).not.toContainText('Part 5 works')
   })
 
+  test('a comment that is being written when somebody else deletes the thing stands there to copy, in the sheet and on the page', async ({ browser, specsTeam }) => {
+    const { team, list } = await shop(await specsTeam(browser, TEAM), 3)
+    const client = clientOf(team)
+    const { page, consoleGuard } = team.people[EDDIE]!
+    await page.setViewportSize({ width: 320, height: 640 })
+    consoleGuard.allow(/status of 404/)
+    const box = page.locator('[data-item-comment-input]')
+    const typed = page.locator('[data-typed-on-it]')
+    const words = 'Ask the customer before you take the old basket away.'
+
+    await openShown(page, team, `${list}?sheet=item:SHOP-1`, sheet(page).locator('[data-item-comment-input]'))
+    await box.fill(words)
+    await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'SHOP-1' } })
+    await expect(page.locator('[data-sheet-missing]')).toBeVisible()
+    await expect(typed).toContainText(words)
+    await expect(typed).toContainText(en('specs.sheet.missingTyped'))
+    expect(await sideways(page)).toBe(0)
+    // Another thing that is gone, and in which nobody typed, shows none of these words
+    await openShown(page, team, `${list}?sheet=item:SHOP-999`, page.locator('[data-sheet-missing]'))
+    await expect(typed).toHaveCount(0)
+
+    await openShown(page, team, `${list}/SHOP-2`, box)
+    await box.fill(words)
+    await client.call('specs.workItems.delete', { params: { orgId: team.orgId, key: 'SHOP-2' } })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
+    await expect(typed).toContainText(words)
+  })
+
   test('@slow the last of 500 rows: nothing after it, no error; the rows of the next pages are read on the way', async ({ browser, specsTeam }) => {
     test.setTimeout(300_000)
     const team = await specsTeam(browser, [])

@@ -18443,6 +18443,7 @@
   "web.invite.wrongEmail": "Diese Einladung ist für eine andere E-Mail-Adresse.",
   "web.keptTyping.body": "Deine Anmeldung ist abgelaufen, bevor du sie gesendet hast, daher ist sie noch nicht gespeichert. Hol sie zurück oder kopiere sie.",
   "web.keptTyping.close": "Entfernen",
+  "web.keptTyping.closed": "Das Formular hat sich geschlossen, während du geschrieben hast: Jemand war schneller, oder es gibt nicht mehr, worum es ging. Nichts davon wurde gesendet. Kopiere es, wenn du es noch brauchst.",
   "web.keptTyping.copied": "Kopiert",
   "web.keptTyping.copy": "Kopieren",
   "web.keptTyping.copyFailed": "Dieser Browser hat es nicht kopiert. Markiere den Text und kopiere ihn selbst.",

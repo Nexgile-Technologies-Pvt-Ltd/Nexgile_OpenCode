@@ -91,7 +91,7 @@ last run of a test set is a completed test run here, with a test case for each t
   since** somebody linked the case to it says so too: whoever checked the case, and changed it if it had to be, presses
   **It still fits**. A case that was linked before 26 December 2026 does not say it for the criteria it had then. **Attachments** takes files as on
   a work item (at most 20).
-- The **discussion** takes comments with mentions of the project's members; **Show logs** unfolds the history.
+- The **discussion** takes comments with mentions of the project's members (Ctrl+Enter, Cmd+Enter on macOS, sends one); **Show logs** unfolds the history.
 - Every save carries the version the page read. If someone changed the case meanwhile, the page says so, keeps your
   change, and offers **Reload and apply my change again**; any other failure keeps it with **Retry**. The page reads the
   case again by itself when someone else changes it. A text that is open in its editor then still counts as the one from

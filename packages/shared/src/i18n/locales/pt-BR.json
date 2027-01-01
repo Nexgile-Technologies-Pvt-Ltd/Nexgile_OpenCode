@@ -19023,6 +19023,7 @@
   "web.invite.wrongEmail": "Este convite é para outro endereço de email.",
   "web.keptTyping.body": "Sua sessão terminou antes de você enviar, então ainda não está salvo. Coloque de volta ou copie.",
   "web.keptTyping.close": "Remover",
+  "web.keptTyping.closed": "O formulário foi fechado enquanto você escrevia, porque outra pessoa foi mais rápida ou o assunto dele não existe mais. Nada disto foi enviado. Copie se ainda precisar.",
   "web.keptTyping.copied": "Copiado",
   "web.keptTyping.copy": "Copiar",
   "web.keptTyping.copyFailed": "Este navegador não copiou. Selecione o texto e copie você mesmo.",
