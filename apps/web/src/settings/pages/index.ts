@@ -7,6 +7,7 @@
  * A page made of the Specs area's parts loads the area's strings with it (`withSpecsStrings`), so that nobody who only
  * signs in loads them. A page of Studio does the same (`withStudioStrings`), and one of Cowork that opens late (`withCoworkStrings`).
  */
+import { GROUP_FLAGS } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import { withCoworkStrings, withSpecsStrings, withStudioStrings } from '../../app-strings'
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
@@ -23,6 +24,8 @@ registerOrgSettingsPage({ id: 'data', group: 'organisation', titleKey: 'web.priv
 registerOrgSettingsPage({ id: 'members', group: 'people', titleKey: 'web.settings.members.title', teamOnly: true, load: () => import('./MembersPage') })
 // SGN-2.2: people from outside with rights on single documents, and the rules for them. A personal space has none
 registerOrgSettingsPage({ id: 'guests', group: 'people', titleKey: 'web.settings.guests.title', order: 25, action: 'guest.manage', teamOnly: true, load: () => import('./GuestsPage') })
+// CTL-15: groups of people, for the parts that name them: the page is there as soon as one of them is on. Whoever looks after the people
+registerOrgSettingsPage({ id: 'groups', group: 'people', titleKey: 'web.groups.title', order: 26, action: 'studio.people.manage', teamOnly: true, flag: GROUP_FLAGS[0], flagOr: GROUP_FLAGS.slice(1), load: () => import('../../groups/GroupsPage') })
 // CTL-3: the built-in roles, and those that the organisation puts together itself. Whoever manages roles; a personal space has one member
 registerOrgSettingsPage({ id: 'roles', group: 'people', titleKey: 'web.roles.title', order: 27, action: 'role.manage', teamOnly: true, flag: 'cloud.own_roles', load: () => import('../../roles/RolesPage') })
 registerOrgSettingsPage({ id: 'workspaces', group: 'agents', titleKey: 'web.settings.workspaces.title', load: () => import('./WorkspacesPage') })

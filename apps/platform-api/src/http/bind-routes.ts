@@ -48,7 +48,7 @@ import { timeout } from 'hono/timeout'
 import { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
 import { isAuditAction } from '../audit/catalogue.ts'
-import { routeGates, tokenRouteGates } from '../flags/registry.ts'
+import { routeGates, switchedOff, tokenRouteGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
@@ -815,10 +815,10 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
   }
 }
 
-/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
-export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16), unless another part that is on opens the route too (`openedBy`). */
+export function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null, routeId: string = ctx.route.id): void {
   if (keys.length === 0) return
-  const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
+  const off = switchedOff(deps.flags, routeId, keys, { orgId, userId: memberIdOf(ctx.principal) })
   if (!off) return
   ctx.log.info('Route refused: a feature flag is off', { event: 'feature_disabled', route: ctx.route.id, flag: off, org_id: orgId ?? undefined })
   throw new ApiError('feature_disabled', undefined, { details: { flag: off } })

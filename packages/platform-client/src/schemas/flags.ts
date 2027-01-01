@@ -383,6 +383,12 @@ export const FLAG_KEYS = [
 
 export type FlagKey = (typeof FLAG_KEYS)[number]
 
+/**
+ * The parts of Cowork that name groups of people: budgets, own roles, sets of rules and chats that are shared (CTL-15). The groups came with Studio; with one of
+ * these on they are there without it too, on the page Groups under Settings.
+ */
+export const GROUP_FLAGS = ['cloud.person_budgets', 'cloud.own_roles', 'cloud.rule_sets', 'cloud.shared_chats'] as const satisfies readonly FlagKey[]
+
 /** The groups of new parts of Studio that have a switch of their own, by the letters of their epic: `cnx` for `studio.gaps.cnx`. */
 export type StudioGapsGroup = FlagKey extends infer Key ? (Key extends `studio.gaps.${infer Group}` ? Group : never) : never
 export const STUDIO_GAPS_GROUPS: readonly StudioGapsGroup[] = FLAG_KEYS.flatMap((key) => (key.startsWith('studio.gaps.') ? [key.slice('studio.gaps.'.length) as StudioGapsGroup] : []))

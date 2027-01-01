@@ -16,6 +16,7 @@
  */
 import { ATTACK_TEST_ROUTES, AUDIT_OVERVIEW_ROUTES, COMPANY_MAP_GRAPH_ROUTES, COMPANY_MAP_ROUTES, COMPANY_MAP_VALUE_ROUTES, COMPANY_MAP_VERSION_ROUTES, MAP_ASK_ROUTES, MAP_MATCH_ROUTES, BENEFIT_ROUTES, BUDGET_ASK_ROUTES, BUDGET_GROUP_ROUTES, BUDGET_ROUTES, CODE_SEARCH_ROUTES, HOSTED_CODE_ROUTES, INCIDENT_ROUTES, CONTAINERS_ROUTES, DICTATION_ROUTES, TALK_ROUTES, ENVIRONMENT_PROPOSAL_ROUTES, ENVIRONMENT_ROUTES, ENVIRONMENT_WORKSPACE_ROUTES, FLAG_KEY_PATTERN, FLAG_KEYS, type FlagKey, ORG_PEOPLE_ROUTES, MESSAGE_RULE_ROUTES, ORG_PLUGIN_ROUTES, OWN_ROLE_ROUTES, OWN_USE_ROUTES, PERSONAL_SECRET_ROUTES, PHONES_ROUTES, PUBLIC_CODE_ROUTES, ROUTES, type RouteTable, CLOUD_SIGN_IN_ROUTES,
   RULE_SET_ROUTES, STUDIO_ALL_FINDINGS_ROUTES, STUDIO_ALL_RUNTIMES_ROUTES, STUDIO_BRANCH_ROUTES, STUDIO_BUILDERS_ROUTES, STUDIO_CLASS_ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_DECISION_TABLE_ROUTES, STUDIO_FINDING_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_GIVEN_ROUTES, STUDIO_HOSTED_ROUTES, STUDIO_HOSTED_WATCH_ROUTES, STUDIO_IMPROVE_ROUTES, STUDIO_MAIL_DESIGN_ROUTES, STUDIO_MODEL_CHOICE_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_PACKAGES_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_PROMOTION_ROUTES, STUDIO_PROTECT_ROUTES, STUDIO_READY_SKILL_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_RULE_MEASURE_ROUTES, STUDIO_RULE_PAPERS_ROUTES, STUDIO_RULE_SETS_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_RULES_PERIOD_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_SKILL_SOURCE_ROUTES, STUDIO_SYSTEMS_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TOOL_TEXTS_ROUTES, STUDIO_TOUR_ROUTES, STUDIO_TRIAL_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, STUDIO_USE_ROUTES, type StudioGapsGroup, SETTINGS_API_ROUTES, STUDIO_WAY_ROUTES } from '@nexgile/platform-client'
+import { GROUP_FLAGS } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -3706,6 +3707,18 @@ export function routeGates(flags: readonly FlagDefinition[] = FLAGS): ReadonlyMa
   const out = new Map<string, FlagKey[]>()
   for (const f of flags) for (const r of f.gates?.routes ?? []) out.set(r, [...(out.get(r) ?? []), f.key])
   return out
+}
+
+/**
+ * Routes that answer as soon as one of these flags is on, whatever `routeGates` says. The groups of an organisation came with Studio and belong to all of it: a
+ * company that only uses Cowork makes them too (CTL-15). With none of them on, their own gates count, as for every other route.
+ */
+export const openedBy = (routeId: string): readonly FlagKey[] => (routeId.startsWith('studio.groups.') ? GROUP_FLAGS : [])
+
+/** The first of a route's gates `keys` that is off for somebody, or null when the route answers them. */
+export function switchedOff<Who>(flags: { firstDisabled(keys: readonly FlagKey[], who: Who): FlagKey | null }, routeId: string, keys: readonly FlagKey[], who: Who): FlagKey | null {
+  const off = flags.firstDisabled(keys, who)
+  return off !== null && openedBy(routeId).some((key) => flags.firstDisabled([key], who) === null) ? null : off
 }
 
 /** Route id → the flags that gate it for an API token only. */

@@ -9560,9 +9560,9 @@ export const AUDIT_ACTIONS = {
   },
   'studio.group.deleted': {
     targetType: 'org_group',
-    details: z.strictObject({ people: Count, projects: Count, reason: WhyRight }),
-    description: 'An owner or admin deleted a group. Its people lost the right that they had through it on `projects` projects. `reason` is there when somebody wrote one.',
-    sample: { people: 14, projects: 2 },
+    details: z.strictObject({ people: Count, projects: Count, units: Count.optional(), roles: Count.optional(), ruleSets: Count.optional(), chats: Count.optional(), reason: WhyRight }),
+    description: 'An owner or admin deleted a group. Its people lost what they had through it: the right on `projects` projects, and, where there was any, the one in `units` units, `roles` own roles, the stricter rules of `ruleSets` sets of rules and `chats` shared chats. Each budget that went with it has an entry of its own (`budgets.group_deleted`). `reason` is there when somebody wrote one.',
+    sample: { people: 14, projects: 2, roles: 1, ruleSets: 1 },
   },
   'studio.group.person_added': {
     targetType: 'org_group',

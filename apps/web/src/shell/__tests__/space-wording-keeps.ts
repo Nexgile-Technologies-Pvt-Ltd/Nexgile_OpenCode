@@ -72,6 +72,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.benefit.people.shown': 'team',
   'web.benefit.people.told': 'team',
   'web.benefit.problem.peopleNotShown': 'team',
+  'web.groups.add.nobody': 'team',
+  'web.groups.delete.people_one': 'team',
+  'web.groups.delete.people_other': 'team',
   'web.notifications.email.benefit.people_shown.subject': 'team',
   'web.notifications.email.benefit.people_shown.subjectNoName': 'team',
   // A step of an organisation's setup, handed to a colleague: a personal space has nobody to hand one to

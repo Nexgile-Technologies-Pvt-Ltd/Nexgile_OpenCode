@@ -32,6 +32,7 @@ A group without a page that your role can see is not shown.
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
+| Groups | groups of people, for budgets, roles, sets of rules and shared chats: make, name, fill, delete; those of the company's directory are only read ([groups.md](groups.md)); there as soon as one of these parts is on | as owner | not shown | not shown |
 | Roles | the built-in roles, and those that the organisation puts together itself: make, change, give, take away, delete; what one person may do ([roles.md](roles.md)) | as owner, for the rights that they have | not shown | not shown |
 | Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |

@@ -133,7 +133,7 @@ export const SETTINGS_KINDS = {
   messages: { area: 'general', page: 'general', one: true, may: change },
   invitations: { area: 'people', page: 'members', may: madeOrGone, key: 'email', fixed: ['email', 'role'], writeOnly: ['sendEmail'] },
   members: { area: 'people', page: 'members', may: ['change', 'delete'], key: 'about.email' },
-  groups: { area: 'people', page: 'members', may: all, key: 'name', refs: { people: 'members' }, sets: ['people'] },
+  groups: { area: 'people', page: 'groups', may: all, key: 'name', refs: { people: 'members' }, sets: ['people'] },
   roles: { area: 'people', page: 'roles', may: all, key: 'name', fixed: ['madeFrom'], refs: { madeFrom: 'roles' }, sets: ['rights'] },
   'role-holders': { area: 'people', page: 'roles', may: madeOrGone, fixed: ['roleId', 'holder', 'holderId'], refs: { roleId: 'roles', holderId: 'holder' } },
   guests: { area: 'people', page: 'guests', one: true, may: change, sets: ['allowedDomains'] },

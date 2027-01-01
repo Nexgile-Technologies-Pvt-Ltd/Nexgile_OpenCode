@@ -3582,7 +3582,8 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
 - **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.`,
   `studio.locks.` or `studio.units.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md),
   [units](../agents/units.md)), and making a project
-  that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
+  that only some people see. The routes of groups (`studio.groups.`) stay open while one of the parts of Cowork that name groups is on ([groups](../cloud/groups.md)).
+  Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
   as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. The
   members are a list of names and roles ([what each one uses](../agents/members.md), `orgs.people.*`), and no day on which somebody was here is written down. **Rests**: locks hold nothing while you have it off, because

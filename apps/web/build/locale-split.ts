@@ -110,6 +110,7 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/privacy/OrgDataPage.tsx',
   '/apps/web/src/settings/pages/MembersPage.tsx',
   '/apps/web/src/settings/pages/GuestsPage.tsx',
+  '/apps/web/src/groups/GroupsPage.tsx',
   '/apps/web/src/roles/RolesPage.tsx',
   '/apps/web/src/settings/pages/WorkspacesPage.tsx',
   '/apps/web/src/settings/pages/MachinesPage.tsx',

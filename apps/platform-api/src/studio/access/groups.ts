@@ -6,7 +6,7 @@
  * A group through which the last person manages a project cannot be deleted, nor that person taken out of it: 409 `last_manager`, with the
  * projects, which an Owner or Admin finds anyway. When the directory takes a group away, nobody can be asked: its right goes with it.
  */
-import { forNobody, sqlState, type OrgTx } from '@nexgile/db'
+import { forNobody, sqlState, type OrgTx, type SqlFragment } from '@nexgile/db'
 import { STUDIO_ACCESS_LIMITS as L, type OrgRole, type StudioGroup, type StudioGroupChange, type StudioGroupDetail, type StudioGroupFound, type StudioGroupList, type StudioGroupPerson } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { refuseOverwriting } from '../meanwhile.ts'
@@ -30,18 +30,36 @@ interface GroupRow {
   description: string
   people: number
   projects: number
+  budgets: number
+  roles: number
+  ruleSets: number
+  chats: number
+  units: number
   createdAt: Date
 }
-const groupJson = ({ createdAt, ...group }: GroupRow): StudioGroup => ({ id: group.id, fromDirectory: group.fromDirectory, name: group.name, description: group.description, people: group.people, projects: group.projects, createdAt: createdAt.toISOString() })
+const groupJson = ({ createdAt, ...group }: GroupRow): StudioGroup => ({
+  id: group.id, fromDirectory: group.fromDirectory, name: group.name, description: group.description, people: group.people, projects: group.projects, units: group.units,
+  budgets: group.budgets, roles: group.roles, ruleSets: group.ruleSets, chats: group.chats, createdAt: createdAt.toISOString(),
+})
+
+/** What else names a group and goes with it. `isOf` says which rows `x` are of the group. */
+const usedBy = (tx: OrgTx, isOf: SqlFragment) => tx.fragment`
+    (select count(*)::int from org_unit_people x where x.org_id = ${tx.orgId} and ${isOf}) as units,
+    (select count(*)::int from spend_group_budgets x where x.org_id = ${tx.orgId} and ${isOf}) as budgets,
+    (select count(*)::int from org_role_grants x where x.org_id = ${tx.orgId} and ${isOf}) as roles,
+    (select count(*)::int from org_rule_set_places x where x.org_id = ${tx.orgId} and ${isOf}) as "ruleSets",
+    (select count(*)::int from shared_chat_people x where x.org_id = ${tx.orgId} and (x.until is null or x.until > now()) and ${isOf}) as chats`
 
 /** Both kinds of groups. Projects that are shut to whoever asks count too, so this runs for nobody. */
 const allGroups = (tx: OrgTx) => tx.fragment`(
   select g.id, false as "fromDirectory", g.name::text as name, g.description, g.created_at as "createdAt", ${peopleOfGroup(tx, tx.fragment`g.id`)} as people,
-    (select count(*)::int from studio_project_people e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null where e.org_id = g.org_id and e.group_id = g.id) as projects
+    (select count(*)::int from studio_project_people e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null where e.org_id = g.org_id and e.group_id = g.id) as projects,
+    ${usedBy(tx, tx.fragment`x.group_id = g.id`)}
   from org_groups g where g.org_id = ${tx.orgId}
   union all
   select d.id, true, d.display_name::text, '', d.created_at, ${peopleOfDirectoryGroup(tx, tx.fragment`d.id`)},
-    (select count(*)::int from studio_project_people e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null where e.org_id = d.org_id and e.directory_group_id = d.id)
+    (select count(*)::int from studio_project_people e join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null where e.org_id = d.org_id and e.directory_group_id = d.id),
+    ${usedBy(tx, tx.fragment`x.directory_group_id = d.id`)}
   from org_directory_groups d where d.org_id = ${tx.orgId})`
 
 export async function listGroups(tx: OrgTx, { q, offset }: { q: string; offset: number }): Promise<StudioGroupList> {
@@ -156,11 +174,12 @@ async function projectsStayManaged(tx: OrgTx, groupId: string, without: Without)
 export async function deleteGroup(env: AccessEnv, tx: OrgTx, actor: AccessActor, id: string, reason?: string): Promise<void> {
   await holdGroup(tx, id)
   await projectsStayManaged(tx, id, { group: id })
-  const { people, projects } = await groupOf(tx, id)
+  const { people, projects, ...had } = await groupOf(tx, id)
+  const lost = Object.fromEntries((['units', 'roles', 'ruleSets', 'chats'] as const).flatMap((what) => (had[what] > 0 ? [[what, had[what]]] : [])))
   const roles = (await groupHasRoles(tx, [id])) ? await peopleOfHolder(tx, { kind: 'group', id }) : []
   for (const budget of await budgetsGoWith(tx, [id])) await record(env, tx, actor, 'budgets.group_deleted', { type: 'organization', id: tx.orgId }, budget)
   await tx.named('studio.groups.delete')`delete from org_groups where org_id = ${tx.orgId} and id = ${id}`
-  await record(env, tx, actor, 'studio.group.deleted', { type: 'org_group', id }, { people, projects, ...why(reason) })
+  await record(env, tx, actor, 'studio.group.deleted', { type: 'org_group', id }, { people, projects, ...lost, ...why(reason) })
   await rightsChanged(tx, roles, new Date(env.now()))
 }
 

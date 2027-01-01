@@ -597,6 +597,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.push.*': 'apps/platform-api/src/notifications/push/words.ts',
   // CTL-3: the name of a right, and what it opens, by the id of the right.
   'web.roles.right.*': 'apps/web/src/roles/RightsTable.tsx',
+  // CTL-15: what is given to a group, by what it is.
+  'web.groups.uses.*': 'apps/web/src/groups/GroupCard.tsx',
   // SEE-6: the kinds of actions and targets of the audit log, what stands above its list, the lines worth a look and the state of the seal: the page and the PDF say the same.
   'web.settings.people.file.*': 'apps/platform-api/src/modules/orgs/people/file.ts',
   'web.settings.people.way.*': 'apps/platform-api/src/modules/orgs/people/file.ts',

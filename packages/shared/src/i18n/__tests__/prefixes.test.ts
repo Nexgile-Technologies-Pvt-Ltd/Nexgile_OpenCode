@@ -218,6 +218,7 @@ describe("prefix registry", () => {
       "web.security.write.*": "apps/web/src/cloud/security/FileDialogs.tsx",
       "web.security.batch.by.*": "apps/web/src/cloud/security/group-words.ts",
       "web.roles.right.*": "apps/web/src/roles/RightsTable.tsx",
+      "web.groups.uses.*": "apps/web/src/groups/GroupCard.tsx",
       "web.settings.people.file.*": "apps/platform-api/src/modules/orgs/people/file.ts",
       "web.settings.people.way.*": "apps/platform-api/src/modules/orgs/people/file.ts",
       "web.settings.messages.personal.*": "apps/web/src/settings/pages/message-rules/model.ts",

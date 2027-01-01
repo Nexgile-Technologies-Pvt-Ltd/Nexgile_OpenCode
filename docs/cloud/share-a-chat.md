@@ -38,7 +38,7 @@ With **Can write** there is a box for your message. It goes into the chat in you
 Nobody gets a place in the workspace by it. Each look at the copy asks anew whether the person may (`placeOf` in `apps/platform-api/src/cowork/shares/store.ts`), so it is over in the same moment when
 
 - the day comes that was named, or somebody ends it;
-- the person leaves the group, or the organisation;
+- the person leaves the [group](groups.md), or the organisation;
 - whoever shared it may not work in the workspace any more. What others shared of the same chat stays;
 - the organisation does not allow it any more, by its rule or by a [set of rules](rule-sets.md) with **Sharing** below **People**;
 - the chat or its workspace is deleted.

@@ -31,7 +31,7 @@ Settings, Roles ([organisation-settings.md](organisation-settings.md)) is there 
 
 - **Make a role.** Start from a built-in role, from one of your own or from nothing, then switch rights on and off. A right with a lock is one that you do not have
   yourself, so you cannot add it. Save says how many people it changes.
-- **Give it.** To people, groups and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
+- **Give it.** To people, [groups](groups.md) and service tokens, with a search. "This role only" makes the people Viewers and takes their other own roles away in the same step.
 - **Who has it** stands beside the role, also for the built-in ones, with whether somebody has it themselves or through a group.
 - **What may this person do?** answers for one person which rights they have and where each comes from. The page of the members has the same under "All rights".
 - **Two people at one role**: whoever saves second is told who changed it, and chooses between their own changes on top of the others' and the saved role.
@@ -78,9 +78,9 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `studio.store.approve` | Approve apps for the store | Say which apps people can use |  | admin, Studio approver |
 | `studio.skills.approve` | Approve skills in Studio | Approve a version of a skill for all projects |  | admin, Studio approver |
 | `studio.runtimes.manage` | Run agents of Studio | Connect Runtimes, service accounts and Git, and place agents |  | admin |
-| `studio.people.manage` | Manage groups | Make groups, say who is in them, and who sees new projects in Studio |  | admin |
 | `people.invite` | Invite people | Invite people, and answer those who ask to join |  | admin |
 | `people.manage` | Manage people | Change the role of a member, and remove members |  | admin |
+| `studio.people.manage` | Manage groups | Make groups, say who is in them, and who sees new projects in Studio |  | admin |
 | `guests.manage` | Manage guests | See every guest, end their access, and set the rules for them |  | admin |
 | `roles.manage` | Manage roles | Make and change roles, and give and take them |  | admin |
 | `organisation.change` | Change the settings of the organisation | Its name and address, and the rules for what its workspaces and agents may do |  | admin |
