@@ -268,7 +268,7 @@ Written by hand: what was built or repaired between two measurements, and what i
 
 - `clients-nobody-knows` and `margin-with-customers-who-claimed` are right now. The second one was off because Support has two clients for one customer, and the claims of only one of them chose the customer.
 - The 8 that are left: 7 because 12 customers stand in the ERP alone and so have no region and no mark of a test account (`customers`, `loyal-customers`, `customers-who-ordered-in-2025`, `customers-served-from-two-sites`, `parcels-december-by-region`, `turnover-fourth-quarter-by-region`, and the German names of the regions beside it in `turnover-against-target-by-region`), and `active-customers-france`, whose two days beside each other are two numbers and not two lines.
-- The first question about a pair of lists takes about 7 seconds more, because both lists are read and compared. Further questions of the same person within ten minutes take none of it.
+- The first question about a pair of lists takes about 7 seconds more, because both lists are read and compared. Further questions of the same person within ten minutes take none of it. Somebody else who reads the same lists in that time waits until they are read, and not until they are compared (#2479).
 
 **2027-01-01, amounts whose currency stands in another table, and hours (#2462).** 90 of 100 questions with the right map, 87 before, and 181 of 199 of what each person may and may not see.
 
