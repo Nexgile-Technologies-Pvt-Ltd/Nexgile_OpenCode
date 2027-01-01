@@ -25,6 +25,7 @@ import { Entries } from './Entries'
 import { ChangeDialog } from './ChangeDialog'
 import { Changes, ChangesPill, useChanges } from './ChangesCard'
 import { JoinDialog } from './JoinDialog'
+import { MayNotAsk } from './MayNotAsk'
 import { SeparateDialog } from './SeparateDialog'
 import { REREAD_MS } from './SourceList'
 import { TablesCard } from './TablesCard'
@@ -80,7 +81,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
       <div className="flex min-w-0 flex-col gap-3">
         <Back />
         <h2 tabIndex={-1} className="sr-only" data-sources-heading="">{t('companyMap.tabs.sources')}</h2>
-        {read.error !== null ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={sourceProblem} /> : <LoadingRows label={t('companyMap.sources.loading')} />}
+        {read.error !== null && sourceProblem(read.error).notAllowed ? <MayNotAsk /> : read.error !== null ? <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={sourceProblem} /> : <LoadingRows label={t('companyMap.sources.loading')} />}
       </div>
     )
   }

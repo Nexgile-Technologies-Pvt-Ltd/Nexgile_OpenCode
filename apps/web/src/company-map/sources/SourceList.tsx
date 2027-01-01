@@ -27,6 +27,7 @@ import { ConnectChoice } from './ConnectChoice'
 import { Entries } from './Entries'
 import { NotesCard } from '../notes/NotesCard'
 import { FoundCard } from './FoundCard'
+import { MayNotAsk } from './MayNotAsk'
 import { isInCowork, isInRuntime, placeOfWay, reachedBy, sourceProblem, stateOf, stateOfWay, systemWords } from './words'
 
 /** A source that goes away is said within a minute: a Runtime takes up to 45 seconds of it to notice and to tell. */
@@ -65,6 +66,7 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
   const changes = useChanges(null, isShown)
   const { items } = rows
   const manages = about?.manages ?? false
+  const isRefused = rows.error !== null && sourceProblem(rows.error).notAllowed === true
   const isNothing = items?.length === 0 && query === '' && !rows.isOther
   // whoever searches keeps the field, also when one is left
   const isSearched = query !== '' || text !== '' || (about?.total ?? 0) >= SEARCH_FROM
@@ -72,7 +74,8 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
     <div className="flex min-w-0 flex-col gap-4">
       {manages && isShown && <InHead><PrimaryButton className="min-h-9 gap-2" aria-haspopup="dialog" onClick={() => setConnecting(true)} data-connect-source=""><Plus aria-hidden="true" className="size-4" />{t('companyMap.sources.connect')}</PrimaryButton></InHead>}
       <h2 tabIndex={-1} className="sr-only" data-sources-heading="">{t('companyMap.tabs.sources')}</h2>
-      {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={sourceProblem} />}
+      {isRefused && <MayNotAsk />}
+      {rows.error !== null && !isRefused && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={sourceProblem} />}
       {!items && rows.error === null && <LoadingRows label={t('companyMap.sources.loading')} />}
       {items && (
         <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start">
