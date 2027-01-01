@@ -29,7 +29,7 @@ import { RunView } from './agent/RunView'
 import { Runs } from './agent/Runs'
 import { StartForm } from './agent/StartForm'
 import { draftProblem } from './agent/problem'
-import { isActive } from './agent/run-words'
+import { isActive, titleWords } from './agent/run-words'
 import { type RunsState, useRun, useRuns } from './agent/use-runs'
 import { beginAnother, BringModel } from './BringModel'
 import { countWords, FORMATS, formatWord } from './model-words'
@@ -67,7 +67,7 @@ function RunPage({ runId }: { runId: string }) {
   const { t } = useTranslation()
   const { slug } = useCurrentOrg()
   const run = useRunOf(runId)
-  useNameInTitle(run.value ? t(isActive(run.value) ? 'companyMap.agent.title.works' : 'companyMap.agent.title.over', { sources: formatList(run.value.sources.map(({ name }) => written(name))) }) : undefined)
+  useNameInTitle(run.value ? titleWords(t, run.value) : undefined)
   const [isFirst] = useState(begun === runId)
   useEffect(() => { if (begun === runId) begun = null }, [runId])
   return <div className={WIDE} data-map-drafts="run"><Back slug={slug} /><OneRun run={run} isFirst={isFirst} /></div>

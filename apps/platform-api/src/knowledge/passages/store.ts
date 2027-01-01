@@ -90,3 +90,13 @@ export async function hitPassages(tx: OrgTx, hits: ReadonlyArray<{ fileId: strin
 export async function forgetCited(tx: OrgTx, fileId: string): Promise<void> {
   await tx.named('knowledge.passages.forget')`delete from knowledge_passages where org_id = ${tx.orgId} and file_id = ${fileId}`
 }
+
+/** DRF-3: the ids of passages by their words, of those that were kept without a heading. `<file> <words>`. */
+export const passageKey = (fileId: string, quote: string): string => `${fileId} ${quote}`
+export async function passagesSaying(tx: OrgTx, quotes: ReadonlyArray<{ fileId: string; quote: string }>): Promise<Map<string, string>> {
+  if (quotes.length === 0) return new Map()
+  const rows = await tx.named('knowledge.passages.saying')<{ id: string; fileId: string; quote: string }>`
+    select distinct on (p.file_id, p.quote) p.id, p.file_id as "fileId", p.quote from jsonb_to_recordset(${{ quotes: quotes.map(({ fileId, quote }) => ({ file: fileId, quote })) }}::jsonb -> 'quotes') as q(file uuid, quote text)
+    join knowledge_passages p on p.org_id = ${tx.orgId} and p.file_id = q.file and p.quote = q.quote and p.heading_path = '{}' order by p.file_id, p.quote, p.version desc`
+  return new Map(rows.map(({ id, fileId, quote }) => [passageKey(fileId, quote), id]))
+}

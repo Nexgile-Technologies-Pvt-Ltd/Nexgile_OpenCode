@@ -5,7 +5,7 @@ import { isOpen } from '../access.ts'
 import { asNodes, namesIn, ownNeeds, sourceNames } from '../needs.ts'
 import { cutThing } from '../parts.ts'
 
-const open = (...keys: string[]) => ({ all: false, keys: new Set(keys) })
+const open = (...keys: string[]) => ({ all: false, keys: new Set(keys), closed: new Set<string>() })
 const object = (id: string, source: string, connection = source) => ({ kind: 'object' as const, content: { id, title: id, source: { kind: 'database', ref: source }, questions: { connection } } as unknown as EntryContent })
 const objects = asNodes([object('account', 'crm'), object('kna1', 'erp'), object('pay', 'erp', 'payroll')])
 const thing = (content: Record<string, unknown>): EntryContent => ({ id: 'customer', title: 'Customer', ...content }) as unknown as EntryContent

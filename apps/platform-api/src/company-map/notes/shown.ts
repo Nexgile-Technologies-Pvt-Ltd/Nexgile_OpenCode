@@ -27,7 +27,7 @@ export interface AskedFor {
 
 const MOST = { title: 400, text: 2_000, name: 200 } as const
 const clip = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1).trimEnd()}…`)
-const NO_SOURCE: OpenSources = { all: false, keys: new Set() }
+const NO_SOURCE: OpenSources = { all: false, keys: new Set(), closed: new Set() }
 
 async function onMap(tx: OrgTx, { isOn, userId, standing: given, now }: AskedFor, standingOf: (open: OpenSources) => Promise<Map<string, Belongs>>): Promise<Map<string, OnCompanyMap>> {
   const isForMany = userId === null && given === undefined

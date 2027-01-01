@@ -9,12 +9,15 @@ import {
   COMPANY_MAP_LIMITS as L, type CompanyMapBlock, type CompanyMapDecision, type CompanyMapEntry, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { passageKey, passagesSaying } from '../knowledge/passages/store.ts'
+import { passagesOn } from '../knowledge/passages/switch.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { asProblems, problemsIn, type Look } from '../studio/ontology/problems.ts'
 import { changesJson, closedDocuments, earliestToday, neededFor, pointsJson, sourceJson, sourcesIn, withoutQuotes } from '../studio/ontology/view.ts'
 import { matchProblems } from './matches/problems.ts'
 import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, columnsIn, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
+import { isHidden, withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
 import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
@@ -119,9 +122,12 @@ export const rejectMeans = ({ entry }: Pick<MapRow, 'entry'>): 'back' | 'out' =>
 async function originsJson(tx: OrgTx, open: OpenSources, content: EntryContent, row: Pick<MapRow, 'documents'>, closed: ReadonlySet<string>): Promise<StudioMapSource[]> {
   const sources = sourcesIn(withoutQuotes(content, closed)).filter(({ kind, ref }) => isOpenName(open, `${kind} ${ref}`))
   const nameFor = await namesOfPeople(tx, sources.map(({ kind, ref }) => (kind === 'person' ? personIdIn(ref) : null)))
-  return sources.map((source) => {
-    const said = sourceJson(source, row, closed)
-    return { ...said, ref: (source.kind === 'person' ? nameFor(personIdIn(source.ref))?.name : null) ?? said.ref }
+  const all = sources.map((source) => ({ source, said: sourceJson(source, row, closed) }))
+  const passages = passagesOn(tx.orgId) ? await passagesSaying(tx, all.flatMap(({ said: { file, quote } }) => (file !== null && quote !== null ? [{ fileId: file, quote }] : []))) : new Map<string, string>()
+  return all.map(({ source, said }) => {
+    if (isHidden(source)) return { ...said, access: 'closed' as const }
+    const passage = said.file !== null && said.quote !== null ? passages.get(passageKey(said.file, said.quote)) : undefined
+    return { ...said, ...(passage !== undefined && { passage }), ref: (source.kind === 'person' ? nameFor(personIdIn(source.ref))?.name : null) ?? said.ref }
   })
 }
 
@@ -145,7 +151,7 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const { viewer, open } = looking
   const { entry } = row
   const closed = await closedFor(tx, viewer, row, [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map(({ content }) => content)])
-  const shown = (content: EntryContent) => withoutQuotes(content, closed)
+  const shown = (content: EntryContent) => withoutQuotes(withoutPapers(content, open.closed), closed)
   const inForce = entry.state === 'approved' || entry.state === 'outdated' ? (entry.approved ? { content: entry.content, approved: entry.approved } : undefined) : entry.inUse
   const [{ content, more }, before] = await withoutClosedParts(tx, open, 'entries', [{ kind: key.kind, content: entry.content }, ...(inForce ? [{ kind: key.kind, content: inForce.content }] : [])]) as [{ content: EntryContent; more: boolean }, { content: EntryContent; more: boolean } | undefined]
   // what was approved can have a part that the draft does not have any more

@@ -134,6 +134,25 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
   const at = countedAt && countedAt > readAt ? countedAt : readAt
   const decision = decide(changes, earlier, { at, digest: text.digest, askForMs: ASK_FOR_MS })
   const base = { key, source, text, digest: text.digest, needs: [...new Set(tablesFor(need, now).map(placeKey))], right, same: isKnown ? [] : row?.same ?? [], names: row?.names ?? [], found: (row?.found ?? []).filter(({ fit }) => isThere(fit, now)), told: row?.told ?? null, shares }
+  const judged = withDecision(base, row, { decision, changes, earlier, isStopped, lookedAt, rightAt: readAt, tables: [] })
+  return judged.finding === null ? { ...judged, right: [] } : judged
+}
+
+type Undecided = Omit<Judged, 'content' | 'tables' | 'rightAt' | 'finding' | 'stops' | 'isNews'>
+export interface Decided {
+  decision: ReturnType<typeof decide>
+  changes: SourceChange[]
+  /** What was found before, as far as it still says something. */
+  earlier: Finding | null
+  /** Nobody gets an answer out of it already. */
+  isStopped: boolean
+  lookedAt: Date
+  /** When an entry of which nothing was found was right, and what it was right with. */
+  rightAt: Date
+  tables: string[]
+}
+/** What a look says of an entry once the clock has decided (`decide`): of a source as of a document (papers/changes). */
+export function withDecision<Base extends Undecided>(base: Base, row: Watched | null, { decision, changes, earlier, isStopped, lookedAt, rightAt, tables }: Decided): Base & Omit<Judged, 'content'> {
   if (decision) {
     const finding: Finding = { state: decision.state, seen: decision.seen, until: decision.until, foundAt: earlier?.foundAt ?? lookedAt, changes }
     return { ...base, tables: row?.tables ?? [], rightAt: row?.rightAt ?? null, finding, stops: decision.state === 'stopped' && !isStopped, isNews: decision.state !== 'waiting' && row?.told !== toldAs(finding) }
@@ -143,5 +162,5 @@ function judgeOne(text: WatchedText, { key, source, need: asWritten, statement }
     const finding: Finding = { ...row!.finding!, state: 'back', until: null }
     return { ...base, tables: row!.tables, rightAt: row!.rightAt, finding, stops: false, isNews: row!.told !== toldAs(finding) }
   }
-  return { ...base, tables: [], rightAt: readAt, finding: null, right: [], same: [], found: [], told: null, stops: false, isNews: false }
+  return { ...base, tables, rightAt, finding: null, same: [], found: [], told: null, stops: false, isNews: false }
 }

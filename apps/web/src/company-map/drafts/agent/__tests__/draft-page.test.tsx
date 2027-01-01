@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { MAP_DRAFT_WHYS, type CompanyMapDraftRun } from '@nexgile/platform-client'
+import { MAP_DRAFT_PAPER_STATES, MAP_DRAFT_WHYS, type CompanyMapDraftPaper, type CompanyMapDraftRun } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { CurrentOrg } from '../../../../shell/OrgRoute'
 import { MapWords } from '../../../../studio/ontology/map-text'
@@ -11,7 +11,7 @@ import { HeadPlace } from '../../../in-head'
 import { COMPANY_WORDS } from '../../../words'
 import { LeftOver } from '../LeftOver'
 import { draftProblem } from '../problem'
-import { progressOf, stateWords, stepLines, timeWords, whyWords } from '../run-words'
+import { paperWords, progressOf, stateWords, stepLines, timeWords, titleWords, whyWords } from '../run-words'
 import { RunView } from '../RunView'
 import { firstSources, readDollars, StartForm, type StartFormProps } from '../StartForm'
 import type { RunState } from '../use-runs'
@@ -112,6 +112,47 @@ describe('one draft of the agent', () => {
   })
   test('times are as long as people say them', () => {
     expect([0, 59, 60, 360, 3600, 5400].map(timeWords)).toEqual(['0 sec', '59 sec', '1 min', '6 min', '1 hr', '1 hr 30 min'])
+  })
+})
+
+describe('the documents that it reads (DRF-3)', () => {
+  const FILE = '019c2b0a-0000-7000-8000-0000000000f1'
+  const quote = { quote: 'A customer is a company that has an order within 24 months.', place: 'page 12', passage: null, entry: { kind: 'thing' as const, id: 'customer', title: 'Customer' } }
+  const paper = (more: Partial<CompanyMapDraftPaper> = {}): CompanyMapDraftPaper => ({ file: FILE, name: 'Sales handbook.pdf', from: 'Sales papers', state: 'read', dated: '2026-10-01', used: 21, dropped: 0, newer: 0, quotes: [], ...more })
+  const reads = (papers: CompanyMapDraftPaper[], more: Partial<CompanyMapDraftRun> = {}) => draft({ papers, paperCount: papers.length, steps: [{ do: 'papers', isDone: true, papers: papers.length, of: papers.length, sentences: 52, dropped: 3 }, ...draft().steps], ...more })
+
+  test('each one stands with where it is from, what it gave, and a sentence with its page and the entry that rests on it', () => {
+    const run = reads([paper({ quotes: [quote] }), paper({ file: null, name: null, from: null, used: 4 }), paper({ name: 'Glossary.docx', used: 1, dropped: 2, newer: 1 })])
+    const markup = page(run)
+    const text = textOf(markup)
+    for (const said of [
+      'The agent drafts: CRM, ERP, and 3 documents', 'Read 3 documents: 52 sentences', 'It reads these documents too', 'Sales handbook.pdf Sales papers · 21 sentences used read',
+      '“A customer is a company that has an order within 24 months.” page 12 Thing Customer', 'A document that you may not open 4 sentences used', 'A newer one says something else · 1 sentence used · 2 left out, because they do not stand there old',
+    ]) expect(text).toContain(said)
+    expect(markup).toContain('href="/o/acme/map/entries?entry=thing%2Fcustomer"')
+    expect(RAW.exec(text)?.[0] ?? null).toBeNull()
+  })
+  test('one that gave nothing says why, in every state', () => {
+    for (const state of MAP_DRAFT_PAPER_STATES) {
+      const { text, chip } = paperWords(t, paper({ state, used: 0 }))
+      expect([state, text.length > 5, chip.length > 2, RAW.exec(`${text} ${chip}`)?.[0] ?? null]).toEqual([state, true, true, null])
+    }
+  })
+  test('with documents alone it has no steps of a source, and its title says that it reads', () => {
+    const alone = reads([paper()], { sources: [], groups: [] })
+    expect([titleWords(t, alone), titleWords(t, { ...alone, state: 'done' })]).toEqual(['The agent reads 1 document', 'The agent read 1 document'])
+    expect(stepLines(t, { ...alone, steps: [] }).map(({ do: what }) => what)).toEqual(['papers', 'rest'])
+    expect(progressOf({ ...alone, steps: [{ do: 'papers', isDone: false, papers: 1, of: 4, sentences: 0, dropped: 0 }] })).toBe(13)
+    expect(textOf(page(alone))).toContain('It reads these documents Sales handbook.pdf')
+  })
+  test('a question shows what a document says about the two tables', () => {
+    const asks = page(draft({ questions: [{ ...QUESTION, papers: [{ quote: 'The number of the customer is in KNA1.', place: 'page 3', file: FILE, name: 'Handbook.pdf' }] }] }))
+    expect(textOf(asks)).toContain('“The number of the customer is in KNA1.” Handbook.pdf')
+  })
+  test('more than six stand behind a press, and names with markup in them are texts', () => {
+    const bad = '<img src=x onerror=alert(1)>'
+    const markup = page(reads(Array.from({ length: 9 }, () => paper({ name: bad, from: bad, quotes: [{ ...quote, quote: bad, place: bad, entry: { ...quote.entry, title: bad } }] }))))
+    expect([[...markup.matchAll(/data-paper="/g)].length, markup.includes('data-more-papers'), markup.includes('<img')]).toEqual([6, true, false])
   })
 })
 

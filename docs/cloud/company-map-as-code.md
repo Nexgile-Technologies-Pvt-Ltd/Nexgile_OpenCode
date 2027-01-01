@@ -251,7 +251,7 @@ Before anything comes in, the page shows each entry that would change, with what
 ### Who sees and may do what
 
 - You get the entries whose sources you may ask, the same ones as on the page. Of an entry that has a part which is not for you, such as a thing that lies in a second system too, you get your part, and you cannot change it with a file.
-- The words of a document that you may not open are not in your file. The map keeps them when you bring the file in.
+- A document that you may not open is not in your file: where its name, its sentence or a description in its words would stand, the file says so. The map keeps them when you bring the file in, also when you changed something else in it.
 - A source that you may not ask cannot be named in a file of yours: that is the same mistake as a source that does not exist.
 - People stand in the files with an id, `person:0198…`. You may write an address instead, `person:mia@acme.test`. Both have to be somebody of the organisation.
 

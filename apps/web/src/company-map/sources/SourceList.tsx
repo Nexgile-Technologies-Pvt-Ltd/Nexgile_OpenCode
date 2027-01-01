@@ -22,6 +22,7 @@ import { sourcesPath } from '../paths'
 import { AppsPanel } from './AppsPanel'
 import { badgeOf } from './changes'
 import { Changes, ChangesPill, useChanges } from './ChangesCard'
+import { PaperChanges } from './PaperChangesCard'
 import { ConnectChoice } from './ConnectChoice'
 import { Entries } from './Entries'
 import { NotesCard } from '../notes/NotesCard'
@@ -102,6 +103,7 @@ export function SourceList({ isShown, onOff }: { isShown: boolean; onOff(): void
               <p className="text-label-sm text-secondary">{t('companyMap.sources.rowsStay')}</p>
             </section>
             <Changes read={changes} onChanged={rows.again} />
+            <PaperChanges isShown={isShown} onChanged={rows.again} />
             <NotesCard orgId={orgId} slug={slug} />
           </div>
           {manages && (

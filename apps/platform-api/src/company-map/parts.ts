@@ -1,9 +1,13 @@
-/** A thing in several sources, cut down to the parts that somebody may see (CMP-1). Only a thing has such parts: every other entry is seen whole, or not at all. */
+/**
+ * A thing in several sources, cut down to the parts that somebody may see (CMP-1). Only a thing has such parts: every other entry is seen whole, or not at all. What an entry of any kind says out of
+ * a document that they may not open goes here too (DRF-3): that is no part which is left out (`more`), because the entry says so itself.
+ */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKind } from '@nexgile/platform-client'
 import { isOpen, type MapTable, type OpenSources } from './access.ts'
 import { isGroup, keysIn, keysOfPart, nameOf, namesIn, partsIn, type Node, type Part } from './needs.ts'
+import { withoutPapers } from './papers/hide.ts'
 import { nodesOfObjects } from './store.ts'
 
 export interface Cut {
@@ -52,7 +56,8 @@ export function cutThing(content: EntryContent, open: OpenSources, objects: Read
 
 /** Each of these contents of `table` as somebody sees it who may ask the sources `open`. The rows themselves were chosen by what they need. */
 export async function withoutClosedParts(tx: OrgTx, open: OpenSources, table: MapTable, entries: ReadonlyArray<{ kind: CompanyMapKind; content: EntryContent }>): Promise<Cut[]> {
-  if (open.all || !entries.some(({ kind }) => kind === 'thing')) return entries.map(({ content }) => ({ content, more: false }))
+  const shown = entries.map(({ kind, content }) => ({ kind, content: withoutPapers(content, open.closed) }))
+  if (open.all || !entries.some(({ kind }) => kind === 'thing')) return shown.map(({ content }) => ({ content, more: false }))
   const objects = await nodesOfObjects(tx, table, entries.flatMap(({ kind, content }) => (kind === 'thing' ? namesIn(kind, content).map(nameOf) : [])))
-  return entries.map(({ kind, content }) => (kind === 'thing' ? cutThing(content, open, objects) : { content, more: false }))
+  return shown.map(({ kind, content }) => (kind === 'thing' ? cutThing(content, open, objects) : { content, more: false }))
 }

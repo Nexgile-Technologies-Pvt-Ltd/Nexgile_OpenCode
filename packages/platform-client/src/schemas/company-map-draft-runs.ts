@@ -38,6 +38,10 @@ export const MAP_DRAFT_LIMITS = {
   openPoints: 200,
   questions: 50,
   entries: 2_000,
+  /** DRF-3: files, folders and sources of Knowledge that somebody chooses, files that one run reads, and sentences that are shown of each. */
+  paperPicks: 50,
+  papers: 200,
+  quotes: 3,
   /** So long the run is kept after its end. Its drafts stay in the map. */
   keptDays: 90,
 } as const
@@ -47,7 +51,7 @@ const Count = z.number().int().min(0)
 /**
  * What it did, one after the other. `isDone`: false as long as more can come.
  * `read`: the catalogue of each source. `found`: things, and those of them that several sources know. `tried`: links against the data. `named`: tables that got a name and a meaning
- * from a model. `rest`: what it could not find out, written down.
+ * from a model. `papers`: documents that were read, sentences that stand in them word by word, and those that were thrown away because they do not. `rest`: what it could not find out, written down.
  */
 export const CompanyMapDraftStep = z.discriminatedUnion('do', [
   /** `partly`: tables of which the person who started it may see only some rows. Everything was tried with those. */
@@ -55,6 +59,7 @@ export const CompanyMapDraftStep = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('found'), isDone: z.boolean(), things: Count, several: Count }),
   z.strictObject({ do: z.literal('tried'), isDone: z.boolean(), links: Count, hold: Count, dropped: Count }),
   z.strictObject({ do: z.literal('named'), isDone: z.boolean(), tables: Count, of: Count }),
+  z.strictObject({ do: z.literal('papers'), isDone: z.boolean(), papers: Count, of: Count, sentences: Count, dropped: Count }),
   z.strictObject({ do: z.literal('rest'), isDone: z.boolean(), points: Count }),
 ])
 export type CompanyMapDraftStep = z.infer<typeof CompanyMapDraftStep>
@@ -87,14 +92,19 @@ export type CompanyMapDraftLeftOut = z.infer<typeof CompanyMapDraftLeftOut>
 /**
  * What it could not find out. `no_key`: nothing makes the rows of a table different. `two_targets`: a column could lead to two tables. `not_unique`: a column leads to a table in which its
  * value stands in several rows. `later`: tables that nobody looked at, because there were too many. `no_answer`: questions that the source did not answer in time. `said`: in words of the agent.
+ * `no_entry`: sentences of documents about tables that the map does not have.
  */
-export const MAP_DRAFT_POINTS = ['no_key', 'two_targets', 'not_unique', 'later', 'no_answer', 'said'] as const
+export const MAP_DRAFT_POINTS = ['no_key', 'two_targets', 'not_unique', 'later', 'no_answer', 'said', 'no_entry'] as const
 export const CompanyMapDraftPoint = z.strictObject({
   why: z.enum(MAP_DRAFT_POINTS), source: z.string().nullable(),
   /** A table or a column: `dbo.VBAK.VKGRP`. */
   of: z.string().nullable(), count: Count.nullable(), said: z.string().nullable(),
 })
 export type CompanyMapDraftPoint = z.infer<typeof CompanyMapDraftPoint>
+
+/** DRF-3: a sentence of a document that is about a question, for somebody who may open the document. */
+export const CompanyMapDraftQuote = z.strictObject({ quote: z.string(), place: z.string().nullable(), file: Id, name: z.string() })
+export type CompanyMapDraftQuote = z.infer<typeof CompanyMapDraftQuote>
 
 export const CompanyMapDraftQuestion = z.strictObject({
   id: Id,
@@ -108,6 +118,8 @@ export const CompanyMapDraftQuestion = z.strictObject({
    * change and those of the other one do not.
    */
   reasons: z.array(z.strictObject({ sign: z.enum(['named_by', 'most_keys', 'most_fields', 'looked_after', 'only_order']), tables: Count.optional() })),
+  /** For `which_table`: what documents say about one of the two. It is a reason to look at, and decides nothing. Those that this person may not open are left out. */
+  papers: z.array(CompanyMapDraftQuote).max(4),
   source: z.string().nullable(),
   /** "I do not know" is not among them. */
   options: z.array(z.strictObject({ id: z.string(), text: z.string() })).min(2).max(L.options),
@@ -134,10 +146,34 @@ export type CompanyMapDraftEntry = z.infer<typeof CompanyMapDraftEntry>
 export const CompanyMapDraftGroup = z.strictObject({
   /** For the list of the entries: `GET /company-map?draft=…&group=…`. */
   id: z.string(),
-  /** `thing`: what several sources know, with its tables. `area`: what belongs to one part of the company. `source`: the rest of a source. In their order nothing waits for a later one. */
-  kind: z.enum(['thing', 'area', 'source']), title: z.string(), entries: z.array(CompanyMapDraftEntry),
+  /**
+   * `thing`: what several sources know, with its tables. `area`: what belongs to one part of the company. `source`: the rest of a source. `paper`: words out of documents, without a title. In
+   * their order nothing waits for a later one.
+   */
+  kind: z.enum(['thing', 'area', 'source', 'paper']), title: z.string(), entries: z.array(CompanyMapDraftEntry),
 })
 export type CompanyMapDraftGroup = z.infer<typeof CompanyMapDraftGroup>
+
+/**
+ * DRF-3: what became of a document. `waiting`: not read yet. `read`. `no_text`: nobody has read a text out of it, as with a scan. `same`: another one has the same text. `not_valid`: its source,
+ * or a person, says that it does not count any more. `kept`: its label keeps it from this model. `closed`: the person of the draft may not open it, or not any more. `later`: the draft ended
+ * before, or its money did. `unread`: the model gave no answer that could be read.
+ */
+export const MAP_DRAFT_PAPER_STATES = ['waiting', 'read', 'no_text', 'same', 'not_valid', 'kept', 'closed', 'later', 'unread'] as const
+export const CompanyMapDraftPaper = z.strictObject({
+  /** Null, with the name and where it is from, for somebody who may not open it. */
+  file: Id.nullable(), name: z.string().nullable(), from: z.string().nullable(),
+  state: z.enum(MAP_DRAFT_PAPER_STATES),
+  /** `2026-10-01`: from when on it holds, or when it was changed last. */
+  dated: z.string().nullable(),
+  /** Sentences of it beside an entry, and those that were thrown away because they do not stand in it. */
+  used: Count, dropped: Count,
+  /** So many newer ones say something else. */
+  newer: Count,
+  /** Some of its sentences, and the entry that rests on each. Empty for somebody who may not open it. */
+  quotes: z.array(z.strictObject({ quote: z.string(), place: z.string().nullable(), passage: Id.nullable(), entry: z.strictObject({ kind: z.enum(COMPANY_MAP_KINDS), id: z.string(), title: z.string() }) })).max(L.quotes),
+})
+export type CompanyMapDraftPaper = z.infer<typeof CompanyMapDraftPaper>
 
 const Summary = {
   id: Id,
@@ -150,6 +186,8 @@ const Summary = {
   person: StudioPerson.nullable(),
   sources: z.array(z.strictObject({ key: z.string(), name: z.string() })),
   areas: z.array(z.string()),
+  /** Documents that it reads. */
+  paperCount: Count,
   /** Null: the programs alone. */
   model: z.string().nullable(),
   mostUsd: z.number().min(0),
@@ -174,6 +212,7 @@ export const CompanyMapDraftRun = z.strictObject({
   steps: z.array(CompanyMapDraftStep),
   questions: z.array(CompanyMapDraftQuestion).max(L.questions),
   groups: z.array(CompanyMapDraftGroup),
+  papers: z.array(CompanyMapDraftPaper).max(L.papers),
   leftOut: z.array(CompanyMapDraftLeftOut).max(L.leftOut),
   openPoints: z.array(CompanyMapDraftPoint).max(L.openPoints),
   may: z.strictObject({ stop: z.boolean(), answer: z.boolean() }),
@@ -196,11 +235,21 @@ export const CompanyMapDraftRuns = z.strictObject({
 })
 export type CompanyMapDraftRuns = z.infer<typeof CompanyMapDraftRuns>
 
+/** A file, a folder with everything below it, or a connected source of Knowledge. Of a folder and a source what its person may open is read. */
+export const CompanyMapDraftPaperPick = z.strictObject({ kind: z.enum(['file', 'folder', 'source']), id: Id })
+export type CompanyMapDraftPaperPick = z.infer<typeof CompanyMapDraftPaperPick>
+/** One that somebody can choose. `from`: of a file, where it is kept. `files`: of a folder or a source, how many files this person may open. */
+export const CompanyMapDraftPaperChoice = z.strictObject({ kind: z.enum(['file', 'folder', 'source']), id: Id, name: z.string(), from: z.string().nullable(), files: Count.nullable() })
+export type CompanyMapDraftPaperChoice = z.infer<typeof CompanyMapDraftPaperChoice>
+/** In one answer. */
+export const MAP_DRAFT_CHOICES = 30
 const words = (chars: number) => z.string().trim().min(1).max(chars).refine((text) => !/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/.test(text), 'This text has a sign in it that nobody sees.')
 export const CompanyMapDraftStart = z.strictObject({
   /** Made by whoever asks: a second request with it is the same run. */
   id: z.uuid(),
-  sources: z.array(z.string().min(1).max(100)).min(1).max(L.sources).refine((keys) => new Set(keys).size === keys.length, 'Each source once.'),
+  sources: z.array(z.string().min(1).max(100)).max(L.sources).refine((keys) => new Set(keys).size === keys.length, 'Each source once.'),
+  /** DRF-3: what it reads beside the sources, or alone. A model has to read it. */
+  papers: z.array(CompanyMapDraftPaperPick).max(L.paperPicks).refine((picks) => new Set(picks.map(({ kind, id }) => `${kind} ${id}`)).size === picks.length, 'Each one once.').default([]),
   areas: z.array(words(COMPANY_MAP_LIMITS.areaChars)).max(L.areas).default([]),
   /** Null: the programs alone. */
   model: z.string().min(1).max(200).nullable(),
@@ -210,16 +259,22 @@ export const CompanyMapDraftStart = z.strictObject({
   valid: CompanyMapValid.optional(),
   /** In which language the agent writes: `de`. */
   language: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/).default('en'),
+}).superRefine(({ sources, papers, model }, ctx) => {
+  if (sources.length + papers.length === 0) ctx.addIssue({ code: 'custom', path: ['sources'], message: 'Choose a source or a document.' })
+  if (papers.length > 0 && model === null) ctx.addIssue({ code: 'custom', path: ['model'], message: 'Only a model can read documents. Choose one, or leave the documents out.' })
 })
 export type CompanyMapDraftStart = z.input<typeof CompanyMapDraftStart>
 
 const RUNS = '/api/v1/orgs/:orgId/company-map/draft-runs' as const
+const PAPERS = '/api/v1/orgs/:orgId/company-map/draft-papers' as const
 const ofOrg = z.strictObject({ orgId: Id })
 const ofRun = z.strictObject({ orgId: Id, runId: Id })
 const people = { auth: 'session', scope: 'org' } as const
 
 export const MAP_DRAFT_ROUTES = {
   'companyMap.draftRuns.list': defineRoute({ ...people, id: 'companyMap.draftRuns.list', method: 'GET', path: RUNS, params: ofOrg, query: z.strictObject({ before: Id.optional() }), response: CompanyMapDraftRuns }),
+  /** Files, folders and sources of Knowledge with this in their name, for somebody who may start a draft. Without it the newest files. */
+  'companyMap.draftRuns.papers': defineRoute({ ...people, id: 'companyMap.draftRuns.papers', method: 'GET', path: PAPERS, params: ofOrg, query: z.strictObject({ search: z.string().max(200).optional() }), response: z.strictObject({ choices: z.array(CompanyMapDraftPaperChoice).max(MAP_DRAFT_CHOICES) }) }),
   'companyMap.draftRuns.start': defineRoute({ ...people, id: 'companyMap.draftRuns.start', method: 'POST', path: RUNS, params: ofOrg, body: CompanyMapDraftStart, response: CompanyMapDraftRun }),
   'companyMap.draftRuns.get': defineRoute({ ...people, id: 'companyMap.draftRuns.get', method: 'GET', path: `${RUNS}/:runId`, params: ofRun, response: CompanyMapDraftRun }),
   'companyMap.draftRuns.stop': defineRoute({ ...people, id: 'companyMap.draftRuns.stop', method: 'POST', path: `${RUNS}/:runId/stop`, params: ofRun, body: z.strictObject({}), response: CompanyMapDraftRun }),

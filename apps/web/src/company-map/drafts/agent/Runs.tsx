@@ -10,7 +10,7 @@ import { CARD, SECTION_TITLE } from '../../../studio/layout'
 import { LINK } from '../../../studio/ontology/parts'
 import { mapPath } from '../../paths'
 import { draftProblem } from './problem'
-import { isActive, sourcesWords } from './run-words'
+import { isActive, subjectWords } from './run-words'
 import { RunChip } from './RunView'
 import type { RunsState } from './use-runs'
 
@@ -40,7 +40,7 @@ function Run({ run, slug }: { run: CompanyMapDraftRunSummary; slug: string }) {
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border py-2.5 first:border-t-0" data-run={run.id}>
       <div className="min-w-0 flex-[1_1_16rem]">
-        <p className="wrap-anywhere"><ShellLink href={mapPath(slug, `drafts/run/${run.id}`)} className={`${LINK} pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`}><bdi>{sourcesWords(run)}</bdi></ShellLink></p>
+        <p className="wrap-anywhere"><ShellLink href={mapPath(slug, `drafts/run/${run.id}`)} className={`${LINK} pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`}><bdi>{subjectWords(t, run)}</bdi></ShellLink></p>
         <p className="text-label-sm text-secondary wrap-anywhere">{[run.openDrafts > 0 ? t('companyMap.agent.before.open', { drafts, open: formatNumber(run.openDrafts) }) : drafts, run.person?.name ? t('companyMap.model.before.by', { name: run.person.name, date: formatDateTime(run.at) }) : formatDateTime(run.at)].join(' · ')}</p>
       </div>
       <RunChip run={run} />

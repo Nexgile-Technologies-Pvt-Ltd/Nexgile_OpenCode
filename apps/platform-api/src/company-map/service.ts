@@ -28,9 +28,10 @@ import { ApiError } from '../http/errors.ts'
 import { writtenAs } from '../studio/ontology/catch-up.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
-import { mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
+import { EVERYTHING, mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
 import { asksOfThings, asNodes, keyOfName, nameOf, namesIn, objectsFor, ownNeeds, partsBehind } from './needs.ts'
+import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { countPeople, isAlone, memberNamed, type SignedIn } from './people.ts'
 import {
@@ -437,7 +438,7 @@ export async function outdate(env: MapEnv, tx: OrgTx, act: Doer, { from, entries
   const write = beginWrite(head, env.now())
   const now = { tx, at: write.at, write }
   const rows = new Map((await readEntries(tx, entries.map(({ key }) => key))).map((row) => [nameOf({ kind: row.entry.kind, id: row.entry.content.id }), row]))
-  const texts = new Map((await readTexts(tx, { all: true, keys: new Set() }, { keys: entries.map(({ key }) => key) })).map((text) => [nameOf({ kind: text.kind, id: text.content.id }), text]))
+  const texts = new Map((await readTexts(tx, EVERYTHING, { keys: entries.map(({ key }) => key) })).map((text) => [nameOf({ kind: text.kind, id: text.content.id }), text]))
   const outcomes: Outcome[] = []
   for (const { key, digest, reason } of entries) {
     const row = rows.get(nameOf(key))
@@ -545,11 +546,11 @@ async function broughtBack(now: Situation, row: MapRow): Promise<Outcome> {
 }
 
 /** The whole content that somebody writes over an entry. Null: it says this already. */
-async function contentAfter({ tx }: Situation, { entry }: MapRow, sent: Record<string, unknown>): Promise<EntryContent | null> {
+async function contentAfter({ tx, open }: Situation, { entry }: MapRow, sent: Record<string, unknown>): Promise<EntryContent | null> {
   const before = entry.content
   if (sent.id !== undefined && sent.id !== before.id) throw invalid('content.id', `The id of an entry stays "${before.id}". Change its name instead.`)
-  // where it comes from stays when the page does not say it
-  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: before.source }), ...sent }, before.id), before.owner)
+  // where it comes from stays when the page does not say it, and so do words of a document that are not shown to this person
+  const content = await withOwner(tx, contentFrom({ ...(before.source !== undefined && { source: before.source }), ...wordsHidden(before, open.closed), ...sent }, before.id), before.owner)
   return contentText(content) === contentText(before) ? null : content
 }
 

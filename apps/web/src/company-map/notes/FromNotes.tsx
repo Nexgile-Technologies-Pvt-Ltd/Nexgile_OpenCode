@@ -17,6 +17,7 @@ import { Origin } from '../../studio/ontology/EntryView'
 import type { MapEntry } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'
 import { CHIP } from '../Chips'
+import { pageWords, usePaperHref } from '../paper'
 import { NoteActions, NoteState } from './NoteRow'
 import { noteProblem, whereWords, type NotesClient } from './words'
 
@@ -34,10 +35,10 @@ export function useNotesOf(client: NotesClient | null, orgId: string, name: stri
 const keyOf = ({ from, of }: CompanyNote): string => `${from} ${of}`
 const folded = (text: string): string => text.normalize('NFC').replace(/\s+/gu, ' ').trim()
 /** The places that the entry names beside the notes: a note that became the entry is not said twice, and the database alone stands in the facts of the entry. */
-export function otherOrigins<O extends Pick<MapEntry['origins'][number], 'kind' | 'quote' | 'place' | 'foundBy'>>(origins: readonly O[], notes: readonly Pick<CompanyNote, 'text'>[]): O[] {
+export function otherOrigins<O extends Pick<MapEntry['origins'][number], 'kind' | 'quote' | 'place' | 'foundBy' | 'access'>>(origins: readonly O[], notes: readonly Pick<CompanyNote, 'text'>[]): O[] {
   if (notes.length === 0) return [...origins]
   const said = new Set(notes.map(({ text }) => folded(text)))
-  return origins.filter(({ kind, quote, place, foundBy }) => (kind === 'person' && quote ? !said.has(folded(quote)) : Boolean(quote || place || foundBy)))
+  return origins.filter(({ kind, quote, place, foundBy, access }) => (kind === 'person' && quote ? !said.has(folded(quote)) : access === 'closed' || Boolean(quote || place || foundBy)))
 }
 
 export interface FromNotesProps {
@@ -55,6 +56,7 @@ export function FromNotes({ entry, read, client, orgId, allHref, onChanged }: Fr
   const { t } = useTranslation()
   const mapText = useMapText()
   const id = useId()
+  const hrefOf = usePaperHref(orgId)
   const [said, setSaid] = useState('')
   const { value, error, reading, again, put, isOther } = read
   const page = isOther ? null : value
@@ -94,7 +96,7 @@ export function FromNotes({ entry, read, client, orgId, allHref, onChanged }: Fr
         </ul>
       )}
       {total > items.length && <p><ShellLink href={allHref} className={`${LINK} inline-flex min-h-7 items-center text-label-sm pointer-coarse:min-h-11`} data-all-of-entry="">{t('companyMap.notes.all', { count: total, number: formatNumber(total) })}</ShellLink></p>}
-      {origins.length > 0 && <ul role="list" className={`flex min-w-0 flex-col gap-4 ${items.length > 0 ? 'border-t border-border pt-3' : ''}`}>{origins.map((source, index) => <Origin key={index} source={source} />)}</ul>}
+      {origins.length > 0 && <ul role="list" className={`flex min-w-0 flex-col gap-4 ${items.length > 0 ? 'border-t border-border pt-3' : ''}`}>{origins.map((source, index) => <Origin key={index} source={source} papers={{ hrefOf, page: (place) => pageWords(t, place), closed: t('companyMap.paper.closedSource') }} />)}</ul>}
       {page && items.length === 0 && entry.origins.length === 0 && <p>{mapText('studio.map.refused.no_source')}</p>}
     </section>
   )

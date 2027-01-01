@@ -9060,9 +9060,9 @@ export const AUDIT_ACTIONS = {
   // DRF-1: the agent that drafts the company map (docs/cloud/company-map-drafts.md)
   'company_map.draft_started': {
     targetType: 'company_map_draft',
-    details: z.strictObject({ sources: z.array(SourceKey).max(8), model: z.string().max(200).nullable(), most_usd: z.number().min(0) }),
-    description: 'A person let the agent draft the company map over these sources, in their name: what it asks there is `data.asked`, once for each question, and what it writes is `company_map.drafts_put`. `model` is null when only the programs draft. `most_usd`: where it stops.',
-    sample: { sources: ['crm', 'erp'], model: 'deepseek-chat', most_usd: 10 },
+    details: z.strictObject({ sources: z.array(SourceKey).max(8), documents: z.number().int().min(0).max(200), model: z.string().max(200).nullable(), most_usd: z.number().min(0) }),
+    description: 'A person let the agent draft the company map over these sources, in their name: what it asks there is `data.asked`, once for each question, and what it writes is `company_map.drafts_put`. `documents`: files of Knowledge that it reads for them. `model` is null when only the programs draft. `most_usd`: where it stops.',
+    sample: { sources: ['crm', 'erp'], documents: 2, model: 'deepseek-chat', most_usd: 10 },
   },
   'company_map.draft_stopped': {
     targetType: 'company_map_draft',
@@ -11066,6 +11066,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ source: SourceKey, same: Count, right: Count, again: Count, entries: Count, version: Count.nullable() }),
     description: 'A person said what changes of a source mean for the company map: so many things are the `same` under another name, for so many the entries are `right` as they are, and so many were taken back in the source (`again`). `entries` give an answer because of it; each of them that had been stopped has a row `company_map.entry_again` of its own.',
     sample: { source: 'erp', same: 1, right: 0, again: 0, entries: 3, version: 45 },
+  },
+  'company_map.paper_changes_answered': {
+    targetType: 'organization',
+    details: z.strictObject({ file: Uuid, right: Count, again: Count, entries: Count, version: Count.nullable() }),
+    description: 'A person said what a changed document of Knowledge means for the entries of the company map that rest on it: so many changes leave the entries `right` as they are, and so many were taken back in the document (`again`). `entries` give an answer because of it; each of them that had stopped has a record of its own. `file` is the document. No word of it is kept.',
+    sample: { file: '0199a1b2-0000-7000-8000-000000000001', right: 1, again: 0, entries: 2, version: 45 },
   },
   'company_map.source_looked_at': {
     targetType: 'organization',

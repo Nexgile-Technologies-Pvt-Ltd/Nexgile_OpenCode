@@ -126,7 +126,7 @@ describe('the programs alone, without a model', () => {
     expect(asked).toEqual([{ title: DRAFT_TITLE, userId: w.P.editor.userId, state: 'ok' }])
     const audits = (await w.w.t.admin`select action, actor_type as actor, details from audit_events where target_id = ${run.id} order by occurred_at, id`).map((row: object) => ({ ...row }))
     expect(audits).toEqual([
-      { action: 'company_map.draft_started', actor: 'user', details: { sources: ['crm', 'erp'], model: null, most_usd: 10 } },
+      { action: 'company_map.draft_started', actor: 'user', details: { sources: ['crm', 'erp'], documents: 0, model: null, most_usd: 10 } },
       { action: 'company_map.draft_answered', actor: 'user', details: { question: expect.any(String), answer: 'unknown' } },
       { action: 'company_map.draft_stopped', actor: 'user', details: {} },
     ])

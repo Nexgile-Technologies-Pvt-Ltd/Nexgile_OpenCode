@@ -2821,6 +2821,9 @@ The base tables:
   entry. `company_map_watched` gets `partners`, the best share since the entry was right last. Numbers and names of tables, never a key. Expand only: a new table, and a column that is null.
 - `0820_company_map_asked_with_map.sql` (PRV-2, [Ask with the company map](company-map-ask.md#with-the-company-map-over-several-sources)) lets `company_map_asked` and `company_map_measured` keep a question that was
   counted with the names of the map. It names no source, because it can need several. Expand only: two checks that allow more.
+- `0822_company_map_papers.sql` (DRF-3, [documents in a draft](company-map-drafts.md#documents)) adds `company_map_papers`, on the tenant convention with `guest_limit`: what the entries of the company map call
+  each document of Knowledge, and which version of its text they rest on, with how the last look found the file ([when a document changes](company-map-drafts.md#when-a-document-changes)); what it found for an entry stands in `company_map_watched`, with `paper <id of the file>` as the source. Its row stays when the file is deleted, and points to none, so that nobody is shown a sentence of a file that nobody may open.
+  `company_draft_papers`: the documents that a draft reads, and what became of each; gone with the draft and with the file. No word of a document is in either. Expand only: new tables, filled once with what the map has.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

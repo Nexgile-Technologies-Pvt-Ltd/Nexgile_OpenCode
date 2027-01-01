@@ -13,6 +13,7 @@ export function draftProblem(error: unknown): DataProblem {
   if (problem.gone) return { ...problem, key: 'companyMap.agent.refused.gone' }
   if (problem.notAllowed) return { ...problem, key: 'companyMap.agent.refused.notAllowed' }
   const paths = invalidPaths(error)
+  if (paths.some((path) => path.includes('papers'))) return { key: 'companyMap.agent.refused.papers', isOld: true }
   if (paths.some((path) => path.includes('sources'))) return { key: 'companyMap.agent.refused.sources', isOld: true }
   if (paths.some((path) => path.includes('model'))) return { key: 'companyMap.agent.refused.model', isOld: true }
   if (paths.some((path) => path.includes('owner'))) return { key: 'companyMap.refused.no_such_owner' }

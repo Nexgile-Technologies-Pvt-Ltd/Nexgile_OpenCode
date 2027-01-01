@@ -55,7 +55,7 @@ test('a refusal says what to do, and whether what is shown is old', () => {
 })
 
 test('a note that became the entry is not said twice, and every other place stays', () => {
-  const nothing = { quote: null, place: null, foundBy: null }
+  const nothing = { quote: null, place: null, foundBy: null, access: 'not_kept' as const }
   const mine = { ...nothing, kind: 'person' as const, place: 'Note on the database sales', quote: 'One with a paid  order in the last 90 days.' }
   const database = { ...nothing, kind: 'database' as const }
   const others = [{ ...mine, quote: 'Another sentence.' }, { ...database, place: 'shop.orders' }, { ...nothing, kind: 'person' as const, place: 'A talk in November' }]

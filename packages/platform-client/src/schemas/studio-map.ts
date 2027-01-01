@@ -191,6 +191,8 @@ export const StudioMapSource = z.strictObject({
   access: z.enum(STUDIO_MAP_SOURCE_ACCESS),
   /** The file in Knowledge, when the caller can open it. */
   file: Id.nullable(),
+  /** The place of these words in the text of that file, for its address. Absent when nobody has kept it. */
+  passage: Id.optional(),
   readAt: z.string().nullable(),
   /** How it was found: `key`, `match` with the share in percent, `description`, `model` with its name, or `person`. */
   foundBy: z.strictObject({ method: z.string(), share: z.number().nullable(), model: z.string().nullable() }).nullable(),

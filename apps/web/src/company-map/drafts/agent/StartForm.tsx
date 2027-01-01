@@ -4,7 +4,7 @@
  */
 import { Plus, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { COMPANY_MAP_LIMITS, type CompanyMapDraftRuns, MAP_DRAFT_LIMITS as L } from '@nexgile/platform-client'
+import { COMPANY_MAP_LIMITS, type CompanyMapDraftPaperChoice, type CompanyMapDraftRuns, MAP_DRAFT_LIMITS as L } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { Refused } from '../../../cloud/data/parts'
 import { activeLanguage, formatNumber, typedNumber } from '../../../format'
@@ -20,6 +20,7 @@ import { FIELD, LABEL, LINK } from '../../../studio/ontology/parts'
 import { isGroup, isText, isTyped, useUnsentForm } from '../../../studio/unsent'
 import { startOf } from '../../write/new'
 import { useRoles } from '../use-roles'
+import { keyOfPick, PaperPicker } from './papers'
 import { draftProblem } from './problem'
 import { type DraftsClient, useStart } from './use-runs'
 
@@ -29,6 +30,7 @@ const NO_MODEL = ''
 /** What somebody chose and did not send: it is there again after a new sign-in, another page and a reload. */
 interface Order {
   sources: readonly string[]
+  papers: readonly CompanyMapDraftPaperChoice[]
   areas: readonly string[]
   /** An area that is typed and not added yet. */
   typed: string
@@ -37,7 +39,8 @@ interface Order {
   standing: { to: Parameters<ReturnType<typeof useStanding>['setTo']>[0]; days: ReturnType<typeof useStanding>['days'] }
 }
 const areTexts = (kept: unknown): kept is string[] => Array.isArray(kept) && kept.every(isText)
-const isOrder = (kept: unknown): kept is Order => isGroup(kept) && areTexts(kept.sources) && areTexts(kept.areas) && [kept.typed, kept.model, kept.most].every(isText)
+const isPaper = (kept: unknown): kept is CompanyMapDraftPaperChoice => isGroup(kept) && ['file', 'folder', 'source'].includes(kept.kind as string) && [kept.id, kept.name, kept.from ?? ''].every(isText) && ['number', 'object'].includes(typeof kept.files)
+const isOrder = (kept: unknown): kept is Order => isGroup(kept) && areTexts(kept.sources) && Array.isArray(kept.papers) && kept.papers.every(isPaper) && areTexts(kept.areas) && [kept.typed, kept.model, kept.most].every(isText)
   && isGroup(kept.standing) && isTyped(kept.standing.to) && ['to', 'role', 'person'].every((one) => one in (kept.standing as { to: object }).to) && isTyped(kept.standing.days) && ['from', 'until'].every((one) => one in (kept.standing as { days: object }).days)
 /** So many are looked through with the eye. */
 const MANY = 8
@@ -74,10 +77,10 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
   const id = useId()
   const me = sessionStore.snapshot().session?.user
   const { form, change, forget } = useUnsentForm<Order>(`map.company.${orgId}.draft`, 'start', {
-    sources: firstSources(sources), areas: [], typed: '', model: models[0]?.id ?? NO_MODEL, most: formatNumber(L.usualUsd),
+    sources: firstSources(sources), papers: [], areas: [], typed: '', model: models[0]?.id ?? NO_MODEL, most: formatNumber(L.usualUsd),
     standing: { to: { to: 'person', role: '', person: me?.id ?? '' }, days: { from: (startOf('object').valid as { from: string }).from, until: '' } },
   }, isOrder)
-  const { areas, most } = form
+  const { papers, areas, most } = form
   // one that is not connected any more is no choice
   const model = form.model === NO_MODEL || models.some(({ id: one }) => one === form.model) ? form.model : models[0]?.id ?? NO_MODEL
   const [isTried, setTried] = useState(false)
@@ -89,18 +92,21 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
   const cost = useRef<HTMLInputElement>(null)
   // one that somebody else took meanwhile is not sent
   const chosen = sources.filter((one) => form.sources.includes(one.key) && isFree(one)).map(({ key }) => key)
+  const canRead = model !== NO_MODEL
   const isPriced = models.find((one) => one.id === model)?.isPriced ?? false
   const amount = model !== NO_MODEL && isPriced ? readDollars(most) : L.usualUsd
   const hasFree = sources.some(isFree)
+  const isNothing = chosen.length === 0 && !(canRead && papers.length > 0)
   const begin = () => {
     setTried(true)
     const said = standing.read()
-    if (chosen.length === 0) return first.current?.querySelector<HTMLInputElement>('input:not([disabled])')?.focus()
+    if (isNothing) return first.current?.querySelector<HTMLInputElement>('input:not([disabled])')?.focus()
     if (amount === null) return cost.current?.focus()
     if (said === null) return
-    start({ sources: chosen, areas: model === NO_MODEL ? [] : [...areas], model: model === NO_MODEL ? null : model, mostUsd: amount, language: activeLanguage(), ...(said.owner !== undefined && { owner: said.owner }), ...(said.valid !== undefined && { valid: said.valid }) })
+    start({ sources: chosen, papers: canRead ? papers.map(({ kind, id: one }) => ({ kind, id: one })) : [], areas: model === NO_MODEL ? [] : [...areas], model: model === NO_MODEL ? null : model, mostUsd: amount, language: activeLanguage(), ...(said.owner !== undefined && { owner: said.owner }), ...(said.valid !== undefined && { valid: said.valid }) })
   }
-  if (sources.length === 0) {
+  // documents alone can be read as well, when there is a model for it
+  if (sources.length === 0 && models.length === 0) {
     return (
       <section className={CARD} data-no-sources="">
         <h2 className={SECTION_TITLE}>{t('companyMap.agent.form.none.title')}</h2>
@@ -111,12 +117,18 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
   }
   return (
     <form noValidate className={`${CARD} gap-5`} onSubmit={(event) => { event.preventDefault(); begin() }} data-start-draft="" aria-label={t('companyMap.agent.start.title')}>
-      <fieldset ref={first} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-sources-hint${isTried && chosen.length === 0 ? ` ${id}-sources-wrong` : ''}`}>
+      <fieldset ref={first} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-sources-hint${isTried && isNothing ? ` ${id}-sources-wrong` : ''}`}>
         <legend className="p-0 text-label font-semibold">{t('companyMap.agent.form.sources')}</legend>
         <p id={`${id}-sources-hint`} className="text-label-sm text-secondary">{t('companyMap.agent.form.sourcesHint')}</p>
-        <SourceList sources={sources} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => change({ sources: [...form.sources.filter((one) => one !== key), ...(isOn ? [key] : [])] })} />
+        {sources.length === 0 ? <p className="text-label-sm text-secondary" data-no-sources="">{t('companyMap.agent.form.none.title')}. <ShellLink href={sourcesHref} className={LINK}>{t('companyMap.agent.form.none.do')}</ShellLink></p> : <SourceList sources={sources} chosen={new Set(chosen)} busy={busy} onPick={(key, isOn) => change({ sources: [...form.sources.filter((one) => one !== key), ...(isOn ? [key] : [])] })} />}
         {sources.length > L.sources && <p className="text-label-sm text-secondary">{t('companyMap.agent.form.most', { number: formatNumber(L.sources) })}</p>}
-        {isTried && chosen.length === 0 && <p id={`${id}-sources-wrong`} role="alert" className="text-label-sm text-destructive">{t('companyMap.agent.form.noSource')}</p>}
+        {isTried && isNothing && <p id={`${id}-sources-wrong`} role="alert" className="text-label-sm text-destructive">{t(canRead ? 'companyMap.agent.form.nothing' : 'companyMap.agent.form.noSource')}</p>}
+      </fieldset>
+
+      <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0" aria-describedby={`${id}-papers-hint`}>
+        <legend className="p-0 text-label font-semibold">{t('companyMap.agent.papers.choose.title')}</legend>
+        <p id={`${id}-papers-hint`} className="text-label-sm text-secondary">{t(canRead ? 'companyMap.agent.papers.choose.hint' : 'companyMap.agent.papers.choose.noModel')}</p>
+        {canRead && <PaperPicker client={client} orgId={orgId} picked={papers} busy={busy} onPick={(choice, isOn) => change({ papers: [...papers.filter((one) => keyOfPick(one) !== keyOfPick(choice)), ...(isOn ? [choice] : [])] })} />}
       </fieldset>
 
       <div className="grid min-w-0 gap-x-8 gap-y-5 sm:grid-cols-2">
@@ -150,7 +162,7 @@ export function StartForm({ client, orgId, choices: { sources, areas: known, mod
 
       <Refused error={error} describe={draftProblem} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4">
-        <PrimaryButton type="submit" disabled={busy || !hasFree} data-begin-draft="">{t(busy ? 'companyMap.agent.form.starting' : 'companyMap.agent.start.do')}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={busy || (!hasFree && !canRead)} data-begin-draft="">{t(busy ? 'companyMap.agent.form.starting' : 'companyMap.agent.start.do')}</PrimaryButton>
         <p className="min-w-0 flex-[1_1_18rem] text-label-sm text-secondary">{t('companyMap.agent.note.text')}</p>
       </div>
     </form>

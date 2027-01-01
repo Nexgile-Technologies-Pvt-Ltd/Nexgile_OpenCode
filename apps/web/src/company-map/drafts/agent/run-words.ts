@@ -1,13 +1,18 @@
 /** What the page says of a piece of work of the agent (DRF-1): how far it is, what it did, and what it cost. Without React, so a test reads every sentence. */
-import { type CompanyMapDraftPoint, type CompanyMapDraftQuestion, type CompanyMapDraftRun, type CompanyMapDraftRunSummary, type CompanyMapDraftStep } from '@nexgile/platform-client'
+import { type CompanyMapDraftPaper, type CompanyMapDraftPoint, type CompanyMapDraftQuestion, type CompanyMapDraftRun, type CompanyMapDraftRunSummary, type CompanyMapDraftStep } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import { activeLanguage, formatDateTime, formatList, formatNumber, numberFormat } from '../../../format'
 
 export type RunState = Pick<CompanyMapDraftRunSummary, 'state' | 'pause' | 'seconds'>
 export const isActive = ({ state }: Pick<CompanyMapDraftRunSummary, 'state'>): boolean => state === 'waiting' || state === 'asking'
-export const sourcesWords = ({ sources }: Pick<CompanyMapDraftRunSummary, 'sources'>): string => formatList(sources.map(({ name }) => written(name)))
 const counted = (t: TFunction, what: string, count: number): string => t(`companyMap.agent.count.${what}`, { count, number: formatNumber(count) })
+type Subject = Pick<CompanyMapDraftRunSummary, 'sources' | 'paperCount'>
+/** What it works with: "CRM, ERP and 3 documents". */
+export const subjectWords = (t: TFunction, { sources, paperCount }: Subject): string => formatList([...sources.map(({ name }) => written(name)), ...(paperCount > 0 ? [counted(t, 'papers', paperCount)] : [])])
+/** "The agent drafts: CRM and ERP". Without a source it only reads documents. */
+export const titleWords = (t: TFunction, run: Subject & Pick<CompanyMapDraftRunSummary, 'state'>): string =>
+  t(`companyMap.agent.title.${run.sources.length === 0 ? (isActive(run) ? 'reads' : 'hasRead') : isActive(run) ? 'works' : 'over'}`, { sources: subjectWords(t, run) })
 
 /** "40 sec", "6 min", "2 hr 5 min". */
 export function timeWords(seconds: number): string {
@@ -46,11 +51,15 @@ export function costWords(t: TFunction, { model, usd, mostUsd }: Pick<CompanyMap
 
 type Do = CompanyMapDraftStep['do']
 export interface StepLine { do: Do; is: 'done' | 'now' | 'later'; text: string }
-const ORDER: readonly Do[] = ['read', 'found', 'tried', 'named', 'rest']
+const ORDER: readonly Do[] = ['papers', 'read', 'found', 'tried', 'named', 'rest']
+type Steps = Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'sources' | 'paperCount' | 'person'>
+/** What a draft of this kind does: one without documents reads none, and one without a source has nothing to look for. */
+const stepsOf = ({ sources, paperCount, model }: Steps): Do[] => ORDER.filter((what) => (what === 'papers' ? paperCount > 0 : what === 'rest' ? true : sources.length > 0 && (what !== 'named' || model !== null)))
 /** Every step that it takes, also those that are still to come. After its end only what it did. */
-export function stepLines(t: TFunction, run: Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'sources' | 'person'>): StepLine[] {
+export function stepLines(t: TFunction, run: Steps): StepLine[] {
   const there = new Map(run.steps.map((step) => [step.do, step]))
-  return ORDER.filter((what) => there.has(what) || (isActive(run) && (what !== 'named' || run.model !== null))).map((what) => {
+  const own = stepsOf(run)
+  return ORDER.filter((what) => there.has(what) || (isActive(run) && own.includes(what))).map((what) => {
     const step = there.get(what)
     const is = step?.isDone ? 'done' : step && isActive(run) ? 'now' : 'later'
     return { do: what, is, text: step ? stepWords(t, step, run.sources.length, is, run.person?.name ?? t('companyMap.agent.somebody')) : t(`companyMap.agent.step.${what}.later`) }
@@ -67,16 +76,22 @@ function stepWords(t: TFunction, step: CompanyMapDraftStep, sources: number, is:
     case 'found': return !step.isDone ? t('companyMap.agent.step.found.later') : step.several === 0 ? t('companyMap.agent.step.found.done', { things: of('things', step.things) }) : t(sources === 2 ? 'companyMap.agent.step.found.both' : 'companyMap.agent.step.found.several', { things: of('things', step.things), count: step.several, number: formatNumber(step.several) })
     case 'tried': return step.isDone ? t('companyMap.agent.step.tried.done', { links: of('links', step.links), count: step.hold, hold: formatNumber(step.hold), dropped: formatNumber(step.dropped) }) : step.links > 0 ? t('companyMap.agent.step.tried.now', { links: of('links', step.links) }) : t('companyMap.agent.step.tried.later')
     case 'named': return step.isDone || is === 'later' ? t('companyMap.agent.step.named.done', { tables: of('tables', step.tables) }) : t('companyMap.agent.step.named.now', { done: formatNumber(step.tables), all: formatNumber(step.of) })
+    case 'papers': {
+      if (is === 'later') return t('companyMap.agent.step.papers.later')
+      if (!step.isDone) return t('companyMap.agent.step.papers.now', { done: formatNumber(step.papers), all: formatNumber(step.of) })
+      const values = { papers: of('papers', step.papers), sentences: of('sentences', step.sentences), dropped: formatNumber(step.dropped) }
+      return t(step.dropped > 0 ? 'companyMap.agent.step.papers.dropped' : 'companyMap.agent.step.papers.done', values)
+    }
     case 'rest': return step.points === 0 ? t('companyMap.agent.step.rest.none') : t('companyMap.agent.step.rest.done', { points: of('points', step.points) })
   }
 }
 /** From 0 to 100. Each step is as long as the others: nobody knows how long the next one takes. What waits for an answer is one more. */
-export function progressOf(run: Pick<CompanyMapDraftRun, 'steps' | 'state' | 'model' | 'openQuestions'>): number {
+export function progressOf(run: Steps & Pick<CompanyMapDraftRun, 'openQuestions'>): number {
   if (run.state === 'done') return 100
-  const steps = ORDER.filter((what) => what !== 'named' || run.model !== null)
+  const steps = stepsOf(run)
   const share = (what: Do): number => {
     const step = run.steps.find((one) => one.do === what)
-    return !step ? 0 : step.isDone ? 1 : step.do === 'named' ? step.tables / Math.max(1, step.of) : 0.3
+    return !step ? 0 : step.isDone ? 1 : step.do === 'named' ? step.tables / Math.max(1, step.of) : step.do === 'papers' ? step.papers / Math.max(1, step.of) : 0.3
   }
   return Math.round((steps.reduce((sum, what) => sum + share(what), 0) / (steps.length + Number(run.openQuestions > 0))) * 100)
 }
@@ -101,5 +116,16 @@ export function answerWords(t: TFunction, { answer, options }: CompanyMapDraftQu
 export function pointWords(t: TFunction, { why, source, of, count, said }: CompanyMapDraftPoint, nameOf: (key: string) => string): string {
   const name = source === null ? null : nameOf(source)
   if (why === 'said') return name === null ? written(said ?? '') : t('companyMap.agent.point.said', { text: written(said ?? ''), source: name })
+  // of documents that were too many: they belong to no source
+  if (why === 'later' && name === null) return t('companyMap.agent.point.papersLater', { count: count ?? 0, number: formatNumber(count ?? 0) })
   return t(`companyMap.agent.point.${why}`, { source: name ?? '', of: written(of ?? ''), count: count ?? 0, number: formatNumber(count ?? 0) })
+}
+
+/** What became of a document: where it is from with what it gave, or why it gave nothing, and the same in a word. */
+export function paperWords(t: TFunction, { state, from, used, dropped, newer }: Pick<CompanyMapDraftPaper, 'state' | 'from' | 'used' | 'dropped' | 'newer'>): { text: string; chip: string; tone: Tone } {
+  if (state !== 'read') return { text: state === 'waiting' ? written(from ?? '') : t(`companyMap.agent.papers.why.${state}`), chip: t(`companyMap.agent.papers.is.${state}`), tone: state === 'waiting' ? 'busy' : state === 'unread' || state === 'no_text' ? 'warn' : 'quiet' }
+  const gave = [from === null ? null : written(from), used === 0 ? t('companyMap.agent.papers.nothing') : t('companyMap.agent.papers.used', { count: used, number: formatNumber(used) }), dropped === 0 ? null : t('companyMap.agent.papers.dropped', { count: dropped, number: formatNumber(dropped) })]
+  return newer > 0
+    ? { text: [t('companyMap.agent.papers.newer', { count: newer, number: formatNumber(newer) }), ...gave.slice(1)].filter(Boolean).join(' · '), chip: t('companyMap.agent.papers.is.old'), tone: 'warn' }
+    : { text: gave.filter(Boolean).join(' · '), chip: t('companyMap.agent.papers.is.read'), tone: 'good' }
 }

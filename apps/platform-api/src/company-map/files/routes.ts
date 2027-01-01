@@ -14,6 +14,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { openSources, type Viewer } from '../access.ts'
+import { forFile } from '../papers/hide.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { deciderOf, doerOf } from '../routes.ts'
 import { record } from '../service.ts'
@@ -53,7 +54,7 @@ async function approvedFor(tx: OrgTx, viewer: Viewer): Promise<FiledEntry[]> {
   const shown = await withoutClosedParts(tx, open, 'texts', texts)
   const entries: FiledEntry[] = []
   for (const [index, text] of texts.entries()) {
-    const { content } = shown[index]!
+    const content = forFile(shown[index]!.content)
     entries.push({ kind: text.kind, id: content.id, area: text.area, content: text.documents || viewer.userId === null ? withoutQuotes(content, await closedFor(tx, viewer, text, [content])) : content })
   }
   return entries

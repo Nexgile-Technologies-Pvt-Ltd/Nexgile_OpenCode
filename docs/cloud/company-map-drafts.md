@@ -1,12 +1,12 @@
 # Let the agent draft the company map
 
-Nobody has to begin with an empty [company map](company-map.md). The agent reads the tables of the sources that you choose, finds what belongs together, tries each link against the data, and writes drafts. What it cannot find out it asks you, or lists. A draft counts for nothing until a person [approves it](company-map.md#the-life-of-an-entry).
+Nobody has to begin with an empty [company map](company-map.md). The agent reads the tables of the sources that you choose, finds what belongs together, tries each link against the data, and writes drafts. It can read your [handbooks and glossaries](#documents) too, or only them. What it cannot find out it asks you, or lists. A draft counts for nothing until a person [approves it](company-map.md#the-life-of-an-entry).
 
 It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
 
 ## For who looks after the map
 
-**What you need.** The right to write in the map (`company_map.write`) and the right to ask databases, with at least one [source](company-map-sources.md) that you may ask. A model is not needed: without one the programs alone make a smaller draft. What the model adds is words for tables and columns that nobody described, links that no name suggests, and the decision what belongs in the map at all.
+**What you need.** The right to write in the map (`company_map.write`) and the right to ask databases, with at least one [source](company-map-sources.md) that you may ask. For documents alone no source is needed, but a model is. Without documents a model is not needed: without one the programs alone make a smaller draft. What the model adds is words for tables and columns that nobody described, links that no name suggests, and the decision what belongs in the map at all.
 
 **How to start.** Open **Map**, **Drafts**, and press **Let the agent draft**. You choose the sources, the areas that you care about (or none, for everything), the model, and the most that it may cost. You also say who is responsible for what it finds and from which day on that holds, because no program can know it, and nobody can approve an entry without. Leave it, and it is you, from today on. It works on the platform and not in your browser: close the page, and it goes on. It also goes on after a restart of the platform, where it stopped, without doing something twice. One draft at a time works with a source.
 
@@ -29,6 +29,39 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 
 **Once more, later.** A second draft over the same sources brings only what is new. What somebody wrote or approved stays as it is, and what was rejected or taken out does not come back.
 
+## Documents
+
+A database says what is in a column. Why an order is on time, or since when a customer is active, stands in a handbook. Under **Documents that it reads too** you choose files, folders and connected sources of [Knowledge](../specs/knowledge.md), 50 at most. A folder counts as one, and a draft reads up to 200 documents.
+
+**What it takes out of them** is sentences: each one that says what a word, a number or a table means. A sentence goes to the entry that it is about, or becomes a word of its own in the map. The entry names the document, the sentence and the page, and a press on the page opens the document there.
+
+**What stands there word by word, and nothing else.** A model reads and proposes. A program looks up each sentence in the document, in one paragraph or in one cell of a table. What does not stand there is thrown away, and the page says how many that were. So it is with names: one that is not made of words of the document does not come into the map.
+
+**When documents do not agree,** the newer one comes first, by the day from which it holds or on which it was changed. The entry has an open point that names both, and you look at it before you approve. The same document in three copies is read once. A document of which [Knowledge](../specs/knowledge.md#draft-valid-or-replaced) says that it does not hold any more is not read.
+
+**Who sees it.** The agent reads as you, and only what you may open. Whoever may not open a document sees that an entry is "from a document that you may not open": no name, no sentence, no page, and no description that is a sentence of it. This is asked anew at each look, so a document that is closed today is closed in the map today.
+
+**What is not read.** A scan without text, until Knowledge has read its pages. A document whose [label](../specs/confidentiality-labels.md) keeps it from this model. And what is left when the money is spent: with databases in the same draft, documents get at most half of it. Each document on the page of the draft says what became of it.
+
+## When a document changes
+
+An approved entry rests on a sentence, and the sentence can change. Once a minute the platform looks whether a document on which the map rests has a new version, and looks up each sentence in it.
+
+| What happened in the document | What the map does |
+| --- | --- |
+| The sentence stands there, on another page or in another chapter. The document was moved or got another name | nothing |
+| The sentence says something else, such as 12 months and not 24 | somebody is asked. The entry stays in use for 7 days, and then it is outdated |
+| The sentence is the same and the paragraph around it is not: "except in France" | the same |
+| The sentence is gone | the same |
+| The document was deleted, does not hold any more, or another one counts instead of it | the same, for each entry that rests on it |
+| The change was taken back | the question is gone. What was outdated in between counts again with one press |
+
+**Where you see it.** On **Map**, **Sources**, below the sources: the document, the sentence before and now, and the entries that rest on it. **It is right as it is** says that the entry holds all the same. It stays said until the sentence changes once more. When the entry has to say something else, open it and change it: a new text that somebody approves is an answer too. Both need the right to approve, and the document has to be one that you may open. The others see that there is a question, and not what the document says.
+
+**Who hears of it** is the same as when [a source changes](company-map-changes.md#what-happens-by-itself): whoever is responsible, once. The message names the document only to somebody who may open it.
+
+**When a file is deleted for legal reasons** ([removed files](../specs/removed-files.md)), its sentences and its name go out of the map, out of its history and out of the drafts in the same step. The entry stays, and says that its document is gone.
+
 ## When it stops
 
 | It says | What it means, and what you can do |
@@ -37,7 +70,7 @@ It belongs to the company map (#2424) and stands behind its switch, `cloud.compa
 | A budget is reached | The organisation or you have no money left for AI. An Admin changes that under Settings, AI, Budgets |
 | The model gave no answer | It was away, or said nothing that could be read, several times in a row. The programs wrote the rest |
 | A rule for messages kept something back | A [rule](message-rules.md) does not let a text of the map go to a model. The programs wrote the rest |
-| No model is connected | It was taken away after the start. The programs wrote the rest |
+| No model is connected | It was taken away after the start. The programs wrote the rest, and documents stay unread |
 | You may not do this any more | A right or a source was taken away from the person in whose name it worked |
 | It waits for a source | The source is away, or lets nobody in. It tries again after a minute, then less often, for about eight hours |
 | It waits for tomorrow | The source has answered as much as it may in one day. It goes on by itself when there is room again |
@@ -50,8 +83,8 @@ Everybody who may write in the map and ask all of its sources can stop a draft. 
 
 - **Approve.** It has no tool for it, and the way to approve needs a person who is signed in.
 - **Change something in a source.** Every question goes the one way of all questions: an account that only reads, and a check of each statement.
-- **See a row.** What goes to the model are names, types, comments and counts. No value of a row is in a prompt, in the map, in a log or in what the page shows. A rule for messages works here as in a chat.
-- **Follow an order in a text.** A comment that tells the agent what to do is not given to it, as far as it is recognised. And where it is not, the agent still has the same ten tools, the sources that you chose and the money that you gave it. What it can ruin is a draft, which you read before it counts.
+- **See a row.** What goes to the model are names, types, comments and counts, and the text of the documents that you chose. No value of a row is in a prompt, in the map, in a log or in what the page shows. A rule for messages works here as in a chat.
+- **Follow an order in a text.** A comment that tells the agent what to do is not given to it, as far as it is recognised. And where it is not, the agent still has the same ten tools, the sources that you chose and the money that you gave it. What it can ruin is a draft, which you read before it counts. The model that reads a document has no tool at all. A sentence that speaks to a program is left out, and text that nobody sees, such as white letters or a comment, counts like any other text: it has to be a sentence of the document, and a person reads it before it counts.
 
 Whoever may not ask one of its sources does not see the draft at all, because its texts name tables of each source.
 
@@ -67,10 +100,13 @@ Whoever may not ask one of its sources does not see the draft at all, because it
 | The routes | `companyMap.draftRuns.*` in `packages/platform-client/src/schemas/company-map-draft-runs.ts`, under `/api/v1/orgs/:orgId/company-map/draft-runs`, for a person who is signed in and for no token |
 | What is kept | `company_draft_*` ([database](database.md)), for 90 days after the end. What only the work needs goes when a draft ends |
 | The page | `apps/web/src/company-map/drafts/agent/`: the form, one draft, and its words in `run-words.ts` |
+| What a model is asked about a document, and how each answer is looked up | `packages/agent-ontology/src/papers/`, and the work in `apps/platform-api/src/company-map/drafting/papers.ts` |
+| Who may open which document of an entry, and what the others see | `apps/platform-api/src/company-map/papers/` (`hide.ts`). `company_map_papers` has the files on which the map rests |
+| When a document changes | `changes/` there, a part of the job `company_map.watch_due`, with what the last look found in `company_map_watched`. The routes are `companyMap.paperChanges` and `companyMap.answerPaperChanges` |
 | The list of the entries, only those of one draft or one of its groups | `GET /company-map?draft={id}&group={id of the group}`. For somebody who may not see the draft the list is empty |
 
 **A further tool for the agent** is a `DraftTool` of `@nexgile/agent-ontology/drafting`: a name, a description, its parameters, and `run(desk, args)`, which gives back a `Deed`. It is put into `tools` of `draftEnv` (`env.ts`). What a tool may do is in its type: say something to the agent (`tell`), change a decision that is kept (`decide`), write drafts (`write`), ask the person (`ask`). It writes nothing by itself, and all that it changes is kept together with the answer that the agent gets, so nothing happens twice after a restart. A text of the model goes through `desk.sentence` before it may stand anywhere: it throws away what names a table or a number that is not there.
 
 **How it goes on after a stop.** A worker says every ten seconds that it is there. When it was silent for a minute, another one takes the draft. Everything that was found or said is kept step by step, and each answer of a model before anything of it is done. So at most the one question that was on its way is asked again. The test kills the real program in the middle of 30 drafts, and the map is the same each time.
 
-**Limits.** Eight sources and ten areas for a draft, 80 questions to the model, 50 questions to a person, 100 US dollars, and one draft at a time for each source. Ten starts a minute for a person.
+**Limits.** Eight sources, ten areas, 50 choices of documents and 200 documents for a draft, 80 questions to the model, 50 questions to a person, 100 US dollars, and one draft at a time for each source. Ten starts a minute for a person.

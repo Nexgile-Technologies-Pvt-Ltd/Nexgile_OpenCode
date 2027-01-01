@@ -1,6 +1,6 @@
 /** DRF-1 (#2446): the runs of the agent that drafts the company map, in the database of the platform (the migration company_map_draft_runs.sql says what the rows mean). */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
-import type { CompanyMapDraftPoint, CompanyMapDraftLeftOut, CompanyMapDraftStep, CompanyMapDraftWhy, CompanyMapKey } from '@nexgile/platform-client'
+import type { CompanyMapDraftPaper, CompanyMapDraftPaperPick, CompanyMapDraftPoint, CompanyMapDraftLeftOut, CompanyMapDraftStep, CompanyMapDraftWhy, CompanyMapKey } from '@nexgile/platform-client'
 import type { LeadReason } from '@nexgile/agent-ontology/across'
 import { textArray } from '../../modules/directory/store.ts'
 
@@ -13,6 +13,9 @@ export interface DraftAbout {
   sources: string[]
   /** Only what belongs to these. One alone is the area of each draft. */
   areas: string[]
+  /** DRF-3: files, folders and sources of Knowledge that somebody chose, and how many files in them were more than one run reads. */
+  papers?: CompanyMapDraftPaperPick[]
+  morePapers?: number
   /** In the language of the person: `de`. */
   language: string
   /** The connection of a model that somebody chose, as `chatConnection` takes it. */
@@ -158,6 +161,7 @@ export async function ends(tx: OrgTx, id: string, { state, why }: { state: 'done
   await tx.named('company_map.draft_ends')`
     update company_draft_runs set state = ${state}, why = coalesce(${why}, why), held_by = null, held_until = null, next_try_at = null, ended_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
   await tx.named('company_map.draft_sources_free')`update company_draft_sources set is_open = false where org_id = ${tx.orgId} and run_id = ${id} and is_open`
+  await papersStay(tx, id)
   await tx.named('company_map.draft_work_gone')`delete from company_draft_work where org_id = ${tx.orgId} and run_id = ${id}`
 }
 
@@ -206,6 +210,8 @@ export interface AskedQuestion {
   reasons?: LeadReason[]
   /** For the agent: the call with which it asked. */
   call?: string
+  /** DRF-3: sentences of documents that name one of the two tables. Who may open the file reads them. */
+  papers?: { fileId: string; quote: string; place: string | null }[]
 }
 export interface QuestionRow {
   id: string
@@ -280,6 +286,38 @@ export async function leftOutBefore(tx: OrgTx, sources: readonly string[], runId
       from (select a.question ->> 'source' as source, a.question ->> 'first' as first, a.question ->> 'other' as other, a.answer, a.answered_at from company_draft_questions a where a.org_id = ${tx.orgId} and a.run_id <> ${runId} and a.asks = 'which_table' and a.answer in ('1', '2')) q
       where q.source = any(${textArray(sources)}) order by q.source, q.first, q.other, q.answered_at desc)`
   return rows.map((row) => ({ ...row }))
+}
+
+// ── the documents that it reads (DRF-3) ──────────────────────────────────────
+
+/** `dated`: `2026-10-01`. */
+export interface PaperRow { fileId: string; place: number; state: CompanyMapDraftPaper['state']; dated: string | null; used: number; dropped: number; newer: number }
+export async function putPapers(tx: OrgTx, runId: string, papers: readonly Pick<PaperRow, 'fileId' | 'state' | 'dated'>[]): Promise<void> {
+  await tx.named('company_map.draft_papers_in')`
+    insert into company_draft_papers (org_id, run_id, file_id, place, state, dated)
+    select ${tx.orgId}, ${runId}, p.file_id, p.place, p.state, p.dated from jsonb_to_recordset(${json(papers.map(({ fileId, state, dated }, place) => ({ file_id: fileId, place, state, dated })))}::text::jsonb) as p (file_id uuid, place integer, state text, dated date)
+    on conflict do nothing`
+}
+export async function papersOfRun(tx: OrgTx, runId: string): Promise<PaperRow[]> {
+  const rows = await tx.named('company_map.draft_papers')<PaperRow>`
+    select file_id as "fileId", place, state, dated::text as dated, used, dropped, newer from company_draft_papers where org_id = ${tx.orgId} and run_id = ${runId} order by place`
+  return rows.map((row) => ({ ...row }))
+}
+export async function changePaper(tx: OrgTx, runId: string, { fileId, state, dated, used, dropped, newer }: PaperRow): Promise<void> {
+  await tx.named('company_map.draft_paper')`
+    update company_draft_papers set state = ${state}, dated = ${dated}::date, used = ${used}, dropped = ${dropped}, newer = ${newer} where org_id = ${tx.orgId} and run_id = ${runId} and file_id = ${fileId}`
+}
+/** What nobody has read until now stays unread. */
+export async function papersStay(tx: OrgTx, runId: string): Promise<void> {
+  await tx.named('company_map.draft_papers_later')`update company_draft_papers set state = 'later' where org_id = ${tx.orgId} and run_id = ${runId} and state = 'waiting'`
+}
+export async function countPapers(tx: OrgTx, runIds: readonly string[]): Promise<Map<string, number>> {
+  const rows = await tx.named('company_map.draft_papers_count')<{ id: string; n: number }>`
+    select run_id as id, count(*)::int as n from company_draft_papers where org_id = ${tx.orgId} and run_id = any(${textArray(runIds)}::uuid[]) group by run_id`
+  return new Map(rows.map(({ id, n }) => [id, n]))
+}
+export async function dropWork(tx: OrgTx, runId: string, begins: string): Promise<void> {
+  await tx.named('company_map.draft_work_drop')`delete from company_draft_work where org_id = ${tx.orgId} and run_id = ${runId} and starts_with(part, ${begins})`
 }
 
 // ── by the clock ─────────────────────────────────────────────────────────────

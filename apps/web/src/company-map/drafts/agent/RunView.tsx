@@ -20,8 +20,9 @@ import { InHead } from '../../in-head'
 import { mapPath } from '../../paths'
 import { BroughtNames, useSourceName } from '../../sources'
 import { LeftOver } from './LeftOver'
+import { AboutIt, Papers } from './papers'
 import { draftProblem } from './problem'
-import { answeredQuestions, answerWords, becauseWords, costWords, isActive, openQuestions, progressOf, questionWords, sourcesWords, stateWords, stepLines, type StepLine, type Tone, whyWords } from './run-words'
+import { answeredQuestions, answerWords, becauseWords, costWords, isActive, openQuestions, progressOf, questionWords, stateWords, stepLines, type StepLine, titleWords, type Tone, whyWords } from './run-words'
 import type { RunState } from './use-runs'
 
 const TONES: Readonly<Record<Tone, string>> = { busy: 'bg-accent-tint text-accent', warn: 'bg-info-tint text-info', good: 'bg-success-tint text-success', quiet: 'bg-fill-selected text-secondary', bad: 'bg-destructive-tint text-destructive' }
@@ -37,7 +38,8 @@ export function RunView({ run, state, org, isFirst }: { run: CompanyMapDraftRun;
       {run.may.stop && <InHead><DangerButton className="min-h-9 gap-1.5" disabled={state.stop.busy} onClick={state.stop.press} data-stop-draft=""><Square aria-hidden="true" className="size-4" /><Words of="companyMap.agent.stop" /></DangerButton></InHead>}
       <RunCard run={run} stopError={state.stop.error} isFirst={isFirst} />
       <div className="flex min-w-0 flex-col gap-4 min-[68rem]:row-span-2">
-        <Asks run={run} answer={state.answer} />
+        <Papers run={run} org={org} />
+        <Asks run={run} orgId={org.orgId} answer={state.answer} />
         <NothingCounts run={run} />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
@@ -58,7 +60,7 @@ function RunCard({ run, stopError, isFirst }: { run: CompanyMapDraftRun; stopErr
   const active = isActive(run)
   const why = whyWords(t, run)
   const progress = progressOf(run)
-  const name = t(active ? 'companyMap.agent.title.works' : 'companyMap.agent.title.over', { sources: sourcesWords(run) })
+  const name = titleWords(t, run)
   return (
     <section aria-labelledby={id} className={CARD} data-run-card="">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -92,7 +94,7 @@ function Step({ line: { do: what, is, text }, isPaused }: { line: StepLine; isPa
 }
 
 /** What it cannot know by itself. It goes on with the rest meanwhile. */
-function Asks({ run, answer }: { run: CompanyMapDraftRun; answer: RunState['answer'] }) {
+function Asks({ run, orgId, answer }: { run: CompanyMapDraftRun; orgId: string; answer: RunState['answer'] }) {
   const { t } = useTranslation()
   const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
@@ -113,14 +115,14 @@ function Asks({ run, answer }: { run: CompanyMapDraftRun; answer: RunState['answ
       <h2 id={id} ref={heading} tabIndex={-1} className={SECTION_TITLE}>{t(count === 0 ? 'companyMap.agent.asks.asked' : 'companyMap.agent.asks.title')}</h2>
       {count > 1 && <p className="text-label-sm text-secondary">{t('companyMap.agent.asks.many', { count, number: formatNumber(count) })}</p>}
       <ul role="list" className="flex min-w-0 flex-col gap-4 empty:hidden">
-        {open.map((question) => <Question key={question.id} question={question} mayAnswer={run.may.answer} busy={answer.busy} error={answer.of === question.id ? answer.error : null} onAnswer={(said) => { pressed.current = true; answer.press(question.id, said) }} />)}
+        {open.map((question) => <Question key={question.id} question={question} orgId={orgId} mayAnswer={run.may.answer} busy={answer.busy} error={answer.of === question.id ? answer.error : null} onAnswer={(said) => { pressed.current = true; answer.press(question.id, said) }} />)}
       </ul>
       {count > 0 && <p className="text-label-sm text-secondary">{t(run.may.answer ? 'companyMap.agent.asks.goesOn' : 'companyMap.agent.asks.mayNot')}</p>}
       {answered.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-2 border-t border-border pt-3 text-label-sm first:border-t-0" data-answered={answered.length}>{answered.map((question) => <Answered key={question.id} question={question} />)}</ul>}
     </section>
   )
 }
-function Question({ question, mayAnswer, busy, error, onAnswer }: { question: CompanyMapDraftQuestion; mayAnswer: boolean; busy: boolean; error: unknown; onAnswer(answer: string): void }) {
+function Question({ question, orgId, mayAnswer, busy, error, onAnswer }: { question: CompanyMapDraftQuestion; orgId: string; mayAnswer: boolean; busy: boolean; error: unknown; onAnswer(answer: string): void }) {
   const { t } = useTranslation()
   const nameOf = useSourceName()
   const id = useId()
@@ -129,6 +131,7 @@ function Question({ question, mayAnswer, busy, error, onAnswer }: { question: Co
     <li className="flex min-w-0 flex-col gap-2" data-question={question.id} data-asks-about={question.asks}>
       <p id={id} className="text-label wrap-anywhere">{questionWords(t, question, nameOf)}</p>
       {because !== '' && <p id={`${id}-why`} className="text-label-sm text-secondary wrap-anywhere">{because}</p>}
+      {question.papers.length > 0 && <ul role="list" className="flex min-w-0 flex-col gap-2">{question.papers.map((paper, at) => <AboutIt key={at} paper={paper} orgId={orgId} />)}</ul>}
       {mayAnswer && (
         <div role="group" aria-labelledby={id} aria-describedby={because === '' ? undefined : `${id}-why`} className="flex min-w-0 flex-wrap gap-2">
           {question.options.map(({ id: option, text }, at) => {

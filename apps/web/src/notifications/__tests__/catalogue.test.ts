@@ -83,6 +83,15 @@ describe('the catalogue and its words', () => {
     for (const what of ['constructor', 'else', 3, undefined]) expect(said('company_map.source_changed', { what, name: 'ERP' })).toBeNull()
   })
 
+  test('DRF-3: a document that changed is told with its name only to somebody who may open it', () => {
+    const said = (type: string, payload: Record<string, unknown>) => detailOf({ type, payload }, lineWords((key) => key, 'en'))
+    for (const [what, key] of [['stopped', 'paperStopped'], ['asked', 'paperAsked'], ['back', 'paperBack']] as const) {
+      expect(said('company_map.source_changed', { what, name: null, source: null })).toEqual({ key: `web.notifications.inbox.companyMap.${key}`, values: {} })
+      expect(said('company_map.source_changed', { what, name: 'Sales handbook.docx', source: null })).toEqual({ key: `web.notifications.inbox.companyMap.${what}`, values: { source: 'Sales handbook.docx' } })
+    }
+    expect(said('company_map.source_repaired', { name: null, source: null })).toEqual({ key: 'web.notifications.inbox.companyMap.paperRepaired', values: {} })
+  })
+
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
     for (const type of NEVER_IN_A_PERSONAL_SPACE) expect({ type, known: notificationTypeInfo(type) !== undefined }).toEqual({ type, known: true })
     expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { personal: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - FOR_OTHERS.size)

@@ -176,6 +176,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `commentCommands.repositories.list` (GET /api/v1/orgs/:orgId/comment-commands/repositories) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-9 |
 | `commentCommands.repositories.update` (PUT /api/v1/orgs/:orgId/comment-commands/repositories/:repositoryId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | DOR-9 |
 | `companyMap.answerChanges` (POST /api/v1/orgs/:orgId/company-map/source-changes/:source) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.answerPaperChanges` (POST /api/v1/orgs/:orgId/company-map/paper-changes/:paper) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.ask` (POST /api/v1/orgs/:orgId/company-map/ask) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.forget` (DELETE /api/v1/orgs/:orgId/company-map/ask/questions/:questionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
 | `companyMap.ask.forgetAll` (DELETE /api/v1/orgs/:orgId/company-map/ask/questions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | USE-10 |
@@ -190,6 +191,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.draftRuns.answer` (POST /api/v1/orgs/:orgId/company-map/draft-runs/:runId/answers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.draftRuns.get` (GET /api/v1/orgs/:orgId/company-map/draft-runs/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.draftRuns.list` (GET /api/v1/orgs/:orgId/company-map/draft-runs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
+| `companyMap.draftRuns.papers` (GET /api/v1/orgs/:orgId/company-map/draft-papers) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.draftRuns.start` (POST /api/v1/orgs/:orgId/company-map/draft-runs) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.draftRuns.stop` (POST /api/v1/orgs/:orgId/company-map/draft-runs/:runId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.drafts` (POST /api/v1/orgs/:orgId/company-map/drafts) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
@@ -207,6 +209,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.match.pairs` (GET /api/v1/orgs/:orgId/company-map/matches/:entryId/pairs) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.run` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/runs) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
 | `companyMap.match.stop` (POST /api/v1/orgs/:orgId/company-map/matches/:entryId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | ONE-3 |
+| `companyMap.paperChanges` (GET /api/v1/orgs/:orgId/company-map/paper-changes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMap.quality.add` (POST /api/v1/orgs/:orgId/company-map/quality/questions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.change` (PATCH /api/v1/orgs/:orgId/company-map/quality/questions/:questionId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |
 | `companyMap.quality.get` (GET /api/v1/orgs/:orgId/company-map/quality) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | PRV-2 |

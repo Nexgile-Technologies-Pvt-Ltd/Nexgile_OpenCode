@@ -1,13 +1,14 @@
 /**
  * CMP-8 (#2440): `company_map.watch_due`, once a minute: looks at each source whose tables were read since the last look, or whose entries changed (look.ts), and has one read again where a second
  * look has to decide. It asks no database itself. `company_map.count_keys` counts for one entry which keys find their partner in another source (count.ts). With `cloud.company_map` off for an
- * organisation nothing is looked at, nothing is counted and nothing is stopped.
+ * organisation nothing is looked at, nothing is counted and nothing is stopped. With the sources it looks at the documents of Knowledge on which entries rest (../papers/changes, DRF-3).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import { SECOND_LOOK_MS } from '@nexgile/agent-ontology/watch'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { beginCheck } from '../../data-connections/check.ts'
 import { connectionById, lockConnection } from '../../data-connections/store.ts'
+import { lookAtPapersDue } from '../papers/changes/jobs.ts'
 import type { SourceWay } from '../sources/ways.ts'
 import type { WatchEnv } from './env.ts'
 import { type Looked, lookAtSource, wayToLookAt } from './look.ts'
@@ -72,6 +73,13 @@ export async function lookAtWhatIsDue(env: WatchEnv, signal?: AbortSignal): Prom
   return { looked, stopped }
 }
 
+/** The sources first, and then the documents on which entries rest: both are read already, and nobody waits for the other. */
+export async function lookAtAll(env: WatchEnv, signal?: AbortSignal): Promise<{ looked: number; stopped: number }> {
+  const sources = await lookAtWhatIsDue(env, signal)
+  const papers = await lookAtPapersDue(env, (read) => dueOf(env, read), signal)
+  return { looked: sources.looked + papers.looked, stopped: sources.stopped + papers.stopped }
+}
+
 /** One source that cannot be looked at is no reason to leave the others alone, or to check its database again. The next look by the clock tries it once more. */
 async function look(env: WatchEnv, orgId: string, which: (tx: OrgTx) => string | null | Promise<string | null>): Promise<Looked | null> {
   let sourceId: string | null = null
@@ -112,7 +120,7 @@ export function registerMapWatchJobs(registry: JobRegistry, envOf: () => WatchEn
     schedule: { everySeconds: EVERY_SECONDS },
     maxAttempts: 1,
     async handler(_payload, ctx) {
-      const { looked, stopped } = await lookAtWhatIsDue(envOf(), ctx.signal)
+      const { looked, stopped } = await lookAtAll(envOf(), ctx.signal)
       const ordered = await orderCounts(envOf())
       if (looked + stopped + ordered > 0) ctx.log.info('Sources of the company map were looked at', { event: WATCH_DUE_JOB, looked, stopped, ordered })
     },

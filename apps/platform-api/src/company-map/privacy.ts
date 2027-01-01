@@ -62,6 +62,13 @@ export const COMPANY_MAP_FILES: Record<string, TableFile> = {
       select id, org_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version
       from company_map_decisions where org_id = ${tx.orgId} and (${at(after, 'id')}::uuid is null or id > ${at(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // DRF-3: on which documents of Knowledge the entries rest
+  company_map_papers: {
+    columns: COLUMNS.company_map_papers,
+    page: (tx, after, limit) => tx.named('privacy.export_t_company_map_papers')<Row>`
+      select org_id, ref, file_id, read_version, looked_at, dated::text as dated from company_map_papers where org_id = ${tx.orgId}
+        and (${at(after, 'file_id')}::uuid is null or (file_id, ref) > (${at(after, 'file_id')}::uuid, ${at(after, 'ref')}::text)) order by file_id, ref limit ${limit}`,
+  },
   // CMP-8: of an entry that is right there is nothing to tell but when somebody looked
   company_map_watched: {
     columns: COLUMNS.company_map_watched,

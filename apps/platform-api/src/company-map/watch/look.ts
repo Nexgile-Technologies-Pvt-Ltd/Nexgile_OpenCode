@@ -12,6 +12,7 @@ import { DATABASE_ENGINES, type DatabaseEngine } from '@nexgile/agent-ontology/f
 import { COMPANY_MAP_LIMITS as L } from '@nexgile/platform-client'
 import { readyToRead } from '../../data-connections/statement/reads.ts'
 import { allTables, connectionById } from '../../data-connections/store.ts'
+import { EVERYTHING } from '../access.ts'
 import { isGroup, nameOf, partsIn } from '../needs.ts'
 import { outdate, type Doer, type IsOutdated } from '../service.ts'
 import { readingWay } from '../sources/contents.ts'
@@ -27,8 +28,8 @@ import { tellOfChanges } from './tell.ts'
 
 /** What a program sees that looks after the sources. Nothing of it goes to a person without being cut by what they may ask. */
 const PROGRAM: Asker = { userId: null, manages: true }
-const EVERYTHING = { all: true, keys: new Set<string>() }
-const ITSELF: Doer = { audit: { type: 'system', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
+/** Whoever looks is a program, and no person has asked for it. */
+export const ITSELF: Doer = { audit: { type: 'system', id: null }, meta: { requestId: null, ip: null, userAgent: null } }
 /** The name under which the looks stop an entry. */
 export const WATCH = 'source-watch'
 

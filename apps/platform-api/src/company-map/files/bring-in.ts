@@ -15,6 +15,7 @@ import { changesJson } from '../../studio/ontology/view.ts'
 import { isOpen, type Viewer } from '../access.ts'
 import { draftsIn, putFinds, readWhole, type CompanyFind, type WholeMap } from '../drafts.ts'
 import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from '../needs.ts'
+import { forFile, withoutPapers, withPapers } from '../papers/hide.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { memberNamed, personIdIn } from '../people.ts'
 import { putInAreas, type Decider, type Doer, type MapEnv } from '../service.ts'
@@ -96,6 +97,14 @@ const withoutQuotes = (content: EntryContent): EntryContent => {
   return { ...content, ...(content.source !== undefined && { source: (Array.isArray(content.source) ? content.source.map(bare) : bare(content.source)) as EntryContent['source'] }) }
 }
 
+/** What a file says, with the documents of the entry that are not in it, because whoever has the file may not open them (DRF-3). `known`: what the entry says now, and what was approved of it. */
+async function withClosedPapers(kind: string, content: EntryContent, known: readonly EntryContent[], closed: ReadonlySet<string>): Promise<EntryContent> {
+  const digest = (one: EntryContent) => entryDigest(asEntry({ kind, content: one } as CompanyEntry))
+  const whole = known.map((text) => ({ text, content: withQuotes(withPapers(content, text, closed), [text]) })).filter(({ content: one }) => one !== content)
+  for (const one of whole) if ((await digest(one.content)) === (await digest(one.text))) return one.content
+  return whole[0]?.content ?? content
+}
+
 /** The people that these entries name by an address or an id, as an entry has them. Null: nobody here is called that. */
 async function ownersOf(tx: OrgTx, files: readonly ReadFile[]): Promise<ReadonlyMap<string, string | null>> {
   const named = new Set(files.flatMap(({ content: { owner } }) => (typeof owner === 'string' && owner.startsWith('person:') ? [owner] : [])))
@@ -126,7 +135,7 @@ async function cutOnes(tx: OrgTx, { open, rows, own }: WholeMap): Promise<Readon
     if (own.has(row) || !isOpen(open, row.needs)) continue
     const texts = [row.entry.content, ...(approvedIn(row) ? [approvedIn(row)!] : [])].map((content) => ({ kind: row.entry.kind, content }))
     const shown = [...(await withoutClosedParts(tx, open, 'entries', texts)), ...(await withoutClosedParts(tx, open, 'texts', texts))]
-    cut.set(row, new Set(await Promise.all(shown.map(async ({ content }) => (await digestOf(asEntry({ ...row.entry, content }))) ?? ''))))
+    cut.set(row, new Set(await Promise.all(shown.map(async ({ content }) => (await digestOf(asEntry({ ...row.entry, content: forFile(content) }))) ?? ''))))
   }
   return cut
 }
@@ -158,12 +167,14 @@ async function look(tx: OrgTx, by: BringingIn, read: ReadMap, again: boolean): P
     const named = typeof file.content.owner === 'string' ? owners.get(file.content.owner) : undefined
     const followed = others.size === 0 ? file.content : followIds(file.kind as MapEntry['kind'], file.content, (kind, id) => others.get(nameOf({ kind: kind as CompanyMapKey['kind'], id })))
     const approved = row ? approvedIn(row) : null
-    const content = withQuotes({ ...followed, id: key.id, ...(named && { owner: named }) }, row ? [row.entry.content, ...(approved ? [approved] : [])] : [])
+    const known = row ? [row.entry.content, ...(approved ? [approved] : [])] : []
+    const shown = row && cut.get(row)
+    const said = { ...followed, id: key.id, ...(named && { owner: named }) }
+    const content = withQuotes(shown ? said : await withClosedPapers(file.kind, said, known, open.closed), known)
     const digest = await entryDigest(asEntry({ kind: file.kind, content } as CompanyEntry))
     const one: Filed = { ...key, file: file.file, area: file.area, mistakes: file.mistakes, content, digest, row, becomes: 'new', beside: false }
     filed.push(one)
     if (row?.removed) { one.becomes = 'out'; continue }
-    const shown = row && cut.get(row)
     if (shown) {
       one.becomes = 'same'
       if (!shown.has(digest)) mistakes.push(mistakeOf(file, 'There is more in this entry than you may see, so you cannot change it. Somebody who may ask all of its sources can.'))
@@ -264,6 +275,7 @@ export async function compareFiles(env: FilesEnv, by: BringingIn, archive: Uint8
   const mistakes = await mistakesIn(found, read)
   const all = [...read.mistakes, ...(await env.files.places(archive, mistakes.filter(({ path }) => path.length > 0))), ...mistakes.filter(({ path }) => path.length === 0).map(({ mistake }) => mistake)]
     .sort((left, right) => (left.file === right.file ? (left.line ?? 0) - (right.line ?? 0) : left.file < right.file ? -1 : 1))
+  const { closed } = found.whole.open
   const isPerson = by.decider !== null
   const changing = found.filed.filter(({ becomes }) => becomes !== 'same').sort((left, right) => ORDER.indexOf(left.becomes) - ORDER.indexOf(right.becomes) || (left.file < right.file ? -1 : 1))
   return {
@@ -273,7 +285,7 @@ export async function compareFiles(env: FilesEnv, by: BringingIn, archive: Uint8
     entries: changing.slice(0, L.entries).map((one) => {
       // a program is not told what somebody is writing
       const before = one.row && !one.row.removed ? (isPerson ? one.row.entry.content : approvedIn(one.row)) : null
-      const changes = before && one.becomes !== 'out' ? diffContents(withoutQuotes(before), withoutQuotes(one.content)) : []
+      const changes = before && one.becomes !== 'out' ? diffContents(...([before, one.content].map((text) => withoutPapers(withoutQuotes(text), closed)) as [EntryContent, EntryContent])) : []
       return { kind: one.kind, id: one.id, title: String(one.content.title || one.id).slice(0, 400), file: one.file, becomes: one.becomes, beside: one.beside, changes: changesJson(changes) }
     }),
     mistakesTotal: all.length, mistakes: all.slice(0, L.mistakes), othersTotal: read.others.length, others: read.others.slice(0, L.others),

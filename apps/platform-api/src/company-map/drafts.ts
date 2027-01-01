@@ -5,7 +5,7 @@
  * Nobody puts in something about a source that they may not ask: such a find is counted and not taken, as one about a source that nobody has.
  */
 import type { OrgTx } from '@nexgile/db'
-import { compareDrafts, diffContents, entryKey, keyOf, mergeByName, mergeDrafts, originOf, takeProposal, type BusinessMap, type Compared, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
+import { addToEntry, compareDrafts, diffContents, entryKey, keyOf, mergeByName, mergeDrafts, originOf, takeProposal, type Added, type BusinessMap, type Compared, type EntryContent, type Find, type MapEntry, type RemovedEntry, type Standing } from '@nexgile/agent-ontology/entry'
 import { idProblem, type Source } from '@nexgile/agent-spec/schema'
 import { COMPANY_MAP_LIMITS as L, noBidiControls, type CompanyMapCompared, type CompanyMapDrafted, type CompanyMapKey } from '@nexgile/platform-client'
 import { digestOf } from '../studio/ontology/store.ts'
@@ -13,6 +13,7 @@ import { changesJson } from '../studio/ontology/view.ts'
 import { ApiError } from '../http/errors.ts'
 import { isOpen, openSources, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, nameOf, namesIn, ownNeeds, tablesBehind } from './needs.ts'
+import { withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { memberNamed } from './people.ts'
 import { mapIsFull, record, type Doer, type MapEnv } from './service.ts'
@@ -45,6 +46,8 @@ export interface CompanyDrafts {
   takes?: { at: ReadonlyMap<number, string | null>; userId: string }
   /** Each find is the entry of its own id, and says all of it: it came out of this map as a file (`mergeByName` of the package). Then `standing`, `only` and `onto` say nothing. */
   named?: boolean
+  /** DRF-3: what documents say about entries that are there already, by their names (`number/turnover`). One that this person does not see whole is left as it is. */
+  beside?: ReadonlyMap<string, Added>
 }
 
 /** What came in by hand has no `origin`, but it may name the same place as its source. */
@@ -137,6 +140,7 @@ async function readable(finds: readonly CompanyFind[], open: OpenSources, rows: 
 
 /** The whole map, and what somebody puts in, as they may see and write it. */
 export interface ReadDrafts {
+  open: OpenSources
   rows: readonly MapRow[]
   /** The entries that this person sees whole. */
   own: ReadonlySet<MapRow>
@@ -153,7 +157,7 @@ export async function readWhole(tx: OrgTx, viewer: Viewer): Promise<WholeMap> {
   const rows = await readEntries(tx, null)
   return { open, rows, own: await theirs(tx, open, rows) }
 }
-export const draftsIn = async ({ open, rows, own }: WholeMap, finds: readonly CompanyFind[]): Promise<ReadDrafts> => ({ rows, own, map: mapOf(rows, own), taken: await readable(finds, open, rows) })
+export const draftsIn = async ({ open, rows, own }: WholeMap, finds: readonly CompanyFind[]): Promise<ReadDrafts> => ({ open, rows, own, map: mapOf(rows, own), taken: await readable(finds, open, rows) })
 /** From places in the list that came in to places among those that can be an entry. */
 const among = <T>({ places }: Readable, given: ReadonlyMap<number, T>): Map<number, T> => new Map(places.flatMap((place, index) => (given.has(place) ? [[index, given.get(place)!] as const] : [])))
 
@@ -163,13 +167,13 @@ export async function comparedBy(env: MapEnv, { map, taken }: ReadDrafts, from: 
   return new Map(compared.flatMap((one, index) => (one ? [[taken.places[index]!, { ...one, with: one.with.map((other) => taken.places[other]!) }] as const] : [])))
 }
 /** The same for a page. */
-export function comparedJson({ rows }: Pick<ReadDrafts, 'rows'>, finds: readonly CompanyFind[], compared: ReadonlyMap<number, Compared>): CompanyMapCompared['entries'] {
+export function comparedJson({ rows, open }: Pick<ReadDrafts, 'rows' | 'open'>, finds: readonly CompanyFind[], compared: ReadonlyMap<number, Compared>): CompanyMapCompared['entries'] {
   const byKey = new Map(rows.map((row) => [keyOf(asEntry(row.entry)), row]))
   return [...compared].map(([at, { becomes, id, before, content: next, with: brings }]) => {
     const { kind, content } = finds[at]!
     const row = byKey.get(entryKey(asEntry({ kind } as CompanyEntry).kind, id))
     // where it was found is no part of what the entry says
-    const changes = before && becomes !== 'unchanged' ? diffContents(before.content, next).filter(({ path }) => path[0] !== 'source') : []
+    const changes = before && becomes !== 'unchanged' ? diffContents(withoutPapers(before.content, open.closed), withoutPapers(next, open.closed)).filter(({ path }) => path[0] !== 'source') : []
     return { kind, id, at, title: before?.content.title || content.title, becomes, state: becomes === 'added' ? null : stateOf(row!), changes: changesJson(changes), brings }
   })
 }
@@ -192,7 +196,7 @@ export const putDrafts = async (env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewe
 
 /** `read`: what `readDrafts` gave after the map was locked. `placed`: for each place in `finds`, the entry that it belongs to now (`number/turnover`), or null. */
 export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer, drafts: CompanyDrafts, read?: ReadDrafts): Promise<{ drafted: CompanyMapDrafted; placed: (string | null)[]; /** What is new in the map, or waits beside what was there. */ news: ReadonlySet<string> }> {
-  const { from, finds, documents, standing, only, writer, onto = new Map(), takes, named = false } = drafts
+  const { from, finds, documents, standing, only, writer, onto = new Map(), takes, named = false, beside = new Map() } = drafts
   const head = await lockMap(tx)
   const owner = await responsible(tx, standing?.owner)
   const { rows, own, map: before, taken } = read ?? (await readDrafts(tx, viewer, finds))
@@ -211,8 +215,11 @@ export async function putFinds(env: MapEnv, tx: OrgTx, act: Doer, viewer: Viewer
   // a person who compared the two says at once that the other one is right
   const taking = new Map(taken.places.flatMap((place, index) => { const waits = takes?.at.get(place); return waits === undefined ? [] : [[report.placed[index]!, waits] as const] }))
   const decided: Array<{ key: CompanyMapKey; before: MapRow; digestAfter: string }> = []
-  for (const merged of map.entries) {
-    const row = known.get(keyOf(merged))
+  for (const found of map.entries) {
+    const row = known.get(keyOf(found))
+    const said = beside.get(keyOf(found))
+    const { entry: merged, how } = said ? await addToEntry(found, said, { kind: 'program', name: from }, at) : { entry: found, how: 'unchanged' as const }
+    if (how !== 'unchanged' && !report.added.includes(keyOf(found))) report[how].push(keyOf(found))
     let entry = merged
     if (row && taking.has(keyOf(merged))) {
       const waited = new Set(row.entry.proposals?.map(({ digest }) => digest))

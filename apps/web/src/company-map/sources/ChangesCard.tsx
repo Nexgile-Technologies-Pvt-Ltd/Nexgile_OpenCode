@@ -2,38 +2,31 @@
  * "ERP changed on 30 December" (CMP-8, #2440): what is not as it was in a source, which entries that hits, and the press that puts it right. It stands below the sources, and on the page of the one
  * that changed. Who may not decide reads the same without the buttons.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Table2, TriangleAlert } from 'lucide-react'
 import { createIdempotencyKey, type CompanyMapSourceChange, type CompanyMapSourceChanges, type CompanyMapSourceChangesList } from '@nexgile/platform-client'
-import { written } from '@nexgile/agent-spec/signs'
 import { NotRead, Refused } from '../../cloud/data/parts'
 import { CARD, FIELD, LINK } from '../../cloud/looks'
 import { mark, marked } from '../../cloud/public-code/parts'
 import { useAnswer, type Read } from '../../cloud/use-answer'
 import { useStep } from '../../cloud/use-step'
 import { formatDateTime, formatNumber, formatRelative } from '../../format'
-import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { apart, shortName } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
-import { draftOfTable, entriesOfSource, entryPath } from '../paths'
-import { type Answer, allAgain, allTheSame, changesProblem, chosenFit, countsOf, dayOf, doneWords, fitText, meansNow, repairWords, tableText, whatHappened, whyFits } from './changes'
+import { draftOfTable, entriesOfSource } from '../paths'
+import { CELL, ChangesHead, DoneNote, GO, HitsCell, SMALL, useDone, wayToHits } from './change-parts'
+import { type Answer, allAgain, allTheSame, changesProblem, chosenFit, dayOf, doneWords, fitText, repairWords, tableText, whatHappened, whyFits } from './changes'
 
 /** The entries change with a press here, and a source that is read again tells it within the half minute. */
 const REREAD_MS = 20_000
 /** While it is read again somebody waits for it. */
 const SOON_MS = 3_000
 const FIRST = 5
-/** So many entries stand there by their names. Of more, the first one does, and the others are counted. */
-const NAMED = 2
-const SMALL = 'min-h-8 px-3 pointer-coarse:min-h-11'
-/** A way to another page that stands where the other lines have a button. */
-const GO = `${SECONDARY_BUTTON_CLASS} ${SMALL}`
-const CELL = 'px-3 py-3 align-top @max-[44rem]:block @max-[44rem]:px-0 @max-[44rem]:py-1'
-const HEAD = 'px-3 py-2 text-start text-label-sm font-medium text-secondary'
 const CODE = 'font-mono text-label-sm wrap-anywhere'
 
 /** Of every source, or of this one. */
@@ -53,20 +46,16 @@ export function ChangesPill({ count }: { count: number }) {
 
 /** Every source that changed. `onChanged`: entries count again, so what stands about them elsewhere on the page is old. */
 export function Changes({ read, onChanged }: { read: Read<CompanyMapSourceChangesList>; onChanged(): void }) {
-  // an object, because two presses in a row can have the same words
-  const [done, setDone] = useState<{ words: string } | null>(null)
-  const said = useRef<HTMLParagraphElement>(null)
-  // what somebody pressed is gone with its button
-  useEffect(() => { if (done !== null) said.current?.focus() }, [done])
+  const done = useDone()
   const items = (read.value?.items ?? []).filter(({ total, newTables }) => total + newTables.total > 0)
   if (read.error !== null) return <NotRead error={read.error} reading={read.reading} onRetry={read.again} describe={changesProblem} />
   return (
     <div className="flex min-w-0 flex-col gap-4 empty:hidden" data-source-changes={items.length}>
-      {done !== null && <p ref={said} tabIndex={-1} role="status" className="rounded-md bg-success-tint px-3 py-2 text-label-sm wrap-anywhere outline-none" data-changes-done="">{done.words}</p>}
+      <DoneNote done={done} />
       {items.map((one) => (
         <ChangesCard
           key={one.source} changes={one} may={read.value!.may} onOld={read.again}
-          onDone={(words) => { setDone({ words }); read.again(); onChanged() }}
+          onDone={(words) => { done.say(words); read.again(); onChanged() }}
         />
       ))}
     </div>
@@ -133,13 +122,7 @@ function ChangesCard({ changes: of, may, onDone, onOld }: CardProps) {
       {isAsking && <p role="status" className="text-label-sm text-secondary" data-asking-repair="">{t('companyMap.changes.repair.asking')}</p>}
       <Refused error={error} describe={changesProblem} />
       <table className="w-full min-w-0 text-label @max-[44rem]:block" aria-labelledby={id}>
-        <thead className="@max-[44rem]:sr-only">
-          <tr>
-            <th scope="col" className={`${HEAD} w-[42%]`}>{t('companyMap.changes.head.what')}</th>
-            <th scope="col" className={HEAD}>{t('companyMap.changes.head.hits')}</th>
-            <th scope="col" className={`${HEAD} w-[26%]`}><span className="sr-only">{t('companyMap.changes.head.do')}</span></th>
-          </tr>
-        </thead>
+        <ChangesHead />
         <tbody className="divide-y divide-border border-t border-border @max-[44rem]:block">
           {shown.map((change) => <Row key={change.id} change={change} source={source} busy={busy} mayAnswer={may.answer} onPress={(answer) => press([answer])} />)}
           {tables.map((table) => (
@@ -178,10 +161,7 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
   const why = whyFits(change)
   const fit = chosenFit(change, picked)
   const isChoice = answers.includes('same') && !isLikely
-  const named = hits.entries.slice(0, hits.total + hits.others <= NAMED ? NAMED : 1)
-  const counts = countsOf(change, named.length, t)
-  const { key: means, until } = meansNow(change)
-  const go = hits.total === 1 && hits.entries[0] ? entryPath(slug, hits.entries[0]) : entriesOfSource(slug, source, state === 'stopped' || state === 'back' ? 'outdated' : null)
+  const go = wayToHits(slug, change, entriesOfSource(slug, source, state === 'stopped' || state === 'back' ? 'outdated' : null))
   return (
     <tr className="@max-[44rem]:block @max-[44rem]:py-2" data-change={of} data-change-state={state} data-change-code={change.code}>
       <td className={CELL} id={`${id}-what`}>
@@ -198,14 +178,9 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
           </span>
         )}
       </td>
-      <td className={CELL} data-hits={hits.total}>
-        <span className="wrap-anywhere">
-          {named.map((entry, n) => <Comma key={`${entry.kind}/${entry.id}`} isFirst={n === 0}><ShellLink href={entryPath(slug, entry)} className={`${LINK} !text-label`}><bdi>{written(entry.title)}</bdi></ShellLink></Comma>)}
-          {counts.length > 0 && <Comma isFirst={named.length === 0}>{counts.join(', ')}</Comma>}
-        </span>
-        <span className="block text-label-sm text-secondary" data-means={state}>{t(means, { count: hits.total + hits.others, ...(until !== null && { until: formatDateTime(until) }) })}</span>
+      <HitsCell change={change}>
         {hits.byHand > 0 && change.code === 'gone' && state !== 'back' && <span className="block text-label-sm text-secondary" data-by-hand={hits.byHand}>{t('companyMap.changes.byHand', { count: hits.byHand, number: formatNumber(hits.byHand) })}</span>}
-      </td>
+      </HitsCell>
       <td className={CELL}>
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           {answers.includes('again') && <SecondaryButton className={SMALL} disabled={busy} aria-describedby={`${id}-what`} onClick={() => onPress({ id: of, is: 'again' })} data-answer="again">{t('companyMap.changes.again')}</SecondaryButton>}
@@ -218,5 +193,3 @@ function Row({ change, source, busy, mayAnswer, onPress }: RowProps) {
     </tr>
   )
 }
-
-const Comma = ({ isFirst, children }: { isFirst: boolean; children: ReactNode }): ReactNode => <>{!isFirst && ', '}{children}</>

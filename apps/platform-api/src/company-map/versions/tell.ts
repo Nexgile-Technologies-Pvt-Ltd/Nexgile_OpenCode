@@ -17,7 +17,7 @@ import { memberAllows } from '../../authz/policy.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
-import { openSources, type OpenSources } from '../access.ts'
+import { EVERYTHING, openSources, type OpenSources } from '../access.ts'
 import { nameOf } from '../needs.ts'
 import { COMPANY_MAP_FLAG } from '../sources/env.ts'
 import { headThatCounts, tellUpTo } from '../store.ts'
@@ -33,7 +33,6 @@ export const REST_MS = 2 * 60_000
 export const WAIT_MS = 15 * 60_000
 /** A message names so many places. The page has all of them. */
 const NAMED = 3
-const EVERYTHING: OpenSources = { all: true, keys: new Set() }
 const short = (title: string): string => title.slice(0, 200)
 /** More than a map has. */
 const ALL = 1_000_000

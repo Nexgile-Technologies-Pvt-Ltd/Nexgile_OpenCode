@@ -58,6 +58,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const what of ['stopped', 'asked', 'back'] as const) for (const more of [0, 1, 12]) one('company_map.source_changed', { ...SAMPLE_PAYLOADS['company_map.source_changed'], what, more }, ctx)
   for (const actorName of [null, 'Olivia Owner']) for (const more of [0, 1, 12]) one('company_map.source_repaired', { ...SAMPLE_PAYLOADS['company_map.source_repaired'], actorName, more }, ctx)
   for (const type of ['company_map.source_changed', 'company_map.source_repaired'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, detail: 'minimal' })
+  // DRF-3: the same of a document of Knowledge, with its name for who may open it and without one for who may not
+  for (const [source, name] of [[null, 'Sales handbook.docx'], [null, null]] as const) {
+    for (const what of ['stopped', 'asked', 'back'] as const) for (const more of [0, 3]) one('company_map.source_changed', { ...SAMPLE_PAYLOADS['company_map.source_changed'], source, name, what, more }, ctx)
+    for (const more of [0, 3]) one('company_map.source_repaired', { ...SAMPLE_PAYLOADS['company_map.source_repaired'], source, name, more }, ctx)
+  }
   // CTL-9: a key that was taken away, and one that does not answer
   one('customer_key.locked', { ...SAMPLE_PAYLOADS['customer_key.locked'], reason: 'no_answer' }, ctx)
   // MCH-10: one machine and several

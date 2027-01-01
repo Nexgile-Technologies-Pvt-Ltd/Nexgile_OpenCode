@@ -14,8 +14,9 @@ import {
 import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
-import { closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
+import { closedNames, closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
+import { notePapers } from './papers/store.ts'
 import { newVersion } from './quality/gate-store.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
@@ -87,7 +88,7 @@ export const titleOf = ({ title, id }: EntryContent): string => clip(typeof titl
 /** How a search reads a text: small letters, and one way to write each of them. */
 const plainWords = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ')
 /** What a search looks in: the name, the id, the description, and every other word that people say for it. */
-function wordsOf(content: EntryContent): string {
+export function wordsOf(content: EntryContent): string {
   const also = [content.also, content.other_words, content.words, isGroup(content.questions) ? content.questions.also : undefined].flatMap((list) => (Array.isArray(list) ? list.filter((word) => typeof word === 'string') : []))
   return clip(plainWords([content.title, content.id, ...also, content.description].filter((part) => typeof part === 'string').join('\n')), 8_000)
 }
@@ -476,6 +477,7 @@ export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRo
     spread.push(...changed.map(({ name }) => name))
   }
   const written = rows.map(({ entry }) => entry)
+  await notePapers(tx, rows.flatMap(({ documents = {} }) => Object.entries(documents)))
   // a text that counts can name an entry of which nothing counts yet
   await spreadNeeds(tx, write, ['entries', 'texts'], [...spread, ...(await renameNumbers(tx, 'entries', written)), ...(await renameNumbers(tx, 'texts', written))])
 }
@@ -663,10 +665,12 @@ function seen(tx: OrgTx, viewer: Viewer, open: OpenSources): { first: SqlFragmen
 }
 
 const patternsOf = (search: string): string[] => [...new Set(plainWords(search).trim().split(' ').filter((word) => word !== ''))].slice(0, 20).map((word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`)
-/** Every word of the search stands somewhere in the words of the entry. */
-const searched = (tx: OrgTx, search: string): SqlFragment => {
+/** Every word of the search stands somewhere in the words of the entry. Of one with a sentence out of a document that this person may not open only the name is looked at, or a search would tell them the sentence. */
+const searched = (tx: OrgTx, open: OpenSources, search: string): SqlFragment => {
   const patterns = patternsOf(search)
-  return patterns.length === 0 ? tx.fragment`true` : tx.fragment`e.words like all(${textList(tx, patterns)})`
+  if (patterns.length === 0) return tx.fragment`true`
+  const words = open.closed.size === 0 ? tx.fragment`e.words` : tx.fragment`case when e.sources && ${closedNames(tx, open)} then lower(e.title) else e.words end`
+  return tx.fragment`${words} like all(${textList(tx, patterns)})`
 }
 /** The place of an entry in the list: the riskiest first. Whoever searches gets what is called so before what only speaks of it. A rank by itself is below 1,000. */
 const listRank = (tx: OrgTx, search: string): SqlFragment => {
@@ -682,7 +686,7 @@ const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => t
   and (${f.area}::text is null or case when ${f.area}::text = 'none' then e.area is null else e.area = ${f.area} end)
   and ${f.source === null ? tx.fragment`true` : isOpenName(open, f.source) ? tx.fragment`${f.source}::text = any(e.sources)` : tx.fragment`false`}
   and ${f.draft === null ? tx.fragment`true` : tx.fragment`(e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))`}
-  and ${searched(tx, f.search)}`
+  and ${searched(tx, open, f.search)}`
 
 export const itemJson = ({ rank: _rank, updatedAt, ownerName, ownerIsHere, sources, ...row }: ItemRow, open: OpenSources): CompanyMapItem => ({
   ...row, sources: sources.filter((name) => isOpenName(open, name)), ownerPerson: ownerIsHere && row.owner ? person(row.owner.slice('person:'.length), ownerName) : null, updatedAt: updatedAt.toISOString(),

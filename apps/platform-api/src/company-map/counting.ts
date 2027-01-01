@@ -12,7 +12,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapState, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
-import { DATABASE, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
+import { DATABASE, EVERYTHING, isOpenName, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, keyOfName, nameOf, namesIn, partsBehind } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { versionAt } from './versions/store.ts'
@@ -175,7 +175,7 @@ export const seenEntry = async (tx: OrgTx, viewer: Viewer, key: CompanyMapKey): 
 
 /** How many entries rest on each of these sources, as far as this person sees them in the lists of the map. `viewer` null: all there are. */
 export async function entriesPerSource(tx: OrgTx, keys: readonly string[], viewer: Viewer | null): Promise<Map<string, number>> {
-  const open = viewer ? await openSources(tx, viewer) : { all: true, keys: new Set<string>() }
+  const open = viewer ? await openSources(tx, viewer) : EVERYTHING
   const isWritten = viewer === null || seesDrafts(viewer)
   const rows = keys.length === 0 ? [] : await tx.named('company_map.per_source')<{ key: string; n: number }>`
     select substr(source, ${DATABASE.length + 1}) as key, count(*)::int as n

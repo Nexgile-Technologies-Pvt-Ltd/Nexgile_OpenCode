@@ -1,5 +1,5 @@
 /** What the box about a source that changed says (CMP-8, #2440; docs/cloud/company-map-changes.md), worked out of what the platform found. The words are those of docs/cloud/company-map-words.md. */
-import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapRepairAsked, CompanyMapSourceChange, CompanyMapSourceChanges } from '@nexgile/platform-client'
+import type { CompanyMapAnswerChanges, CompanyMapChangesAnswered, CompanyMapPaperChange, CompanyMapRepairAsked, CompanyMapSourceChange, CompanyMapSourceChanges } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { activeLanguage, dateTimeFormat, formatNumber } from '../../format'
@@ -65,6 +65,10 @@ export function whyFits({ isLikely, fits: [fit], column }: Pick<CompanyMapSource
   if (column === null) return fit.isAtSamePlace ? 'companyMap.changes.fits.table' : null
   return fit.isAtSamePlace && fit.isSameType ? 'companyMap.changes.fits.both' : fit.isAtSamePlace ? 'companyMap.changes.fits.place' : 'companyMap.changes.fits.type'
 }
+
+/** What became of a sentence of a document, or of the document itself (DRF-3). */
+export const whatThePaperSays = ({ code, state }: Pick<CompanyMapPaperChange, 'code' | 'state'>): string =>
+  `companyMap.paperChanges.what.${state !== 'back' ? code : code === 'deleted' || code === 'replaced' || code === 'ended' ? 'paperBack' : 'back'}`
 
 /** "2 numbers, 1 agent": what it hits beside the entries that stand there by name. */
 export function countsOf({ hits: { entries, kinds, uses } }: Pick<CompanyMapSourceChange, 'hits'>, named: number, t: TFunction): string[] {

@@ -2774,6 +2774,9 @@
   "company_draft_entries": {
     "optional": true
   },
+  "company_draft_papers": {
+    "optional": true
+  },
   "company_draft_questions": {
     "optional": true
   },
@@ -2853,6 +2856,9 @@
     "optional": true
   },
   "company_map_notes": {
+    "optional": true
+  },
+  "company_map_papers": {
     "optional": true
   },
   "company_map_places": {

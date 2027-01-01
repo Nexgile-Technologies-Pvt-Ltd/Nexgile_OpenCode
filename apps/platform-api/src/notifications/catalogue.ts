@@ -1992,14 +1992,15 @@ export const NOTIFICATION_TYPES = {
     push: 'waits',
     category: 'agents',
     owner: 'CMP-8',
-    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
+    // without a source it is a document of Knowledge, and its name is there for whoever may open it
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), what: z.enum(['stopped', 'asked', 'back']), title: Display, more: Counted, reason: z.string().max(500) }),
     defaults: { inApp: true, email: true },
   },
   // CMP-8: somebody has put it right, to the same people without the one who did it
   'company_map.source_repaired': {
     category: 'agents',
     owner: 'CMP-8',
-    payload: z.strictObject({ source: z.string().min(1).max(100), name: Display, title: Display, more: Counted, actorName: Display.nullable() }),
+    payload: z.strictObject({ source: z.string().min(1).max(100).nullable(), name: Display.nullable(), title: Display, more: Counted, actorName: Display.nullable() }),
     defaults: { inApp: true, email: false },
   },
   // CMP-6: whoever wrote a note on a database or a term of Specs is asked whether it is still right, because the company map says something else. `entry`: where that stands, for those who may see it.

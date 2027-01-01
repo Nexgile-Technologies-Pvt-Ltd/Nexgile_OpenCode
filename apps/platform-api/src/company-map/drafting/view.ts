@@ -6,24 +6,30 @@
  * there, in the list, by its number, and in the count of a source that is in use.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
+import type { Source } from '@nexgile/agent-spec/schema'
 import {
-  type CompanyMapDraftEntry, type CompanyMapDraftGroup, type CompanyMapDraftRun, type CompanyMapDraftRuns, type CompanyMapDraftRunSummary, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN,
+  type CompanyMapDraftEntry, type CompanyMapDraftGroup, type CompanyMapDraftPaper, type CompanyMapDraftPaperChoice, type CompanyMapDraftPaperPick, type CompanyMapDraftRun, type CompanyMapDraftRuns, type CompanyMapDraftRunSummary, type CompanyMapKind, MAP_DRAFT_LIMITS as L, MAP_DRAFT_UNKNOWN,
 } from '@nexgile/platform-client'
 import type { AuditEventInput } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { originsOf } from '../../knowledge/origins.ts'
+import { passageKey, passagesSaying } from '../../knowledge/passages/store.ts'
+import { passagesOn } from '../../knowledge/passages/switch.ts'
 import { chatConnection, modelsOffered } from '../../modules/ai-settings/cowork.ts'
 import { askerOf, DATABASE, isVisible, mayWrite, type OpenSources, openSources, seesDrafts, type Viewer } from '../access.ts'
 import { responsible } from '../drafts.ts'
+import { mayChoose, originName, paperChoices, papersOf } from '../papers/choose.ts'
 import { facesOfKeys, pageOfSources } from '../sources/store.ts'
 import { waysFor, waysTo } from '../sources/ways.ts'
-import { areasOf } from '../store.ts'
+import { areasOf, readEntries, titleOf } from '../store.ts'
 import type { DraftEnv } from './env.ts'
 import * as store from './store.ts'
 import { enqueueDraft } from './work.ts'
 
-export interface DraftOrder { id: string; sources: readonly string[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string; owner?: string; valid?: { from: string; until: string | null } }
+export interface DraftOrder { id: string; sources: readonly string[]; papers: readonly CompanyMapDraftPaperPick[]; areas: readonly string[]; model: string | null; mostUsd: number; language: string; owner?: string; valid?: { from: string; until: string | null } }
 type Audit = Pick<AuditEventInput<'company_map.draft_started'>, 'ip' | 'userAgent' | 'requestId'>
 type Person = Viewer & { userId: string }
 
@@ -59,8 +65,9 @@ async function summaries(tx: OrgTx, viewer: Viewer, runs: readonly store.DraftRu
     select w.run_id as id, count(*)::int as "all", (count(*) filter (where w.is_open))::int as open from (${written(tx, open, ids)}) w group by w.run_id`).map((row) => [row.id, row] as const))
   const asked = new Map((await tx.named('company_map.draft_open_questions')<{ id: string; n: number }>`
     select q.run_id as id, count(*)::int as n from company_draft_questions q where q.org_id = ${tx.orgId} and q.run_id = any(${ids}::uuid[]) and q.answer is null and not q.is_used group by q.run_id`).map(({ id, n }) => [id, n] as const))
+  const papers = await store.countPapers(tx, ids)
   return runs.map((run) => ({
-    id: run.id, state: run.state, why: run.why, pause: run.pause && run.nextTryAt ? { ...run.pause, next: run.nextTryAt.toISOString() } : null, person: personOf(run.person), sources: run.about.sources.map((key) => faces.get(key)!), areas: run.about.areas, model: run.model,
+    id: run.id, paperCount: papers.get(run.id) ?? 0, state: run.state, why: run.why, pause: run.pause && run.nextTryAt ? { ...run.pause, next: run.nextTryAt.toISOString() } : null, person: personOf(run.person), sources: run.about.sources.map((key) => faces.get(key)!), areas: run.about.areas, model: run.model,
     mostUsd: run.mostUsd, usd: run.usd, at: run.createdAt.toISOString(), endedAt: iso(run.endedAt), seconds: Math.round(run.workedMs / 1000), drafts: counted.get(run.id)?.all ?? 0, openDrafts: counted.get(run.id)?.open ?? 0, openQuestions: isActive(run) ? asked.get(run.id) ?? 0 : 0,
   }))
 }
@@ -85,17 +92,56 @@ export async function draftRunView(tx: OrgTx, viewer: Viewer, id: string): Promi
     select w.run_id as "runId", w.part, w.part_title as "partTitle", w.kind, w.entry_id as id, w.title, w.state, w.risk, w.alone, w.sources, w.is_open as "isOpen" from (${written(tx, await openSources(tx, viewer), [id])}) w order by w.place, w.part, w.kind = 'link', w.kind, w.title, w.entry_id limit ${L.entries}`
   const groups = new Map<string, Omit<CompanyMapDraftGroup, 'entries'> & { entries: CompanyMapDraftEntry[] }>()
   for (const { runId: _run, part, partTitle, ...entry } of rows) {
-    if (!groups.has(part)) groups.set(part, { id: part, kind: part.slice(0, part.indexOf(' ')) as CompanyMapDraftGroup['kind'], title: partTitle, entries: [] })
+    const of = part.slice(0, part.indexOf(' ')) as CompanyMapDraftGroup['kind']
+    // what came out of documents belongs to no source: the page has its own words for it
+    if (!groups.has(part)) groups.set(part, { id: part, kind: of, title: of === 'paper' ? '' : partTitle, entries: [] })
     groups.get(part)!.entries.push({ ...entry, sources: entry.sources.filter((one) => one.startsWith(DATABASE) && faces.has(one.slice(DATABASE.length))) })
   }
   const may = isActive(run) && mayWrite(viewer)
+  const questions = await store.questionsOf(tx, id)
+  const papers = await papersView(tx, viewer, run, questions.flatMap(({ question }) => question.papers ?? []).map(({ fileId }) => fileId))
   return {
-    ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], leftOut: run.leftOut, openPoints: run.openPoints,
-    questions: (await store.questionsOf(tx, id)).map(({ id: question, asks, question: { text, because, options, source, reasons = [] }, askedAt, answer, answeredBy, answeredAt }) => ({
-      id: question, asks, text, because, options, source: source ?? null, reasons: reasons.map((reason) => ({ sign: reason.sign, ...('tables' in reason && { tables: reason.tables }) })), askedAt: askedAt.toISOString(), answer, answeredBy: answeredBy && personOf(answeredBy), answeredAt: iso(answeredAt),
+    ...summary!, tokens: run.tokens, asked: { sources: run.askedSources, model: run.askedModel }, steps: run.steps, groups: [...groups.values()], papers: papers.papers, leftOut: run.leftOut, openPoints: run.openPoints,
+    questions: questions.map(({ id: question, asks, question: { text, because, options, source, reasons = [], papers: quotes = [] }, askedAt, answer, answeredBy, answeredAt }) => ({
+      id: question, asks, text, because, options, source: source ?? null, reasons: reasons.map((reason) => ({ sign: reason.sign, ...('tables' in reason && { tables: reason.tables }) })),
+      papers: quotes.flatMap(({ fileId, quote, place }) => { const name = papers.names.get(fileId); return name === undefined ? [] : [{ quote, place, file: fileId, name }] }), askedAt: askedAt.toISOString(), answer, answeredBy: answeredBy && personOf(answeredBy), answeredAt: iso(answeredAt),
     })),
     may: { stop: may, answer: may },
   }
+}
+
+/** What became of each document, for this person. One that they may not open has no name for them, and no word. `also`: files of which a question has a sentence. */
+async function papersView(tx: OrgTx, viewer: Viewer, run: store.DraftRun, also: readonly string[]): Promise<{ papers: CompanyMapDraftPaper[]; names: Map<string, string> }> {
+  const rows = await store.papersOfRun(tx, run.id)
+  if (rows.length + also.length === 0 || viewer.userId === null) return { papers: [], names: new Map() }
+  const files = await readableKnowledgeFiles(tx, viewer.userId, [...rows.map(({ fileId }) => fileId), ...also])
+  const names = new Map([...files].map(([id, { name }]) => [id, name]))
+  const origins = await originsOf(tx, rows.flatMap(({ fileId }) => (files.has(fileId) ? [fileId] : [])))
+  const written = (await store.entriesOfRun(tx, run.id)).map(({ kind, id }) => ({ kind, id }))
+  const entries = rows.some(({ used }) => used > 0) ? await readEntries(tx, written, await openSources(tx, viewer)) : []
+  const quotes = new Map<string, CompanyMapDraftPaper['quotes']>()
+  for (const { entry, documents = {}, removed } of entries) {
+    if (removed) continue
+    for (const { kind, ref, quote, place } of [entry.content, ...(entry.proposals ?? []).map(({ content }) => content)].flatMap(({ source }): Source[] => (Array.isArray(source) ? source : source ? [source] : []))) {
+      const file = kind === 'document' && quote !== undefined ? documents[ref] : undefined
+      if (file === undefined || !files.has(file)) continue
+      if (!quotes.has(file)) quotes.set(file, [])
+      const own = quotes.get(file)!
+      if (own.length < L.quotes && !own.some((one) => one.quote === quote)) own.push({ quote: quote!, place: place ?? null, passage: null, entry: { kind: entry.kind, id: entry.content.id, title: titleOf(entry.content) } })
+    }
+  }
+  const passages = passagesOn(tx.orgId) ? await passagesSaying(tx, [...quotes].flatMap(([fileId, own]) => own.map(({ quote }) => ({ fileId, quote })))) : new Map<string, string>()
+  for (const [fileId, own] of quotes) for (const one of own) one.passage = passages.get(passageKey(fileId, one.quote)) ?? null
+  const papers = rows.map(({ fileId, state, dated, used, dropped, newer }): CompanyMapDraftPaper => (names.has(fileId)
+    ? { file: fileId, name: names.get(fileId)!, from: originName(origins.get(fileId)), state, dated, used, dropped, newer, quotes: quotes.get(fileId) ?? [] }
+    : { file: null, name: null, from: null, state, dated: null, used, dropped, newer, quotes: [] }))
+  return { papers, names }
+}
+
+/** What somebody can choose for a draft, out of what they may open. */
+export async function draftPapers(tx: OrgTx, viewer: Viewer, search: string): Promise<CompanyMapDraftPaperChoice[]> {
+  if (!mayStart(viewer)) throw new AuthzRefusal(mayWrite(viewer) ? 'data.ask' : 'company_map.write', 'role')
+  return paperChoices(tx, viewer.userId, search)
 }
 
 const mayStart = (viewer: Viewer): viewer is Person => viewer.isPerson && viewer.userId !== null && mayWrite(viewer) && memberAllows(viewer.standing, 'data.ask')
@@ -152,12 +198,15 @@ export async function startDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, order
   }
   const selected = order.model === null ? null : await chatConnection(tx, order.model, { userId: viewer.userId })
   if (order.model !== null && !selected) throw invalid('model', 'This model is not offered here any more. Choose another one, or none.')
+  const unknown = await mayChoose(tx, viewer.userId, order.papers)
+  if (unknown !== null) throw invalid(`papers.${unknown}`, 'There is no such document, or you may not open it.')
+  const { papers, more } = await papersOf(tx, viewer.userId, order.papers, L.papers)
   const at = new Date(env.now())
   const isFree = new Set(order.areas.map((area) => area.toLowerCase())).size === order.areas.length
   if (!isFree) throw invalid('areas', 'Each area once.')
   const standing = { owner: (await responsible(tx, order.owner)) ?? `person:${viewer.userId}`, valid: order.valid ?? { from: at.toISOString().slice(0, 10), until: null } }
   const made = await store.insertRun(tx, {
-    id: order.id, personId: viewer.userId, about: { sources: [...sources.keys()], areas: [...order.areas], language: order.language, standing, ...(selected && { modelId: selected.model }) }, model: selected?.model ?? null, mostUsd: order.mostUsd, sources: [...sources.values()], phase: 'look', at,
+    id: order.id, personId: viewer.userId, about: { sources: [...sources.keys()], areas: [...order.areas], ...(order.papers.length > 0 && { papers: [...order.papers] }), ...(more > 0 && { morePapers: more }), language: order.language, standing, ...(selected && { modelId: selected.model }) }, model: selected?.model ?? null, mostUsd: order.mostUsd, sources: [...sources.values()], phase: 'look', at,
   })
   // the same request at the same moment
   if (made === 'there') return
@@ -166,7 +215,8 @@ export async function startDraft(env: DraftEnv, tx: OrgTx, viewer: Viewer, order
     const names = [...sources.values()].filter(({ connectionId }) => taken.has(connectionId)).map(({ name }) => name)
     throw conflict('taken', `Another draft works with ${names.join(' and ') || 'one of these sources'} now. Wait for its end, or stop it.`, { sources: [...sources.values()].filter(({ connectionId }) => taken.has(connectionId)).map(({ key }) => key) })
   }
-  await env.audit.record({ action: 'company_map.draft_started', orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, target: { type: 'company_map_draft', id: order.id }, outcome: 'success', details: { sources: [...sources.keys()], model: selected?.model ?? null, most_usd: order.mostUsd }, ...audit }, tx)
+  await store.putPapers(tx, order.id, papers.map(({ fileId, from, changedAt, isValid }) => ({ fileId, state: isValid ? 'waiting' : 'not_valid', dated: from ?? changedAt })))
+  await env.audit.record({ action: 'company_map.draft_started', orgId: tx.orgId, actor: { type: 'user', id: viewer.userId }, target: { type: 'company_map_draft', id: order.id }, outcome: 'success', details: { sources: [...sources.keys()], documents: papers.length, model: selected?.model ?? null, most_usd: order.mostUsd }, ...audit }, tx)
   await enqueueDraft(env, tx, order.id, at)
 }
 

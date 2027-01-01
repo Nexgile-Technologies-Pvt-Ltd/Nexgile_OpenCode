@@ -118,7 +118,7 @@ function longDate(iso: string): string {
 
 /** WIS-5: the page of a kept answer. */
 /** CMP-8: the sources of the company map, at the box of this one. */
-const mapSourcesPath = (ctx: PathContext, source: string) => `${orgPath(ctx)}/map/sources/${enc(source)}`
+const mapSourcesPath = (ctx: PathContext, source: string | null) => `${orgPath(ctx)}/map/sources${source === null ? '' : `/${enc(source)}`}`
 const dataPagePath = (ctx: PathContext, pageId: string) => `${orgPath(ctx)}/agents/data/${enc(pageId)}`
 /** WIS-5: the number first, as the card of the page has it, and whether two ways of counting say the same. */
 function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext): EmailBody {
@@ -739,8 +739,9 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.source_changed': (data, ctx) => {
     const isShort = ctx.detail === 'minimal'
     const base = `${P}.company_map.source_changed`
-    const params = { source: data.name, title: data.title, count: data.more }
-    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.subject`, params }
+    const params = { source: data.name ?? '', title: data.title, count: data.more }
+    // a document that the reader may not open stands there without its name
+    const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.${data.what}.${data.name === null ? 'paper' : 'subject'}`, params }
     return {
       subject,
       heading: subject,
@@ -755,12 +756,12 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'company_map.source_repaired': (data, ctx) => {
     const isShort = ctx.detail === 'minimal'
     const base = `${P}.company_map.source_repaired`
-    const params = { source: data.name, title: data.title, count: data.more, name: data.actorName ?? '' }
+    const params = { source: data.name ?? '', title: data.title, count: data.more, name: data.actorName ?? '' }
     const subject: Msg = isShort ? { key: `${base}.minimal.subject` } : { key: `${base}.subject`, params }
     return {
       subject,
       heading: subject,
-      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
+      paragraphs: isShort ? [{ key: `${base}.minimal.body` }] : [{ key: `${base}.${data.name === null ? 'paper.' : ''}${data.more > 0 ? 'several' : 'one'}`, params }, ...(data.actorName === null ? [] : [{ key: `${base}.by`, params }])],
       action: { label: { key: `${P}.company_map.source_changed.action` }, href: mapSourcesPath(ctx, data.source) },
       reason: reason(ctx),
     }

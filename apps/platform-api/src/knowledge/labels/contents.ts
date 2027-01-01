@@ -53,7 +53,7 @@ export async function takeContents(tx: OrgTx, deps: { objects: Pick<ObjectsServi
     select current_version as version, project_id as "projectId", attached_to is not null and source_id is null and deleted_from ->> 'source_id' is null as "ofEmail" from knowledge_files f
     where id = ${fileId} and org_id = ${tx.orgId} and ${isKept(tx)} for update`
   if (!file) return []
-  const quotes = await clearQuotes(tx, fileId, now)
+  const quotes = await clearQuotes(tx, fileId, now, false)
   await dropTextsOf(tx, fileId, now)
   const told = (deleted: boolean, versions: number) =>
     deps.audit?.record(

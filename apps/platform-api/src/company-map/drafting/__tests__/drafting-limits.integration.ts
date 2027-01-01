@@ -82,7 +82,7 @@ describe('the agent ends early, and the programs write the rest', () => {
     const run = await ran(steps([['write_tables', { source: 'crm', tables: [{ table: 'sales.deals', title: 'Deal', meaning: 'A chance to sell.', area: 'Sales' }, { table: 'sales.accounts', title: 'Customer', meaning: 'Who buys.', area: 'Sales' }] }]], [['finish', {}]]), { areas: ['Sales'] })
     expect(run).toMatchObject({ state: 'done', areas: ['Sales'] })
     expect(await keys()).toEqual(['link/deal-account', 'object/account', 'object/deal'])
-    expect(run.leftOut.filter(({ why }) => why === 'area').map(({ table }) => table)).toEqual(['sales.KNA1', 'sales.VBAK', 'sales.VBAP', 'sales.calls', 'sales.contacts'])
+    expect(run.leftOut.filter(({ why }) => why === 'area').map(({ table }) => table)).toEqual(['sales.calls', 'sales.contacts', 'sales.KNA1', 'sales.VBAK', 'sales.VBAP'])
   }, 60_000)
 })
 

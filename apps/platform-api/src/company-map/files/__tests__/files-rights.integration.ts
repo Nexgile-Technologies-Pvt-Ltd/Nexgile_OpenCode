@@ -162,25 +162,34 @@ test('somebody writes while the files are read: another entry does not matter, a
   expect([refused.status, refused.body.error.details, (await m.entry('word/later')).title]).toEqual([409, { reason: 'changed' }, 'Of the admin'])
 })
 
-test('words of a document that somebody may not open are not in their files, and stay when they bring them in', async () => {
+test('a document that somebody may not open is not in their files, neither its name nor a word of it, and stays when they bring them in', async () => {
   const env = { audit: m.w.deps.auditSink, now: m.w.deps.now }
   const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
   const source = { kind: 'document' as const, ref: 'handbook.md', quote: 'All that the board keeps' }
+  const sources = [source, { kind: 'person' as const, ref: 'Olivia' }]
   await m.inA((tx) => putDrafts(env, tx, act, { userId: m.editor.userId, standing: { role: 'owner' }, isPerson: false }, {
-    from: 'map-agent', finds: [{ kind: 'word', content: { id: 'rest', title: 'Rest', description: 'What is left.', stands_for: { thing: 'customer' }, source } }], documents: { 'handbook.md': Bun.randomUUIDv7() },
+    from: 'map-agent', finds: [
+      { kind: 'word', content: { id: 'rest', title: 'Rest', description: 'What is left.', stands_for: { thing: 'customer' }, source } },
+      // its words are the sentence, and the document stands before the person
+      { kind: 'word', content: { id: 'rest-of-it', title: 'Rest of it', description: 'All that the board keeps', stands_for: { thing: 'customer' }, source: sources } },
+    ], documents: { 'handbook.md': Bun.randomUUIDv7() },
     standing: { owner: 'role:sales-lead', valid: { from: '2026-05-01', until: null } }, writer: null,
   }))
-  await m.approve('word/rest')
+  for (const key of ['word/rest', 'word/rest-of-it']) await m.approve(key)
   const files = await m.out(m.editor)
-  expect([files['ontology/words/rest.yaml'], JSON.stringify(files).match(/board/)]).toEqual([expect.stringContaining('ref: handbook.md'), null])
-  expect((await m.compare(files)).counts.changed).toBe(0)
+  expect([Object.keys(files).filter((name) => name.includes('/rest')).length, JSON.stringify(files).match(/board|handbook/), files['ontology/words/rest-of-it.yaml']!.includes('ref: Olivia'), files['ontology/words/rest-of-it.yaml']!.split('a document that you may not open').length]).toEqual([2, null, true, 3])
+  expect(await m.compare(files)).toMatchObject({ counts: { changed: 0 }, mistakesTotal: 0 })
   const changed = { ...files, 'ontology/words/rest.yaml': files['ontology/words/rest.yaml']!.replace('What is left.', 'What is left over.') }
-  expect((await m.compareAnswer(changed)).text.match(/board/)).toBeNull()
-  await m.take(changed)
-  const [row] = (await m.w.t.admin`select content from company_map_entries where org_id = ${m.c.orgA.id} and entry_id = 'rest'`) as unknown as [{ content: Record<string, unknown> }]
-  expect([row.content.description, row.content.source]).toEqual(['What is left over.', source])
+  const own = { ...changed, 'ontology/words/rest-of-it.yaml': files['ontology/words/rest-of-it.yaml']!.replace('title: Rest of it', 'title: All the rest') }
+  expect((await m.compareAnswer(own)).text.match(/board|handbook/)).toBeNull()
+  await m.take(own)
+  const now = async (id: string) => ((await m.w.t.admin`select content from company_map_entries where org_id = ${m.c.orgA.id} and entry_id = ${id}`) as unknown as [{ content: Record<string, unknown> }])[0].content
+  const { title, description, source: all } = await now('rest-of-it')
+  expect([title, description, all]).toEqual(['All the rest', 'All that the board keeps', sources])
+  const rest = await now('rest')
+  expect([rest.description, rest.source]).toEqual(['What is left over.', source])
   // a program of nobody reads no document
-  expect(JSON.stringify(await m.out(await m.token(m.owner, ['company_map:read'], 'admin'))).match(/board/)).toBeNull()
+  expect(JSON.stringify(await m.out(await m.token(m.owner, ['company_map:read'], 'admin'))).match(/board|handbook/)).toBeNull()
 })
 
 test('the switch closes every one of these doors', async () => {

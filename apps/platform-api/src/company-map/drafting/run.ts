@@ -25,8 +25,14 @@ import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
 import type { DraftEnv } from './env.ts'
+import type { DraftPapers } from './papers.ts'
 import * as store from './store.ts'
 
+/** The agent and the reader of documents (DRF-3), when a run has them. */
+export interface Helpers {
+  agent: ((work: DraftWork) => Promise<'again' | 'over'>) | null
+  papers: DraftPapers | null
+}
 /** The agent, as the map names it beside what it wrote. */
 export const DRAFTER = 'agent'
 /** What stands in the record of questions of each source. */
@@ -79,6 +85,8 @@ export class DraftWork {
   questions: store.QuestionRow[] = []
   sources: Array<DraftSource & Pick<PersonSource, 'ownRows'>> = []
   readonly signal: AbortSignal
+  /** What the questions to the model that are on their way cost at most. */
+  onTheWay = 0
   private readonly stop = new AbortController()
   private readonly insides = new Map<string, Inside>()
   private known: Record<string, string[]> = {}
@@ -146,10 +154,22 @@ export class DraftWork {
 
   // ── the way ────────────────────────────────────────────────────────────────
 
-  async go(agent: ((work: DraftWork) => Promise<'again' | 'over'>) | null): Promise<'asking' | 'done'> {
+  async go({ agent, papers }: Helpers): Promise<'asking' | 'done'> {
     await this.open()
+    await papers?.read()
+    if (this.sources.length > 0) await this.draftSources(agent, papers)
+    // while nobody has said which one of two tables counts, the thing that they belong to is not there, and a sentence about it would become a word beside it
+    this.withoutEntry = (await papers?.place({ isLast: this.waiting.size === 0 })) ?? 0
+    return this.end()
+  }
+  /** Sentences of documents about tables that the map does not have. */
+  private withoutEntry = 0
+  /** What was kept of this part when the worker took the run. */
+  kept(part: string): unknown { return this.works.get(part) }
+
+  private async draftSources(agent: Helpers['agent'], papers: Helpers['papers']): Promise<void> {
     await this.lookInside()
-    await this.askAboutDoubles()
+    await this.askAboutDoubles(papers)
     for (;;) {
       await this.takeAnswers()
       await this.compare()
@@ -158,7 +178,6 @@ export class DraftWork {
       if ((await agent(this)) === 'over') break
     }
     await this.writeTheRest()
-    return this.end()
   }
 
   private async open(): Promise<void> {
@@ -193,7 +212,7 @@ export class DraftWork {
     }
     const tables = this.sources.flatMap((source) => source.tables)
     const partly = this.sources.reduce((sum, { ownRows }) => sum + ownRows, 0)
-    this.step('read', { isDone: true, sources: this.sources.length, tables: tables.length, columns: tables.reduce((sum, { columns }) => sum + columns.length, 0), ...(partly > 0 && { partly }) })
+    if (tables.length + this.sources.length > 0) this.step('read', { isDone: true, sources: this.sources.length, tables: tables.length, columns: tables.reduce((sum, { columns }) => sum + columns.length, 0), ...(partly > 0 && { partly }) })
     const known = this.works.get('known') as Record<string, string[]> | undefined
     this.known = known ?? Object.fromEntries(this.sources.map(({ connection, tables: all }) => [connection, [...objectsIn(found.map, connection, all).keys()]]))
     this.map = found.map
@@ -245,22 +264,26 @@ export class DraftWork {
     if (!this.steps.some((step) => step.do === 'found')) this.step('found', { isDone: false, things: 0, several: 0 })
     const results = await Promise.allSettled(this.sources.map(async (source) => { this.insides.set(source.connection, await this.inside(source, (links) => { tried.set(source.connection, links); says() })) }))
     for (const result of results) if (result.status === 'rejected') throw result.reason
+    // in the order of the sources, whichever answered first, so that the same draft reads the same each time
+    const found = new Map(this.insides)
+    this.insides.clear()
+    for (const { connection } of this.sources) this.insides.set(connection, found.get(connection)!)
     this.signal.throwIfAborted()
   }
 
-  private async askAboutDoubles(): Promise<void> {
+  private async askAboutDoubles(papers: Helpers['papers']): Promise<void> {
     const doubles = [...this.insides].flatMap(([connection, { doubles: open }]) => open.map((double) => ({ connection, double })))
     const isAsked = (source: string, first: string, other: string) => this.questions.some(({ question }) => question.source === source && question.first === first && question.other === other)
-    const news = doubles.flatMap(({ connection, double: { first, other, leads } }) => {
+    const news = (await Promise.all(doubles.map(async ({ connection, double: { first, other, leads } }) => {
       const [one, two] = [placeOf(first), placeOf(other)]
       if (isAsked(connection, one, two) || refOf(connection, one) in this.decisions.out || refOf(connection, two) in this.decisions.out) return []
       const name = this.sources.find((source) => source.connection === connection)!.name
       const question: store.AskedQuestion = {
         text: `${name} has two tables of the same things, ${first.name} and ${other.name}. Which one counts?`, because: '', options: [{ id: '1', text: first.schema === other.schema ? first.name : one }, { id: '2', text: first.schema === other.schema ? other.name : two }],
-        source: connection, first: one, other: two, reasons: leads,
+        source: connection, first: one, other: two, reasons: leads, ...(papers && { papers: await papers.quotesAbout([one, two, first.name, other.name]) }),
       }
       return [{ id: Bun.randomUUIDv7(), asks: 'which_table' as const, question, at: new Date(this.env.now()) }]
-    })
+    }))).flat()
     if (news.length === 0) return
     this.questions = await this.save('ask', async (tx) => {
       for (const one of news.slice(0, L.questions - this.questions.length)) await store.putQuestion(tx, this.run.id, one)
@@ -366,9 +389,7 @@ export class DraftWork {
     const { finds } = this.pool.finds(selection, at.toISOString())
     if (finds.length === 0) return { tables: 0, links: 0, things: 0 }
     const act = { audit: { type: 'system' as const, id: null }, meta: { requestId: null, ip: null, userAgent: null } }
-    const { owner, valid } = run.about.standing
-    // whoever was responsible may have left since the start: then it is the person in whose name the sources are asked
-    const standing = { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid }
+    const standing = await this.standing(tx)
     const { placed, news } = await putFinds(env, tx, act, viewer, { from: DRAFTER, finds: finds.map(({ find }) => find as CompanyFind), standing, writer: null })
     const written = finds.flatMap(({ part }, index) => { const key = placed[index]; return key && news.has(key) ? [{ kind: key.slice(0, key.indexOf('/')) as store.WrittenEntry['kind'], id: key.slice(key.indexOf('/') + 1), ...rowOf(part) }] : [] })
     await store.putEntries(tx, run.id, written, at)
@@ -376,6 +397,12 @@ export class DraftWork {
     this.pool.knows(this.map)
     const of = (kind: string) => written.filter((one) => one.kind === kind).length
     return { tables: of('object'), links: of('link'), things: of('thing') }
+  }
+
+  /** Who is responsible for what it writes, and from when on that holds. Whoever was responsible may have left since the start: then it is the person in whose name the sources are asked. */
+  async standing(tx: OrgTx): Promise<store.DraftAbout['standing']> {
+    const { owner, valid } = this.run.about.standing
+    return { owner: owner.startsWith('person:') && !(await memberNamed(tx, owner)) ? `person:${this.userId}` : owner, valid }
   }
 
   /** Tables are written before anybody says what the things are called, or that two of them are no thing together. */
@@ -416,6 +443,9 @@ export class DraftWork {
     // which of two tables counts is decided by now, so what the model wondered about the other one is over
     const decided = Object.entries(this.decisions.out).filter(([, { why }]) => why === 'same_as').map(([ref]) => partsOfRef(ref).place)
     const points: CompanyMapDraftPoint[] = this.decisions.notes.filter(({ text, of }) => !decided.some((place) => place === of || text.includes(place.slice(place.lastIndexOf('.') + 1)))).map(({ text, source, of }) => ({ why: 'said', source, of, count: null, said: text }))
+    // which tables a document names is for who may open it, so only their number is said
+    if (this.withoutEntry > 0) points.push({ why: 'no_entry', source: null, of: null, count: this.withoutEntry, said: null })
+    if (this.run.about.morePapers) points.push({ why: 'later', source: null, of: null, count: this.run.about.morePapers, said: null })
     const isLate = this.agent.state === 'ended' && this.run.about.areas.length > 0
     for (const [connection, { drafts, later }] of this.insides) {
       const isHere = (table: { schema: string; name: string }) => ['in_map', 'free'].includes(this.pool.stateOf(refOf(connection, placeOf(table))))
@@ -431,11 +461,12 @@ export class DraftWork {
   }
 
   private async end(): Promise<'asking' | 'done'> {
-    this.count()
-    const [leftOut, openPoints] = [this.leftOut(), this.openPoints()]
+    const hasSources = this.sources.length > 0
+    if (hasSources) this.count()
+    const [leftOut, openPoints] = [hasSources ? this.leftOut() : [], this.openPoints()]
     this.step('rest', { isDone: true, points: openPoints.length })
     return this.save('end', async (tx) => {
-      await this.regroup(tx)
+      if (hasSources) await this.regroup(tx)
       // somebody may have answered since
       const questions = await store.questionsOf(tx, this.run.id)
       const at = new Date(this.env.now())

@@ -11,7 +11,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../../modules/identity/store.ts'
 import { viewerOf } from '../viewer.ts'
 import { type DraftEnv, draftEnv } from './env.ts'
-import { answerDraft, draftRunsView, draftRunView, startDraft, stopDraft } from './view.ts'
+import { answerDraft, draftPapers, draftRunsView, draftRunView, startDraft, stopDraft } from './view.ts'
 
 /** A page looks every second and a half while a run works. */
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
@@ -27,6 +27,7 @@ export function draftRunHandlers(deps: AppDeps, env: DraftEnv = draftEnv(deps)):
   const now = (ctx: RequestContext, runId: string) => draftRunView(orgScope(ctx).tx, viewerOf(ctx), runId)
   return {
     'companyMap.draftRuns.list': { ...READ, handle: (ctx, { query }) => draftRunsView(env, orgScope(ctx).tx, viewerOf(ctx), query.before ?? null) },
+    'companyMap.draftRuns.papers': { ...READ, authz: WRITE, handle: async (ctx, { query }) => ({ choices: await draftPapers(orgScope(ctx).tx, viewerOf(ctx), query.search ?? '') }) },
     'companyMap.draftRuns.get': { ...READ, handle: (ctx, { params }) => now(ctx, params.runId) },
     'companyMap.draftRuns.start': {
       authz: WRITE, rateLimit: STARTS, audit: { none: 'writes company_map.draft_started in its own transaction (none when this run is there already)' },

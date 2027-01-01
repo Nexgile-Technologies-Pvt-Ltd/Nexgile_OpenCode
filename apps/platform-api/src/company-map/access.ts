@@ -6,9 +6,10 @@
  *
  * `needs` of a row has what somebody has to be allowed to ask, as a list of conditions of which each has to hold: `crm`, or `crm|erp` for a thing that has parts in both.
  */
-import type { OrgTx, SqlFragment } from '@nexgile/db'
+import { type OrgTx, type SqlFragment, UNKNOWN_MODEL } from '@nexgile/db'
 import { memberAllows, type Standing } from '../authz/policy.ts'
 import { textList } from '../studio/lists.ts'
+import { closedPapers } from './papers/store.ts'
 import { openKeys, type Asker } from './sources/store.ts'
 
 /** Whoever looks at the map, or asks on the way to an answer. */
@@ -24,11 +25,17 @@ export interface Viewer {
   readers?: readonly string[] | undefined
 }
 
-/** The sources that somebody may ask, by their keys. `all`: every one, also one that is not connected any more. */
+/**
+ * The sources that somebody may ask, by their keys. `all`: every one, also one that is not connected any more. `closed`: the documents that they may not open, by what the entries call them. An
+ * entry with one is there for them all the same, without its sentence, its name and its page (DRF-3, papers/hide.ts).
+ */
 export interface OpenSources {
   all: boolean
   keys: ReadonlySet<string>
+  closed: ReadonlySet<string>
 }
+/** For work of the platform that reaches nobody, or that asks somebody else's rights afterwards. */
+export const EVERYTHING: OpenSources = { all: true, keys: new Set(), closed: new Set() }
 
 export const mayWrite = ({ standing }: Pick<Viewer, 'standing'>): boolean => memberAllows(standing, 'company_map.write')
 export const mayApprove = ({ standing }: Pick<Viewer, 'standing'>): boolean => memberAllows(standing, 'company_map.approve')
@@ -38,10 +45,13 @@ export const seesDrafts = (viewer: Viewer): boolean => viewer.isPerson && (mayWr
 export const askerOf = ({ userId, standing, readers }: Pick<Viewer, 'userId' | 'standing' | 'readers'>): Asker => (readers ? { userId, manages: false, readers } : { userId, manages: memberAllows(standing, 'data.manage') })
 
 /** Every source that this person may ask, by all the keys that lead to it (CMP-3). Whoever looks after the databases may ask all of them. */
-export async function openSources(tx: OrgTx, viewer: Pick<Viewer, 'userId' | 'standing' | 'readers'>): Promise<OpenSources> {
+export async function openSources(tx: OrgTx, viewer: Pick<Viewer, 'userId' | 'standing' | 'readers'> & { isPerson?: boolean }): Promise<OpenSources> {
   const asker = askerOf(viewer)
-  if (asker.manages) return { all: true, keys: new Set() }
-  return { all: false, keys: new Set(memberAllows(viewer.standing, 'data.ask') ? await openKeys(tx, asker) : []) }
+  const people = viewer.readers ?? (viewer.userId === null ? null : [viewer.userId])
+  // what a program or an agent reads can go to a model, and a label of a document can keep it from there
+  const closed = await (viewer.isPerson === false && tx.model === null ? tx.readForModel(UNKNOWN_MODEL, () => closedPapers(tx, people)) : closedPapers(tx, people))
+  if (asker.manages) return { all: true, keys: new Set(), closed }
+  return { all: false, closed, keys: new Set(memberAllows(viewer.standing, 'data.ask') ? await openKeys(tx, asker) : []) }
 }
 
 /** Whether these conditions hold for somebody who may ask the sources `open`. */
@@ -69,8 +79,12 @@ export const closedNeeds = (tx: OrgTx, open: OpenSources, table: MapTable): SqlF
 export const isVisibleHere = (tx: OrgTx, open: OpenSources, needs: SqlFragment): SqlFragment =>
   open.all ? tx.fragment`true` : tx.fragment`not exists (select 1 from unnest(${needs}) condition where not (string_to_array(condition, '|') && ${textList(tx, [...open.keys])}))`
 
-/** `database erp`: a source of an entry by the name that the list and its filter have for it. Of a document there is nothing to hide but its words (view.ts). */
+/** `database erp`, `document prices.pdf`: a source of an entry by the name that the list and its filter have for it. */
 export const DATABASE = 'database '
-export const isOpenName = (open: OpenSources, name: string): boolean => open.all || !name.startsWith(DATABASE) || open.keys.has(name.slice(DATABASE.length))
+export const DOCUMENT = 'document '
+export const isOpenName = (open: OpenSources, name: string): boolean => (name.startsWith(DOCUMENT) ? !open.closed.has(name.slice(DOCUMENT.length)) : open.all || !name.startsWith(DATABASE) || open.keys.has(name.slice(DATABASE.length)))
+/** The names of the documents that this person may not open, as the column `sources` has them. */
+export const closedNames = (tx: Pick<OrgTx, 'fragment'>, open: OpenSources): SqlFragment => textList(tx, [...open.closed].map((ref) => `${DOCUMENT}${ref}`))
 export const isVisibleName = (tx: OrgTx, open: OpenSources, name: SqlFragment): SqlFragment =>
-  open.all ? tx.fragment`true` : tx.fragment`(not starts_with(${name}, ${DATABASE}) or substr(${name}, ${DATABASE.length + 1}) = any(${textList(tx, [...open.keys])}))`
+  tx.fragment`(${open.all ? tx.fragment`true` : tx.fragment`(not starts_with(${name}, ${DATABASE}) or substr(${name}, ${DATABASE.length + 1}) = any(${textList(tx, [...open.keys])}))`}
+    and ${open.closed.size === 0 ? tx.fragment`true` : tx.fragment`${name} <> all(${closedNames(tx, open)})`})`

@@ -16,6 +16,7 @@ import type { MapEntry } from '@nexgile/agent-ontology/entry'
 import { COMPANY_MAP_VERSION_LIMITS as L, type CompanyMapBack, type CompanyMapBackConflict, type CompanyMapBecame, type CompanyMapRefusal, type CompanyMapWentBack } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { EVERYTHING } from '../access.ts'
 import { nameOf, namesIn } from '../needs.ts'
 import { withoutClosedParts } from '../parts.ts'
 import { isAlone } from '../people.ts'
@@ -36,7 +37,6 @@ class CannotGoBack extends ApiError {
   }
 }
 
-const everything = { all: true, keys: new Set<string>() }
 const byName = (rows: readonly TextRow[]): Map<string, TextRow> => new Map(rows.map((row) => [nameOf({ kind: row.kind, id: row.content.id }), row]))
 
 /** It counted then, and a person has stopped it since. */
@@ -92,7 +92,7 @@ export async function goBack(env: MapEnv, tx: OrgTx, act: Decider, { to, seen, e
   if ((await versionFor(tx, now.open))?.at.toISOString() !== seen) throw new CannotGoBack('changed')
 
   const keys = chosen ? { keys: chosen } : {}
-  const [was, is] = [byName(await readTexts(tx, everything, { ...keys, version: then.version })), byName(await readTexts(tx, everything, keys))]
+  const [was, is] = [byName(await readTexts(tx, EVERYTHING, { ...keys, version: then.version })), byName(await readTexts(tx, EVERYTHING, keys))]
   const names = [...new Set([...was.keys(), ...is.keys()])].filter((name) => was.get(name)?.digest !== is.get(name)?.digest || wasStopped(was.get(name), is.get(name))).sort()
   const keyFor = (name: string) => { const { kind, content: { id } } = (was.get(name) ?? is.get(name))!; return { kind, id } }
   const rows = new Map((await readEntries(tx, names.map(keyFor), now.open)).map((row) => [nameOf({ kind: row.entry.kind, id: row.entry.content.id }), row]))
@@ -138,6 +138,6 @@ export async function goBack(env: MapEnv, tx: OrgTx, act: Decider, { to, seen, e
 async function missingBeside({ tx }: Situation, version: number, texts: readonly TextRow[], chosen: ReadonlySet<string>): Promise<NonNullable<CompanyMapBackConflict['entries']>> {
   const named = new Map(texts.map((text) => [text, namesIn(text.kind, text.content).filter((key) => !chosen.has(nameOf(key)))]))
   const keys = [...named.values()].flat()
-  const [then, now] = [byName(await readTexts(tx, everything, { keys, version })), byName(await readTexts(tx, everything, { keys }))]
+  const [then, now] = [byName(await readTexts(tx, EVERYTHING, { keys, version })), byName(await readTexts(tx, EVERYTHING, { keys }))]
   return texts.filter((text) => named.get(text)!.some((key) => then.has(nameOf(key)) && !now.has(nameOf(key)))).map((text) => ({ kind: text.kind, id: text.content.id, title: titleOf(text.content), reason: 'not_complete' as const }))
 }

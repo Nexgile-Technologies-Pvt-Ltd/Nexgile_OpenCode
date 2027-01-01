@@ -15,7 +15,7 @@ import { dropPrints, forgetWatched, lockWatch, putWatched, readLook, type StillR
 import { tellOfRepair } from './tell.ts'
 import { type SeenSource, seenChanges } from './view.ts'
 
-const rowName = ({ key, source }: Pick<Watched, 'key' | 'source'>): string => `${nameOf(key)} ${source}`
+export const rowName = ({ key, source }: Pick<Watched, 'key' | 'source'>): string => `${nameOf(key)} ${source}`
 const isOver = ({ finding }: Pick<Judged, 'finding'>): boolean => finding === null || finding.state === 'back'
 
 interface Said { same: Renamed[]; right: StillRight[] }
@@ -41,6 +41,14 @@ function saidFor({ groups, view }: SeenSource, answers: CompanyMapAnswerChanges[
     }
   }
   return all
+}
+
+/** What another source, or a document, has found for an entry that counts again: what is over there begins anew with the next look, and what is still asked there stays a question, although somebody has approved the entry. */
+export async function goOnElsewhere(tx: OrgTx, others: readonly Watched[], digests: ReadonlyMap<string, string>, version: CompanyMapChangesAnswered['version']): Promise<void> {
+  const there = others.filter(({ key }) => digests.has(nameOf(key)))
+  const isAsked = ({ finding }: Watched): boolean => finding!.state === 'asked' || finding!.state === 'waiting'
+  await forgetWatched(tx, there.filter((row) => !isAsked(row)))
+  await putWatched(tx, there.filter(isAsked).map((row) => ({ ...row, digest: digests.get(nameOf(row.key))!, finding: { ...row.finding!, foundAt: new Date(version!.at) } })))
 }
 
 export async function answerChanges(env: WatchEnv, tx: OrgTx, act: Decider, key: string, { mark, answers }: CompanyMapAnswerChanges): Promise<CompanyMapChangesAnswered> {
@@ -86,11 +94,7 @@ export async function answerChanges(env: WatchEnv, tx: OrgTx, act: Decider, key:
     // the draft has the new names, and other people approve it as any other one
     return waits.has(name) ? { ...one, finding: earlier.get(rowName(one))!.finding, names: namesOf(one), same: [], right: [], found: [], isNews: false } : { ...one, isNews: false }
   }))
-  // another source of an entry that counts again: what is over there begins anew with the next look, and what is still asked there stays a question, although somebody has approved the entry
-  const there = [...others].flatMap(([name, rows]) => (digests.has(name) ? rows : []))
-  const isAsked = ({ finding }: Watched): boolean => finding!.state === 'asked' || finding!.state === 'waiting'
-  await forgetWatched(tx, there.filter((row) => !isAsked(row)))
-  await putWatched(tx, there.filter(isAsked).map((row) => ({ ...row, digest: digests.get(nameOf(row.key))!, finding: { ...row.finding!, foundAt: new Date(version!.at) } })))
+  await goOnElsewhere(tx, [...others.values()].flat(), digests, version)
   await dropPrints(tx)
   // while an object was outdated nobody could count over it. What gives answers again through it is not left alone until the night
   if (isRight.size > 0) await wantCountsOf(tx, keysOfSource(seen.source), new Date(env.now()))

@@ -5,7 +5,7 @@ export const OLIVIA = { id: '019c2b0a-0000-7000-8000-0000000000a1', name: 'Olivi
 const entry = (kind: CompanyMapDraftEntry['kind'], id: string, title: string, more: Partial<CompanyMapDraftEntry> = {}): CompanyMapDraftEntry => ({ kind, id, title, state: 'draft', risk: 'high', alone: null, sources: ['database crm'], isOpen: true, ...more })
 export const QUESTION: CompanyMapDraftQuestion = {
   id: '019c2b0a-0000-7000-8000-0000000000b1', asks: 'which_table', text: 'ERP has two tables of the same things, KNA1 and CUST_ALL. Which one counts?', because: '',
-  reasons: [{ sign: 'named_by', tables: 3 }, { sign: 'most_keys' }], source: 'erp', options: [{ id: '1', text: 'KNA1' }, { id: '2', text: 'CUST_ALL' }], askedAt: '2027-01-01T09:01:00.000Z', answer: null, answeredBy: null, answeredAt: null,
+  reasons: [{ sign: 'named_by', tables: 3 }, { sign: 'most_keys' }], source: 'erp', options: [{ id: '1', text: 'KNA1' }, { id: '2', text: 'CUST_ALL' }], papers: [], askedAt: '2027-01-01T09:01:00.000Z', answer: null, answeredBy: null, answeredAt: null,
 }
 /** The one of the picture in the issue: it works for six minutes, and asks. */
 export const draft = (over: Partial<CompanyMapDraftRun> = {}): CompanyMapDraftRun => ({
@@ -20,5 +20,5 @@ export const draft = (over: Partial<CompanyMapDraftRun> = {}): CompanyMapDraftRu
     { id: 'area Sales', kind: 'area', title: 'Sales', entries: [...'abcdefgh'].map((letter) => entry('object', `deal-${letter}`, `Deal ${letter}`, letter === 'a' ? { state: 'approved', isOpen: false } : {})) },
     { id: 'source erp', kind: 'source', title: 'ERP', entries: [entry('link', 'x-y', 'X → Y', { state: 'approved', isOpen: false })] },
   ],
-  leftOut: [], openPoints: [], may: { stop: true, answer: true }, ...over,
+  papers: [], paperCount: 0, leftOut: [], openPoints: [], may: { stop: true, answer: true }, ...over,
 })

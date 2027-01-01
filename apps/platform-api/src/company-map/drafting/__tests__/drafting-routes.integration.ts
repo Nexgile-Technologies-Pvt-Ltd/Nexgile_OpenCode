@@ -5,9 +5,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { CompanyMapDraftRun, MAP_DRAFT_LIMITS, MAP_DRAFT_ROUTES } from '@nexgile/platform-client'
 import { callWith, mintToken } from '../../../../test/helpers/api-tokens.ts'
+import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { withOnly } from '../../../../test/helpers/own-role.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { type DraftWorld, draftWorld, MODEL } from './draft-world.ts'
+import { addPaper } from './papers-world.ts'
 
 let w: DraftWorld
 beforeAll(async () => { w = await draftWorld() }, 120_000)
@@ -160,4 +162,31 @@ test('the list comes in pages, newest first, and its choice names what a run can
   expect([second.runs.map(({ id }) => id), second.next, second.start]).toEqual([ids.slice(MAP_DRAFT_LIMITS.page), null, null])
 }, 90_000)
 
-test('every address of a draft is in this file', () => expect(Object.keys(MAP_DRAFT_ROUTES).sort()).toEqual(['companyMap.draftRuns.answer', 'companyMap.draftRuns.get', 'companyMap.draftRuns.list', 'companyMap.draftRuns.start', 'companyMap.draftRuns.stop']))
+test('what a draft can read: each person finds the files, folders and sources that they may open, and can begin with no other', async () => {
+  const sql = w.w.t.admin
+  const folders = { open: Bun.randomUUIDv7(), closed: Bun.randomUUIDv7() }
+  await sql`insert into knowledge_folders (id, org_id, project_id, name, created_by) values (${folders.open}, ${w.A}, null, 'Sales papers', ${w.P.owner.userId}), (${folders.closed}, ${w.A}, null, 'Plans of the board', ${w.P.owner.userId})`
+  const open = await addPaper(w, { name: 'Sales handbook.md', text: 'A customer is who has paid.', folderId: folders.open })
+  const closed = await addPaper(w, { name: 'Sales of the company.md', text: 'We sell it in May.', folderId: folders.closed })
+  await readByOnly(sql, { orgId: w.A, projectId: null, fileId: closed, people: [w.P.owner.userId] })
+  const choices = async (who: Person, search?: string) => (await w.ok<{ choices: Array<{ kind: string; id: string; name: string; files: number | null }> }>(w.call(who, 'GET', `/../draft-papers${search === undefined ? '' : `?search=${encodeURIComponent(search)}`}`))).choices
+  const named = async (who: Person, search?: string) => (await choices(who, search)).map(({ kind, name, files }) => [kind, name, files])
+  expect(await named(w.P.editor)).toEqual([['folder', 'Sales papers', 1], ['file', 'Sales handbook.md', null]])
+  expect((await named(w.P.owner, 'sales')).sort()).toEqual([['file', 'Sales handbook.md', null], ['file', 'Sales of the company.md', null], ['folder', 'Sales papers', 1]])
+  expect([await named(w.P.editor, 'of the company'), await named(w.P.editor, 'board'), await named(w.P.owner, 'board')]).toEqual([[], [], [['folder', 'Plans of the board', 1]]])
+  // who may not write in the map, or is of another company, hears nothing
+  expect([(await w.call(w.P.viewer, 'GET', '/../draft-papers')).status, (await w.call(w.x.outsider, 'GET', '/../draft-papers')).status]).toEqual([403, 404])
+  // a draft with one that they may not open does not begin, and it is not said why
+  const begin = (who: Person, kind: string, id: string) => w.call(who, 'POST', '', { id: Bun.randomUUIDv7(), sources: [], papers: [{ kind, id }], model: MODEL })
+  for (const [kind, id] of [['file', closed], ['folder', folders.closed], ['source', folders.open], ['file', Bun.randomUUIDv7()]] as const) {
+    const { status, text } = await begin(w.P.editor, kind, id)
+    expect([kind, status, text.includes('There is no such document, or you may not open it.'), /board|of the company/i.test(text)]).toEqual([kind, 400, true, false])
+  }
+  expect((await begin(w.P.editor, 'file', open)).status).toBe(200)
+  // without a model nobody reads them
+  expect((await w.call(w.P.editor, 'POST', '', { id: Bun.randomUUIDv7(), sources: [], papers: [{ kind: 'file', id: open }], model: null })).status).toBe(400)
+  await sql`delete from knowledge_files where id in (${open}, ${closed})`
+  await sql`delete from knowledge_folders where id in (${folders.open}, ${folders.closed})`
+}, 60_000)
+
+test('every address of a draft is in this file', () => expect(Object.keys(MAP_DRAFT_ROUTES).sort()).toEqual(['companyMap.draftRuns.answer', 'companyMap.draftRuns.get', 'companyMap.draftRuns.list', 'companyMap.draftRuns.papers', 'companyMap.draftRuns.start', 'companyMap.draftRuns.stop']))

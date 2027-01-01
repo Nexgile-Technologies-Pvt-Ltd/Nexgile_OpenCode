@@ -13,6 +13,7 @@ import type { EntryContent, MapEntry } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { connectionById } from '../../data-connections/store.ts'
+import { EVERYTHING } from '../access.ts'
 import { type PersonSource, type Reader, sourceOfPerson } from '../across/source.ts'
 import { closedFor, tableOf } from '../matches/lists.ts'
 import { keepOf, nextNight } from '../matches/store.ts'
@@ -28,7 +29,6 @@ import { isOfPartners, isWorthALook, type PairCount, placeOfPart, rounded } from
 import { countsOf, dropCount, keepCount, type KeyCount, lockWatch, watchedOf, type WhyNotCounted } from './store.ts'
 
 export const COUNT_TITLE = 'The map counts which keys find their partner'
-const EVERYTHING = { all: true, keys: new Set<string>() }
 const PROGRAM = { userId: null, manages: true }
 const HOUR = 3_600_000
 /** A source that is away is asked again after an hour, so often, and then in the next night. */
