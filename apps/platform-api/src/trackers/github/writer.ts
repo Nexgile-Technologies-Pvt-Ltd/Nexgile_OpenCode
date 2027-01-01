@@ -171,7 +171,11 @@ export function githubWriter(session: ConnectionSession, project: { externalId: 
       const number = numberIdOf(made.number)
       if (!number) throw new TrackerError('not_understood')
       // an older server makes the issue and says nothing of the one above it
-      if (above && parent && typeof made.parent_issue_url !== 'string' && numberIdOf(made.id)) await session.request(`${issueAt(above.id)}/sub_issues`, asJson('POST', { sub_issue_id: made.id }))
+      if (above && parent && typeof made.parent_issue_url !== 'string' && numberIdOf(made.id)) {
+        const putUnder = () => session.request(`${issueAt(above.id)}/sub_issues`, asJson('POST', { sub_issue_id: made.id }))
+        // the issue is made, whatever becomes of this: without its number it would be made again. Put under it twice, GitHub says that it is there.
+        await putUnder().catch(putUnder).catch(() => undefined)
+      }
       return { id: number, key: `${project.key}#${number}` }
     },
   }
