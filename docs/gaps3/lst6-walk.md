@@ -98,8 +98,8 @@
 ## What else LST-6 owns (begun as the gaps close)
 
 - **One guide index** — [`docs/cloud/README.md`](../cloud/README.md) leads to all 136 cloud guides, grouped by area, plus `docs/cloud-features.md` and the switch list. _Done._
-- **The list of switches** with a proposal: which to turn on first, for whom, and what to watch.
-- **The Cowork start page** — does a person find the new things? A short tour that can be closed.
+- **The list of switches** with a proposal: which to turn on first, for whom, and what to watch — [`docs/cloud/switches-to-turn-on.md`](../cloud/switches-to-turn-on.md), all 61 Cowork rollout switches in three waves (everyone first → per feature area → one org at a time), linked from the index and feature-flags.md; beside it dev39's in-app switches-order page. _Done._
+- **The Cowork start page** — does a person find the new things? The side-bar row **Overviews** leads to every cross-workspace page, a line in an empty chat offers a short closable tour and [**What is new in Cowork**](../cloud/what-is-new-in-cowork.md) (built by dev39, #2406). Confirmed green first-hand on `main`: 14 tests — `cowork/__tests__/tours.integration.ts` (3), `cloud/tours/__tests__/seen.test.ts`, `guides/__tests__/whats-new-cowork.test.ts`, `flags/__tests__/switches-page.test.ts` (11) — plus the e2e [`cowork-tour`](../../apps/web/e2e/cowork-tour.e2e.ts). _Done._
 - **Ten gaps with the guides alone** — a real model that knows nothing but the guides did 5, 25, 30, 38, 52, 61, 62, 65, 66 and 71 on the pages, and a program
   found what was wished for after each of the ten ([`guides-alone`](../../apps/web/e2e/guides-alone.nightly.e2e.ts), `deepseek-flash`, 1 January 2027). Where it
   stumbled, the guide says it now: that the role **Auditor** is there already, what a sign for an own pattern looks like, when **Send a test message** comes, and
