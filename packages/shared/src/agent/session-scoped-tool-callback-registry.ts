@@ -551,6 +551,8 @@ export function getThreadBranches(sessionId: string): import('../threads/approva
 export interface ThreadReviewRequest {
   person?: string;
   task: string;
+  /** The person started it from a card, after their message: with Start (`true`), or in these words. The app records that, no agent can. */
+  started?: true | string;
   /** What the person wrote to the thread before its chat started (its record's `personSaid`). */
   personSaid?: readonly string[];
   /** How the project's threads land their work, as the person set it (`landingForReviewer`) */

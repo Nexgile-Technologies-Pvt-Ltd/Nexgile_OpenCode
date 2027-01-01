@@ -3139,15 +3139,20 @@ export class ThreadRunner {
   /**
    * #341: what a thread was started for, as auto mode's reviewer reads it: the person's message it
    * was started for (from the project chat, or passed on by another thread), its task in the
-   * coordinator's words, what the person added before its chat started, and how the person set
+   * coordinator's words, their Start on the card that proposed it, what the person added before its chat started, and how the person set
    * that threads land their work (not for an attempt or a run without a pull request).
    */
   private reviewRequestOf(project: LoadedProject, thread: ThreadRecord, current: ThreadRecord): ThreadReviewRequest {
     const { workspaceRootPath: root, config } = project
     let person: string | undefined
+    let started: ThreadReviewRequest['started']
     try {
-      const entry = thread.fromEntryId ? readProjectChat(root, config.slug).find(e => e.id === thread.fromEntryId) : undefined
+      const chat = thread.fromEntryId ? readProjectChat(root, config.slug) : []
+      const entry = chat.find(e => e.id === thread.fromEntryId)
       if (entry?.kind === 'user_message' && !entry.deletedAt) person = personMessageText(entry, 'thread')
+      // DOR-1: a yes from outside the app allows nothing
+      const go = !this.comesFrom(thread).some(one => one.startsWith('door:')) && chat.find(e => e.kind === 'decision' && (e.action === 'start' || e.action === 'start_plan' || e.action === 'start_attempts') && !!e.threadIds?.includes(thread.id))
+      if (go && go.kind === 'decision') started = go.text?.trim() || true
     } catch {
       // An unreadable chat leaves the reviewer the task and the thread's own messages.
     }
@@ -3157,6 +3162,7 @@ export class ThreadRunner {
     return {
       task: thread.task,
       ...(person ? { person } : {}),
+      ...(started ? { started } : {}),
       ...(saidInApp?.length ? { personSaid: saidInApp.map(said => said.text) } : {}),
       ...(current.branch && current.base && !thread.attempt && !thread.noPullRequest
         ? { landing: landingForReviewer({ ...landingOfThread(config, current), branch: current.branch, base: current.base }) }

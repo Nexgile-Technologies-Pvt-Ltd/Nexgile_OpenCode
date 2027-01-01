@@ -64,11 +64,16 @@ async function askReviewer(managed: ManagedSession, systemPrompt: string, prompt
 
 type HistoryMessage = Pick<ManagedSession['messages'][number], 'role' | 'hidden' | 'content' | 'sender' | 'outside' | 'toolName' | 'toolInput' | 'toolStatus'>
 
+/** The person's Start on the card that proposed a thread, as the reviewer reads it. */
+export const startedOnCard = (started: true | string): string =>
+  `(Recorded by the app: the user was shown this task on a card, after the request that it came from, and ${started === true ? 'pressed Start on it' : `started it with the words: ${JSON.stringify(started)}`}. What the task says is approved with that, and nothing beyond it.)`
+
 /**
  * The chat as the reviewer is shown it. A thread's brief is sent hidden, so a thread's request
  * comes from what the runner set for its session (#341): the person's own message as the
  * request the task started from (`rootRequest`, shown as `root_user`), the coordinator's task as
- * an agent's instruction (`parent_agent`), and what the person wrote to it before its chat began.
+ * an agent's instruction (`parent_agent`), the person's Start on the card that proposed it, and what
+ * the person wrote to it before its chat began.
  * Without it the reviewer saw `(none)` in every thread and blocked installs the person had named.
  */
 export function autoModeHistory(messages: readonly HistoryMessage[], thread: ThreadReviewRequest | undefined): ReturnType<AutoModeHost['history']> {
@@ -79,6 +84,8 @@ export function autoModeHistory(messages: readonly HistoryMessage[], thread: Thr
   const userTurns = thread
     ? [
       ...(thread.task.trim() ? [{ text: thread.task, from: 'agent_instruction' as const }] : []),
+      // a request such as "propose it first" is answered by then, which nothing else here says
+      ...(thread.started ? [{ text: startedOnCard(thread.started), from: 'user' as const }] : []),
       ...(thread.personSaid ?? []).filter(words => words.trim() && !shown.has(words.trim())).map(words => ({ text: words, from: 'user' as const })),
       ...visible,
     ]

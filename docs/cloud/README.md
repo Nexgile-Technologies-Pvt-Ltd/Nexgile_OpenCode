@@ -94,6 +94,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Approving small pull requests by a rule](approval-rules.md)
 - [Commands in the comments of pull requests](pull-request-commands.md)
 - [The team's template for pull requests](pull-request-templates.md)
+- [A large change as a stack of pull requests](stacked-pull-requests.md)
 - [Signed commits](signed-commits.md)
 - [Change a page by hand](page-edits.md)
 
