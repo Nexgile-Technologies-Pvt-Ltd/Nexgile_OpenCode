@@ -605,6 +605,24 @@ test.describe('To "Check", with runner containers', () => {
     await editor.locator('[data-piece] > button').first().click()
     await editor.locator('[data-piece-open] [data-decide="mixed"]').click()
     await expect(editor.locator('[data-pieces] [data-pieces-said]')).toContainText(en('specs.codeSort.kind.mixed'))
+    // two people look at one piece: who presses second reads what the first one said, and says otherwise with another press
+    await openShown(owner, team, `${url}?step=sort&pieces=business`, owner.locator('[data-piece]').first())
+    const both = owner.locator('[data-piece]').first()
+    const name = (await both.getAttribute('data-piece'))!
+    await both.locator('button').first().click()
+    await expect(both.locator('[data-piece-code="shown"]')).toBeVisible()
+    const reads = /\/code-sorts\/[^/]+\/pieces\?/
+    team.owner.consoleGuard.allow(/ERR_FAILED/)
+    await owner.route(reads, (route) => route.abort())
+    const { pieces } = await clientOf(team).call('specs.codeSorts.pieces', { params: { ...params, sortId: sort!.id }, query: { kind: 'business' } })
+    await clientOf(team, team.people[EDITOR]!).call('specs.codeSorts.decide', { params: { ...params, sortId: sort!.id }, body: { kind: 'technical', pieceIds: [pieces.find((p) => p.name === name)!.id] } })
+    await both.locator('[data-decide="mixed"]').click()
+    const said = owner.locator('[data-pieces] [data-pieces-said]')
+    await expect(said).toHaveText(en('specs.codeSort.decided.meanwhile', { who: 'Eddie Editor', name, kind: en('specs.codeSort.kind.technical') }))
+    await expect(both.locator('[data-decide="technical"]')).toHaveAttribute('aria-pressed', 'true')
+    await both.locator('[data-decide="mixed"]').click()
+    await expect(said).toHaveText(en('specs.codeSort.decided.one', { name, kind: en('specs.codeSort.kind.mixed') }))
+    await owner.unroute(reads)
 
     // write: the owner says what the run may cost, the editor starts it
     await expect(next(editor, 'write start')).toContainText(w('next.amountFirst'), { timeout: 30_000 })

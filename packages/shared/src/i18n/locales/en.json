@@ -17466,6 +17466,8 @@
   "specs.codeSort.decide.later": "Later",
   "specs.codeSort.decide.mixed": "Both",
   "specs.codeSort.decide.technical": "Technical",
+  "specs.codeSort.decided.meanwhile": "{{who}} decided about {{name}} first: it is “{{kind}}”. That stands, and you can still change it in the list of all pieces.",
+  "specs.codeSort.decided.meanwhileSomebody": "Somebody decided about {{name}} first: it is “{{kind}}”. That stands, and you can still change it in the list of all pieces.",
   "specs.codeSort.decided.more_one": "{{number}} piece is “{{kind}}” now.",
   "specs.codeSort.decided.more_other": "{{number}} pieces are “{{kind}}” now.",
   "specs.codeSort.decided.one": "{{name}} is “{{kind}}” now.",
