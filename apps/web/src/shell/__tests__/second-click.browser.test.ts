@@ -54,6 +54,19 @@ describe.skipIf(fixture.isMissing)('the second click of a double click', () => {
     })).toEqual(['Undo', 'New item'])
   }, 60_000)
 
+  test('a row that came to that place is not opened and its words are not marked; a click of its own opens it', async () => {
+    const marked = async (page: Page) => expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
+    expect(await after('row', [1, 2, 3], marked)).toEqual(['Close'])
+    expect(await after('row', [1, 1])).toEqual(['Close', 'a row'])
+  }, 60_000)
+
+  test('a page to write on that came to that place has the caret', async () => {
+    await after('page', [1, 2], async (page) => {
+      await page.keyboard.type('Basket')
+      expect(await page.locator('#page [contenteditable]').textContent()).toBe('Basket')
+    })
+  }, 60_000)
+
   test('the question that opens over the button is not answered, also when its button has the same name', async () => {
     expect(await after('delete', [1, 2])).toEqual(['Delete'])
     expect(await after('delete', [1, 1])).toEqual(['Delete', 'Delete', 'deleted'])

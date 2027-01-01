@@ -18,6 +18,8 @@ function Page() {
   const [isField, setField] = useState(false)
   const [isNote, setNote] = useState(true)
   const [back, setBack] = useState(9)
+  const [isBanner, setBanner] = useState(true)
+  const [isPage, setPage] = useState(false)
   const [suggestions, setSuggestions] = useState(['first', 'second'])
   useEffect(() => watchSecondClick(), [])
   return (
@@ -37,6 +39,11 @@ function Page() {
       </div>
       <div id="note"><Button name={isNote ? 'Close the note' : 'Open it again'} onPress={() => setNote(!isNote)} /></div>
       <div id="arrow"><Button name="↶" label={`Back to step ${back}`} onPress={() => setBack(back - 1)} /></div>
+      <div id="row">
+        {isBanner && <Button name="Close" onPress={() => setBanner(false)} />}
+        <div style={ROW} onClick={() => heard.push('a row')}>A row with words</div>
+      </div>
+      <div id="page">{isPage ? <div contentEditable suppressContentEditableWarning style={ROW} /> : <Button name="Write" onPress={() => setPage(true)} />}</div>
       <p id="words">Two words</p>
     </>
   )

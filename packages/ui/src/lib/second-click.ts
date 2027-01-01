@@ -8,6 +8,7 @@
  *   drawn anew). One that was there before the first click only moved: **Accept** of the next suggestion is no answer of anybody. The
  *   name says nothing either when the first button is still there, or when a dialog opened or closed between the two clicks.
  * - The same button with other words on it is another one. A name for screen readers alone may change: an arrow that says how far it goes.
+ * - After a button that is gone, a row or plain words in its place are not meant either: the second click opens no row and marks no text.
  * - A text field only takes the caret: that stays.
  * - Only the mouse and the finger count their clicks (`detail`). A press of the keyboard has 0, and a click somewhere else starts at 1.
  * - Enter that is held down presses again and again, also what has the focus by then. The same holds for it.
@@ -20,6 +21,7 @@ const PRESSED = [
   ...['button', 'link', 'menuitem', 'menuitemradio', 'menuitemcheckbox', 'tab', 'option', 'switch', 'checkbox', 'radio', 'treeitem'].map((role) => `[role="${role}"]`),
 ].join(', ')
 const WRITTEN_IN = `input:not(${['button', 'submit', 'reset', 'image', 'checkbox', 'radio', 'file', 'range', 'color'].map((type) => `[type="${type}"]`).join(', ')})`
+const WRITING = '[contenteditable]:not([contenteditable="false"])'
 const DIALOG = 'dialog, [role="dialog"], [role="alertdialog"]'
 const TYPES = ['mousedown', 'mouseup', 'click', 'dblclick'] as const
 
@@ -38,9 +40,11 @@ function pressOf(target: EventTarget | null): Press | null {
 
 /** Whether the second click would press something that the person did not mean with the first. */
 function isAnother(first: First, now: Press): boolean {
-  if (!now.on.matches(PRESSED) || now.on.matches(WRITTEN_IN)) return false
-  if (now.on === first.on) return now.words !== first.words
+  if (now.on.matches(WRITTEN_IN) || now.on.closest(WRITING)) return false
+  if (now.on === first.on) return now.on.matches(PRESSED) && now.words !== first.words
   if (now.on.contains(first.on)) return false
+  // A row or words: only after a button, and only when that button did not turn into them
+  if (!now.on.matches(PRESSED)) return first.on.matches(PRESSED) && !now.on.matches('textarea') && now.name !== first.name
   return first.on.isConnected || first.others.has(now.on) || now.dialog !== first.dialog || now.name !== first.name
 }
 
