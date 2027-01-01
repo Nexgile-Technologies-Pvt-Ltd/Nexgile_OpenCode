@@ -974,10 +974,12 @@ export async function endAllSessions(tx: AdminTx, at: Date): Promise<number> {
  */
 export async function endChannelWork(tx: AdminTx, at: Date): Promise<number> {
   const sql = sqlOf(tx)
+  // the cards, the links to sign in, the events and the messages, in the order of everybody who works for a chat program
+  await sql`update channel_cards set wanted = round + 1, look_at = '-infinity', touches = touches + 1, tries = 0 where state = 'open' and round > 0`
+  await sql`update channel_offers set ended_at = ${at} where ended_at is null`
+  await sql`select 1 from channel_events where state <> 'done' order by area_id, id for update`
   const events = await sql`update channel_events set state = 'done', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state <> 'done' returning 1 as ok`
   const messages = await sql`update channel_messages set state = 'ended', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state in ('waits', 'sending') returning 1 as ok`
-  await sql`update channel_offers set ended_at = ${at} where ended_at is null`
-  await sql`update channel_cards set wanted = round + 1, look_at = '-infinity', touches = touches + 1, tries = 0 where state = 'open' and round > 0`
   return events.length + messages.length
 }
 
@@ -1081,7 +1083,7 @@ export async function listKnownKeys(tx: AdminTx): Promise<KnownKey[]> {
 export async function putKnownKeys(tx: AdminTx, keys: readonly KnownKey[]): Promise<void> {
   await sqlOf(tx)`
     insert into encryption_keys as k (name, mark, in_use_since)
-    select n.name, n.mark, case when n."isInUse" then now() end from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as n (name text, mark text, "isInUse" boolean)
+    select n.name, n.mark, case when n."isInUse" then now() end from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as n (name text, mark text, "isInUse" boolean) order by n.name
     on conflict (name) do update set mark = coalesce(k.mark, excluded.mark), in_use_since = coalesce(k.in_use_since, excluded.in_use_since)
       where (k.mark is null and excluded.mark is not null) or (k.in_use_since is null and excluded.in_use_since is not null)`
 }

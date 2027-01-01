@@ -15,7 +15,7 @@ let releaseId: string
 const at = new Date('2026-12-05T09:00:00Z')
 beforeAll(async () => {
   t = await createTestStore({ connections: 4 })
-  owner = new SQL(t.ownerUrl, { max: 1 })
+  owner = new SQL(t.ownerUrl, { max: 2 })
   releaseId = await addTestRelease(t.store, 'finance')
 })
 afterAll(async () => {
@@ -267,6 +267,179 @@ test('a set of tests is sent back with a reason while the run of one of them is 
   await deleted
   expect(await owner`select 1 from case_tests where id = ${test}::uuid`).toHaveLength(0)
 }, 20_000)
+
+test('an agent asks a visitor for a proof once more while the visitor is forgotten', async () => {
+  const visitor = { id: 'visitor', publicId: 'opened', secret: 'digest', door: 'page' as const, site: null, language: 'en', riddle: null, at }
+  const proof = { visitorId: 'visitor', conversation: 'talk', tool: 'get-order', kind: 'email' as const, value: 'digest of an address', address: 'sealed', at }
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: 'visitors', issuer: 'https://id.test', subject: 'visitors', email: null, name: 'Visitors', at }))
+  await owner`
+    insert into public_agents (area_id, id, name, package, agent, person_id, state, by_link, by_window, by_a2a, per_visitor, per_network, day_usd, keep_days, reason, opened_by, opened_at, changed_by, changed_at)
+    values ('finance', 'opened', 'refunds', 'refunds', 'refund-agent', 'visitors', 'open', true, false, false, 10, 10, 1, 30, 'r', 'ada', ${at}, 'ada', ${at})`
+  await inFinance(async (tx) => {
+    await store.addPublicVisitor(tx, visitor)
+    await store.addPublicProof(tx, { ...proof, id: 'first' })
+  })
+  const { promise: held, resolve: isHeld } = Promise.withResolvers<void>()
+  const forgotten = owner.begin(async (sql: SQL) => {
+    // as a deletion does it: the visitor, and then what goes with them
+    await sql`select 1 from public_visitors where id = 'visitor' for update`
+    isHeld()
+    await untilOneWaits()
+    await sql`delete from public_visitors where id = 'visitor'`
+    return {}
+  })
+  await held
+  const asked = inFinance((tx) => store.addPublicProof(tx, { ...proof, id: 'second' })).then(() => 'asked', (err: Error) => err.message)
+  await forgotten
+  // there is nobody any more whom it could be about
+  expect(await asked).toContain('public_proofs')
+  expect(await owner`select 1 from public_proofs`).toHaveLength(0)
+}, 20_000)
+
+test('documents are deleted while a model reads them, and while the vectors of the model before it go', async () => {
+  const [shelf, first, second] = ['01a2d000-0000-7000-8000-0000000000a0', '01a2d000-0000-7000-8000-0000000000a1', '01a2d000-0000-7000-8000-0000000000a2']
+  const document = { title: 'Handbook', digest: 'd', about: {}, parts: [1, 2].map((number) => ({ place: 'Page', text: `Part ${number}`, length: 2, words: ['part'] })) }
+  const vectors = [1, 2].map((number) => ({ number, vector: [1, 0, 0] }))
+  await inFinance(async (tx) => {
+    await store.takeShelf(tx, 'release', 'digest', { id: shelf, at })
+    for (const id of [first, second]) await store.addSearchDocument(tx, shelf, { ...document, id, name: id }, at)
+    await store.addShelfModel(tx, shelf, { model: 'old', uses: {} }, at)
+    for (const id of [first, second]) await store.addVectors(tx, { document: id, model: 'old', shelf }, vectors)
+    await store.addShelfModel(tx, shelf, { model: 'new', uses: {} }, at)
+  })
+  await owner`update search_models set ready_at = ${at} where model = 'new'`
+
+  // one of the two documents is deleted at this moment: its vectors are left to that deletion, and the old model stays for now
+  const counts: number[] = []
+  await owner.begin(async (sql: SQL) => {
+    await sql`select 1 from search_documents where id = ${first}::uuid for update`
+    for (let turn = 0; turn < 2; turn++) counts.push(await inFinance((tx) => store.deleteOldVectors(tx, 'new', 10)))
+    await sql`delete from search_documents where id = ${first}::uuid`
+    return {}
+  })
+  for (let turn = 0; turn < 2; turn++) counts.push(await inFinance((tx) => store.deleteOldVectors(tx, 'new', 10)))
+  expect(counts).toEqual([2, 0, 1, 0])
+  expect([...(await owner`select model from search_models`)]).toEqual([{ model: 'new' }])
+
+  // the shelf is deleted while the work on its last document ends, which has the model first
+  const { promise: held, resolve: isHeld } = Promise.withResolvers<void>()
+  const ended = owner.begin(async (sql: SQL) => {
+    await sql`select 1 from search_models where model = 'new' for update`
+    isHeld()
+    await untilOneWaits()
+    await sql`delete from search_work where document_id = ${second}::uuid`
+    return {}
+  })
+  await held
+  expect(await inFinance((tx) => store.deleteShelf(tx, shelf))).toBe(true)
+  await ended
+  expect(await owner`select 1 from search_documents`).toHaveLength(0)
+}, 20_000)
+
+test('an index in a store of the company begins anew while somebody takes it away', async () => {
+  const index = { id: '01a2d000-0000-7000-8000-0000000000b0', base: 'rules', shelf: '01a2d000-0000-7000-8000-0000000000b1', connection: 'vectors', place: 'p', whose: 'A store', name: 'nexgile-finance', model: 'm', size: 3, texts: false }
+  await inFinance(async (tx) => {
+    await store.addOwnIndex(tx, index, { holder: 'program', at, until: at })
+    await store.documentsAreWritten(tx, index.id, [{ document: '01a2d000-0000-7000-8000-0000000000b2', since: 1, until: 2, readersDigest: 'nobody', numbers: [1] }])
+    await store.setOwnIndexState(tx, index.id, 'ready', at)
+  })
+  const { promise: held, resolve: isHeld } = Promise.withResolvers<void>()
+  const gone = owner.begin(async (sql: SQL) => {
+    await sql`select 1 from outside_indexes where id = ${index.id}::uuid for update`
+    isHeld()
+    await untilOneWaits()
+    await sql`delete from outside_indexes where id = ${index.id}::uuid`
+    return {}
+  })
+  await held
+  await inFinance((tx) => store.startOwnIndexAnew(tx, index.id, at))
+  await gone
+  expect(await owner`select 1 from outside_documents`).toHaveLength(0)
+}, 20_000)
+
+test('somebody ends the link to their chat program while a card of theirs is written there', async () => {
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: 'gil', issuer: 'https://id.test', subject: 'gil', email: null, name: 'Gil', at }))
+  await owner`insert into channels (area_id, kind, state_at) values ('finance', 'slack', ${at})`
+  await owner`insert into channel_people (area_id, id, kind, outside_id, name, person_id, linked_at, first_at, last_at) values ('finance', 'gil-there', 'slack', 'U1', 'Gil', 'gil', ${at}, ${at}, ${at})`
+  await owner`insert into channel_cards (area_id, id, kind, channel_person_id, person_id, about, about_id, round, look_at, asked_at) values ('finance', 'card', 'slack', 'gil-there', 'gil', 'approval', 'approval', 1, ${at}, ${at})`
+  await owner`insert into channel_messages (area_id, id, kind, place, key, channel_person_id, needs_role, next_at, created_at) values ('finance', 'message', 'slack', 'D1', 'card:card:1', 'gil-there', true, ${at}, ${at})`
+  const { promise: held, resolve: isHeld } = Promise.withResolvers<void>()
+  const written = owner.begin(async (sql: SQL) => {
+    await sql`select 1 from channel_cards where id = 'card' for update`
+    isHeld()
+    await untilOneWaits()
+    await sql`update channel_messages set version = version + 1 where id = 'message'`
+    return {}
+  })
+  await held
+  expect(await inFinance((tx) => store.unlinkChannelPerson(tx, 'gil-there', at))).toBe('gil')
+  await written
+  expect([...(await owner`select state, result from channel_messages where id = 'message'`)]).toEqual([{ state: 'ended', result: 'unlinked' }])
+  expect([...(await owner`select touches, look_at = '-infinity' as "isNext" from channel_cards where id = 'card'`)]).toEqual([{ touches: 1, isNext: true }])
+}, 20_000)
+
+test('everything about somebody who wrote in a chat program is deleted while a card of theirs is written there', async () => {
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: 'hana', issuer: 'https://id.test', subject: 'hana', email: null, name: 'Hana', at }))
+  await owner`insert into channels (area_id, kind, state_at) values ('finance', 'teams', ${at})`
+  await owner`insert into channel_people (area_id, id, kind, outside_id, name, person_id, linked_at, first_at, last_at) values ('finance', 'hana-there', 'teams', 'U2', 'Hana', 'hana', ${at}, ${at}, ${at})`
+  await owner`insert into channel_cards (area_id, id, kind, channel_person_id, person_id, about, about_id, look_at, asked_at) values ('finance', 'card-of-hana', 'teams', 'hana-there', 'hana', 'approval', 'approval', ${at}, ${at})`
+  await owner`insert into channel_events (area_id, id, kind, key, channel_person_id, content, key_id, next_at, received_at) values ('finance', 'event-of-hana', 'teams', 'k', 'hana-there', 'c', 'key', ${at}, ${at})`
+  const message = (id: string) => ({ id, kind: 'teams', place: 'D2', key: id, channelPersonId: 'hana-there', needsRole: true, sealed: { ciphertext: new Uint8Array([1]), keyId: 'key' }, at })
+  for (const [table, work] of [
+    ['channel_cards', async (tx: store.AreaTx) => store.putCard(tx, (await store.getCard(tx, 'card-of-hana'))!, { round: 1, version: 1, mark: null, shown: null, hasLooked: false, lookAgainAt: at }, at)],
+    ['channel_events', (tx: store.AreaTx) => store.endChannelEvent(tx, 'event-of-hana', { result: 'answered', at })],
+  ] as const) {
+    const { promise: held, resolve: isHeld } = Promise.withResolvers<void>()
+    const deleted = owner.begin(async (sql: SQL) => {
+      await sql`select 1 from channel_people where id = 'hana-there' for update`
+      isHeld()
+      await untilOneWaits()
+      // as the deletion of the person does it a moment later
+      await sql`select 1 from ${sql(table)} where channel_person_id = 'hana-there' for update`
+      return {}
+    })
+    await held
+    const isMine = await inFinance(async (tx) => {
+      const mine = await work(tx)
+      if (mine) await store.addChannelMessage(tx, message(`for-${table}`))
+      return mine
+    })
+    await deleted
+    expect(isMine).toBe(true)
+  }
+  expect(await inFinance((tx) => store.deleteChannelPerson(tx, 'hana-there'))).toEqual({ kind: 'teams' })
+  expect(await owner`select 1 from channel_messages where channel_person_id = 'hana-there'`).toHaveLength(0)
+}, 20_000)
+
+test('what agents have kept from a case is deleted while somebody deletes in the same memory', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  const caseId = await inFinance(async (tx) => (await store.getRun(tx, runId))!.caseId)
+  const until = new Date('2030-01-01')
+  for (const [subject, work] of [
+    ['C-1', (tx: store.AreaTx) => store.forgetMemoryOf(tx, caseId, [runId])],
+    ['C-2', (tx: store.AreaTx) => store.deleteMemoryEntry(tx, 'memory-C-2', 1)],
+    ['C-3', (tx: store.AreaTx) => store.deleteMemory(tx, 'memory-C-3')],
+  ] as const) {
+    const memory = `memory-${subject}`
+    await inFinance(async (tx) => {
+      await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: [subject], tryCase: null }, memory)
+      await store.addMemoryEntry(tx, memory, { text: 'Wants paper.', by: { runId, requestKey: `remember/${subject}` }, at, until }, null)
+    })
+    const { promise: held, resolve: isHeld } = Promise.withResolvers<void>()
+    const other = owner.begin(async (sql: SQL) => {
+      // as everybody who deletes in a memory: the memory, and then its entries
+      await sql`select 1 from agent_memories where id = ${memory} for update`
+      isHeld()
+      await untilOneWaits()
+      await sql`delete from agent_memory_entries where memory_id = ${memory}`
+      return {}
+    })
+    await held
+    await inFinance<unknown>(work)
+    await other
+    expect(await owner`select 1 from agent_memory_entries where memory_id = ${memory}`).toHaveLength(0)
+  }
+}, 30_000)
 
 test('a test in which two transactions waited for each other fails at its end, and says why', async () => {
   const other = await createTestStore({ connections: 2 })

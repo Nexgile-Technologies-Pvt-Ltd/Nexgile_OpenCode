@@ -118,6 +118,25 @@ describe('two that are alike', () => {
     expect((await one.repairs().now('finance')).notRead).toBe(0)
   })
 
+  test('a vector that comes while somebody deletes the entry waits for that, and then there is nothing to write', async () => {
+    await one.fill({}, ['Wants invoices as PDF by email, never on paper.'])
+    const { addMemoryVectors } = await import('../../store/index.ts')
+    const [{ id }] = await one.owner`select id from agent_memories` as [{ id: string }]
+    const held = Promise.withResolvers<void>()
+    const deleted = one.owner.begin(async (sql) => {
+      // as `holdMemory` and every deletion
+      await sql`select 1 from agent_memories where id = ${id} for update`
+      held.resolve()
+      while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(5)
+      await sql`delete from agent_memory_entries where memory_id = ${id}`
+      return 'deleted'
+    })
+    await held.promise
+    await one.inFinance((tx) => addMemoryVectors(tx, 'on-this-machine@1:128', [{ memory: id, number: 1, version: 1, vector: null }]))
+    expect(await deleted).toBe('deleted')
+    expect(await one.owner`select 1 from agent_memory_state`).toHaveLength(0)
+  }, 20_000)
+
   test('what two agents remember may be the same, and may not contradict each other. Of a customer with another number nothing is compared', async () => {
     await one.fill({}, ['Prefers to be written to in French.', 'The main contact speaks only Italian.'])
     await one.fill({ package: 'letters', agent: 'reader', field: 'customer_id' }, ['Correspondence with him in French, please.', 'The main contact speaks English and Italian well.'])

@@ -87,6 +87,11 @@ export interface NewMemoryEntry {
   isByRule?: boolean
 }
 
+/** Whoever changes something at entries of several memories holds these first, as everybody does who writes or deletes entries. */
+export async function holdMemories(tx: AreaTx, ids: readonly string[]): Promise<void> {
+  await sqlOf(tx)`select id from agent_memories where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify([...new Set(ids)])}::text::jsonb)) order by id for no key update`
+}
+
 /** The memory, held until the end of the transaction: two runs that write do it one after the other. Without `id`, one that is not there is not made. */
 export async function holdMemory(tx: AreaTx, owner: MemoryOwner, id: string | null): Promise<{ id: string; lastNumber: number } | null> {
   const sql = sqlOf(tx)
@@ -208,12 +213,14 @@ export async function listAgentsWithMemory(tx: AreaTx): Promise<Array<{ package:
 
 /** An entry with its history. False: it was not there, or it has to stay (`listHeldMemory`). */
 export async function deleteMemoryEntry(tx: AreaTx, memoryId: string, number: number): Promise<boolean> {
+  await holdMemories(tx, [memoryId])
   return (await sqlOf(tx)`delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId} and number = ${number} returning version`).length > 0
 }
 
 /** The whole memory, with what waits for an answer there. Gives how many entries went, and how many have to stay for a legal case. */
 export async function deleteMemory(tx: AreaTx, memoryId: string): Promise<{ entries: number; held: number }> {
   const sql = sqlOf(tx)
+  await sql`select 1 from agent_memories where area_id = ${tx.area} and id = ${memoryId} for update`
   await deleteMemoryProposals(tx, [memoryId])
   const gone = all(await sql<{ number: number }>`delete from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId} returning number`)
   const row = one(await sql<{ held: number }>`select count(distinct number)::int as held from agent_memory_entries where area_id = ${tx.area} and memory_id = ${memoryId}`)
@@ -256,6 +263,13 @@ export async function deleteOldMemory(tx: AreaTx, now: Date, { isNoted = false }
 export async function forgetMemoryOf(tx: AreaTx, caseId: string, runIds: readonly string[], { caseKey = null, at = null }: { caseKey?: string | null; at?: Date | null } = {}): Promise<void> {
   const sql = sqlOf(tx)
   const runs = JSON.stringify(runIds)
+  // the memories first, in one order, as everybody who deletes in several of them
+  await sql`
+    select id from agent_memories where area_id = ${tx.area} and id in (
+      select id from agent_memories where area_id = ${tx.area} and try_case = ${caseId}
+      union select id from agent_memories where area_id = ${tx.area} and package = '' and agent = '' and try_case = '' and field = ${OF_CASE} and subject = ${caseKey === null ? null : spelled(caseKey)}
+      union select memory_id from agent_memory_entries where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb))
+      union select memory_id from agent_memory_proposals where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${runs}::text::jsonb))) order by id for update`
   await sql`delete from agent_memories where area_id = ${tx.area} and try_case = ${caseId}`
   if (caseKey !== null) {
     // the case of another workflow with the same key goes on, and what a program has written is about both

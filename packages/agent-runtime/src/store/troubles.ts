@@ -56,7 +56,7 @@ export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArra
   if (rows.length === 0) return
   await sqlOf(tx)`
     insert into troubles (area_id, id, code, about, message, first_at, last_at)
-    select ${tx.area}, r.id, ${code}, r.about, r.message, ${at}, ${at} from jsonb_to_recordset(${JSON.stringify(rows satisfies Json)}::text::jsonb) as r (id text, about jsonb, message text)
+    select ${tx.area}, r.id, ${code}, r.about, r.message, ${at}, ${at} from jsonb_to_recordset(${JSON.stringify(rows satisfies Json)}::text::jsonb) as r (id text, about jsonb, message text) order by r.id
     on conflict (area_id, id) do update set
       times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
       where troubles.message <> excluded.message and not ${firstWordsStay}::boolean`

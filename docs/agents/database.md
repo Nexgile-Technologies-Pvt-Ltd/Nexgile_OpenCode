@@ -449,6 +449,8 @@ Two transactions that hold a row each, and then want the row of the other one, w
 
 Before the area comes only the lock that everybody takes who installs, activates or deletes releases (`lockReleases`, and `hold` of a kind of setting whose change looks at them). Somebody who agrees to several changes together takes the locks of all of them before the first one.
 
+Then come the releases themselves (`active_releases`, `releases`), all that one transaction changes, and only after them the area: a start holds the release that it takes, and can come to the area later, when a budget is used up.
+
 After the area come the connections, the secrets (`secrets`), the accounts that somebody has connected (`area_access`, `person_access`), the chat channels with their secrets (`channels`, `channel_secrets`) and the services that keep the memory (`memory_services`). Whoever gives a new secret, ends an old one, connects an account or takes it back holds the area first (`holdArea`), as the change of the settings does that takes the connection or the channel away. Whoever finds afterwards that the connection is gone writes nothing and says so.
 
 A person (`people`) comes before their sign-ins. Each transaction that writes a sign-in asks PostgreSQL for its person, so `touchSignIn` holds the person first when it is about to write what the sign-in service has said.
@@ -461,7 +463,17 @@ Who gives out a [set of tests](case-tests.md#many-at-once) writes into the recor
 
 Who puts what went wrong into groups holds the groups first, by their names in small letters, and then the cases by their ids (`putInGroups`). Such a transaction takes none of the rows above either.
 
+Who takes the sample of a day for the judges does it in one transaction for each kind of work. One that is about conversations holds them before it names their runs, and what the record of the area says about it comes last.
+
 Who has work [judged](quality.md) holds the work first (`quality_runs`, `quality_pieces`), then the money of the day (`quality_costs`, and after it `quality_kind_costs`), then the numbers of the day (`quality_days`, `quality_day_scores`, and after them `quality_kind_days`, `quality_kind_day_scores`). A round does the same: its work (`quality_round_works`), the money of the day (`quality_round_costs`), the round (`quality_rounds`), and then its judges in the order of their names (`quality_round_judges`). PostgreSQL does the parts of one statement that change something in whatever order, so a part of `with` that comes later reads what the one before it gives back.
+
+Who sets or ends a stop takes the lock of the stops first (`lockStops`), then the run that it is about, and the area at the end.
+
+A memory comes before its entries, what is known of them, their words and what waits for an answer there (`agent_memories`, `agent_memory_entries`, `agent_memory_state`, `agent_memory_search`, `agent_memory_proposals`). Who takes several memories takes them in the order of their ids.
+
+Of a chat program, the person comes first (`channel_people`), then their cards, the links to sign in, the events and the messages (`channel_cards`, `channel_offers`, `channel_events`, `channel_messages`). Who ends an event or writes a card asks for its person before it (`keepChannelPerson`), because the message that goes out names them.
+
+A row that goes with another one is taken after it, too: whoever deletes the first takes both, in this order. So the check of a connection holds the area and then the connection before it writes about itself (`connection_checks`), an agent that asks a visitor for a proof holds the visitor first (`public_visitors`), and an index in a store of the company comes before what is known of its documents (`outside_indexes`, `outside_documents`).
 
 Who changes more than one approved page holds all pages of the area first, by their titles (`listApprovedPages` with `holds`). Such a transaction takes none of the rows above.
 

@@ -78,6 +78,11 @@ class KeysChanged extends Error {}
 type OpenedRelease = Pick<VerifiedRelease, 'model' | 'report'>
 /** Null: it cannot be read any more. */
 type OpensPackage = (tx: AreaTx, digest: string) => Promise<AgentPackage | null>
+interface Retired {
+  release: ReleaseRow
+  wasActive: boolean
+  openRuns: number
+}
 /** What the other package lacks today and can have tomorrow. Two packages that use each other are activated one after the other. */
 const NOT_THERE_YET: ReadonlySet<OtherNeed['why']> = new Set<OtherNeed['why']>(['not_active', 'no_release'])
 
@@ -355,7 +360,7 @@ export class StoredReleases implements Releases {
       const { now, users } = await this.othersIn(tx, open)
       const { breaks } = await consequencesFor(users, now, without(now, releaseId), release.package)
       if (breaks.length > 0 && !isConfirmed) return { kind: 'refused', reason: 'used_by_others', about: breaks.map(({ package: name, version }) => ({ package: name, message: `${name} ${version} uses it.` })), message: `${breaks.length === 1 ? 'Another package uses' : 'Other packages use'} this release: ${breaks.map(({ package: name, version }) => `${name} ${version}`).join(', ')}. Without it, their steps that need it fail in new runs. Ask those who answer for ${breaks.length === 1 ? 'it' : 'them'} first.` }
-      const { openRuns } = await this.retireIn(tx, release, by.actor, reason)
+      const [{ openRuns }] = (await this.retireIn(tx, [release], by.actor, reason)) as [Retired]
       await this.followUses(tx, open)
       return { kind: 'retired', release: (await getRelease(tx, releaseId))!, openRuns }
     }, 'releases.retire')
@@ -363,16 +368,23 @@ export class StoredReleases implements Releases {
     return result
   }
 
-  private async retireIn(tx: AreaTx, release: ReleaseRow, actor: AreaActor, reason: string): Promise<{ wasActive: boolean; openRuns: number }> {
+  private async retireIn(tx: AreaTx, releases: readonly ReleaseRow[], actor: AreaActor, reason: string): Promise<Retired[]> {
     const { clock } = this.options
-    const wasActive = await deactivateRelease(tx, release.id)
-    if (wasActive) await followRelease(tx, release.package, null, clock.now())
-    const openRuns = await countOpenRuns(tx, release.id)
-    // One that nobody trusts any more stays so: the event says that it is a retired one when somebody trusts it again (`trustAgain`)
-    if (release.state === 'revoked' ? (await whyRetired(tx, release.id)) === null : await setReleaseState(tx, release.id, 'retired', reason, 'installed')) {
-      await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor, details: { releaseId: release.id, package: release.package, version: release.version, wasActive, openRuns, reason } })
+    // The rows of all releases first, then the area: a start that takes one of them comes to the area after it too
+    const ended: Array<{ release: ReleaseRow; wasActive: boolean; isNew: boolean }> = []
+    for (const release of releases) {
+      const wasActive = await deactivateRelease(tx, release.id)
+      // One that nobody trusts any more stays so: the event says that it is a retired one when somebody trusts it again (`trustAgain`)
+      ended.push({ release, wasActive, isNew: release.state === 'revoked' ? (await whyRetired(tx, release.id)) === null : await setReleaseState(tx, release.id, 'retired', reason, 'installed') })
     }
-    return { wasActive, openRuns }
+    const retired: Retired[] = []
+    for (const { release, wasActive, isNew } of ended) {
+      if (wasActive) await followRelease(tx, release.package, null, clock.now())
+      const openRuns = await countOpenRuns(tx, release.id)
+      if (isNew) await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor, details: { releaseId: release.id, package: release.package, version: release.version, wasActive, openRuns, reason } })
+      retired.push({ release, wasActive, openRuns })
+    }
+    return retired
   }
 
   /**
@@ -387,10 +399,12 @@ export class StoredReleases implements Releases {
     await store.inArea(areaId, async (tx) => {
       await lockReleases(tx)
       const usedBy = usersByRelease(await listPackageUses(tx))
-      for (const digest of digests) {
+      const theirs: ReleaseRow[] = []
+      for (const digest of new Set(digests)) {
         const release = await findReleaseByDigest(tx, digest)
-        if (!release) continue
-        const { wasActive, openRuns } = await this.retireIn(tx, release, { kind: 'system' }, 'It was taken back in Studio.')
+        if (release) theirs.push(release)
+      }
+      for (const { release, wasActive, openRuns } of await this.retireIn(tx, theirs, { kind: 'system' }, 'It was taken back in Studio.')) {
         const { id, package: name, version } = release
         if (!wasActive && !usedBy.has(id)) continue
         // Nobody can activate one again whose key is revoked, and its open runs wait for an operator

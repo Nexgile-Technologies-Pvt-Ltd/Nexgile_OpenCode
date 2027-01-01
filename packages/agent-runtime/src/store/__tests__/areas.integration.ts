@@ -849,6 +849,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listEventWaitsOf: { call: (tx, ids) => store.listEventWaitsOf(tx, [ids.runId]), answer: [] },
   deleteEventWaits: { call: (tx, ids) => store.deleteEventWaits(tx, ids.runId), answer: undefined },
   // agent-memory.ts
+  holdMemories: { call: (tx) => store.holdMemories(tx, ['memory-1']), answer: undefined },
   holdMemory: { call: (tx) => store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-1'], tryCase: null }, null), answer: null },
   listMemoryEntries: { call: (tx) => store.listMemoryEntries(tx, 'memory-of-sales', at), answer: [] },
   listMemoryVersions: { call: (tx) => store.listMemoryVersions(tx, 'memory-of-sales'), answer: [] },
@@ -1336,6 +1337,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countRefusedEvents: { call: (tx) => store.countRefusedEvents(tx, 'teams', 5, at), answer: undefined },
   seeChannelPerson: { call: (tx) => store.seeChannelPerson(tx, { id: 'mine', kind: 'teams', outsideId: 'T1/sam', name: 'Another', privatePlace: null, at }), answer: 'refused' },
   getChannelPerson: { call: (tx) => store.getChannelPerson(tx, 'sam-there', { hold: true }), answer: null },
+  keepChannelPerson: { call: (tx) => store.keepChannelPerson(tx, { person: 'sam-there' }), answer: undefined },
   personOfChannel: { call: (tx) => store.personOfChannel(tx, 'teams', 'T1/sam'), answer: null },
   keepPrivatePlace: { call: (tx) => store.keepPrivatePlace(tx, 'sam-there', 'mine'), answer: undefined },
   noteTold: { call: (tx) => store.noteTold(tx, 'sam-there', at), answer: undefined },

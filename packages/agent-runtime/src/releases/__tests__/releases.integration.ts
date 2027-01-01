@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { readPackage } from '@nexgile/agent-spec/files'
 import { type TrustedKey, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, listAreaEvents, listOpenStops, listReleases, listReleasesToSearch, listTroubles, moveRun, putConnection, releaseForNewRun, releaseSpace, StoreError, takeShelf, type AreaTx } from '../../store/index.ts'
+import { activateRelease, deactivateRelease, sha256, getActiveRelease, getRelease, holdArea, holdRelease, listAreaEvents, listOpenStops, listReleases, listReleasesToSearch, listTroubles, moveRun, putConnection, releaseForNewRun, releaseSpace, StoreError, takeShelf, type AreaTx } from '../../store/index.ts'
 import { addTestRun, createTestStore, openConnections, type TestStore } from '../../store/testing/index.ts'
 import { handbookFiles } from '../../testing/handbook.ts'
 import { CannotRun, OnlyAnotherVersion } from '../../interpreter/index.ts'
@@ -451,6 +451,24 @@ valid: { from: 2026-12-01, until: null }
     expect(await during((tx) => activateRelease(tx, { releaseId: two!.id, instead: one!.id, by: 'mia', reason: by.reason, at: NOW }))).toMatchObject({ kind: 'ready', release: { version: '1.1.0' } })
     expect(await during((tx) => deactivateRelease(tx, two!.id))).toEqual({ kind: 'none' })
   })
+
+  test('two releases are taken back at the moment in which a run begins with the second one: the area is free until the run is written', async () => {
+    await connect()
+    const [old, active] = await Promise.all(['1.0.0', '1.1.0'].map(async (version) => (await installed(await testRelease(key, { version }))).release))
+    await releases.activate({ areaId: area, releaseId: active!.id, ...by })
+    const held = Promise.withResolvers<void>()
+    const begun = inArea(async (tx) => {
+      await holdRelease(tx, old!.id)
+      held.resolve()
+      while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      // as a start does it that uses up the budget of today
+      await holdArea(tx)
+    })
+    await held.promise
+    expect((await releases.takeBack(area, [active!.digest, old!.digest])).map(({ version }) => version)).toEqual(['1.1.0'])
+    await begun
+    expect((await inArea((tx) => listReleases(tx))).map(({ state }) => state)).toEqual(['retired', 'retired'])
+  }, 20_000)
 
   test('stepping back is the same with an older release, also with one that was retired', async () => {
     await connect()

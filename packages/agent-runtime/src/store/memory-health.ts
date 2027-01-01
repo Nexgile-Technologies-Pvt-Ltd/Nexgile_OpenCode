@@ -3,7 +3,7 @@
  * about it. `../agent-memory/health.ts` does the look. A finding is about versions: with a newer one of an entry it is over (migration `memory_health`).
  */
 import type { Decimal } from '../contracts/index.ts'
-import type { MemoryOrigin } from './agent-memory.ts'
+import { holdMemories, type MemoryOrigin } from './agent-memory.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { ofKind } from './memory-search.ts'
 import type { MemoryEntryKey } from './memory-seen.ts'
@@ -109,6 +109,8 @@ export async function settleLookMoney(tx: AreaTx, { number }: Pick<MemoryLook, '
 
 /** There is another model, or other settings: every entry is compared again. */
 export async function compareAllMemory(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`
+    select id from agent_memories m where area_id = ${tx.area} and exists (select 1 from agent_memory_state s where s.area_id = m.area_id and s.memory_id = m.id and s.compared_at is not null) order by id for no key update`
   await sqlOf(tx)`update agent_memory_state set compared_at = null where area_id = ${tx.area} and compared_at is not null`
 }
 
@@ -157,6 +159,7 @@ export async function readEntriesToCompare(tx: AreaTx, memories: readonly string
 /** These were compared with all others about the same subject. One that has another version by now is not. */
 export async function noteMemoryCompared(tx: AreaTx, entries: ReadonlyArray<MemoryEntryKey & { version: number }>, at: Date): Promise<void> {
   if (entries.length === 0) return
+  await holdMemories(tx, entries.map(({ memory }) => memory))
   await sqlOf(tx)`
     update agent_memory_state s set compared_at = ${at} from jsonb_to_recordset(${JSON.stringify(entries)}::text::jsonb) as r (memory text, number int, version int)
     where s.area_id = ${tx.area} and s.memory_id = r.memory and s.number = r.number and s.version = r.version`

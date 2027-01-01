@@ -97,8 +97,9 @@ export async function stateOfOwnIndex(tx: AreaTx, id: string): Promise<OwnIndexS
 }
 /** Nothing is over there any more: it has to be made, and all has to be written, once more. */
 export async function startOwnIndexAnew(tx: AreaTx, id: string, at: Date): Promise<void> {
-  await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
+  // the index before its documents, as whoever deletes it
   await sqlOf(tx)`update outside_indexes set state = 'begins', there = null, whole_to = 0, changed_at = ${at} where area_id = ${tx.area} and id = ${id}::uuid and state in ('fills', 'ready')`
+  await sqlOf(tx)`delete from outside_documents where area_id = ${tx.area} and index_id = ${id}::uuid`
 }
 /** Who may read a document of this shelf has changed, or one is gone, and no version says so: an index of the shelf is to be looked through once more. */
 export async function ownIndexesAreBehind(tx: AreaTx, shelf: string): Promise<void> {
