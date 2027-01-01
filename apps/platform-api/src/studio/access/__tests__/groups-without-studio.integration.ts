@@ -118,7 +118,7 @@ test('a group says what names it, its budgets, own roles, sets of rules, shared 
     + (select count(*)::int from org_unit_people where group_id = ${mine}) as n`
   expect(left[0]!.n).toBe(0)
   // the audit log says how much went with it, each budget by itself
-  const told = await s.w.t.admin`select action, details from audit_events where org_id = ${s.A} and (target_id = ${mine} or action = 'budgets.group_deleted') and action like '%deleted'`
+  const told = (await s.w.t.admin`select action, details from audit_events where org_id = ${s.A} and (target_id = ${mine} or action = 'budgets.group_deleted') and action like '%deleted'`) as unknown as Array<{ action: string; details: unknown }>
   expect(told.filter(({ action }) => action === 'budgets.group_deleted')).toHaveLength(2)
   expect(told.find(({ action }) => action === 'studio.group.deleted')!.details).toEqual({ people: 1, projects: 0, units: 1, roles: 1, ruleSets: 1, chats: 1 })
 })
