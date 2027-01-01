@@ -56,7 +56,7 @@ const LEADS_OUT: Record<string, LeadsOut> = {
 }
 /** They have a column whose name sounds like a key, and stay as they are. */
 const STAY: Record<string, string> = {
-  'something that the area knows, which a copy is made for. It leads nowhere': 'area_settings event_messages files guard_maps hidden_values knowledge_facts observations organization_rules person_request_finds person_requests record_lists run_files run_questions studio_trust',
+  'something that the area knows, which a copy is made for. It leads nowhere': 'area_settings event_messages files guard_maps hidden_values knowledge_document_records knowledge_facts observations organization_rules person_request_finds person_requests record_lists run_files run_questions studio_trust',
   'the number of a secret of `event_secrets`, or the name of one of `secrets`': 'event_arrivals triggers connections',
   'a visitor of a page of the first one, whose cookie is for its address only': 'public_visitors',
   'ends with the sign-ins and the work in chats, as after a restore': 'channel_events channel_messages channel_offers',
@@ -125,7 +125,7 @@ test('nothing of it is left in a copy, in each area, and what the command says i
   for (const [table, { still }] of Object.entries(LEADS_OUT)) if ((await sql.unsafe(`select 1 from ${table} where ${still}`)).length > 0) left.push(table)
   expect(left).toEqual([])
   // a connection needs no key everywhere, so each one waits until somebody has looked at it, whatever becomes of the stop over the whole Runtime
-  expect(await sql`select area_id as area, covers, target, form from stops where ended_at is null order by area_id nulls first, covers`).toEqual([
+  expect<unknown>(await sql`select area_id as area, covers, target, form from stops where ended_at is null order by area_id nulls first, covers`).toEqual([
     { area: null, covers: 'runtime', target: '', form: 'end' },
     { area: 'finance', covers: 'connection', target: 'shop', form: 'pause' },
     { area: 'sales', covers: 'connection', target: 'shop', form: 'pause' },
