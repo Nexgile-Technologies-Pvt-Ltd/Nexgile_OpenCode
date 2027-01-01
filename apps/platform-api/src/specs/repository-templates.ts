@@ -408,7 +408,7 @@ function creationJson(row: CreationRow, c: Connections): RepositoryCreation | nu
 
 /** The row of a repository a person goes to the host's page for, written with the person in the audit log; the open one of the same name when there is one. */
 async function openCreation(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, asked: Asked, description: string, groupId: string | null): Promise<CreationRow> {
-  await tx.named('specs.repository_creations.lock')`select 1 from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for update`
+  await tx.named('specs.repository_creations.lock')`select 1 from spec_projects where id = ${projectId} and org_id = ${tx.orgId} for no key update`
   const same = async () =>
     (
       await tx.named('specs.repository_creations.same')<CreationRow>`

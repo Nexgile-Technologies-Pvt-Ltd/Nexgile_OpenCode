@@ -2757,6 +2757,15 @@ await db.withOrg(orgId, async (tx) => {
   row (`cross join lateral (… offset 0)`, `newestAgents` in `studio/agents/store.ts`), and write a set to leave out as `not in (select …)` of a column that is
   never null, which is read once (`changedBy` in `studio/releases/store.ts`: 11 ms in place of 2.6 seconds with 3,000 versions). To see the
   second kind, set `plan_cache_mode` to `force_generic_plan` in the transaction, as the test of `changedBy` does.
+- Hold a row that others name with `for no key update`, as an ordinary `update` does. Whoever stores a row with a foreign key to it asks for its key, and
+  `for update` makes them wait: a comment, a link or an activity row of somebody else then stands still until the end of the transaction, and
+  two who wait for each other end as a deadlock, which a person sees as "Something went wrong on our side". `for update` is for a transaction that deletes
+  the row or changes its key.
+- Two transactions that hold the same rows take them in the same order, whatever the caller's list looks like: the lock of an order or a number
+  (`pg_advisory_xact_lock`), the project, the spec, its documents and work items, and of several rows of one kind `order by id`. A test run comes before
+  its tests, the work items before the statuses of the board. Two tests try it: each runs fourteen changes of one project in the same moment, chosen by
+  chance. `CHANCE_MS=60000 bun test ./apps/platform-api/src/testing/__tests__/at-once.integration.ts` has test runs, bugs and feedback;
+  `CHANCE_MS=60000 bun test ./apps/platform-api/src/specs/__tests__/api.integration.ts -t 'chosen by chance'` has the routes of Specs.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.

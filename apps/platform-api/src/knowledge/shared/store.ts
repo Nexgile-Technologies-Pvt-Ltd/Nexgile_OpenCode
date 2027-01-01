@@ -167,7 +167,7 @@ export async function listAsks(tx: OrgTx): Promise<KnowledgeSourceAskList> {
 /** The Admin of a project asks for documents. The same words again change nothing. */
 export async function askForSource(tx: OrgTx, notifier: Notifier, actor: KnowledgeActor, projectId: string, note: string, now: Date): Promise<{ ask: KnowledgeSourceAsk; changed: boolean }> {
   const [project] = await tx.named('knowledge.shared.asking')<{ key: string; actorName: string | null }>`
-    select p.key, (select display_name from users where id = ${actor.userId}) as "actorName" from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null for update of p`
+    select p.key, (select display_name from users where id = ${actor.userId}) as "actorName" from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null for no key update of p`
   if (!project) throw new ApiError('not_found')
   const before = await askOf(tx, projectId)
   if (before?.note === note) return { ask: before, changed: false }

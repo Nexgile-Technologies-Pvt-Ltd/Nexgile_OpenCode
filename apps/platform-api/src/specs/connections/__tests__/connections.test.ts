@@ -160,6 +160,12 @@ describe('an answer that is too large', () => {
     for (const q of [{ group: 'pull_request' as const, offset: 300 }, { group: 'theme' as const, offset: 0 }]) expect(answerOf(walk, q).nodes.map((n) => n.ref)).toEqual([SPEC])
   })
 
+  test('the thing asked about was deleted while its connections were read: it is not found; a part that could not be read is an error', () => {
+    const gone: Walk = { ...aWalk(1), details: noDetails() }
+    expect(() => answerOf(gone, {})).toThrow(expect.objectContaining({ code: 'not_found' }))
+    expect(() => answerOf({ ...gone, missing: new Set<ConnectionPart>(['work']) }, {})).toThrow('could not be read')
+  })
+
   test('up to 200 nothing is cut', () => {
     const a = answerOf(aWalk(100), {})
     expect(a.nodes.length).toBe(201)

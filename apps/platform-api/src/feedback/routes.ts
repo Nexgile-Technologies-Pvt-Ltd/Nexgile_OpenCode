@@ -26,7 +26,7 @@ import { cut } from '../modules/identity/store.ts'
 import { specsCheckOf } from '../specs/authz.ts'
 import { actorOf, specsContext, traceProject } from '../specs/http.ts'
 import { checkSourceTarget, insertSources, readerOf, recordSourcesAdded, requirementSourcesEnv, sourcesOn } from '../specs/requirement-sources.ts'
-import { createSpec } from '../specs/store.ts'
+import { createSpec, getProject } from '../specs/store.ts'
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { createWorkItem } from '../specs/work-items/service.ts'
 import {
@@ -199,6 +199,16 @@ async function liveTheme(ctx: RequestContext, tx: OrgTx, themeId: string, forUpd
   if (!theme) throw new ApiError('not_found')
   traceProject(ctx, theme.projectId)
   return theme
+}
+
+/**
+ * The theme that a spec or a work item is made from, its row held, after the project's: both are counted in the project. The other way round, this
+ * and somebody who is taken off the project at that moment (whose themes go back to nobody) wait for each other.
+ */
+export async function themeToBuildFrom(ctx: RequestContext, tx: OrgTx, themeId: string): Promise<ThemeRow> {
+  const { projectId } = await liveTheme(ctx, tx, themeId)
+  if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
+  return liveTheme(ctx, tx, themeId, true)
 }
 
 /** `CreateSpecBody.description`'s limit. */
@@ -512,7 +522,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         const person = personOf(ctx)
-        const theme = await liveTheme(ctx, tx, params.themeId, true)
+        const theme = await themeToBuildFrom(ctx, tx, params.themeId)
         const actor = actorOf(ctx)
         await check(tx, actor, 'workItem.write', { projectId: theme.projectId })
         const place = await projectPlace(tx, theme.projectId)
@@ -540,7 +550,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const person = personOf(ctx)
-        const theme = await liveTheme(ctx, tx, params.themeId, true)
+        const theme = await themeToBuildFrom(ctx, tx, params.themeId)
         return specOfTheme(deps, ctx, tx, person, theme, body.type)
       },
     },

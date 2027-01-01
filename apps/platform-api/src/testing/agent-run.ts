@@ -302,14 +302,14 @@ const JOINS = (tx: OrgTx) => tx.fragment`left join users sb on sb.id = a.started
 /** An agent run of the organisation, locked for the transaction with `lock`. */
 export async function readAgentRun(tx: OrgTx, id: string, opts: { lock?: boolean } = {}): Promise<AgentRunRow | null> {
   if (!UUID.test(id)) return null
-  const lock = opts.lock ? tx.fragment`for update of a` : tx.fragment``
+  const lock = opts.lock ? tx.fragment`for no key update of a` : tx.fragment``
   const rows = await tx.named('tests.agent_run_read')<AgentRunRow>`select ${COLUMNS(tx)} from test_agent_runs a ${JOINS(tx)} where a.org_id = ${tx.orgId} and a.id = ${id} ${lock}`
   return rows[0] ?? null
 }
 
 /** The test run's latest agent run. */
 export async function latestAgentRun(tx: OrgTx, runId: string, opts: { lock?: boolean } = {}): Promise<AgentRunRow | null> {
-  const lock = opts.lock ? tx.fragment`for update of a` : tx.fragment``
+  const lock = opts.lock ? tx.fragment`for no key update of a` : tx.fragment``
   const rows = await tx.named('tests.agent_run_latest')<AgentRunRow>`
     select ${COLUMNS(tx)} from test_agent_runs a ${JOINS(tx)} where a.org_id = ${tx.orgId} and a.run_id = ${runId} order by a.created_at desc, a.id desc limit 1 ${lock}`
   return rows[0] ?? null
@@ -494,7 +494,7 @@ export async function startTestAgentRun(tx: OrgTx, deps: AgentRunRouteDeps, acto
   await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(deps.config.executionMaxCostUsd, maxCostUsd), deps.env.now())
 
   // one agent run at a time per project: the project's row serializes two starts, the unique index backs it
-  await tx.named('tests.agent_run_project_lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId} for update`
+  await tx.named('tests.agent_run_project_lock')`select id from spec_projects where org_id = ${tx.orgId} and id = ${run.projectId} for no key update`
   const busy = await activeAgentRun(tx, run.projectId)
   if (busy) throw new ApiError('agent_run_active', 'The agent is already running test cases in this project: wait for it to finish, or stop it.', { details: { agentRunId: busy.id, runId: busy.runId } })
   const id = Bun.randomUUIDv7()

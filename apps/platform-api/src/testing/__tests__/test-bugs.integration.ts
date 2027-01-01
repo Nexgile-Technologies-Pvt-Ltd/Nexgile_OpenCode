@@ -13,6 +13,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { answeredOrWaiting } from '../../../test/helpers/at-once.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -21,8 +22,9 @@ import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { registerSpecsActivityJobs, specsActivityJobKind } from '../../specs/activity.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
-import { BUG_RESOLUTION_SUBSCRIBER, linkBugWorkItem, resolvedComment, startTestBugs } from '../bugs.ts'
+import { BUG_RESOLUTION_SUBSCRIBER, createTestBug, linkBugWorkItem, resolvedComment, startTestBugs } from '../bugs.ts'
 import { testBugsEnvOf } from '../routes.ts'
+import { readExecution } from '../run-store.ts'
 
 setDefaultTimeout(60_000)
 
@@ -332,6 +334,25 @@ describe('filing a bug on its own, from an execution or a run', () => {
       expect(res.body.error.details).toMatchObject(details)
     }
     expect(await bugCount(p.id)).toBe(3)
+  })
+
+  test('a tester fails a test and files a bug while a colleague files one from the same test: both bugs are there, nobody gets a deadlock', async () => {
+    const p = await project()
+    const { run, execution } = await aRun(p)
+    let colleague: Promise<Answer> | undefined
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        // recording the result has the run and its test, and files its bug a moment later
+        await readExecution(tx, execution.id, { forUpdate: true })
+        colleague = call(P.editor2, 'POST', bugsPath(p), { title: 'From the list', description: 'x', executionId: execution.id })
+        await answeredOrWaiting(w, colleague)
+        await createTestBug(tx, { audit: w.deps.auditSink, now: () => w.clock.now }, { userId: P.editor.userId, source: 'person' }, p.id, { title: 'With the result', description: 'x', runId: run.id }, { ownWords: true })
+      },
+      { userId: P.editor.userId },
+    )
+    expect((await colleague!).status).toBe(201)
+    expect(await bugCount(p.id)).toBe(2)
   })
 
   test('the description is required (422) and holds 20,000 characters; other scripts and emoji are kept', async () => {

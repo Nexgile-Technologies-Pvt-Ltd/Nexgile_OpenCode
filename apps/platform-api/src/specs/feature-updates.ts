@@ -131,7 +131,7 @@ export async function noteSpecProgress(tx: OrgTx, specId: string, by: string | n
   const [spec] = await tx.named('specs.features.finish_lock')<SpecFinishRow>`
     select id, project_id as "projectId", workflow, deleted_at as "deletedAt", finished_at as "finishedAt", finish_count as "finishCount",
            created_by as "createdBy"
-    from specs where org_id = ${tx.orgId} and id = ${specId} for update`
+    from specs where org_id = ${tx.orgId} and id = ${specId} for no key update`
   if (!spec || spec.deletedAt) return { kind: 'unchanged' }
   const [items] = await tx.named('specs.features.finish_items')<{ statuses: FinishItemStatus[] }>`
     select coalesce(array_agg(distinct status), '{}') as statuses from work_items where org_id = ${tx.orgId} and spec_id = ${spec.id} and ${ofToday(tx, 'work_items')}`

@@ -65,7 +65,7 @@ export async function createStoryRuns(env: HandoffEnv, tx: OrgTx, input: CreateS
   })
   // every item before the hand-off lock and in one order, as a run of a single item takes them
   const ids = wanted.flatMap((story) => [story.first.id, ...story.others.map((item) => item.id)])
-  await tx.named('handoff.stories.lock_items')`select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for update`
+  await tx.named('handoff.stories.lock_items')`select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for no key update`
   const runs: RunRow[] = []
   const requestId = Bun.randomUUIDv7()
   for (const story of wanted) {
