@@ -6067,6 +6067,7 @@
   "companyMap.agent.asks.each": "Each counts: they are different numbers",
   "companyMap.agent.asks.goesOn": "It goes on with the rest until you answer.",
   "companyMap.agent.asks.leaveOut": "No, leave it out",
+  "companyMap.agent.asks.limit": "Nobody has written down where the limit of “{{name}}” is. Which one counts?",
   "companyMap.agent.asks.many_one": "{{number}} question is open.",
   "companyMap.agent.asks.many_other": "{{number}} questions are open.",
   "companyMap.agent.asks.marked": "“{{like}}” leaves out what is marked as “{{column}}” in “{{table}}”. Does it count in {{numbers}}?",

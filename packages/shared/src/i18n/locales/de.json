@@ -6009,6 +6009,7 @@
   "companyMap.agent.asks.each": "Jede zählt: Es sind verschiedene Zahlen",
   "companyMap.agent.asks.goesOn": "Es geht mit dem Rest weiter, bis du antwortest.",
   "companyMap.agent.asks.leaveOut": "Nein, lass es weg",
+  "companyMap.agent.asks.limit": "Niemand hat festgehalten, wo die Grenze von „{{name}}“ liegt. Welche zählt?",
   "companyMap.agent.asks.many_one": "{{number}} Frage ist offen.",
   "companyMap.agent.asks.many_other": "{{number}} Fragen sind offen.",
   "companyMap.agent.asks.marked": "„{{like}}“ lässt weg, was in „{{table}}“ als „{{column}}“ markiert ist. Zählt es in {{numbers}}?",

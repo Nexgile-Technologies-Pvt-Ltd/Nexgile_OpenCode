@@ -5819,6 +5819,7 @@
   "companyMap.agent.asks.each": "每个都算：它们是不同的数字",
   "companyMap.agent.asks.goesOn": "它会继续处理其余部分，直到你回答。",
   "companyMap.agent.asks.leaveOut": "否，不计入",
+  "companyMap.agent.asks.limit": "还没有人写明“{{name}}”的界限在哪里。以哪一个为准？",
   "companyMap.agent.asks.many_other": "有 {{number}} 个问题待回答。",
   "companyMap.agent.asks.marked": "“{{like}}”排除了“{{table}}”中标记为“{{column}}”的内容。它在 {{numbers}} 中计入吗？",
   "companyMap.agent.asks.mayNot": "凡是可以在图中写入并向这些来源提问的人都可以回答。",

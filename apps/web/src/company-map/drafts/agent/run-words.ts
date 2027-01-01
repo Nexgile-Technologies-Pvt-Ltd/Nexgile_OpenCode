@@ -110,6 +110,8 @@ export function questionWords(t: TFunction, { asks, text, source, options, numbe
     const of = { like: written(rows.like), column: written(rows.column), table: written(rows.table), numbers: formatList(numbers.flatMap((id) => { const own = run.numbers.find((one) => one.id === id); return own ? [`“${written(own.title)}”`] : [] })) }
     return rows.values === null ? t('companyMap.agent.asks.marked', of) : t('companyMap.agent.asks.rows', { ...of, values: formatList(rows.values.map((value) => `“${written(value)}”`), { type: 'disjunction' }) })
   }
+  const limited = asks === 'limit' ? run.numbers.find(({ id }) => id === numbers[0])?.title : undefined
+  if (limited !== undefined) return t('companyMap.agent.asks.limit', { name: written(limited) })
   const title = asks === 'which_number' ? run.numbers.find(({ id }) => id === numbers[0])?.title : undefined
   if (title !== undefined) return t('companyMap.agent.asks.whichNumber', { source: nameOf(source ?? ''), name: written(title), count: numbers.length, number: formatNumber(numbers.length) })
   return asks === 'which_table' ? t('companyMap.agent.asks.which', { source: nameOf(source ?? ''), first: written(options[0]!.text), other: written(options[1]!.text) }) : written(text)

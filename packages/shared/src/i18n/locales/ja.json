@@ -5819,6 +5819,7 @@
   "companyMap.agent.asks.each": "それぞれが別の数です",
   "companyMap.agent.asks.goesOn": "回答するまで、残りも続きます。",
   "companyMap.agent.asks.leaveOut": "いいえ、除外します",
+  "companyMap.agent.asks.limit": "「{{name}}」の上限がどこにあるか、まだ誰も書き留めていません。どちらが該当しますか？",
   "companyMap.agent.asks.many_other": "{{number}} 件の質問が未回答です。",
   "companyMap.agent.asks.marked": "「{{like}}」は「{{table}}」で「{{column}}」と記されたものを除外します。{{numbers}}で数えますか？",
   "companyMap.agent.asks.mayNot": "マップに書き込めて、これらのソースに質問できるメンバーなら誰でも回答できます。",

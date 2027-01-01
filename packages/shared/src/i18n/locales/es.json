@@ -6199,6 +6199,7 @@
   "companyMap.agent.asks.each": "Cada uno cuenta: son números distintos",
   "companyMap.agent.asks.goesOn": "Sigue con el resto hasta que respondas.",
   "companyMap.agent.asks.leaveOut": "No, déjalo fuera",
+  "companyMap.agent.asks.limit": "Nadie ha dejado escrito dónde está el límite de «{{name}}». ¿Cuál se aplica?",
   "companyMap.agent.asks.many_many": "{{number}} preguntas están abiertas.",
   "companyMap.agent.asks.many_one": "{{number}} pregunta está abierta.",
   "companyMap.agent.asks.many_other": "{{number}} preguntas están abiertas.",

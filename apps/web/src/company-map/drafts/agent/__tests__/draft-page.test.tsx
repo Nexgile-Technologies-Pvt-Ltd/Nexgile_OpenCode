@@ -253,7 +253,7 @@ describe('the numbers that it proposes (DRF-2)', () => {
     const text = textOf(markup)
     for (const said of [
       'Churn How: count(days_between(last_order, today()) &gt; ?) Where it found it: sales-handbook.md not clear: 30, 60, or 90? Answer', 'Pieces sold How: sum(pieces) Where it found it: table pieces · CRM not clear: does “X” count? Answer',
-      'After how many days without an order is a customer lost? count(days_between(last_order, today()) &gt; ?) 30 60 90 I do not know', '“Turnover” leaves out what has “X” as “State” in “Order”. Does it count in “Pieces sold”? No, leave it out Yes, it counts I do not know',
+      'Nobody has written down where the limit of “Churn” is. Which one counts? After how many days without an order is a customer lost? count(days_between(last_order, today()) &gt; ?) 30 60 90 I do not know', '“Turnover” leaves out what has “X” as “State” in “Order”. Does it count in “Pieces sold”? No, leave it out Yes, it counts I do not know',
     ]) expect(text).toContain(said)
     expect(markup).toContain('aria-label="Answer what is not clear about “Churn”"')
     expect(textOf(page(found([PIECES], { questions: [{ ...ROWS, rows: { ...ROWS.rows!, column: 'Test account', table: 'Customer', values: null } }] })))).toContain('“Turnover” leaves out what is marked as “Test account” in “Customer”. Does it count in “Pieces sold”?')
