@@ -23518,6 +23518,9 @@
                                     }
                                   ]
                                 },
+                                "overRelay": {
+                                  "type": "boolean"
+                                },
                                 "runtime": {
                                   "anyOf": [
                                     {
@@ -23603,6 +23606,7 @@
                                 "readAt",
                                 "tables",
                                 "connectionId",
+                                "overRelay",
                                 "runtime",
                                 "part"
                               ],
@@ -24020,6 +24024,9 @@
                                   }
                                 ]
                               },
+                              "overRelay": {
+                                "type": "boolean"
+                              },
                               "runtime": {
                                 "anyOf": [
                                   {
@@ -24105,6 +24112,7 @@
                               "readAt",
                               "tables",
                               "connectionId",
+                              "overRelay",
                               "runtime",
                               "part"
                             ],

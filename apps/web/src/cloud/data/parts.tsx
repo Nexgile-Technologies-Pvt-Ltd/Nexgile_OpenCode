@@ -5,7 +5,7 @@ import type { DataConnection } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { formatNumber } from '../../format'
-import { dataProblem, hiddenNames, seenNames, sizeOf, systemTitle, type Said, type Tone } from './words'
+import { dataProblem, hiddenNames, seenNames, sizeOf, systemTitle, type DataProblem, type Said, type Tone } from './words'
 
 const TONES: Readonly<Record<Tone, string>> = {
   good: 'bg-success-tint text-success',
@@ -19,13 +19,15 @@ export function Pill({ said: { key, tone }, name }: { said: Said; name?: string 
   return <span className={`inline-block max-w-full shrink-0 rounded-full px-2.5 py-0.5 text-caption font-medium wrap-anywhere ${TONES[tone]}`} data-said={name ?? key.split('.').at(-1)} data-tone={tone}>{t(key)}</span>
 }
 
+/** What a page says of an error, when it is about something else than a database. */
+type Describe = (error: unknown) => DataProblem
 /** Why something that somebody pressed did not happen. */
-export const Refused = ({ error }: { error: unknown }): ReactNode => (error === null ? null : <div data-refused=""><RequestError problem={dataProblem(error)} /></div>)
+export const Refused = ({ error, describe = dataProblem }: { error: unknown; describe?: Describe }): ReactNode => (error === null ? null : <div data-refused=""><RequestError problem={describe(error)} /></div>)
 
 /** What could not be read, and a way to try again. */
-export function NotRead({ error, reading, onRetry }: { error: unknown; reading: boolean; onRetry(): void }) {
+export function NotRead({ error, reading, onRetry, describe = dataProblem }: { error: unknown; reading: boolean; onRetry(): void; describe?: Describe }) {
   const { t } = useTranslation()
-  const { key, values, silent } = dataProblem(error)
+  const { key, values, silent } = describe(error)
   if (silent) return null
   return (
     <Notice>

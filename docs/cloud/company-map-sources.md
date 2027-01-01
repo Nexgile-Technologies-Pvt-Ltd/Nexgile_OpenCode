@@ -4,6 +4,20 @@ One list of the systems of a company that can be asked, whoever reaches them. Th
 
 It belongs to the company map (#2424) and stands behind its switch, `cloud.company_map`, which is off. The words of this page are those of [the word list](company-map-words.md).
 
+## The page Sources
+
+**Map**, **Sources** shows every source that is open for you: its system, who reaches it, when its tables were read last, how many entries of the map stand on it, and [its state](#the-states). From 8 sources on there is a search, by name, sentence and system. The page reads itself anew every 10 seconds.
+
+A source opens with a press on its name. Its page says how a question gets there, with the state of each way and what to do when one does not work, who is responsible for it, and what is in it: schemas, tables and columns with their keys and where they lead.
+
+Whoever looks after the databases finds more there:
+
+- **Connect a source** leads to the two ways: a database of Cowork, or a connection in an area of a Runtime.
+- **Not in Cowork** and **Not in a Runtime** stand at a source that only one of them reaches, with a link to where the other way is added.
+- **Waits for your word** has what may be one, and what is not in the list yet ([below](#for-who-looks-after-it)).
+- **Change** sets the name, the sentence, who is responsible, and who sees a source that only Runtimes reach. Where Cowork has a way, who sees it is set at the database.
+- **Same as another one** joins two by hand, **Take it away** at a way takes them apart again, and with **Take out** one that is not needed any more leaves the list.
+
 ## For who looks after it
 
 **What is in the list by itself.** Every database of Cowork is a source, from the minute that somebody connects it. Its name, its sentence and who may ask it come from there.
@@ -47,11 +61,13 @@ A Runtime asks its databases every 30 seconds whether they are there, and tells 
 
 | What | Where |
 | --- | --- |
+| The page | `apps/web/src/company-map/sources/`, a tab of `apps/web/src/company-map/tabs.ts` |
 | The routes | `companySources.*` in `packages/platform-client/src/schemas/company-map-sources.ts`, under `/api/v1/orgs/:orgId/company-map/sources` |
 | How a question gets to a source now, or why it cannot | `waysTo(env, tx, key, asker)` in `apps/platform-api/src/company-map/sources/ways.ts` |
 | Which keys somebody may see, for a list of entries | `openSources(tx, asker)` there, or `isSourceOpen` in a statement |
 | What is in a source | `tablesOf` and `tableOf` in `contents.ts` |
 | What waits for a word | `findSources` in `found.ts` |
+| Browser tests, with a real Runtime beside Cowork | `apps/web/e2e/company-map-sources.e2e.ts`, helpers in `e2e/support/company-sources.ts` |
 
 - Reading needs the right to ask databases (`data.ask`) and, for a token, the scope `data:read`. Every change needs the right to look after them (`data.manage`) and a person: no token and no agent says that two systems are one.
 - A source that somebody may not see answers 404, letter by letter like one that is not there.

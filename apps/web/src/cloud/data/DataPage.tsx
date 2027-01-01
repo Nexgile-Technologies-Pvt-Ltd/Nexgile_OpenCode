@@ -5,7 +5,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Database, NotebookPen, Plus } from 'lucide-react'
-import type { DataConnection, DataConnectionPatch } from '@nexgile/platform-client'
+import { DATA_SYSTEMS, type DataConnection, type DataConnectionPatch } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmByTyping } from '../../settings/components/ConfirmByTyping'
@@ -31,12 +31,12 @@ import { LimitsCard } from './LimitsCard'
 import { NotesCard } from './NotesCard'
 import { OwnAccountCard } from './OwnAccountCard'
 import { Facts, NotRead, Pill, Refused } from './parts'
+import { CONNECT_PART, dataSettingsPath } from './paths'
 import { PeopleCard } from './PeopleCard'
 import { RecordCard } from './RecordCard'
 import { RowsCard } from './RowsCard'
 import { SeenCard } from './SeenCard'
 import { TryCard } from './TryCard'
-import { dataSettingsPath } from './paths'
 import { DATABASE_PART, dataProblem, stateOf, systemTitle } from './words'
 
 /** A check runs, and shows by itself when it is over. */
@@ -68,7 +68,13 @@ function Connections({ slug, onOff }: PartProps) {
   const { t } = useTranslation()
   const { orgId, personal } = useCurrentOrg()
   const [text, setText] = useState('')
-  const [isConnecting, setConnecting] = useState(false)
+  // the company map leads here with the system that somebody wants to connect
+  const asked = new URLSearchParams(useShellSearch()).get(CONNECT_PART)
+  const [isConnecting, setConnecting] = useState(asked !== null)
+  const closeForm = () => {
+    setConnecting(false)
+    if (asked !== null) navigateShell(dataSettingsPath(slug), { replace: true })
+  }
   const read = useAnswer(orgId, (signal) => platform.call('data.list', { params: { orgId } }, { signal }).catch((error: unknown) => { if (dataProblem(error).isOff) onOff(); throw error }))
   const { value } = read
   const items = value?.items ?? []
@@ -95,9 +101,9 @@ function Connections({ slug, onOff }: PartProps) {
       )}
       {manages && items.length > 0 && ((isRowsOn && !personal) || items.some(hasRule)) && <KnownCard key={orgId} />}
       {items.length > 0 && <ShellLink href={keptPagesPath(slug)} className={`${LINK} self-start text-label`} data-to-kept="">{t('web.data.panel.kept')}</ShellLink>}
-      {isConnecting && value && (
+      {isConnecting && value && manages && (
         <ConnectDialog
-          before={null} mayBePlain={value.mayBePlain} onClose={() => setConnecting(false)} onChange={async () => {}}
+          before={null} system={DATA_SYSTEMS.find((one) => one === asked) ?? null} mayBePlain={value.mayBePlain} onClose={closeForm} onChange={async () => {}}
           onConnect={async (body) => {
             const { connection } = await platform.call('data.create', { params: { orgId }, body })
             setConnecting(false)

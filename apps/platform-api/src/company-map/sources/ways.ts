@@ -21,8 +21,8 @@ interface WayBase {
   tables: number | null
   part: { key: string; name: string } | null
 }
-/** `connectionId`: what `ask()` of the databases of Cowork takes. Null: it was deleted. */
-export type CoworkWay = WayBase & { kind: 'cowork'; connectionId: string | null }
+/** `connectionId`: what `ask()` of the databases of Cowork takes. Null: it was deleted. `overRelay`: it goes through a relay in the network of the company. */
+export type CoworkWay = WayBase & { kind: 'cowork'; connectionId: string | null; overRelay: boolean }
 export type RuntimeWay = WayBase & { kind: 'runtime'; runtimeId: string; runtimeName: string | null; area: string; connection: string; lastSeenAt: Date | null }
 export type SourceWay = CoworkWay | RuntimeWay
 
@@ -63,8 +63,8 @@ export function wayOf(row: WayRow, all: Around, now: number, isThere: (connectio
   const { id, part } = row
   if (row.kind === 'cowork') {
     const connection = all.connections.get(row.connectionId!)
-    if (connection) return { kind: 'cowork', id, part, name: connection.name, state: all.stateOfConnection(connection), readAt: connection.catalogueAt, tables: connection.catalogueAt && connection.tablesSeen, connectionId: connection.id }
-    return isThere(row.connectionId!) ? null : { kind: 'cowork', id, part, name: row.name, state: 'gone', readAt: null, tables: null, connectionId: null }
+    if (connection) return { kind: 'cowork', id, part, name: connection.name, state: all.stateOfConnection(connection), readAt: connection.catalogueAt, tables: connection.catalogueAt && connection.tablesSeen, connectionId: connection.id, overRelay: connection.relaySystemId !== null }
+    return isThere(row.connectionId!) ? null : { kind: 'cowork', id, part, name: row.name, state: 'gone', readAt: null, tables: null, connectionId: null, overRelay: false }
   }
   const at = { runtimeId: row.runtimeId!, area: row.area!, connection: row.connection! }
   const [runtime, told] = [all.runtimes.get(at.runtimeId), all.told.get(toldKey(at))]
