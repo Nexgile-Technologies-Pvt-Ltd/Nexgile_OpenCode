@@ -285,7 +285,7 @@ test('what goes wrong says so, nothing is lost, and a rule holds without the swi
   const away = { status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'away', requestId: 'made-up' } }) }
   await page.route(`**/data-connections/${id}`, (route) => (route.request().method() === 'PATCH' ? route.fulfill(away) : route.fallback()))
   await page.locator('[data-save-rows]').click()
-  await expect(page.getByText(en('cloud.common.offline'))).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(en('cloud.errors.unavailable'))).toBeVisible({ timeout: 30_000 })
   await page.unroute(`**/data-connections/${id}`)
   await expect(table(page, 'erp.invoices')).toHaveAttribute('data-rows-sees', 'own')
   await saveRows(page)

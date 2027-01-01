@@ -165,7 +165,7 @@ export default function WorkspacesPage() {
         title={t('web.settings.workspaces.directory')}
         icon={Layers}
         toolbar={specsAllowed && (
-          <fieldset className="flex w-fit max-w-full min-w-0 gap-1 rounded-lg bg-sunken p-1 text-label-sm max-sm:w-full" data-workspaces-view={view}>
+          <fieldset className="grid w-full min-w-0 grid-cols-2 gap-1 rounded-lg bg-sunken p-1 text-label-sm sm:flex sm:w-fit sm:max-w-full sm:flex-wrap" data-workspaces-view={view}>
             <legend className="sr-only">{t('web.settings.workspaces.show')}</legend>
             {views.map(option => (
               <label key={option} className="relative flex flex-1 cursor-pointer sm:flex-none">

@@ -16,6 +16,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { ShellLink } from '../../shell/ShellLink'
+import { BackToCowork } from '../BackToCowork'
 import { StartsGuide } from '../StartsGuide'
 import { type Asked, askedOf, incidentsPath, placeOf, setUpPath } from './address'
 import { AgentForm } from './AgentForm'
@@ -47,6 +48,7 @@ function List({ client }: { client: IncidentsClient }) {
   if (isOff) return <FeatureDisabledPage flag="cloud.incident_agent" />
   return (
     <>
+      <BackToCowork slug={slug} />
       <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>{t('web.incidents.title')}</h1>

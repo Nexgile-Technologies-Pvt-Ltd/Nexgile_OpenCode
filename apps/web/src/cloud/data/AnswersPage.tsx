@@ -32,7 +32,7 @@ import { OneKeptPage } from './KeptPage'
 import { NotRead } from './parts'
 import { dataProblem } from './words'
 
-const PAGE = 'mx-auto flex w-full max-w-[72rem] min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans wrap-break-word text-foreground sm:px-8 sm:pt-5'
+const PAGE = 'mx-auto flex w-full min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans wrap-break-word text-foreground sm:px-8 sm:pt-5'
 const REFRESH_MS = 60_000
 
 function Answers({ rest }: { rest: string }) {
@@ -49,7 +49,7 @@ function Answers({ rest }: { rest: string }) {
   const { pageId, isWrong } = pageOf(rest)
   const place: KeptPlace = { client: platform, orgId, slug }
   return (
-    <div className={PAGE} data-answers-area="">
+    <div className={`${PAGE} ${pageId ? 'max-w-[72rem]' : 'max-w-[100rem]'}`} data-answers-area="">
       {!memberAllows(org, 'data.ask')
         ? <NotForViewers />
         : pageId !== null

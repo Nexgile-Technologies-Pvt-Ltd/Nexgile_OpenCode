@@ -39,7 +39,8 @@ const PHONE = { width: 390, height: 844 }
 
 const allOn = async (org: TestOrg, isOn: boolean) => { for (const flag of SWITCHES) await setFlag(flag, ...(isOn ? ['--enabled', 'true', '--allow-org'] : ['--remove-allow-org']), org.slug) }
 
-test.use({ viewport: PHONE, hasTouch: true })
+// the page of the groups is also there for chats that are shared with one
+test.use({ viewport: PHONE, hasTouch: true, partsOff: ['cloud.shared_chats'] })
 test.afterEach(async ({ page, org }) => {
   await setLanguages(page.request, org, false)
   await allOn(org, false)
