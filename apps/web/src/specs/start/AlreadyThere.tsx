@@ -22,6 +22,7 @@ import { SystemSignInButton, SystemSignInNotes } from '../../system-sign-in/Syst
 import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
 import { CodeReadList } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
+import { NotRead, useChoices } from '../components/choices'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
@@ -83,25 +84,16 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const userId = useKnownSession().session?.user.id
-  const [connected, setConnected] = useState<{ projectId: string; items: readonly SpecProjectRepository[] } | null>(null)
   const projectId = project?.id
-  useEffect(() => {
-    if (!projectId) return
-    let isLeft = false
-    allRepositories(client, { orgId: org.orgId, projectId }).then(
-      (items) => { if (!isLeft) setConnected({ projectId, items }) },
-      () => { if (!isLeft) setConnected({ projectId, items: [] }) },
-    )
-    return () => { isLeft = true }
-  }, [client, org.orgId, projectId])
-  const items = useMemo(() => (projectId && connected?.projectId === projectId ? connected.items : []), [projectId, connected])
+  const connected = useChoices<SpecProjectRepository>('repositories', useMemo(() => (projectId ? () => allRepositories(client, { orgId: org.orgId, projectId }) : null), [client, org.orgId, projectId]))
+  const items = useMemo(() => connected.items ?? [], [connected.items])
   // HLP-4: how much of it is read, so that nobody starts from code that is not there yet
   const codeRead = useCodeReads(project ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   const usesAi = useFlag('cloud.ai', org.orgId)
   const there = useMemo(() => items.map(one => one.gitRepositoryId), [items])
   const names = formatList(items.map(one => one.fullName))
   const without = items.length > 0 ? { name: t('specs.start.code.enough'), does: t('specs.start.code.enoughDoes') } : { name: t('specs.start.code.later'), does: t('specs.start.code.laterDoes') }
-  const isRead = !projectId || connected?.projectId === projectId
+  const isRead = !projectId || connected.items !== null
   return (
     <fieldset className="spec-there" disabled={disabled} data-spec-code="">
       {items.length > 0 && (codeRead.reads && codeRead.state.code
@@ -112,6 +104,7 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
         : isRead && project && value && !there.includes(value.id)
           ? <p className="chat-note" data-spec-code-not-here="">{t('specs.start.code.notHere', { name: value.fullName, project: project.name })}</p>
           : isRead && items.length === 0 && <p className="chat-note">{t('specs.start.code.ask')}</p>}
+      <NotRead choices={connected} />
     </fieldset>
   )
 }

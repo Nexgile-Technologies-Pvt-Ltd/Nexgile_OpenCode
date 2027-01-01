@@ -967,6 +967,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         myWork={myWork}
         people={lookups.people}
         phases={lookups.phases}
+        phasesUnread={phasesFailed || !phasesRead}
         columns={columns}
         choices={choices}
         onToggleColumn={(c) => setColumns((cols) => toggleColumn(cols, c))}
