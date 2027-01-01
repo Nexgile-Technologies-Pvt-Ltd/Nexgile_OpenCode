@@ -1,7 +1,7 @@
 /**
  * What stands before a program in the walk with many at once (LST-4): it hands each request on as it came, `Host` and all. While `fails` is set it
  * answers itself, as an object store or a Git host does that has too much to do. With several programs behind it, it goes to the next one when one does
- * not take the connection, as a load balancer does; what was handed on once is never handed on twice.
+ * not take the connection, as a load balancer does. What changes something, and a call that waits, is never handed on twice.
  */
 export interface Failure { status: number; headers?: Record<string, string>; body?: string }
 
@@ -45,11 +45,13 @@ export class Way {
     const { instead } = this.options
     for (const name of instead ? [...OF_THE_HOP, 'accept-encoding'] : OF_THE_HOP) headers.delete(name)
     const body = request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.arrayBuffer()
+    // on a connection that was used before, `fetch` sends a request again when the program dies, and the next one would take it
+    const keepalive = (request.method === 'GET' || request.method === 'HEAD') && !search.includes('waitFor=')
     const from = this.next++
     for (let n = 0; n < this.behind.length; n++) {
       try {
         // what is packed stays packed, or its length would be a lie
-        const answer = await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false })
+        const answer = await fetch(`${this.behind[(from + n) % this.behind.length]}${pathname}${search}`, { method: request.method, headers, body, redirect: 'manual', decompress: false, keepalive })
         if (!instead || !answer.headers.get('content-type')?.includes('json')) return answer
         const own = new Headers(answer.headers)
         own.delete('content-length')

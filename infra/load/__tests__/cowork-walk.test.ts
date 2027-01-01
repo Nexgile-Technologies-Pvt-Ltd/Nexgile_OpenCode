@@ -77,6 +77,31 @@ describe('the way in front of a program', () => {
   })
 })
 
+test('what a program had when it died is not handed to the next one, which would let a call wait twice as long', async () => {
+  const seen: string[] = []
+  const serve = (name: string) => Bun.serve({ hostname: '127.0.0.1', port: 0, idleTimeout: 0, async fetch(request) {
+    const { pathname, search } = new URL(request.url)
+    if (pathname !== '/') {
+      seen.push(`${name} ${request.method} ${pathname}${search}`)
+      await Bun.sleep(1_000)
+    }
+    return new Response(name)
+  } })
+  for (const [method, path] of [['GET', '/thread?waitFor=change&seconds=50'], ['POST', '/message']] as const) {
+    seen.length = 0
+    const [a, b] = [serve('a'), serve('b')]
+    const way = new Way([a, b].map(({ port }) => `http://127.0.0.1:${port}`))
+    ends.push(() => way.close(), () => a.stop(true), () => b.stop(true))
+    // the connections are ones that were used before, as in a walk
+    for (let i = 0; i < 4; i++) await (await fetch(way.address)).text()
+    const answer = fetch(`${way.address}${path}`, { method, ...(method === 'POST' && { body: 'x' }) })
+    while (seen.length === 0) await Bun.sleep(5)
+    await a.stop(true)
+    expect([method, (await answer).status]).toEqual([method, 502])
+    expect(seen).toEqual([`a ${method} ${path}`])
+  }
+})
+
 test('the log of the database says which question read a whole table', () => {
   const plan = (text: string, node: object) => `2026-12-31 21:00:00 UTC [77] LOG:  duration: 12.345 ms  plan:\n\t${JSON.stringify({ 'Query Text': text, Plan: node }, null, 1).replaceAll('\n', '\n\t')}\n`
   const whole = { 'Node Type': 'Aggregate', 'Plan Rows': 1, Plans: [{ 'Node Type': 'Seq Scan', 'Relation Name': 'jobs', 'Plan Rows': 9 }] }
