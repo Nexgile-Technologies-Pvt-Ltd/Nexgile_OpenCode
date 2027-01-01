@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { DataNote, SpecTerm, type OnCompanyMap } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { promptTerms, type TermsEnv, usableTerms } from '../../../specs/terms.ts'
+import { DBT } from '../../models/__tests__/models-world.ts'
+import { sourceKeyOf } from '../store.ts'
 import { modelThat, type NotesWorld, notesWorld } from './notes-world.ts'
 
 const IN_90 = 'A customer with a paid order in the last 90 days.'
@@ -142,6 +144,22 @@ test('for somebody who may not ask the source, and for a guest, a term is what i
   expect(JSON.stringify(await terms(of, n.P.editor))).not.toContain('net-turnover')
   // they change it as before, and hear nothing of an entry
   expect(SpecTerm.parse(await n.ok(save(of, saved(hidden, { meaning: 'Without any tax.' }))))).toMatchObject({ meaning: 'Without any tax.' })
+})
+
+test('a number that names a table nobody goes by any more says nothing, and its term shows its own words again', async () => {
+  const of = await n.project('SHOP')
+  await n.bring(DBT)
+  const order = await n.entry('object/order')
+  const key = await inOrg(async (tx) => (await sourceKeyOf(tx, sales))!)
+  await n.ok(n.app.call(n.P.editor, 'POST', n.at('/entries/object/order'), { decision: 'change', revision: order.revision, content: { ...order.content, questions: { connection: key, rows: [{ who: 'role:sales', all: true }] } } }))
+  for (const name of ['object/order', 'number/turnover']) await n.approve(name)
+  const own = await n.term('turnover', 'What all orders bring in.', { project: of })
+  await n.read(modelThat({ compares: { 'What all orders bring in.': 'same' } }))
+  expect(short((await term(of, own.id)).map)).toEqual(['taken_over', 'number/turnover', expect.any(String), expect.any(String)])
+  const { revision } = await n.entry('object/order')
+  await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/object/order'), { decision: 'stop', revision, note: 'The table is not filled any more.' }))
+  const now = await term(of, own.id)
+  expect([now.meaning, short(now.map)]).toEqual(['What all orders bring in.', ['proposed', 'number/turnover', null, null]])
 })
 
 test('a term that belongs to an entry is in the list "Who uses it" of that one, until it does not any more', async () => {

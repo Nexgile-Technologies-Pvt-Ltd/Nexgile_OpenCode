@@ -50,7 +50,6 @@ export default function NotesPage() {
   const [counts, setCounts] = useState<CompanyNotes['counts'] | null>(null)
   const [isOff, setOff] = useState(false)
   const [said, setSaid] = useState('')
-  const saying = useRef<HTMLParagraphElement>(null)
   const go = (next: { state?: CompanyNoteState | null; query?: string }) => navigateShell(notesPath(slug, { state, query, entry, ...next }), { replace: true })
   const latest = useRef(go)
   latest.current = go
@@ -80,7 +79,7 @@ export default function NotesPage() {
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 p-4 font-sans sm:px-6" data-notes-page={total}>
       <section aria-labelledby={`${id}-title`} className="@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-3 sm:p-4">
-        <p><ShellLink href={sourcesPath(slug)} className={LINK} data-notes-back="">{t('companyMap.notes.back')}</ShellLink></p>
+        <p><ShellLink href={sourcesPath(slug)} className={`${LINK} inline-flex min-h-7 items-center text-label-sm pointer-coarse:min-h-11`} data-notes-back="">{t('companyMap.notes.back')}</ShellLink></p>
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('companyMap.notes.title')}</h2>
           {!isNothing && <ListSearch label={t('companyMap.notes.search')} value={text} onChange={setText} />}
@@ -98,7 +97,7 @@ export default function NotesPage() {
             ))}
           </fieldset>
         )}
-        <p ref={saying} tabIndex={-1} role="status" className="text-label-sm text-secondary outline-none empty:sr-only" data-note-said="">{said}</p>
+        <p role="status" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
         {rows.error !== null && <NotRead error={rows.error} reading={rows.reading} onRetry={rows.again} describe={noteProblem} />}
         {items === null && rows.error === null && <LoadingRows label={t('companyMap.notes.loading')} />}
         {items?.length === 0 && !rows.isOther && <ListEmpty icon={FileText} title={t(isNothing ? 'companyMap.notes.none.title' : 'companyMap.notes.none.found')}>{isNothing && t('companyMap.notes.none.about')}</ListEmpty>}
@@ -118,7 +117,7 @@ export default function NotesPage() {
                     {(note.state === 'differs' || note.state === 'own') && note.entry.text !== null && <>: <q dir="auto">{note.entry.text}</q></>}
                   </p>
                 )}
-                <NoteActions note={note} client={platform} orgId={orgId} onChanged={changed} said={saying} />
+                <NoteActions note={note} client={platform} orgId={orgId} onChanged={changed} />
               </li>
             ))}
           </ul>

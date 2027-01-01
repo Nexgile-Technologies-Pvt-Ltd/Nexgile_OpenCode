@@ -6,13 +6,17 @@
  * Skipped without DEEPSEEK_API_KEY, which is read from the environment and never printed. It prints what each question took, and the sum. All of it costs a few cents:
  *
  *   bun test ./apps/platform-api/test/company-map-ask-deepseek.integration.ts
+ *
+ * `MAP_ASK_WITH=map`: the notes of the company are entries of the company map before anybody asks (CMP-6): the same model reads them, and somebody else approves each.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
-import { MapAnswer, type MapAskBody, MapAskLine } from '@nexgile/platform-client'
+import { CompanyMapEntry, CompanyNotes, MapAnswer, type MapAskBody, MapAskLine } from '@nexgile/platform-client'
 import { isRight, openCompany, type CompanyQuestion, type ShopCompany } from '../../../infra/dev/fake-warehouses/shop-company.ts'
 import pg from 'pg'
 import { dataWorld, HERE, PASSWORD, type DataWorld } from '../src/data-connections/__tests__/data-world.ts'
+import { notesEnv } from '../src/company-map/notes/jobs.ts'
+import { readNotes } from '../src/company-map/notes/read.ts'
 import { dataEnv, type DataEnv } from '../src/data-connections/env.ts'
 import type { Person, WorldApp } from './helpers/two-orgs.ts'
 
@@ -70,6 +74,22 @@ const tokens = async () => {
   const rows = await x.w.t.admin<{ meter: string; n: number }[]>`select meter, sum(quantity)::int as n from usage_events where meter like 'ai.tokens.%' group by meter order by meter`
   return rows.map((row) => `${row.meter.slice('ai.tokens.'.length)} ${row.n}`).join(', ')
 }
+/** What people wrote is in the company map, and counts there. */
+async function intoTheMap(): Promise<void> {
+  const map = `/api/v1/orgs/${x.A}/company-map`
+  const { run, ...made } = await readNotes(notesEnv(app.deps), x.A, AbortSignal.timeout(300_000))
+  const read = async (path: string): Promise<unknown> => JSON.parse((await app.call(x.P.admin, 'GET', `${map}/${path}`)).text)
+  const notes = async () => CompanyNotes.parse(await read('notes?limit=100'))
+  for (const key of new Set((await notes()).items.flatMap(({ state, entry }) => (state === 'proposed' && entry ? [`${entry.kind}/${entry.id}`] : [])))) {
+    const { digest: seen, revision } = CompanyMapEntry.parse(await read(`entries/${key}`))
+    const said = await app.call(x.P.admin, 'POST', `${map}/entries/${key}`, { decision: 'approve', seen, revision })
+    if (said.status !== 200) throw new Error(`${key} was not approved: ${said.text}`)
+  }
+  const { items, counts } = await notes()
+  console.log(`in the map: ${JSON.stringify({ ...made, questions: run?.questions ?? 0 })} ${JSON.stringify(counts)}`)
+  for (const { about, state, why, entry, text } of items) console.log(`  ${state} ${why ?? ''} ${entry ? `${entry.kind}/${entry.id}` : ''} ${JSON.stringify(about)} ${text.slice(0, 90)}`)
+  expect(counts.proposed + counts.unread).toBe(0)
+}
 const forget = () => x.w.t.admin`delete from company_map_asked`
 
 describe.skipIf(!KEY)('Ask with a real model', () => {
@@ -99,6 +119,7 @@ describe.skipIf(!KEY)('Ask with a real model', () => {
     }
     const made = await app.call(x.P.admin, 'POST', `/api/v1/orgs/${x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: KEY })
     if (made.status !== 201) throw new Error(`the connection was not made: ${made.status}`)
+    if (process.env.MAP_ASK_WITH === 'map') await intoTheMap()
   }, 180_000)
   afterAll(async () => {
     env?.sessions.close()

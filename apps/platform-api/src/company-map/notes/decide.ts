@@ -1,7 +1,7 @@
 /**
  * What people do about a note or a term beside the company map (CMP-6, docs/cloud/company-map-notes.md): say which of two meanings is right, or ask whoever wrote the other one.
  *
- * Whoever may approve in the map decides, for an entry that they see whole and a note that they may read. When the note is right, its words go into the entry as a draft in the name of whoever
+ * Whoever may approve in the map decides, for an entry that they see (a word, a number and a rule are seen whole or not at all, parts.ts) and a note that they may read. When the note is right, its words go into the entry as a draft in the name of whoever
  * wrote them, and somebody approves it as every other draft: nothing here makes a text count. Whoever wrote one of the two hears what was decided, with no word of a place that is not for them.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -63,7 +63,6 @@ export async function decideNote(env: DecideEnv, tx: OrgTx, act: Decider, id: st
   const { row, entry } = await held(tx, viewer, id)
   if (row.version !== expectedVersion) throw conflict('version_conflict', 'Somebody decided about this, or changed it, since you opened it. Look at it again.', { currentVersion: row.version })
   if (!entry) throw conflict('out', 'Its entry is not in the company map any more, so there is nothing to decide.')
-  if (entry.more) throw new ApiError('forbidden', 'There is more in this entry than you may see. Somebody who may ask all of its sources has to decide.')
   const at = new Date(env.now())
   let digest: string | null = null
   if (right === 'this') {
@@ -78,11 +77,11 @@ export async function decideNote(env: DecideEnv, tx: OrgTx, act: Decider, id: st
   return noteView((await held(tx, viewer, id)).row, viewer, await seenEntry(tx, viewer, entry), await namesOfPeople(tx, [person.userId, row.askedBy]))
 }
 
-/** Both hear of it: whoever wrote the note, and whoever wrote the entry or is responsible for it. Each of them gets a link to what they may see, and nothing of what they may not. */
+/** Both hear of it: whoever wrote the note, and whoever wrote the entry or is responsible for it. Each of them gets a link to what they may see, and nothing of what they may not. Nobody is told of what they did themselves (the notifier leaves out `actorId`). */
 async function tellWriters({ notifier }: DecideEnv, tx: OrgTx, { person }: Decider, { row, entry, right, at }: { row: SeenRow; entry: SeenEntry; right: CompanyNoteChoice; at: Date }): Promise<void> {
   const written = await readEntry(tx, entry)
   const ofEntry = [...(written?.writers ?? []), personIdIn(entry.content.owner)]
-  const people = [...new Set([row.writerId, ...ofEntry].filter((one): one is string => one !== null))].filter((one) => one !== person.userId)
+  const people = [...new Set([row.writerId, ...ofEntry].filter((one): one is string => one !== null))]
   const here = await membersAmong(tx, people)
   const actorName = (await namesOfPeople(tx, [person.userId]))(person.userId)?.name ?? null
   for (const userId of people) {

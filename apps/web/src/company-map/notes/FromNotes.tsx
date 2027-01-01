@@ -2,7 +2,7 @@
  * "Where it comes from" on the page of an entry (CMP-6): each note and each term about the same word, what became of it, and the places that the entry names itself. What says something else
  * stands first, because somebody has to decide about it.
  */
-import { useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileText } from 'lucide-react'
 import type { CompanyNote, CompanyNotes } from '@nexgile/platform-client'
@@ -56,7 +56,6 @@ export function FromNotes({ entry, read, client, orgId, allHref, onChanged }: Fr
   const mapText = useMapText()
   const id = useId()
   const [said, setSaid] = useState('')
-  const saying = useRef<HTMLParagraphElement>(null)
   const { value, error, reading, again, put, isOther } = read
   const page = isOther ? null : value
   const items = page?.items ?? []
@@ -75,7 +74,7 @@ export function FromNotes({ entry, read, client, orgId, allHref, onChanged }: Fr
         <h3 id={id} className="text-label font-semibold">{mapText('studio.map.part.source')}</h3>
         {open > 0 && <span className={`${CHIP} bg-destructive-tint text-destructive`} data-contradictions={open}>{t('companyMap.notes.contradictions', { count: open, number: formatNumber(open) })}</span>}
       </div>
-      <p ref={saying} tabIndex={-1} role="status" className="text-label-sm text-secondary outline-none empty:sr-only" data-note-said="">{said}</p>
+      <p role="status" className="text-label-sm text-secondary empty:sr-only" data-note-said="">{said}</p>
       {error !== null && <NotRead error={error} reading={reading} onRetry={again} describe={noteProblem} />}
       {!page && error === null && <LoadingRows label={t('companyMap.notes.loading')} />}
       {items.length > 0 && (
@@ -87,14 +86,14 @@ export function FromNotes({ entry, read, client, orgId, allHref, onChanged }: Fr
                 <p className="min-w-0 flex-1 text-label wrap-anywhere"><span className="text-secondary">{whereWords(t, note)}:</span> <q dir="auto">{note.text}</q></p>
                 <div className="flex min-w-0 flex-col items-start gap-2 @[40rem]:max-w-[45%] @[40rem]:items-end">
                   <NoteState note={note} />
-                  <NoteActions note={note} client={client} orgId={orgId} onChanged={changed} said={saying} className="@[40rem]:items-end" />
+                  <NoteActions note={note} client={client} orgId={orgId} onChanged={changed} className="@[40rem]:items-end" />
                 </div>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {total > items.length && <p><ShellLink href={allHref} className={LINK} data-all-of-entry="">{t('companyMap.notes.all', { count: total, number: formatNumber(total) })}</ShellLink></p>}
+      {total > items.length && <p><ShellLink href={allHref} className={`${LINK} inline-flex min-h-7 items-center text-label-sm pointer-coarse:min-h-11`} data-all-of-entry="">{t('companyMap.notes.all', { count: total, number: formatNumber(total) })}</ShellLink></p>}
       {origins.length > 0 && <ul role="list" className={`flex min-w-0 flex-col gap-4 ${items.length > 0 ? 'border-t border-border pt-3' : ''}`}>{origins.map((source, index) => <Origin key={index} source={source} />)}</ul>}
       {page && items.length === 0 && entry.origins.length === 0 && <p>{mapText('studio.map.refused.no_source')}</p>}
     </section>

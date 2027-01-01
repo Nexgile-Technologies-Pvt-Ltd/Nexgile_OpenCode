@@ -1,8 +1,7 @@
 /** One note or term beside the company map (CMP-6): what it says, where it stands, what became of it, and what the person can do about it. */
-import { useRef, useState, type RefObject } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type CompanyNote, type CompanyNoteChoice } from '@nexgile/platform-client'
-import { focusSoon } from '@nexgile/ui/focus-soon'
 import { Refused } from '../../cloud/data/parts'
 import { useStep } from '../../cloud/use-step'
 import { formatDate } from '../../format'
@@ -34,16 +33,13 @@ export interface NoteActionsProps {
   orgId: string
   /** It is another one now: after a decision, after a question, and when somebody else was faster. */
   onChanged(next: CompanyNote | null, said: string | null, right?: CompanyNoteChoice): void
-  /** What says that it is done. It has the focus when the row leaves the list, because the list shows only what waits. */
-  said: RefObject<HTMLElement | null>
   className?: string
 }
 
-/** What was decided and asked already, and the buttons for the rest. */
-export function NoteActions({ note, client, orgId, onChanged, said, className = '' }: NoteActionsProps) {
+/** What was decided and asked already, and the buttons for the rest. The focus stays at its place: on its own button, or on the next row when this one leaves the list (`keepFocusIn`). */
+export function NoteActions({ note, client, orgId, onChanged, className = '' }: NoteActionsProps) {
   const { t } = useTranslation()
   const [isOpen, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
   const { busy, error, run } = useStep()
   const { writer, decided, asked, may } = note
   const word = aboutWords(note)
@@ -56,8 +52,6 @@ export function NoteActions({ note, client, orgId, onChanged, said, className = 
       const { note: next } = await client.call('companyMapNotes.ask', { params: { orgId, noteId: note.id! }, body: {} }, { idempotencyKey: key.current })
       key.current = null
       onChanged(next, t('companyMap.notes.done.asked', { name }))
-      // its button is gone
-      focusSoon(() => root.current ?? said.current)
     } catch (refused) {
       if (noteProblem(refused).isOld) onChanged(null, null)
       throw refused
@@ -71,7 +65,7 @@ export function NoteActions({ note, client, orgId, onChanged, said, className = 
   const hasButtons = isToDecide(note) || isAsking
   if (!hasButtons && facts.length === 0 && error === null && !isOpen) return null
   return (
-    <div ref={root} tabIndex={-1} className={`flex min-w-0 flex-col gap-2 outline-none ${className}`} data-note-actions="">
+    <div className={`flex min-w-0 flex-col gap-2 ${className}`} data-note-actions="">
       {facts.length > 0 && <p className="text-label-sm text-secondary wrap-anywhere" data-note-facts="">{facts.join(' ')}</p>}
       {hasButtons && (
         <div className="flex min-w-0 flex-wrap gap-2">
@@ -83,7 +77,7 @@ export function NoteActions({ note, client, orgId, onChanged, said, className = 
       {isOpen && isToDecide(note) && (
         <DecideDialog
           note={note} client={client} orgId={orgId} onClose={() => setOpen(false)} onOld={() => onChanged(null, null)}
-          onDecided={(next, right) => { setOpen(false); onChanged(next, t(`companyMap.notes.done.${right}`), right); focusSoon(() => root.current ?? said.current) }}
+          onDecided={(next, right) => { setOpen(false); onChanged(next, t(`companyMap.notes.done.${right}`), right) }}
         />
       )}
     </div>

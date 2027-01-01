@@ -14,6 +14,7 @@ import { expect, signInAs, signInEnds, test } from './support/fixtures.ts'
 import { layoutProblems } from './support/layout.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
+import { budgetCounts, percentile } from './support/perf.ts'
 import { recordUnsafeApiCalls } from './support/session-checks.ts'
 import { expectFocusInSight, expectNoSidewaysScroll } from './studio/support/studio.ts'
 
@@ -38,6 +39,8 @@ test.afterEach(async ({ page, org }) => {
   if (places) await closeShop(places.shop)
   places = undefined
 })
+/** Letters alone: two words that differ in a number would be told apart by it. */
+const wordOf = (n: number): string => [...String(n).padStart(4, '0')].map((one) => 'abcdefghij'[Number(one)]).join('')
 /** A word of 60 letters has to be broken somewhere. */
 const problems = async (page: Page) => (await layoutProblems(page)).filter(({ kind, text }) => !(kind === 'broken word' && /w{20}|v{20}/.test(text)))
 
@@ -106,7 +109,8 @@ test('every script and length, two projects with two meanings, by the keyboard a
   await expect(page.locator('[data-note-said]')).toHaveText(words('done.both'))
   await expect(page.locator('[data-note]')).toHaveCount(1)
   expect(calls.filter(({ url }) => url.includes('/company-map/notes/'))).toHaveLength(1)
-  await expect(page.locator('[data-note-said]')).toBeFocused()
+  // the decided one left the list, and the keyboard is on the next one
+  await expect(page.locator('[data-note]:focus-within')).toHaveCount(1)
   await page.unrouteAll({ behavior: 'wait' })
   // in Finance it means something else from now on, and the map says so to whoever looks at the entry
   await openEntry(page, org, KEY)
@@ -171,4 +175,39 @@ test('a personal space: the one person decides about their own, and no word is a
   } finally {
     await context.close()
   }
+})
+
+test('@speed a list of 1,000 notes, each with its entry, stands within a second and finds one', async ({ page, org }) => {
+  test.setTimeout(600_000)
+  places = await withPlaces(page, org)
+  const { connectionId } = places
+  const client = platformClient(page.request)
+  const params = { orgId: org.id, connectionId }
+  for (let from = 0; from < 1_000; from += 20) await Promise.all(Array.from({ length: 20 }, (_, n) => client.call('data.addNote', { params, body: { about: { term: `Word ${wordOf(from + n)}` }, note: `What people of the shop mean by it, in the sense of number ${from + n}.` } })))
+  await expect.poll(async () => (await client.call('companyMapNotes.list', { params: { orgId: org.id }, query: { limit: 1 } })).counts.proposed, { timeout: 240_000, intervals: [2_000] }).toBe(1_000)
+  const times: Record<'page' | 'entry' | 'find', number[]> = { page: [], entry: [], find: [] }
+  for (let n = 0; n < 20; n += 1) {
+    for (const [kind, path, stands] of [['page', notesPath(org), '[data-note]'], ['entry', `/o/${org.slug}/map/entries?entry=word/word-${wordOf(700 + n)}`, '[data-entry-part="source"] [data-note]']] as const) {
+      await page.goto('about:blank')
+      await page.goto(path, { waitUntil: 'commit' })
+      times[kind].push(await page.evaluate(async (stands) => {
+        while (!document.querySelector(stands)) await new Promise(requestAnimationFrame)
+        return Math.round(performance.now())
+      }, stands))
+    }
+    await page.goto(notesPath(org))
+    await expect(page.locator('[data-note]').first()).toBeVisible()
+    times.find.push(await page.getByRole('searchbox').evaluate(async (box, words) => {
+      const begun = performance.now()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, words)
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+      const isFound = () => { const all = document.querySelectorAll('[data-note]'); return all.length === 1 && all[0]!.textContent!.includes(words) }
+      while (!isFound()) await new Promise(requestAnimationFrame)
+      return Math.round(performance.now() - begun)
+    }, `number ${700 + n}.`))
+  }
+  const p95 = Object.fromEntries(Object.entries(times).map(([kind, all]) => [kind, percentile(all, 0.95)])) as Record<keyof typeof times, number>
+  console.log('p95 in ms', JSON.stringify(p95))
+  if (!await budgetCounts(page)) return
+  for (const one of [p95.page, p95.entry, p95.find]) expect(one).toBeLessThan(1_000)
 })
