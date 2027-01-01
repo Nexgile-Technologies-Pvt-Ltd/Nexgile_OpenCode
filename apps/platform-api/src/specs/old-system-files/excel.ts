@@ -84,6 +84,17 @@ function cell(at: string, value: Cell, style: number, goesOn: string): string {
   return `<c r="${at}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${cellText(value, goesOn)}</t></is></c>`
 }
 
+/** In signs: a sheet of up to this width is made small enough for one page across (landscape), at half its size at most. */
+const ACROSS = 300
+const fitsAcross = (columns: readonly Column[]): boolean => columns.reduce((all, c) => all + (c.isHidden ? 0 : c.width), 0) <= ACROSS
+
+/** What stands on each printed page of a table: its head row, and beside a part of a wider one the first column, which says what a row is. */
+function printTitles({ name, columns }: Sheet, index: number): string {
+  if (columns.every((c) => c.title === null)) return ''
+  const sheet = `'${xml(name.replaceAll("'", "''"))}'!`
+  return `<definedName name="_xlnm.Print_Titles" localSheetId="${index}">${fitsAcross(columns) ? '' : `${sheet}$A:$A,`}${sheet}$1:$1</definedName>`
+}
+
 function sheetXml({ columns, rows }: Pick<Sheet, 'columns' | 'rows'>, goesOn: string, isFirst: boolean): string {
   const hasHead = columns.some((c) => c.title !== null)
   const names = columns.map((_, i) => columnName(i))
@@ -93,6 +104,7 @@ function sheetXml({ columns, rows }: Pick<Sheet, 'columns' | 'rows'>, goesOn: st
   const last = `${names.at(-1)}${rows.length + (hasHead ? 1 : 0)}`
   return [
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+    fitsAcross(columns) ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '',
     `<dimension ref="A1:${last}"/>`,
     `<sheetViews><sheetView${isFirst ? ' tabSelected="1"' : ''} workbookViewId="0">${hasHead ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews>`,
     `<cols>${columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width}" customWidth="1"${c.isHidden ? ' hidden="1"' : ''}/>`).join('')}</cols>`,
@@ -158,9 +170,10 @@ export function writeExcel({ title, at, sheets, goesOn }: Workbook): Uint8Array<
     'docProps/core.xml',
     `${HEAD}<cp:coreProperties xmlns:cp="${PACKAGE}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(title)}</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">${time}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${time}</dcterms:modified></cp:coreProperties>`,
   )
+  const titles = all.map(printTitles).join('')
   add(
     'xl/workbook.xml',
-    `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${OFFICE}"><sheets>${all.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${OFFICE}"><sheets>${all.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${titles && `<definedNames>${titles}</definedNames>`}</workbook>`,
   )
   add(
     'xl/_rels/workbook.xml.rels',

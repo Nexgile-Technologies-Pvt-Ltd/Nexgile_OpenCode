@@ -341,8 +341,11 @@ A spec whose name has letters of another script, such as 登录, has a folder ca
 has Latin letters only. The files you download are called after the name itself: `登录-requirements.md`, `登录.zip`.
 
 A zip holds exactly the paths and bytes an export would commit, the specs' `assets/` images included, with the
-folders of the project's first connected repository (or the defaults). The credential check applies as for an export. Each download is recorded in the
-project's activity and the audit log, with the number of files and bytes.
+folders of the project's first connected repository (or the defaults). The credential check applies as for an export.
+Each download is recorded in the project's activity and the audit log, with the number of files and bytes.
+
+The folder `.nexgile` begins with a dot, and macOS and Linux hide such a folder: the zip looks empty there. Whoever
+saves one on such a computer is told how to see it (⌘ Shift `.` in the Finder, Ctrl+H on Linux).
 
 ### Download as one file
 

@@ -8,7 +8,8 @@ import { ruleReasonRows, ruleReasons, wishesWithoutRule, type Viewer } from './r
 
 /** Rows of one sheet: more than a project may have rules, and as many tickets as are compared. */
 const MOST = 50_000
-const day = (d: string | null): Cell => d
+/** A day, and no text that looks like one: a filter by year finds it. */
+const day = (d: string | null): Cell => (d === null ? null : { day: d })
 
 const stateWord = (state: RuleReasonState, t: Translate): string => {
   switch (state) {

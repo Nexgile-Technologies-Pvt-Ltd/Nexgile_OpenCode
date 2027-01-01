@@ -10,6 +10,7 @@ import { platform } from '../../shell/platform'
 import { plainClick } from '../agent/chat/answer-changes'
 import { SpecsProblemNotice } from '../components/parts'
 import { fileNameOf } from '../file-name'
+import { sayIfHidden } from '../repo/hidden-folder'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type DownloadClient = Pick<PlatformClient, 'download'>
@@ -32,7 +33,9 @@ export async function saveDownload(get: DownloadLinkProps['get'], fallback: stri
   const file = await res.blob().catch((error: unknown) => {
     throw new PlatformApiError({ status: 0, code: 'network', message: `the file broke off (${error instanceof Error ? error.message : 'network error'})` })
   })
-  save(file, fileNameOf(res.headers.get('content-disposition'), fallback))
+  const name = fileNameOf(res.headers.get('content-disposition'), fallback)
+  save(file, name)
+  await sayIfHidden(file, name).catch(() => {})
 }
 
 export function DownloadLink({ href, get, fallback, className, children, client = platform, save = saveBlobAs, ...data }: DownloadLinkProps) {
