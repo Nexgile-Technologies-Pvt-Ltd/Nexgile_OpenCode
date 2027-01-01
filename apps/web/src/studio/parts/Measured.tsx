@@ -5,8 +5,8 @@ import { COST_LINES, COST_OF_ALL_PARTS, type CostLine, partGuide, TEST_SUITES, t
 import { formatBytes, formatDay, formatNumber } from '../../format'
 import { LINK } from '../changes/parts'
 
-const HEAD = 'py-2 pe-3 text-start align-bottom text-label-sm font-medium text-secondary'
-const CELL = 'border-t border-border py-2 pe-3 align-top text-label-sm'
+const HEAD = 'py-2 pe-1.5 sm:pe-3 text-start align-bottom text-label-sm font-medium text-secondary'
+const CELL = 'border-t border-border py-2 pe-1.5 sm:pe-3 align-top text-label-sm'
 
 function Card({ title, says, guide, children }: { title: string; says: string; guide: string; children(labelledBy: string): ReactNode }) {
   const { t } = useTranslation()
@@ -74,9 +74,9 @@ export function Cost({ measured = COST_OF_ALL_PARTS }: { measured?: typeof COST_
               return (
                 <tr key={line}>
                   <th scope="row" className={`${CELL} text-start font-normal`}>{t(`studio.parts.cost.line.${line}`)}</th>
-                  <td className={`${CELL} whitespace-nowrap tabular-nums`}>{shown(line, none)}</td>
-                  <td className={`${CELL} whitespace-nowrap tabular-nums ${all > allowed ? 'font-semibold text-[color:var(--destructive-text)]' : ''}`}>{shown(line, all)}</td>
-                  <td className={`${CELL} whitespace-nowrap tabular-nums text-secondary`}>{shown(line, allowed)}</td>
+                  <td className={`${CELL} tabular-nums sm:whitespace-nowrap`}>{shown(line, none)}</td>
+                  <td className={`${CELL} tabular-nums sm:whitespace-nowrap ${all > allowed ? 'font-semibold text-[color:var(--destructive-text)]' : ''}`}>{shown(line, all)}</td>
+                  <td className={`${CELL} tabular-nums sm:whitespace-nowrap text-secondary`}>{shown(line, allowed)}</td>
                 </tr>
               )
             })}

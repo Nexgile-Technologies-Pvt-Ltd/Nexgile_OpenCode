@@ -5,6 +5,7 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import type { NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_GROUPS } from '@nexgile/agent-spec/parts'
+import { expectRoomForThumbs } from '../../../../agent-console/e2e/support/thumbs.ts'
 import { setFlag } from '../../support/admin.ts'
 import { signedInRequestContext } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
@@ -97,6 +98,7 @@ export async function expectNoSidewaysScroll(page: Page, what: string): Promise<
   const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main, [data-shell-frame] > header')].map(e => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
   for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client + 1)
   await expectWholeWords(page, what)
+  await expectRoomForThumbs(page)
 }
 
 /**

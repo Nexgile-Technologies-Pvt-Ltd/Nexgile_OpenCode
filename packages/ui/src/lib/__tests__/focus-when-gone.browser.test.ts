@@ -106,6 +106,15 @@ describe.skipIf(typeof browser === 'string')('what has the focus after what had 
     expect(await focusedAfter(`by('run').focus(); by('view').replaceWith(html('<div><h2 id="versions">Versions</h2></div>'))`)).toBe('versions')
     expect(await focusedAfter(`${other} setTimeout(() => by('view').replaceWith(html('<div><h2 id="versions">Versions</h2></div>')), 200)`)).toBe('versions')
     expect(await focusedAfter(`${other} setTimeout(() => by('view').replaceWith(html('<div>A picture</div>')), 200)`)).toBe('title')
+    // in several parts: the heading that the page marks, also behind another one, but not one that stood there before
+    const parts = `html('<h2 id="all">Workflow</h2>'), html('<div><h3 id="step" tabindex="-1">Ask</h3></div>')`
+    expect(await focusedAfter(`by('run').focus(); by('view').replaceWith(${parts})`)).toBe('step')
+    expect(await focusedAfter(`by('view').after(html('<div><h2 id="beside" tabindex="-1">Notes</h2></div>')); by('run').focus(); by('view').replaceWith(${parts})`)).toBe('step')
+    expect(await focusedAfter(`by('view').after(html('<div><h2 id="beside" tabindex="-1">Notes</h2></div>')); by('run').focus(); by('view').replaceWith(html('<h2 id="all">Workflow</h2>'))`)).toBe('all')
+    // what stood beside it is gone as well
+    const two = `by('view').before(html('<h2 id="all">Workflow</h2>')); by('run').focus(); by('all').remove();`
+    expect(await focusedAfter(`${two} by('view').replaceWith(html('<div><p>Files</p><h2 id="files">Files</h2><h2 id="file" tabindex="-1">refund</h2></div>'))`)).toBe('file')
+    expect(await focusedAfter(`${two} by('view').replaceWith(html('<div id="view" data-view-loads>Loading</div>')); setTimeout(() => by('view').replaceWith(html('<div><h2 id="versions">Versions</h2></div>')), 200)`)).toBe('versions')
     // hidden while the next one loads, and shown again because the person went back at once
     expect(await focusedAfter(`by('run').focus(); by('view').hidden = true; by('view').after(html('<div id="wait" data-view-loads>Loading</div>')); setTimeout(() => { by('wait').remove(); by('view').hidden = false }, 100)`)).toBe('run')
     // the page can say which of its headings it is
@@ -119,6 +128,11 @@ describe.skipIf(typeof browser === 'string')('what has the focus after what had 
     expect(await focusedAfter(`by('ada').remove(); by('cem').remove(); by('take-ben').focus(); by('ben').remove()`)).toBe('list-title')
     // an entry that moves keeps it
     expect(await focusedAfter(`by('take-cem').focus(); by('people').prepend(by('cem'))`)).toBe('take-cem')
+  }, 60_000)
+
+  test('two entries of a list that go together, such as a person and what the person wrote: the next one that is left', async () => {
+    expect(await focusedAfter(`by('take-cem').focus(); by('ben').remove(); by('cem').remove()`)).toBe('take-ada')
+    expect(await focusedAfter(`by('take-ada').focus(); by('ben').remove(); by('ada').remove()`)).toBe('take-cem')
   }, 60_000)
 
   test('on a page that is slow to draw it does not wait for the next frame', async () => {

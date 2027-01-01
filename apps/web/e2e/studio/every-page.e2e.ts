@@ -1,13 +1,13 @@
 /**
  * Every page of Studio with all of its new parts on, held against the same demands (END-5, #2215): Back, Forward, a reload in the middle and a second tab show what was there, words that
- * somebody looked for stay in the address, and nothing slides or turns for somebody who wants less movement.
+ * somebody looked for stay in the address, nothing slides or turns for somebody who wants less movement, and a phone shows all of it with room for a thumb.
  */
 import type { Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { makeJudge } from './support/judges.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { leaveStudio, openStudio, othersAreDeleted, type StudioOrg } from './support/studio.ts'
+import { expectNoSidewaysScroll, leaveStudio, openStudio, othersAreDeleted, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -148,6 +148,23 @@ for (const part of PARTS) {
     expect([notices, await page.locator('#notices-of-the-test').evaluate((one) => getComputedStyle(one).transitionProperty)]).toEqual([true, 'none'])
     const found = searched.map((path) => path.slice(path.lastIndexOf('/')))
     expect(found).toEqual(expect.arrayContaining(part === 'a project' ? ['/tests?page=judges'] : ['/access', '/agents', '/store', '/ready', '/content-rules?view=sets&set=iso-27001']))
+  })
+}
+
+for (const part of PARTS) {
+  test(`${part}: on a phone each page is as wide as the window, without a broken word, and a thumb finds each button, field and link`, async ({ page, org }) => {
+    test.setTimeout(900_000)
+    const wrong: string[] = []
+    for (const path of await pagesOf(page, org, part)) {
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(path)
+      await isThere(page, path)
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        await expectNoSidewaysScroll(page, path).catch((error: Error) => wrong.push(`${path} at ${width}: ${error.message}`))
+      }
+    }
+    expect(wrong).toEqual([])
   })
 }
 
