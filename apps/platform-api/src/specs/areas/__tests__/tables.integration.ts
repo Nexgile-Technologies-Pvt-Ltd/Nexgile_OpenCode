@@ -24,6 +24,7 @@ afterAll(() => w?.close(), 60_000)
 const WITHOUT: Record<string, string> = {
   activity_events: 'about the organisation: people, workspaces, billing; what happens in a project is in spec_activity',
   audit_events: 'read by the organisation\'s Owners and Admins, who have a role on every project',
+  audit_names: 'what a thing of Studio was called, for the same readers of the audit log (END-5): the project is one of Studio, and whoever does not see it reads no name of it',
   data_exports: 'read by the person who asked for one, or by Owners and Admins',
   deletion_requests: 'read by the operators, and by Owners for the organisation',
   feature_comparison_features: 'ids only: the policy of feature_comparisons reads here which features it has, and hides the whole when one is hidden',

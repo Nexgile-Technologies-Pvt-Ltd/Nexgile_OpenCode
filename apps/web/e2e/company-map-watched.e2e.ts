@@ -5,7 +5,7 @@
  * - Who may not ask for the number sees no card, and never the watches of somebody else.
  * - An answer that fails, a sign-in that ends, two windows, ten presses at once, and a source that is away.
  * - The number means something else: the watch waits until somebody looked at its limit.
- * - 1440, 390 and 360 pixels, light and dark, the keyboard alone, and no serious finding of axe.
+ * - 1440, 390 and 360 pixels, a thumb, light and dark, the keyboard alone, and no serious finding of axe.
  *
  * The clock, the days of silence, twice in a row and 50 falls in a year: apps/platform-api/src/company-map/watched-numbers/__tests__. A goal that a number measures: company-map-goals.e2e.ts.
  */
@@ -21,6 +21,7 @@ import { expect, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { pressUntilFocused } from './support/keys.ts'
 import { layoutProblems } from './support/layout.ts'
 import { signInEnds, STAGING_DIR } from './support/people.ts'
+import { onPhone } from './support/phone.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { expectNoSidewaysScroll } from './studio/support/studio.ts'
@@ -264,7 +265,8 @@ test('a source that is away is no fall, and a number that means something else w
   await expect(row.locator('[data-watch-last]')).toContainText('25%')
 })
 
-test('on a wide screen, on a phone, in the dark and with the keyboard alone', async ({ page, org }) => {
+test('on a wide screen, on a phone, in the dark and with the keyboard alone', async ({ page, browser, org, addMember }) => {
+  await addMember(org, 'admin@acme.test', 'admin')
   await source!.yesterday(40, 30)
   await openNumber(page, org)
   // the keyboard alone: from the limit to the watch
@@ -283,6 +285,13 @@ test('on a wide screen, on a phone, in the dark and with the keyboard alone', as
   await pressUntilFocused(button(page, 'save'), 'Tab', 3)
   await page.keyboard.press('Enter')
   await expect(rows(page).locator('[data-watch-rule]')).toBeFocused()
+  // Escape closes what was opened last, and the keyboard is where it was
+  await pressUntilFocused(button(rows(page), 'take-out'), 'Tab', 8)
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('alertdialog').or(page.getByRole('dialog'))).toHaveCount(0)
+  await expect(button(rows(page), 'take-out')).toBeFocused()
   await lookNow(rows(page), 'first')
   await rows(page).locator('[data-watch-history] summary').click()
   await expect(rows(page).locator('[data-look="first"]')).toBeVisible()
@@ -293,18 +302,37 @@ test('on a wide screen, on a phone, in the dark and with the keyboard alone', as
   }
   await inBothThemes(page)
   for (const width of [390, 360]) {
-    await page.setViewportSize({ width, height: 844 })
-    for (const path of ['number', 'page'] as const) {
-      if (path === 'number') await openNumber(page, org)
-      else { await page.goto(watchedPath(org)); await expect(rows(page)).toHaveCount(1, { timeout: 30_000 }) }
-      if (await button(rows(page), 'change').count()) await button(rows(page), 'change').click()
-      for (const name of ['over', 'look', 'then'] as const) {
-        await openPart(page, name)
-        await expectNoSidewaysScroll(page, `${path} ${name} ${width}`)
-        expect(await layoutProblems(page)).toEqual([])
+    const context = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true, storageState: await page.context().storageState() })
+    const phone = await context.newPage()
+    try {
+      for (const path of ['number', 'page'] as const) {
+        if (path === 'number') await openNumber(phone, org)
+        else { await phone.goto(watchedPath(org)); await expect(rows(phone)).toHaveCount(1, { timeout: 30_000 }) }
+        const at = `${path} ${width}`
+        // a thumb hits everything, also what is there before the form is open
+        await rows(phone).scrollIntoViewIfNeeded()
+        expect([at, await onPhone(phone)]).toEqual([at, { wide: [], small: [] }])
+        if (await button(rows(phone), 'change').count()) await button(rows(phone), 'change').click()
+        for (const name of ['over', 'look', 'then'] as const) {
+          await openPart(phone, name)
+          await part(phone, name).scrollIntoViewIfNeeded()
+          await expectNoSidewaysScroll(phone, `${at} ${name}`)
+          expect(await layoutProblems(phone)).toEqual([])
+          expect([at, name, await onPhone(phone)]).toEqual([at, name, { wide: [], small: [] }])
+        }
+        // the list of names goes with Escape, and the form stays
+        const people = phone.locator('[data-watch-add="people"] input')
+        await people.fill('a')
+        await expect(phone.locator('[role="option"]').first()).toBeVisible({ timeout: 30_000 })
+        await people.press('Escape')
+        await expect(phone.locator('[role="option"]')).toHaveCount(0)
+        await expect(people).toBeFocused()
+        await expect(form(phone)).toBeVisible()
+        await expectNoSeriousViolations(phone)
+        if (width === 390) await shot(phone, `watched-phone-${path}`)
       }
-      await expectNoSeriousViolations(page)
-      if (width === 390) await shot(page, `watched-phone-${path}`)
+    } finally {
+      await context.close()
     }
   }
 })
