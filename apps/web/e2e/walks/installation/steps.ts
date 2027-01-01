@@ -109,12 +109,14 @@ export async function threadToPullRequest(page: Page, title = TASK): Promise<voi
   await page.getByRole('button', { name: `Start “${title}”` }).last().click({ timeout: 90_000 })
   await expect(cardState(page, title)).toHaveAttribute('data-thread-state', 'finished', { timeout: 180_000 })
   await card.locator('[data-pr-action="create_pr"]').click()
-  await expect(page.locator('[data-chat-kind="pr-card"]').last()).toHaveAttribute('data-pr-state', 'open', { timeout: 30_000 })
+  await expect(prCard(page, title)).toHaveAttribute('data-pr-state', 'open', { timeout: 30_000 })
 }
 
-/** A person merges the newest pull request of the workstream, with the button of its card. */
-export async function mergeNewest(page: Page): Promise<void> {
-  const card = page.locator('[data-chat-kind="pr-card"]').last()
+const prCard = (page: Page, title: string) => page.locator('[data-chat-kind="pr-card"]').filter({ hasText: title }).last()
+
+/** A person merges the pull request of a thread, with the button of its card. */
+export async function merge(page: Page, title = TASK): Promise<void> {
+  const card = prCard(page, title)
   await card.locator('[data-pr-action="merge_it"]').click({ timeout: 60_000 })
   await expect(card).toHaveAttribute('data-pr-state', 'merged', { timeout: 120_000 })
 }

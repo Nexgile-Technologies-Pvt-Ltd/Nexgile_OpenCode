@@ -517,7 +517,8 @@ On one machine, unpack the version into the same folder, which changes nothing y
 sh update.sh 2027.1.1        # forwards, and in the same way back: sh update.sh 2027.1.0
 ```
 
-The platform answers all the time. The front door is shut once for about half a second, which a page that is open bridges by itself, and the workspaces run on.
+The platform answers all the time. The front door is shut once for about half a second, which a page that is open bridges by itself, and the workspaces run on. A message that somebody
+sends in that very moment is refused: the page says so, and the words are back in the box.
 
 **Three versions back to today.** The check takes each of the three versions before with its own code, fills a database with it as people would, records the answers of its API, brings the database to
 this version and asks the same questions again: nothing may be missing or different. Then the version before starts on the new tables and has to answer and write as well.

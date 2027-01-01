@@ -17,7 +17,7 @@ import { Installation } from '../../../../../infra/single-customer/walk/installa
 import { TASK } from '../../../../../infra/single-customer/walk/model.ts'
 import { type Asked, COMPANY, SITE, type Seen } from '../../../../../infra/single-customer/walk/names.ts'
 import { ClosedNetwork } from '../../../../../infra/single-customer/walk/network.ts'
-import { APP, BROWSER_ARGS, comeIn, connectGitHub, connectModel, makeWorkspace, mergeNewest, pairMachine, personAt, threadToPullRequest } from './steps.ts'
+import { APP, BROWSER_ARGS, comeIn, connectGitHub, connectModel, makeWorkspace, merge, pairMachine, personAt, threadToPullRequest } from './steps.ts'
 
 const STATE = process.env.WALK_STATE ?? resolve(import.meta.dirname, '../../../../../infra/.data/single-customer/walk')
 const IS_PROXY = process.env.WALK_PROXY === '1'
@@ -100,7 +100,7 @@ test('its machine, its GitHub and its model are connected, and a workspace start
 test('a thread repairs the failing test, and a person merges its pull request', async () => {
   await openWorkspace()
   await threadToPullRequest(page)
-  await mergeNewest(page)
+  await merge(page)
 })
 
 test('the settings say which version runs and to whom it goes out, and a line closes at once', async () => {
@@ -167,7 +167,7 @@ test('a version that does not start changes nothing, the next one comes while ev
     await threadToPullRequest(page, `${TASK} (${number})`)
     expect(runner()).toBe(before)
   }
-  await mergeNewest(page)
+  await merge(page, `${TASK} (4)`)
 })
 
 test('the state of a while ago comes back, with its files, and a copy of the database comes back whole', async () => {
