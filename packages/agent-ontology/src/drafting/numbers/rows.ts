@@ -9,9 +9,9 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { idOfName, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { keyFields, type BusinessObject, type MapThing, type ObjectField, type Source, type ThingPart } from '@nexgile/agent-spec/schema'
 import { sentenceOf } from '../../across/with-model.ts'
-import { freeId, idFrom } from '../../entry/map.ts'
 import type { Find } from '../../entry/merge.ts'
 import { commentForModel, listOf, type DraftModelRequest } from '../../from-sql/model.ts'
+import { freeThing } from '../../from-queries/own-thing.ts'
 import { stemsOf, standsIn } from '../../papers/stems.ts'
 import type { NumbersGiven, NumbersQuestion } from './question.ts'
 import { isClosed, shownNames } from './shown.ts'
@@ -161,8 +161,20 @@ export function withRows(map: MapForNumbers, rows: readonly RowsOfOne[], called:
   }
   return result
 }
-/** A question names tables and things by their ids, so a thing never has that of a table. */
-const freeThing = (title: string, { things, objects }: MapForNumbers): string => { const id = idFrom(title, 'thing'); return [id, idFrom(`${title} as one`, 'thing')].find((one) => !Object.hasOwn(things, one) && !Object.hasOwn(objects, one)) ?? freeId(id, new Set([...Object.keys(things), ...Object.keys(objects)])) }
+
+/** What a person has to look at, for a thing of which nobody had spoken before these numbers needed it. */
+export function thingToFind(thing: MapThing, object: BusinessObject, { numbers, at }: { numbers: readonly string[]; at: string }): Find {
+  const source: Source = { kind: 'database', ref: object.questions!.connection, place: object.table ?? object.id, read_at: at, found_by: { method: 'key' } }
+  const of = [...new Set(numbers)].map((title) => `"${title}"`)
+  const named = of.length < 4 ? of : [...of.slice(0, 3), `${of.length - 3} more`]
+  return {
+    kind: 'thing', content: { id: thing.id, title: thing.title, in: thing.in, source } as Find['content'],
+    open: [{
+      kind: 'guess', code: 'thing_of_rows', field: 'in', risk: 'high', text: `Is each row of "${object.title}" one of what your company calls "${thing.title}"? Give it the name that people use.`,
+      reason: `${named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1)!}`} ${of.length === 1 ? 'needs' : 'need'} more than this table, and so a thing to which the other tables lead.`,
+    }],
+  }
+}
 
 /** What a person has to look at before it counts, for the thing that knows it now. */
 export function rowsToFind({ thing, rows, isNew }: { thing: MapThing; rows: RowsOfOne; isNew: boolean }, content: Record<string, unknown> | null, object: BusinessObject, { model, at }: { model: string; at: string }): Find {

@@ -342,7 +342,9 @@ export class Level implements Names<Sql> {
     const formula = new Formula(main, this, this.together, notes, this.together.engine).outside(rates.out(this.whole(sql, rows)), yes)
     if (columnsOf(formula).some(({ table }) => table === rates.found?.table)) throw new Untold('changes_values', rates.found!.table)
     this.countsOnce(formula, space, rates.found)
-    const tables = new Set(columnsOf(formula, space.when).map(({ table }) => table))
+    // `count(o.id)` of a query that names only its customers besides: what is counted are the orders. And a day is one of its own table
+    const over = functionsIn(formula).flatMap((one) => ('over' in one && typeof one.over === 'string' ? [one.over] : []))
+    const tables = new Set([...columnsOf(formula, space.when).map(({ table }) => table), ...over, ...(day ? [day.column.table] : [])])
     if (tables.size === 0) tables.add(main)
     for (const id of tables) { const needs = space.used.get(id)?.needs; if (needs) throw needs }
     for (const { table, join, needs } of space.used.values()) if (needs && join !== 'left' && table.id !== rates.found?.table) throw needs

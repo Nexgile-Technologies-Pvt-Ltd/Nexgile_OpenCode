@@ -60,6 +60,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.ownNames', isBeside: true, is: /^"(.+?)" comes from "(.+?)"\. "(.+?)" of "(.+?)" has names of its own for the same ones, such as (".+")\.$/,
     read: ([, field, of, other, where, names], language) => ({ field: field!, of: of!, other: other!, where: where!, names: quotedList(names!, language) }),
   },
+  {
+    key: 'dataAnswer.says.unexplained', isBeside: true, is: /^Nobody has explained (".+") of "(.+?)", and every row counts here, whatever stands there\.$/,
+    read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
+  },
   { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },

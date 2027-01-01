@@ -9458,6 +9458,7 @@
   "dataAnswer.says.partOf": "What “{{part}}” says about {{of}} stands here only for the rows that you may see there. For the others it is empty.",
   "dataAnswer.says.rowsWith": "Of “{{of}}” you may see only the rows with {{rule}}, and this answer is about those alone.",
   "dataAnswer.says.twice": "Rows of “{{table}}” with a key that another row has too: {{count}}. Only one row of each key counts here.",
+  "dataAnswer.says.unexplained": "Nobody has explained {{columns}} of “{{of}}”. Every row counts here, whatever stands there.",
   "dataAnswer.secondWay": "The second way of counting",
   "dataAnswer.secondWayBy": "The second way of counting: {{how}}",
   "dataAnswer.statement": "Statement",

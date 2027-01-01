@@ -8950,6 +8950,7 @@
   "dataAnswer.says.partOf": "“{{part}}”关于 {{of}} 的说明在这里只适用于你能看到的行。其他行为空。",
   "dataAnswer.says.rowsWith": "“{{of}}”中你只能看到满足 {{rule}} 的行，这个答案只涉及这些行。",
   "dataAnswer.says.twice": "“{{table}}”中键与其他行重复的行：{{count}}。这里每个键只计入一行。",
+  "dataAnswer.says.unexplained": "还没有人解释过“{{of}}”的{{columns}}。这里计入所有行，无论其中写的是什么。",
   "dataAnswer.secondWay": "第二种计数方式",
   "dataAnswer.secondWayBy": "第二种计数方式：{{how}}",
   "dataAnswer.statement": "陈述",

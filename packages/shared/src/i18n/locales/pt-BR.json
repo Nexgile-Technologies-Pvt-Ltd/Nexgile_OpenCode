@@ -9888,6 +9888,7 @@
   "dataAnswer.says.partOf": "O que “{{part}}” diz sobre {{of}} está aqui só para as linhas que você pode ver lá. Para as outras, fica vazio.",
   "dataAnswer.says.rowsWith": "De “{{of}}” você pode ver só as linhas com {{rule}}, e esta resposta é só sobre elas.",
   "dataAnswer.says.twice": "Linhas de “{{table}}” com uma chave que outra linha também tem: {{count}}. Só uma linha de cada chave conta aqui.",
+  "dataAnswer.says.unexplained": "Ninguém explicou {{columns}} de “{{of}}”. Aqui contam todas as linhas, não importa o que esteja escrito ali.",
   "dataAnswer.secondWay": "A segunda forma de contar",
   "dataAnswer.secondWayBy": "A segunda forma de contar: {{how}}",
   "dataAnswer.statement": "Extrato",

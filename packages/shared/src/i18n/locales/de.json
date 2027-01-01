@@ -9419,6 +9419,7 @@
   "dataAnswer.says.partOf": "Was „{{part}}“ über {{of}} sagt, steht hier nur für die Zeilen, die du dort sehen darfst. Für die anderen ist es leer.",
   "dataAnswer.says.rowsWith": "Von „{{of}}“ darfst du nur die Zeilen mit {{rule}} sehen, und diese Antwort handelt allein von ihnen.",
   "dataAnswer.says.twice": "Zeilen von „{{table}}“ mit einem Schlüssel, den auch eine andere Zeile hat: {{count}}. Hier zählt nur eine Zeile je Schlüssel.",
+  "dataAnswer.says.unexplained": "Niemand hat {{columns}} von „{{of}}“ erklärt. Hier zählt jede Zeile, was auch immer dort steht.",
   "dataAnswer.secondWay": "Die zweite Zählweise",
   "dataAnswer.secondWayBy": "Die zweite Zählweise: {{how}}",
   "dataAnswer.statement": "Abfrage",

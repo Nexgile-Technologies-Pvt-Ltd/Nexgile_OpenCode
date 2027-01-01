@@ -30,7 +30,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query('alter table sales.accounts add column left_on date'); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); grant select on sales.old_customers, sales.carriers, sales.offices to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1); update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); grant select on sales.old_customers, sales.carriers, sales.offices to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = dataEnv(app.deps)
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -1268,6 +1268,27 @@ test('amounts of one currency: the model hears once what has all of them, and th
   expect(model.asked).toHaveLength(2)
 })
 
+test('a code that nobody explained: the model hears once which column has it and looks at its values, and whoever counts everything says so on the card', async () => {
+  const { fields } = ENTRIES['object/account'] as { fields: object }
+  const gone = { type: 'string', title: 'Deleted flag', maxLength: 1, agents_may: ['show', 'group'] }
+  await w.change('object/account', { fields: { ...fields, gone } })
+  const [all, real] = [withMap({ query: 'SELECT count(*) AS customers FROM account', no_check: 'no other table has it' }), withMap({ query: 'SELECT count(*) AS customers FROM account WHERE gone IS NULL', no_check: 'no other table has it' })]
+  const says = 'Nobody has explained "Deleted flag" of "Account", and every row counts here, whatever stands there.'
+  model.reset(first([all], [['look_with_map', { title: 'The flags', query: 'SELECT gone, count(*) AS n FROM account GROUP BY gone' }]], [real]))
+  const { card } = (await ask('How many customers do we have?')).answer!
+  expect(told(model.asked[1])).toContain(`${says} Such a column can say that a row was deleted`)
+  expect(told(model.asked[2]).split('===').at(-1)).toContain('X')
+  expect([model.asked.length, card!.value, card!.says ?? []]).toEqual([3, String(CUSTOMERS - 7), []])
+  // it says nothing certain: the same query counts again, and the card says what was not looked at
+  model.reset(first([all], [all]))
+  const unsure = (await ask('How many accounts are there?')).answer!.card!
+  expect([model.asked.length, unsure.value, unsure.says]).toEqual([2, String(CUSTOMERS), [says]])
+  // somebody has written down what it means
+  await w.change('object/account', { fields: { ...fields, gone: { ...gone, description: 'X: the account was deleted.' } } })
+  model.reset(first([all]))
+  const explained = (await ask('How many accounts do we have in all?')).answer!.card!
+  expect([model.asked.length, explained.value, explained.says ?? []]).toEqual([1, String(CUSTOMERS), []])
+})
 test('the names of the ERP, where the CRM has others for the same regions: the model hears once which column has them, and the card says whose names stand there', async () => {
   const { fields } = ENTRIES['object/account'] as { fields: { region: object } }
   await w.change('object/account', { fields: { ...fields, region: { type: 'string', title: 'Region', enum: ['North', "South's"], agents_may: ['show', 'group', 'join'] } } })

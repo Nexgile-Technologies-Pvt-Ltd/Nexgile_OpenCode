@@ -10,6 +10,7 @@ import type { CheckedQuestion } from './check.ts'
 import type { AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { placeOf, saysWhichRow } from './things.ts'
+import { unexplainedIn } from './unexplained.ts'
 import { LOOKED_IN_MORE, sayUnusual } from './usual.ts'
 
 /**
@@ -184,5 +185,5 @@ export function slipsIn(text: string, question: CheckedQuestion, askable: Askabl
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : [...new Set((question.chosen ?? []).flatMap(({ tables }) => tables.map(({ id }) => id)))]
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
-  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable), ...unexplainedIn(text, question, askable)].filter((one) => one !== null)
 }

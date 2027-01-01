@@ -9888,6 +9888,7 @@
   "dataAnswer.says.partOf": "Ce que « {{part}} » dit de {{of}} ne vaut ici que pour les lignes que vous pouvez y voir. Pour les autres, c’est vide.",
   "dataAnswer.says.rowsWith": "De « {{of}} », vous ne pouvez voir que les lignes avec {{rule}}, et cette réponse ne porte que sur celles-ci.",
   "dataAnswer.says.twice": "Lignes de « {{table}} » dont la clé est aussi portée par une autre ligne : {{count}}. Une seule ligne par clé compte ici.",
+  "dataAnswer.says.unexplained": "Personne n’a expliqué {{columns}} de « {{of}} ». Ici, toutes les lignes comptent, quel que soit leur contenu à cet endroit.",
   "dataAnswer.secondWay": "La seconde méthode de comptage",
   "dataAnswer.secondWayBy": "La seconde méthode de comptage : {{how}}",
   "dataAnswer.statement": "Énoncé",

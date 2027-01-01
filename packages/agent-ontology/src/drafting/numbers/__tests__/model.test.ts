@@ -6,7 +6,8 @@ import { describe, expect, test } from 'bun:test'
 import { type MapForNumbers, Reach } from '@nexgile/agent-spec/meanings'
 import { LinkSchema, MapThingSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
-import { checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, withAllRows, withLimit, withoutRows } from '../index.ts'
+import { thingOfRows } from '../../../from-queries/index.ts'
+import { checkQuestion, evidenceOf, groupNumbers, isSame, measureIn, measuresOf, type ModelNumber, numbersQuestions, type NumbersGiven, numberToFind, openRows, placeOfModel, readCheck, readNumbers, sayRows, shareOfAll, shownSaid, thingToFind, withAllRows, withLimit, withThings, withoutRows } from '../index.ts'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'school', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:head', valid: { from: '2027-01-01', until: null } } as const
 const text = { type: 'string', agents_may: ['show'] }
@@ -43,6 +44,54 @@ const said = (one: Record<string, unknown>) => ({ name: 'a_number', is: '', titl
 const read = (numbers: readonly Record<string, unknown>[], { rates = null, given: own = given, found = new Map() }: { rates?: object | null; given?: NumbersGiven; found?: Parameters<typeof readNumbers>[1]['found'] } = {}) => readNumbers({ rates, numbers: numbers.map(said) }, { given: own, data, found })
 const one = (number: Record<string, unknown>, more: Parameters<typeof read>[1] = {}): ModelNumber => { const { numbers: [first], problems } = read([number], more); if (!first) throw new Error(JSON.stringify(problems)); return first }
 const problem = (number: Record<string, unknown>, more: Parameters<typeof read>[1] = {}): string => { const { numbers, problems } = read([number], more); return numbers.length > 0 ? `taken: ${numbers[0]!.said.formula}` : problems[0]!.problem }
+
+describe('a number that no thing of the map can hold', () => {
+  const bare: MapForNumbers = { ...map, things: {} }
+  const open: NumbersGiven = { ...given, map: bare, ownThing: (object) => thingOfRows(object, bare) }
+  const bills = { over: 'bill', title: 'Bills', where: 'not pupils.guest', day: 'sent_on' }
+
+  test('goes over the rows of its table, and nothing of its conditions is left out', () => {
+    const number = one(bills, { given: open })
+    expect(number).toMatchObject({ said: { thing: 'bill-as-one', formula: 'count()', where: 'not pupil_record.guest', day: 'sent_on' }, thing: { id: 'bill-as-one', title: 'Bill', in: { school: { object: 'bill', key: 'no' } } }, leftOut: [] })
+    // without it the number counts more, and says so
+    expect(one(bills, { given: { ...open, ownThing: undefined } })).toMatchObject({ said: { object: 'bill', formula: 'count()' }, thing: null, leftOut: ['not pupils.guest'] })
+    // the map has one already
+    expect(one(bills)).toMatchObject({ said: { thing: 'lesson', formula: 'count_different(bill.no)' }, thing: null })
+    // and what one table can say itself needs none
+    expect(one({ ...bills, where: '' }, { given: open })).toMatchObject({ said: { object: 'bill' }, thing: null })
+  })
+  test('the next ones go over the same thing, and a number of both finds it', () => {
+    const { numbers, problems } = read([
+      { ...bills, name: 'bills' }, { ...bills, name: 'late_bills', title: 'Late bills', where: 'late and not pupils.guest' }, { over: 'bill', name: 'all_late', title: 'All that are late', formula: 'count(late)' },
+      { over: 'bill', name: 'share_late', title: 'Share that is late', formula: '100 * late_bills / bills', unit: '%' },
+    ], { given: open })
+    expect(problems).toEqual([])
+    expect(numbers.map(({ id, said: { thing }, thing: made }) => [id, thing, made?.id ?? null])).toEqual([['bills', 'bill-as-one', 'bill-as-one'], ['late-bills', 'bill-as-one', null], ['all-late', 'bill-as-one', null], ['share-late', 'bill-as-one', null]])
+    // as they are read once more when the thing stands in the map
+    const wide = withThings(open, [numbers[0]!.thing!])
+    expect(read([{ ...bills, name: 'bills' }], { given: wide }).numbers[0]).toMatchObject({ said: numbers[0]!.said, thing: null })
+    // what was taken before brings its thing along
+    const later = readNumbers({ rates: null, numbers: [said({ over: 'bill', name: 'share_late', title: 'Share that is late', formula: '100 * late_bills / bills', unit: '%' })] }, { given: open, data, found: new Map(), before: numbers.slice(0, 2) })
+    expect(later.numbers[0]).toMatchObject({ said: { thing: 'bill-as-one' }, needs: ['late-bills', 'bills'] })
+  })
+  test('a table that can be no thing says what it always said', () => {
+    const fees = { over: 'bill', title: 'Fee of bills', formula: 'sum(lesson.fee)', where: 'state != "C"' }
+    expect(problem(fees, { given: { ...open, ownThing: () => null } })).toBe('Nothing that "bill" leads to has everything that it needs.')
+    // and one that is made lets nothing through that counts twice: a lesson has several bills
+    expect(problem(fees, { given: open })).not.toContain('taken')
+  })
+  test('a person reads for which numbers it was made', () => {
+    const { thing } = one(bills, { given: open })
+    const ask = (numbers: string[]) => thingToFind(thing!, map.objects.bill!, { numbers, at: '2027-01-01T00:00:00Z' })
+    expect(ask(['Bills'])).toMatchObject({
+      kind: 'thing', content: { id: 'bill-as-one', title: 'Bill', in: { school: { object: 'bill', key: 'no' } }, source: { kind: 'database', ref: 'school', place: 'school.bill', found_by: { method: 'key' } } },
+      open: [{ kind: 'guess', code: 'thing_of_rows', risk: 'high', reason: '"Bills" needs more than this table, and so a thing to which the other tables lead.' }],
+    })
+    expect(MapThingSchema.safeParse({ ...ask(['Bills']).content, state: 'draft', owner: ENTRY.owner, valid: ENTRY.valid }).success).toBe(true)
+    expect(ask(['A', 'B', 'A', 'C', 'D', 'E']).open![0]!.reason).toStartWith('"A", "B", "C" and 2 more need more')
+    expect(ask(['A', 'B']).open![0]!.reason).toStartWith('"A" and "B" need more')
+  })
+})
 
 describe('what the model is asked', () => {
   test('tables and columns have the names that people give them, and what nobody may read, and who is who, is not in it', () => {

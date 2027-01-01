@@ -46,6 +46,8 @@ export interface ModelNumber {
   said: SaidNumber
   /** Objects with what it needs of them, and only those that change. */
   objects: BusinessObject[]
+  /** The one of `ownThing` over which it goes. Null: the map has its thing, or it goes over a table. */
+  thing: MapThing | null
   measure: Measure
   /** The objects through whose rows it goes, the first one first. */
   tables: string[]
@@ -101,7 +103,7 @@ class NotTaken extends Error {}
 const stop = (why: string): never => { throw new NotTaken(why) }
 
 type ThingPart = MapThing['in'][string]
-interface HomeOfOne extends Home { where: string; leftOut: readonly string[] }
+interface HomeOfOne extends Home { where: string; leftOut: readonly string[]; /** Nobody has spoken of this thing yet. */ isNew?: true }
 
 export function readNumbers(json: Record<string, unknown>, { given, data, found, before = [] }: ReadingWith): ReadNumbers {
   const result: ReadNumbers = { numbers: [], problems: [], again: [] }
@@ -115,7 +117,9 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
     names.add(idOfName(name))
     return [{ said, id: idOfName(name) }]
   })
-  const reader = new Reader(given, data, found, taken, json.rates, waiting.map(({ said }) => said))
+  const all = waiting.map(({ said }) => said)
+  const readerWith = (things: readonly ModelNumber[]): Reader => new Reader(withThings(given, things.flatMap(({ thing }) => thing ?? [])), data, found, taken, json.rates, all)
+  let reader = readerWith(before)
   const not = (id: string, said: Record<string, unknown>, problem: string) => { result.problems.push({ name: nameOfId(id), problem }); result.again.push(said) }
   // a number of other numbers comes after them, in whatever order they were given
   for (let isMoving = true; isMoving && waiting.length > 0;) {
@@ -132,6 +136,8 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
         if ([...taken.values()].some((one) => calledIn(one.title, null).name === calledIn(number.title, null).name)) continue
         taken.set(id, number)
         result.numbers.push(number)
+        // the next one over the same table goes over that thing too
+        if (number.thing) reader = readerWith([...taken.values()])
       } catch (error) { if (!(error instanceof NotTaken)) throw error; not(id, said, error.message) }
     }
     waiting = waiting.filter((one) => !ready.includes(one))
@@ -139,6 +145,9 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
   for (const { said, id } of waiting) not(id, said, 'It is made of itself, over other numbers.')
   return result
 }
+/** As if the map had these things already. */
+export const withThings = <Of extends Pick<NumbersGiven, 'map'>>(given: Of, things: readonly MapThing[]): Of =>
+  (things.length === 0 ? given : { ...given, map: { ...given.map, things: { ...given.map.things, ...Object.fromEntries(things.map((one) => [one.id, one])) } } })
 /** With the limit that a person chose. Null: the map has changed, and nobody can work it out any more. */
 export function withLimit(number: ModelNumber, limit: string, map: MapForNumbers): ModelNumber | null {
   if (number.limit === null) return number
@@ -161,7 +170,7 @@ class Reader {
   private readonly reach: Reach
   /** The column with the day whose rate counts for every amount. Empty: nobody has said it. */
   private readonly rateDay: string
-  constructor(private readonly given: NumbersGiven, private readonly data: string, private readonly found: ReadingWith['found'], private readonly taken: ReadonlyMap<string, ModelNumber>, private readonly saidRates: unknown, all: readonly Record<string, unknown>[]) {
+  constructor(private readonly given: NumbersGiven, private readonly data: string, private readonly found: ReadingWith['found'], private readonly taken: ReadonlyMap<string, ModelNumber>, private readonly saidRates: unknown, private readonly all: readonly Record<string, unknown>[]) {
     this.sentences = new Map(given.sentences.map(({ id, text, word }) => [id, `${word}. ${text}`]))
     this.names = shownNames(given.map)
     this.reach = new Reach(given.map)
@@ -182,10 +191,12 @@ class Reader {
     if (formula === '') stop('"formula" is missing.')
     let why: NotTaken | null = null
     for (const home of this.homesOf(wordOf(said.over, 200), { formula, where, day: this.shorter(wordOf(said.day, 200)) })) {
-      try { return this.readOver(said, id, formula, home) } catch (error) { if (!(error instanceof NotTaken)) throw error; why ??= error }
+      try { return (home.isNew ? this.with(home.thing!) : this).readOver(said, id, formula, home) } catch (error) { if (!(error instanceof NotTaken)) throw error; why ??= error }
     }
     throw why ?? new NotTaken(`Nothing that "${wordOf(said.over, 200)}" leads to has everything that it needs.`)
   }
+
+  private with(thing: MapThing): Reader { return new Reader(withThings(this.given, [thing]), this.data, this.found, this.taken, this.saidRates, this.all) }
 
   /** `order_line.product.cost` is the cost of the product, and `pupil.pupil_no.is_guest` says it of the pupil. */
   private shorter(text: string): string {
@@ -261,7 +272,7 @@ class Reader {
     return {
       id, is, title, description: isOpen ? null : description,
       also: listOfWords(said.also).filter((word) => standsIn(this.data, word) && word.toLowerCase() !== title.toLowerCase()).slice(0, 5),
-      said: now, objects, measure: measureOf(number!, map.objects), tables: [...new Set([...(home.thing ? [] : [home.object.id]), ...number!.parts.map(({ object }) => object)])], sentences,
+      said: now, objects, thing: home.isNew ? home.thing : null, measure: measureOf(number!, map.objects), tables: [...new Set([...(home.thing ? [] : [home.object.id]), ...number!.parts.map(({ object }) => object)])], sentences,
       needs: [...new Set(inFormula.names.flatMap(({ name, isNumber }) => (isNumber ? [idOfName(name)] : [])))], leftOut: [...leftOut],
       limit: question === null ? null : { question, choices, formula: open(inFormula.text), where: inWhere && open(inWhere.text) },
       written: { over: wordOf(said.over, 200), formula: wordOf(said.formula), where: wordOf(said.where), day, unit: wordOf(said.unit, 20), rate: rates && (rates.day === null || rates.day === ownDay ? day : rates.named) }, raw: said,
@@ -272,7 +283,7 @@ class Reader {
 
   /**
    * A thing by its name, or a table. Over a table alone a number names only its own columns. One that needs another table goes over the thing to which its table belongs, and else over one to which each
-   * of its rows leads: an invoice to its order. When there is none, a mark such as "is a test account" of another table is left out, and the number says so. Any other condition is a part of what is counted, and nothing stands in for it.
+   * of its rows leads: an invoice to its order. When there is none, its rows become a thing of their own. Where they cannot, a mark such as "is a test account" of another table is left out, and the number says so. Any other condition is a part of what is counted, and nothing stands in for it.
    */
   private homesOf(over: string, { formula, where, day }: { formula: string; where: string; day: string }): HomeOfOne[] {
     const { map } = this.given
@@ -302,8 +313,10 @@ class Reader {
     // the thing that the number names itself comes first: the order of its lines, and not their product
     const named = new Set([formula, where, day].flatMap((text, at) => (namesInText(text, { over: 'thing', isFormula: at === 0 }) ?? []).flatMap(({ name }) => this.names.thing(name.slice(0, Math.max(0, name.indexOf('.'))))?.id ?? [])))
     const rankOf = ({ thing: one, length }: (typeof ways)[number]): number => length + (named.has(one.id) ? 0 : 100)
+    const mine = this.given.ownThing?.(object) ?? null
     return [
       ...ways.toSorted((one, other) => rankOf(one) - rankOf(other)).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ thing: way.thing, object, where, leftOut: [] })),
+      ...(mine ? [{ thing: mine, object, where, leftOut: [], isNew: true as const }] : []),
       // how much of a plan was reached goes over no row of its own, and a plan leads nowhere: it stands where one of its two numbers stands
       ...(where === '' && isOfOthers(formula) ? [...new Set(numbersIn({ formula }).flatMap((id) => this.taken.get(id)?.said.thing ?? []))].map((id): HomeOfOne => ({ thing: map.things[id]!, object: map.objects[map.things[id]!.in[leadingPart(map.things[id]!)]!.object]!, where, leftOut: [] })) : []),
       ...(all?.every((one) => isOwn(one, false) || this.isMark(one)) ? [{ ...alone, where: all.filter((one) => isOwn(one, false)).join(' and '), leftOut: all.filter((one) => !isOwn(one, false)) }] : []),

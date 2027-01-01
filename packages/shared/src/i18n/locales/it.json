@@ -9888,6 +9888,7 @@
   "dataAnswer.says.partOf": "Ciò che «{{part}}» dice su {{of}} qui vale solo per le righe che puoi vedere lì. Per le altre è vuoto.",
   "dataAnswer.says.rowsWith": "Di «{{of}}» puoi vedere solo le righe con {{rule}}, e questa risposta riguarda solo quelle.",
   "dataAnswer.says.twice": "Righe di «{{table}}» con una chiave che ha anche un’altra riga: {{count}}. Qui conta una sola riga per chiave.",
+  "dataAnswer.says.unexplained": "Nessuno ha spiegato {{columns}} di «{{of}}». Qui contano tutte le righe, qualunque cosa vi sia scritta.",
   "dataAnswer.secondWay": "Il secondo modo di contare",
   "dataAnswer.secondWayBy": "Il secondo modo di contare: {{how}}",
   "dataAnswer.statement": "Dichiarazione",

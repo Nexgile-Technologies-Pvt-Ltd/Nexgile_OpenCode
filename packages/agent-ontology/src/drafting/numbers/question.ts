@@ -39,6 +39,8 @@ export interface NumbersGiven {
   sourceOf(object: BusinessObject): string
   /** Whether the question may show it. Without this each object is shown that can be asked. */
   isOpen?(object: BusinessObject): boolean
+  /** A thing of which nobody has spoken yet, for a number that no thing of the map can hold. Null: this table can be none. */
+  ownThing?(object: BusinessObject): MapThing | null
   /** The code of the language in which titles and sentences are written. */
   language: string
 }

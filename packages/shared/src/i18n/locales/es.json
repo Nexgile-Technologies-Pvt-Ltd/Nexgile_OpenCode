@@ -9888,6 +9888,7 @@
   "dataAnswer.says.partOf": "Lo que «{{part}}» dice sobre {{of}} aparece aquí solo para las filas que puedes ver ahí. Para las demás está vacío.",
   "dataAnswer.says.rowsWith": "De «{{of}}» solo puedes ver las filas con {{rule}}, y esta respuesta trata solo de esas.",
   "dataAnswer.says.twice": "Filas de «{{table}}» con una clave que también tiene otra fila: {{count}}. Aquí solo cuenta una fila de cada clave.",
+  "dataAnswer.says.unexplained": "Nadie ha explicado {{columns}} de «{{of}}». Aquí cuentan todas las filas, diga lo que diga ahí.",
   "dataAnswer.secondWay": "La segunda forma de contar",
   "dataAnswer.secondWayBy": "La segunda forma de contar: {{how}}",
   "dataAnswer.statement": "Declaración",

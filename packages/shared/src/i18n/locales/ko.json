@@ -8950,6 +8950,7 @@
   "dataAnswer.says.partOf": "“{{part}}”가 {{of}}에 대해 말하는 내용은 여기서 볼 수 있는 행에 대해서만 있습니다. 나머지 행에서는 비어 있습니다.",
   "dataAnswer.says.rowsWith": "“{{of}}” 중 {{rule}}인 행만 볼 수 있으며, 이 답변은 그 행만 다룹니다.",
   "dataAnswer.says.twice": "다른 행과 키가 같은 “{{table}}”의 행: {{count}}. 여기서는 키마다 한 행만 셉니다.",
+  "dataAnswer.says.unexplained": "“{{of}}”의 {{columns}}은(는) 아직 아무도 설명하지 않았습니다. 여기서는 그 값과 관계없이 모든 행을 셉니다.",
   "dataAnswer.secondWay": "두 번째 계산 방식",
   "dataAnswer.secondWayBy": "두 번째 계산 방식: {{how}}",
   "dataAnswer.statement": "문장",

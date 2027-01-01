@@ -8950,6 +8950,7 @@
   "dataAnswer.says.partOf": "「{{part}}」が {{of}} について述べる内容は、ここで見える行だけが対象です。それ以外の行では空になります。",
   "dataAnswer.says.rowsWith": "「{{of}}」は {{rule}} の行だけが見え、この回答はその行だけを対象にしています。",
   "dataAnswer.says.twice": "「{{table}}」で、他の行と同じキーを持つ行: {{count}}。ここではキーごとに 1 行だけを数えます。",
+  "dataAnswer.says.unexplained": "「{{of}}」の {{columns}} はまだ誰も説明していません。ここでは、そこに何が書かれていても、すべての行を数えています。",
   "dataAnswer.secondWay": "2 つ目の数え方",
   "dataAnswer.secondWayBy": "2 つ目の数え方: {{how}}",
   "dataAnswer.statement": "ステートメント",

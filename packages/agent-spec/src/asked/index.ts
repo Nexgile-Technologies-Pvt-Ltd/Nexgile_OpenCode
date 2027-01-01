@@ -23,4 +23,5 @@ export { COUNTS_BACK, meaningInWords, MOST_TOLD, QUERY_RULES, rulesFor, tellName
 export { MAX_QUERY } from './tokens.ts'
 export { fold, inWords, Question, sayWords, wordsOf, type Term } from './words.ts'
 export { COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, ONE_CURRENCY, OWN_NAMES } from './slips.ts'
+export { UNEXPLAINED } from './unexplained.ts'
 export { COUNTED_MORE, LOOKED_IN_MORE } from './usual.ts'
