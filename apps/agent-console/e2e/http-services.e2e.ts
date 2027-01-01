@@ -432,7 +432,7 @@ test('where pages change no settings, the page says who can, and shows what the 
   await expect(main(page)).toContainText('Pages may not change settings in this area.')
 })
 
-test('1,000 connections are there within a second and can be searched', async ({ context, bench }) => {
+test('1,000 connections are there within a second and can be searched', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'windmill', 'overview')
   const took: number[] = []
   for (let time = 0; time < 20; time++) {

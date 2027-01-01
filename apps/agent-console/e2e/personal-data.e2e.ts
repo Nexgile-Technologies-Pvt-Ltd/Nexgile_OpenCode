@@ -214,7 +214,7 @@ test('the whole way with the keyboard, with the same letter in two tabs: one yes
   }
 })
 
-test('the page with 1,000 entries stands within a second', async ({ context, page, bench }) => {
+test('the page with 1,000 entries stands within a second', { tag: '@speed' }, async ({ context, page, bench }) => {
   await bench.signInAs(context, 'Ada', { clinic: ['builder'] })
   const took: number[] = []
   for (let i = 0; i < 20; i++) {

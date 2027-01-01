@@ -380,7 +380,7 @@ test('where pages change no settings, the page says who can, and shows what the 
   await expect(main(page).getByRole('alert')).toBeVisible()
 })
 
-test('beside 1,000 connections the page is there within a second', async ({ context, bench }) => {
+test('beside 1,000 connections the page is there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'brickworks', 'connections')
   await expect(listed(page, 'sales-999')).toBeAttached()
   const took: number[] = []

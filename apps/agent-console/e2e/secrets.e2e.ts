@@ -481,7 +481,7 @@ test('two administrators renew at once: the second one hears that a value waits 
   await expect(main(page)).toContainText('This does not exist, or you may not see it.')
 })
 
-test('a thousand secrets of the settings file: pages of fifty, a search, everything fixed, and nothing cut off on a phone, in the dark and in German', async ({ context, bench }) => {
+test('a thousand secrets of the settings file: pages of fifty, a search, everything fixed, and nothing cut off on a phone, in the dark and in German', { tag: '@speed' }, async ({ context, bench }) => {
   const { page, go } = await open(bench, context, 'keyring')
   const names = list(page).getByRole('rowheader').getByRole('link')
   await expect(names).toHaveCount(50)

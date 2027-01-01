@@ -159,7 +159,7 @@ test('an area in which nothing was done says so, and the page fits a phone in Ge
   await german.close()
 })
 
-test('a thousand calls come in pages, each within a second', async ({ context, bench }) => {
+test('a thousand calls come in pages, each within a second', { tag: '@speed' }, async ({ context, bench }) => {
   const area = 'logbook-busy'
   await bench.tell('callsForgotten', { area })
   await bench.tell('calledBefore', { area, rows: Array.from({ length: 25 }, (_, at) => ({ hoursAgo: at * 24, times: 40, did: ['read', 'kept', 'changed', 'deleted', 'refused'][at % 5] })) })

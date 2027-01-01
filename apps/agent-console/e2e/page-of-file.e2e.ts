@@ -267,7 +267,7 @@ test('why a page was not read stands there: the rules of the area, a picture tha
   }
 })
 
-test('1,000 things on one page: the page stays fast, and the last of them is put right', async ({ context, bench }) => {
+test('1,000 things on one page: the page stays fast, and the last of them is put right', { tag: '@speed' }, async ({ context, bench }) => {
   const pieces = Array.from({ length: 1_000 }, (_, i) => ({ kind: 'handwriting', text: `Line ${i + 1}: ${i % 7} boxes wet`, certainty: 50 + (i % 50), place: { x: 20 + (i % 20) * 48, y: 10 + Math.floor(i / 20) * 19, w: 44, h: 15 } }))
   const { page, address } = await open(bench, context, 'loupe', [note({ ...FOUND, pieces })])
   await drawn(page)

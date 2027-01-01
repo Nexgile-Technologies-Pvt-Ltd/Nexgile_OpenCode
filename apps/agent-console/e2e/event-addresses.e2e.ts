@@ -619,7 +619,7 @@ test('an area to which nothing sends events says what to do first', async ({ con
   await expectAccessible(page)
 })
 
-test('a thousand addresses, and a thousand events at one: each page is there within a second, and one is found', async ({ context, bench }) => {
+test('a thousand addresses, and a thousand events at one: each page is there within a second, and one is found', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await release(bench, 'vestibule')
   const { page, api } = await open(bench, context, 'vestibule')

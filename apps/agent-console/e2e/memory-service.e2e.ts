@@ -383,7 +383,7 @@ test('where a second person has to agree nothing leaves before, and where pages 
   await expect(service(closed).getByRole('button')).toHaveCount(0)
 })
 
-test('with a thousand entries the page is there within a second, also while they are at a service', async ({ context, bench }) => {
+test('with a thousand entries the page is there within a second, also while they are at a service', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(240_000)
   const area = 'catacomb'
   await bench.tell('grown', { area, count: 1000 })

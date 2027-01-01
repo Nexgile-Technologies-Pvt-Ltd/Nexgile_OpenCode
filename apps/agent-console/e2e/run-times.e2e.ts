@@ -103,7 +103,7 @@ test('an update in the middle of a run: the call before it was not measured, and
   await expectAccessible(page)
 })
 
-test('a run with 1,000 calls is there within a second, with its first lines and calls, and the others on demand', async ({ bench, context }) => {
+test('a run with 1,000 calls is there within a second, with its first lines and calls, and the others on demand', { tag: '@speed' }, async ({ bench, context }) => {
   const { page, id } = await open(bench, context, 'many')
   await page.goto(`${bench.address}/areas/equinox/runs/${id}/steps`)
   await expect(main(page).getByRole('link', { name: 'Agents and costs' })).toBeVisible()

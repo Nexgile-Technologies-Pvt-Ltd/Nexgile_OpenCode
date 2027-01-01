@@ -420,7 +420,7 @@ test('an error, an answer after five seconds and an impatient person: what someb
   await expect(history(page).getByRole('listitem').filter({ hasText: 'It is <b>needed</b> 🗓️' })).toHaveCount(1)
 })
 
-test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', async ({ browser, browserName, bench }) => {
+test('on a telephone, in German, in the dark and with a thousand changes everything has its place and comes quickly', { tag: '@speed' }, async ({ browser, browserName, bench }) => {
   const area = 'roundhouse'
   const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark' })
   const { page, id } = await open(bench, context, area, { name: 'Adam '.repeat(39).trim() })

@@ -262,7 +262,7 @@ for (const [width, language] of [[390, 'en'], [320, 'de']] as const) {
   })
 }
 
-test('with 1,000 runs and a long conversation the page has its content in under a second', async ({ bench, context }) => {
+test('with 1,000 runs and a long conversation the page has its content in under a second', { tag: '@speed' }, async ({ bench, context }) => {
   await filled(bench, 'oracle', 1_000)
   const page = await open(bench, context, 'oracle', ['operator'], '?last=30d', 'Tim')
   for (const question of ['How many runs were there?', 'Why have runs become slower?', 'Which errors came most often?']) await expect(await ask(page, question)).toContainText('Reads only what you may see.')

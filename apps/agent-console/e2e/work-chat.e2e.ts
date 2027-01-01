@@ -484,7 +484,7 @@ test('on a phone nothing that the keyboard is on lies behind the field, which gr
   expect(await page.evaluate(() => window.scrollY)).toBe(top)
 })
 
-test('the first word on a slow phone network is there within a second and a half', async ({ bench, browser, browserName }) => {
+test('the first word on a slow phone network is there within a second and a half', { tag: '@speed' }, async ({ bench, browser, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium can be slowed down')
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' })
   const { page } = await atWork(bench, context, { area: 'desk-two' })
@@ -504,7 +504,7 @@ test('the first word on a slow phone network is there within a second and a half
   await context.close()
 })
 
-test('a thousand conversations: the page is there within a second, and older ones come when they are wanted', async ({ bench, context }) => {
+test('a thousand conversations: the page is there within a second, and older ones come when they are wanted', { tag: '@speed' }, async ({ bench, context }) => {
   const { page } = await atWork(bench, context, { area: 'desk-six' })
   await say(page, 'The newest one')
   await expect(messages(page).getByText(ENDS)).toBeVisible()

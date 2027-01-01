@@ -362,7 +362,7 @@ test('a database that nobody has described, one with fixed reads only, and one t
   await looksRight(fixed)
 })
 
-test('1,000 collections, and a table with 200 fields: found by a word, at most 50 at once, and the page stays quick', async ({ bench, context }) => {
+test('1,000 collections, and a table with 200 fields: found by a word, at most 50 at once, and the page stays quick', { tag: '@speed' }, async ({ bench, context }) => {
   const names = Array.from({ length: 1_000 }, (_, no) => `c${String(no).padStart(4, '0')}`)
   const wide = { ...ORDER, fields: 200, described: Array.from({ length: 200 }, (_, no) => ({ ...ORDER.described[0]!, name: `f${no}`, column: `address.f${no}`, title: `Field ${no}` })) }
   const page = await open(bench, context, {

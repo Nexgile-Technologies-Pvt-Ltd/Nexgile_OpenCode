@@ -403,7 +403,7 @@ test('a base with twelve hundred documents: page by page, a search, and all that
 })
 
 for (const count of [1_000, 100_000]) {
-  test(`a base with ${count.toLocaleString('en-US')} documents stands there within a second, and is searched, filtered and emptied`, async ({ page, context, bench }) => {
+  test(`a base with ${count.toLocaleString('en-US')} documents stands there within a second, and is searched, filtered and emptied`, { tag: '@speed' }, async ({ page, context, bench }) => {
     test.slow()
     const [id, all] = [`large-${crypto.randomUUID().slice(0, 8).replace(/^/, 'r')}`, count.toLocaleString('en-US')]
     await bench.tell('largeBase', { area: AREA, id, count })

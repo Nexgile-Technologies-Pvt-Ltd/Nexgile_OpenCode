@@ -360,7 +360,7 @@ test('a conversation is there for its person alone, and in no area that has the 
   await others.close()
 })
 
-test('a thousand messages are drawn within a second, and the page stays at its end', async ({ bench, context }) => {
+test('a thousand messages are drawn within a second, and the page stays at its end', { tag: '@speed' }, async ({ bench, context }) => {
   const { page, conversation } = await talking(bench, context, 'Hello')
   await expect(main(page).getByText('We are open until six.')).toBeVisible()
   await page.route(/\/messages\?/, async (route) => {

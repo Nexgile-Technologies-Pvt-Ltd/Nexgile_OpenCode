@@ -450,7 +450,7 @@ test('what the settings file holds is only shown', async ({ context, bench }) =>
 })
 
 const LONG = 'Rückerstattungsbearbeitungsprogramm <b>der</b> Buchhaltung 🧾 حساب '.repeat(3).slice(0, 99).trim()
-test('a thousand that were told and a hundred alerts: the page opens in less than a second, and everything is found. Long names are cut nowhere', async ({ browser, bench }) => {
+test('a thousand that were told and a hundred alerts: the page opens in less than a second, and everything is found. Long names are cut nowhere', { tag: '@speed' }, async ({ browser, bench }) => {
   test.slow()
   const context = await browser.newContext()
   const { page, api } = await open(bench, context, 'tuppence')

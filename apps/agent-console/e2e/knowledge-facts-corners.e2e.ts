@@ -206,7 +206,7 @@ test('the same page in two tabs, a second press, a new load in the middle, and a
   expect((await get()).kinds[0]).toMatchObject({ id: 'part', title: 'Something else' })
 })
 
-test('a unit with a thousand parts and a thousand facts that wait: there within a second, the picture shows some of them and the list says how many more', async ({ page, context, bench }) => {
+test('a unit with a thousand parts and a thousand facts that wait: there within a second, the picture shows some of them and the list says how many more', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.slow()
   const parts = Array.from({ length: 1_000 }, (_, i) => `P-${1_000 + i}`)
   const changes = [[...PLANT, { key: 'big', title: 'The big unit', text: `# The big unit\n\n${parts.map((part) => `Pump ${part} is built into unit BIG.`).join('\n\n')}` }]]

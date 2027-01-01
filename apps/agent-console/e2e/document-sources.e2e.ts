@@ -334,7 +334,7 @@ test('an area without an account in any system says how somebody connects one', 
   await expectAccessible(page)
 })
 
-test('with 1,000 folders in one library, and 1,000 files in a source, the tree and the report are there within a second', async ({ page, context, bench }) => {
+test('with 1,000 folders in one library, and 1,000 files in a source, the tree and the report are there within a second', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.setTimeout(240_000)
   await asAdministrator(bench, context, 'admin@acme.test')
   const base = await documentBase(bench, context)

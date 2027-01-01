@@ -397,7 +397,7 @@ test('in German, on a phone', async ({ browser, browserName, bench }) => {
   }
 })
 
-test('among a thousand workflows, the page stands there within a second', async ({ context, bench }) => {
+test('among a thousand workflows, the page stands there within a second', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(240_000)
   const files = Object.assign({}, ...Array.from({ length: 100 }, (_, at) => flow(`flow-${at}`, `Flow ${at}`, parcel()))) as Record<string, string>
   for (let at = 0; at < 10; at++) await bench.tell('flows', { area: 'thesaurus', name: `many-${at}`, files })

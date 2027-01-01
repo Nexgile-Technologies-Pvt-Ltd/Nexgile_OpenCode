@@ -229,7 +229,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   await expectAccessible(page)
 })
 
-test('a thousand files are there in a second, are searched and leafed through, and two of them and the list come as files', async ({ context, bench }) => {
+test('a thousand files are there in a second, are searched and leafed through, and two of them and the list come as files', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   const { page } = await open(bench, context, 'cubby', { cases: [{ key: 'evil', daysAgo: 1, files: [{ name: '=HYPERLINK(1).txt' }] }, { key: 'receipt', daysAgo: 2, files: [{ name: 'receipt.txt' }] }], many: 998 })
   await expect(list(page).getByRole('rowheader')).toHaveCount(50)

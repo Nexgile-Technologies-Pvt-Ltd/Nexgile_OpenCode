@@ -313,7 +313,7 @@ test('the numbers fail, and the list stands there all the same. They come by the
   await expect(main(page).getByRole('img')).toHaveCount(3)
 })
 
-test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', async ({ bench, context, browserName }) => {
+test('a thousand runs stand there within a second, light and dark, wide and on a phone, in both languages', { tag: '@speed' }, async ({ bench, context, browserName }) => {
   await filled(bench, 'summit', 1000)
   const page = await open(bench, context, 'summit', ['administrator', 'operator'])
   const took: number[] = []

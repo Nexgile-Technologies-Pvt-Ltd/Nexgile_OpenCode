@@ -437,7 +437,7 @@ test('a second administrator has to agree, the settings file has locked it, or i
   await alone.close()
 })
 
-test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', async ({ context, bench }) => {
+test('a thousand agents and a thousand runs: the page is there within a second, and one agent is found by its name', { tag: '@speed' }, async ({ context, bench }) => {
   test.slow()
   await bench.tell('service', { area: 'symphony' })
   await bench.tell('scores', { area: 'symphony', days: [{ ago: 1, agent: 'help-desk', runs: 1000, average: 2, judged: 200 }, { ago: 1, agent: 'agent-0777', runs: 5, average: 4.7 }] })

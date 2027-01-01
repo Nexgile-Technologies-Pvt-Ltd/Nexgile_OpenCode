@@ -267,7 +267,7 @@ test('an auditor reads and changes nothing, and whoever has another role has no 
   for (const { context } of people) await context.close()
 })
 
-test('a thousand requests, the longest name, the keyboard alone, and the same request in two tabs', async ({ browser, bench }) => {
+test('a thousand requests, the longest name, the keyboard alone, and the same request in two tabs', { tag: '@speed' }, async ({ browser, bench }) => {
   test.setTimeout(180_000)
   const context = await browser.newContext(ENGLISH)
   await bench.signInAs(context, 'Max Bauer', { [MANY]: ['operator'] })

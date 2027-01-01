@@ -310,7 +310,7 @@ test('an auditor reads and changes nothing, everybody else has no such page, and
 
 const STRANGE = `<b>Kündigungsfrist</b> 🗓️ مرحبا ${'Donaudampfschifffahrt'.repeat(9)}`
 
-test('1,000 changes: the page is there in a second, and people find one of them', async ({ context, bench }) => {
+test('1,000 changes: the page is there in a second, and people find one of them', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(90_000)
   const { page, id } = await open(bench, context, 'registry', { name: `Ödön <i>Admin</i> ${'x'.repeat(170)}` })
   const usual = Array.from({ length: 990 }, (_, i) => ({ name: 'confirmWithinDays', value: (i % 60) + 1, reason: `No. ${i + 1}` }))

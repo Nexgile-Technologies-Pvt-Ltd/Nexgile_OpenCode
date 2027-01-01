@@ -256,7 +256,7 @@ test('nobody says yes before the text and the lines stand there, neither beside 
   await others.close()
 })
 
-test('a change of 1,000 files opens as fast as a small one, on both pages, and the rest comes with a press', async ({ bench, context, browser }) => {
+test('a change of 1,000 files opens as fast as a small one, on both pages, and the rest comes with a press', { tag: '@speed' }, async ({ bench, context, browser }) => {
   test.slow()
   const at = await repair(bench, context, { area: 'repairs-many', does: 'many' })
   const others = await browser.newContext({ viewport: { width: 1280, height: 900 } })

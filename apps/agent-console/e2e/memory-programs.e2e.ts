@@ -171,7 +171,7 @@ test('strange texts break nothing: 200 signs, right to left and <b>, on a phone 
   }
 })
 
-test('a thousand entries: the page is there within a second, twenty at a time, and what a slow or a broken answer leaves', async ({ context, bench }) => {
+test('a thousand entries: the page is there within a second, twenty at a time, and what a slow or a broken answer leaves', { tag: '@speed' }, async ({ context, bench }) => {
   await bench.tell('sentByProgram', { area: 'numbered-letters', name: 'erp', count: 1000 })
   const page = await open(bench, context, { area: 'numbered-letters' })
   await expect(table(page).getByRole('row')).toHaveCount(21)

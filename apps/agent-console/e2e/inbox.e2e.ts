@@ -1140,7 +1140,7 @@ test('a result that nobody knows, and the system was asked with the access of a 
   await reads.close()
 })
 
-test('5,000 open entries: the first page comes quickly, and the later ones page by page', async ({ context, bench }) => {
+test('5,000 open entries: the first page comes quickly, and the later ones page by page', { tag: '@speed' }, async ({ context, bench }) => {
   test.setTimeout(120_000)
   const role = newRole()
   const { id } = await bench.tell('ask', { role, hours: 1 })

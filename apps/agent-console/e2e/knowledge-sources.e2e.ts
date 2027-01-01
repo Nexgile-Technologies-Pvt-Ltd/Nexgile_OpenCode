@@ -269,7 +269,7 @@ test('a site that is down is red with its reason, and its pages go on answering'
   expect(await site.get()).toMatchObject({ documents: 8, latest: 1 })
 })
 
-test('1,000 pages: the report is there in a second, somebody finds one of them, and goes through them with the keyboard', async ({ page, context, bench }) => {
+test('1,000 pages: the report is there in a second, somebody finds one of them, and goes through them with the keyboard', { tag: '@speed' }, async ({ page, context, bench }) => {
   test.slow()
   await asOwner(bench, context)
   const site = await readSite(bench, context, { website: { depth: 0 } })

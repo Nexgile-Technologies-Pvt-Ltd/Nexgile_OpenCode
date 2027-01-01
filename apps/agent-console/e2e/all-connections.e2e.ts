@@ -1366,7 +1366,7 @@ test('Microsoft 365 tells of a new mail by itself: the page makes the secret, th
   for (const text of [shown, await page.content(), await starts.content()]) expect(text).not.toContain(made)
 })
 
-test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', async ({ context, bench }) => {
+test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', { tag: '@speed' }, async ({ context, bench }) => {
   const { page } = await open(bench, context, 'mintage', 'overview')
   const took: number[] = []
   for (let time = 0; time < 20; time++) {

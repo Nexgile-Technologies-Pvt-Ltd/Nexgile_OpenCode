@@ -160,7 +160,7 @@ test('a run is gone through from its start, forward and back, with the values as
   await expect(step(page, 'booked')).toHaveAttribute('data-state', 'done')
 })
 
-test('200 steps and 500 rounds stand there within a second: one card for the loop, and a choice of the round', async ({ bench, context }) => {
+test('200 steps and 500 rounds stand there within a second: one card for the loop, and a choice of the round', { tag: '@speed' }, async ({ bench, context }) => {
   test.slow()
   const { runId } = await bench.tell('runWithRounds', { area: 'rotunda', rounds: 500, steps: 197, fails: 333 })
   const page = await open(bench, context, `/${runId}/picture`, ['operator'], 'rotunda')

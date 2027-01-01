@@ -446,7 +446,7 @@ test('a table of questions says first what would come and which rows have a mist
   await expect(main(page)).toContainText('The file is larger than 5 MB.')
 })
 
-test('a thousand questions: page by page, a search, and the measurement with all of them', async ({ page, context, bench }) => {
+test('a thousand questions: page by page, a search, and the measurement with all of them', { tag: '@speed' }, async ({ page, context, bench }) => {
   const { send, at } = await testOf(bench, context, page)
   const rows = Array.from({ length: 1_000 }, (_, i) => `"What about hotel number ${i + 1}?",travel/hotel`)
   await send('POST', '/questions/file', `question,document\n${rows.join('\n')}\n`)
