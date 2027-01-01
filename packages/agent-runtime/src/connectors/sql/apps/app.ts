@@ -5,6 +5,7 @@
  * Nothing here can write: an `App` has no method for it, and `__tests__/only-reads.test.ts` looks for one.
  */
 import type { AccountReport } from '../driver.ts'
+import { SqlFailure } from '../failure.ts'
 import type { Client } from './client.ts'
 
 /** `local`: a time that says no zone, as somebody reads it from a clock on the wall. */
@@ -101,6 +102,8 @@ export interface App {
   callsToSum?(sums: Sums): number
   /** So many calls give so many rows. */
   callsFor(table: AppTable, rows: number): number
+  /** What `count` says is before the rights of the account to each record, so fewer can come. Without it, fewer than it says are a part of the answer, and that is none. */
+  countsHidden?: true
   /** So many records fit. Nothing of them is read. Null: this system does not say it before. */
   count(wanted: Pick<Wanted, 'table' | 'where'>, signal: AbortSignal): Promise<number | null>
   /** One page after the other. Each row has the fields of `wanted`, in their order. */
@@ -111,6 +114,43 @@ export interface App {
   keysAtOnce: number
   account(signal: AbortSignal, isThorough: boolean): Promise<AccountReport>
 }
+
+/** The name of a field or a table, from wherever it comes. It is written into questions and addresses, where a "/" or a space would be a part of them. */
+export const NAME = /^[\p{L}_][\p{L}\p{N}_]{0,127}$/u
+/** What a record has under this name. Nothing that each object of this language has. */
+export const toldOf = (record: Readonly<Record<string, unknown>>, name: string): unknown => (Object.hasOwn(record, name) ? record[name] : undefined)
+
+const DAY = String.raw`\d{4}-\d\d-\d\d`
+const CLOCK = String.raw`\d\d:\d\d(?::\d\d(?:\.\d{1,12})?)?`
+const IN_QUESTIONS: Readonly<Record<Exclude<FieldType, 'text'>, RegExp>> = {
+  whole: /^-?\d{1,38}(?:\.\d{1,38})?$/, decimal: /^-?\d{1,38}(?:\.\d{1,38})?$/, double: /^-?\d{1,38}(?:\.\d{1,38})?$/, yes_no: /^(?:true|false)$/, day: new RegExp(`^${DAY}$`), clock: new RegExp(`^${CLOCK}$`),
+  moment: new RegExp(`^${DAY}T${CLOCK}(?:Z|[+-]\\d\\d:\\d\\d)$`), local: new RegExp(`^${DAY}T${CLOCK}$`),
+}
+const ANY_TIME = new RegExp(`^${DAY}[T ]${CLOCK}(?:Z|[+-]\\d\\d(?::?\\d\\d)?)?$`)
+const NUMBER = /^-?\d{1,60}(?:\.\d{1,60})?(?:E[+-]?\d{1,3})?$/i
+/**
+ * Whether it can be a value of this field, as it is written into a question without quotes. A value can come out of a record of another table, where anybody may have
+ * written it: `1) OR (Name LIKE '%` is no number.
+ */
+export const hasForm = ({ type }: Pick<AppField, 'type'>, value: string): boolean => (type === 'text' ? value.isWellFormed() : IN_QUESTIONS[type].test(value))
+
+/** A value of each type, to find out whether a system has words for a condition. */
+export const ANY_VALUE: Readonly<Record<FieldType, string>> = { text: 'x', whole: '1', decimal: '1', double: '1', yes_no: 'true', day: '2000-01-01', clock: '08:00:00', moment: '2000-01-01T00:00:00Z', local: '2000-01-01T00:00:00' }
+
+const CALLED: Readonly<Record<FieldType, string>> = { text: 'text', whole: 'whole number', decimal: 'number of the size that it describes', double: 'number', yes_no: 'yes or no', day: 'day', clock: 'time of a day', moment: 'time', local: 'time' }
+/** Nobody but the engine would see it, and its words could have the value in them. */
+export function hasCellForm({ type, digits }: Pick<AppField, 'type' | 'digits'>, cell: Cell): boolean {
+  if (cell === null) return true
+  switch (type) {
+    case 'text': return true
+    case 'whole': return NUMBER.test(cell) && Number.isInteger(Number(cell)) && Math.abs(Number(cell)) < 2 ** 63
+    case 'decimal': return NUMBER.test(cell) && (digits === undefined || Math.abs(Number(cell)) < 10 ** (Math.min(38, Math.max(...digits)) - Math.min(38, digits[1])))
+    case 'double': return NUMBER.test(cell) && Number.isFinite(Number(cell))
+    case 'yes_no': case 'day': case 'clock': return IN_QUESTIONS[type].test(cell)
+    case 'moment': case 'local': return ANY_TIME.test(cell)
+  }
+}
+export const strangeCell = (title: string, { name, type }: Pick<AppField, 'name' | 'type'>): SqlFailure => new SqlFailure('refused', 'bad_answer', `${title} gave something in "${name}" that is no ${CALLED[type]}.`)
 
 export const partsOf = (test: Test): readonly Test[] => ('all' in test ? test.all.flatMap(partsOf) : [test])
 /** Conditions that all hold. */
@@ -144,5 +184,6 @@ export function wordedBy(test: Test, { leaf, all, any, mayAny }: { /** Whether t
     const text = said.length === 1 ? said[0]!.text : any(said.map(({ text }) => text))
     return text === null ? null : { text, isExact: said.every(({ isExact }) => isExact) }
   }
-  return leaf(test)
+  const values = 'values' in test ? test.values : 'value' in test ? [test.value] : []
+  return values.every((value) => hasForm(test.field, value)) ? leaf(test) : null
 }

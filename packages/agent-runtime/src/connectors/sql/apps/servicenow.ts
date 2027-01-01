@@ -15,7 +15,7 @@ import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, type FieldType, NEVER, type Test, type Top, type Wanted, type Worded, wordedBy } from './app.ts'
+import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, type FieldType, NEVER, type Test, toldOf, type Top, type Wanted, type Worded, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 
 export const TITLE = 'ServiceNow'
@@ -45,6 +45,7 @@ export class ServiceNow implements App {
   readonly ignoresCase = true
   readonly schema = 'servicenow'
   readonly keysAtOnce = 120
+  readonly countsHidden = true
   readonly client: Client
   private readonly rights: SearchRights
 
@@ -253,10 +254,10 @@ export class ServiceNow implements App {
     const { said: where, isEach } = await this.heard(table, asked, first !== null, signal)
     const top = isEach ? first : null
     const cellsOf = (rows: readonly Row[]): Cell[][] => {
-      const hidden = fields.filter(({ name }) => rows.some((row) => row[name] === undefined))
+      const hidden = fields.filter(({ name }) => rows.some((row) => toldOf(row, name) === undefined))
       // without a value is not the same as not to be seen
       if (hidden.length > 0) throw refused('no_column', `The account may not read ${hidden.map(({ name }) => `"${name}"`).join(', ')} of "${table.name}" in ServiceNow, or not in every record. Leave ${hidden.length === 1 ? 'it' : 'them'} out of the question.`)
-      return rows.map((row) => fields.map((field) => cellOf(field as SnField, row[field.name])))
+      return rows.map((row) => fields.map((field) => cellOf(field as SnField, toldOf(row, field.name))))
     }
     const names = fields.map(({ name }) => name)
     const parts = top && top.order.length > 0 ? await this.ordered(table, where, top, signal) : null

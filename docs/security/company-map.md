@@ -211,7 +211,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A5 and A4 put `') OR 1=1 --`, a backslash, a zero sign, a quote of another alphabet or 1 MB into a key of the first source, which goes into the statement for the second one.
 - **What holds it back:** keys are values, never text of a statement: parameters where the database takes them, else the same writer of values as for everything, tried for each kind of database with signs of every sort. A key that is longer than the column of the other side cannot have a partner and is not sent.
 - **Built by:** ACR-1 (#2456), ACR-3 (#2458), ACR-4 (#2459), ACR-8 (#2463)
-- **Test:** waits for #2456
+- **Test:** [tries](../../packages/agent-runtime/src/connectors/sql/apps/__tests__/tries.test.ts) "a text beside a number, a day, a time or a yes, in a join and in a list"; the rest waits for #2456
 - **Left:** the second source sees the keys of the first one in its own log. The guide says so.
 
 #### C7. Two harmless rights that are not harmless together
@@ -321,7 +321,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A5 answers with other types than it said, rows without an end, 3 rows where it counted 3 million, columns in another order, the same page again and again, one row each second.
 - **What holds it back:** each part has limits for rows, bytes and time that count what comes and not what was said. Types are looked at for each value. What does not fit ends the question with the name of the source, and there is no number.
 - **Built by:** ACR-1 (#2456), ACR-2 (#2457), ACR-3 (#2458), ACR-8 (#2463), ACR-9 (#2464)
-- **Test:** waits for #2458
+- **Test:** [tries](../../packages/agent-runtime/src/connectors/sql/apps/__tests__/tries.test.ts) "fewer records than it has counted are no answer: a sum of them would be too small"; the rest waits for #2458
 - **Left:** a source that lies in a way that looks right. The map cannot see that.
 
 #### P4. A question that hurts a source, or the platform
@@ -329,7 +329,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1, A7 or a fooled agent: 50 questions at once, a join of everything with everything, 100 watches at the same minute, a link that no key supports, 10,000 entries in one file, a circle of numbers.
 - **What holds it back:** the plan is looked at before anything is asked, and is refused when it is too large. Each source has a budget over all people and programs. People come before schedules. Lists, files, depth and time have limits with a sentence.
 - **Built by:** ACR-1 (#2456), ACR-9 (#2464), USE-6 (#2470), USE-9 (#2473), CMP-2 (#2434), PRV-4 (#2479)
-- **Test:** waits for #2456
+- **Test:** [long-rows](../../apps/platform-api/src/data-connections/statement/__tests__/long-rows.test.ts) "a row of things that hang on each other is refused before it is read, and the next question is checked as before"; the rest waits for #2456
 - **Left:** a member who uses up what one person may ask in a day.
 
 #### P5. Something is changed in a source

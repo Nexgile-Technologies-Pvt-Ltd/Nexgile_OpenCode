@@ -11,7 +11,7 @@ import type { AccountReport } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, type Sums, type Test, type Wanted, wordedBy } from './app.ts'
+import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, NAME, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 
 export const TITLE = 'Salesforce'
@@ -86,7 +86,7 @@ export class Salesforce implements App {
     try {
       const { body } = await this.client.get(`${DATA}/sobjects/${name}/describe`, signal)
       const { name: own, label, fields: all = [], queryable } = body as { name: string; label: string; fields?: FieldSaid[]; queryable?: boolean }
-      if (queryable === false) return null
+      if (queryable === false || !NAME.test(own)) return null
       // where the company has several currencies, Salesforce turns an amount into one of them before it adds it up
       const hasCurrencies = all.some((field) => field.name === 'CurrencyIsoCode')
       const fields = all.flatMap((field) => { const made = fieldOf(field, hasCurrencies); return made ? [made] : [] })
@@ -128,7 +128,7 @@ export class Salesforce implements App {
     const order = (top?.order ?? []).map(({ field, down, emptyFirst }) => `${field.name} ${down ? 'DESC' : 'ASC'} NULLS ${emptyFirst ? 'FIRST' : 'LAST'}`)
     const text = `SELECT ${fields.map(({ name }) => name).join(', ')} FROM ${table.name}${behind(where)}${order.length > 0 ? ` ORDER BY ${order.join(', ')}` : ''}${top ? ` LIMIT ${top.rows}` : ''}`
     for (let page = await this.query(text, signal); ; page = await this.next(page.nextRecordsUrl!, signal)) {
-      yield page.records.map((record) => fields.map((field) => cellOf(field, record[field.name])))
+      yield page.records.map((record) => fields.map((field) => cellOf(field, toldOf(record, field.name))))
       if (page.done || page.nextRecordsUrl === undefined) return
     }
   }
@@ -138,8 +138,11 @@ export class Salesforce implements App {
     const parts = of.map((one, at) => `${one.how === 'records' ? 'COUNT(Id)' : `${{ filled: 'COUNT', sum: 'SUM', least: 'MIN', most: 'MAX' }[one.how]}(${one.field.name})`} nx${at}`)
     const names = by.map(({ name }) => name)
     try {
-      const { records } = await this.query(`SELECT ${[...names, ...parts].join(', ')} FROM ${table.name}${behind(where)}${names.length > 0 ? ` GROUP BY ${names.join(', ')}` : ''}`, signal)
-      return records.map((record) => [...by.map((field) => cellOf(field, record[field.name])), ...of.map((one, at) => cellOf('field' in one && one.how !== 'filled' ? one.field : COUNTED, record[`nx${at}`]))])
+      const { records, done, totalSize } = await this.query(`SELECT ${[...names, ...parts].join(', ')} FROM ${table.name}${behind(where)}${names.length > 0 ? ` GROUP BY ${names.join(', ')}` : ''}`, signal)
+      // there is no way to ask for the rest of them
+      if (!done || records.length < totalSize) return null
+      if (records.some((record) => !of.every((_, at) => Object.hasOwn(record, `nx${at}`)))) throw refused('bad_answer', 'Salesforce gave groups without the sums that it was asked for.')
+      return records.map((record) => [...by.map((field) => cellOf(field, toldOf(record, field.name))), ...of.map((one, at) => cellOf('field' in one && one.how !== 'filled' ? one.field : COUNTED, toldOf(record, `nx${at}`)))])
     } catch (error) {
       if (error instanceof SaidNo && error.own === 'EXCEEDED_ID_LIMIT') return null
       throw error
@@ -163,7 +166,7 @@ export class Salesforce implements App {
 interface Page { totalSize: number; done: boolean; nextRecordsUrl?: string; records: Array<Record<string, unknown>> }
 function pageOf(body: unknown): Page {
   const { totalSize, done, records } = (body ?? {}) as Partial<Page>
-  if (typeof totalSize !== 'number' || typeof done !== 'boolean' || !Array.isArray(records)) throw refused('bad_answer', 'Salesforce gave an answer in a form that it does not describe.')
+  if (!Number.isSafeInteger(totalSize) || totalSize! < 0 || typeof done !== 'boolean' || !Array.isArray(records) || !records.every((one) => typeof one === 'object' && one !== null)) throw refused('bad_answer', 'Salesforce gave an answer in a form that it does not describe.')
   return body as Page
 }
 const behind = (where: string | null): string => (where === null ? '' : ` WHERE ${where}`)
@@ -181,7 +184,7 @@ const MORE_DIGITS = 6
 /** Null for what is no single value: an address, a place, a file. Each part of the first two is a field of its own. */
 function fieldOf({ name, label, type, length, precision = 18, scale = 0, digits, inlineHelpText, calculatedFormula, referenceTo = [], picklistValues = [], ...may }: FieldSaid, hasCurrencies: boolean): AppField | null {
   const kind = TYPES[type]
-  if (kind === undefined) return null
+  if (kind === undefined || !NAME.test(name)) return null
   // what a formula works out is not rounded to the digits that people see
   const own = kind === 'decimal' && (calculatedFormula ?? null) !== null ? 'double' : kind
   const said = kind === 'decimal' ? `${type}(${precision}, ${scale})` : kind === 'whole' && digits ? `${type}(${digits})` : length ? `${type}(${length})` : type
@@ -205,6 +208,7 @@ function fieldOf({ name, label, type, length, precision = 18, scale = 0, digits,
 
 function cellOf({ type }: Pick<AppField, 'type'>, value: unknown): Cell {
   if (value === null || value === undefined) return null
+  if (typeof value === 'object') throw refused('bad_answer', 'Salesforce gave something in a field that is no single value.')
   // "2026-12-31T23:00:00.000+0000"
   if (type === 'moment') return String(value).replace(/([+-]\d\d)(\d\d)$/, '$1:$2')
   // "08:00:00.000Z": a clock has no zone
