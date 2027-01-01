@@ -60,6 +60,12 @@ export function company(count: number): GraphEntry[] {
   return all.slice(0, count)
 }
 
+/** So many things that nobody has given an area: two of five belong to one of twenty others, and the rest stand alone. */
+export const withoutArea = (count: number): GraphEntry[] => Array.from({ length: count }, (_, i) => [
+  entry('object', `t${i}`, `${NOUNS[i % NOUNS.length]} ${Math.floor(i / NOUNS.length) + 1}`, { sources: [i % 3 ? 'ERP' : 'CRM'] }),
+  ...(i >= 20 && i % 5 < 2 ? [link(`t${i}-of`, WORDS[i % WORDS.length]!, `t${i}`, `t${i % 20}`)] : []),
+]).flat()
+
 /** What is hard to draw and to read. */
 export const CORNERS: Readonly<Record<string, readonly GraphEntry[]>> = {
   none: [],

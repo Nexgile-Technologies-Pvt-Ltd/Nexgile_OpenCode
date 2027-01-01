@@ -26,6 +26,8 @@ const SEEN = 0.8
 const GRID = 8
 /** With less room than this, in pixels, nobody sees anything between what lies over the picture. */
 const LEAST = 100
+/** So much room, in pixels, stays around a box that somebody is led to when it was seen in part. */
+const AIR = 16
 /** A canvas larger than this is refused by some browsers. */
 const LARGEST = 8000
 /** So near to the beginning of a line, in pixels, a press means it. */
@@ -152,10 +154,17 @@ export class MapStage extends PictureStage<MapMark, MapLook> {
     const { top, right, bottom, left } = this.over()
     this.goTo({ x: x + (right - left) / 2 / zoom, y: y + (bottom - top) / 2 / zoom, zoom })
   }
-  /** Goes there when it is not on the screen with all of it. */
+  /** Goes there when it is not on the screen with all of it: of what is seen in part, no farther than is needed for the rest. */
   bringBox(key: string): void {
     const box = this.scene.box.get(key) ?? this.shown().box.get(key)
-    if (box && !this.isFree(box)) this.lookAt(box, this.sees().camera.zoom)
+    if (!box || this.isFree(box)) return
+    const { camera, size } = this.sees()
+    const [{ top, right, bottom, left }, free] = [this.over(), this.free()]
+    const { x, y, width, height } = rectOf(box, camera, size)
+    const isSeen = x + width > left && y + height > top && x < size.width - right && y < size.height - bottom
+    if (!isSeen || width + 2 * AIR > free.width || height + 2 * AIR > free.height) return this.lookAt(box, camera.zoom)
+    const by = (from: number, to: number, least: number, most: number): number => (from < least ? from - least : Math.max(to - most, 0))
+    this.pan(by(x, x + width, left + AIR, size.width - right - AIR), by(y, y + height, top + AIR, size.height - bottom - AIR))
   }
   /** Goes there when none of its ends is seen. */
   bringLine(key: string): void {

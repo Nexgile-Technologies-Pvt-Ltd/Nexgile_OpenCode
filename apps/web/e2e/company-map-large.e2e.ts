@@ -120,6 +120,34 @@ test('with the keyboard alone into an area and out again: the focus is never los
   expect(await focused()).toMatch(/^group\//)
 })
 
+test('5,000 things that nobody has given an area: they stand by source, a press or a key goes into them, and what stands alone is found', async ({ page }) => {
+  await open(page, 'sample=no-area')
+  const marks = (): Promise<(string | null)[]> => stops(page).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))
+  await expect.poll(marks).toEqual(['ERP, 4,661 entries. Come closer', 'CRM, 2,331 entries. Come closer'])
+  await expect(page.locator('[data-area]')).toHaveCount(0)
+  await stops(page).first().focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => stops(page).count()).toBeGreaterThan(20)
+  await rests(page)
+  // the picture stays at what somebody went into, and is not drawn into its corner by the one that has the keyboard
+  const [at, all] = [await page.locator('[data-stop]:focus').boundingBox(), (await picture(page).boundingBox())!]
+  expect(at!.x - all.x).toBeLessThan(all.width / 3)
+  expect(at!.y - all.y).toBeLessThan(all.height / 3)
+
+  // chosen from close by: all of what was chosen is there
+  for (let n = 0; n < 6; n++) await page.keyboard.press('+')
+  await rests(page)
+  const box = page.getByRole('checkbox', { name: 'Only what stands alone (3,000)' })
+  await box.check()
+  await expect.poll(async () => (await marks()).sort()).toEqual(['CRM, 1,000 entries. Come closer', 'ERP, 2,000 entries. Come closer'])
+  await rests(page)
+  for (const one of await stops(page).all()) {
+    const { x, y, width, height } = (await one.boundingBox())!
+    expect([x >= all.x, y >= all.y, x + width <= all.x + all.width, y + height <= all.y + all.height]).toEqual([true, true, true, true])
+  }
+  await expect(box).toBeFocused()
+})
+
 test('what cannot be read is said, and the rest goes on', async ({ page, consoleGuard }) => {
   consoleGuard.allow(/made up/)
   await open(page, 'sample=20000&fail=parts')

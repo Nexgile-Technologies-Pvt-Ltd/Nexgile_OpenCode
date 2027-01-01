@@ -1,6 +1,6 @@
 /**
  * `/dev/map` (development builds only, GRF-1): the graph of the company map with made-up entries, for reviews and for the browser tests. Behind `?`:
- * `sample` (a number for a company of that size, or a name of `CORNERS`), `wait` (milliseconds of each answer), `fail` (`1`: every read fails, `later`: every
+ * `sample` (a number for a company of that size, a name of `CORNERS`, or `no-area` for 5,000 things without one), `wait` (milliseconds of each answer), `fail` (`1`: every read fails, `later`: every
  * one after the first, `keep`: places cannot be kept, `parts`: nor what is in a box of a large map be read), `may` (`no`: somebody who only looks). `window.mapSample` changes the entries, as somebody else would.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -9,7 +9,7 @@ import { GraphScreen } from '../company-map/graph/GraphScreen'
 import type { Looker } from '../company-map/graph/lookers'
 import type { GraphSource, MapAnswer, MapView, Places } from '../company-map/graph/source'
 import { navigateShell, useShellSearch } from '../shell/router'
-import { company, CORNERS, EXAMPLE } from './map-sample'
+import { company, CORNERS, EXAMPLE, withoutArea } from './map-sample'
 
 interface Sample {
   entries: MapAnswer['entries']
@@ -37,7 +37,7 @@ export default function DevMapPage() {
   const [source, setSource] = useState<GraphSource | null>(null)
   useEffect(() => {
     const { sample = 'example', wait = '0', fail, may } = JSON.parse(key) as typeof own
-    const store: Sample = (window.mapSample = { entries: sample === 'example' ? EXAMPLE : (CORNERS[sample] ?? company(Number(sample) || 0)), places: { none: new Map(), source: new Map(), area: new Map(), owner: new Map() }, kept: [], said: [] })
+    const store: Sample = (window.mapSample = { entries: sample === 'example' ? EXAMPLE : sample === 'no-area' ? withoutArea(5_000) : (CORNERS[sample] ?? company(Number(sample) || 0)), places: { none: new Map(), source: new Map(), area: new Map(), owner: new Map() }, kept: [], said: [] })
     const soon = (): Promise<void> => new Promise((done) => setTimeout(done, Number(wait)))
     let reads = 0
     setSource({

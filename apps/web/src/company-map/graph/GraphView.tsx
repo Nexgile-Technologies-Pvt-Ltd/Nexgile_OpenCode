@@ -12,7 +12,7 @@ import { useMedia } from '../../specs/hooks/use-media'
 import '../../specs/components/print-sheet.css'
 import { useSayFacts } from '../facts'
 import { EmptyMap } from '../EmptyMap'
-import { isFiltered, searchOf, type Wanted, wantedOf } from './address'
+import { filterOf, isFiltered, searchOf, type Wanted, wantedOf } from './address'
 import { Beside } from './Beside'
 import { FindField } from './FindField'
 import { useLookers, type Looker } from './lookers'
@@ -167,6 +167,16 @@ export function GraphView({ read, name, search, go, hrefOf, aboutOf, edit, waiti
     if (name !== null && name !== ledWay.current && marked === null) picture.current?.goToWay([...way.lit])
     ledWay.current = name
   }, [way.name, way.lit, wanted.isList, marked])
+  // whoever chooses what is shown sees it: what they were close to may not be in the picture any more, or stand somewhere else
+  const choice = JSON.stringify([filterOf(wanted), wanted.by])
+  const shownChoice = useRef(choice)
+  useEffect(() => {
+    if (shownChoice.current === choice) return
+    shownChoice.current = choice
+    if (marked !== null) picture.current?.goTo(marked)
+    else if (way.name !== null) picture.current?.goToWay([...way.lit])
+    else picture.current?.showAll()
+  }, [choice, marked, way.name, way.lit])
   useLayoutEffect(() => {
     if (isOpen && withKeys.current) heading.current?.focus()
     withKeys.current = false

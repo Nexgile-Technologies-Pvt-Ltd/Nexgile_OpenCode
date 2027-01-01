@@ -38,6 +38,7 @@ of a group is shortened or left out.
 - **Group** by source, by area or by who is responsible. A folded group says how many entries are in it, and its lines say how many they stand for. What stands in several sources is
   in the group of the one that leads. A number or a word that no source has is in the group of what it speaks about. Documents, code and tools are where something was said, and make
   no group.
+- What you choose under **Show** or as a group is shown with all of it, also when you were close to something else before. An entry that is open and still there stays where you can see it.
 - **As a list** shows the same entries with the same filters.
 - **Take along**: as a picture (PNG), as a drawing (SVG), or on paper. Below it stand the organisation, the day, and whether something was left out.
 

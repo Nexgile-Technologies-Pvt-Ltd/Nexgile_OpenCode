@@ -612,8 +612,16 @@ test('a personal space: the first entry is made in the picture, and no word is a
     // the space of this person is kept from one run to the next, and there it counts already
     if ((await readEntry(page, space, 'object/buyer')).state !== 'approved') await approveAll(page, space, ['object/buyer'])
     await openGraph(page, space)
-    // in the empty room of the picture, and there it stands
-    await page.mouse.click(700, 600, { button: 'right' })
+    // in the empty room of the picture, wherever what was made in the runs before stands, and there it stands
+    const room = await page.locator('[data-map-picture]').evaluate((picture) => {
+      const { left, top, width, height } = picture.getBoundingClientRect()
+      const boxes = [...picture.querySelectorAll('[data-stop]')].map((one) => one.getBoundingClientRect())
+      for (let y = top + 120; y < top + height - 120; y += 40) for (let x = left + 120; x < left + width - 120; x += 40) {
+        if (boxes.every((box) => x < box.left - 20 || x > box.right + 20 || y < box.top - 20 || y > box.bottom + 20)) return { x, y }
+      }
+      return null
+    })
+    await page.mouse.click(room!.x, room!.y, { button: 'right' })
     await page.locator('[data-map-menu=""] [data-entry-new="word"]').click()
     await dialog(page, 'new').locator('[data-write="title"]').fill(named)
     await dialog(page, 'new').locator('[data-write="description"]').fill('What I mean by it.')
