@@ -7090,7 +7090,7 @@
   "companyMap.model.why.unknown": "Dieser Teil des Formats ist hier nicht bekannt: {{name}}",
   "companyMap.model.why.unreadable_field": "Ein Feld, dessen Formel die Karte nicht nennen kann",
   "companyMap.noArea": "Kein Bereich",
-  "companyMap.notes.about": "Was Personen zu Datenbanken und in Specs notiert haben. Ein Programm liest jede Notiz, und nichts davon wird geändert oder entfernt.",
+  "companyMap.notes.about": "Was Personen zu Datenbanken und in Specs notiert haben. Ein Programm liest jede Notiz, und nichts davon wird geändert oder weggenommen.",
   "companyMap.notes.all_one": "Anzeigen",
   "companyMap.notes.all_other": "Alle {{number}} Notizen und Begriffe dazu anzeigen",
   "companyMap.notes.ask": "{{name}} fragen",
