@@ -1,5 +1,5 @@
 /** What the browser tests of preview addresses share (SHW-1, SHW-2, the epic #2298): a chat's terminal, and the bar over somebody else's app. */
-import { expect, type Page } from '@playwright/test'
+import { expect, type Frame, type Locator, type Page } from '@playwright/test'
 import { en } from './session-checks.ts'
 
 /** Presses a button of the visitor's bar. It lies in a closed shadow tree, where the app cannot reach it, so it is found by its name as a screen reader finds it. */
@@ -17,6 +17,19 @@ export async function pressInBar(page: Page, name: string): Promise<void> {
   } finally {
     await cdp.detach()
   }
+}
+
+/** Points at a part of the app and writes what should be different. The card with the words stands open; its frame is answered. */
+export async function commentAt(page: Page, part: Locator, words: string): Promise<Frame> {
+  await pressInBar(page, 'Leave a comment here')
+  const place = (await part.boundingBox())!
+  await page.mouse.click(place.x + place.width / 2, place.y + place.height / 2)
+  // The card lies in a frame of an address of its own, below the same closed shadow tree
+  const card = async () => { for (const frame of page.frames()) if (await frame.locator('#text').count() > 0) return frame; return null }
+  await expect.poll(async () => (await card()) !== null, { timeout: 15_000, message: 'the card for the comment' }).toBe(true)
+  const frame = (await card())!
+  await frame.locator('#text').fill(words)
+  return frame
 }
 
 /** Whether the bar, or what covers a page that is over, says this. */

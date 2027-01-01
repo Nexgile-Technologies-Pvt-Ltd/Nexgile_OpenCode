@@ -82,6 +82,17 @@ describe('refs/pull/<n>/head', () => {
     expect(last()).toMatchObject({ event: 'pull_request', body: { action: 'synchronize', number: n, pull_request: { head: { sha: after } } } })
   })
 
+  it('says what GitHub says after a push with git, when it is told to, and commits nothing for it', async () => {
+    const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-7 Pushed with git', head: 'nex-7-pushed' })
+    const n = opened.body.number as number
+    const head = revParse('acme-dev/specs-demo', 'refs/heads/nex-7-pushed')
+    expect((await post(`/_dev/pulls/acme-dev/specs-demo/${n}/synchronize`, {})).status).toBe(200)
+    expect(revParse('acme-dev/specs-demo', 'refs/heads/nex-7-pushed')).toBe(head)
+    expect(last()).toMatchObject({ event: 'pull_request', body: { action: 'synchronize', number: n, pull_request: { head: { sha: head } } } })
+    await post(`/_dev/pulls/acme-dev/specs-demo/${n}/close`, {})
+    expect((await post(`/_dev/pulls/acme-dev/specs-demo/${n}/synchronize`, {})).status).toBe(422)
+  })
+
   it('refuses a push that writes outside the repository, or to a closed pull request', async () => {
     const opened = await post('/_dev/pulls/acme-dev/specs-demo', { title: 'NEX-6 Drift bad push', head: 'nex-6-drift-bad' })
     const n = opened.body.number as number
