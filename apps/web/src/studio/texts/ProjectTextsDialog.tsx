@@ -18,12 +18,12 @@ import { ShellLink } from '../../shell/ShellLink'
 import { placesOf } from '../changes/both'
 import { BothChanged, type BothSides } from '../changes/BothChanged'
 import { LINK, Problem, SaidHere } from '../changes/parts'
-import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { studioReadySkillsPath } from '../paths'
 import { FIELD, useStep } from '../release/parts'
 import { isUnanswered } from '../studio-errors'
+import { useKept } from '../tests/use-kept'
 import { useLibraryWords } from './library-words'
 import { Refused, VersionMark } from './parts'
 import { useGap } from '../gaps'
@@ -170,7 +170,8 @@ export function ProjectTextsDialog({ client, project, files, onTaken, onClose }:
   const library = useLibraryWords(orgId)
   const hasLibrary = useGap('lib', orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.texts.ofProject', { params: { orgId, projectId: project.id } }, { signal }), [client, orgId, project.id])
-  const { value, error, again } = useRead(read)
+  // what somebody chooses stays while it is read again, and so does why a press did nothing
+  const { value, error, again } = useKept(read)
   const [chosen, setChosen] = useState<string | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
