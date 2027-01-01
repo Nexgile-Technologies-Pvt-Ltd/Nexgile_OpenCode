@@ -8,8 +8,8 @@ import { REPO_ROOT } from './people.ts'
 
 export const THE_CHATS = 'made-up-chats'
 const ADDRESS = 'http://127.0.0.1:4145'
-/** From `infra/.env.local`. */
-export const MADE_UP_CHATS: string = (() => {
+/** From `infra/.env.local`, or where the walk over an installation has them (`NEXGILE_E2E_CHATS_URL`). */
+export const MADE_UP_CHATS: string = process.env.NEXGILE_E2E_CHATS_URL ?? (() => {
   try {
     const port = /^NEXGILE_DEV_CHATS_PORT=(\d+)/m.exec(readFileSync(join(REPO_ROOT, 'infra', '.env.local'), 'utf8'))?.[1]
     return port ? `http://127.0.0.1:${port}` : ADDRESS

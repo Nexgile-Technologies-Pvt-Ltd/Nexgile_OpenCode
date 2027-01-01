@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { DEV_OIDC_CLIENT_ID, DEV_OIDC_CLIENT_SECRET, MAIL_LOGIN } from './logins.ts'
 import { certificateFor } from '../../dev/authority.ts'
 import { type ClosedNetwork, FOLDER } from './network.ts'
-import { COMPANY, COMPANY_NET, KEY_ARN, PROXY_PORT, SITE, WEBHOOK_SECRET } from './names.ts'
+import { COMPANY, COMPANY_NET, KEY_ARN, PREVIEWS, PROXY_PORT, SITE, WEBHOOK_SECRET } from './names.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
 
@@ -29,7 +29,7 @@ export class Installation {
   fillIn(o: { isOnlyProxy?: boolean; more?: Record<string, string> } = {}): void {
     const proxy = `http://${COMPANY.proxy}:${PROXY_PORT}`
     const group = this.net.on(['stat', '-c', '%g', '/var/run/docker.sock']).out
-    writeFileSync(this.at('.env'), lines({ COWORK_HOST: SITE.app, FRAMES_HOST: SITE.frames, FILES_HOST: SITE.storage, DOCKER_GROUP: group, ...(o.isOnlyProxy ? { COWORK_PROXY: proxy } : {}) }))
+    writeFileSync(this.at('.env'), lines({ COWORK_HOST: SITE.app, FRAMES_HOST: SITE.frames, FILES_HOST: SITE.storage, PREVIEWS_HOST: PREVIEWS, DOCKER_GROUP: group, ...(o.isOnlyProxy ? { COWORK_PROXY: proxy } : {}) }))
     const github = JSON.parse(readFileSync(join(this.net.state, 'github.json'), 'utf8')) as Record<'id' | 'slug' | 'clientId' | 'clientSecret' | 'privateKey', string>
     writeFileSync(this.at('platform.env'), lines({
       NEXGILE_CLOUD: 'aws', AWS_REGION: 'eu-central-1', PLATFORM_KMS_KEY_ID: KEY_ARN, PLATFORM_KMS_ENDPOINT: `https://${COMPANY.keys}`, AWS_ACCESS_KEY_ID: 'made-up', AWS_SECRET_ACCESS_KEY: 'made-up',
@@ -41,7 +41,7 @@ export class Installation {
       ...(o.isOnlyProxy ? { PLATFORM_PROXY_RESOLVES: '1', PLATFORM_EMAIL_PROVIDER: 'none', PLATFORM_SMTP_URL: '', PLATFORM_EMAIL_FROM: '' } : {}), ...o.more,
     }))
     mkdirSync(this.at('secrets'), { recursive: true })
-    const { cert, key } = certificateFor({ certificate: this.net.authority, key: readFileSync(join(this.net.state, 'authority.key'), 'utf8') }, Object.values(SITE) as [string, ...string[]])
+    const { cert, key } = certificateFor({ certificate: this.net.authority, key: readFileSync(join(this.net.state, 'authority.key'), 'utf8') }, [SITE.app, SITE.frames, SITE.storage, `*.${PREVIEWS}`])
     writeFileSync(this.at('secrets/site.pem'), cert)
     writeFileSync(this.at('secrets/site.key'), key)
     copyFileSync(join(this.net.state, 'authority.pem'), this.at('secrets/company.pem'))
