@@ -34,25 +34,27 @@ const PATTERNS = Object.values(ERROR_SENTENCES).filter((text) => text.includes('
   pattern: new RegExp(`^${text.split(/\{\{\w+\}\}/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('(.*?)')}$`),
 }))
 
-/** The translation of a text that is known, or null. */
-function known(text: string): string | null {
+type Say = (key: string, values?: Record<string, unknown>) => string
+
+/** The text of a page for a text that is known, or null. */
+function known(text: string, say: Say): string | null {
   const key = builtInKey(text)
-  if (i18n.exists(key)) return i18n.t(key)
+  if (i18n.exists(key)) return say(key)
   for (const { key, names, pattern } of PATTERNS) {
     const values = pattern.exec(text)?.slice(1)
-    if (values && i18n.exists(key)) return i18n.t(key, Object.fromEntries(names.map((name, at) => [name, values[at]])))
+    if (values && i18n.exists(key)) return say(key, Object.fromEntries(names.map((name, at) => [name, values[at]])))
   }
   return null
 }
 
 /** Several sentences, each that is known in the other language; the others stay. The longest run that is known goes first. */
-function sentences(text: string): string {
+function sentences(text: string, say: Say): string {
   const parts = text.replace(/([.!?]) (?=[A-Z])/g, '$1\0').split('\0')
   const said: string[] = []
   for (let from = 0; from < parts.length;) {
     let to = parts.length
     let shown: string | null = null
-    for (; to > from; to--) if ((shown = known(parts.slice(from, to).join(' '))) !== null) break
+    for (; to > from; to--) if ((shown = known(parts.slice(from, to).join(' '), say)) !== null) break
     said.push(shown ?? parts[from]!)
     from = shown === null ? from + 1 : to
   }
@@ -62,15 +64,16 @@ function sentences(text: string): string {
 
 /**
  * The same for a line that is put together: several sentences ("The provider rejected … Your organisation shares …"), with or without a title
- * before them ("Service Unavailable: The AI service …"). Each part on its own; what a provider said itself stays.
+ * before them ("Service Unavailable: The AI service …"). Each part on its own; what a provider said itself stays. `say` is the `t` of the page, which words
+ * a sentence for a personal space (`ERROR_SENTENCES_PERSONAL`), in English too.
  */
-export function builtInLine(line: string): string {
-  if (!line || !shownLocale()) return line
-  const whole = known(line)
+export function builtInLine(line: string, say: Say): string {
+  if (!line) return line
+  const whole = known(line, say)
   if (whole !== null) return whole
   const at = line.indexOf(': ')
-  if (at < 0) return sentences(line)
+  if (at < 0) return sentences(line, say)
   const [title, rest] = [line.slice(0, at), line.slice(at + 2)]
-  const [shownTitle, shownRest] = [known(title), known(rest)]
-  return shownTitle === null && shownRest === null ? sentences(line) : `${shownTitle ?? title}: ${shownRest ?? sentences(rest)}`
+  const [shownTitle, shownRest] = [known(title, say), known(rest, say)]
+  return shownTitle === null && shownRest === null ? sentences(line, say) : `${shownTitle ?? title}: ${shownRest ?? sentences(rest, say)}`
 }

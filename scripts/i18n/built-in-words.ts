@@ -9,12 +9,13 @@ import { Glob, YAML } from 'bun'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import matter from 'gray-matter'
-import { ERROR_SENTENCES } from '../../packages/shared/src/agent/error-sentences'
+import { ERROR_SENTENCES, ERROR_SENTENCES_PERSONAL } from '../../packages/shared/src/agent/error-sentences'
 import { ERROR_DEFINITIONS } from '../../packages/shared/src/agent/errors'
 import { DESIGN_STYLES } from '../../packages/shared/src/artifacts/design-styles'
 import { getBuiltinRegistry } from '../../packages/shared/src/catalog/builtin'
 import { TRANSLATED_LANGUAGES } from '../../packages/shared/src/i18n/app-languages'
 import { BUILT_IN, builtInKey } from '../../packages/shared/src/i18n/built-in'
+import { PERSONAL_SPACE_CONTEXT } from '../../packages/shared/src/i18n/contexts'
 import { readLocale, writeLocale } from './files'
 import { ROOT } from './scope'
 
@@ -33,7 +34,10 @@ export function builtInWords(): Record<string, string> {
     ...DESIGN_STYLES.map(({ mood }) => mood),
     ...files('skills/*/SKILL.md').map((text) => matter(text).data.description as string | undefined),
   ].filter((text): text is string => typeof text === 'string' && text.trim() !== '')
-  return Object.fromEntries([...new Set(texts)].map((text) => [builtInKey(text), text]))
+  return Object.fromEntries([
+    ...[...new Set(texts)].map((text) => [builtInKey(text), text]),
+    ...Object.entries(ERROR_SENTENCES_PERSONAL).map(([name, text]) => [`${builtInKey(ERROR_SENTENCES[name as keyof typeof ERROR_SENTENCES])}_${PERSONAL_SPACE_CONTEXT}`, text]),
+  ]) as Record<string, string>
 }
 
 /** Writes the texts of today into en.json and takes those that are gone out of every language; says how many that were. */

@@ -16,6 +16,7 @@ const OWN_COMPUTER = /\b(?:this|your) (?:computer|machine|mac|pc)\b(?!'s|-wide)|
 
 /** Texts that may say it, by why: a prefix that ends in a dot stands for every key below it. */
 const MAY_SAY_IT: Readonly<Record<string, string>> = {
+  "builtIn.the-system-ended-its-process-81ee8bb7": "an agent of the desktop app; one of a workspace says that the workspace ran out of memory (agent/error-sentences.ts)",
   // Only the desktop app shows them: it runs on the computer they speak of
   "allWork.about": "the desktop app's page All work; the web app says allWork.aboutCloud",
   "allWork.side.computer": "the filter of the desktop app's page All work, which the web app does not show",

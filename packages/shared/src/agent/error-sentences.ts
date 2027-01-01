@@ -24,6 +24,13 @@ export const ERROR_SENTENCES = {
   sharedOtherConnection: "Your organisation shares this connection: an owner or admin can repair it in the organisation's AI settings, or you choose a model of another connection.",
 } as const
 
+/** How a sentence reads in a person's personal space (ADR 0014), where nobody else looks after anything. */
+export const ERROR_SENTENCES_PERSONAL: Partial<Record<keyof typeof ERROR_SENTENCES, string>> = {
+  cloudNetwork: "The workspace could not reach the AI service, or the answer broke off. Try again. If it stays like this, check the AI connection and the workspace's network access in the settings.",
+  sharedOtherModel: 'You can repair it in the AI settings of your space, or choose another model.',
+  sharedOtherConnection: 'You can repair it in the AI settings of your space, or choose a model of another connection.',
+}
+
 /** A sentence with its values put in. */
 export const errorSentence = (name: keyof typeof ERROR_SENTENCES, values: Record<string, string> = {}): string =>
   ERROR_SENTENCES[name].replace(/\{\{(\w+)\}\}/g, (_, value: string) => values[value] ?? '')

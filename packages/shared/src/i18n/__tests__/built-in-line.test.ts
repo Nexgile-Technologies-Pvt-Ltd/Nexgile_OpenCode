@@ -4,6 +4,7 @@ import i18n from 'i18next'
 import { ERROR_SENTENCES } from '../../agent/error-sentences'
 import { agentProcessEndedError, cloudConnectionError, createAgentError, ERROR_DEFINITIONS, parseError, sharedConnectionError } from '../../agent/errors'
 import { BUILT_IN, builtInKey, builtInLine } from '../built-in'
+import { PERSONAL_SPACE_CONTEXT } from '../contexts'
 import de from '../locales/de.json'
 import en from '../locales/en.json'
 import ja from '../locales/ja.json'
@@ -25,6 +26,8 @@ afterAll(async () => {
   if (before !== undefined) await i18n.changeLanguage(before)
 })
 
+/** As a page of an organisation shows it; with the context of a personal space: one of somebody's personal space. */
+const shownAs = (text: string, context?: string) => builtInLine(text, (key, values) => i18n.t(key, { ...values, context }))
 const line = ({ title, message }: { title: string; message: string }) => `${title}: ${message}`
 /** What the agent's process, a shared connection and the way to the AI service can say. */
 const ERRORS = {
@@ -43,7 +46,7 @@ describe('a line that is put together', () => {
       await i18n.changeLanguage(language)
       const sentences = [...Object.values(ERROR_SENTENCES), ...Object.values(ERROR_DEFINITIONS).map(({ message }) => message)].map((text) => text.split('{{')[0]!).filter((text) => text.length > 12)
       for (const [what, error] of Object.entries(ERRORS)) {
-        const shown = builtInLine(line(error))
+        const shown = shownAs(line(error))
         expect([what, language, sentences.filter((text) => shown.includes(text))]).toEqual([what, language, []])
       }
     }
@@ -51,23 +54,31 @@ describe('a line that is put together', () => {
 
   it('keeps what changes in a sentence', async () => {
     await i18n.changeLanguage('de')
-    expect(builtInLine(line(ERRORS.ended))).toContain('(code 127)')
-    expect(builtInLine(line(ERRORS.noTools))).toContain('acme/small-1')
-    expect(builtInLine(line(ERRORS.page))).toContain('(HTTP 502, Cloudflare)')
+    expect(shownAs(line(ERRORS.ended))).toContain('(code 127)')
+    expect(shownAs(line(ERRORS.noTools))).toContain('acme/small-1')
+    expect(shownAs(line(ERRORS.page))).toContain('(HTTP 502, Cloudflare)')
   })
 
   it('leaves what a provider or a person said, also between sentences that are known', async () => {
     await i18n.changeLanguage('de')
     const { message } = ERRORS['shared invalid_api_key' as keyof typeof ERRORS]
     const own = 'Acme AI: key 4711 was revoked. Ask Jo.'
-    expect(builtInLine(own)).toBe(own)
+    expect(shownAs(own)).toBe(own)
     const last = message.slice(message.indexOf(' Your organisation') + 1)
-    expect(builtInLine(`Key 4711 was revoked. ${last}`)).toBe(`Key 4711 was revoked. ${(de as Record<string, string>)[builtInKey(last)]}`)
-    expect(builtInLine('')).toBe('')
+    expect(shownAs(`Key 4711 was revoked. ${last}`)).toBe(`Key 4711 was revoked. ${(de as Record<string, string>)[builtInKey(last)]}`)
+    expect(shownAs('')).toBe('')
   })
 
   it('is as it was in English', async () => {
     await i18n.changeLanguage('en')
-    for (const error of Object.values(ERRORS)) expect(builtInLine(line(error))).toBe(line(error))
+    for (const error of Object.values(ERRORS)) expect(shownAs(line(error))).toBe(line(error))
+  })
+
+  it('names no organisation and no admin in a personal space', async () => {
+    for (const [language, others] of [['en', /organi[sz]ation|admin/i], ['de', /Organisation|Admin/i], ['ja', /組織|管理者/]] as const) {
+      await i18n.changeLanguage(language)
+      for (const error of Object.values(ERRORS)) expect(shownAs(line(error), PERSONAL_SPACE_CONTEXT)).not.toMatch(others)
+      expect(shownAs(line(ERRORS.network))).toMatch(others)
+    }
   })
 })
