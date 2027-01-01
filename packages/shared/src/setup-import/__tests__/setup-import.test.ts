@@ -14,6 +14,7 @@ import { withMarketplaceSecrets, type McpSecretStore } from '../../mcp-config/ma
 import { collectHome, lookAtSetup, setSourceKeys, takeSetup, unpackHome, waitingSources, letCommandsRun, type SetupContext, type SetupItem, type SetupKeys, type SetupLook } from '../index.ts';
 import { checkSkillFileContent } from '../../skills/problems.ts';
 import { discoverCommandFiles } from '../../slash-commands/commands.ts';
+import { readSetupRecord, writeSetupRecord } from '../record.ts';
 import { OUR_FOLDER } from '../sources.ts';
 import { whyNotWritten } from '../take.ts';
 import { SETUPS, writeFiles, type MadeUpSetup } from './homes.ts';
@@ -288,6 +289,20 @@ describe('two at once', () => {
     const { context, config } = computer(setup);
     writeFileSync(join(config, 'setup-import.lock'), '999999999');
     expect((await taking(context)).problems).toEqual([]);
+  });
+
+  test('what a killed program had begun and not written gets the same name the next time', async () => {
+    const { context, config } = computer({ home: { '.claude/commands/import.md': 'I' }, repository: { '.cursor/commands/review.md': 'R', '.cursor/commands/goal.md': 'G' } });
+    const first = look(context).items.map(item => `${item.name} ${item.becomes}`);
+    await taking(context);
+    const whole = Object.keys(tree(join(config, '..'))).filter(path => path.endsWith('.md'));
+    // The record is written before the files: as it stands when the program ends in between
+    const record = readSetupRecord(config);
+    writeSetupRecord(config, { ...record, items: {}, pending: record.items });
+    for (const { target } of Object.values(record.items)) rmSync(target);
+    expect(look(context).items.map(item => `${item.name} ${item.becomes}`)).toEqual(first);
+    await taking(context);
+    expect(Object.keys(tree(join(config, '..'))).filter(path => path.endsWith('.md'))).toEqual(whole);
   });
 });
 

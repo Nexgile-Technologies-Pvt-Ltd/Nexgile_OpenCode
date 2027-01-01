@@ -182,20 +182,16 @@ class Look {
     const key = this.key(scope, id);
     const { record } = this;
     const notes = [...(found.notes ?? [])];
-    if (!record.items[key] && !record.pending[key] && this.isNeverCalled(scope, found.kind, wish)) {
+    // Killed while it wrote: the file says how far it came. One that was not written yet is new, and finds its name as the first time
+    const pending = record.pending[key];
+    if (pending && this.current(make(this.nameIn(pending.target))) === pending.wrote) record.items[key] = pending;
+    const taken = record.items[key];
+    if (!taken && this.isNeverCalled(scope, found.kind, wish)) {
       notes.push({ key: 'nameTaken', params: { name: `/${wish}` } });
       wish = `${wish}-${found.tool}`;
     }
     const probe = make(wish);
     const wanted = this.wanted(probe);
-
-    // Killed while it wrote: the file says how far it came
-    const pending = record.pending[key];
-    if (pending) {
-      const plan = make(this.nameIn(pending.target));
-      if (this.current(plan) === pending.wrote) record.items[key] = pending;
-    }
-    const taken = record.items[key];
     let plan = probe;
     let state: SetupState;
     if (this.isBroken(probe)) {
