@@ -1,4 +1,5 @@
 /** What goes from the record, and what stays (RTM-8): the personal data of a case, and the records whose time is over. */
+import type { SQL } from 'bun'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -1062,6 +1063,25 @@ describe('the time that records stay', () => {
     expect((await keep()).deletedRuns).toBe(1)
     expect(await left()).toEqual([[], []])
   })
+
+  test('the record of a run stays while somebody holds its case or its conversation: nobody waits for anybody', async () => {
+    await setDays(30)
+    const first = await fullRun()
+    w.clock.at = Date.now()
+    await signed()
+    const runs = async () => (await w.sql`select number from conversation_turns`).length
+    for (const hold of [
+      (sql: SQL) => sql`select 1 from conversations where case_id = ${first.caseId} for update`,
+      // as another run does it that names the case
+      (sql: SQL) => sql`select 1 from cases where id = ${first.caseId} for key share`,
+    ]) await w.sql.begin(async (sql) => {
+      await hold(sql)
+      expect(await deleteOldRecords(options, 'finance')).toBe(0)
+    })
+    expect(await runs()).toBe(1)
+    expect(await deleteOldRecords(options, 'finance')).toBe(1)
+    expect(await runs()).toBe(0)
+  }, 20_000)
 
   /** One transaction with the rights of the program, not those of the owner. */
   const asProgram = (statements: string[], area = 'finance') => w.sql.begin(async (sql) => {

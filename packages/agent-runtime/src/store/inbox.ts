@@ -12,6 +12,7 @@ import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { ASKING, CARD_COMES_MS, touchCards, wantCards } from './channel-cards.ts'
 import { tellOfRun } from './conversation-events.ts'
+import { holdConversationOfCase } from './conversations.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
@@ -475,6 +476,22 @@ export async function holdLiveInbox(tx: AreaTx, runId: string): Promise<{ approv
   const approvals = await sql<{ id: string }>`select id from approvals where area_id = ${tx.area} and run_id = ${runId} and state in ('open', 'given') order by id for update`
   const questions = await sql<{ id: string }>`select id from questions where area_id = ${tx.area} and run_id = ${runId} and state = 'open' order by id for update`
   return { approvals: approvals.map((row) => row.id), questions: questions.map((row) => row.id) }
+}
+
+/**
+ * Whoever deletes something of a case holds first what others hold before its runs: its conversation, what is asked in it, and its actions. Then come the runs, and then
+ * the case. False, and nothing is held: a run of it is not over. Such a run holds itself and then asks for others of its case, so nobody waits for one.
+ */
+export async function holdWorkOfCase(tx: AreaTx, caseId: string): Promise<boolean> {
+  const sql = sqlOf(tx)
+  if ((await sql`select 1 from runs where area_id = ${tx.area} and case_id = ${caseId} and ended_at is null limit 1`).length > 0) return false
+  await holdConversationOfCase(tx, caseId)
+  // who answers one of them, or takes it back at the end of a run, holds it before the run
+  await sql`select id from approvals where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  await sql`select id from questions where area_id = ${tx.area} and state = 'open' and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  // as in the ledger: something can still be found out about an action after the end of its run
+  await sql`select id from action_attempts where area_id = ${tx.area} and run_id = any(array(select id from runs where area_id = ${tx.area} and case_id = ${caseId})) order by id for update`
+  return true
 }
 
 /** Holds what was asked back about an approval and has no answer yet: the end of the approval ends it. For the same reason, before anything is written into the record. */

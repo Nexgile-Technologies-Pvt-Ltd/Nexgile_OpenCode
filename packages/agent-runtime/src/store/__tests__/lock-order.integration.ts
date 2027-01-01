@@ -200,6 +200,48 @@ test('the data of a case is to be deleted while a run of it works: the answer co
   await working
 }, 20_000)
 
+test('the same event comes once more for a case whose run is over, while the data of that case is deleted', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  const { caseId } = (await inFinance((tx) => store.getRun(tx, runId)))!
+  await inFinance((tx) => store.moveRun(tx, runId, { to: 'done', from: ['running'], at }))
+  const again = { package: 'refunds', workflow: 'refund', key: `case of ${runId}`, caseId: 'another', runId: 'another', until: at, at }
+  const reached = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const started = inFinance(async (tx) => {
+    await store.holdNamedRun(tx, runId)
+    reached.resolve()
+    await goOn.promise
+    return store.takeCase(tx, again)
+  })
+  await reached.promise
+  const deleted = inFinance((tx) => store.forgetCase(tx, caseId))
+  await untilOneWaits()
+  goOn.resolve()
+  expect(await Promise.all([started, deleted])).toEqual([{ caseId, runId, isTaken: false }, { runs: [runId], wasForgotten: false, erased: [] }])
+}, 20_000)
+
+test('an administrator changes a schedule at the moment in which a run of it begins: neither waits for the other', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId })
+  await inFinance((tx) => store.putTrigger(tx, { id: 'refunds.refund.daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: {}, nextAt: at, at }))
+  const named = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const begun = inFinance(async (tx) => {
+    await store.addStart(tx, { runId, triggerId: 'refunds.refund.daily', forPerson: null, accessKey: null, content: null, at, waits: false })
+    named.resolve()
+    await goOn.promise
+    // as a budget does it that is used up now
+    await store.holdArea(tx)
+  })
+  await named.promise
+  const changed = await inFinance(async (tx) => {
+    await store.holdArea(tx)
+    return (await store.holdSchedules(tx, 'all')).map(({ id }) => id)
+  })
+  expect(changed).toEqual(['refunds.refund.daily'])
+  goOn.resolve()
+  await begun
+}, 20_000)
+
 test('a set of tests is sent back with a reason while the run of one of them is deleted: nobody asks for the run', async () => {
   await t.store.asAdministrator(async (tx) => {
     for (const id of ['eva', 'finn']) await store.putPerson(tx, { id, issuer: 'https://id.test', subject: id, email: null, name: id, at })

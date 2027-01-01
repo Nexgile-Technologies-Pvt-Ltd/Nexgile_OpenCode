@@ -422,6 +422,23 @@ describe('what is deleted here', () => {
     expect(await eventsOf('memory.service_given_up')).toEqual([expect.objectContaining({ conversations: 1 })])
     expect(await s.state()).toBeNull()
   })
+
+  test('somebody gives it up at the moment in which an administrator changes its setting: nobody waits for the other one', async () => {
+    await s.connect()
+    await said('One.')
+    await s.round()
+    s.does.deletesLateMs = Infinity
+    await s.leave()
+    const { given } = await t.w.sql.begin(async (tx) => {
+      // the area first, and then the service, as a change of the settings does it
+      await tx`select 1 from areas where id = 'finance' for no key update`
+      const given = s.desk.giveUp('finance', 'vertex', 'The contract is over.', { kind: 'person', id: 'adam' })
+      while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      await tx`select 1 from memory_services where area_id = 'finance' for update`
+      return { given }
+    })
+    expect(await given).toMatchObject({ conversations: 1 })
+  })
 })
 
 describe('what others add there', () => {
