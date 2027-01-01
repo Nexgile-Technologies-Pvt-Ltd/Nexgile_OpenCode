@@ -3,8 +3,10 @@
  * that says what a test says. A test does what people do, and looks at what each of them sees.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { OrgTx } from '@nexgile/db'
 import type { DataRowRules } from '@nexgile/platform-client'
 import { type AskWorld, askWorld, count, first } from '../../src/company-map/ask/__tests__/ask-world.ts'
+import { dataFull, endData, takeData } from '../../src/cowork/chat/data/store.ts'
 import { chatWorld, type Account, type ChatFake, type ChatWorld, type Room, type Shown, type Spot } from './chat-world.ts'
 import { addMember, type Person } from './two-orgs.ts'
 
@@ -360,6 +362,22 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(last(at).text).toContain(BOTH)
     })
 
+    test('below the work of a thread everything is for that work, also a question for a number; only "data:" is not', async () => {
+      const { at, id, room } = await asRoom('dana')
+      const { version } = await W.room(room)
+      expect((await W.api(P.adam, 'PATCH', `/chat-rooms/${id}`, { repositoryId: W.T.repos.app.id, version })).status).toBe(200)
+      counts()
+      const before = await starts()
+      await says(who.dana, at, 'Repair the total of orders with a voucher')
+      expect(await starts()).toBe(before + 1)
+      await says(who.dana, at, QUESTION)
+      expect(W.last().told.at(-1)).toContain(QUESTION)
+      expect([X.model.asked.length, words(at).includes('customers')]).toEqual([0, false])
+      await says(who.dana, at, `data: ${QUESTION}`)
+      expect(last(at).text).toContain(BOTH)
+      expect(W.last().told.at(-1)).not.toContain('data:')
+    })
+
     test('for somebody without the right, or without a source, it is what it was before; only "data:" says why', async () => {
       const viewer = aloneOf('viewer')
       counts()
@@ -448,6 +466,24 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       }
     })
 
+    test('the right is taken away when the number is counted already, and before it goes out', async () => {
+      const { at } = await asRoom('dana')
+      counts()
+      const { ask } = W.env.data
+      const alone = aloneOf('dana')
+      for (const spot of [at, own(who.dana)]) {
+        W.env.data.ask = async (q) => { await ask(q); await X.w.t.admin`update memberships set role = 'viewer' where org_id = ${X.A} and user_id = ${P.dana.userId}` }
+        try {
+          await says(who.dana, spot, QUESTION)
+          expect(last(spot).text).toBe('This question was not answered: whoever asked may not ask here any more.')
+        } finally {
+          W.env.data.ask = ask
+          await X.w.t.admin`update memberships set role = 'editor' where org_id = ${X.A} and user_id = ${P.dana.userId}`
+        }
+      }
+      expect(alone().filter(({ text }) => /\d+ customers/.test(text))).toEqual([])
+    })
+
     test('the chat program does not take the answer at first: it is counted once, and shown once', async () => {
       for (const problem of ['busy', 'away', 'lost_answer'] as const) {
         const { at } = await asRoom('dana')
@@ -491,6 +527,21 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
       expect(last(latest).text).toContain(BERLIN)
     })
 
+    test('two that are counted at the same moment: the second one waits until the first one stands there', async () => {
+      const { id } = await asRoom('dana')
+      await many({ personId: P.nora.userId, to: 'all', roomId: id, end: { what: 'shown' } }, 199)
+      const at = new Date(X.w.clock.now)
+      const full = (personId: string, then: (tx: OrgTx) => Promise<void> = async () => undefined) => X.w.t.db.withOrg(X.A, async (tx) => { const found = await dataFull(tx, { roomId: id, personId, at }); await then(tx); return found })
+      let other: Promise<'room' | 'person' | null> | undefined
+      const one = await full(P.dana.userId, async (tx) => {
+        await tx.named('test.one_more')`insert into cowork_chat_messages (id, org_id, program_id, place, slot, kind, content, created_at, sent_at) values (gen_random_uuid(), ${X.A}, ${W.programId}, 'somewhere else', 'many:last', 'data', ${JSON.stringify({ personId: P.dana.userId, to: 'all', roomId: id, end: { what: 'shown' } })}::text::jsonb, ${at}, ${at})`
+        other = full(P.ravi.userId)
+        await Bun.sleep(300)
+      })
+      expect([one, await other]).toEqual([null, 'room'])
+      await X.w.t.admin`delete from cowork_chat_messages where slot like 'many:%'`
+    })
+
     test('so many of a person in a day, in every chat together, also by pressing', async () => {
       const { at } = await asRoom('ravi')
       counts()
@@ -507,6 +558,19 @@ export function chatDataSuite<F extends ChatFake>(tag: string, make: (now: () =>
   })
 
   describe('a process that is stopped', () => {
+    test('what it held is nobody else\'s for as long as an answer may take, and then it is', async () => {
+      const at = new Date(X.w.clock.now)
+      const after = (ms: number): Date => new Date(at.getTime() + ms)
+      const [id, one, two, three] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await X.w.t.admin`insert into cowork_chat_messages (id, org_id, program_id, place, slot, kind, content, created_at, sent, sent_version, version) values (${id}, ${X.A}, ${W.programId}, 'somewhere else', ${id}, 'data', ${JSON.stringify({ personId: P.dana.userId, to: 'me', end: null })}::text::jsonb, ${at}, '[{"id":"1","digest":"1"}]'::jsonb, 1, 1)`
+      const take = async (worker: string, now: Date) => { const found = await X.w.t.db.withOrg(X.A, (tx) => takeData(tx, id, worker, now, new Date(now.getTime() + MINUTE))); return found === null || found === 'held' ? found : 'taken' }
+      const end = (worker: string) => X.w.t.db.withOrg(X.A, (tx) => endData(tx, id, worker, { personId: P.dana.userId, to: 'me', end: { what: 'shown' } } as never, { isSent: true, sentId: '1', at }))
+      expect([await take(one, at), await take(two, after(59_000)), await take(two, after(61_000))]).toEqual(['taken', 'held', 'taken'])
+      // the first one comes back, and has nothing to say any more
+      expect([await end(one), await end(two), await take(three, after(10 * MINUTE))]).toEqual([false, true, null])
+      await X.w.t.admin`delete from cowork_chat_messages where id = ${id}`
+    })
+
     test('at every step, before and after it is written down: one message with one answer, and none is lost', async () => {
       const real = W.env.db
       let [runs, twice] = [0, 0]

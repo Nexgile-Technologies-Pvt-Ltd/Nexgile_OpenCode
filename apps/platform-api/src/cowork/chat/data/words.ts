@@ -171,7 +171,7 @@ export function chartIn({ points, question, unit }: Pick<DataAnswerCard, 'points
   }
 }
 
-const meButton = (id: string): Button => ({ label: ME_LABEL, choice: `dme:${id}`, isMain: true })
+const meButton = (id: string): Button => ({ label: ME_LABEL, choice: `dme:${id}` })
 const openButton = (link: string): Button => ({ label: 'Open', link })
 
 export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { id, agent, to, link, timeZone, aside, isLess, rows: most, hasTable }: Shown & { hasTable: boolean }): Message {
