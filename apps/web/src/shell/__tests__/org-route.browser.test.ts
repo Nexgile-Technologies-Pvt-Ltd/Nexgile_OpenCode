@@ -27,16 +27,17 @@ describe.skipIf(fixture.isMissing)('a page of an organisation whose switch the s
   test('it shows by itself once the service answers, and until then the same message stands', async () => {
     await openFailed(async (page) => {
       const message = await page.getByRole('alert').elementHandle()
-      await page.clock.runFor(4_900)
+      // The first wait is 5 to 7.5 s and the next one 10 to 15 s; the clock also goes on while the test itself takes its time
+      await page.clock.runFor(3_000)
       expect(await asked(page)).toBe(1)
-      await page.clock.runFor(2_700)
+      await page.clock.runFor(5_000)
       expect(await asked(page)).toBe(2)
       // Drawn once, so a screen reader says it once
       expect(await message!.evaluate((el) => el.isConnected)).toBe(true)
-      await page.clock.runFor(9_900)
+      await page.clock.runFor(6_000)
       expect(await asked(page)).toBe(2)
       await say(page, false)
-      await page.clock.runFor(5_300)
+      await page.clock.runFor(9_500)
       await words(page).waitFor()
       expect(await asked(page)).toBe(3)
       // Nothing asks any more
