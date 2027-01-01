@@ -83,6 +83,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgSettingsHome: null,
   specs: 'web.titles.specs',
   studio: 'web.titles.studio',
+  companyMap: 'web.titles.companyMap',
   oauthConsent: 'web.titles.oauthConsent',
   oauthDevice: 'web.titles.oauthDevice',
   oauthError: 'web.titles.oauthError',

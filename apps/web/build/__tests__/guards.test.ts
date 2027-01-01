@@ -71,6 +71,7 @@ describe('bundleReport', () => {
       'assets/locale-en-specs-Ghi789.js': chunk('assets/locale-en-specs-Ghi789.js', 'specs-locale'.repeat(10), { isDynamicEntry: true }),
       'assets/locale-en-studio-Jkl012.js': chunk('assets/locale-en-studio-Jkl012.js', 'studio-locale', { isDynamicEntry: true }),
       'assets/locale-en-cowork-Mno345.js': chunk('assets/locale-en-cowork-Mno345.js', 'security-locale', { isDynamicEntry: true }),
+      'assets/locale-en-map-Stu901.js': chunk('assets/locale-en-map-Stu901.js', 'map-locale', { isDynamicEntry: true }),
       'assets/locale-en-settings-Pqr678.js': chunk('assets/locale-en-settings-Pqr678.js', 'settings-locale', { isDynamicEntry: true }),
       'assets/AppRoot.js': chunk('assets/AppRoot.js', 'app'.repeat(20), {
         isDynamicEntry: true,
@@ -90,6 +91,7 @@ describe('bundleReport', () => {
     expect(report.specsLocales.files).toEqual(['assets/locale-en-specs-Ghi789.js'])
     expect(report.studioLocales.files).toEqual(['assets/locale-en-studio-Jkl012.js'])
     expect(report.coworkLocales.files).toEqual(['assets/locale-en-cowork-Mno345.js'])
+    expect(report.mapLocales.files).toEqual(['assets/locale-en-map-Stu901.js'])
     expect(report.settingsLocales.files).toEqual(['assets/locale-en-settings-Pqr678.js'])
     expect(report.shell.js.gzipBytes).toBeGreaterThan(0)
   })

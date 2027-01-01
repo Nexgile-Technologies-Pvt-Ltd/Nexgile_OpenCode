@@ -9,7 +9,7 @@ import { runInNewContext } from 'node:vm'
 import { Glob } from 'bun'
 import { build, type Rollup } from 'vite'
 import { namedAs } from '../../../../scripts/build/keys-in-code'
-import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, COWORK_BOUNDARIES, MAP_BOUNDARIES, SETTINGS_BOUNDARIES, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, shellModules, splitMessages, studioTextsNobodyNames, textsBuiltUnseen, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -238,6 +238,17 @@ describe('shellModules', () => {
     expect(wrong).toEqual([])
   })
 
+  test('the company map is loaded with its texts, and no other page of the web app names one of them or loads a module of it', () => {
+    const src = resolve(import.meta.dir, '../../src')
+    const routes = readFileSync(resolve(src, 'shell/routes.tsx'), 'utf8')
+    expect([...routes.matchAll(/withMapStrings\(i18n, \(\) => import\('\.\.([^']+)'\)/g)].map(match => `/apps/web/src${match[1]}.tsx`)).toEqual([...MAP_BOUNDARIES])
+    const wrong = [...new Glob('**/*.{ts,tsx}').scanSync({ cwd: src })].map(name => name.replaceAll('\\', '/')).filter(name => !/^(?:company-map|dev)\//.test(name) && !name.includes('__tests__')).filter((name) => {
+      const code = readFileSync(resolve(src, name), 'utf8').replace(/withMapStrings\(i18n, \(\) => import\('[^']+'\)\)/g, '')
+      return /['"`]companyMap\./.test(code) || /(?:^import (?!type )[^'\n]* from |(?<!typeof )import\()'[^']*company-map\//m.test(code)
+    })
+    expect(wrong).toEqual([])
+  })
+
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {
     expect(APP_BOUNDARIES).toEqual(['/packages/app-ui/src/renderer/mount.tsx', '/packages/app-ui/src/renderer/artifact-web-mount.tsx'])
   })
@@ -249,7 +260,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], settingsBoundaries: ['/locale-split/settings.js'] })],
+      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'], coworkBoundaries: ['/locale-split/security.js'], mapBoundaries: ['/locale-split/map.js'], settingsBoundaries: ['/locale-split/settings.js'] })],
       build: {
         write: false,
         minify: false,
@@ -267,10 +278,11 @@ describe('webLocaleSplit in a real build', () => {
   test('the shell\'s chunk holds the keys the shell and its lazy page name; the app\'s chunk the rest; the entry loads only the shell\'s', async () => {
     const output = await run()
     const chunks = output.output.filter((item): item is Rollup.OutputChunk => item.type === 'chunk')
-    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio|cowork|settings)-/.test(chunk.fileName))
+    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio|cowork|map|settings)-/.test(chunk.fileName))
     const specs = chunks.find(chunk => chunk.fileName.includes('locale-en-specs'))
     const studio = chunks.find(chunk => chunk.fileName.includes('locale-en-studio'))
     const security = chunks.find(chunk => chunk.fileName.includes('locale-en-cowork'))
+    const map = chunks.find(chunk => chunk.fileName.includes('locale-en-map'))
     const settings = chunks.find(chunk => chunk.fileName.includes('locale-en-settings'))
     const app = chunks.find(chunk => chunk.fileName.includes('locale-en-app'))
     expect(shell).toBeDefined()
@@ -280,10 +292,11 @@ describe('webLocaleSplit in a real build', () => {
     expect(Object.keys(messagesOf(app!))).toEqual(['app.only', 'app.files_one', 'app.files_other', 'specs.both'])
     expect(Object.keys(messagesOf(studio!))).toEqual(['studio.area'])
     expect(Object.keys(messagesOf(security!))).toEqual(['web.security.area'])
+    expect(Object.keys(messagesOf(map!))).toEqual(['companyMap.area'])
     expect(Object.keys(messagesOf(settings!))).toEqual(['web.settings.area'])
     const entry = chunks.find(chunk => chunk.isEntry)!
     expect(entry.imports).toContain(shell!.fileName)
-    for (const later of [specs!, studio!, security!, settings!, app!]) {
+    for (const later of [specs!, studio!, security!, map!, settings!, app!]) {
       expect(entry.imports).not.toContain(later.fileName)
       expect(entry.dynamicImports).toContain(later.fileName)
     }

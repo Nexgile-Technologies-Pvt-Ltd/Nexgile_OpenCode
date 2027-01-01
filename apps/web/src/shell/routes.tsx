@@ -11,7 +11,7 @@ import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadAppStrings, loadStudioStrings, withCoworkStrings, withSettingsStrings, withSpecsStrings } from '../app-strings'
+import { loadAppStrings, loadStudioStrings, withCoworkStrings, withMapStrings, withSettingsStrings, withSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 import { SETUP_STEP_PATH } from '../setup-step/steps'
@@ -23,7 +23,7 @@ import { startReadAhead } from './read-ahead'
  * route pattern and the release), which is how on-call filters the web's errors per feature;
  * later issues report with their own area.
  */
-export const SHELL_AREAS = ['shell', 'auth', 'home', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio'] as const
+export const SHELL_AREAS = ['shell', 'auth', 'home', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio', 'map'] as const
 export type ShellArea = (typeof SHELL_AREAS)[number]
 
 export type ShellRouteName =
@@ -78,6 +78,7 @@ export type ShellRouteName =
   | 'orgSettings'
   | 'specs'
   | 'studio'
+  | 'companyMap'
   | 'oauthConsent'
   | 'oauthDevice'
   | 'oauthError'
@@ -180,6 +181,9 @@ async function loadStudio() {
   return page
 }
 const StudioArea = lazy(loadStudio)
+/** The company map (#2424) with its strings. */
+const loadMap = withMapStrings(i18n, () => import('../company-map/MapPage'))
+const MapPage = lazy(loadMap)
 const TryLinkPage = lazy(async () => ({ default: (await loadStudio()).TryLinkPage }))
 const ImproveLinkPage = lazy(async () => ({ default: (await loadStudio()).ImproveLinkPage }))
 const GivenProjectsPage = lazy(async () => ({ default: (await loadStudio()).GivenProjectsPage }))
@@ -192,6 +196,7 @@ const productLoaders = {
   agents: () => Promise.all([loadCowork(), import('../pages/WorkspaceAppPage'), loadAppStrings(i18n)]),
   specs: loadSpecs,
   studio: loadStudio,
+  map: loadMap,
 }
 const warmed = new Set<keyof typeof productLoaders>()
 export function warmProduct(area: keyof typeof productLoaders): void {
@@ -312,6 +317,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },
   // STU-1's Studio area: the rest of the address is the area's own (studio/routes.tsx)
   { name: 'studio', pattern: '/o/:orgSlug/studio/*', page: StudioArea, signIn: true, area: 'studio', flag: 'studio.enabled', flagOffByDefault: true },
+  // GRF-1, CMP-4: the company map, a page with a tab for each way to look at it; the rest of the address is the page's own (docs/cloud/company-map-graph.md)
+  { name: 'companyMap', pattern: '/o/:orgSlug/map/*', page: MapPage, signIn: true, area: 'map', flag: 'cloud.company_map', flagOffByDefault: true },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
   { name: 'oauthDevice', pattern: '/oauth/device', page: lazy(() => import('../oauth/DevicePage')), signIn: true, area: 'auth' },

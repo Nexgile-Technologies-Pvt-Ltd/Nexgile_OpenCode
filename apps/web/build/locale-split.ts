@@ -1,14 +1,14 @@
 /**
- * The web build's English strings in six chunks (WEB-12, the 160 KB locale budget).
+ * The web build's English strings in seven chunks (WEB-12, the 160 KB locale budget).
  *
  * `en.json` holds the words of the desktop app, the shared app and the web shell, 274 KB gzipped on 19 Dec 2026
  * and 452 KB on 23 Dec, 250 KB of them the Specs pages' `specs.*`. The web shell, which every page loads first, shows few
- * of them. So the build splits the file in six:
+ * of them. So the build splits the file in seven:
  *
  * - `locale-en-<hash>.js`, loaded at start (FND-08's chunk, a modulepreload of the entry): every key a module of the
  *   shell names. The shell is everything the entry reaches, by static or lazy imports, before the Specs area
  *   (`SPECS_BOUNDARIES`), the Studio area (`STUDIO_BOUNDARIES`), the late pages of Cowork
- *   (`COWORK_BOUNDARIES`), the settings and the account (`SETTINGS_BOUNDARIES`) and the shared app's mount modules (`APP_BOUNDARIES`). A key is named when a string in the module's code equals it, or starts it in a
+ *   (`COWORK_BOUNDARIES`), the company map (`MAP_BOUNDARIES`), the settings and the account (`SETTINGS_BOUNDARIES`) and the shared app's mount modules (`APP_BOUNDARIES`). A key is named when a string in the module's code equals it, or starts it in a
  *   template or a concatenation (`web.titles.settings.${page}`, `'model.' + id`): then every key under that prefix
  *   goes in. A named key takes its plural forms and its other wordings (`<key>_personalSpace`, ADR 0014) with it:
  *   the code never names those, and i18next falls back to the key without asking for a chunk, so a wording left
@@ -17,6 +17,7 @@
  *   together (`shell/routes.tsx`, `loadSpecsStrings` of `src/app-strings.ts`).
  * - `locale-en-studio-<hash>.js`: the same for the Studio area (STU-1, `loadStudioStrings`).
  * - `locale-en-cowork-<hash>.js`: the same for the pages of Cowork that not everybody opens: Security (SCN-1), the wikis of repositories (WIS-3), chat programs (DOR-4), the card that shares an app (SHW-2), the question of a chat that goes on at the person's computer (CLI-6), the panel that shares a chat (SHW-4), the panel of the editor (SHW-6) and a person's own sign-in at a source (CTL-7; `withCoworkStrings`).
+ * - `locale-en-map-<hash>.js`: the same for the company map (GRF-1, `withMapStrings`).
  * - `locale-en-settings-<hash>.js`: the same for the settings of an organisation and the account, a quarter of the shell's strings
  *   on 31 Dec 2026 (`withSettingsStrings`).
  * - `locale-en-app-<hash>.js`: every other key, and those of the areas that the shared app may show too: all but the
@@ -41,6 +42,7 @@ export const APP_STRINGS_IMPORT = 'virtual:nexgile-locale-en-app'
 export const SPECS_STRINGS_IMPORT = 'virtual:nexgile-locale-en-specs'
 export const STUDIO_STRINGS_IMPORT = 'virtual:nexgile-locale-en-studio'
 export const COWORK_STRINGS_IMPORT = 'virtual:nexgile-locale-en-cowork'
+export const MAP_STRINGS_IMPORT = 'virtual:nexgile-locale-en-map'
 export const SETTINGS_STRINGS_IMPORT = 'virtual:nexgile-locale-en-settings'
 
 const SHELL_ID = '\0nexgile-locale:en'
@@ -48,9 +50,10 @@ const APP_ID = '\0nexgile-locale:en-app'
 const SPECS_ID = '\0nexgile-locale:en-specs'
 const STUDIO_ID = '\0nexgile-locale:en-studio'
 const COWORK_ID = '\0nexgile-locale:en-cowork'
+const MAP_ID = '\0nexgile-locale:en-map'
 const SETTINGS_ID = '\0nexgile-locale:en-settings'
 /** The part of the strings each module stands for, by the placeholder its chunk is built with. */
-const PARTS = { [SHELL_ID]: 'shell', [SPECS_ID]: 'specs', [STUDIO_ID]: 'studio', [COWORK_ID]: 'cowork', [SETTINGS_ID]: 'settings', [APP_ID]: 'app' } as const
+const PARTS = { [SHELL_ID]: 'shell', [SPECS_ID]: 'specs', [STUDIO_ID]: 'studio', [COWORK_ID]: 'cowork', [MAP_ID]: 'map', [SETTINGS_ID]: 'settings', [APP_ID]: 'app' } as const
 type Part = (typeof PARTS)[keyof typeof PARTS]
 const tokenOf = (part: Part) => `__NEXGILE_LOCALE_EN_${part.toUpperCase()}__`
 
@@ -86,6 +89,10 @@ export const STUDIO_BOUNDARIES: readonly string[] = [
 ]
 /** The pages of Cowork that not everybody opens, with everything they open, loaded the same way (`withCoworkStrings`): Security (SCN-1), the alerts and incidents (AUT-6), the searches (SCN-2) with the checks of public code (SCN-7), and the wikis (WIS-3) of repositories, their pull requests (PRQ-4), the list of all work (CLI-8), the databases that a chat can ask (WIS-4) and the answers that people keep (WIS-5), the card that shares an app (SHW-2) and a person's own sign-in at a source (CTL-7). */
 export const COWORK_BOUNDARIES: readonly string[] = ['/apps/web/src/cloud/security/SecurityPage.tsx', '/apps/web/src/cloud/searches/SearchesPage.tsx', '/apps/web/src/cloud/incidents/IncidentsPage.tsx', '/apps/web/src/cloud/wiki/WikiPage.tsx', '/apps/web/src/cloud/data/AnswersPage.tsx', '/apps/web/src/cloud/chat-programs/ConnectChatPage.tsx', '/apps/web/src/cloud/all-work/AllWorkPage.tsx', '/apps/web/src/cloud/pull-requests/PullRequestsPage.tsx', '/apps/web/src/cloud/computers/ComputersPage.tsx', '/apps/web/src/cloud/published/PublishedPagesPage.tsx', '/apps/web/src/cloud/published/PublishedCreationPage.tsx', '/apps/web/src/cloud/shared/SharedChatsPage.tsx', '/apps/web/src/cloud/data/DataPage.tsx', '/apps/web/src/cloud/chat-programs/ChatProgramsPage.tsx', '/apps/web/src/cloud/data/DataPanel.tsx', '/apps/web/src/cloud/data/AnswerActions.tsx', '/apps/web/src/cloud/data/KeptPage.tsx', '/apps/web/src/cloud/previews/ShareCard.tsx', '/apps/web/src/cloud/chat-moves/ToComputerQuestion.tsx', '/apps/web/src/cloud/web-editor/EditorPane.tsx', '/apps/web/src/cloud/source-sign-ins/CardSignIn.tsx', '/apps/web/src/cloud/source-sign-ins/OfSource.tsx', '/apps/web/src/cloud/shared/SharePanel.tsx', '/apps/web/src/cloud/shared/ReadingAlong.tsx', '/apps/web/src/cloud/computers/SourceRows.tsx']
+/** The company map (#2424): its page, and what other pages open of it, with everything they open (`withMapStrings`). Its texts begin with `companyMap.`. */
+export const MAP_BOUNDARIES: readonly string[] = [
+  '/apps/web/src/company-map/MapPage.tsx',
+]
 /**
  * The settings of an organisation and the account, which the route table loads with their strings (`withSettingsStrings`). The pages of
  * the settings are here too: the shell's links to them come from the list that also loads them (`settings/pages/index.ts`), so they would
@@ -128,16 +135,17 @@ export const SETTINGS_BOUNDARIES: readonly string[] = [
   '/apps/web/src/settings/pages/MessageRulesPage.tsx',
 ]
 /** The keys of the web app: where an area names one, the app's chunk leaves it out unless a module of the app names it too. */
-const AREA_PREFIXES = ['specs.', 'studio.', 'web.']
+const AREA_PREFIXES = ['companyMap.', 'specs.', 'studio.', 'web.']
 
 const normalise = (id: string) => id.replace(/^\0/, '').replace(/[?#].*$/, '').replace(/\\/g, '/')
 
-/** The chunk of a module of this split (`locale-en`, `locale-en-specs`, `locale-en-studio`, `locale-en-cowork`, `locale-en-settings`, `locale-en-app`), for `manualChunks`; `undefined` for any other. */
+/** The chunk of a module of this split (`locale-en`, `locale-en-specs`, `locale-en-studio`, `locale-en-cowork`, `locale-en-map`, `locale-en-settings`, `locale-en-app`), for `manualChunks`; `undefined` for any other. */
 export function localeSplitChunk(id: string): string | undefined {
   if (id === SHELL_ID) return 'locale-en'
   if (id === SPECS_ID) return 'locale-en-specs'
   if (id === STUDIO_ID) return 'locale-en-studio'
   if (id === COWORK_ID) return 'locale-en-cowork'
+  if (id === MAP_ID) return 'locale-en-map'
   if (id === SETTINGS_ID) return 'locale-en-settings'
   if (id === APP_ID) return 'locale-en-app'
   return languageChunk(id)
@@ -152,7 +160,7 @@ export interface GraphModule {
  * The shell's modules: those the entries reach by static or lazy imports without going through a boundary module.
  * The boundaries themselves, and what only they reach, are the app's.
  */
-export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: Iterable<string>, boundaries: readonly string[] = [...SPECS_BOUNDARIES, ...STUDIO_BOUNDARIES, ...COWORK_BOUNDARIES, ...SETTINGS_BOUNDARIES, ...APP_BOUNDARIES]): Set<string> {
+export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: Iterable<string>, boundaries: readonly string[] = [...SPECS_BOUNDARIES, ...STUDIO_BOUNDARIES, ...COWORK_BOUNDARIES, ...MAP_BOUNDARIES, ...SETTINGS_BOUNDARIES, ...APP_BOUNDARIES]): Set<string> {
   const isBoundary = (id: string) => boundaries.some(boundary => normalise(id).endsWith(boundary))
   const seen = new Set<string>()
   const stack = [...entries]
@@ -168,19 +176,20 @@ export function shellModules(graph: ReadonlyMap<string, GraphModule>, entries: I
 
 /**
  * Splits `messages`, each part in the file's order: the keys the shell's code names (`shell`), the others the Specs
- * area's names (`specs`), the Studio area's (`studio`), that of the late pages of Cowork (`cowork`) and those of the settings and the account
- * (`settings`), and what the shared app may ask for (`app`): every key that is not the shell's, without the `specs.*`, `studio.*` and
+ * area's names (`specs`), the Studio area's (`studio`), that of the late pages of Cowork (`cowork`), the company map's (`map`) and those of the settings and the account
+ * (`settings`), and what the shared app may ask for (`app`): every key that is not the shell's, without the `companyMap.*`, `specs.*`, `studio.*` and
  * `web.*` of an area that no module of the app names. A key that two of them name is in both.
  */
-export function splitMessages(messages: Readonly<Record<string, string>>, shellCode: Iterable<string>, specsCode: Iterable<string> = [], appCode: Iterable<string> = [], studioCode: Iterable<string> = [], coworkCode: Iterable<string> = [], settingsCode: Iterable<string> = []): Record<Part, Record<string, string>> {
+export function splitMessages(messages: Readonly<Record<string, string>>, shellCode: Iterable<string>, specsCode: Iterable<string> = [], appCode: Iterable<string> = [], studioCode: Iterable<string> = [], coworkCode: Iterable<string> = [], settingsCode: Iterable<string> = [], mapCode: Iterable<string> = []): Record<Part, Record<string, string>> {
   const named = keysNamed(messages)
   const inShell = named(shellCode)
   const inSpecs = named(specsCode)
   const inStudio = named(studioCode)
   const inCowork = named(coworkCode)
   const inSettings = named(settingsCode)
+  const inMap = named(mapCode)
   const inApp = named(appCode)
-  const parts: Record<Part, Record<string, string>> = { shell: {}, specs: {}, studio: {}, cowork: {}, settings: {}, app: {} }
+  const parts: Record<Part, Record<string, string>> = { shell: {}, specs: {}, studio: {}, cowork: {}, map: {}, settings: {}, app: {} }
   for (const [key, message] of Object.entries(messages)) {
     if (inShell(key)) {
       parts.shell[key] = message
@@ -190,11 +199,13 @@ export function splitMessages(messages: Readonly<Record<string, string>>, shellC
     const studio = inStudio(key)
     const cowork = inCowork(key)
     const settings = inSettings(key)
+    const map = inMap(key)
     if (specs) parts.specs[key] = message
     if (studio) parts.studio[key] = message
     if (cowork) parts.cowork[key] = message
     if (settings) parts.settings[key] = message
-    if (!(specs || studio || cowork || settings) || !AREA_PREFIXES.some(prefix => key.startsWith(prefix)) || inApp(key)) parts.app[key] = message
+    if (map) parts.map[key] = message
+    if (!(specs || studio || cowork || settings || map) || !AREA_PREFIXES.some(prefix => key.startsWith(prefix)) || inApp(key)) parts.app[key] = message
   }
   return parts
 }
@@ -239,6 +250,8 @@ export interface LocaleSplitOptions {
   studioBoundaries?: readonly string[]
   /** Where the late pages of Cowork start: `COWORK_BOUNDARIES` by default. */
   coworkBoundaries?: readonly string[]
+  /** Where the company map starts: `MAP_BOUNDARIES` by default. */
+  mapBoundaries?: readonly string[]
   /** Where the settings and the account start: `SETTINGS_BOUNDARIES` by default. */
   settingsBoundaries?: readonly string[]
 }
@@ -250,6 +263,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
   const specsBoundaries = options.specsBoundaries ?? SPECS_BOUNDARIES
   const studioBoundaries = options.studioBoundaries ?? STUDIO_BOUNDARIES
   const coworkBoundaries = options.coworkBoundaries ?? COWORK_BOUNDARIES
+  const mapBoundaries = options.mapBoundaries ?? MAP_BOUNDARIES
   const settingsBoundaries = options.settingsBoundaries ?? SETTINGS_BOUNDARIES
   let build = false
   let split: ReturnType<typeof splitMessages> | undefined
@@ -276,6 +290,7 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
       if (source === SPECS_STRINGS_IMPORT) return SPECS_ID
       if (source === STUDIO_STRINGS_IMPORT) return STUDIO_ID
       if (source === COWORK_STRINGS_IMPORT) return COWORK_ID
+      if (source === MAP_STRINGS_IMPORT) return MAP_ID
       if (source === SETTINGS_STRINGS_IMPORT) return SETTINGS_ID
       if (source === LANGUAGES_STATE_IMPORT) return LANGUAGES_STATE_ID
       const other = languageModule(source)
@@ -317,18 +332,19 @@ export function webLocaleSplit(options: LocaleSplitOptions = {}): Plugin {
         const reached = (starts: string[], stops: readonly string[]) =>
           [...shellModules(graph, starts, stops)].filter(module => !Object.hasOwn(PARTS, module)).map(module => this.getModuleInfo(module)?.code ?? '')
         const messages = english()
-        const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...settingsBoundaries, ...boundaries])
+        const shell = reached(entries, [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries])
         // An area reaches the shell's route table, and through it the other areas: those have their own strings
-        const specs = reached(from(specsBoundaries), [...studioBoundaries, ...coworkBoundaries, ...settingsBoundaries, ...boundaries])
+        const specs = reached(from(specsBoundaries), [...studioBoundaries, ...coworkBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries])
         const app = reached(from(boundaries), [])
-        const studio = reached(from(studioBoundaries), [...specsBoundaries, ...coworkBoundaries, ...settingsBoundaries, ...boundaries])
-        const cowork = reached(from(coworkBoundaries), [...specsBoundaries, ...studioBoundaries, ...settingsBoundaries, ...boundaries])
-        const settings = reached(from(settingsBoundaries), [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...boundaries])
-        const all = [...shell, ...specs, ...app, ...studio, ...cowork, ...settings]
+        const studio = reached(from(studioBoundaries), [...specsBoundaries, ...coworkBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries])
+        const cowork = reached(from(coworkBoundaries), [...specsBoundaries, ...studioBoundaries, ...mapBoundaries, ...settingsBoundaries, ...boundaries])
+        const map = reached(from(mapBoundaries), [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...settingsBoundaries, ...boundaries])
+        const settings = reached(from(settingsBoundaries), [...specsBoundaries, ...studioBoundaries, ...coworkBoundaries, ...mapBoundaries, ...boundaries])
+        const all = [...shell, ...specs, ...app, ...studio, ...cowork, ...map, ...settings]
         const lost = from(studioBoundaries).length > 0 ? studioTextsNobodyNames(messages, all) : []
         if (from(specsBoundaries).length > 0) lost.push(...textsBuiltUnseen(messages, all).filter((key) => !lost.includes(key)))
         if (lost.length > 0) this.error(`No module names these texts, so the pages that need them would show their keys at first. Write the whole key, or a template that begins with it, or take the text out: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` and ${lost.length - 20} more` : ''}`)
-        split = splitMessages(messages, shell, specs, app, studio, cowork, settings)
+        split = splitMessages(messages, shell, specs, app, studio, cowork, settings, map)
       }
       // The placeholder is a one-line string literal, in whichever quotes the printer chose: the chunk's source map is
       // otherwise unchanged

@@ -72,7 +72,7 @@ describe('showing a language', () => {
   function source(texts: Record<string, Record<string, Record<string, string>>>, fails: () => boolean = () => false) {
     const asked: string[] = []
     const make: LanguagesSource = () => Promise.resolve({
-      default: Object.fromEntries(Object.entries(texts).map(([code, parts]) => [code, Object.fromEntries(['shell', 'app', 'cowork', 'settings', 'dates'].map((part) => [part, () => {
+      default: Object.fromEntries(Object.entries(texts).map(([code, parts]) => [code, Object.fromEntries(['shell', 'app', 'cowork', 'map', 'settings', 'dates'].map((part) => [part, () => {
         asked.push(`${code}/${part}`)
         return fails() ? Promise.reject(new Error('offline')) : Promise.resolve(part === 'dates' ? undefined : { default: parts[part] ?? {} })
       }]))])),

@@ -59,6 +59,8 @@ export const TOP_LEVEL_PREFIXES: Readonly<Record<string, KeyOwner>> = {
   commandPalette: 'shared',
   commands: 'shared',
   common: 'shared',
+  // The company map (apps/web/src/company-map): what the data of an organisation means (docs/cloud/company-map-words.md).
+  companyMap: 'web',
   crash: 'shared',
   credentialRequest: 'shared',
   cronBuilder: 'shared',

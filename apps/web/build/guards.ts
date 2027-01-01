@@ -76,6 +76,8 @@ export interface BundleReport {
   /** The strings of the pages of Cowork that not everybody opens, which load with one of them and with no other page (SCN-1, WIS-3). */
   coworkLocales: BundleSizes
   /** The strings of the settings and the account, which load with those pages and with no other. */
+  /** The company map's (GRF-1). */
+  mapLocales: BundleSizes
   settingsLocales: BundleSizes
   /** EVR-5: the texts of each other language, all parts together, by its code in small letters. */
   languages: Record<string, BundleSizes>
@@ -103,6 +105,7 @@ const isOtherLanguage = (fileName: string) => /(?:^|\/)locale-lang-/.test(fileNa
 const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(fileName)
 const isStudioLocale = (fileName: string) => /(?:^|\/)locale-en-studio-/.test(fileName)
 const isCoworkLocale = (fileName: string) => /(?:^|\/)locale-en-cowork-/.test(fileName)
+const isMapLocale = (fileName: string) => /(?:^|\/)locale-en-map-/.test(fileName)
 const isSettingsLocale = (fileName: string) => /(?:^|\/)locale-en-settings-/.test(fileName)
 
 /** A chunk and everything it imports statically, as file names (locale chunks left out). */
@@ -146,15 +149,16 @@ export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packag
   }))
   const everyLocale = chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)
   const localeChunks = everyLocale.filter(name => !isOtherLanguage(name))
-  const languages = Map.groupBy(everyLocale.filter(isOtherLanguage), name => /locale-lang-([a-z-]+)-(?:shell|app|cowork|settings)-/.exec(name)?.[1] ?? name)
+  const languages = Map.groupBy(everyLocale.filter(isOtherLanguage), name => /locale-lang-([a-z-]+)-(?:shell|app|cowork|map|settings)-/.exec(name)?.[1] ?? name)
   return {
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
     locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
-    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isCoworkLocale(name) && !isSettingsLocale(name))),
+    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name) && !isCoworkLocale(name) && !isMapLocale(name) && !isSettingsLocale(name))),
     specsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSpecsLocale(name))),
     studioLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isStudioLocale(name))),
     coworkLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isCoworkLocale(name))),
+    mapLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isMapLocale(name))),
     settingsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSettingsLocale(name))),
     languages: Object.fromEntries([...languages].map(([code, names]) => [code, sizesOf(bundle, names)])),
   }

@@ -212,6 +212,7 @@ export function useProductFlags(orgId: string) {
     pending: flagsStore.readOffByDefault(orgId, 'studio.enabled') === 'wait',
     specsOn: flagsStore.isOn(orgId, 'specs.enabled'),
     studioOn: flagsStore.isSetOn(orgId, 'studio.enabled'),
+    mapOn: flagsStore.isSetOn(orgId, 'cloud.company_map'),
     /** False for an organisation that uses no AI (Settings > AI): Cowork is nothing but an agent. */
     aiOn: flagsStore.isOn(orgId, 'cloud.ai'),
   }

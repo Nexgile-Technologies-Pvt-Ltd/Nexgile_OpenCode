@@ -59,7 +59,7 @@ export abstract class PictureStage<Mark, Look> {
   protected abstract under(at: Point, slack: number): Mark | null
   protected abstract isSame(a: Mark | null, b: Mark | null): boolean
   /** What lies under this point can be held and moved by itself. */
-  protected holds(_mark: Mark, _at: Point): Held | null {
+  protected holds(_mark: Mark, _at: Point, _isTouch: boolean): Held | null {
     return null
   }
   /** Whether the wheel moves the picture without Ctrl. */
@@ -125,12 +125,10 @@ export abstract class PictureStage<Mark, Look> {
     this.fly(closer(this.flight?.to ?? this.camera, this.size, factor, at, this.limits(this.all())))
   }
 
-  /** As a file, as it is seen now and twice as fine. `lines`: what stands below it. Null: this browser makes none. */
-  protected async filed(lines: readonly string[], colours: { ground: string; text: string; second: string; font: string }, paint: (ctx: CanvasRenderingContext2D) => void): Promise<Blob | null> {
-    const { size } = this
-    const scale = 2
+  /** As a file: of what is seen now, or of a picture of another size, `scale` times as fine. `lines`: what stands below it. Null: this browser makes none. */
+  protected async filed(lines: readonly string[], colours: { ground: string; text: string; second: string; font: string }, paint: (ctx: CanvasRenderingContext2D) => void, size = this.size, scale = 2): Promise<Blob | null> {
     const foot = lines.length * 18 + 20
-    const canvas = Object.assign(document.createElement('canvas'), { width: size.width * scale, height: (size.height + foot) * scale })
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.floor(size.width * scale), height: Math.floor((size.height + foot) * scale) })
     const ctx = canvas.getContext('2d')
     if (!ctx) return null
     ctx.scale(scale, scale)
@@ -183,7 +181,7 @@ export abstract class PictureStage<Mark, Look> {
     this.drawn()
     this.moved()
   }
-  private dress(): void {
+  protected dress(): void {
     this.look = this.dressed(this.canvas.parentElement!)
     this.draw()
   }
@@ -250,7 +248,7 @@ export abstract class PictureStage<Mark, Look> {
     if (pressed?.isStill && Math.hypot(at.x - pressed.at.x, at.y - pressed.at.y) < STILL && this.pointers.size === 1) return
     if (pressed?.isStill) {
       const mark = this.under(pressed.at, pressed.isTouch ? 8 : 2)
-      this.held = mark === null ? null : this.holds(mark, pressed.at)
+      this.held = mark === null ? null : this.holds(mark, pressed.at, pressed.isTouch)
     }
     if (pressed) pressed.isStill = false
     this.point(null, at)

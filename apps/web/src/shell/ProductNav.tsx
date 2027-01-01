@@ -3,7 +3,7 @@
  * Inside the web app Cowork uses the existing agents routes. Coming back to a product opens the page it was left at,
  * while the tab is open; inside a product its link opens the product's first page. On a phone the links are at the bottom, in reach of the thumb (shell-header.css).
  */
-import { Bot, FileText, House, MessagesSquare } from 'lucide-react'
+import { Bot, FileText, House, MessagesSquare, Waypoints } from 'lucide-react'
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { canCreateWorkspace, coworkPath } from '../cloud/agents/agents-model'
@@ -34,14 +34,14 @@ export function productNavTarget(path: string, snap: SessionSnapshot): { org: Me
 const WARM_AFTER_MS = 2_000
 
 function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductArea | null; userId: string }) {
-  const { pending, specsOn, studioOn, aiOn } = useProductFlags(org.orgId)
+  const { pending, specsOn, studioOn, mapOn, aiOn } = useProductFlags(org.orgId)
   const direct = useSetFlag('cloud.cowork.direct', org.orgId) && canCreateWorkspace(org)
   const path = useShellPath()
   const search = useShellSearch()
   // In-memory only. A new member or organisation starts with fresh links.
   const screens = useRef<Partial<Record<ProductArea, string>>>({})
   useEffect(() => {
-    if (area === 'specs' || area === 'studio') screens.current[area] = path + search
+    if (area === 'specs' || area === 'studio' || area === 'map') screens.current[area] = path + search
   }, [area, path, search])
   useEffect(() => {
     if (!area || !window.requestIdleCallback) return
@@ -53,13 +53,14 @@ function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductAr
         if (area !== 'agents' && aiOn) warmProduct('agents')
         if (area !== 'specs' && specsOn) warmProduct('specs')
         if (area !== 'studio' && studioOn) warmProduct('studio')
+        if (area !== 'map' && mapOn) warmProduct('map')
       })
     }, WARM_AFTER_MS)
     return () => {
       clearTimeout(later)
       window.cancelIdleCallback(idle)
     }
-  }, [area, specsOn, studioOn, aiOn])
+  }, [area, specsOn, studioOn, mapOn, aiOn])
   if (pending) return null
   // Read the existing cache at click time. A workspace may have connected since the header rendered.
   async function inPersonalChat() {
@@ -71,19 +72,20 @@ function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductAr
     const workspace = workspacesStoreFor(org.orgId).find(id)
     return !!workspace && workspace.state === 'running' && isPersonalWorkspace(workspace, userId)
   }
-  return <ProductLinks slug={org.slug} current={area} specsOn={specsOn} studioOn={studioOn} aiOn={aiOn} screens={screens.current} inPersonalChat={direct ? undefined : inPersonalChat} direct={direct} />
+  return <ProductLinks slug={org.slug} current={area} specsOn={specsOn} studioOn={studioOn} mapOn={mapOn} aiOn={aiOn} screens={screens.current} inPersonalChat={direct ? undefined : inPersonalChat} direct={direct} />
 }
 
-const PRODUCT_ICONS = { home: House, agents: MessagesSquare, specs: FileText, studio: Bot }
+const PRODUCT_ICONS = { home: House, agents: MessagesSquare, specs: FileText, studio: Bot, map: Waypoints }
 
 /** The links themselves, for an organisation slug, the current product and the answers of the flags. */
-export function ProductLinks({ slug, current, specsOn, studioOn = false, aiOn = true, screens, inPersonalChat, direct }: { slug: string; current: ProductArea | null; specsOn: boolean; studioOn?: boolean; aiOn?: boolean; screens?: Partial<Record<ProductArea, string>>; inPersonalChat?: () => Promise<boolean>; direct?: boolean }) {
+export function ProductLinks({ slug, current, specsOn, studioOn = false, mapOn = false, aiOn = true, screens, inPersonalChat, direct }: { slug: string; current: ProductArea | null; specsOn: boolean; studioOn?: boolean; mapOn?: boolean; aiOn?: boolean; screens?: Partial<Record<ProductArea, string>>; inPersonalChat?: () => Promise<boolean>; direct?: boolean }) {
   const { t } = useTranslation()
   const products: { area: ProductArea; label: string }[] = [{ area: 'home', label: t('web.shell.products.home') }]
   // Without AI there is no Cowork (Settings > AI). Whoever is there all the same, for the files of a workspace, sees where they are
   if (aiOn || current === 'agents') products.push({ area: 'agents', label: t('web.shell.products.agents') })
   if (specsOn) products.push({ area: 'specs', label: t('web.shell.products.specs') })
   if (studioOn) products.push({ area: 'studio', label: t('web.shell.products.studio') })
+  if (mapOn) products.push({ area: 'map', label: t('web.shell.products.map') })
   return (
     <nav aria-label={t('web.shell.products.label')} className="product-nav" data-product-nav="">
       <ul className="flex items-center gap-0.5">

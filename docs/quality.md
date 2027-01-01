@@ -429,6 +429,8 @@ build splits it in six (WEB-12, `apps/web/build/locale-split.ts`):
   (`studioAtStart` in `apps/web/build/guards.ts`).
 - `locale-en-cowork-<hash>.js`, the same for those pages of Cowork
   (`COWORK_BOUNDARIES`; they are loaded with `withCoworkStrings`).
+- `locale-en-map-<hash>.js`, the same for the company map (`MAP_BOUNDARIES`;
+  loaded with `withMapStrings`). Its texts begin with `companyMap.`.
 - `locale-en-settings-<hash>.js`, the same for the settings of an organisation
   and the account (`SETTINGS_BOUNDARIES`; loaded with `withSettingsStrings`). A
   new page among the settings is named in that list.
