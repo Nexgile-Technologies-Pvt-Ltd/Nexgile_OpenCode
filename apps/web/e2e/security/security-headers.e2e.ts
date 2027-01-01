@@ -9,9 +9,11 @@
  * `requestGuard` fails the test on any other host).
  */
 import { createHash } from 'node:crypto'
+import { createSocket } from 'node:dgram'
 import type { APIResponse } from '@playwright/test'
 import { expect, test } from '../support/fixtures.ts'
 import { stack } from '../support/stack.ts'
+import { holds } from '../support/waits.ts'
 
 const origin = new URL(stack.web).origin
 const https = new URL(stack.web).protocol === 'https:'
@@ -106,5 +108,42 @@ test.describe('the app\'s headers @security', () => {
     for (const file of faces.files) expect(new URL(file).origin, file).toBe(origin)
     const production = isProductionPolicy((await page.request.get('/')).headers()['content-security-policy'] ?? '')
     if (production) for (const file of faces.files) expect(new URL(file).pathname, file).toMatch(/^\/assets\//)
+  })
+
+  test('a page in a frame cannot send anything out in the first packet of a call between browsers, which no content policy stops', async ({ page, browserName }) => {
+    const packets = createSocket('udp4')
+    let arrived = 0
+    packets.on('message', () => { arrived++ })
+    await new Promise<void>(done => packets.bind(0, '127.0.0.1', done))
+    try {
+      const call = `const call = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${packets.address().port}' }] }); call.createDataChannel('x'); call.createOffer().then(offer => call.setLocalDescription(offer)).then(() => tell('begun'))`
+      const script = (tell: string) => `<script>const tell = ${tell}; try { ${call} } catch (error) { tell(error.name) }</script>`
+      const send = async (html: string) => page.evaluate(({ html, frames }) => new Promise<string>(done => {
+        const id = crypto.randomUUID().replaceAll('-', '')
+        const frame = document.createElement('iframe')
+        frame.setAttribute('sandbox', 'allow-scripts')
+        frame.src = `${frames}/frame.html#id=${id}&app=${encodeURIComponent(location.origin)}`
+        addEventListener('message', function on({ source, data }) {
+          if (source !== frame.contentWindow) return
+          if (data.op === 'ready') (source as Window).postMessage({ type: data.type, op: 'render', id, html, scripts: true }, '*')
+          if (!data.call) return
+          removeEventListener('message', on)
+          done(data.call)
+        })
+        document.body.append(frame)
+      }), { html, frames: new URL(stack.frames).origin })
+      await page.goto('/sign-in')
+      // the page itself has no way to begin one
+      expect(await send(script("call => parent.postMessage({ call }, '*')"))).toBe('TypeError')
+      // Chrome and Edge let nothing of it out, also where a frame in the page has its own
+      if (browserName === 'chromium') {
+        const inner = JSON.stringify(script("call => parent.postMessage({ call }, '*')")).replaceAll('</', '<\\/')
+        expect(await send(`<script>addEventListener('message', ({ data }) => parent.postMessage(data, '*')); const frame = document.createElement('iframe'); frame.srcdoc = ${inner}; document.documentElement.append(frame)</script>`)).toBe('begun')
+      }
+      // without the rule it is there in well under a second
+      await holds(() => arrived, 0, 2_000, 'the packets that arrived')
+    } finally {
+      packets.close()
+    }
   })
 })

@@ -11,6 +11,7 @@
  */
 import { STUDIO_HOSTED_KEY_PROVIDERS, STUDIO_HOSTED_LIMITS as L, STUDIO_HOSTED_STORES, type StudioHostedKeyProvider, type StudioHostedStore } from '@nexgile/platform-client'
 import type { NexgileEnv, RunnersConfig } from '../../../config.ts'
+import { isOfTheSiteOf } from '../settings.ts'
 import { isPlaceSetting, listIn, parseWatch, WATCH_SETTINGS, type WatchConfig } from '../watch/settings.ts'
 
 export const HOSTED_PROVIDERS = ['made-up', 'fly-machines', 'kubernetes'] as const
@@ -185,7 +186,7 @@ export function parseHosted({ env, nexgileEnv, publicOrigin, runnersOf, readFile
     if (!url || url.username || url.password || url.pathname !== '/' || url.search || url.hash) wrong('ADDRESS', 'is needed: an address such as https://eu.hosted.example.com, below which each Runtime has its own')
     else if (url.protocol !== 'https:' && !(isLocal && url.protocol === 'http:' && /(?:^|\.)localhost$/.test(url.hostname))) wrong('ADDRESS', 'must begin with https:// (http:// only for localhost)')
     else if (url.hostname.length > 200 || /^[\d.]+$|^\[/.test(url.hostname)) wrong('ADDRESS', 'must have a name: each Runtime puts its own in front of it')
-    else if (!isLocal && URL.canParse(publicOrigin) && (url.hostname === new URL(publicOrigin).hostname || new URL(publicOrigin).hostname.endsWith(`.${url.hostname}`))) wrong('ADDRESS', "must not be the platform's own address, or a part of it")
+    else if (!isLocal && isOfTheSiteOf(publicOrigin, url)) wrong('ADDRESS', "must be on another domain than the platform's own (PLATFORM_PUBLIC_URL): below the same domain, a page of a Runtime could write and read cookies of ours")
 
     let runners: RunnersConfig | null = null
     const machines = runnerVariablesOf(env, code)
