@@ -19,7 +19,12 @@ export const FIREFOX_LAUNCH_OPTIONS = {
 /** Runs in the page before its own scripts. */
 function logErrorsInWords(): void {
   const { error } = console
-  console.error = (...said: unknown[]) => error.apply(console, said.map(one => (one instanceof Error ? `${one.name}: ${one.message}` : one)))
+  const inWords = (one: unknown): unknown => {
+    if (one instanceof Event) return `${one.type} event of ${Object.prototype.toString.call(one.target)}`
+    // also what came over a line and is only like an error
+    return one instanceof Error || (typeof one === 'object' && typeof (one as Error | null)?.message === 'string') ? `${(one as Error).name}: ${(one as Error).message}` : one
+  }
+  console.error = (...said: unknown[]) => error.apply(console, said.map(inWords))
 }
 
 /**
