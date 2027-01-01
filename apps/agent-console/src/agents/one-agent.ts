@@ -2,7 +2,7 @@
 import { moneyIn } from '@nexgile/agent-spec/values'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { roleName } from '../inbox/words.ts'
-import { inQuotes } from '../new-parts/words.ts'
+import { inQuotes } from '../ui/in-quotes.ts'
 import { visible } from '../ui/outside.ts'
 import type { AgentRow, Limit, Tool } from './words.ts'
 

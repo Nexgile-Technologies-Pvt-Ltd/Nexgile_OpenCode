@@ -2,6 +2,7 @@
 import type { AreaPart, PartWords } from '@nexgile/agent-spec/parts'
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { inQuotes } from '../ui/in-quotes.ts'
 import { visible } from '../ui/outside.ts'
 import { nearDayIn } from '../ui/time.ts'
 import { partOf, titleOf, wordsIn } from './title.ts'
@@ -13,9 +14,6 @@ export type PartChange = Answer<'new_parts.changes'>['changes'][number]
 export type Stop = Answer<'new_parts.stops'>['stops'][number]
 
 export const personOf = ({ t }: Pick<Texts, 't'>, by: PartChange['by']): string => (by.name === null ? t('shell.somebody') : visible(by.name))
-/** `“Chat” and “Channels”` */
-export const inQuotes = (texts: Texts, words: readonly string[], type: Intl.ListFormatType = 'conjunction'): string =>
-  new Intl.ListFormat(texts.language, { type }).format(words.map((word) => texts.t('runs.quoted', { text: word })))
 export const titlesOf = (texts: Texts, names: readonly string[]): string => inQuotes(texts, names.map((name) => titleOf(texts, name)))
 
 /**
