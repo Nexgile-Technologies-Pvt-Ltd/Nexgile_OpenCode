@@ -90,6 +90,8 @@ export interface Asked {
   part?: RowsPart[]
   /** ACR-9: so many places one person has at this source at most, when it got its turn among those of everybody. */
   places?: number
+  /** With `answer`: the database is a copy, and so many seconds behind. */
+  behind?: number | 'unknown'
 }
 /** What was read of a table of which not everybody sees the same rows. `values` null: the database or the account says which ones they are. */
 export interface RowsPart {
@@ -749,7 +751,7 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
         if (isWritten && taken) await store.countCalls(tx, row.id, { at, calls: taken.calls - reserved })
         if (isWritten) await tellAsked(env, tx, question, row.system)
         // written by the try before this one, whose line broke before it was heard: only an answer that is here ends as `ok`
-        return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, notes), part: partOf(own) }
+        return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, notes), part: partOf(own), ...(given!.behindSeconds !== null && given!.behindSeconds !== 0 && { behind: given!.behindSeconds }) }
       }, { name: 'data.ended' }))
     }
   }

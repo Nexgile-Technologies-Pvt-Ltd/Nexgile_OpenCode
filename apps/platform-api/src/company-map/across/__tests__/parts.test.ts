@@ -22,6 +22,8 @@ const COLUMNS: Record<string, Array<[string, string]>> = { accounts: [['account_
 const describe_ = (name: string) => describeTable({ schema: 'sales', name, kind: 'table', columns: COLUMNS[name]!.map(([column, type]) => ({ name: column, type, about: null, isNullable: true })), hidden: {}, primaryKey: null, references: [], isPartOf: '', about: null, rows: null } as never, 'postgresql')!
 const connection = (name: string, rows: number): ConnectionRow => ({ id: name, name: name.toUpperCase(), system: 'postgresql', limits: { rows } }) as unknown as ConnectionRow
 
+const AT = new Date('2026-12-31T08:12:00Z')
+
 interface Answers { rows?: number; no?: Partial<QuestionRow>; isCut?: boolean; notes?: string[] }
 /** The part of the invoices, whose keys come from the accounts, and a source that answers as `says` tells. */
 function world(question: string, { rows = 1_000, says }: { rows?: number; says: (asks: AskOfPart, count: number) => Answers }) {
@@ -39,7 +41,7 @@ function world(question: string, { rows = 1_000, says }: { rows?: number; says: 
     ask: async (asks) => {
       sent.push(asks)
       const { rows: count = 0, no, isCut = false, notes = [] } = says(asks, sent.length)
-      const row = { state: 'ok', reason: null, message: null, rows: count, statedBytes: 10, readBytes: 7, usd: null, calls: null, ms: 3, ownRows: false, ...no } as unknown as QuestionRow
+      const row = { state: 'ok', reason: null, message: null, rows: count, statedBytes: 10, readBytes: 7, usd: null, calls: null, ms: 3, ownRows: false, at: AT, ...no } as unknown as QuestionRow
       const width = Math.max(1, asks.statement.split('\nfrom (')[0]!.split(' as "').length - 1)
       return { question: row, answer: no ? null : { columns: [], rows: Array.from({ length: count }, (_, at) => Array.from({ length: width }, () => String(at).padStart(10, '0'))), isCut, notes, tables: [], hidden: [] } as unknown as DataRows } satisfies Asked
     },
@@ -76,7 +78,7 @@ describe('the keys of a part', () => {
     for (const { statement } of many.sent) expect(statement.length).toBeLessThanOrEqual(DATA_LIMITS.statementChars)
     const asked = many.sent.flatMap(({ statement }) => statement.match(/\d{200}/g) ?? [])
     expect(asked.toSorted()).toEqual(keys(1_500, 200))
-    expect(many.record).toMatchObject({ keys: 1_500, questions: many.sent.length, rows: many.sent.length, statedBytes: 10 * many.sent.length, readBytes: 7 * many.sent.length, ms: 3 * many.sent.length, usd: null })
+    expect(many.record).toMatchObject({ at: AT.toISOString(), keys: 1_500, questions: many.sent.length, rows: many.sent.length, statedBytes: 10 * many.sent.length, readBytes: 7 * many.sent.length, ms: 3 * many.sent.length, usd: null })
   })
   test('are in what goes to the source and not in what is written down', async () => {
     const one = world(NARROW, { says: () => ({ rows: 1 }) })

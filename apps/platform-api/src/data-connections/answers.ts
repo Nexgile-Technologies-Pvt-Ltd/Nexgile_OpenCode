@@ -30,6 +30,8 @@ export interface AskingAnswer {
   isAgain: boolean
   /** ACR-9: nobody waits for it (turns.ts). */
   isProgram?: boolean
+  /** The company has a map, and this is not out of it: the card says so. */
+  isOutsideMap?: boolean
   /** The ids of both questions, when whoever asks has written them down before. */
   ids?: { asked: string; checked: string }
 }
@@ -47,10 +49,10 @@ export const whyNoAnswer = (reason: DataReason | null): DataNoAnswer['why'] => (
 export const NO_NUMBER = { no_rows: 'The database was asked and gave no row this time, so there is no number.', no_value: 'The database was asked and has no value for this now: for example there is nothing to add up, or nothing to divide by.' } as const
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
-const sourceOf = ({ question, answer }: Asked, manages: boolean): AnswerSource | null => {
+const sourceOf = ({ question, answer, behind }: Asked, manages: boolean, isOutsideMap = false): AnswerSource | null => {
   const { statedBytes, readBytes, usd } = costOf(question, manages)
   return answer && {
-    id: question.id, connection: question.connectionName, statement: question.statement, at: question.at.toISOString(), tables: question.tables, bytes: readBytes ?? statedBytes, usd, rows: answer,
+    id: question.id, connection: question.connectionName, statement: question.statement, at: question.at.toISOString(), tables: question.tables, bytes: readBytes ?? statedBytes, usd, rows: answer, ...(isOutsideMap && { outsideMap: true }), ...(behind !== undefined && { behind }),
   }
 }
 
@@ -102,7 +104,7 @@ export async function askForAnswer(env: DataEnv, asking: AskingAnswer, signal: A
     const why = answered.hasChanged || reason === 'no_column' ? 'changed' : whyNoAnswer(reason)
     return { no: { why, message: message ?? '' }, reason, ...(answered.hasChanged && { hasChanged: true }) }
   }
-  const [source, check] = [sourceOf(first.value, manages && !readers), second.value === null ? null : sourceOf(second.value, manages && !readers)]
+  const [source, check] = [sourceOf(first.value, manages && !readers, asking.isOutsideMap), second.value === null ? null : sourceOf(second.value, manages && !readers)]
   if (source === null || (second.value !== null && check === null)) return { no: { why: 'away', message: LOST }, reason: 'connection_lost' }
   const { notes, stopped: isStoppedNow } = await notesOf()
   if (isStoppedNow) return { no: isStoppedNow, reason: null }

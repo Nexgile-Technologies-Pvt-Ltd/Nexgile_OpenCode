@@ -25842,6 +25842,164 @@
                         "maxLength": 2000
                       }
                     },
+                    "cameFrom": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "source": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "about": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "rows": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "at": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "isAddedUp": {
+                            "type": "boolean",
+                            "const": true
+                          },
+                          "behind": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "string",
+                                "const": "unknown"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "source",
+                          "about",
+                          "rows",
+                          "at"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missing": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "lost",
+                              "empty"
+                            ]
+                          },
+                          "of": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "in": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "partner": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "partnerIn": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "rows": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "without": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "keys": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "below",
+                              "beside",
+                              "no_number"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "of",
+                          "in",
+                          "partner",
+                          "partnerIn",
+                          "rows",
+                          "without",
+                          "keys",
+                          "level"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "notCounted": {
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "of": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "in": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "partner": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "partnerIn": {
+                            "type": "string",
+                            "maxLength": 300
+                          },
+                          "why": {
+                            "type": "string",
+                            "enum": [
+                              "rights",
+                              "too_large",
+                              "not_possible",
+                              "failed"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "of",
+                          "in",
+                          "partner",
+                          "partnerIn",
+                          "why"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "version": {
                       "anyOf": [
                         {
@@ -25891,6 +26049,9 @@
                     "lines",
                     "sources",
                     "notes",
+                    "cameFrom",
+                    "missing",
+                    "notCounted",
                     "version",
                     "askedAt"
                   ],
@@ -38831,6 +38992,7 @@
                                 "part",
                                 "rights",
                                 "map_changed",
+                                "no_partner",
                                 "no_room",
                                 "stopped",
                                 "lost",
@@ -39059,7 +39221,7 @@
                           "additionalProperties": false
                         },
                         "parts": {
-                          "maxItems": 60,
+                          "maxItems": 180,
                           "type": "array",
                           "items": {
                             "type": "object",
@@ -39337,6 +39499,28 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "behind": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "string",
+                                    "const": "unknown"
+                                  }
+                                ]
+                              },
+                              "isExtra": {
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [

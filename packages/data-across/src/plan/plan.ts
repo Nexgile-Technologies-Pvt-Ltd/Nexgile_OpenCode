@@ -3,6 +3,7 @@ import { type CheckedQuestion, everyTableOf, objectsOf } from '@nexgile/agent-sp
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import { expand, type Expanded, isAlone, isChosen, listed, sourceTable } from './expand.ts'
 import { type Group, type Grouped, groupsOf } from './groups.ts'
+import { type Extra, partnersOf } from './partners.ts'
 import { divide, type Divided, idOfPairs, Part } from './parts.ts'
 import { about, dayOf, type Size, sizeOf } from './size.ts'
 import { call, fieldOf, formulasOf, functionsIn, pathsOfKey, ref, tableOf, takes, together } from './trees.ts'
@@ -17,7 +18,7 @@ export function planQuestion(given: ToPlan): PlanResult {
   }
 }
 
-function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, fits, limits: changed = {} }: ToPlan): Plan {
+function planned({ question, tables, rowsOf = () => null, isOnce = () => false, canChoose = () => true, fits, limits: changed = {}, partners }: ToPlan): Plan {
   if (question.across) throw new NoPlan('not_possible', 'This question asks for numbers that are made of several sources. Each of their sums has a plan of its own, and `answerNumbers` of packages/data-across/src/numbers puts them together.')
   const limits: PlanLimits = { ...PLAN_LIMITS, ...changed }
   const expanded = expand(question, tables, isOnce)
@@ -27,7 +28,8 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   // a thing of which its source may have two rows is made one here, also when nobody else is asked
   if (groups.length === 1 && !isAlone(groups[0]!.tables[0]!)) return { parts: [alone(question, expanded, groups[0]!, rowsOf)], steps: [['p0']], needs: [], last: null, columns: question.columns, limits, notes }
 
-  const { last, parts, once, needs } = divided(expanded.question, grouped)
+  const made = divided(expanded.question, grouped)
+  const { last, parts, once, needs } = made
   const sizes = new Map(groups.map((group) => [group.id, sizeOf(group, rowsOf, fits)]))
   const first = firstLines(expanded.question, grouped, last)
   const pairsOf = (id: string) => everyTableOf(last).find((one) => one.id === id)!.on!.pairs
@@ -41,7 +43,17 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
   const { keys, steps } = ordered(groups, sizes, limits, first !== null, (from, to) => between(to, from.id).length > 0)
   tooLarge(parts, keys, sizes, limits)
   const only = new Map([...new Set(keys.values())].map((id) => [id, givesKeys(parts.find(({ group }) => group.id === id)!, grouped)]))
-  const { pairs, asked } = pairsFor(parts, tables, question, rowsOf, limits)
+  // whoever reads the first lines of a list sees in them what is empty
+  let objects: ReturnType<typeof objectsOf> | undefined
+  const beside = partners && first === null ? partnersOf({ ...partners, named: new Set(everyTableOf(question).map(({ as }) => as)), groups, divided: made, keys, rowsOf, canChoose, seesSome: (object) => (objects ??= objectsOf(tables)).get(object)?.seen?.where != null }) : null
+  const extra = (beside?.extra ?? []).map(({ part, from, once: which }: Extra): PlanPart => {
+    const { rows } = sizeOf(part.group, rowsOf, fits)
+    return {
+      id: part.group.id, connection: part.group.connection, title: titleOf(part.group), tables: tablesOf(part.group), asks: part.asks(question, limits.rows), keys: from && lookedFor(part, from.id, from.pairs, rows, limits), ...fieldsOf(part),
+      once: which && fieldOf(which.path), ...(which?.first && { first: which.first }), isFirstLines: false, expected: rows, isExtra: true,
+    }
+  })
+  const { pairs, asked } = pairsFor([...parts, ...(beside?.extra ?? []).map(({ part }) => part)], tables, question, rowsOf, limits)
   return {
     parts: [...parts.map((part): PlanPart => {
       const { group } = part
@@ -53,14 +65,15 @@ function planned({ question, tables, rowsOf = () => null, isOnce = () => false, 
         id: group.id, connection: group.connection, title: titleOf(group), tables: tablesOf(group),
         asks: part.asks(question, limits.rows, first?.part === group.id ? { order: first.order(part), limit: question.limit + 1 } : undefined),
         keys: given === null ? null : { ...lookedFor(part, from!, given, size.rows, limits), ...(only.get(from!) && { only: only.get(from!)! }) },
-        fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made,
+        ...fieldsOf(part),
         once: which ? fieldOf(which.path) : null, ...(which?.first && { first: which.first }), isFirstLines: first?.part === group.id, expected: first?.part === group.id ? question.limit + 1 : size.rows,
       }
-    }), ...asked],
+    }), ...extra, ...asked],
     ...(pairs.length > 0 && { pairs }),
-    steps: asked.length === 0 ? steps : [asked.map(({ id }) => id), ...steps], needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, columns: question.columns, limits, notes,
+    steps: asked.length === 0 ? steps : [asked.map(({ id }) => id), ...steps], needs: needs.map(({ own, other }) => ({ part: tableOf(own), field: fieldOf(own), other: { part: tableOf(other), field: fieldOf(other) } })), last, ...(beside && beside.partners.length > 0 && { also: beside.also, partners: beside.partners }), columns: question.columns, limits, notes,
   }
 }
+const fieldsOf = (part: Part): Pick<PlanPart, 'fields' | 'made'> => ({ fields: { ...part.fields, ...Object.fromEntries(part.made.map(({ field }) => [field, { type: 'string' as const }])) }, made: part.made })
 
 /**
  * The matches that know partners of the rows of these parts, each once. A pair names two records, and the common key of the partner is made of its number: where that is not the key of its record

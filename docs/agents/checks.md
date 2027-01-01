@@ -2020,8 +2020,8 @@ Of several rows that are one thing the first one counts, and the field by which 
 
 ```diff
    # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
--  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: name }
-+  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
+-  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: name, missing: { beside: 10, no_number: 30 } }
++  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since, missing: { beside: 10, no_number: 30 } }
  leading: crm
 ```
 

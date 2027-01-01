@@ -194,17 +194,13 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
     const { on, as } = lead!
     if (on === null) return { as: id, id, isOptional: false, on: null }
     const [mine, theirs] = [parts.get(id)!, parts.get(other!)!]
-    const pairs = on.keys
-      ? [[commonIn(mine, as, on.keys.own), commonIn(theirs, on.other, on.keys.other)] as const]
-      // a number in one source and a text in the other: both are read as keys are
-      : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] as const : [mine.common([own], {}), theirs.common([one], {})] as const))
-    return { as: id, id, isOptional: isOptional && !isNot, ...(isWith && !isNot && { isWith }), on: { pairs, only: together(only.map(inLast)) } }
+    return { as: id, id, isOptional: isOptional && !isNot, ...(isWith && !isNot && { isWith }), on: { pairs: pairsIn(mine, as, theirs, on), only: together(only.map(inLast)) } }
   })
   const ofLines = tables.filter((_, at) => groups[at]!.choice === null)
   const chosen = (question.chosen ?? []).map(({ isNot }, choice): CheckedChoice => ({ isNot, tables: tables.filter((_, at) => groups[at]!.choice === choice), where: together(ofChoice[choice]!.map(inLast)) })).filter((one) => one.tables.length > 0)
   const commonOf = (as: string, key: CommonKey): string => commonIn(parts.get(groupOf.get(as)!.id)!, as, key)
   const needs = groups.flatMap(({ tables: [lead] }) => lead!.needs.map((one) => ({ own: commonOf(lead!.as, one.own), other: commonOf(one.as, one.other) })))
-  const once = groups.flatMap(({ id, tables: [lead] }) => (lead!.once ? [{ path: commonOf(lead!.as, lead!.once), first: isChosen(lead!) ? firstOf(parts.get(id)!, lead!) : null }] : []))
+  const once = groups.flatMap(({ id }) => onceOf(parts.get(id)!) ?? [])
 
   const columns = question.columns.map((one) => one)
   const keys = question.keys.map((key, at): CheckedKey => {
@@ -240,8 +236,19 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
   }
 }
 
+/** What is the same in both parts: paths of the first one, and of the other. */
+export const pairsIn = (mine: Part, as: string, theirs: Part, on: NonNullable<UsedTable['on']>): Array<readonly [own: string, other: string]> =>
+  on.keys
+    ? [[commonIn(mine, as, on.keys.own), commonIn(theirs, on.other, on.keys.other)]]
+    // a number in one source and a text in the other: both are read as keys are
+    : on.pairs.map(([own, one]) => (sortOf(mine.fieldAt(own)) === sortOf(theirs.fieldAt(one)) ? [mine.column(own), theirs.column(one)] : [mine.common([own], {}), theirs.common([one], {})]))
 const commonIn = (part: Part, as: string, { fields, rule, moved, paired }: CommonKey): string =>
   part.common(fields.map((field) => `${as}.${field}`), rule, moved === undefined ? undefined : `${as}.${moved}`, paired && { by: paired, own: `${as}.${paired.own}` })
+/** The key of which each value counts once in this part, if there is one. */
+export function onceOf(part: Part): Divided['once'][number] | null {
+  const lead = part.group.tables[0]!
+  return lead.once ? { path: commonIn(part, lead.as, lead.once), first: isChosen(lead) ? firstOf(part, lead) : null } : null
+}
 /** Which row counts: the earlier one, and of two of the same time the one whose own key comes first. */
 function firstOf(part: Part, { as, once, table }: UsedTable): PlanFirst {
   const by = once!.firstBy === undefined ? undefined : part.momentOf(`${as}.${once!.firstBy}`)

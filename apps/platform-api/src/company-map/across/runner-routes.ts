@@ -117,10 +117,12 @@ export function answerFor({ question, answer }: AskedAcross, { userId, manages }
   const { id, state, reason, message, ms, at, parts, map } = acrossView(question, { userId, manages, open: new Set(question.parts.map(({ connectionId }) => connectionId)) })
   return {
     id, state, reason, message, ms, at, mapAt: map.version?.at ?? null, uses: map.uses.slice(0, DATA_ACROSS_LIMITS.uses),
-    parts: parts.map(({ connection, title, state: of, rows, bytes, usd, ms: took }) => ({ source: connection?.name ?? null, about: title, state: of, rows, bytes, usd, ms: took })),
+    // what was asked beside the answer is nothing that an agent has to read
+    parts: parts.filter(({ isExtra }) => !isExtra).slice(0, DATA_ACROSS_LIMITS.parts).map(({ connection, title, state: of, rows, bytes, usd, ms: took }) => ({ source: connection?.name ?? null, about: title, state: of, rows, bytes, usd, ms: took })),
     plan: answer?.plan ?? [],
     rows: answer && {
       columns: answer.columns.map(({ title, kind, unit, number }) => ({ name: title, kind: KINDS[kind] ?? 'text', unit, number })), rows: answer.rows, isCut: answer.isCut, facts: answer.facts, notes: [...answer.differs.map((one) => one.slice(0, 2_000)), ...answer.notes].slice(0, 100), ...(answer.differs.length > 0 && { differs: answer.differs.map((one) => one.slice(0, 2_000)).slice(0, 20) }),
+      from: answer.from, ...(answer.partners.missing.length > 0 && { missing: answer.partners.missing }), ...(answer.partners.notCounted.length > 0 && { notCounted: answer.partners.notCounted }),
     },
   }
 }

@@ -4,6 +4,7 @@
  */
 import type { Expr, Spot } from '../expr/tree.ts'
 import { allOf, type AskedNumber, columnsIn, partsOf } from '../meanings/index.ts'
+import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
@@ -63,6 +64,10 @@ export interface CheckedTable {
     keys?: { own: CommonKey; other: CommonKey }
     /** With `keys`: each row leads to one of these rows, also when its source has two with the same key. Then one of them counts. */
     isOne?: true
+    /** Of a question that may go to several sources: on which side each row of the other one should have a partner, and the link of the map that says so (#2461). */
+    finds?: 'own' | 'other'
+    link?: string
+    missing?: Missing
   } | null
   /** Of its rows with the same key only one counts: the map says which one (`moved_to` and `first_by` of a part of a thing). Each other row is none. */
   once?: CommonKey

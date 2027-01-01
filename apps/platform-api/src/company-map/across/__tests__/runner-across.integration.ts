@@ -127,13 +127,13 @@ describe('a question of a session', () => {
     expect(answer.uses.map(({ kind, id: of }) => `${kind}/${of}`)).toContain('thing/customer')
     // an agent writes the names of the map and never sees a statement
     const sent = await a.sent(id)
-    expect(sent).toHaveLength(3)
+    expect([(await a.sentForIt(id)).length, sent.length]).toEqual([3, 4])
     expect(JSON.stringify(answer)).not.toMatch(/sales\.|select /i)
     const [row] = await a.sql`select workspace_id as workspace, session_id as session, title from data_questions_across where id = ${id}`
     expect({ ...row }).toEqual({ workspace: own, session: 'session-1', title: 'Turnover of customers with an open complaint' })
     // the runner sends it once more, because it does not know whether it came
     expect(await answerTo(TURNOVER_OF_OPEN, { id })).toMatchObject({ id, state: 'ok', rows: null })
-    expect(await a.sent(id)).toHaveLength(3)
+    expect(await a.sent(id)).toHaveLength(4)
   })
   test('says what of the map it rests on and since when, and which number of the company stands in it as it is (USE-1)', async () => {
     const before = Date.now()

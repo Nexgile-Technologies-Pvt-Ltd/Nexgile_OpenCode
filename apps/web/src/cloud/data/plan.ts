@@ -1,6 +1,7 @@
 /** How an answer over several sources was worked out (ACR-3, docs/cloud/questions-over-several-sources.md), as the steps that somebody reads from the top to the bottom. */
 import type { TFunction } from 'i18next'
 import type { DataAcross, DataAcrossPart } from '@nexgile/platform-client'
+import { durationInWords } from '@nexgile/shared/databases/missing'
 import { activeLanguage, formatDollars, formatNumber, listFormat, numberFormat } from '../../format'
 import { endOf, sizeOf, type Said } from './words'
 
@@ -22,7 +23,8 @@ const NOT_ASKED: Said = { key: 'web.data.plan.notAsked', tone: 'quiet' }
 export const endOfPart = ({ state, reason }: Pick<DataAcrossPart, 'state' | 'reason'>, isRunning: boolean): Said => (state === 'waiting' ? (isRunning ? WAITS : NOT_ASKED) : endOf({ state, reason }))
 
 /** The last step: what the sources gave is put together here. Null: there is no such step, because one source answered alone. */
-export function endOfTogether({ parts, state, together }: Pick<DataAcross, 'parts' | 'state' | 'together'>): Said | null {
+export function endOfTogether({ parts: all, state, together }: Pick<DataAcross, 'parts' | 'state' | 'together'>): Said | null {
+  const parts = all.filter(({ isExtra }) => !isExtra)
   if (together !== null) return { key: 'web.data.end.ok', tone: 'good' }
   if (parts.length < 2) return null
   // each source has added up its own sum, so there were no rows to put together, and the answer is there
@@ -44,22 +46,25 @@ export function timeOf(ms: number, t: TFunction): string {
 }
 
 /** What a step was about. `numberOfStep`: of the one whose rows say what this one is asked for. */
-export function aboutPart({ title, waitsFor, by, keys, isFirstDay }: DataAcrossPart, numberOfStep: number | null, t: TFunction): string {
+export function aboutPart({ title, waitsFor, by, keys, isFirstDay, isExtra }: DataAcrossPart, numberOfStep: number | null, t: TFunction): string {
   if (title === null) return ''
   if (isFirstDay) return t('web.data.plan.firstDay', { what: title })
+  // ACR-6: the answer does not hang on it
+  if (isExtra) return t('web.data.plan.partners', { what: title })
   if (waitsFor === null || numberOfStep === null) return title
   const step = formatNumber(numberOfStep)
   return keys === null || by === null ? t('web.data.plan.forThose', { what: title, step }) : t('web.data.plan.forKeys', { what: title, step, by, count: keys, number: formatNumber(keys) })
 }
 
 /** What a step took, as far as somebody knows it and may know it. */
-export function tookOf({ rows, ms, bytes, usd, calls, questions, isAddedUp }: DataAcrossPart, t: TFunction): string[] {
+export function tookOf({ rows, ms, bytes, usd, calls, questions, isAddedUp, behind }: DataAcrossPart, t: TFunction): string[] {
   return [
     rows !== null && t(isAddedUp ? 'web.data.plan.lines' : 'web.data.plan.rows', { count: rows, number: formatNumber(rows) }),
     ms !== null && timeOf(ms, t),
     bytes !== null && t('web.data.plan.read', { size: sizeOf(bytes) }),
     usd !== null && formatDollars(usd),
     calls !== null && t('web.data.plan.calls', { count: calls, number: formatNumber(calls) }),
+    behind !== undefined && (behind === 'unknown' ? t('web.data.plan.copy') : t('web.data.plan.behind', { time: durationInWords(behind, activeLanguage()) })),
     questions > 1 && t('web.data.plan.questions', { count: questions, number: formatNumber(questions) }),
   ].filter((words) => words !== false)
 }

@@ -67,6 +67,9 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers/turnover/value?from=2026-12
   "value": "5229",
   "lines": null,
   "sources": ["ERP"],
+  "cameFrom": [{ "source": "ERP", "about": "Invoice", "rows": 1, "at": "2027-01-01T06:56:21.722Z", "isAddedUp": true }],
+  "missing": [],
+  "notCounted": [],
   "notes": [],
   "version": { "at": "2027-01-01T06:56:21.729Z", "number": null },
   "askedAt": "2027-01-01T06:56:21.722Z"
@@ -92,6 +95,9 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers/turnover/value?from=2026-10
     { "of": ["2026-12"], "value": "5229" }
   ],
   "sources": ["ERP"],
+  "cameFrom": [{ "source": "ERP", "about": "Invoice", "rows": 3, "at": "2027-01-01T06:56:21.722Z", "isAddedUp": true }],
+  "missing": [],
+  "notCounted": [],
   "notes": [],
   "version": { "at": "2027-01-01T06:56:21.729Z", "number": null },
   "askedAt": "2027-01-01T06:56:21.722Z"
@@ -105,6 +111,8 @@ curl -H "Authorization: Bearer $TOKEN" "$MAP/numbers/turnover/value?from=2026-10
 - `value` is a text, so that no program rounds it: a sum has all its digits. What was divided is rounded, money to two digits after the point and anything else to four. When the number is split, the values stand in `lines`, and `of` says what each line is for.
 - `notes` says what did not match, such as customers of the ERP that the CRM does not know. Their part is not lost: it stands in a line of its own whose `of` is `null`, so the lines still add up to the whole. It also says what people call the codes
   of a system: `Channel: 10 is web, 20 is shop.` `of` holds the value as the system writes it.
+- `cameFrom` says for each source what it was asked about, how many rows came back, and when. With `isAddedUp` the source has added up by itself, so the rows are fewer than those that it counted. `behind` stands there when a source is a copy: so many seconds it may be behind, or `"unknown"`.
+- `missing` counts what found no partner in another source, such as `{ "kind": "empty", "of": "Invoice", "in": "ERP", "partner": "Customer", "partnerIn": "CRM", "rows": 1202, "without": 2, "keys": 1, "level": "below" }`: `without` of `rows` rows, with `keys` different numbers of a customer. Show it beside the value when `level` is `beside`. `notCounted` says where nobody could count it, and why.
 - `version` says with which version of the map it was worked out. Its number is there for people who may ask every source.
 - The source is asked at this moment. Nothing of the answer is kept.
 
@@ -123,6 +131,7 @@ The answer names a reason in `error.details.reason`, beside a sentence for peopl
 | 409 | `grew` | It is made of something else than when it was chosen. Look at it, and choose it again |
 | 409 | `changed` | Somebody approved something while the source was asked. Ask again |
 | 409 | `closed` | The source does not give this: a column was hidden, or each person sees their own rows there |
+| 409 | `no_partner` | More rows of one source have nothing in the other than the company map allows, 20 % when nobody changed it. The value would look right and be wrong. The message says how many |
 | 422 | `too_many_lines`, `limit` | More than the source gives at once. Take fewer days, or a larger unit of time. You never get a list that was cut in silence |
 | 503 | `away` | The source did not answer. Ask again later |
 

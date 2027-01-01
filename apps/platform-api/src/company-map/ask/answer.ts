@@ -281,11 +281,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   async function countPlan(source: Source, plan: asked.Plan, { isAgain, hasMap }: { isAgain: boolean; /** The company has a map, and this is not out of it. */ hasMap: boolean }) {
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: source.row.id, plan, notes: notesMark(source.notes) }))
     // each of its steps waits for the database by itself: what the source has answered is not asked for again
-    const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal), { forMs: OUTAGE_MS })
+    const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain, isOutsideMap: hasMap }, signal), { forMs: OUTAGE_MS })
     const counted = await throughOutage(count, { forMs: OUTAGE_MS })
     if (!('card' in counted)) return counted
     q.onPart?.(counted.part)
-    return { ...counted, card: oneNumber(hasMap ? { ...counted.card, outsideMap: true } : counted.card) }
+    return { ...counted, card: oneNumber(counted.card) }
   }
 
   /** The same through the map: as many sources as it needs, each with the rights of this person. */

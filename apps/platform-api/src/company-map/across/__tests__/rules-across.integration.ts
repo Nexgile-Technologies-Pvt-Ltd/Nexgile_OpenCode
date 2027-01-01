@@ -20,7 +20,7 @@ afterAll(async () => { await a?.close() }, 60_000)
 beforeEach(async () => { await a.reset() })
 
 const RIGHT = (): string[][] => [[openTurnover()]]
-const ofErp = ({ question: { parts } }: AskedAcross) => parts.filter(({ name }) => name === 'ERP').map(({ state, reason }) => [state, reason])
+const ofErp = ({ question: { parts } }: AskedAcross) => parts.filter(({ name, isExtra }) => name === 'ERP' && !isExtra).map(({ state, reason }) => [state, reason])
 const NO_ERP = '"ERP" gave no answer, so there is none to the whole question. '
 /** No number, no row, and a sentence that names the source and what it said. */
 function withoutErp(asked: AskedAcross, reason: NonNullable<AskedAcross['question']['parts'][number]['reason']>, said: string): void {
@@ -134,7 +134,7 @@ describe('the database of the platform', () => {
     const id = Bun.randomUUIDv7()
     const answer = a.ask(TURNOVER_OF_OPEN, { id, env: { db, seenEveryMs: 60_000 } })
     await a.runsIn(id, 'ERP')
-    const before = await askedOf(id)
+    const before = (await a.sentForIt(id)).length
     line.down()
     await release()
     await Bun.sleep(AWAY_SECONDS * 1_000)
@@ -142,7 +142,9 @@ describe('the database of the platform', () => {
     line.up()
     const { question, answer: got } = await answer
     expect([question.state, question.message, got?.rows]).toEqual(['ok', null, RIGHT()])
-    expect([await states(id), (await a.record(id))!.state, await told(id)]).toEqual([Array.from({ length: before }, () => 'ok'), 'ok', ['success']])
+    expect([(await a.sentForIt(id)).map(({ state }) => state), (await a.record(id))!.state, await told(id)]).toEqual([Array.from({ length: before }, () => 'ok'), 'ok', ['success']])
+    // what only counts who has no partner is asked once too, before the line was down or after it
+    expect((await a.sent(id)).map(({ part, state }) => `${part} ${state}`).sort()).toEqual(['p0 ok', 'p1 ok', 'p2 ok', 'p3 ok'])
   }, 90_000)
 
   test('takes the end, and the line breaks before that is heard: the rows are given all the same, and it ends once', async () => {

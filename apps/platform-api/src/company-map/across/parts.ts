@@ -67,10 +67,10 @@ export function statementOf({ row, tables }: Place, part: PlanPart, asks: Checke
 }
 
 /** One part, as it is at this moment. */
-export const recordOf = ({ id, connection, title, keys, asks, isFirstLines }: PlanPart, places: ReadonlyMap<string, Place>, parts: readonly PlanPart[]): PartRecord => {
+export const recordOf = ({ id, connection, title, keys, asks, isFirstLines, isExtra }: PlanPart, places: ReadonlyMap<string, Place>, parts: readonly PlanPart[]): PartRecord => {
   const { row } = places.get(connection)!
   return {
-    id, connectionId: row.id, name: row.name, title: title.slice(0, 500), waitsFor: keys?.part ?? null, by: keys && byOf(keys, parts), isAddedUp: asks.isGrouped, isFirstLines, ...(asks.isFirstDay && { isFirstDay: true }), state: 'waiting', reason: null, message: null, rows: null, keys: null, questions: 0,
+    id, connectionId: row.id, name: row.name, title: title.slice(0, 500), waitsFor: keys?.part ?? null, by: keys && byOf(keys, parts), isAddedUp: asks.isGrouped, isFirstLines, ...(asks.isFirstDay && { isFirstDay: true }), ...(isExtra && { isExtra }), state: 'waiting', reason: null, message: null, rows: null, keys: null, questions: 0,
     statedBytes: null, readBytes: null, usd: null, calls: null, ms: null, ownRows: false, dayBytes: row.limits.personDayBytes,
   }
 }
@@ -82,7 +82,8 @@ function byOf({ part, pairs }: NonNullable<PlanPart['keys']>, parts: readonly Pl
 }
 const plus = (one: number | null, other: number | null): number | null => (one === null ? other : one + (other ?? 0))
 /** One more question of it has ended. */
-function addTo(record: PartRecord, { rows, statedBytes, readBytes, usd, calls, ms, ownRows }: QuestionRow): void {
+function addTo(record: PartRecord, { rows, statedBytes, readBytes, usd, calls, ms, ownRows, at }: QuestionRow): void {
+  record.at = at.toISOString()
   record.rows = plus(record.rows, rows)
   record.statedBytes = plus(record.statedBytes, statedBytes)
   record.readBytes = plus(record.readBytes, readBytes)
@@ -129,7 +130,8 @@ export function partsSource({ places, records, person, ask, onChange }: PartsOpt
   let why: NoPart | null = null
   const fails = (part: PlanPart, no: NoPart, isStopped = false): NoPart => {
     Object.assign(records.get(part.id)!, { state: no.state, reason: no.reason, message: no.message })
-    if (!isStopped) why ??= no
+    // what was asked only to see who has no partner takes no answer away
+    if (!isStopped && !part.isExtra) why ??= no
     onChange()
     return no
   }
@@ -146,11 +148,12 @@ export function partsSource({ places, records, person, ask, onChange }: PartsOpt
     const asked = ask({ statement: statement.text, recorded: statement.recorded, part: part.id, connectionId: row.id }, signal)
     running.add(asked)
     try {
-      const { question, answer } = await asked
+      const { question, answer, behind } = await asked
       addTo(record, question)
+      if (behind !== undefined) record.behind = behind === 'unknown' || record.behind === 'unknown' ? 'unknown' : Math.max(behind, record.behind ?? 0)
       if (answer !== null) {
         const said = notes.get(part.id) ?? notes.set(part.id, new Set()).get(part.id)!
-        for (const note of answer.notes) said.add(`${row.name}: ${note}`)
+        if (!part.isExtra) for (const note of answer.notes) said.add(`${row.name}: ${note}`)
         return answer
       }
       if (question.reason === 'too_large' && mayBeLess) return null
@@ -178,10 +181,13 @@ export function partsSource({ places, records, person, ask, onChange }: PartsOpt
 
   return {
     mostKeys: () => MOST_KEYS,
+    seesAll: (part) => !records.get(part.id)!.ownRows,
     anyCapitals: (connection) => ANY_CAPITALS.has(places.get(connection)!.row.system),
     async *ask(part, among, signal) {
       const { row } = placeOf(part)
       const record = records.get(part.id)!
+      // it was looked at with all the others, and would not be asked
+      if (part.isExtra && record.state !== 'waiting') throw new NoPart(part.id, 'refused', record.reason, record.message ?? '')
       if (among !== null) record.keys = (record.keys ?? 0) + among.keys.length
       let lines = row.limits.rows
       for (const keys of fitting(part, among)) {

@@ -18,6 +18,7 @@ import { defineRoute } from '../define.ts'
 import { ApiTokenNumberChoices, ApiTokenNumbers, API_TOKEN_NUMBER_LIMITS as L, NumberId, SplitName } from './api-token-numbers.ts'
 import { Id, Timestamp } from './common.ts'
 import { CompanyMapVersionMark } from './company-map.ts'
+import { AnswerFrom, AnswerMissing, AnswerNotCounted } from './data-answer-rests.ts'
 
 export const COMPANY_MAP_NUMBER_UNITS = ['day', 'week', 'month', 'quarter', 'year'] as const
 export type CompanyMapNumberUnit = (typeof COMPANY_MAP_NUMBER_UNITS)[number]
@@ -83,6 +84,10 @@ export const CompanyMapNumberValue = z.strictObject({
   sources: z.array(z.string().max(200)).max(40),
   /** What whoever uses the value has to know: what did not match, and, for a person, that a source shows them only their own rows. A token never gets a value that depends on a person. */
   notes: z.array(z.string().max(2_000)).max(100),
+  /** ACR-6: each source with its time and its rows, which rows found no partner in another one, and where nobody could count that. `notes` says the last two in sentences. */
+  cameFrom: z.array(AnswerFrom).max(20),
+  missing: z.array(AnswerMissing).max(20),
+  notCounted: z.array(AnswerNotCounted).max(20),
   /** With which version of the map it was worked out. */
   version: CompanyMapVersionMark.nullable(),
   askedAt: Timestamp,
@@ -92,10 +97,11 @@ export type CompanyMapNumberValue = z.infer<typeof CompanyMapNumberValue>
 /**
  * `details.reason` of an answer without a value, beside the sentence. With 403, `not_chosen`: this token was not made for the number, or for this split; `nobody`: whoever chose its numbers may
  * not ask any more; `private_split`: each line would stand for one thing or one person. With 404, `not_there`: it does not count in the map, or not for whoever asks. With 409, `grew`: it is
- * worked out of something else than when it was chosen, and somebody has to choose it anew; `changed`: the map changed meanwhile; `closed`: a source does not give this; `other`. With 422,
- * `too_many_lines` and `limit`. With 503, `away`. Days or a field that the number does not have are 400, as any other field of a question that is not right.
+ * worked out of something else than when it was chosen, and somebody has to choose it anew; `changed`: the map changed meanwhile; `closed`: a source does not give this; `no_partner`: so many
+ * rows of one source find nothing in the other that the value would be wrong (ACR-6); `other`. With 422, `too_many_lines` and `limit`. With 503, `away`. Days or a field that the number does not
+ * have are 400, as any other field of a question that is not right.
  */
-export const COMPANY_MAP_VALUE_REASONS = ['not_chosen', 'nobody', 'private_split', 'not_there', 'grew', 'changed', 'closed', 'other', 'too_many_lines', 'limit', 'away'] as const
+export const COMPANY_MAP_VALUE_REASONS = ['not_chosen', 'nobody', 'private_split', 'not_there', 'grew', 'changed', 'closed', 'no_partner', 'other', 'too_many_lines', 'limit', 'away'] as const
 export type CompanyMapValueReason = (typeof COMPANY_MAP_VALUE_REASONS)[number]
 
 const ofOrg = z.strictObject({ orgId: Id })

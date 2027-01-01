@@ -7,6 +7,7 @@
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { changeOf, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { restsInWords } from '@nexgile/shared/databases/missing'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { inSpaceWording, renderBody, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
@@ -130,14 +131,20 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const change = changeOf(data, readerLocale())
   const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
   const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
+  const moment = (iso: string) => new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'medium', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(iso))
+  const { beside, below, from } = restsInWords(data, readerLocale(), say)
   return {
     subject: value === null ? { key: `${base}.subjectRows`, params: { title } } : { key: `${base}.subject`, params: { title, value: amount(value) } },
     heading: { key: `${base}.heading`, params: { title } },
     paragraphs: [
       ...(value === null ? [] : [line([amount(value), change && say(change.key, change.values)].filter(Boolean).join(', '))]),
+      ...beside.map(line),
       ...data.rows.map((row) => line(`${row.label}: ${row.value === null ? say(`${base}.nothing`, {}) : amount(row.value)}`)),
       ...(data.moreRows > 0 ? [{ key: `${base}.more`, params: { count: data.moreRows } }] : []),
       { key: data.period === null ? `${base}.asked` : `${base}.askedFor`, params: { time, connection: data.connection, period: data.period ?? '' } },
+      ...(from.length > 0 ? [{ key: 'dataAnswer.from.title' }] : []),
+      ...from.map(({ source, at, says }) => line(`${source}, ${moment(at)}: ${says}`)),
+      ...below.map(line),
       ...(data.ownRows ? [{ key: `${base}.ownRows` }] : []),
       data.check === 'differs' && data.second !== null ? { key: `${base}.check.differsBy`, params: { value: amount(data.second) } } : { key: `${base}.check.${data.check}` },
     ],

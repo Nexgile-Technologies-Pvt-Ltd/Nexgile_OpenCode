@@ -22,5 +22,6 @@ export function tellPlan({ parts, steps, last, pairs = [] }: Plan, nameOf: (conn
     return `${begin} ${named(part)}${part.asks.isGrouped ? ', already added up' : ''}${only}.`
   }))
   const byMatch = pairs.map(({ title }) => `The match "${title}" says which records are the same where a number is missing or wrong.`)
-  return [...byMatch, ...sentences, `At the end the rows of ${listed([...new Set(parts.filter((part) => !part.isForPairs).map(({ connection }) => nameOf(connection)))])} are put together, and nothing of them is kept.`]
+  const extra = parts.filter(({ isExtra }) => isExtra).map((part) => `Beside it ${named(part)}, keys and counts alone, to see which rows have no partner.`)
+  return [...byMatch, ...sentences, ...extra, `At the end the rows of ${listed([...new Set(parts.filter((part) => !part.isForPairs).map(({ connection }) => nameOf(connection)))])} are put together, and nothing of them is kept.`]
 }

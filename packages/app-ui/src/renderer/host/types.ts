@@ -393,7 +393,7 @@ export interface HostDatabases {
    * WIS-5: what can be done with an answer in a chat, in its card: keep it as a page, ask it by the clock, ask it again. `onKept` makes a creation of the page in this
    * workspace, and is not there for somebody who cannot make one. `chat`: where the answer stands.
    */
-  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null; /** ACR-3: shows how an answer over several sources was worked out. Null: there is no panel where this answer stands. */ onWorkedOut: ((id: string) => void) | null }>
+  AnswerActions: ComponentType<{ card: AnswerCard; /** The one that the chat keeps: the card before it was asked again. */ first: AnswerCard; onCard(card: AnswerCard): void; chat: string | null; onKept: ((page: { id: string; title: string }) => Promise<void>) | null }>
   /** USE-1: draws what an entry of the company map said when a number was worked out with it (`at`), and who approved it. Null: there is no map to read here. */
   useMapEntry(): ComponentType<{ entry: CountedOnCard; at: string | null }> | null
   /** USE-1: finds the numbers and things of the company map for what somebody types after `@`, only those that they may ask about. Null: there is no map to ask here. */

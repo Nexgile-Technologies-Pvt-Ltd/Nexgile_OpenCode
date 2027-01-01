@@ -46,7 +46,7 @@ import { WordFields } from './WordFields'
 /** These stand at the top or at the end of every form, and who is responsible is a decision of its own. */
 const AROUND: ReadonlySet<string> = new Set(['id', 'title', 'description', 'valid', 'owner', 'state', 'source', 'approved'])
 const DRAWN: Readonly<Partial<Record<CompanyMapKind, ReadonlySet<string>>>> = {
-  number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for']),
+  number: new Set(['object', 'thing', 'formula', 'where', 'unit', 'day', 'also', 'known']), link: new Set(['from', 'to', 'many', 'when', 'missing']), thing: new Set(['in', 'leading', 'leads']), word: new Set(['also', 'avoid', 'language', 'stands_for']),
   match: new Set(['from', 'to', 'compare', 'sure', 'look']),
 }
 const OF_TABLE: ReadonlySet<string> = new Set(['table', 'key', 'fields', 'questions'])

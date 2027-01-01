@@ -32,7 +32,7 @@ describe('a question over two and three sources', () => {
         const text = askThree(seed * 1_000_000 + at)
         const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: 2_000 })
         if (!checked.ok) continue
-        const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: at % 3 === 0 ? () => null : counts, canChoose: () => at % 4 !== 0, isOnce: () => !names && at % 5 === 0, limits: at % 3 === 1 ? { keys: 10 } : {} })
+        const made = planQuestion({ question: checked.question, tables: askable.tables, rowsOf: at % 3 === 0 ? () => null : counts, canChoose: () => at % 4 !== 0, isOnce: () => !names && at % 5 === 0, limits: at % 3 === 1 ? { keys: 10 } : {}, ...(at % 2 === 0 && { partners: { extraParts: at % 7 } }) })
         if (!made.ok) refused.push(`${text}\n${made.message}`)
         else if (made.plan.last !== null) found.push({ text, question: checked.question, plan: made.plan })
       }
@@ -53,6 +53,7 @@ describe('a question over two and three sources', () => {
           const wanted = sorted(answers[at]!.rows)
           const got = answer.ok ? sorted(answer.answer.rows) : [answer.why, answer.message]
           // of a list without an order that is longer than what may come back, each choice of lines is right
+          if (answer.ok && answer.partners.some(({ notCounted }) => notCounted === 'failed')) wrong.push(`${text}\n  nobody could count who has no partner`)
           const isOpen = answers[at]!.more && question.order.length === 0
           if ((isOpen ? got.length !== wanted.length : JSON.stringify(got) !== JSON.stringify(wanted)) || (answer.ok && answer.answer.more !== answers[at]!.more)) wrong.push(`${text}\n  got ${got.slice(0, 4).join(' ')} (${got.length})\n  not ${wanted.slice(0, 4).join(' ')} (${wanted.length})`)
         }

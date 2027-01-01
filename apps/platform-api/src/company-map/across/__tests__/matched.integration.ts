@@ -41,7 +41,9 @@ const from = (connection: string) => ({ connection, time_zone: 'Europe/Berlin', 
 const ADDRESS = { name: TEXT('Name'), street: TEXT('Street'), zip: TEXT('Postal code'), town: TEXT('Town'), phone: TEXT('Phone') }
 const same = ['name', 'street', 'town', 'phone'].map((as) => ({ as, from: [as], to: [as] }))
 const MATCH = { title: 'Clients and firms', from: { object: 'client' }, to: { object: 'crm-firm' }, compare: [...same, { as: 'postalCode', from: ['zip'], to: ['zip'] }] }
-const IN = { crm: { object: 'crm-firm', key: 'no', strip: 'C-', zeros: 'none', moved_to: 'merged_into' }, support: { object: 'client', key: 'ref', only: 'digits', zeros: 'none' } }
+/** Every third client has no number, which is the point of this file, so an answer without them is one too. */
+const FEW = { missing: { beside: 5, no_number: 60 } }
+const IN = { crm: { object: 'crm-firm', key: 'no', strip: 'C-', zeros: 'none', moved_to: 'merged_into' }, support: { object: 'client', key: 'ref', only: 'digits', zeros: 'none', ...FEW } }
 const MAP: Record<string, Record<string, unknown>> = {
   'object/crm-firm': { title: 'Firm of the CRM', table: 'sales.firms', key: ['no'], questions: from('crm'), fields: { no: TEXT('Number'), ...ADDRESS, region: TEXT('Region'), merged_into: TEXT('The one that counts') } },
   'object/client': { title: 'Client', table: 'sales.clients', key: ['id'], questions: from('support'), fields: { id: NUMBER('Number of the client'), ref: TEXT('Customer number'), ...ADDRESS } },

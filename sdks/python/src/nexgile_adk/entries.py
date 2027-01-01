@@ -210,6 +210,11 @@ class KeyRule:
     value: Mapping[str, Json]
 
 
+@dataclass(frozen=True, slots=True)
+class MissingPartners:
+    value: Mapping[str, Json]
+
+
 class Thing(Part):
     """One thing that lies in several sources (``nexgile_adk.things``)."""
 
@@ -239,6 +244,7 @@ def link(
     to: Side,
     many: Literal["from", "to", "both", "none"],
     when: tuple[str, str | bool | int] | None = None,
+    missing: MissingPartners | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
@@ -253,13 +259,19 @@ def link(
     that means two things: ``("type", 1)`` lets the link hold only where the field ``type`` is 1.
 
     A side can be a thing that lies in several sources: ``from_=(invoice, ["kunnr"], key_rule(zeros="none")), to=customer``. The rule says how
-    the fields become the common key of the thing.
+    the fields become the common key of the thing. ``missing=things.missing(beside=5)`` says what an answer does when rows of one side have no partner on
+    the other one, where the two lie in different sources.
     """
     used = Used()
     sides = {"from_": _side(from_, used), "to": _side(to, used)}
     value = {
         **head_of(id, "a link", title, description),
-        **written(**sides, many=many, when=None if when is None else {"field": when[0], "equals": when[1]}),
+        **written(
+            **sides,
+            many=many,
+            when=None if when is None else {"field": when[0], "equals": when[1]},
+            missing=None if missing is None else missing.value,
+        ),
         **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Link(id, value, place_of_caller(), tuple(used.parts))

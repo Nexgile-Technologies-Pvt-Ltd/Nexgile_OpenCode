@@ -80,7 +80,7 @@ describe('a term beside the map', () => {
 })
 
 describe('the value of a number', () => {
-  const value = (amount: string | null, unit: string | null): CompanyMapNumberValue => ({ number: { id: 'returns-on-time', title: 'Returns paid on time', unit }, from: null, to: null, by: [], value: amount, lines: null, sources: [], notes: [], version: null, askedAt: '2027-01-01T00:00:00.000Z' })
+  const value = (amount: string | null, unit: string | null): CompanyMapNumberValue => ({ number: { id: 'returns-on-time', title: 'Returns paid on time', unit }, from: null, to: null, by: [], value: amount, lines: null, sources: [], cameFrom: [], missing: [], notCounted: [], notes: [], version: null, askedAt: '2027-01-01T00:00:00.000Z' })
   test('of the last month that is over, also in January and after the 29th', () => {
     const at = (day: string) => lastFullMonth(new Date(`${day}T12:00:00`).getTime())
     expect(at('2027-01-01')).toEqual({ month: '2026-12', from: '2026-12-01', to: '2026-12-31' })

@@ -33,6 +33,8 @@ export interface ClosedStatement {
 export interface ClosedWork {
   first?: ReadonlyArray<Omit<ClosedStatement, 'limit'>>
   questions: readonly ClosedStatement[]
+  /** What is good to know beside the answer: asked after the questions, and where it has none in `mostMs` together, the answer stays. */
+  also?: { questions: readonly ClosedStatement[]; mostMs: number }
 }
 export type ClosedStatements = readonly ClosedStatement[] | ((facts: readonly TableFacts[]) => ClosedWork)
 
@@ -56,7 +58,7 @@ export type ClosedFailure =
   | { ok: false; why: 'too_many_rows' | 'too_much' | 'too_long' | 'too_much_answer' | 'no_room' | 'stopped' | 'broken' | 'numbers' }
   | { ok: false; why: 'broken_table'; table: string; column: string }
   | { ok: false; why: 'bad_statement'; said: string }
-export type ClosedAnswer = { ok: true; answers: SaidAnswer[]; used: ClosedUse } | ClosedFailure
+export type ClosedAnswer = { ok: true; answers: SaidAnswer[]; also: Array<SaidAnswer | null>; used: ClosedUse } | ClosedFailure
 
 export interface ClosedOptions {
   /** So many are open at the same time. The others wait in their order. */
@@ -129,11 +131,11 @@ export function closedProcess(options: ClosedOptions = {}): ClosedProcess {
           await Promise.all(tables.map((table, at) => sendRows(talk, table, at, given)))
           await talk.send(frame(FRAME.end))
           const { facts } = heard<SaidFacts>(await talk.hear())
-          const { first = [], questions }: ClosedWork = typeof statements === 'function' ? statements(facts) : { questions: statements }
-          const asked: StatementsFrame = { first: first.map(({ sql, values = [] }) => ({ sql, values: [...values] })), questions: questions.map(({ sql, values = [], limit }) => ({ sql, values: [...values], limit })) }
+          const { first = [], questions, also }: ClosedWork = typeof statements === 'function' ? statements(facts) : { questions: statements }
+          const asked: StatementsFrame = { first: first.map(({ sql, values = [] }) => ({ sql, values: [...values] })), questions: questions.map(framed), ...(also && also.questions.length > 0 && { also: { questions: also.questions.map(framed), mostMs: also.mostMs, until: 0.75 * mostMs } }) }
           await talk.send(frame(FRAME.statements, encoder.encode(JSON.stringify(asked))))
-          const { answers, ms, memoryBytes } = heard<SaidAnswers>(await talk.hear())
-          return { ok: true, answers, used: { rows: given.rows, bytes: given.bytes, ms, memoryBytes } }
+          const { answers, also: others, ms, memoryBytes } = heard<SaidAnswers>(await talk.hear())
+          return { ok: true, answers, also: others, used: { rows: given.rows, bytes: given.bytes, ms, memoryBytes } }
         }, signal && { signal })
         return answer.ok ? answer.value : answer
       } catch (error) {
@@ -160,6 +162,7 @@ export const askClosed: ClosedProcess['ask'] = (question, options) => shared.ask
 export const closedNow: ClosedProcess['now'] = () => shared.now()
 
 const encoder = new TextEncoder()
+const framed = ({ sql, values = [], limit }: ClosedStatement): StatementsFrame['questions'][number] => ({ sql, values: [...values], limit })
 
 /** A name of the list of zones, and nothing else, because it stands in a statement there. */
 function isZone(zone: string): boolean {

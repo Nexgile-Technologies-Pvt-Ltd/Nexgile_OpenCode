@@ -12,6 +12,7 @@ import type { BusinessObject, MapThing } from '@nexgile/agent-spec/schema'
 import type { MAP_DRAFT_NOT_TRIED } from '@nexgile/platform-client'
 import { WRITING } from '../../../data-connections/statement/systems.ts'
 import { askAcross } from '../../across/ask.ts'
+import { partWithout } from '../../across/asked.ts'
 import { offersOf, questionFor } from '../../numbers/offers.ts'
 import { DRAFT_TITLE, type DraftWork, NoDraft } from '../run.ts'
 import { draftedMap, type NewNumber } from './map.ts'
@@ -120,7 +121,7 @@ export async function askNumberOf(work: DraftWork, { title, said, objects, thing
     return value === null ? { why: 'no_rows' } : { days, value }
   }
   const { message, parts } = asked.question
-  const part = parts.find(({ reason }) => reason !== null)
+  const part = partWithout(parts)
   if (part?.reason === 'day') throw new NoDraft('day', work.keyOf(part.connectionId))
   if (part && AWAY.has(part.reason!)) {
     const source = work.keyOf(part.connectionId)

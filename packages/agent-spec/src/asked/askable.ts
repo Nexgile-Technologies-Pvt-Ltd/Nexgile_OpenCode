@@ -7,6 +7,7 @@ import { type AcrossNumber, checkAcross, checkNumber, checkRows, isNever, isObje
 import { whyNotInUse } from '../schema/entry.ts'
 import type { PackageExample } from '../schema/examples.ts'
 import { isObjectLink, type Link } from '../schema/links.ts'
+import type { Missing } from '../schema/missing.ts'
 import { isObjectNumber, type PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
 import type { MapThing } from '../schema/things.ts'
@@ -73,6 +74,7 @@ export interface AskableLink {
   to: { table: string; fields: readonly string[] }
   many: Link['many']
   when: { field: string; equals: string | number | boolean } | null
+  missing?: Missing
   /** One of the sides is a thing: the two are the same when their common keys are, and not when their fields are equal. */
   keys?: { from: CommonKey; to: CommonKey }
 }
@@ -146,7 +148,7 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   const has = new Map(tables.map((table) => [table.id, table]))
   const plain = Object.entries(entries.links).flatMap(([id, link]): AskableLink[] =>
     isObjectLink(link) && has.has(link.from.object) && has.has(link.to.object) && isInUse('links', id)
-      ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null }]
+      ? [{ id, from: { table: link.from.object, fields: link.from.fields }, to: { table: link.to.object, fields: link.to.fields }, many: link.many, when: link.when ?? null, ...(link.missing && { missing: link.missing }) }]
       : [])
   const ofMap = Object.fromEntries([...new Set(across?.things)].flatMap((id) => { const thing = isIn(entries.things ?? {}, id); return thing && isInUse('things', id) ? [[id, thing]] : [] }))
   const links = across === undefined ? plain : [...plain, ...linksOfThings(entries.links, has, isInUse, ofMap, plain)]

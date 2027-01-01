@@ -1532,12 +1532,18 @@ approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0
 | `when` |  | fields | The link holds only then. For a column that means two things: type 1 is a person, type 2 a company. |
 | `when.field` | yes | text | A field of the object on the side "from". |
 | `when.equals` | yes | text or `true`, `false` or whole number | The value it has when this link holds. |
+| `missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
+| `missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
+| `missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->
 
 A link between two objects stays inside of one database. One that goes across sources names a [thing](#things) on one side or on both. What is meant is then its common key, and
 `key_rule` says how the fields on the other side become this key. The rows of a thing that are linked by another field than its key have `fields` beside `thing`.
+
+Across two sources some rows find nobody: a plant number that the other system does not know. An answer of Cowork says how many, and `missing` says what it does then: from more than `beside` percent on it
+stands beside the number, and from more than `no_number` percent on there is no number. Without it these are 2 and 20. A part of a thing has the same field for the things that are not in that source.
 
 <!-- example: one-customer/ontology/links/customer-plant.yaml -->
 
@@ -1547,6 +1553,7 @@ title: gets its goods from
 from: { thing: customer, fields: [delivering_plant], key_rule: { zeros: 4 } }
 to: { thing: plant }
 many: from
+missing: { beside: 5, no_number: 40 }
 state: approved
 source: { kind: person, ref: The head of the warehouse }
 owner: role:sales-head
@@ -1572,7 +1579,7 @@ in:
   # 0000004711 becomes 4711
   erp: { object: kna1, key: kunnr, zeros: none }
   # c4711 becomes 4711. Somebody who was typed in twice has the number that counts beside the old one, and of two rows the older one counts
-  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since }
+  support: { object: client, key: ref, only: digits, zeros: none, moved_to: new_ref, first_by: since, missing: { beside: 10, no_number: 30 } }
 leading: crm
 leads: { name: crm, country: erp, account_manager: crm }
 company_map: 2027-01-04T09:00:00Z
@@ -1597,6 +1604,9 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `in.<name>.first_by` |  | text | Where several rows are one thing, such as the letters of a claim: the field with the day or the time by which one of them is the first. Only that one counts, with everything that it says. |
 | `in.<name>.match` |  | text | In place of a rule, where this source has no number of the others: the match of the company map that finds the same ones by name, address and phone. It goes from this object to the object of another part. |
 | `in.<name>.fields` |  | by name: text | Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object. |
+| `in.<name>.missing` |  | fields | What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20. |
+| `in.<name>.missing.beside` |  | whole number | From more than so many percent on it stands beside the number, and not only below the answer. |
+| `in.<name>.missing.no_number` |  | whole number | From more than so many percent on there is no number. 100: there is always one. |
 | `leading` |  | text | The part that leads. It says which ones there are. Without this field it is the only part. |
 | `leads` |  | by name: text | Which part counts for a field that several have: { name: crm, country: erp }. As long as nobody decided, an answer shows both values and says so. |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
@@ -1609,6 +1619,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 - **A row with a new number.** A customer was typed in twice, and the second row names the number that counts: `moved_to: merged_into`. A row in which this field is filled belongs to the thing with that number and is none of its own, so nobody counts the customer twice, and the orders of the old number are theirs. It is followed once: a row that names another one that moved itself is found by the check of the map.
 - **Several rows for one thing.** A claim has a row for each letter: `first_by: written_at`. Of the rows with one key only the first one counts, with its day, its stars and everything else that it says. Of two rows of the same time the key of the table decides, and a row without a day comes last. Without `first_by` a number that adds something up goes through all of the rows.
 - **No common number.** The support knows a customer only by a name and a phone number. In place of a rule, such a part names a match of the company map with `match`: `{ object: client, key: ref, match: client-account }`. The match goes from this object to the object of another part, and the pairs that it found are the way from the one key to the other ([matching](matching.md)). The leading part cannot have one.
+- **Who is not there.** A customer of the CRM whom the support does not know: `missing: { beside: 10 }` of that part says from which share on an answer names them beside the number, and not only below it.
 - **Who leads.** `leading` says which part knows which customers there are. `leads` says for a field that several parts have which one of them counts. As long as nobody decided that, an answer shows both values and says so.
 
 A Runtime from before January 2027 does not know things and words. It refuses a package that has one, and names the file.

@@ -369,6 +369,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('the new number stands in another field', part({ moved_to: 'l' }), part({ moved_to: 'm' }))
   yield pair('of several rows the first one counts', part({}), part({ first_by: 'd' }))
   yield pair('another day says which row is the first', part({ first_by: 'd' }), part({ first_by: 'e' }))
+  yield pair('fewer rows without a partner are said beside a number', part({}), part({ missing: { beside: 10 } }))
+  yield pair('a number shows with more rows that have no partner', part({ missing: { no_number: 30 } }), part({ missing: { no_number: 60 } }))
   const link = (from: object, to: object) => versionOf({ links: { l: { id: 'l', title: 'L', from, to, many: 'from' } as unknown as Link } })
   const [object, ofThing] = [{ object: 'o', fields: ['a'] }, { thing: 't' }]
   yield pair('a link begins at a thing', link(object, object), link(ofThing, object))

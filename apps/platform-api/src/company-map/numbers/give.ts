@@ -15,6 +15,7 @@ import { whyNoAnswer } from '../../data-connections/answers.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { ApiError } from '../../http/errors.ts'
 import { type AskedAcross, askAcross } from '../across/ask.ts'
+import { partWithout } from '../across/asked.ts'
 import { openMap } from '../across/map.ts'
 import { reportUse } from '../versions/uses.ts'
 import { chosenOf, type ChosenNumber, GREW, grew, NOT_THERE, type NumberAsker, numberAsker, PRIVATE, tokensOf } from './chosen.ts'
@@ -24,7 +25,7 @@ import { isUnit, type NumberOffer, offersOf, questionFor, wayInWords } from './o
 export type Asks = { orgId: string } & ({ userId: string; token: null; isForOthers?: boolean; isProgram?: boolean } | { userId: null; token: { id: string; name: string } })
 
 const CODES: Readonly<Record<CompanyMapValueReason, ErrorCode>> = {
-  not_chosen: 'forbidden', nobody: 'forbidden', private_split: 'forbidden', not_there: 'not_found', grew: 'conflict', changed: 'conflict', closed: 'conflict', other: 'conflict',
+  not_chosen: 'forbidden', nobody: 'forbidden', private_split: 'forbidden', not_there: 'not_found', grew: 'conflict', changed: 'conflict', closed: 'conflict', no_partner: 'conflict', other: 'conflict',
   too_many_lines: 'limit_reached', limit: 'limit_reached', away: 'unavailable',
 }
 /** There is no value, and why. */
@@ -157,7 +158,7 @@ async function once(env: DataEnv, asks: Asks, numberId: string, wanted: Wanted, 
     number: { id: offer.id, title: offer.title, unit: offer.unit }, from: wanted.from ?? null, to: wanted.to ?? null, by: wanted.by,
     value: size === 0 ? (answer.rows[0]?.[0] ?? null) : null,
     lines: size === 0 ? null : answer.rows.map((row) => ({ of: row.slice(0, size), value: row[size] ?? null })),
-    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...ways, ...sayWords(answer.columns.slice(0, size), answer.rows), ...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], version, askedAt: askedAt.toISOString(),
+    sources: [...new Set(asked.question.parts.map(({ name }) => name))], notes: [...ways, ...sayWords(answer.columns.slice(0, size), answer.rows), ...answer.notes, ...unmatched(offer, wanted.by, answer.rows)], cameFrom: answer.from, ...answer.partners, version, askedAt: askedAt.toISOString(),
   }
   const rows = withRows ? Number(answer.rows[0]?.[1] ?? 0) : null
   return { given, rows }
@@ -195,10 +196,11 @@ function check(offer: NumberOffer, mine: ChosenNumber | undefined, { from, to, b
 /** Why the sources gave nothing. */
 function noAnswer({ question: { reason, message, parts } }: AskedAcross): never {
   const text = message ?? 'The sources were asked, and the answer was lost on the way. Ask once more.'
-  const part = parts.find((one) => one.reason !== null)
+  const part = partWithout(parts)
   switch (reason) {
     case 'rights': throw new NoValue('closed', text)
     case 'too_much': throw new NoValue('limit', text)
+    case 'no_partner': throw new NoValue('no_partner', text)
     case 'no_room': case 'lost': case 'stopped': throw new NoValue('away', text)
     case 'part': { const why = part ? whyNoAnswer(part.reason) : 'other'; throw new NoValue(why === 'away' || why === 'limit' || why === 'closed' ? why : 'other', text) }
     default: throw new NoValue('other', text)

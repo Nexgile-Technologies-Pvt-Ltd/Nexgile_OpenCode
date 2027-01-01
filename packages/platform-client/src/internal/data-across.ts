@@ -15,6 +15,7 @@
 import { z } from 'zod'
 import { BIDI_CONTROLS_MESSAGE, noBidiControls } from '../schemas/common.ts'
 import { DATA_ACROSS_LIMITS, DATA_PART_STATES } from '../schemas/data-across.ts'
+import { AnswerFrom, AnswerMissing, AnswerNotCounted } from '../schemas/data-answer-rests.ts'
 import { DATA_LIMITS, DATA_QUESTION_STATES } from '../schemas/data-connections.ts'
 import { RUNNER_DATA_LIMITS, RunnerDataNote } from './data.ts'
 
@@ -142,6 +143,10 @@ export const RunnerDataAcrossAnswer = z.object({
       notes: z.array(z.string().max(2_000)).max(100),
       /** ONE-5: where systems do not say the same about what stands in the rows. They are in `notes` too, for a runner that does not know this field. */
       differs: z.array(z.string().max(2_000)).max(20).optional(),
+      /** ACR-6 (#2461): each source with its time and its rows, and which rows found no partner in another one. The second is in `notes` too, for a runner that does not know these fields. */
+      from: z.array(AnswerFrom.strip()).max(20).optional(),
+      missing: z.array(AnswerMissing.strip()).max(20).optional(),
+      notCounted: z.array(AnswerNotCounted.strip()).max(20).optional(),
     })
     .nullable(),
 })

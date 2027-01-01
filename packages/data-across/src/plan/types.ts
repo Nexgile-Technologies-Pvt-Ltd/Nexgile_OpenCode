@@ -5,7 +5,7 @@
  */
 import type { AskableTable, CheckedColumn, CheckedQuestion, RowsSeen } from '@nexgile/agent-spec/asked'
 import type { Columns } from '@nexgile/agent-spec/meanings'
-import type { KeyReading } from '@nexgile/agent-spec/schema'
+import type { KeyReading, Missing } from '@nexgile/agent-spec/schema'
 
 export interface PlanLimits {
   /** The most keys that go from one part to the next one. */
@@ -122,6 +122,36 @@ export interface PlanPart {
   expected: number | null
   /** It only says which number the partners of a match have (`PlanPairs.partner`), and none of its rows is in the answer. */
   isForPairs?: true
+  /** It is asked only to see which rows have a partner (`Partners`). When its source gives nothing, the answer stays, and it is said that nobody counted them. */
+  isExtra?: true
+}
+
+/**
+ * Rows that should have a partner in another source, such as a claim its customer (#2461). Those without one are not in the answer, or the answer has nothing for them, and nobody would see
+ * it: so they are counted beside it.
+ */
+export interface Partners {
+  /** `lost`: a row without a partner is not in the answer. `empty`: it is, and what the partner would say of it is empty. */
+  kind: 'lost' | 'empty'
+  of: PartnerSide
+  partner: PartnerSide
+  link?: string
+  missing: Required<Missing>
+  /** The places in `also` of how many rows there are, and of how many of them have no partner with their different keys. Null: nobody counts them. */
+  counts: { all: number; without: number } | null
+  /** Why not. `rights`: whoever asks may see only some of the partners. `too_large`: for this alone too much would be read. `not_possible`: a row counts here only together with others. */
+  notCounted?: 'rights' | 'too_large' | 'not_possible'
+  /** Parts that are asked for this alone. Without one of them nothing was counted. */
+  extra: readonly string[]
+  /** The part with the keys of the partners. */
+  by?: string
+}
+export interface PartnerSide {
+  connection: string
+  /** The object there. */
+  object: string
+  /** What people call it: that of the thing of which it is a part. */
+  title: string
 }
 
 export interface Plan {
@@ -132,6 +162,9 @@ export interface Plan {
   needs: ReadonlyArray<{ part: string; field: string; other: { part: string; field: string } }>
   /** Puts the rows together. Its tables are the parts. Null: there is one part, and what its source says is the answer. */
   last: CheckedQuestion | null
+  /** Further questions about the same rows, for `partners`. */
+  also?: readonly CheckedQuestion[]
+  partners?: readonly Partners[]
   /** Of the answer, as the question has them. */
   columns: readonly CheckedColumn[]
   limits: PlanLimits
@@ -154,6 +187,8 @@ export interface ToPlan {
   isOnce?: (object: string) => boolean
   /** Whether the database of a connection can choose the rows of one table by those of another one in the same question (`EXISTS`). One of documents cannot, and then the two are asked one after the other. Without it all of them can. */
   canChoose?: (connection: string) => boolean
+  /** Count the rows that have no partner in another source, with at most so many parts more. Without it nobody counts them. */
+  partners?: { extraParts: number }
   limits?: Partial<PlanLimits>
 }
 

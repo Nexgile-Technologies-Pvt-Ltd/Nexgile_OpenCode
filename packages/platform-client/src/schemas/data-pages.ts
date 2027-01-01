@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { CompanyMapVersionMark } from './company-map.ts'
+import { AnswerFrom, AnswerMissing, AnswerNotCounted } from './data-answer-rests.ts'
 import { DATA_LIMITS } from './data-connections.ts'
 import { TimeZone } from './workspaces.ts'
 
@@ -67,6 +68,10 @@ export const DataAnswerCard = z.strictObject({
   ownRows: z.literal(true).optional(),
   /** ONE-5: systems that do not say the same about it: both values, which one counts, and who can decide where nobody has. */
   differs: z.array(Text).max(20).optional(),
+  /** ACR-6: each source with its time and its rows, which rows found no partner in another one, and where nobody could count that. */
+  from: z.array(AnswerFrom).max(20).optional(),
+  missing: z.array(AnswerMissing).max(20).optional(),
+  notCounted: z.array(AnswerNotCounted).max(20).optional(),
   /** ACR-3: it was asked with the names of the company map, over the sources that `connection` names. `id`: the whole question, whose plan can be opened. */
   across: z.strictObject({ id: Id }).optional(),
   /** There is a company map, and this statement is not out of it. */

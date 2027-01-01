@@ -24,7 +24,7 @@ import { join } from 'node:path'
 import { isSpecsAgentSession } from '@nexgile/shared/agent'
 import {
   acrossText, type AgentAcrossAnswer, type AgentDatabase, type AgentDatabaseAnswer, type AgentDatabaseColumns, type AgentDatabaseEstimate, type AgentDatabaseNote, type AgentDatabaseNotes, type AgentDatabaseTable, type AgentMap, ANSWER_BLOCK, ANSWER_LIMITS, type AnswerCard, type AnswerLook,
-  type AnswerSource, answerText, bytesOf, type CountedEntry, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, oneLine, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
+  type AnswerSource, answerText, bytesOf, type CountedEntry, columnsText, databasesText, estimateText, makeAnswer, mapText, NO_DATABASE, NO_MAP, nothingSaid, notesText, oneLine, restsOf, shortId, sourcesOf, tableFileOf, tablesText, usdOf,
 } from '@nexgile/shared/databases'
 import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { getSessionDataPath } from '@nexgile/shared/sessions'
@@ -259,7 +259,7 @@ const askedFile = (managed: ManagedSession, id: string): string => join(getSessi
 /** What was asked and came back, with all digits, for a card that is made of it later: also after the workspace slept. */
 async function keepAsked(managed: ManagedSession, { rows, ...asked }: Omit<KeptQuestion, 'isTooMuch'>): Promise<void> {
   const isTooMuch = rows.rows.length > CARD_ROWS || rows.rows.reduce((sum, row) => sum + row.reduce((all, value) => all + (value?.length ?? 0), 0), 0) > CARD_CHARS
-  const kept: KeptQuestion = { ...asked, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes ?? [], ...(rows.differs && { differs: rows.differs }) } }
+  const kept: KeptQuestion = { ...asked, isTooMuch, rows: { columns: rows.columns, rows: isTooMuch ? [] : rows.rows, isCut: rows.isCut, notes: rows.notes ?? [], ...(rows.differs && { differs: rows.differs }), ...restsOf(rows) } }
   await keep(managed, askedFile(managed, asked.id), signed('asked', kept))
 }
 const noSuch = (id: string): string => `There is no answer to a question ${shortId(id)} in this chat. Ask it with database_ask or data_ask, and take the id that stands at the beginning of the answer.`

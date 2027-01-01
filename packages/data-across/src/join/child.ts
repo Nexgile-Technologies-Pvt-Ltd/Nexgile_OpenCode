@@ -249,17 +249,26 @@ for await (const { kind, table, body } of framesOf(Bun.stdin.stream() as unknown
     case FRAME.statements: {
       const from = performance.now()
       const answers: SaidAnswer[] = []
+      const others: Array<SaidAnswer | null> = []
       let memoryBytes = 0
       await work(async () => {
-        const { first, questions } = JSON.parse(text.decode(body)) as StatementsFrame
+        const { first, questions, also } = JSON.parse(text.decode(body)) as StatementsFrame
         for (const one of first) await (await prepared(connection, one)).run()
         // nothing but questions from here on
         await connection.run('begin transaction read only')
         const room = { bytes: mostAnswerBytes }
         for (const question of questions) answers.push(await answer(connection, question, room))
+        // a statement that fails ends the transaction, and nothing can be asked any more
         memoryBytes = await memory(connection)
+        if (also) {
+          const left = Math.min(also.mostMs, also.until - (performance.now() - from))
+          let isOver = left <= 0
+          const over = setTimeout(() => { isOver = true; connection.interrupt() }, Math.max(0, left))
+          for (const question of also.questions) others.push(isOver ? null : await answer(connection, question, { ...room }).catch(() => null))
+          clearTimeout(over)
+        }
       })
-      await say((no ?? { answers, ms: performance.now() - from, memoryBytes }) satisfies SaidAnswers)
+      await say((no ?? { answers, also: others, ms: performance.now() - from, memoryBytes }) satisfies SaidAnswers)
     }
   }
 }

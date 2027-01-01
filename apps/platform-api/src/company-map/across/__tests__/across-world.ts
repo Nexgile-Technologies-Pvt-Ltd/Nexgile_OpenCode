@@ -141,12 +141,23 @@ export async function acrossWorld(more: (shops: { crmShop: Shop; erpShop: Shop }
       await shop.admin.query('select pg_advisory_lock(7)')
       return async () => { await shop.admin.query('select pg_advisory_unlock_all()') }
     },
-    /** Waits until a question of it runs in a source that is held: there, and not only in our record, where it stands while it waits for its turn, too. */
+    /** Those of `sent` that the answer is made of, and not those that only count what found no partner. */
+    sentForIt: async (id: string) => {
+      const extra = new Set((await world.record(id))?.parts.filter(({ isExtra }) => isExtra).map((part) => part.id))
+      return (await world.sent(id)).filter(({ part }) => !extra.has(part))
+    },
+    /** Waits until a question that the answer is made of runs in a source that is held: there, and not only in our record, where it stands while it waits for its turn, too. */
     async runsIn(id: string, name: string): Promise<void> {
       const until = Date.now() + 15_000
       const shop = name === 'ERP' ? erpShop : crmShop
-      const isHeld = async (): Promise<boolean> => (await shop.admin.query(`select 1 from pg_locks where locktype = 'advisory' and objid = 7 and not granted and database = (select oid from pg_database where datname = current_database())`)).rows.length > 0
-      while (!((await world.sent(id)).some((one) => one.name === name && one.state === 'running') && (await isHeld()))) { if (Date.now() > until) throw new Error(`nothing runs in ${name}`); await Bun.sleep(20) }
+      const held = async (): Promise<number> => (await shop.admin.query(`select 1 from pg_locks where locktype = 'advisory' and objid = 7 and not granted and database = (select oid from pg_database where datname = current_database())`)).rows.length
+      for (;;) {
+        const isRunning = ({ name: at, state }: { name: string; state: string }): boolean => at === name && state === 'running'
+        // one that only counts can be held there before the one that the answer needs
+        if ((await world.sentForIt(id)).some(isRunning) && (await held()) >= (await world.sent(id)).filter(isRunning).length) return
+        if (Date.now() > until) throw new Error(`nothing runs in ${name}`)
+        await Bun.sleep(20)
+      }
     },
     record: async (id: string): Promise<AcrossRow | null> => x.env.db.withOrg(x.A, (tx) => acrossById(tx, id)),
     limits: async (one: DataConnection, limits: Partial<DataConnection['limits']>) => x.change(one.id, { limits: { ...one.limits, ...limits } }),

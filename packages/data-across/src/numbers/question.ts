@@ -38,7 +38,7 @@ class Tables {
   readonly names = new Map<string, string>()
   private readonly reached = new Map<string, At>()
   /** Of each table with one of several rows: the keys by which it was found, and the table beside which it stands. */
-  readonly ones = new Map<string, { keys: { own: CommonKey; other: CommonKey }; beside: string }>()
+  readonly ones = new Map<string, { keys: { own: CommonKey; other: CommonKey }; beside: string; partner: Pick<NonNullable<CheckedTable['on']>, 'finds' | 'link' | 'missing'> }>()
   private readonly map: MapForReach
 
   constructor(map: MapForReach, object: string, once?: string) {
@@ -59,7 +59,7 @@ class Tables {
   }
 
   private next(at: At, { from, to, link: id }: Step): At {
-    if (!isObjectPlace(from)) return this.partner(placeId(to), { own: keyOfPart(this.partOf(placeId(from), placeId(to))), other: at.key! }, at)
+    if (!isObjectPlace(from)) { const part = this.partOf(placeId(from), placeId(to)); return this.partner(placeId(to), { own: keyOfPart(part), other: at.key! }, at, this.name(), null, part) }
     // what the object is a part of: its key is that of the thing
     if (id === null) return { ...at, key: keyOfPart(this.partOf(placeId(to), at.object)) }
     const link = this.map.links[id]!
@@ -71,16 +71,17 @@ class Tables {
     const when = link.when === undefined ? null : this.when(link.when, isForward ? at.as : as)
     // two objects are compared as they are
     if (link.from.object !== undefined && link.to.object !== undefined) {
-      this.all.push({ as, id: object, isOptional: true, on: { pairs: other.fields!.map((field, index) => [`${as}.${field}`, `${at.as}.${own.fields![index]!}`] as const), only: when } })
+      this.all.push({ as, id: object, isOptional: true, on: { pairs: other.fields!.map((field, index) => [`${as}.${field}`, `${at.as}.${own.fields![index]!}`] as const), only: when, finds: 'own', link: id, ...(link.missing && { missing: link.missing }) } })
       return { as, object, key: null }
     }
-    return this.partner(object, { own: this.keyOf(other, object), other: this.keyOf(own, at.object) }, at, as, when)
+    return this.partner(object, { own: this.keyOf(other, object), other: this.keyOf(own, at.object) }, at, as, when, link, id)
   }
 
   /** The one row of a table with this key. */
-  private partner(object: string, keys: { own: CommonKey; other: CommonKey }, at: At, as = this.name(), only: Expr | null = null): At {
-    this.all.push({ as, id: object, isOptional: true, on: { pairs: pairsOf(as, at.as, keys), only, keys, isOne: true } })
-    if (only === null) this.ones.set(as, { keys, beside: at.as })
+  private partner(object: string, keys: { own: CommonKey; other: CommonKey }, at: At, as: string, only: Expr | null, { missing }: Pick<Link, 'missing'>, link?: string): At {
+    const partner = { finds: 'own', ...(link !== undefined && { link }), ...(missing && { missing }) } as const
+    this.all.push({ as, id: object, isOptional: true, on: { pairs: pairsOf(as, at.as, keys), only, keys, isOne: true, ...partner } })
+    if (only === null) this.ones.set(as, { keys, beside: at.as, partner })
     return { as, object, key: null }
   }
 
@@ -136,7 +137,7 @@ function besides(tables: Tables, chosen: NonNullable<PartQuestion['chosen']>, kn
     const as = `t${free++}`
     return {
       isNot, where: inNames(where),
-      tables: [{ as, id: object, isOptional: false, on: { pairs: pairsOf(as, one.beside, one.keys), only: null, keys: one.keys } }, { ...first, on: { ...first.on!, pairs: first.on!.pairs.map(([own], index) => [own, `${as}.${fields[index]!}`] as const) } }, ...others],
+      tables: [{ as, id: object, isOptional: false, on: { pairs: pairsOf(as, one.beside, one.keys), only: null, keys: one.keys, ...one.partner } }, { ...first, on: { ...first.on!, pairs: first.on!.pairs.map(([own], index) => [own, `${as}.${fields[index]!}`] as const) } }, ...others],
     }
   })
 }

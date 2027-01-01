@@ -19,10 +19,11 @@ import { fieldsIn, nameInThing, type ReadEntries } from '../read'
 import { EntryPicker } from './EntryPicker'
 import { FieldSelect, KeyFields } from './KeyFields'
 import { KeyRuleFields } from './KeyRuleFields'
+import { MissingFields } from './MissingFields'
 
 const KEY_NAMES = (key: unknown): string[] => (Array.isArray(key) ? key.map(String) : textOf(key) === '' ? [] : [textOf(key)])
 /** What a part says beside the rule for its key. */
-const ABOUT_PART = ['source', 'object', 'key', 'moved_to', 'first_by', 'match', 'fields'] as const
+const ABOUT_PART = ['source', 'object', 'key', 'moved_to', 'first_by', 'match', 'missing', 'fields'] as const
 
 /** The fields that two parts have or more, by the name that the thing has for them, and which parts have each. */
 export function sharedFields(thing: Fields, read: ReadEntries): { name: string; title: string; parts: string[] }[] {
@@ -111,6 +112,7 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
                     </div>
                   )}
                   {part.match === undefined && <SeveralRows part={part} object={object} disabled={disabled} onChange={(next) => setPart(name, next)} />}
+                  {(parts.length > 1 || part.missing !== undefined) && <MissingFields value={part.missing} disabled={disabled} onChange={(next) => setPart(name, withField(part, 'missing', next))} />}
                   <OtherNames part={part} object={object} known={[...new Set(parts.filter((other) => other !== one).flatMap((other) => Object.keys(fieldsIn(read, 'object', textOf(other.part.object))).flatMap((own) => nameInThing(fieldsOf(other.part.fields), own) ?? [])))]} disabled={disabled} onChange={(fields) => setPart(name, withField(part, 'fields', fields))} />
                 </li>
               )

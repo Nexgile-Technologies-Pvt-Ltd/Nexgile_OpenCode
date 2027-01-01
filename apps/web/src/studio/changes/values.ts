@@ -11,7 +11,7 @@ import { USUAL_FLOOR } from '@nexgile/agent-spec/documents'
 import { PROTECT_DOES } from '@nexgile/agent-spec/protect'
 import { isScriptLanguage, PACKAGES_FROM, USUAL_BELOW, USUAL_LEAST, USUAL_SCRIPT_LIMITS, type Action, type Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, formatPercent, numberFormat } from '../../format'
 import { apart } from '../../shell/display'
 import { questionName, severityWord } from '../content-rules/severity-words'
 import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, expressionWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
@@ -252,6 +252,7 @@ export const proposes: Phrase = (value, say) => {
   return say.t(ask === false ? 'studio.changes.value.proposesAlone' : 'studio.changes.value.proposes', { kinds: formatList(itemsOf(kinds).map((kind) => `“${raw(kind)}”`)) || MISSING })
 }
 /** "0.8" is 80 %. */
+export const percent: Phrase = (value) => (typeof value === 'number' ? formatPercent(value) : raw(value))
 export const share: Phrase = (value) => (has(value) && Number.isFinite(Number(value)) ? numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(Number(value)) : raw(value))
 /** How many sentences of an answer need a source (SAF-5), and what follows when there are fewer. */
 export const sourcesOfAnswer: Phrase = (value, say) => {

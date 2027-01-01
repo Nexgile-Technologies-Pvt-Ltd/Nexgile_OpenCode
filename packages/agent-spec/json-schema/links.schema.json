@@ -137,6 +137,25 @@
           "additionalProperties": false,
           "description": "The link holds only then. For a column that means two things: type 1 is a person, type 2 a company."
         },
+        "missing": {
+          "type": "object",
+          "properties": {
+            "beside": {
+              "description": "From more than so many percent on it stands beside the number, and not only below the answer.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "no_number": {
+              "description": "From more than so many percent on there is no number. 100: there is always one.",
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "additionalProperties": false,
+          "description": "What an answer does when rows here have no partner in the other source, in percent of these rows. Without it: beside the number above 2, and no number above 20."
+        },
         "company_map": {
           "type": "string",
           "format": "date-time",

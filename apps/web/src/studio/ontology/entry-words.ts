@@ -4,10 +4,10 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
-import { ApprovalMailSchema } from '@nexgile/agent-spec/schema'
+import { ApprovalMailSchema, bordersOf, type Missing } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { i18n } from '@nexgile/shared/i18n'
-import { formatList, formatNumber } from '../../format'
+import { formatList, formatNumber, formatPercent } from '../../format'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
 import { limitLines, objectLines, shapeLines, speakerOf } from '../data-words'
@@ -47,13 +47,18 @@ export const rowsOfPart = ({ moved_to, first_by }: { moved_to?: unknown; first_b
   ...(moved_to === undefined ? [] : [t('studio.map.say.partMoved', { field: titleOf(moved_to as Json) })]),
   ...(first_by === undefined ? [] : [t('studio.map.say.partFirst', { field: titleOf(first_by as Json) })]),
 ]
+/** What an answer does when rows have no partner in another source, with what is usual where an entry says nothing. */
+export const missingWords = (missing: unknown, t: Speaker['t']): string => {
+  const { beside, no_number } = bordersOf(fieldsOf(missing) as Missing)
+  return no_number === 100 ? t('studio.map.say.missingAlways', { beside: formatPercent(beside) }) : t('studio.map.say.missing', { beside: formatPercent(beside), none: formatPercent(no_number) })
+}
 /** What a thing is in each of its sources, and how the key that stands there becomes the common one. */
 const partLines: Lines = (value, say) => Object.entries(fieldsOf(value)).flatMap(([name, part]) => {
-  const { source, object, key, moved_to, first_by, match, fields, ...rule } = fieldsOf(part)
+  const { source, object, key, moved_to, first_by, match, missing, fields, ...rule } = fieldsOf(part)
   const said = { source: v.plain(source ?? name, say), object: v.plain(object, say), key: v.keyOfFields(key, say) }
   const own = Object.entries(fieldsOf(fields)).map(([common, field]) => say.t('studio.map.say.partField', { common, own: v.plain(field, say) }))
   return [
-    [source === undefined ? say.t('studio.map.say.partOfThing', said) : say.t('studio.map.say.partOfThingAt', { ...said, name }), match === undefined ? v.keyRule(rule as Json, say) : say.t('studio.map.say.partMatch', { match: v.plain(match, say) }), ...rowsOfPart({ moved_to, first_by }, (field) => v.plain(field, say), say.t), ...(own.length === 0 ? [] : [say.t('studio.map.say.partFields', { fields: formatList(own) })])].join(' '),
+    [source === undefined ? say.t('studio.map.say.partOfThing', said) : say.t('studio.map.say.partOfThingAt', { ...said, name }), match === undefined ? v.keyRule(rule as Json, say) : say.t('studio.map.say.partMatch', { match: v.plain(match, say) }), ...rowsOfPart({ moved_to, first_by }, (field) => v.plain(field, say), say.t), ...(missing === undefined ? [] : [missingWords(missing, say.t)]), ...(own.length === 0 ? [] : [say.t('studio.map.say.partFields', { fields: formatList(own) })])].join(' '),
   ]
 })
 const leadLines: Lines = (value, say) => Object.entries(fieldsOf(value)).map(([field, source]) => say.t('studio.map.say.leadsField', { field, source: v.plain(source, say) }))
@@ -110,6 +115,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   stands_for: one(v.standsFor),
   thing: one(v.plain),
   when: one(v.linkWhen),
+  missing: (value, say) => [missingWords(value, say.t)],
   key: (value, say) => [v.keyParts(value, say)],
   fields: dataLines,
   input: dataLines,
@@ -166,7 +172,7 @@ const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['description', 'questions', 'rates', 'fields', 'key', 'table'],
   number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
-  link: ['description', 'from', 'to', 'many', 'when'],
+  link: ['description', 'from', 'to', 'many', 'when', 'missing'],
   thing: ['description', 'in', 'leading', 'leads'],
   word: ['description', 'also', 'avoid', 'language', 'stands_for'],
   match: ['description', 'from', 'to', 'compare', 'sure', 'look'],

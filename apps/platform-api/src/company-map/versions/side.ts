@@ -14,6 +14,7 @@ import type { CompanyMapKey, CompanyMapNoValue, CompanyMapValueOf, DataAcrossRea
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { digestOf } from '../../studio/ontology/store.ts'
 import { type AskedAcross, askAcross, placeFor } from '../across/ask.ts'
+import { partWithout } from '../across/asked.ts'
 import { ASKED_KINDS, type EntryToAsk, mapOf, mistakesIn, objectsOf, type OpenMap, restsOn } from '../across/map.ts'
 import { describeTable, type Reader } from '../across/source.ts'
 import type { Viewer } from '../access.ts'
@@ -176,6 +177,6 @@ export async function askSide(env: NumberEnv, { orgId, userId }: Reader, { title
 const WHY: Readonly<Partial<Record<DataAcrossReason, CompanyMapNoValue>>> = { not_understood: 'not_complete', too_much: 'too_long', rights: 'closed' }
 function whyNone({ question: { reason, message, parts } }: AskedAcross): { no: NoNumber; connectionId?: string } {
   const text = message ?? 'The sources were asked, and the answer was lost on the way. Ask once more.'
-  const part = reason === 'part' ? parts.find((one) => one.reason !== null) : undefined
+  const part = reason === 'part' ? partWithout(parts) : undefined
   return part ? { no: new NoNumber(whyNoValue(part.reason), text), connectionId: part.connectionId } : { no: new NoNumber((reason && WHY[reason]) ?? 'other', text) }
 }

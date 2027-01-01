@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { entryFields, entryHead, fromCompanyMap } from './entry.ts'
 import { KEY_RULE_FIELDS, keyReadingFields, keyReadingProblems } from './key-rules.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { MissingSchema } from './missing.ts'
 import { FieldNameSchema, IdSchema } from './text.ts'
 
 export const ThingPartSchema = z
@@ -25,6 +26,7 @@ export const ThingPartSchema = z
       .record(FieldNameSchema, FieldNameSchema)
       .describe('Fields that have another name here than in the thing: { name: account_name }. A field that is not in this list has the name of its object.')
       .optional(),
+    missing: MissingSchema.optional(),
   })
   .superRefine((part, ctx) => {
     const names = keyFields(part)

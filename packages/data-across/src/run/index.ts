@@ -9,7 +9,9 @@ import { everyTableOf } from '@nexgile/agent-spec/asked'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { type ClosedProcess, type Letters, putTogether, type Row, type TogetherAnswer, type TogetherWhy } from '../join/index.ts'
 import { GIVES_KEY, type Plan, type PlanKey, type PlanPairs, type PlanPart } from '../plan/types.ts'
+import { partnersFound, type PartnersFound } from './partners.ts'
 export { inPortions, type Portioned } from './portions.ts'
+export type { PartnersFound, PartnersLevel } from './partners.ts'
 
 /** In these `Open` and `open` are one text: SQL Server as its databases are made when nobody says otherwise, and the systems that are no database, as their readers say it (`ignoresCase`). */
 export const ANY_CAPITALS: ReadonlySet<string> = new Set(['sqlserver', 'salesforce', 'servicenow', 'dynamics'])
@@ -37,6 +39,8 @@ export interface Source {
    * `open` are one state wherever a condition is looked at. What goes from one source to another is a key, and for that the key rules of the map count. Not there: each letter counts.
    */
   anyCapitals?(connection: string): boolean
+  /** Whether whoever asks has seen all rows behind this part, which its source knows when they are there. Then it may be said that one is missing. Not there: yes. */
+  seesAll?(part: PlanPart): boolean
 }
 /** The keys of two records that are surely the same one, as their sources write them. The surest pair comes first. `why`: nobody can have them now, in one sentence that holds no value. */
 export type SamePairs = { pairs: ReadonlyArray<{ from: string; to: string }> } | { why: string }
@@ -62,9 +66,13 @@ export interface PartUse {
 }
 export type RunWhy = TogetherWhy | 'too_many_keys'
 export type RunResult =
-  | { ok: true; answer: TogetherAnswer; parts: PartUse[]; used: { ms: number; bytes: number; memoryBytes: number }; notes: string[] }
+  | { ok: true; answer: TogetherAnswer; parts: PartUse[]; used: { ms: number; bytes: number; memoryBytes: number }; notes: string[]; /** Rows that should have a partner in another source, and how many have none. Empty: the plan does not ask for it, or nobody should have one. */ partners: PartnersFound[] }
   /** One sentence or two for whoever asked, without a value of a row. `part`: the one that it is about. */
   | { ok: false; why: RunWhy; message: string; part?: string; parts: PartUse[] }
+
+/** So many rows come for what is only good to know, and so long it is waited for when the parts of the answer are there. */
+const EXTRA_ROWS = 1_000_000
+const EXTRA_MS = 5_000
 
 class Ended extends Error {
   constructor(readonly why: RunWhy, message: string, readonly part: string) {
@@ -141,6 +149,22 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
   /** Of each match, the records for which it counted. */
   const byMatch = new Map<string, Set<string>>()
   const pairNotes: string[] = []
+  let extraRows = 0
+  /** Parts that are asked only to count who has no partner. What becomes of them is nobody's matter but of that count. */
+  const gone = new Set<string>()
+  const lateEnds = new AbortController()
+  const late = AbortSignal.any([signal, lateEnds.signal])
+  let open = parts.filter(({ isExtra, isForPairs }) => !isExtra && !isForPairs).length
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const arrived = (): void => { if (--open === 0) timer = setTimeout(() => lateEnds.abort(), EXTRA_MS) }
+  async function* extraOf(part: PlanPart): AsyncGenerator<readonly Row[]> {
+    try {
+      yield* rowsOf(part)
+    } catch (error) {
+      if (signal.aborted) throw error
+      gone.add(part.id)
+    }
+  }
 
   const askedForPairs = new Map<string, Promise<Row[]>>()
   /** The numbers of the partners. Two matches can need those of one table, and it is asked once. */
@@ -225,12 +249,14 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
       const isThere = new Set<string>()
       for (const { among: portion, isByRecord } of portions) {
         use.times++
-        for await (const all of source.ask(part, portion, signal)) {
+        for await (const all of source.ask(part, portion, part.isExtra ? late : signal)) {
           // a row that came with its own number does not come a second time with that of its partner
           const piece = isByRecord ? all.filter((row) => records!.keys.has(row[records!.at] ?? '') && !isThere.has(row[records!.at]!)) : all
           if (records && !isByRecord) for (const row of piece) if (records.keys.has(row[records.at] ?? '')) isThere.add(row[records.at]!)
           use.rows += piece.length
-          rows += piece.length
+          if (part.isExtra) extraRows += piece.length
+          else rows += piece.length
+          if (extraRows > EXTRA_ROWS) throw new Error(`"${part.title}" has too many rows to look for those without a partner.`)
           if (rows > limits.rows || (!part.isFirstLines && use.rows > part.asks.limit)) throw new Ended('too_many_rows', `The sources gave more than ${limits.rows.toLocaleString('en-US')} rows, and "${part.title}" ${use.rows.toLocaleString('en-US')} of them. Ask for a shorter time, for fewer customers or products, or for totals.`, part.id)
           for (const { read, values } of collects) for (const row of piece) { const key = fits === null || fits(row) === GIVES_KEY ? read(row) : null; if (key !== null) values.add(key) }
           // nobody keeps more of them than one question may have
@@ -241,9 +267,10 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
       }
       use.ms = performance.now() - began
       gives?.resolve(new Map(collects.map(({ field, values }) => [field, [...values]])))
+      if (!part.isExtra) arrived()
     } catch (error) {
       gives?.reject(error)
-      ends.abort(error)
+      if (!part.isExtra) ends.abort(error)
       throw error
     }
   }
@@ -259,24 +286,25 @@ export async function runPlan(plan: Plan, source: Source, { asker, signal: outsi
     const answer = await putTogether({
       // which rows of a part the one who asks may see, its source has looked at already
       parts: parts.filter(({ isForPairs }) => !isForPairs).map((part) => ({
-        id: part.id, name: `"${part.title}"`, zone: 'UTC', seen: null, rows: rowsOf(part), fields: { ...part.fields, ...Object.fromEntries(part.made.flatMap(({ paired }) => (paired ? [[paired.with, { type: 'string' as const }]] : []))) },
+        id: part.id, name: `"${part.title}"`, zone: 'UTC', seen: null, rows: part.isExtra ? extraOf(part) : rowsOf(part), fields: { ...part.fields, ...Object.fromEntries(part.made.flatMap(({ paired }) => (paired ? [[paired.with, { type: 'string' as const }]] : []))) },
         keys: part.made.map(({ paired, ...one }) => ({ ...one, ...(paired && { known: paired.with }) })), ...anyCapitals(part), ...(part.once !== null && { once: part.once }), ...(part.first && { first: part.first }),
       })),
-      needs: plan.needs, asks: [last], asker, ...(letters && { letters }),
+      needs: plan.needs, asks: [last], ...(plan.also && { also: plan.also }), asker, ...(letters && { letters }),
     }, { signal, ...(closed && { ask: closed }) })
     if (!answer.ok) return { ok: false, why: answer.why, message: answer.message, ...(answer.part !== undefined && { part: answer.part }), parts: say() }
     const { twice, rows: _rows, ...used } = answer.used
     // where the map says which row counts, nobody has to be told
-    const notes = parts.flatMap(({ id, title, first }) => (twice[id] && !first ? [`${twice[id].toLocaleString('en-US')} ${twice[id] === 1 ? 'row of' : 'rows of'} "${title}" ${twice[id] === 1 ? 'has' : 'have'} a key that another row there has too, and only one row of each key counts here. Say so.`] : []))
+    const notes = parts.flatMap(({ id, title, first, isExtra }) => (twice[id] && !first && !isExtra ? [`${twice[id].toLocaleString('en-US')} ${twice[id] === 1 ? 'row of' : 'rows of'} "${title}" ${twice[id] === 1 ? 'has' : 'have'} a key that another row there has too, and only one row of each key counts here. Say so.`] : []))
     for (const { id, title } of plan.pairs ?? []) {
       const many = byMatch.get(id)!.size
       if (many > 0) notes.push(`For ${many.toLocaleString('en-US')} ${many === 1 ? 'record' : 'records'} without a number in common, or with a wrong one, the match "${title}" says which one of the other source it is.`)
     }
-    return { ok: true, answer: { ...answer.answers[0]!, columns: [...plan.columns] }, parts: say(), used, notes: [...notes, ...pairNotes] }
+    return { ok: true, answer: { ...answer.answers[0]!, columns: [...plan.columns] }, parts: say(), used, notes: [...notes, ...pairNotes], partners: partnersFound(plan, answer.also, { isGone: (part) => gone.has(part), seesAll: (part) => source.seesAll?.(byId.get(part)!) ?? true }) }
   } catch (error) {
     if (error instanceof Ended) return { ok: false, why: error.why, message: error.message, part: error.part, parts: say() }
     throw error
   } finally {
+    clearTimeout(timer)
     ends.abort()
   }
 }

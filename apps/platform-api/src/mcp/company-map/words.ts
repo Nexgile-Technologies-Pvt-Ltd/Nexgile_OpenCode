@@ -7,7 +7,7 @@
 import { MAP_MCP_LIMITS, MAP_ROWS_NOTE, MAP_SAID_NOTE, type MapMcpToolOutput } from '@nexgile/platform-client/company-map-mcp-tools'
 import type { SpecsMcpErrorCode } from '@nexgile/platform-client/mcp-tools'
 import type { DataAcrossReason, DataQuestionState } from '@nexgile/platform-client'
-import { mapText, rowsInTags } from '@nexgile/shared/databases'
+import { fromText, mapText, rowsInTags } from '@nexgile/shared/databases'
 import { escapeUntrustedData } from '@nexgile/spec-model'
 import type { PartRecord } from '../../company-map/across/asked.ts'
 import type { ToldMap } from '../../company-map/across/told.ts'
@@ -72,13 +72,14 @@ export function readText({ entries, notFound, ask, version, next }: Omit<Read, '
 
 export interface Shown { from: number; parts: number }
 export function answeredText(answer: Omit<Answered, 'organisation' | 'note'>, { from, parts }: Shown): string {
-  const { sources, rows, of, columns, page, facts, say, uses, version, next } = answer
+  const { sources, from: systems, rows, of, columns, page, facts, say, uses, version, next } = answer
   const units = columns.flatMap(({ name, unit }) => (unit === null ? [] : [`${oneLine(name)} is in ${oneLine(unit)}`]))
   const approved = columns.flatMap(({ name, number }) => (number === null ? [] : [`${oneLine(name)} is ${number}, as the company approved it`]))
   const said = [
     ...(units.length > 0 ? [`Units: ${units.join(', ')}.`] : []),
     ...(approved.length > 0 ? [`Checked: ${approved.join(', ')}.`] : []),
     ...(say.length > 0 ? ['Say beside the numbers:', ...say.map((one) => `- ${oneLine(one)}`)] : []),
+    ...(systems.length > 0 ? ['Where it comes from:', ...systems.map((one) => `- ${fromText(one)}`)] : []),
     ...(facts.length > 0 ? ['Worked out from all rows:', ...facts.map((one) => `- ${oneLine(one)}`)] : []),
     ...(uses.length > 0 ? ['Out of the company map:', ...uses.map((one) => `- ${meansOf(one)}`)] : []),
   ]
@@ -99,7 +100,7 @@ export const answeredNext = (question: string, rows: number): string =>
 
 const NO_NUMBER = ' So there is no number. Tell the person why, and give none out of the other systems alone, out of a file or from memory.'
 const CODES: Readonly<Record<DataAcrossReason, SpecsMcpErrorCode>> = {
-  not_understood: 'invalid_input', not_possible: 'conflict', too_much: 'limit_reached', part: 'unavailable', rights: 'forbidden', map_changed: 'conflict', no_room: 'unavailable', stopped: 'conflict', lost: 'unavailable', failed: 'unavailable',
+  not_understood: 'invalid_input', not_possible: 'conflict', too_much: 'limit_reached', part: 'unavailable', rights: 'forbidden', map_changed: 'conflict', no_partner: 'conflict', no_room: 'unavailable', stopped: 'conflict', lost: 'unavailable', failed: 'unavailable',
 }
 const THEN: Readonly<Partial<Record<DataAcrossReason, string>>> = { not_understood: ' Put it right and ask again, twice at most.', part: NO_NUMBER, rights: NO_NUMBER, failed: NO_NUMBER, lost: NO_NUMBER }
 /** There is no answer. The message names the system and the reason, and never half a number. */
@@ -129,17 +130,17 @@ export function partsWords(parts: readonly Pick<PartRecord, 'name' | 'state'>[])
 export const WAITS_FOR_PLACE = 'Other questions of this app are being answered first.'
 
 const PART_STATES: Readonly<Record<PartRecord['state'], string>> = { waiting: 'was not asked', running: 'is being asked', ok: 'answered', refused: 'was not asked', over_limit: 'was not asked, because it is over a limit', failed: 'gave no answer', stopped: 'was stopped' }
-interface PartSeen { id: string; connection: { name: string } | null; title: string | null; waitsFor: string | null; by: string | null; state: PartRecord['state']; message: string | null; rows: number | null; keys: number | null; ms: number | null; isAddedUp: boolean }
+interface PartSeen { id: string; connection: { name: string } | null; title: string | null; waitsFor: string | null; by: string | null; state: PartRecord['state']; message: string | null; rows: number | null; keys: number | null; ms: number | null; isAddedUp: boolean; isExtra?: true | undefined }
 /** Each step in the order in which it was asked. */
 export function stepsOf(parts: readonly PartSeen[], together: { ms: number } | null): string[] {
   const placeOf = new Map(parts.map(({ id }, index) => [id, index + 1]))
   return [
-    ...parts.map(({ connection, title, waitsFor, by, state, message, rows, keys, ms, isAddedUp }) => {
+    ...parts.map(({ connection, title, waitsFor, by, state, message, rows, keys, ms, isAddedUp, isExtra }) => {
       if (connection === null) return 'A system that this person may not ask any more was asked for a part.'
       const before = waitsFor === null ? undefined : placeOf.get(waitsFor)
       const forKeys = before === undefined ? '' : `, only for ${keys === null ? 'the keys' : count(keys, 'key')} of step ${before}${by === null ? '' : `, by ${oneLine(by)}`}`
       const gave = [...(rows === null ? [] : [count(rows, isAddedUp ? 'row, added up there' : 'row', isAddedUp ? 'rows, added up there' : 'rows')]), ...(ms === null ? [] : [`${seconds(ms)} s`])]
-      return `${oneLine(connection.name)} ${PART_STATES[state]}${title === null ? '' : ` about ${oneLine(title)}`}${forKeys}${gave.length > 0 ? `: ${gave.join(', ')}` : ''}.${message === null ? '' : ` ${oneLine(message)}`}`
+      return `${oneLine(connection.name)} ${PART_STATES[state]}${title === null ? '' : ` about ${oneLine(title)}${isExtra ? ', only to see which rows have no partner' : ''}`}${forKeys}${gave.length > 0 ? `: ${gave.join(', ')}` : ''}.${message === null ? '' : ` ${oneLine(message)}`}`
     }),
     ...(together === null ? [] : [`A program of Nexgile put the rows together in ${seconds(together.ms)} s. No model added up anything.`]),
   ]

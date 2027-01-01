@@ -29,3 +29,5 @@ export const DataAnswerEntryContext = React.createContext<React.ComponentType<Da
 export const DataPageContext = React.createContext<React.ComponentType<{ pageId: string; title: string }> | null>(null)
 /** The text is drawn as a small picture of itself, such as on the card of a creation: nothing is asked there, and there is nothing to press. */
 export const DataInPictureContext = React.createContext(false)
+/** Shows how an answer over several sources was worked out (ACR-3). `isShown`: where that opens below the answer, and not beside it. Null: there is no place for it here, and no button. */
+export const DataAnswerWorkedOutContext = React.createContext<{ show(id: string): void; isShown?(id: string): boolean } | null>(null)

@@ -8,6 +8,7 @@ import { rightsOf } from '../meanings/index.ts'
 import { KEY_RULE_FIELDS, type KeyReading } from '../schema/key-rules.ts'
 import type { Link, LinkEnd } from '../schema/links.ts'
 import { isObjectLink } from '../schema/links.ts'
+import type { Missing } from '../schema/missing.ts'
 import type { BusinessObject, ObjectField } from '../schema/objects.ts'
 import { commonNames, isSeveralRows, keyFields, leadingPart, sourceOfPart, type MapThing, type ThingPart } from '../schema/things.ts'
 import type { AskableLink, AskableTable } from './askable.ts'
@@ -54,6 +55,8 @@ export interface AskablePart {
   /** Its object, with its own names, its own clock, and the rows of it that whoever asks may see. */
   table: AskableTable
   key: CommonKey
+  /** What an answer does when rows have no partner here. */
+  missing?: Missing
 }
 export interface AskableThing {
   /** The one that leads is the first. */
@@ -144,7 +147,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     if (table === null || table.connection !== sourceOfPart(part, one) || !mayJoin(table, keyOfPart(one).fields) || !isReadable(table, keyOfPart(one))) return []
     // of a part that somebody may not see, nobody hears that it has anything. Without the one that leads there is nothing at all, and the question says why
     if (table.seen === null && part !== leads) return []
-    return [{ name: part, table, key: keyOfPart(one), own: one }]
+    return [{ name: part, table, key: keyOfPart(one), ...(one.missing && { missing: one.missing }), own: one }]
   }).sort((a, b) => Number(b.name === leads) - Number(a.name === leads))
   const [lead] = parts
   if (lead?.name !== leads) return null
@@ -198,7 +201,7 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
   return {
     id: thing.id, name, title: thing.title, description: thing.description ?? null, also: table.also, place: table.place, key, fields, connection: table.connection, zone: table.zone,
     ...(table.seen !== undefined && { seen: table.seen }),
-    thing: { parts: parts.map(({ name, table, key }) => ({ name, table, key })), from, open, shared, elsewhere: elsewhere.filter((name) => Object.hasOwn(from, name)) },
+    thing: { parts: parts.map(({ own: _own, ...part }) => part), from, open, shared, elsewhere: elsewhere.filter((name) => Object.hasOwn(from, name)) },
   }
 }
 
@@ -216,7 +219,7 @@ export function evenly(from: readonly string[], to: readonly string[]): [string[
 export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>, known: Readonly<Record<string, MapThing>>): AskableLink[] {
   const things = [...tables.values()].filter((table) => table.thing !== undefined)
   interface Side { table: string; key: CommonKey; /** It is an object that stands for a thing, and several of its rows can be one of them. */ isMany?: boolean }
-  interface Whole { thing: Side; other: Side; isSame: boolean }
+  interface Whole { thing: Side; other: Side; isSame: boolean; /** Of the part over which it goes: what has no partner there has none here. */ missing?: Missing | undefined }
   const sidesOf = ({ object, thing, fields, key_rule: rule = {} }: LinkEnd): Side[] => {
     if (thing !== undefined) {
       const table = tables.get(thing)
@@ -236,11 +239,12 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
     })
     return [...(tables.has(object!) ? [{ table: object!, key: { fields, rule } }] : []), ...wholes]
   }
-  const made = (from: Side, to: Side, isSame = false): AskableLink => {
+  const made = (from: Side, to: Side, isSame = false, ofPart: Missing | undefined = undefined): AskableLink => {
     const [own, other] = evenly(from.key.fields, to.key.fields)
     const [isManyFrom, isManyTo] = [from.isMany || link.many === 'from' || link.many === 'both', to.isMany || link.many === 'to' || link.many === 'both']
     const many = isManyFrom && isManyTo ? 'both' : isManyFrom ? 'from' : isManyTo ? 'to' : link.many
-    return { id: link.id, from: { table: from.table, fields: own }, to: { table: to.table, fields: other }, many, when: link.when ?? null, ...(!isSame && { keys: { from: from.key, to: to.key } }) }
+    const missing = link.missing ?? ofPart
+    return { id: link.id, from: { table: from.table, fields: own }, to: { table: to.table, fields: other }, many, when: link.when ?? null, ...(missing && { missing }), ...(!isSame && { keys: { from: from.key, to: to.key } }) }
   }
   if (!isObjectLink(link)) return sidesOf(link.from).flatMap((from) => sidesOf(link.to).filter((to) => to.table !== from.table).map((to) => made(from, to)))
 
@@ -254,21 +258,21 @@ export function thingLinks(link: Link, tables: ReadonlyMap<string, AskableTable>
     // the row that is named can have a new number, or a partner that a match found, and only that row knows it
     if (at > 0 && part.key.moved === undefined && !part.key.paired?.isOnly && part.key.fields.length === side.fields.length && part.key.fields.every((name) => side.fields.includes(name))) {
       const fields = part.key.fields.map((name) => other.fields[side.fields.indexOf(name)]!)
-      return [{ thing: { table: table.id, key: keyOfThing(table) }, other: { table: other.object, key: { fields, rule: renamed(part.key.rule, part.key.fields, fields) } }, isSame: false }]
+      return [{ thing: { table: table.id, key: keyOfThing(table) }, other: { table: other.object, key: { fields, rule: renamed(part.key.rule, part.key.fields, fields) } }, isSame: false, missing: part.missing }]
     }
     const names = side.fields.map((name) => nameOf(table.thing!.from, part.name, name))
     return names.includes(undefined) ? [] : [{ thing: { table: table.id, key: { fields: names as string[], rule: {} } }, other: { table: other.object, key: { fields: other.fields, rule: {} } }, isSame: true }]
   }))
   /** Both sides are parts of things, such as a letter about a claim and the client who wrote it: the claim then leads to the customer, by what the letter says of the client. */
-  const between = ({ thing, other, isSame }: Whole): AskableLink[] => things.flatMap((table) => {
+  const between = ({ thing, other, isSame, missing }: Whole): AskableLink[] => things.flatMap((table) => {
     const part = table.id === thing.table ? undefined : table.thing!.parts.find((one) => one.table.id === from.object)
     const names = part && other.key.fields.map((name) => nameOf(table.thing!.from, part.name, name))
-    return names === undefined || names.includes(undefined) ? [] : [made({ table: table.id, key: { fields: names as string[], rule: renamed(other.key.rule, other.key.fields, names as string[]) } }, thing, isSame)]
+    return names === undefined || names.includes(undefined) ? [] : [made({ table: table.id, key: { fields: names as string[], rule: renamed(other.key.rule, other.key.fields, names as string[]) } }, thing, isSame, missing)]
   })
   return [
-    ...wholeOf(to, from).map(({ thing, other, isSame }) => made(other, thing, isSame)),
+    ...wholeOf(to, from).map(({ thing, other, isSame, missing }) => made(other, thing, isSame, missing)),
     // the condition of a link speaks of the object on this side, and a thing may have another name for its field
-    ...(link.when === undefined ? [...wholeOf(from, to).map(({ thing, other, isSame }) => made(thing, other, isSame)), ...wholeOf(to, from).flatMap(between)] : []),
+    ...(link.when === undefined ? [...wholeOf(from, to).map(({ thing, other, isSame, missing }) => made(thing, other, isSame, missing)), ...wholeOf(to, from).flatMap(between)] : []),
   ]
 }
 /**

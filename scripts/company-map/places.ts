@@ -112,7 +112,9 @@ async function slack({ inside: { x, people } }: MeasuredWorld): Promise<Place> {
       x.w.clock.now = Math.max(Date.now(), x.w.clock.now + 1_000)
       await W.hear(W.fake.write({ by: W.who.dana, in: at, text }))
       const { text: said } = W.fake.shown(at).at(-1)!
-      const lines = said.split('\n\n')[0]!.split('\n')
+      const blocks = said.split('\n\n').map((block) => block.split('\n'))
+      // the rows of a number that much is missing in stand below the sentence that says so
+      const lines = label === undefined ? blocks[0]! : (blocks.find(([first]) => first!.startsWith('- ')) ?? [])
       const number = (shown: string): string => two(shown.replaceAll(/[^0-9.-]/g, ''))
       return { values: label === undefined ? { '': number(lines[0]!) } : Object.fromEntries(lines.map((line) => { const [, name, value] = /^- (.*): (.*)$/.exec(line)!; return [name || NOBODY, number(value!)] })), says: [said] }
     },

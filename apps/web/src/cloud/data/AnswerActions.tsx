@@ -1,10 +1,10 @@
 /**
  * What can be done with an answer in a chat (WIS-5, docs/cloud/data-questions.md): keep it as a page, have it asked by the clock, and ask it again. Ask (USE-10) has the
- * first of them. An answer over several sources (ACR-3) says how it was worked out. With the company map each of them can be called wrong (DRF-5).
+ * first of them. With the company map each of them can be called wrong (DRF-5), also an answer over several sources (ACR-3), which has nothing else of it yet.
  */
 import { useState, type ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarClock, ExternalLink, FileChartColumn, ListOrdered, RotateCw } from 'lucide-react'
+import { CalendarClock, ExternalLink, FileChartColumn, RotateCw } from 'lucide-react'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
 import { ANSWER_BUTTON, ANSWER_BUTTON_STRONG } from '@nexgile/ui/data-answer'
 import type { DataPage, MapWrongAbout } from '@nexgile/platform-client'
@@ -26,15 +26,13 @@ type Props = ComponentProps<HostDatabases['AnswerActions']> & {
   place: Omit<DataPlace, 'workspaceId'> & { workspaceId: string | null }
   /** Only to keep it, with these words on the button: its page has the clock, and is asked again when it is opened. */
   onlyKeep?: string
-  /** Where how it was worked out opens below the answer, and not beside it. */
-  isWorkedOutOpen?: boolean
   /** Which answer it is for whoever calls it wrong, when it is not a question of a chat, and how a note about its source is written instead. */
   wrong?: { about: MapWrongAbout; note: ComponentProps<typeof ThisIsWrong>['note'] }
 }
 /** An answer over several sources stands on its own question, and one of a source on the one that was asked there. */
 const aboutOf = ({ across, asked }: AnswerCard): MapWrongAbout | null => (across ? { kind: 'across', id: across.id } : asked != null ? { kind: 'question', id: asked } : null)
 
-export default function AnswerActions({ place, card, first, onCard, chat, onKept, onWorkedOut, onlyKeep, isWorkedOutOpen, wrong }: Props) {
+export default function AnswerActions({ place, card, first, onCard, chat, onKept, onlyKeep, wrong }: Props) {
   const { t } = useTranslation()
   const { client, orgId, slug, workspaceId } = place
   // beside Ask, the line to ask is the strong one
@@ -50,16 +48,7 @@ export default function AnswerActions({ place, card, first, onCard, chat, onKept
   const asked = askedOf(card)
   const about = wrong?.about ?? aboutOf(card)
   const isWrong = about && <ThisIsWrong place={{ client, orgId, slug }} about={about} card={card} note={wrong?.note ?? null} />
-  if (asked === null) {
-    const across = card.across?.id
-    if (across === undefined || !onWorkedOut) return isWrong
-    return (
-      <>
-        <button type="button" className={ANSWER_BUTTON} aria-expanded={isWorkedOutOpen} onClick={() => onWorkedOut(across)} data-worked-out-of={across}><ListOrdered aria-hidden="true" />{t('web.data.plan.title')}</button>
-        {isWrong}
-      </>
-    )
-  }
+  if (asked === null) return isWrong
   // one answer in a chat is one page of a person, also when it was asked again before it was kept
   const id = pageIdOf(first.asked ?? asked.asked, userId)
   const page = kept?.id === id ? kept : null

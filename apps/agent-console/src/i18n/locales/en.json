@@ -1008,6 +1008,8 @@
   "agents.change.map_word.description": "What it means",
   "agents.change.map_word.language": "Language",
   "agents.change.map_word.stands_for": "What it stands for in the map",
+  "agents.change.missing.beside": "Share of rows without a partner from which on it is said beside the number",
+  "agents.change.missing.no_number": "Share of rows without a partner from which on there is no number",
   "agents.change.model": "Model",
   "agents.change.model.description": "Description",
   "agents.change.model.reserve": "Reserve model",

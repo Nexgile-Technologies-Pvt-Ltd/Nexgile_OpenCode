@@ -27,7 +27,8 @@ describe('the value of a number', () => {
   test('is the one that somebody counts by hand, with its unit, its source, its moment and the version of the map', async () => {
     const all = byHand(() => 'all').all!
     expect((await value()).body).toEqual({
-      number: { id: 'turnover', title: 'Turnover', unit: 'EUR' }, from: null, to: null, by: [], value: all, lines: null, sources: ['ERP'], notes: [], version: { at: expect.any(String), number: null }, askedAt: new Date(m.x.w.clock.now).toISOString(),
+      number: { id: 'turnover', title: 'Turnover', unit: 'EUR' }, from: null, to: null, by: [], value: all, lines: null, sources: ['ERP'],
+      cameFrom: [{ source: 'ERP', about: 'Invoice', rows: 1, at: expect.any(String), isAddedUp: true }], missing: [], notCounted: [], notes: [], version: { at: expect.any(String), number: null }, askedAt: new Date(m.x.w.clock.now).toISOString(),
     })
     const march = await value('from=2026-03-01&to=2026-03-31')
     expect([march.body.value, march.body.from, march.body.to]).toEqual([byHand(monthInYear)['2026-03'], '2026-03-01', '2026-03-31'])
@@ -56,7 +57,8 @@ describe('the value of a number', () => {
       const { body } = await value('by=customer.region')
       const lines = body.lines as Array<{ of: Array<string | null>; value: string }>
       expect(lines.find(({ of }) => of[0] === null)).toEqual({ of: [null], value: '1200.75' })
-      expect(body.notes).toEqual(['Some of "Turnover" belongs to no "region (Customer)": it has no partner there, or nothing stands in that field. It is the line with null in the place of it.'])
+      expect(body.missing).toEqual([{ kind: 'empty', of: 'Invoice', in: 'ERP', partner: 'Customer', partnerIn: 'CRM', rows: INVOICES.length + 2, without: 2, keys: 1, level: 'below' }])
+      expect(body.notes).toEqual(['2 of 1,202 rows of "Invoice" in "ERP" (0.2 %) have no "Customer" in "CRM", so what comes from there is empty for them.', 'Some of "Turnover" belongs to no "region (Customer)": it has no partner there, or nothing stands in that field. It is the line with null in the place of it.'])
       const whole = (await value()).body.value
       expect(Math.round(lines.reduce((all, one) => all + Number(one.value), 0) * 100)).toBe(Math.round(Number(whole) * 100))
     } finally {
