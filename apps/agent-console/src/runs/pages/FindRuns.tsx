@@ -32,7 +32,7 @@ import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
 import { RunColumns } from './RunColumns.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
-import { RunUses } from './RunUses.tsx'
+import type { RunUsesProps } from './RunUses.tsx'
 import { RunViews } from './RunViews.tsx'
 import { useColumns } from './use-columns.ts'
 
@@ -51,6 +51,8 @@ const BESIDE = 1280
 /** Only for areas that have the part `run_questions`. */
 const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.fact', 'runs.find', 'runs.problem', 'severity', 'usage')).AskRuns }
 const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity', 'usage')).RunFiles }
+/** Below the charts, after a press. */
+const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'inbox.problem', 'runs.find')).RunUses }
 const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity', 'usage')).RunBeside }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
@@ -179,7 +181,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
           </div>
           {detail !== null && (
             <div id="detail" className="mt-2">
-              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <RunUses area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
+              {detail === 'table' ? <NumbersTable numbers={found} before={pale} pathOf={pressedPath} /> : <OpenPage<RunUsesProps> page={USES} area={area.id} filter={filter} pathOf={(next) => pathOf(next)} />}
             </div>
           )}
         </div>

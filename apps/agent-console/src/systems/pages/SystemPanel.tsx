@@ -17,6 +17,7 @@ import { askedBefore, isAllowed, type Connected, isFree, type PackageUse, stateO
 import { mayTest, TestConnection } from '../TestConnection.tsx'
 import { ConnectNow } from './ConnectNow.tsx'
 import { FactsAndLetIn } from './Facts.tsx'
+import { Whose } from './Whose.tsx'
 
 export interface SystemPanelProps {
   heading: RefObject<HTMLHeadingElement>
@@ -155,13 +156,6 @@ function Row({ area, app, connection, isAsking, timeZone, test }: { area: string
   )
 }
 const DAY_MS = 24 * 60 * 60_000
-
-export function Whose({ connection: { ready: { way, isInstalled, people, actsFor } } }: { connection: Connected }) {
-  const { t } = useTexts()
-  if (way === 'service_account') return <span>{t('connections.whose.service_account', { count: actsFor!.length })}</span>
-  if (isInstalled) return <span>{t('connections.whose.installed')}</span>
-  return <span>{way === 'person' ? people ? t('connections.whose.people', { count: people }) : t('connections.whose.nobody') : t(way === 'area' ? 'connections.whose.area' : `connections.whose.${way}`)}</span>
-}
 
 function AllowedWithUses({ connection, ...rest }: Omit<AllowedProps, 'uses'>) {
   const known = useAnswer('connections.uses', { params: { area: rest.area, connection: connection.name } }, { every: USES_MS })
