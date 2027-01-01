@@ -138,6 +138,8 @@ What can be wrong with one question is said to the model all at once, so that it
 
 ## How right it is
 
+With a map, over several sources, 120 questions of a made-up company are asked with every change: [all runs, and what is left](../agents/company-map-measured.md). Without one:
+
 `apps/platform-api/test/company-map-ask-deepseek.integration.ts` asks the 40 questions of the made-up company that the mode Data is [measured with](data-questions.md#how-right-it-is), with a real model
 and a key from the environment (`DEEPSEEK_API_KEY`; it is skipped without one). Two of the 40 have no answer in the data. It also asks three of them ten times each, other languages, questions that go on from an
 answer, what is no question for a source, and rows that give orders.

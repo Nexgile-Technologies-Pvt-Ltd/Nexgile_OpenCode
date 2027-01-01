@@ -6,8 +6,8 @@ import type { StudioMapChange, StudioSharedKey } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFirstNew } from '../first-new'
 import { changeLines, withSide } from '../ontology/entry-changes'
-import { entryName, kindWord } from '../ontology/entry-words'
-import { Changes, KIND_ICON } from '../ontology/parts'
+import { entryName, KIND_ICON, kindWord } from '../ontology/entry-name'
+import { Changes } from '../ontology/parts'
 import { counted, TOUCH } from './words'
 
 /** So many lines of a list stand there at once, and so many more come with a press. */

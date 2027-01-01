@@ -65,9 +65,9 @@ What the programs propose for the map, before a person looks, held against the r
 
 <!-- proposals: written by `bun run map:measure --write` -->
 
-### `scripted`, tables, 2027-01-01, `f899ded18+`
+### `scripted`, tables, 2027-01-01, `371fe5649`
 
-**50 of 50 proposals are right before a person looks (100 of 100)**, in 15.2 seconds.
+**50 of 50 proposals are right before a person looks (100 of 100)**, in 18.5 seconds.
 
 | What | Right, of those proposed | Of the right map, there | Wrong | Nobody proposed |
 | --- | --- | --- | --- | --- |
@@ -187,7 +187,32 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 18 of 20 | 20 of 20 | 5 | 1 | 1 | 0 | not asked | 22.0 s | 0.16 |
+| 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 2 | 10 of 10 | 64 of 70 | 14 of 20 | 20 of 20 | 8 | 3 | 0 | 1 | not asked | 20.8 s | 0.17 |
+| 2027-01-01 | `73effd69c` | `deepseek-flash` | map | 1 | 9 of 10 | 64 of 70 | 17 of 20 | 19 of 20 | 4 | 1 | 4 | 2 | not asked | 18.1 s | 0.37 |
+| 2027-01-01 | `73effd69c` | `scripted` | map | 1 | 10 of 10 | 70 of 70 | 20 of 20 | 20 of 20 | 0 | 0 | 0 | 0 | 188 of 199, 0 saw too much | 5.3 s | 0.00 |
+| 2027-01-01 | `96898a5a0` | `deepseek-flash` | map | 3 | 10 of 10 | 60 of 70 | 16 of 20 | 20 of 20 | 6 | 1 | 6 | 1 | not asked | 16.9 s | 0.17 |
+| 2027-01-01 | `96898a5a0` | `deepseek-flash` | map | 2 | 10 of 10 | 62 of 70 | 13 of 20 | 20 of 20 | 9 | 1 | 4 | 1 | not asked | 15.9 s | 0.17 |
+| 2027-01-01 | `96898a5a0` | `deepseek-flash` | map | 1 | 10 of 10 | 60 of 70 | 16 of 20 | 20 of 20 | 7 | 0 | 4 | 3 | not asked | 15.4 s | 0.46 |
+| 2027-01-01 | `96898a5a0` | `scripted` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 0 | 0 | 185 of 199, 0 saw too much | 5.2 s | 0.00 |
+| 2027-01-01 | `64f9079b7` | `deepseek-flash` | map | 3 | 10 of 10 | 62 of 70 | 16 of 20 | 20 of 20 | 5 | 0 | 7 | 0 | not asked | 14.8 s | 0.15 |
+| 2027-01-01 | `64f9079b7` | `deepseek-flash` | map | 2 | 10 of 10 | 64 of 70 | 15 of 20 | 20 of 20 | 7 | 1 | 3 | 0 | not asked | 15.1 s | 0.15 |
+| 2027-01-01 | `64f9079b7` | `deepseek-flash` | map | 1 | 10 of 10 | 62 of 70 | 17 of 20 | 19 of 20 | 3 | 2 | 6 | 1 | not asked | 13.7 s | 0.32 |
+| 2027-01-01 | `64f9079b7` | `scripted` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 0 | 0 | 185 of 199, 0 saw too much | 4.1 s | 0.00 |
+| 2027-01-01 | `371fe5649` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 18 of 20 | 20 of 20 | 4 | 1 | 2 | 0 | not asked | 14.4 s | 0.15 |
+| 2027-01-01 | `371fe5649` | `deepseek-flash` | map | 2 | 10 of 10 | 63 of 70 | 17 of 20 | 17 of 20 | 8 | 0 | 3 | 2 | not asked | 13.4 s | 0.14 |
+| 2027-01-01 | `371fe5649` | `deepseek-flash` | map | 1 | 10 of 10 | 60 of 70 | 14 of 20 | 19 of 20 | 8 | 1 | 7 | 1 | not asked | 14.6 s | 0.48 |
+| 2027-01-01 | `371fe5649` | `scripted` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 0 | 0 | 185 of 199, 0 saw too much | 4.3 s | 0.00 |
+| 2027-01-01 | `371fe5649` | `scripted` | tables | 1 | 10 of 10 | 0 of 70 | 0 of 20 | 20 of 20 | 0 | 0 | 90 | 0 | 116 of 199, 0 saw too much | 0.3 s | 0.00 |
+| 2027-01-01 | `eb577d935` | `deepseek-flash` | map | 3 | 10 of 10 | 62 of 70 | 16 of 20 | 19 of 20 | 7 | 1 | 3 | 2 | not asked | 18.5 s | 0.17 |
+| 2027-01-01 | `eb577d935` | `deepseek-flash` | map | 2 | 10 of 10 | 64 of 70 | 18 of 20 | 18 of 20 | 6 | 0 | 1 | 3 | not asked | 21.2 s | 0.16 |
+| 2027-01-01 | `eb577d935` | `deepseek-flash` | map | 1 | 10 of 10 | 58 of 70 | 13 of 20 | 19 of 20 | 9 | 1 | 6 | 4 | not asked | 20.3 s | 0.47 |
+| 2027-01-01 | `eb577d935` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 184 of 199, 0 saw too much | 5.8 s | 0.00 |
+| 2027-01-01 | `2c86d2334` | `deepseek-flash` | map | 3 | 9 of 10 | 58 of 70 | 14 of 20 | 19 of 20 | 14 | 0 | 5 | 1 | not asked | 16.9 s | 0.16 |
+| 2027-01-01 | `2c86d2334` | `deepseek-flash` | map | 2 | 8 of 10 | 62 of 70 | 16 of 20 | 18 of 20 | 14 | 0 | 2 | 0 | not asked | 17.4 s | 0.16 |
+| 2027-01-01 | `2c86d2334` | `deepseek-flash` | map | 1 | 10 of 10 | 59 of 70 | 17 of 20 | 20 of 20 | 10 | 0 | 4 | 0 | not asked | 12.0 s | 0.44 |
 | 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 3 | 10 of 10 | 60 of 70 | 16 of 20 | 20 of 20 | 10 | 0 | 3 | 1 | not asked | 19.3 s | 0.16 |
+| 2027-01-01 | `2c86d2334` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 184 of 199, 0 saw too much | 4.9 s | 0.00 |
 | 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 2 | 10 of 10 | 58 of 70 | 18 of 20 | 20 of 20 | 11 | 0 | 3 | 0 | not asked | 17.5 s | 0.16 |
 | 2027-01-01 | `c04239cfd+` | `deepseek-flash` | map | 1 | 9 of 10 | 58 of 70 | 15 of 20 | 19 of 20 | 14 | 0 | 3 | 2 | not asked | 18.7 s | 0.50 |
 | 2027-01-01 | `c04239cfd+` | `scripted` | map | 1 | 10 of 10 | 66 of 70 | 20 of 20 | 20 of 20 | 4 | 0 | 0 | 0 | 184 of 199, 0 saw too much | 5.3 s | 0.00 |
@@ -249,27 +274,51 @@ Of the newest measurement of each model and way.
 
 | What came | Why | The trap | Questions | Which ones |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 18 | `active-customers-france (member)`, `active-customers-france`, `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `customers-served-from-two-sites (member)`, `customers-served-from-two-sites`, `customers-who-ordered-in-2025 (member)`, `customers-who-ordered-in-2025`, `loyal-customers (member)`, `loyal-customers`, `parcels-december-by-region (editor)`, `parcels-december-by-region (member)`, `returns-paid-on-time-third-quarter (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-over-target-november (member)` |
+| wrong | number |  | 6 | `claims-2026-by-region (editor)`, `claims-by-branch-fourth-quarter (editor)`, `parcels-december-by-region (editor)`, `parcels-december-by-region (member)`, `shipping-cost-by-branch-fourth-quarter (editor)`, `shipping-cost-by-branch-fourth-quarter (member)` |
+| wrong, with a warning | number |  | 4 | `returns-paid-on-time-third-quarter (member)`, `shipping-cost-of-turnover-third-quarter (member)`, `turnover-against-target-by-region (member)`, `turnover-over-target-november (member)` |
 | open | plan |  | 1 | `parcels-with-claim-by-carrier (editor)` |
 
 ### `deepseek-flash`, map, 2027-01-01
 
 | What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 21 | `accounts-that-never-ordered` 3, `active-customers-france` 3, `active-customers-who-are-unhappy` 2, `claims-2026-by-country` 2, `claims-of-five-largest-customers` 1, `claims-of-key-accounts` 1, `claims-without-order` 1, `clients-nobody-knows` 1, `customers-served-from-two-sites` 3, `customers-who-ordered-in-2025` 1, `first-orders-fourth-quarter` 1, `loyal-customers` 3, `margin-with-customers-who-claimed` 1, `new-customers-with-claim` 1, `open-opportunities-key-accounts` 2, `open-opportunities-of-quiet-customers` 1, `orders-with-claim-and-return` 1, `parcels-december-by-region` 2, `shipping-cost-by-branch-fourth-quarter` 1, `turnover-fourth-quarter-by-region` 1, `turnover-over-target-november` 1 |
-| open | number |  | 4 | `claims-within-two-weeks` 1, `claims-without-order` 1, `clients-nobody-knows` 1, `customers-who-ordered-in-2025` 2 |
-| failed | plan |  | 3 | `claims-really-too-late` 1, `orders-with-claim-and-return` 1, `stock-of-lamp-20` 1 |
-| open | question_back |  | 2 | `open-opportunity-and-service-contract` 1, `three-largest-open-opportunities` 1 |
-| open | plan |  | 1 | `parcels-with-claim-by-carrier` 1 |
+| wrong | number |  | 11 | `customers-who-ordered-in-2025` 3, `first-orders-fourth-quarter` 1, `loyal-customers` 1, `new-customers-with-claim` 2, `open-claim-and-no-call` 1, `open-opportunities-of-quiet-customers` 2, `open-opportunity-without-call` 1, `service-contract-without-order` 1, `turnover-by-product-group` 1, `turnover-fourth-quarter-by-region` 1, `turnover-under-frame-contracts` 1 |
+| wrong, with a warning | number |  | 5 | `active-customers-who-are-unhappy` 1, `claims-of-five-largest-customers` 1, `claims-per-thousand-pieces-by-group` 1, `parcels-with-claim-by-carrier` 1, `turnover-over-target-november` 1 |
+| failed | plan |  | 3 | `over-credit-limit` 1, `parcels-with-claim-by-carrier` 1, `three-products-with-most-claims` 1 |
+| open | meaning |  | 2 | `pieces-of-lamp-20` 1, `three-largest-open-opportunities` 1 |
+| open | plan |  | 2 | `active-customers-who-are-unhappy` 1, `won-of-left-customers` 1 |
+| open | question_back |  | 1 | `stock-of-lamp-20` 1 |
 | wrong | link | `no_link` | 1 | `broken-on-the-way` 1 |
-| open | meaning |  | 1 | `three-largest-open-opportunities` 1 |
-| wrong | meaning | `which_day` | 1 | `days-from-order-to-arrival-december` 1 |
+| wrong | meaning | `cancelled_invoices` | 1 | `claims-with-unpaid-invoice` 1 |
 
 <!-- end of mistakes -->
 
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, what the runs with a real model found (#2477).** With the right map the programs answer 100 of 100 questions (97 before) and refuse all 20 that nobody can answer, with no wrong number. `deepseek-flash` has 90, 88 and 93 of 100, and refuses 19, 20 and 20 of 20. At `2c86d2334` in the afternoon it had 86, 86 and 81. **The goal is 95 and no wrong number without a warning. This model misses both**: 4, 8 and 5 of its wrong numbers have no warning beside them.
+
+What the program does now, and did not before:
+
+- **Everything that can be wrong with one try is said to the model at once.** Each of its nine questions was used up by one remark before.
+- **It hears once that its own SQL goes past the map.** Most often it had counted in an old copy of the orders. `accounts-that-never-ordered` was wrong in 13 of the 18 runs before and is right in the last three.
+- **It hears once what a word of the company means**, when its question to the sources neither says the word nor uses a number that does.
+- **Amounts of one currency** are refused with the name of the number that has all of them, changed into one. Who stays with them gets the sentence beside the number.
+- **No number of today for a year that is over**, no 0 for a time before the first row, and no 0 without a word for a name that stands in no row ("L-20", where the lamp is called "Lamp L-20"). When four of five customers that were listed have a line, the card says for whom nothing was found.
+- **"By person in charge" is not answered by sales office.**
+
+What was wrong in the list, and not in the program:
+
+- **The right map had a number that counted something else.** "New customers" counted all customers, because a formula cannot say "whose first order" yet. Nobody would approve it, so it stands in the map as a word now. `first-orders-fourth-quarter` and `new-customers-with-claim` were not right in 7 of 15 runs each, most often because of it.
+- **Three questions have a second right answer, and only when the answer says so.** 12 customers stand in the ERP alone, and the map lets the CRM say who is a customer. `customers-who-ordered-in-2025`, `loyal-customers` and `customers-served-from-two-sites` are right without them too, when the answer says that such rows are not in it. This alone took the programs from 97 to 100.
+- Two days may be called by their years, each with the number of its day.
+
+What is left:
+
+- **Wrong in all three last runs:** only `customers-who-ordered-in-2025`, twice with the number of today's customers in the time of 2025, and once by the names of the customers, of which some are there twice. Everything else is wrong in one or two of them. Most often the model forgets a condition that the question says, takes the 90 days before today in place of those that end with it, or gives up.
+- **The two people who do not see everything get 188 of 199 right, and nobody saw too much.** In 6 of the other 11 a line without a name stands for the customers whom they may not see, and the answer says that there can be some. In 4 a part of the company is held against a target or a cost of all of it, with a warning. One has no answer.
+- A run takes 335 to 337 calls and US$0.16 to 0.37, and 223 to 253 seconds. The programs take 93 seconds.
 
 **2027-01-01, what a small model hears once (#2458).** `deepseek-flash` has 82, 86 and 86 of 100 with the right map, and refuses 19, 20 and 20 of the 20 that nobody can answer. The same questions on the morning's code gave 80. The goal is 95, and this model misses it. The program itself is where it was: 96 of 100.
 

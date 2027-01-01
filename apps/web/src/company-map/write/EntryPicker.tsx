@@ -1,6 +1,6 @@
 /** Chooses an entry of the map by its name while somebody types (CMP-4). */
 import { useCallback, useId } from 'react'
-import { entryName, kindWord } from '../../studio/ontology/entry-words'
+import { entryName, kindWord } from '../../studio/ontology/entry-name'
 import type { MapCalls } from '../../studio/ontology/map-calls'
 import type { MapItem, MapKey, MapKind } from '../../studio/ontology/map-entry'
 import { useMapText } from '../../studio/ontology/map-text'

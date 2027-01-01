@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import type { CompanyMapUsePart, CompanyMapValue, CompanyMapValues, CompanyMapVersion, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { isPercent, numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { activeLanguage, dateTimeFormat, formatDateTime, formatList, formatNumber, numberFormat } from '../../format'
-import { entryName } from '../../studio/ontology/entry-words'
+import { entryName } from '../../studio/ontology/entry-name'
 
 /** `32`, or its moment for who is not told that there are others between. To the second: whoever approves one entry after the other makes several versions in a minute, and each has to have a name of its own. */
 export const shortVersion = ({ number, at }: CompanyMapVersionMark): string => (number === null ? formatDateTime(at, { withSeconds: true }) : formatNumber(number))
