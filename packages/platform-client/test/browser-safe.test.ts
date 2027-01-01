@@ -1208,6 +1208,7 @@
  * The company map as a graph (GRF-1: two routes, a box of it and where it stands, 3 KB) makes it 2,232 KB and 550 KB.
  * A workspace reached with SSH (CLI-4: three routes, the rule of it, a ticket and the sentences of its refusals, 3 KB) makes it 2,236 KB and 551 KB.
  * Who sees which rows of a database (ACR-5: five routes, the choice on a connection and what is kept of people for it, 6 KB) makes it 2,243 KB and 553 KB.
+ * Versions of the company map (CMP-7: six routes, what is different between two, who uses an entry, and the way back, 4 KB) make it 2,247 KB and 554 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1223,7 +1224,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2243 * 1024, gzipBytes: 553 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2247 * 1024, gzipBytes: 554 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

@@ -208,6 +208,11 @@ describe('the registry', () => {
       'companyMap.match.pairs': 'cloud.company_map',
       'companyMap.match.run': 'cloud.company_map',
       'companyMap.match.stop': 'cloud.company_map',
+      'companyMapVersions.back': 'cloud.company_map',
+      'companyMapVersions.changes': 'cloud.company_map',
+      'companyMapVersions.entry': 'cloud.company_map',
+      'companyMapVersions.list': 'cloud.company_map',
+      'companyMapVersions.uses': 'cloud.company_map',
       // USE-10: questions to the company map
       'companyMap.ask': 'cloud.company_map',
       'companyMap.ask.forget': 'cloud.company_map',
@@ -1215,6 +1220,11 @@ describe('the registry', () => {
       'companyMap.tryEntry',
       'companyMapGraph.get',
       'companyMapGraph.place',
+      'companyMapVersions.back',
+      'companyMapVersions.changes',
+      'companyMapVersions.entry',
+      'companyMapVersions.list',
+      'companyMapVersions.uses',
       // CMP-3: the sources of the company map
       'companySources.apart',
       'companySources.create',

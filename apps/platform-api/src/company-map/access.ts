@@ -45,6 +45,9 @@ export async function openSources(tx: OrgTx, viewer: Pick<Viewer, 'userId' | 'st
 /** Whether these conditions hold for somebody who may ask the sources `open`. */
 export const isOpen = (open: OpenSources, needs: readonly string[]): boolean => open.all || needs.every((condition) => condition.split('|').some((key) => open.keys.has(key)))
 
+/** Whether they may ask every source that is in a part of it: then they see all of it. */
+export const isWhole = (open: OpenSources, needs: readonly string[]): boolean => open.all || needs.every((condition) => condition.split('|').every((key) => open.keys.has(key)))
+
 /** The tables whose rows have `needs`. */
 export type MapTable = 'entries' | 'texts'
 export const tableOf = (tx: Pick<OrgTx, 'fragment'>, table: MapTable): SqlFragment => (table === 'entries' ? tx.fragment`company_map_entries` : tx.fragment`company_map_texts`)

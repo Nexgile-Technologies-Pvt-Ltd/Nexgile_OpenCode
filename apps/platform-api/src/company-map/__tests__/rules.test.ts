@@ -4,7 +4,7 @@
  */
 import { expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
-import { COMPANY_MAP_ROUTES } from '@nexgile/platform-client'
+import { COMPANY_MAP_ROUTES, COMPANY_MAP_VERSION_ROUTES } from '@nexgile/platform-client'
 
 const SRC = join(import.meta.dir, '..', '..')
 const files = new Map(
@@ -23,7 +23,7 @@ const bodyOf = (path: string, name: string): string => {
 test('the tables of the map are written in one file, and read by few', () => {
   expect(having(/(?:insert into|update|delete from)\s+company_map(?:s|_(?:entries|texts|versions|decisions))\b/i)).toEqual(['company-map/store.ts'])
   // whoever deletes, exports or removes what an organisation has names them too
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/privacy.ts', 'company-map/store.ts'])
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts'])
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
 
@@ -36,7 +36,8 @@ test('the one function that makes a text count is called from one place, which n
   expect([calls, bodyOf('company-map/service.ts', 'settle').includes('put('), bodyOf('company-map/service.ts', 'outdate').includes('put(')]).toEqual([2, true, true])
   // a program writes no text of its own: what it gives on is the text that counted, as outdated
   expect([...bodyOf('company-map/service.ts', 'outdate').matchAll(/outcomes\.push\((.*)/g)].map(([, what]) => what!.startsWith('await outdated('))).toEqual([true])
-  expect(bodyOf('company-map/service.ts', 'settle')).toMatch(/^async function settle\(person: SignedIn,/)
+  expect(bodyOf('company-map/service.ts', 'settle')).toMatch(/^export async function settle\(person: SignedIn,/)
+  expect(having(/\bsettle\(act\.person\b/, /^company-map\//)).toEqual(['company-map/service.ts', 'company-map/versions/back.ts'])
   expect(having(/new SignedIn\(/)).toEqual(['company-map/people.ts'])
   expect(having(/SignedIn\.of\(/)).toEqual(['company-map/routes.ts'])
 })
@@ -55,9 +56,36 @@ test('every route that decides is for a person with a session, and a new one tha
   }
 })
 
+test('the versions: nobody goes back without the right to approve and a session, and going back takes the way of every decision', () => {
+  const routes = Object.values(COMPANY_MAP_VERSION_ROUTES)
+  expect(routes.filter(({ method }) => method !== 'GET').map(({ id, auth }) => [id, auth])).toEqual([['companyMapVersions.back', 'session']])
+  const text = code.get('company-map/versions/routes.ts')!
+  expect(text).toMatch(/'companyMapVersions\.back': \{\s*authz: APPROVE,[\s\S]*?goBack\(env, orgScope\(ctx\)\.tx, deciderOf\(ctx\), body\)/)
+  for (const { id, method } of routes) if (method === 'GET') expect([id, new RegExp(`'${id.replaceAll('.', '\\.')}': \\{ authz: READ,.*viewerOf\\(ctx\\)`).test(text)]).toEqual([id, true])
+  const back = bodyOf('company-map/versions/back.ts', 'goBack')
+  expect(back).toContain("needs(now, 'company_map.approve')")
+  expect(back.indexOf("needs(now, 'company_map.approve')")).toBeLessThan(back.indexOf('settle('))
+  expect(back).toContain('settle(act.person, now,')
+})
+
 test('each read for somebody asks what they may see', () => {
   const store = code.get('company-map/store.ts')!
   // functions that take no `open` read for a decision, which asks with `isOpen` before anything is said
   const without = [...store.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
   expect(without.sort()).toEqual(['approvalsOf', 'approvedSince', 'countEntries', 'countFrom', 'endWrite', 'idsOf', 'insertDecisions', 'lockMap', 'readHead', 'setArea', 'setPeopleForFinal', 'touch', 'writeAbout', 'writeEntries'])
+  // those of the versions say a moment, the places, or what rests on what, for a caller that looks at who may see it
+  const versions = code.get('company-map/versions/store.ts')!
+  const unasked = [...versions.matchAll(/^export (?:async )?function (\w+)\(([\s\S]*?)\): /gm)].filter(([, , takes]) => !/\b(?:open|viewer)\b/.test(takes!)).map(([, name]) => name!)
+  expect(unasked.sort()).toEqual(['changedAfter', 'deleteUses', 'namedFrom', 'restsOn', 'usedVersions', 'usesOf', 'versionAt', 'writeUse'])
+})
+
+/** Who reads the map for an answer, a copy or a page of theirs, and which part of the list of uses says so (CMP-7). */
+const READERS: Record<string, string> = {
+  'company-map/matches/env.ts': 'no place: the pairs that are kept belong to the match itself, which is an entry of the map',
+}
+test('every part that works with entries of the map says so, and is in the list "Who uses it"', () => {
+  const readers = having(/\b(?:countingEntries|seenEntries|seenEntry)\(/, /^(?!company-map\/(?:counting|versions\/|graph\/))/)
+  // a new one: call `reportUse` of company-map/versions/uses.ts where its place is made, and write here which part it is, or why it is no place that stays
+  expect(readers).toEqual(Object.keys(READERS).sort())
+  for (const [path, part] of Object.entries(READERS)) if (!part.startsWith('no place: ')) expect([path, new RegExp(`reportUse\\([\\s\\S]*?part: '${part}'`).test(code.get(path)!)]).toEqual([path, true])
 })

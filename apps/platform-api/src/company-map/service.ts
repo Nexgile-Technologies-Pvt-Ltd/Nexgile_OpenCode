@@ -161,7 +161,7 @@ export async function setMap(env: MapEnv, tx: OrgTx, act: Decider, to: CompanyMa
 // ── deciding ─────────────────────────────────────────────────────────────────
 
 /** What one decision does. Nothing of it is written yet. */
-interface Outcome {
+export interface Outcome {
   key: CompanyMapKey
   /** The entry after it. Left out: what is written stays as it is. */
   row?: NewRow
@@ -175,7 +175,7 @@ interface Outcome {
 }
 
 /** The map, held for a write, and somebody who decides about it. */
-interface Situation extends Looking {
+export interface Situation extends Looking {
   env: MapEnv
   tx: OrgTx
   act: Decider
@@ -183,16 +183,16 @@ interface Situation extends Looking {
   write: Write
 }
 
-async function begin(env: MapEnv, tx: OrgTx, act: Decider): Promise<Situation> {
+export async function begin(env: MapEnv, tx: OrgTx, act: Decider): Promise<Situation> {
   const head = await lockMap(tx)
   const write = beginWrite(head, env.now())
   return { ...(await lookingFor(env, tx, act.viewer)), head, env, tx, act, at: write.at, write }
 }
 
-const me = ({ act }: Pick<Situation, 'act'>) => ({ kind: 'person' as const, id: `person:${act.person.userId}` as const, roles: [] as string[] })
+export const me = ({ act }: Pick<Situation, 'act'>) => ({ kind: 'person' as const, id: `person:${act.person.userId}` as const, roles: [] as string[] })
 
 /** Writes what was decided, all of it or nothing: entries, what counts, decisions, one version when something counts that did not before, and the audit rows. */
-async function settle(person: SignedIn, now: Situation, decision: CompanyMapDecisionKind, outcomes: readonly Outcome[], note: string): Promise<number | null> {
+export async function settle(person: SignedIn, now: Situation, decision: CompanyMapDecisionKind, outcomes: readonly Outcome[], note: string): Promise<number | null> {
   if (person !== now.act.person) throw new Error('somebody else decides than the one who was asked')
   return put(now, person.userId, decision, outcomes, note)
 }
@@ -278,8 +278,8 @@ async function withOwner(tx: OrgTx, content: EntryContent, before?: string): Pro
 }
 
 const mine = (row: Pick<MapRow, 'writers'>, userId: string): boolean => row.writers?.length === 1 && row.writers[0] === userId
-const wrote = (row: Pick<MapRow, 'writers'> | null, ...ids: ReadonlyArray<string | null | undefined>): string[] => [...new Set([...(row?.writers ?? []), ...ids.filter((id) => typeof id === 'string')])]
-const bare = ({ revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, updatedAt: _updatedAt, ...row }: MapRow): NewRow => row
+export const wrote = (row: Pick<MapRow, 'writers'> | null, ...ids: ReadonlyArray<string | null | undefined>): string[] => [...new Set([...(row?.writers ?? []), ...ids.filter((id) => typeof id === 'string')])]
+export const bare = ({ revision: _revision, digest: _digest, countsFrom: _countsFrom, needs: _needs, sources: _sources, updatedAt: _updatedAt, ...row }: MapRow): NewRow => row
 
 /** A changed content. Is it what was approved before the change again, that one counts on as if nothing had been. */
 function rewritten(now: Situation, row: MapRow, entry: MapEntry, ...writers: ReadonlyArray<string | null | undefined>): NewRow {
@@ -290,7 +290,7 @@ function rewritten(now: Situation, row: MapRow, entry: MapEntry, ...writers: Rea
 const auditOf = (now: Situation, key: CompanyMapKey, action: 'company_map.entry_written' | 'company_map.entry_changed' | 'company_map.entry_given' | 'company_map.proposal_turned_down' | 'company_map.entry_stopped' | 'company_map.entry_taken_out' | 'company_map.entry_brought_back', digest: string | null, digestAfter: string | null) =>
   (version: number | null) => record(now.env, now.tx, now.act, action, { entry: nameOf(key), digest, digestAfter, version })
 
-const needs = (now: Situation, right: 'company_map.write' | 'company_map.approve'): void => {
+export const needs = (now: Situation, right: 'company_map.write' | 'company_map.approve'): void => {
   if (right === 'company_map.write' ? !mayWrite(now.viewer) : !mayApprove(now.viewer)) throw new AuthzRefusal(right, 'role')
 }
 

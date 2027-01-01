@@ -5489,6 +5489,24 @@ function mapMatchFixture(request: { query?: Record<string, string>; body?: unkno
   }
 }
 
+/** CMP-7: a version of the company map of A, in which an entry of A began to count. */
+function companyMapVersionFixture(request: { query?: (name: string, at: string) => Record<string, string>; body?: (at: string) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const entry = await companyMapFixture().setup!(ctx)
+      const [id] = entry.ids.filter((word) => word.startsWith('a-secret-thing-'))
+      const path = `/api/v1/orgs/${A(ctx)}/company-map/entries/object/${id}`
+      const { digest, revision } = (await ctx.world.call(ctx.members.A.admin, 'GET', path)).body as { digest: string; revision: number }
+      const approved = await ctx.world.call(ctx.members.A.admin, 'POST', path, { decision: 'approve', seen: digest, revision })
+      if (approved.status !== 200) throw new Error(`a version of the company map of A: ${approved.status} ${approved.text.slice(0, 300)}`)
+      const { at } = (approved.body as { version: { at: string } }).version
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId }, ...(request.query && { query: request.query(`object/${id}`, at) }), ...(request.body && { body: request.body(at) }) })
+      // a moment says nothing of A, and neither does the name of an entry that the map of B does not have
+      return { input: make(A(ctx)), ids: entry.ids }
+    },
+  }
+}
+
 /** TOL-3: a call out of a service in the map of A, with a round of better texts whose one proposal is open. */
 function studioToolTextsFixture(request: { round?: true; query?: (ref: string) => Record<string, string>; body?: (source: { kind: string; ref: string }, id: string, roundId: string) => unknown } = {}): IsolationFixture {
   return {
@@ -11295,6 +11313,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'companyMap.compare': companyMapFixture({ namesNothing: true, body: ({ source }) => ({ from: 'from-openapi', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: source } } }] }) }),
   'companyMapGraph.get': companyMapFixture({ namesNothing: true }),
   'companyMapGraph.place': companyMapFixture({ namesNothing: true, body: ({ id }) => ({ view: 'none', places: [{ key: `object/${id}`, x: 40, y: 40 }] }) }),
+  'companyMapVersions.list': companyMapVersionFixture({ query: (entry) => ({ entry }) }),
+  'companyMapVersions.changes': companyMapVersionFixture({ query: (entry, at) => ({ entry, to: at }) }),
+  'companyMapVersions.entry': companyMapVersionFixture({ query: (entry, at) => ({ entry, at }) }),
+  'companyMapVersions.back': companyMapVersionFixture({ body: (at) => ({ to: at, seen: at }) }),
+  'companyMapVersions.uses': companyMapVersionFixture({ query: (entries) => ({ entries }) }),
   'studio.map.list': studioMapFixture(),
   'studio.map.settings': studioMapFixture({ body: () => ({ peopleForFinal: 1 }) }),
   'studio.map.reviewers': studioMapFixture(),

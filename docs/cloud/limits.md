@@ -199,6 +199,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `companyMap.tryEntry` (POST /api/v1/orgs/:orgId/company-map/entries/:kind/:entryId/try) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-1 |
 | `companyMapGraph.get` (GET /api/v1/orgs/:orgId/company-map/graph) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-1 |
 | `companyMapGraph.place` (PUT /api/v1/orgs/:orgId/company-map/graph/places) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | GRF-1 |
+| `companyMapVersions.back` (POST /api/v1/orgs/:orgId/company-map/versions/back) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.changes` (GET /api/v1/orgs/:orgId/company-map/versions/changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.entry` (GET /api/v1/orgs/:orgId/company-map/versions/entry) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.list` (GET /api/v1/orgs/:orgId/company-map/versions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
+| `companyMapVersions.uses` (GET /api/v1/orgs/:orgId/company-map/uses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-7 |
 | `companySources.apart` (POST /api/v1/orgs/:orgId/company-map/sources/apart) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
 | `companySources.create` (POST /api/v1/orgs/:orgId/company-map/sources) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |
 | `companySources.delete` (DELETE /api/v1/orgs/:orgId/company-map/sources/:source) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | CMP-3 |

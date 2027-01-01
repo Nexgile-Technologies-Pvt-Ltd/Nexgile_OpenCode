@@ -2753,6 +2753,9 @@
   "company_map_texts": {
     "optional": true
   },
+  "company_map_uses": {
+    "optional": true
+  },
   "company_map_versions": {
     "optional": true
   },

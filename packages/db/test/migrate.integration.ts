@@ -139,6 +139,7 @@ describe('bun run db:migrate', () => {
       'company_map_entries',
       'company_map_places',
       'company_map_texts',
+      'company_map_uses',
       'company_map_versions',
       'company_maps',
       'company_match_keeps',

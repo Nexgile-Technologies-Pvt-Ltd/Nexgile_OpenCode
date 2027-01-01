@@ -18,6 +18,7 @@ import { standingIn } from '../authz/own-roles.ts'
 import { enqueueSend } from '../cowork/chat/queue.ts'
 import { privatePlaceOf } from '../cowork/chat/say.ts'
 import { wantMessage } from '../cowork/chat/store.ts'
+import { usedVersions } from '../company-map/versions/store.ts'
 import { ApiError } from '../http/errors.ts'
 import { askForAnswer, lookFor } from './answers.ts'
 import { answerInChat, channelMissing, missingInChat, payloadOf } from './answer-says.ts'
@@ -105,7 +106,7 @@ async function take(env: DataEnv, orgId: string, runId: string): Promise<Taken |
     // new ones for each try: those of a worker that was stopped are in the record, and their rows are lost
     const ids = { asked: Bun.randomUUIDv7(), checked: Bun.randomUUIDv7() }
     const holder = `data:${randomUUID()}`
-    await pages.holdRun(tx, runId, holder, new Date(at.getTime() + HELD_MS), ids)
+    await pages.holdRun(tx, runId, holder, new Date(at.getTime() + HELD_MS), { ...ids, mapVersion: page && ((await usedVersions(tx, 'answer', [page.id])).get(page.id) ?? null) })
     const connection = page && (await connectionFor(tx, page.connection.id, { userId: schedule.personId, manages }))
     const statements = page ? [page.statement, ...(page.checkStatement === null ? [] : [page.checkStatement])] : []
     const look = page && connection ? lookFor(page.look, { ...connection, keptRules: page.keptRules, rules: await rulesOf(tx, connection, statements, { userId: schedule.personId, manages }) }) : null

@@ -2750,6 +2750,10 @@ The base tables:
   organisation's key. Both go with the membership, the second one with the connection too. `data_connections` gets `row_rules`, whose rows a question gives; `data_questions` gets
   `own_rows` and `chat_id`; `data_tables.state` may be `own_rows` or `rows_not_set`. The trigger `data_tables_rows_guard` keeps the release before from opening a table with such a rule.
   Expand only: new tables, columns with a default, and a wider check.
+- `0791_company_map_versions.sql` (CMP-7, [versions of the company map](company-map-versions.md)) adds `company_map_uses`, on the tenant convention with `guest_limit`: which entry of the map a
+  place of the product works with, such as a project of Studio or a kept answer, with which version, and when it said so last. What the place is called, and who may see it, stands in its own
+  table. `company_map_texts` gets `meaning`, a digest of the part of a text on which answers hang; `data_schedule_runs` gets `map_version_at`, the version with which an answer was worked out;
+  and a decision of the map can be `back`. Expand only: a new table, columns that may be null, and a wider check.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

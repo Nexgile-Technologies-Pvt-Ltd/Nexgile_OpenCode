@@ -17,6 +17,7 @@ import { asNodes, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
 import { approvalsOf, asEntry, countsNow, decisionsOf, linksAmong, readEntries, readEntry, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type MapHead, type MapRow, type TextRow } from './store.ts'
+import type { VersionAt } from './versions/store.ts'
 
 /** Somebody who looks at the map, and what has to be known about the map for it. */
 export interface Looking {
@@ -161,26 +162,33 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
 }
 
 /** The text that counts, for everybody who neither writes nor approves, and for whoever may not see the draft. Nothing here says that there is one, but for people who may write. */
-async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: TextRow): Promise<CompanyMapEntry> {
+async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: TextRow, before?: VersionAt): Promise<CompanyMapEntry> {
   const { viewer, open } = looking
   const entry = { kind: key.kind, content: text.content, state: text.state, approved: text.approved } as CompanyEntry
   const closed = await closedFor(tx, viewer, text, [text.content])
   const [{ content, more }] = await withoutClosedParts(tx, open, 'texts', [{ kind: key.kind, content: text.content }]) as [{ content: EntryContent; more: boolean }]
-  const isWriter = seesDrafts(viewer)
-  const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, more, { counts: true })
+  // of a text of before nobody asks for the draft
+  const isWriter = !before && seesDrafts(viewer)
+  const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, more, { counts: true, ...(before && { upTo: before.at }) })
   const nameFor = await namesOfPeople(tx, [...text.approvers])
-  const there = new Map((await readTexts(tx, open, { keys: namesIn(key.kind, content) })).map((other) => [nameOf({ kind: other.kind, id: other.content.id }), other]))
+  const there = new Map((await readTexts(tx, open, { keys: namesIn(key.kind, content), ...(before && { version: before.version }) })).map((other) => [nameOf({ kind: other.kind, id: other.content.id }), other]))
   const names = namesIn(key.kind, content, asNodes([...there.values()]))
   return {
     ...key, title: titleOf(text.content), state: text.state, risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), owner: ownerIn(text.content), ownerPerson: await ownerPersonOf(tx, text.content), sources: text.sources.filter((name) => isOpenName(open, name)),
     area: text.area, counts: text.state === 'approved', revision: text.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : text.digest, updatedAt: text.updatedAt.toISOString(),
-    content: withoutSourceOf(content), origins: await originsJson(tx, open, content, text, closed), more: isWriter,
+    content: withoutSourceOf(content), origins: await originsJson(tx, open, content, text, closed), more: isWriter || (seesDrafts(viewer) && more),
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.content) : null, state: other ? other.state as CompanyMapState : null, counts: other?.state === 'approved' } }),
     open: [], problems: [], checks: null, outdated: text.outdated ? { at: text.outdated.at, reason: more ? '' : text.outdated.reason } : null,
     approved: { by: nameFor(approverOf(text.approved)), others: text.approvers.filter((id) => id !== approverOf(text.approved)).map(nameFor), at: text.approved.at, tested: text.approved.tested, note: more ? null : text.approved.note ?? null, changes: [] },
     proposals: [], approvals: { needed: 1, given: [] }, blocks: [...(mayApprove(viewer) ? [] : ['no_right' as const]), ...(isWriter ? ['more' as const] : ['nothing_to_approve' as const])], rejectMeans: 'out', decides: 'nothing',
     may: { write: false, approve: false }, history, olderHistory,
   }
+}
+
+/** The text that counted in this version, as this person sees it, or null. It is for reading: nothing is decided about it. */
+export async function entryThen(tx: OrgTx, looking: Looking, key: CompanyMapKey, then: VersionAt): Promise<CompanyMapEntry | null> {
+  const [text] = await readTexts(tx, looking.open, { keys: [key], version: then.version })
+  return text ? textJson(tx, looking, key, text, then) : null
 }
 
 /** The entry as this person sees it, or null: it is not there, or not for them, which is the same for them. */

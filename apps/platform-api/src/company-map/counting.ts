@@ -14,6 +14,7 @@ import { textList } from '../studio/lists.ts'
 import { DATABASE, isVisible, openSources, seesDrafts, tableOf, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, nameOf, namesIn } from './needs.ts'
 import { withoutClosedParts } from './parts.ts'
+import { versionAt } from './versions/store.ts'
 import { countsNow, readEntries, readHead, readTexts, seenVersion, stateOf, titleOf, type MapRow, type TextRow } from './store.ts'
 
 /** A text that counts. */
@@ -42,10 +43,14 @@ const dayOf = (at: number | Date): string => new Date(at).toISOString().slice(0,
 /**
  * What counts for this person today. `keys`: only these, `kinds`: only those kinds. An entry that is not there counts for nobody, or is not for them: which of the two is not said, and no
  * caller says it either.
+ *
+ * `at`: the moment of an earlier version, as an answer of then has it. It gives what counted then, so that the answer can be worked out again with the same words, for whoever may see all of
+ * it today. `now` is the time of that answer then.
  */
-export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, ...which }: { now: number | Date; keys?: readonly CompanyMapKey[]; kinds?: readonly CompanyMapKind[] }): Promise<Counting> {
+export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: { now: number | Date; at?: string; keys?: readonly CompanyMapKey[]; kinds?: readonly CompanyMapKind[] }): Promise<Counting> {
   const open = await openSources(tx, viewer)
-  const head = await readHead(tx)
+  const head = await headAt(tx, moment)
+  if (!head) return { version: null, entries: [] }
   const at = { today: dayOf(now), version: head.version }
   const rows = await readTexts(tx, open, { ...which, ...at })
   const cut = await withoutClosedParts(tx, open, 'texts', rows)
@@ -57,6 +62,13 @@ export async function countingEntries(tx: OrgTx, viewer: Viewer, { now, ...which
       return { kind, id: content.id, title: titleOf(content), content, digest, approvedAt: approved.at, area, more, missing: missing[index]! }
     }),
   }
+}
+
+/** The map as it stands, or as it stood then. Null: nothing had counted yet. */
+async function headAt(tx: OrgTx, moment: string | undefined): Promise<Pick<Awaited<ReturnType<typeof readHead>>, 'version' | 'versionAt'> | null> {
+  if (moment === undefined) return readHead(tx)
+  const then = await versionAt(tx, moment)
+  return then && { version: then.version, versionAt: then.at }
 }
 
 /** What each of these names and what does not count. `isAll`: these are all that count. */

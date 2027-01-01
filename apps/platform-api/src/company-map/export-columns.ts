@@ -5,6 +5,7 @@ export const COMPANY_MAP_ORG_COLUMNS = {
   company_map_texts: [
     'org_id', 'kind', 'entry_id', 'from_version', 'to_version', 'state', 'revision', 'content', 'digest', 'about', 'valid_from', 'valid_until', 'title', 'owner', 'area', 'risk', 'rank', 'alone', 'sources', 'updated_at',
   ],
+  company_map_uses: ['org_id', 'part', 'target_id', 'kind', 'entry_id', 'version_at', 'used_at'],
   company_map_versions: ['org_id', 'version', 'decision', 'made_by', 'made_at', 'entries', 'note'],
   company_map_decisions: ['id', 'org_id', 'kind', 'entry_id', 'decision', 'digest', 'digest_after', 'revision', 'person_id', 'decided_at', 'note', 'version'],
 } as const satisfies Record<string, readonly string[]>

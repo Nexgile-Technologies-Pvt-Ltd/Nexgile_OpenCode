@@ -10818,6 +10818,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person or a program put drafts into the company map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. None of them counts before a person approves it.',
     sample: { from: 'dbt', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
   },
+  'company_map.went_back': {
+    targetType: 'organization',
+    details: z.strictObject({ to: Count, version: Count, chosen: z.boolean(), entries: Count, new: Count, changed: Count, outdated: Count, gone: Count }),
+    description: 'A person went back to an earlier version of the company map (`to`), which made a new one: how many entries count again, say something else, are outdated again, or count no more. `chosen`: only these, and not all.',
+    sample: { to: 31, version: 33, chosen: false, entries: 4, new: 1, changed: 2, outdated: 0, gone: 1 },
+  },
   'company_map.settings_changed': {
     targetType: 'organization',
     details: z.strictObject({ peopleForFinal: z.strictObject({ from: Count, to: Count }) }),

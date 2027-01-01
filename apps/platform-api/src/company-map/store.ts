@@ -7,14 +7,14 @@
  * What counts is in `company_map_texts`, and only `countFrom` puts a text there. Whoever gives an answer, or something to an agent, reads it with `counting.ts`.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { aloneBecause, canonicalText, reviewRank, riskOf, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, canonicalText, meaningText, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import {
   COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
 } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
 import { person } from '../studio/projects/store.ts'
-import { closedNeeds, isOpenName, isVisible, isVisibleHere, isVisibleName, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
+import { closedNeeds, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, closureOf, isGroup, keyOfName, nameOf, namesIn, ownNeeds, sourceNames, type Node } from './needs.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
@@ -143,7 +143,7 @@ export async function endWrite(tx: OrgTx, write: Write, { by, decision, entries,
 export const markOf = (open: OpenSources, { version, at }: { version: number; at: Date }): CompanyMapVersionMark => ({ at: at.toISOString(), number: open.all ? version : null })
 
 /** The last version, up to that of `head`, in which something changed that this person may see. */
-export async function seenVersion(tx: OrgTx, open: OpenSources, head: MapHead): Promise<CompanyMapVersionMark | null> {
+export async function seenVersion(tx: OrgTx, open: OpenSources, head: Pick<MapHead, 'version' | 'versionAt'>): Promise<CompanyMapVersionMark | null> {
   if (head.versionAt === null) return null
   if (open.all) return markOf(open, { version: head.version, at: head.versionAt })
   const last = (column: SqlFragment) => tx.fragment`(
@@ -214,6 +214,16 @@ export async function linksAmong(tx: OrgTx, objects: readonly string[], open: Op
 export async function idsOf(tx: OrgTx, kind: CompanyMapKind, like: string): Promise<Set<string>> {
   const rows = await tx.named('company_map.ids')<{ id: string }>`select entry_id as id from company_map_entries where org_id = ${tx.orgId} and kind = any(${textList(tx, kind === 'read' || kind === 'action' ? ['read', 'action'] : [kind])}) and starts_with(entry_id, ${like})`
   return new Set(rows.map(({ id }) => id))
+}
+
+/** The entries that name one of these (`object/order`), as somebody gets the map: as they are written now, or the texts that count. Those that are not for them come too, for their number alone. */
+export async function entriesNaming(tx: OrgTx, viewer: Viewer, open: OpenSources, names: readonly string[]): Promise<Array<CompanyMapKey & { title: string; names: string[]; isVisible: boolean }>> {
+  if (names.length === 0) return []
+  const table: MapTable = seesDrafts(viewer) ? 'entries' : 'texts'
+  const rows = await tx.named('company_map.naming')<CompanyMapKey & { title: string; names: string[]; isVisible: boolean }>`
+    select x.kind, x.entry_id as id, x.title, array(select n from unnest(x.names) n where n = any(${textList(tx, names)}) order by n) as names, ${isVisible(tx, open, table, tx.fragment`x.needs`)} as "isVisible"
+    from ${tableOf(tx, table)} x where x.org_id = ${tx.orgId} and ${table === 'entries' ? tx.fragment`x.state <> 'removed'` : tx.fragment`x.to_version is null`} and x.names && ${textList(tx, names)} order by x.title, x.kind, x.entry_id`
+  return rows.map((row) => ({ ...row }))
 }
 
 /** How many entries the map has. What somebody took out takes no room. */
@@ -428,15 +438,15 @@ export async function countFrom(tx: OrgTx, write: Write, texts: ReadonlyArray<{ 
   for (const [name, node] of asNodes(now.flatMap(({ text: { entry } }) => (entry.kind === 'object' ? [entry] : [])))) objects.set(name, node)
   for (const part of inParts(now)) {
     const values = await Promise.all(part.map(async ({ key, area, text: { entry, state, revision, ...about } }) => ({
-      kind: key.kind, entry_id: key.id, state, revision, content: JSON.stringify(entry.content), digest: await digestOf(asEntry(entry)), about: JSON.stringify(about), area,
+      kind: key.kind, entry_id: key.id, state, revision, content: JSON.stringify(entry.content), digest: await digestOf(asEntry(entry)), meaning: await textDigest(meaningText(entry.kind, entry.content)), about: JSON.stringify(about), area,
       valid_from: dayIn(entry.content.valid, 'from'), valid_until: dayIn(entry.content.valid, 'until'), needs: before.get(nameOf(key)) ?? [], needs_before: before.get(nameOf(key)) ?? ['*'], ...columnsOf(entry, objects),
     })))
     await tx.named('company_map.counts')`
-      insert into company_map_texts (org_id, kind, entry_id, from_version, state, revision, content, digest, about, area, valid_from, valid_until, title, owner, risk, rank, alone, sources, words, names, own, needs, needs_before, changed, updated_at)
-      select ${tx.orgId}, r.kind, r.entry_id, ${write.version}, r.state, r.revision, r.content::json, r.digest, r.about::json, r.area, r.valid_from, r.valid_until, r.title, r.owner, r.risk, r.rank, r.alone,
+      insert into company_map_texts (org_id, kind, entry_id, from_version, state, revision, content, digest, meaning, about, area, valid_from, valid_until, title, owner, risk, rank, alone, sources, words, names, own, needs, needs_before, changed, updated_at)
+      select ${tx.orgId}, r.kind, r.entry_id, ${write.version}, r.state, r.revision, r.content::json, r.digest, r.meaning, r.about::json, r.area, r.valid_from, r.valid_until, r.title, r.owner, r.risk, r.rank, r.alone,
         array(select jsonb_array_elements_text(r.sources)), r.words, array(select jsonb_array_elements_text(r.names)), array(select jsonb_array_elements_text(r.own)), array(select jsonb_array_elements_text(r.needs)),
         array(select jsonb_array_elements_text(r.needs_before)), ${write.changed}, ${write.at}
-      from jsonb_to_recordset((${{ values }}::jsonb)->'values') as r(kind text, entry_id text, state text, revision int, content text, digest text, about text, area text, valid_from date, valid_until date, title text, owner text, risk text,
+      from jsonb_to_recordset((${{ values }}::jsonb)->'values') as r(kind text, entry_id text, state text, revision int, content text, digest text, meaning text, about text, area text, valid_from date, valid_until date, title text, owner text, risk text,
         rank smallint, alone text, sources jsonb, words text, names jsonb, own jsonb, needs jsonb, needs_before jsonb)`
   }
   // also those of which nothing counts any more: for the entries that name them they are what is written now
@@ -646,22 +656,25 @@ interface DecisionRow {
   note: string
   digest: string | null
   version: number | null
+  needs: string[]
 }
-const decisionJson = (open: OpenSources, { kind }: CompanyMapKey, { personId, personName, at, version, digest, ...row }: DecisionRow): CompanyMapDecision => ({
+const decisionJson = (open: OpenSources, { kind }: CompanyMapKey, { personId, personName, at, version, digest, needs, note, ...row }: DecisionRow): CompanyMapDecision => ({
+  // what somebody wrote then can be about a part that was in it and is not for this person
+  note: isWhole(open, needs) ? note : '',
   // the digest of a thing is that of the whole. Whoever does not see every source gets it of no thing, so that it does not tell in which one there is more
   ...row, digest: kind === 'thing' && !open.all ? null : digest, person: person(personId, personName), at: at.toISOString(), version: version === null ? null : markOf(open, { version, at }),
 })
 
-/** What was decided about an entry, the last one first. `before`: only what was decided before this one. `counts`: only what made a version. `approved`: only approvals of this content. */
+/** What was decided about an entry, the last one first. `before`: only what was decided before this one, `upTo`: up to this moment. `counts`: only what made a version. `approved`: only approvals of this content. */
 export async function decisionsOf(
-  tx: OrgTx, { kind, id }: CompanyMapKey, open: OpenSources, limit: number, { before, counts = false, approved }: { before?: string | undefined; counts?: boolean; approved?: string } = {},
+  tx: OrgTx, { kind, id }: CompanyMapKey, open: OpenSources, limit: number, { before, counts = false, approved, upTo }: { before?: string | undefined; counts?: boolean; approved?: string; upTo?: Date } = {},
 ): Promise<{ decisions: CompanyMapDecision[]; more: boolean }> {
   const ofEntry = tx.fragment`d.org_id = ${tx.orgId} and d.kind = ${kind} and d.entry_id = ${id}`
   const rows = await tx.named('company_map.decisions')<DecisionRow>`
-    select d.id, d.decision, d.person_id as "personId", u.display_name as "personName", d.decided_at as at, d.note, d.digest, d.version from company_map_decisions d left join users u on u.id = d.person_id
+    select d.id, d.decision, d.person_id as "personId", u.display_name as "personName", d.decided_at as at, d.note, d.digest, d.version, to_jsonb(d.needs) as needs from company_map_decisions d left join users u on u.id = d.person_id
     where ${ofEntry} and ${isVisibleHere(tx, open, tx.fragment`d.needs`)} ${counts ? tx.fragment`and d.version is not null` : tx.fragment``}
       ${before === undefined ? tx.fragment`` : tx.fragment`and (d.decided_at, d.id) < (select d.decided_at, d.id from company_map_decisions d where ${ofEntry} and d.id = ${before})`}
-      ${approved === undefined ? tx.fragment`` : tx.fragment`and d.decision = 'approve' and d.digest = ${approved}`}
+      ${approved === undefined ? tx.fragment`` : tx.fragment`and d.decision = 'approve' and d.digest = ${approved}`} ${upTo === undefined ? tx.fragment`` : tx.fragment`and d.decided_at <= ${upTo}`}
     order by d.decided_at desc, d.id desc limit ${limit + 1}`
   return { decisions: rows.slice(0, limit).map((row) => decisionJson(open, { kind, id }, row)), more: rows.length > limit }
 }

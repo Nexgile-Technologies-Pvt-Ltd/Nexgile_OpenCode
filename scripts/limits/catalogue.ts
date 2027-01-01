@@ -551,6 +551,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['data.*', 'WIS-4'],
   ['companyMap.*', 'CMP-1'],
   ['companyMapGraph.*', 'GRF-1'],
+  ['companyMapVersions.*', 'CMP-7'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
   ['orgs.personalData.*', 'DSI-6'],

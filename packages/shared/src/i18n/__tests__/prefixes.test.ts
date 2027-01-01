@@ -137,6 +137,7 @@ describe("prefix registry", () => {
       "companyMap.first.*": "apps/web/src/company-map/FirstSteps.tsx",
       "companyMap.graph.beside.*": "apps/web/src/company-map/graph/Beside.tsx",
       "companyMap.graph.legend.*": "apps/web/src/company-map/graph/GraphView.tsx",
+      "companyMap.keys.*": "apps/web/src/company-map/KeyTable.tsx",
       "companyMap.kind.*": "apps/web/src/company-map/graph/words.ts",
       "companyMap.kinds.*": "apps/web/src/company-map/FiltersBar.tsx",
       "companyMap.match.kept.paused.*": "apps/web/src/company-map/matches/MatchParts.tsx",

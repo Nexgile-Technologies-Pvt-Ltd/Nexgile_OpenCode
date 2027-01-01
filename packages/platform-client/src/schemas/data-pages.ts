@@ -21,6 +21,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, isOneLine, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { CompanyMapVersionMark } from './company-map.ts'
 import { DATA_LIMITS } from './data-connections.ts'
 import { TimeZone } from './workspaces.ts'
 
@@ -107,7 +108,9 @@ const RoomOf = z.strictObject({ id: Id, name: z.string().max(300).nullable(), pr
 export const DataGoesTo = z.union([z.strictObject({ to: z.literal('me') }), z.strictObject({ to: z.literal('chat'), program: z.strictObject({ id: Id, name: z.string().max(300) }).nullable() }), z.strictObject({ to: z.literal('channel'), room: RoomOf.nullable() })])
 export type DataGoesTo = z.infer<typeof DataGoesTo>
 
-export const DataScheduleRun = z.strictObject({ id: Id, dueAt: Timestamp, state: z.enum(DATA_RUN_STATES), reason: z.string().max(40).nullable(), message: Text.nullable(), endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable() })
+/** CMP-7: with which version of the company map it was worked out. Not there: with words of its own. */
+const mapVersion = CompanyMapVersionMark.optional()
+export const DataScheduleRun = z.strictObject({ id: Id, dueAt: Timestamp, state: z.enum(DATA_RUN_STATES), reason: z.string().max(40).nullable(), message: Text.nullable(), endedAt: Timestamp.nullable(), nextTryAt: Timestamp.nullable(), mapVersion })
 export type DataScheduleRun = z.infer<typeof DataScheduleRun>
 export const DataSchedule = z.strictObject({
   id: Id, when: DataWhen, time: Time, timeZone: z.string().max(100), goesTo: DataGoesTo, whenAway: z.enum(DATA_WHEN_AWAY),
@@ -124,6 +127,7 @@ export const DataPage = Entry.extend({
   mySchedules: z.array(DataSchedule).max(DATA_PAGE_LIMITS.schedules),
   /** For whoever may change the page: how many orders of other people go with it. */
   othersSchedules: z.number().int().min(0),
+  mapVersion,
 })
 export type DataPage = z.infer<typeof DataPage>
 

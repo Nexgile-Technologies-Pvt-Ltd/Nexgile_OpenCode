@@ -174,7 +174,7 @@ export const CompanyMapList = z.strictObject({
 export type CompanyMapList = z.infer<typeof CompanyMapList>
 
 /** `outdated`: no person, but the daily look at the sources stopped it, because a source is not as the entry says any more. */
-export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'outdated', 'take_out', 'bring_back'] as const
+export const COMPANY_MAP_DECISIONS = ['write', 'approve', 'reject', 'change', 'give', 'area', 'take', 'turn_down', 'stop', 'outdated', 'take_out', 'bring_back', 'back'] as const
 export type CompanyMapDecisionKind = (typeof COMPANY_MAP_DECISIONS)[number]
 
 export const CompanyMapDecision = z.strictObject({
@@ -328,7 +328,7 @@ export type CompanyMapDecidedMany = z.infer<typeof CompanyMapDecidedMany>
  * is an entry with this id. `alone`: an action, a number or a rule about money, and a guess are never approved together with others. `some`: `entries` says why
  * for each of them. Otherwise why this decision cannot be made (`COMPANY_MAP_BLOCKS`).
  */
-export const COMPANY_MAP_REFUSALS = ['changed', 'taken', 'nothing_to_stop', 'nothing_to_reject', 'no_such_owner', 'no_such_proposal', 'same_owner', 'same_text', 'not_taken_out', 'taken_out', 'alone', 'not_there', 'full', 'some', ...COMPANY_MAP_BLOCKS] as const
+export const COMPANY_MAP_REFUSALS = ['changed', 'taken', 'nothing_to_stop', 'nothing_to_reject', 'no_such_owner', 'no_such_proposal', 'same_owner', 'same_text', 'not_taken_out', 'taken_out', 'alone', 'not_there', 'full', 'some', 'more_people', ...COMPANY_MAP_BLOCKS] as const
 export type CompanyMapRefusal = (typeof COMPANY_MAP_REFUSALS)[number]
 
 /** `details` of 409 `conflict`. */

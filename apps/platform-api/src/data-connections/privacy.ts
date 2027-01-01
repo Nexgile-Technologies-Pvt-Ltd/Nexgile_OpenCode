@@ -79,7 +79,7 @@ const FILES: Record<string, TableFile> = {
   data_schedule_runs: {
     columns: DATA_ORG_COLUMNS.data_schedule_runs,
     page: (tx, after, limit) => tx.named('privacy.export_t_data_schedule_runs')<Row>`
-      select t.id, t.org_id, t.schedule_id, t.due_at, t.state, t.reason, t.message, t.tries, t.question_id, t.check_question_id, t.ended_at, t.created_at
+      select t.id, t.org_id, t.schedule_id, t.due_at, t.state, t.reason, t.message, t.tries, t.question_id, t.check_question_id, t.map_version_at, t.ended_at, t.created_at
       from data_schedule_runs t where t.org_id = ${tx.orgId} and (${at(after)}::uuid is null or t.id > ${at(after)}::uuid) order by t.id limit ${limit}`,
   },
 }

@@ -1,8 +1,10 @@
 /** WIS-5 (#2367): the routes of kept answers and of what is asked by the clock (schemas: `@nexgile/platform-client` schemas/data-pages.ts). */
 import type { OrgTx } from '@nexgile/db'
-import { DATA_PAGE_LIMITS, type DataAnswerLook, type DataNoAnswer, type DataPage, type DataPageEntry, type DataSchedule, type ROUTES } from '@nexgile/platform-client'
+import { DATA_PAGE_LIMITS, type CompanyMapVersionMark, type DataAnswerLook, type DataNoAnswer, type DataPage, type DataPageEntry, type DataSchedule, type ROUTES } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { memberAllows } from '../authz/policy.ts'
+import { openSources } from '../company-map/access.ts'
+import { marksAt, usedVersions } from '../company-map/versions/store.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -70,12 +72,18 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
     version: row.version, schedules: row.mine, may: { change: mayChange(ctx, row) },
   })
 
-  async function schedulesView(tx: OrgTx, pageId: string, userId: string): Promise<DataSchedule[]> {
-    const rows = await pages.schedulesOf(tx, pageId, userId)
+  /** What each of these moments was a version of, for this person. Nothing while the company map is switched off. */
+  const mapVersions = async (ctx: RequestContext, tx: OrgTx, moments: readonly string[]) =>
+    moments.length === 0 || !env.mapIsOn(tx.orgId) ? new Map<string, CompanyMapVersionMark>() : marksAt(tx, await openSources(tx, { userId: person(ctx), standing: ctx.org!.standing }), moments)
+
+  async function schedulesView(ctx: RequestContext, tx: OrgTx, pageId: string): Promise<DataSchedule[]> {
+    const rows = await pages.schedulesOf(tx, pageId, person(ctx))
     const [goesTo, runs] = [await pages.goesToOf(tx, rows), await pages.runsOf(tx, rows.map(({ id }) => id), DATA_PAGE_LIMITS.runs)]
+    const versions = await mapVersions(ctx, tx, [...runs.values()].flat().flatMap(({ mapVersionAt }) => mapVersionAt?.toISOString() ?? []))
+    const withMap = ({ mapVersionAt }: pages.RunRow) => { const mapVersion = mapVersionAt && versions.get(mapVersionAt.toISOString()); return mapVersion ? { mapVersion } : {} }
     return rows.map((row) => ({
       id: row.id, when: pages.whenOf(row), time: pages.timeOf(row.minute), timeZone: row.timeZone, goesTo: goesTo.get(row.id)!, whenAway: row.whenAway, paused: row.paused, nextAt: row.nextAt?.toISOString() ?? null, version: row.version, createdAt: row.createdAt.toISOString(),
-      runs: (runs.get(row.id) ?? []).map((run) => ({ id: run.id, dueAt: run.dueAt.toISOString(), state: run.state, reason: run.reason, message: run.message, endedAt: run.endedAt?.toISOString() ?? null, nextTryAt: run.nextTryAt?.toISOString() ?? null })),
+      runs: (runs.get(row.id) ?? []).map((run) => ({ id: run.id, dueAt: run.dueAt.toISOString(), state: run.state, reason: run.reason, message: run.message, endedAt: run.endedAt?.toISOString() ?? null, nextTryAt: run.nextTryAt?.toISOString() ?? null, ...withMap(run) })),
     }))
   }
 
@@ -88,10 +96,13 @@ export function pageHandlers(env: DataEnv, { now, viewer, person, inOrg, connect
     const look = lookFor(row.look, { ...connection, rules, keptRules: row.keptRules })
     const notes = await notesNow(tx, row.connection.id, row.noteIds)
     const isIn = row.workspaceId !== null && (await pages.seesWorkspace(tx, row.workspaceId, userId))
+    const madeWith = (await usedVersions(tx, 'answer', [id])).get(id)
+    const mapVersion = madeWith && (await mapVersions(ctx, tx, [madeWith])).get(madeWith)
     return {
       ...entryView(ctx, row), statement: row.statement, checkStatement: row.checkStatement, look,
       kept: rules === row.keptRules ? { ...row.kept, statement: row.statement, check: { ...row.kept.check, statement: row.checkStatement }, look, notes } : null,
-      workspaceId: isIn ? row.workspaceId : null, sessionId: isIn ? row.sessionId : null, mySchedules: await schedulesView(tx, id, userId), othersSchedules: mayChange(ctx, row) ? row.others : 0,
+      workspaceId: isIn ? row.workspaceId : null, sessionId: isIn ? row.sessionId : null, mySchedules: await schedulesView(ctx, tx, id), othersSchedules: mayChange(ctx, row) ? row.others : 0,
+      ...(mapVersion && { mapVersion }),
     }
   }
   const answer = async (ctx: RequestContext, tx: OrgTx, id: string) => ({ page: await pageView(ctx, tx, id) })
