@@ -75473,7 +75473,7 @@
   "web.invite.wrongEmail": "This invitation is for another email address.",
   "web.keptTyping.body": "Your sign-in ended before you sent it, so it is not saved yet. Put it back, or copy it.",
   "web.keptTyping.close": "Remove it",
-  "web.keptTyping.closed": "The form closed while you wrote, because somebody else was faster or what it was about is gone. Nothing of this was sent. Copy it if you still need it.",
+  "web.keptTyping.closed": "The form closed without you: somebody else was faster, what it was about is gone, or the server refused it after you went on. Nothing of this was sent. Copy it if you still need it.",
   "web.keptTyping.copied": "Copied",
   "web.keptTyping.copy": "Copy",
   "web.keptTyping.copyFailed": "This browser did not copy it. Select the text and copy it yourself.",

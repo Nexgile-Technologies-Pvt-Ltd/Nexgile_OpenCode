@@ -1,7 +1,7 @@
 /** Browser fixture of ../closed-typing.browser.test.ts: two forms that close by their own buttons, by a key, and without the person, and a title that is stored and closes when it is left. */
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { watchClosed } from '../../closed-typing'
+import { giveBack, watchClosed } from '../../closed-typing'
 import { typedNow, watchTyping } from '../../kept-typing'
 import { noteAnswer } from '../../refused-request'
 import { navigateShell } from '../../router'
@@ -55,6 +55,6 @@ function Page() {
 navigateShell('/o/acme/specs/SHOP/differences?sheet=difference:4')
 watchTyping()
 const gone: unknown[] = []
-Object.assign(window, { gone })
+Object.assign(window, { gone, giveBack })
 watchClosed((page, fields) => gone.push({ page, fields }))
 createRoot(document.getElementById('root')!).render(<Page />)

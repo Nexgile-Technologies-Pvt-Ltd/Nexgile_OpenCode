@@ -31,7 +31,7 @@ export function SendBackDialog({ target, step, isOver = false, earlier, onClose,
   const [problem, setProblem] = useState<ApprovalProblem | null>(null)
   const running = useRef(false)
   const title = t('specs.approvals.sendBack.title', { file: step.file })
-  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title)
+  const { open, tellLeft } = useStillOpen(target.orgId, step.file, title, { label: t('specs.approvals.sendBack.reason'), text: reason })
   const trimmed = reason.trim()
   const fault = !trimmed ? 'specs.approvals.sendBack.reasonRequired' : trimmed.length > APPROVAL_LIMITS.noteChars ? 'specs.approvals.sendBack.reasonTooLong' : null
 
