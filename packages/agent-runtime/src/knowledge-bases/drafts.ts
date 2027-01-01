@@ -7,6 +7,7 @@
  * - Whatever goes wrong here, the question alone is searched, and the answer says why.
  * - The same question gets the same draft for as long as this program runs, so it costs once.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { OF_NO_CASE, withTextsOf } from '../classes/index.ts'
 import type { Clock, Decimal, ModelClient, ModelFailure } from '../contracts/index.ts'
 import { timeLimit } from '../engine/time-limit.ts'
@@ -101,7 +102,7 @@ export class Drafts {
     const begun = performance.now()
     const text = await this.write(wanted, { instructions: INSTRUCTIONS, text: question, maxOutputTokens: MOST_TOKENS, withinMs: 2 * (this.parts.withinMs ?? WITHIN_MS) })
     if (text === '') return new NoDraft('away', 'The model gave an empty draft.')
-    return typeof text === 'string' ? { text: text.slice(0, LONGEST), ms: Math.round(performance.now() - begun) } : text
+    return typeof text === 'string' ? { text: startOf(text, LONGEST), ms: Math.round(performance.now() - begun) } : text
   }
 
   /**

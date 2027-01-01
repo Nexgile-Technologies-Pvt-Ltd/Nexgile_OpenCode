@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Check, Minus } from 'lucide-react'
 import type { Finding } from '@nexgile/agent-spec/check'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { BEGINNINGS, type BeginningId } from '@nexgile/agent-spec/judges'
 import { SCRIPT_LANGUAGES, type JudgeValue, type ScriptLanguage } from '@nexgile/agent-spec/schema'
@@ -180,7 +181,7 @@ export function ProgramPage(props: ProgramPageProps) {
     const { changed, deleted } = filesWith(files, to, one, isNew && isWanted ? true : undefined)
     void run('save', async () => {
       if (changed.length > 0 || deleted.length > 0) {
-        const body = { base: version, message: t(isNew ? 'studio.judges.program.message.new' : 'studio.judges.program.message.changed', { title }).slice(0, STUDIO_PROJECT_LIMITS.message), files: changed, deleted }
+        const body = { base: version, message: startOf(t(isNew ? 'studio.judges.program.message.new' : 'studio.judges.program.message.changed', { title }), STUDIO_PROJECT_LIMITS.message), files: changed, deleted }
         try {
           await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
         } catch (caught) {

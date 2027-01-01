@@ -1,13 +1,15 @@
 /** What the check of an OpenAPI document asks of a single text. */
 
 /** The names in braces of `/orders/{id}`. Null: a brace is open, closed without a beginning, or empty. */
+import { startOf } from '../cut/index.ts'
+
 export function partsInBraces(text: string): string[] | null {
   const parts = [...text.matchAll(/\{([^{}]*)\}/g)].map(([, part]) => part!)
   return parts.includes('') || /[{}]/.test(text.replace(/\{[^{}]*\}/g, '')) ? null : parts
 }
 
 /** As much of a name as a message shows. */
-export const nameOfPart = (name: string): string => name.slice(0, 60)
+export const nameOfPart = (name: string): string => startOf(name, 60)
 
 export const isEmail = (text: string): boolean => /^[^\s@]+@[^\s@]+$/.test(text)
 

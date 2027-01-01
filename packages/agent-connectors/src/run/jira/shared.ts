@@ -1,4 +1,5 @@
 /** What every function for Jira needs: how the two kinds of it differ, an issue in our words, the search, and in which projects the connection may work. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, KeptClosed, NotAllowed, NotDone } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { ADF, minutesSince, oneOrMore, plainWords, quoted, type TextWay, WIKI } from '../atlassian.ts'
@@ -292,5 +293,5 @@ export const linkTo = ({ isCloud }: Way, { site, host }: Held['settings'], issue
 /** What Jira says is wrong, in its own words. */
 export function refusal(value: Json | undefined): string {
   const { errorMessages = [], errors = {}, message } = (isObject(value) ? value : {}) as { errorMessages?: string[]; errors?: Record<string, string>; message?: string }
-  return [...errorMessages, ...(message === undefined ? [] : [message]), ...Object.entries(errors).map(([field, words]) => (/\s/.test(field) ? words : `${field}: ${words}`))].join(' ').slice(0, 500) || 'Jira did not say why.'
+  return startOf([...errorMessages, ...(message === undefined ? [] : [message]), ...Object.entries(errors).map(([field, words]) => (/\s/.test(field) ? words : `${field}: ${words}`))].join(' '), 500) || 'Jira did not say why.'
 }

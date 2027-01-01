@@ -4,6 +4,7 @@
  * passed on as it was written: it is read, and written again from what was read.
  */
 import { Parser } from 'htmlparser2'
+import { startOf } from '../cut/index.ts'
 
 /** Why something was taken out. */
 export type OutKind = 'script' | 'frame' | 'form' | 'style' | 'picture' | 'address' | 'link' | 'other'
@@ -111,7 +112,7 @@ class Out {
   line = 1
 
   add(what: OutKind, text: string): void {
-    const short = text.replace(/\s+/g, ' ').trim().slice(0, 120)
+    const short = startOf(text.replace(/\s+/g, ' ').trim(), 120)
     const key = `${what} ${short}`
     const there = this.all.get(key)
     if (there) there.times++

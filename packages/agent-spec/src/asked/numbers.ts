@@ -5,6 +5,7 @@
  *
  * Whatever would count a row twice, or leave a source out without a word, is refused with the reason.
  */
+import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, daysOfPart, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings } from './askable.ts'
@@ -425,14 +426,14 @@ class Numbers {
   }
 
   private column({ expr, as, from, to }: AskedQuery['items'][number], isOpen: boolean): CheckedColumn {
-    const title = as === null ? null : (as.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, 80) || null)
+    const title = as === null ? null : (startOf(as.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim(), 80) || null)
     const isOwnTitle = title !== null
     if (expr.kind === 'all') return this.fail('unexpected', 'Name the numbers and the columns that you need, and not all of them.', expr)
     if (this.isOutside(expr)) {
       const made = this.outside(expr)
       const words = this.text.slice(from, to).replace(/\s+/g, ' ').trim()
       return {
-        title: title ?? made.title ?? (words.length > 60 ? `${words.slice(0, 57)}...` : words), isOwnTitle, how: this.howMade(made.expr), kind: made.isWhole && made.digits === null ? 'whole' : 'number', unit: made.unit, digits: made.digits,
+        title: title ?? made.title ?? (words.length > 60 ? `${startOf(words, 57)}...` : words), isOwnTitle, how: this.howMade(made.expr), kind: made.isWhole && made.digits === null ? 'whole' : 'number', unit: made.unit, digits: made.digits,
         isPersonal: false, number: made.number?.id ?? null, from: { formula: made.expr },
       }
     }

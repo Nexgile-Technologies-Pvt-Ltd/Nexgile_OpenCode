@@ -30,6 +30,7 @@ import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import { type Askable, everyTableOf } from '@nexgile/agent-spec/asked'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { isAcross } from '@nexgile/data-across/numbers'
 import {
   KINDS_FOR_WORK,
@@ -1896,7 +1897,7 @@ const LONGEST_SAID = 100_000
 function shortened<D extends Json>(text: string | null, data: D): { text: string | null; data: D | null; isCut?: true } {
   const isLong = text !== null && text.length > LONGEST_SAID
   const isLarge = data !== null && JSON.stringify(data).length > LONGEST_SAID
-  return { text: isLong ? `${text.slice(0, LONGEST_SAID)}…` : text, data: isLarge ? null : data, ...((isLong || isLarge) && { isCut: true as const }) }
+  return { text: isLong ? `${startOf(text, LONGEST_SAID)}…` : text, data: isLarge ? null : data, ...((isLong || isLarge) && { isCut: true as const }) }
 }
 const askedAbout = ({ scope, requestKey, retries = 0 }: Pick<ActionRequest, 'scope' | 'requestKey' | 'retries'>): AskedAbout => ({ scope, requestKey, retries })
 /** A person who waits for the answer hears it at once, and so do a chat, a try and an agent of another kit. A call of a schedule comes again by itself: hundreds of them would wait for one repair. */

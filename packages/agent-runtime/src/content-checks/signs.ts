@@ -6,6 +6,7 @@
  * The letters are drawn once for a case and kept with its values: they say nothing about the case.
  */
 
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { ContentKind } from '../contracts/index.ts'
 import { isWorkedOut } from './days/kept.ts'
 import { HAS_SPELLINGS, numberOfPerson, personOf } from './persons.ts'
@@ -51,7 +52,7 @@ export function signOf(kind: ContentKind, number: number, tag: string): string {
 
 const ONLY_YEARS = /^\d{4}(?:–\d{4})*$/
 /** `[date 1 kfzqt 21 April 2026]`: the sign of a day, with what a model may know of it. */
-export const withShown = (sign: string, shown: string | null): string => (shown === null || shown === '' || !/^\[date \d/.test(sign) ? sign : `${sign.slice(0, -1)} ${shown.replace(/[[\]\\\n]/g, ' ').slice(0, 60)}]`)
+export const withShown = (sign: string, shown: string | null): string => (shown === null || shown === '' || !/^\[date \d/.test(sign) ? sign : `${sign.slice(0, -1)} ${startOf(shown.replace(/[[\]\\\n]/g, ' '), 60)}]`)
 /** The text with the signs of its days as an area has them that shows less of a day now, or nothing. A day that a model worked out keeps it: without it nobody knows which one it was. */
 export const withoutShown = (text: string, shows: 'moved' | 'year' | 'whole'): string => {
   if (shows === 'moved' || !text.includes('[date ')) return text

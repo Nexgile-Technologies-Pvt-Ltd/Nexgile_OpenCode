@@ -3,6 +3,7 @@
  * aliases (a small file can grow to gigabytes with them), tags, directives, several documents, and numbers that YAML would change.
  */
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit, type Document, type Node, type Pair, type YAMLError } from 'yaml'
+import { startOf } from '../cut/index.ts'
 import { MOST_PROBLEMS, PACKAGE_LIMITS, type Problem, type ProblemPath } from '../schema/index.ts'
 
 /** A problem at a place of the text. */
@@ -58,7 +59,7 @@ const SAID: ReadonlySet<string> = new Set(['MULTIPLE_DOCS', 'TAB_AS_INDENT', 'MU
 /** Lines that are no part of a file and came into it all the same: Git leaves them where two people changed the same place, and a chat puts them around what it writes. */
 const STRAY: ReadonlyArray<readonly [RegExp, (line: string) => string]> = [
   [/^(?:<{7}|={7}|>{7})(?: .*)?$/m, () => 'Here Git has joined two versions of this file, and nobody has decided yet. Keep the lines of one of them, and take out those that begin with "<<<<<<<", "=======" and ">>>>>>>".'],
-  [/^ {0,3}(?:```|~~~).*$/m, (line) => `The line ${quoted(line.trim().slice(0, 20))} came along from the page or the chat that this was copied from. Take it out, and the one like it at the end.`],
+  [/^ {0,3}(?:```|~~~).*$/m, (line) => `The line ${quoted(startOf(line.trim(), 20))} came along from the page or the chat that this was copied from. Take it out, and the one like it at the end.`],
 ]
 function sayStray(text: string): { message: string; offset: number } | null {
   for (const [pattern, say] of STRAY) {

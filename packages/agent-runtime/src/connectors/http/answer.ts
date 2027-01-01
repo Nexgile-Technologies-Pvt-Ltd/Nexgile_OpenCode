@@ -1,4 +1,5 @@
 /** From what a system answered over HTTP to what is known about the call. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { answerOf, type DataSchema, type HttpAnswer } from '@nexgile/agent-spec/schema'
 import { readingXml, readXml, valueOfXml, type XmlElement } from '@nexgile/agent-spec/xml'
 import { inTurns, Turns } from '../../clock/index.ts'
@@ -62,7 +63,7 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const fault = root && faultOf(root)
   const json = root ? undefined : readJson(text)
   // some systems refuse with a line of text. Whoever knows the system can tell what it says
-  const line = fault ? { fault: fault.codes } : json === undefined && isPlainText(headers) && text.trim() !== '' ? text.trim().slice(0, MOST_WORDS) : json
+  const line = fault ? { fault: fault.codes } : json === undefined && isPlainText(headers) && text.trim() !== '' ? startOf(text.trim(), MOST_WORDS) : json
   const { as: meant, words: more, waitMs } = means?.(line, status, headers, now) ?? { as: null, words: null }
   const words = (more !== null ? quoted(more, secrets) : fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   if (meant === DAY_USED_UP) return usedUp(system, words)

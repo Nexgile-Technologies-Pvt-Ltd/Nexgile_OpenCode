@@ -6,6 +6,7 @@
  * What a push holds comes from a workbench on which foreign code has run. The Runtime has read it itself, object by object (`Changes`), and what it has seen is held
  * against the settings of the connection as they are at this moment (`rules.ts`), whatever was looked at before.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { GitObject } from '../../git/index.ts'
 import { GIT_ID, isRepositoryOf, NO_ID } from '../../git/index.ts'
 import type { Changes, CheckOfServer, FoundWrite, GitRefusal, GivenRepository, Json, JsonObject, PreparedChange, PullRequest, SeenChange, ShownBefore, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
@@ -90,7 +91,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
       () => git.push({ from: tip, to: commit, branch, can, objects }),
       async () => ((await git.branches()).refs.get(`refs/heads/${branch}`) === commit ? { kind: 'done' as const } : null),
     )
-    if (pushed.kind === 'refused') throw new CallFailure('refused', 'server_refused', `The server does not take the push to "${branch}" of "${repository}": ${pushed.why.slice(0, 1_000)}`)
+    if (pushed.kind === 'refused') throw new CallFailure('refused', 'server_refused', `The server does not take the push to "${branch}" of "${repository}": ${startOf(pushed.why, 1_000)}`)
   }
   const openOf = async ({ host, api, repository }: Asked, branch: string): Promise<PullRequest | null> => (await host!.pullRequests(api, repository, { branch, state: 'open', most: 10 })).find((one) => one.branch === branch) ?? null
 
@@ -152,7 +153,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
       const before = all.find((one) => one.state === 'open')
       if (before) return asOpen(before, false)
       try {
-        return asOpen(await orSeen(() => host.open(api, repository, { branch, into, title: input.must('title'), text: input.must('text').slice(0, host.longestText) }), () => openOf(at, branch)), true)
+        return asOpen(await orSeen(() => host.open(api, repository, { branch, into, title: input.must('title'), text: startOf(input.must('text'), host.longestText) }), () => openOf(at, branch)), true)
       } catch (error) {
         if (!(error instanceof CallFailure) || error.kind !== 'refused') throw error
         // two that open the same one at the same moment: the server takes one, and it is that of both
@@ -164,7 +165,7 @@ export function createGitConnector({ changes, serverFor, ...options }: GitConnec
     async answer_review(_, at) {
       const { host, api, repository, input } = withHost(at)
       const one = await ownPullRequest(at)
-      const { id, address } = await host.answer(api, repository, one.number, { text: input.must('text').slice(0, host.longestText), to: input.may('comment') })
+      const { id, address } = await host.answer(api, repository, one.number, { text: startOf(input.must('text'), host.longestText), to: input.may('comment') })
       return { id, address }
     },
   }

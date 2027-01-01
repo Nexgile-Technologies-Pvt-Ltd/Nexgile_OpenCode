@@ -1,4 +1,5 @@
 /** Whom a text can name while somebody writes it (FLW-8): who sees the project, asked for the letters behind the "@". */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { STUDIO_NOTE_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import type { MentionCandidate } from '../../specs/comments/model'
@@ -20,7 +21,7 @@ export function useNotePeople(client: Pick<PlatformClient, 'call'>, orgId: strin
   useEffect(() => () => clearTimeout(timer.current), [])
   const onMention = useCallback((query: string) => {
     clearTimeout(timer.current)
-    const q = query.trim().toLowerCase().slice(0, STUDIO_NOTE_LIMITS.query)
+    const q = startOf(query.trim().toLowerCase(), STUDIO_NOTE_LIMITS.query)
     if (asked.current.has(q)) return
     timer.current = setTimeout(() => {
       asked.current.add(q)

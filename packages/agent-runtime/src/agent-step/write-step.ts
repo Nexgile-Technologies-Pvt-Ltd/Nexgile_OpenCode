@@ -3,6 +3,7 @@
  * fill. The model says what stands in a file, and a program makes the file. It belongs to the case and changes nothing outside, so like a rule it does not
  * go through the gateway; the stops, the switch of the area, the checks of the content and the record hold for it here.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ExprType, parseDay } from '@nexgile/agent-spec/expr'
 import type { HtmlRules, JsonHow } from '@nexgile/agent-spec/file-templates'
 import { type DataSchema, jsonSchemaOf, KINDS_OF_WAY, type KindOfAgent, type ObjectData, PICTURE_KIND, type TemplateKind, type WrittenKind } from '@nexgile/agent-spec/schema'
@@ -244,7 +245,7 @@ function tableFile(name: string, as: 'xlsx' | 'csv', { columns, rows }: TableInp
     return Object.fromEntries(columns.flatMap(({ heading, holds }, index) => {
       const value = row[index]?.trim() ?? ''
       if (value === '') return []
-      if (!FITS[holds](value)) problems.push(`Row ${at + 1}: "${value.slice(0, 40)}" in the column "${heading}" is no ${SAYS[holds]}.`)
+      if (!FITS[holds](value)) problems.push(`Row ${at + 1}: "${startOf(value, 40)}" in the column "${heading}" is no ${SAYS[holds]}.`)
       return [[fieldOf(index), holds === 'text' ? row[index]! : value]]
     }))
   })

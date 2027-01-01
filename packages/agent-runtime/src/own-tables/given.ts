@@ -4,6 +4,7 @@
  * them, so all of it comes from the file, and a model reads it as data and never as a part of its instructions.
  */
 import { type Askable, type AskableLink, type AskableTable, queryName } from '@nexgile/agent-spec/asked'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type FoundColumn, isJsonName, tableId } from '@nexgile/agent-spec/own-tables'
 import { type AgentPackage, type ColumnRight, type ObjectField, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { FoundSheet } from '../documents/index.ts'
@@ -77,7 +78,7 @@ const descriptionOf = ({ count, notes }: GivenTable): string => [`${count.toLoca
 
 function fieldOf({ heading, type, unit, hasGaps, values }: FoundColumn): ObjectField {
   const rights: ColumnRight[] = type === 'decimal' || type === 'whole' ? ['show', 'group', 'add_up', 'join'] : type === 'text' ? ['show', 'group', 'join'] : ['show', 'group']
-  const about = { ...(heading !== null && { title: heading.slice(0, PACKAGE_LIMITS.title) }), agents_may: rights, ...(hasGaps && { nullable: true }), ...(unit === '%' ? { description: 'A percentage, as a part of one: 0.05 is 5 %.' } : unit !== null && currencyOf(unit) === null && { description: `In ${unit}.` }) }
+  const about = { ...(heading !== null && { title: startOf(heading, PACKAGE_LIMITS.title) }), agents_may: rights, ...(hasGaps && { nullable: true }), ...(unit === '%' ? { description: 'A percentage, as a part of one: 0.05 is 5 %.' } : unit !== null && currencyOf(unit) === null && { description: `In ${unit}.` }) }
   switch (type) {
     case 'whole': return { type: 'integer', ...about }
     case 'boolean': return { type: 'boolean', ...about }

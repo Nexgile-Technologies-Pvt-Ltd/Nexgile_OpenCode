@@ -7,6 +7,7 @@
  * say something that makes no sense together, for example a step that uses a rule the other person deleted. That is what the check of a
  * package is for.
  */
+import { startOf } from '../cut/index.ts'
 import { isNoText } from '../files/bytes.ts'
 import { isNotePath } from '../schema/package.ts'
 import { joinSequences, type SequenceConflict, type Side, type Words } from './sequence.ts'
@@ -79,7 +80,7 @@ export function joinTexts(file: string, base: string, theirs: string, mine: stri
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
   if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)
   // Line by line, as every tool for code does it. A second person reads the script before a release
-  if (/\.(?:py|js)$/i.test(file)) return joinPieces(lines, line => line.trim().slice(0, 120), base, theirs, mine, prefer, true)
+  if (/\.(?:py|js)$/i.test(file)) return joinPieces(lines, line => startOf(line.trim(), 120), base, theirs, mine, prefer, true)
   return wholeFile(base, theirs, mine, prefer)
 }
 

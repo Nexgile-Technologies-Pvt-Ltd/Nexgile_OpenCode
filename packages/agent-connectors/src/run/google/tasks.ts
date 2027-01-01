@@ -4,6 +4,7 @@
  * The lists are a person's own. Tasks takes no key against repeats, and says of no task when it was made. So the tasks with the same title that were there
  * before are written down first, and after a lost answer only a new one is ours. The day of a task is a day alone: Google forgets a time.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, each, instant, sent, timeIn } from '../asking.ts'
@@ -48,7 +49,7 @@ async function listIn(parts: Asks, value: Json | undefined): Promise<List> {
   const found = lists.find(({ id }) => id === wanted)
   const named = lists.filter(({ title }) => title.trim().toLowerCase() === wanted.toLowerCase())
   if (found ?? (named.length === 1)) return found ?? withId(named[0]!, 'the number of a list of tasks')
-  throw new BadInput(named.length > 1 ? `There is more than one list "${wanted}". Say its number.` : `There is no list "${wanted.slice(0, 100)}". There is ${lists.filter(({ title }) => isText(title)).slice(0, 20).map(({ title }) => `"${title}"`).join(', ') || 'none'}.`)
+  throw new BadInput(named.length > 1 ? `There is more than one list "${wanted}". Say its number.` : `There is no list "${startOf(wanted, 100)}". There is ${lists.filter(({ title }) => isText(title)).slice(0, 20).map(({ title }) => `"${title}"`).join(', ') || 'none'}.`)
 }
 /** The number of a list, and that of a task in it. */
 function placeOf(value: Json | undefined): { list: string; task: string } {

@@ -10,6 +10,7 @@ import { withoutOpenSigns } from '@nexgile/agent-runtime/agent-step'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { MustSolve, NotTaken, PublicFace, Visit, VisitorFrame, VisitorMessage, VisitRefusal } from '@nexgile/agent-runtime/public-agents'
 import { isSaveable } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { hasFeature } from '../features.ts'
 import { errorWords } from '../log.ts'
 import { SAYS } from '../routes/visitors.ts'
@@ -140,7 +141,7 @@ function riddleIn({ metadata }: Message): { text: string; answer: string } | und
   const given = metadata?.[RIDDLE_EXTENSION] as { text?: unknown; answer?: unknown } | null | undefined
   if (given === undefined) return undefined
   if (typeof given?.text !== 'string' || typeof given.answer !== 'string') throw invalid([{ field: `message.metadata["${RIDDLE_EXTENSION}"]`, description: 'has not the texts "text" and "answer"' }])
-  return { text: given.text.slice(0, 300), answer: given.answer.slice(0, 100) }
+  return { text: startOf(given.text, 300), answer: startOf(given.answer, 100) }
 }
 
 // ── one talk ──────────────────────────────────────────────────────────────

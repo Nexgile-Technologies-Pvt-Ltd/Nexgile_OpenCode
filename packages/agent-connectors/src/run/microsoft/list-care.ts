@@ -5,6 +5,7 @@
  * Graph makes a list and its columns. It says nowhere how a list is renamed or thrown into the bin, so SharePoint's own interface does that. Taking a
  * column out would lose what stands in it for good, as the bin holds no columns. So only an empty column goes.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
@@ -39,7 +40,7 @@ const choicesIn = (value: Json | undefined): string[] => {
   const choices = [...new Set(textsIn(value).map((one) => one.trim()).filter((one) => one !== ''))]
   // the sign between two of them, where SharePoint gives several as one text
   const wrong = choices.find((one) => one.includes(';#'))
-  if (wrong !== undefined) throw new BadInput(`";#" cannot stand in a choice: "${wrong.slice(0, 80)}".`)
+  if (wrong !== undefined) throw new BadInput(`";#" cannot stand in a choice: "${startOf(wrong, 80)}".`)
   return choices
 }
 /** Letters of the alphabet and digits, so that the name of the field is easy to read: "Approved by" is "ApprovedBy". */
@@ -126,8 +127,8 @@ async function columnIn(parts: Asks, there: There, text: string): Promise<Column
   const wanted = text.trim().toLowerCase()
   const its = (await columnsOf(parts, there)).filter(isTheirs)
   const found = its.filter(({ id, name, displayName }) => [id, name, fieldNameOf(name), displayName].some((one) => one?.toLowerCase() === wanted))
-  if (found.length > 1) throw new BadInput(`"${there.title}" has several columns "${text.slice(0, 100)}". Say the number from "list-columns".`)
-  if (!found[0]) throw new BadInput(`"${there.title}" has no column "${text.slice(0, 100)}". It has ${its.slice(0, 50).map((one) => `"${one.displayName ?? one.name}"`).join(', ')}.`)
+  if (found.length > 1) throw new BadInput(`"${there.title}" has several columns "${startOf(text, 100)}". Say the number from "list-columns".`)
+  if (!found[0]) throw new BadInput(`"${there.title}" has no column "${startOf(text, 100)}". It has ${its.slice(0, 50).map((one) => `"${one.displayName ?? one.name}"`).join(', ')}.`)
   return found[0]
 }
 const canChange = (column: Column): void => {
@@ -348,7 +349,7 @@ const foldersInList: AppFunction = async (parts) => {
   if (steps.includes('..')) throw new BadInput('".." is no folder.')
   const path = [root.ServerRelativeUrl, ...steps].join('/')
   const found = await atSite(parts, 'GET', place, "/_api/web/GetFolderByServerRelativePath(decodedurl='{folder}')/Folders", { values: { folder: inQuotes(path) }, query: { $select: 'Name,ServerRelativeUrl,ItemCount,TimeLastModified,ListItemAllFields/Id', $expand: 'ListItemAllFields', $top: 5_000 }, how: { takes: [404] } })
-  if (found.status === 404) throw new BadInput(`"${its.title}" has no folder "${steps.join('/').slice(0, 200)}".`)
+  if (found.status === 404) throw new BadInput(`"${its.title}" has no folder "${startOf(steps.join('/'), 200)}".`)
   const { value: below } = found.value as unknown as { value: Below[] }
   if (!Array.isArray(below)) throw new TypeError('These are no folders.')
   // "Attachments" and others of SharePoint itself are no entries
@@ -371,7 +372,7 @@ const filesAt = async (parts: Asks, { place, values }: Entry): Promise<Hangs[]> 
 const itemFiles: AppFunction = async (parts) => ({ files: (await filesAt(parts, await entryIn(parts))).map(({ FileName: name }) => ({ name })) })
 const fileCalled = (files: readonly Hangs[], name: string): Hangs => {
   const found = files.find(({ FileName: one }) => one.toLowerCase() === name.trim().toLowerCase())
-  if (!found) throw new BadInput(`No file "${name.slice(0, 200)}" hangs on this entry. ${files.length === 0 ? 'It has none.' : `It has ${files.slice(0, 50).map((one) => `"${one.FileName}"`).join(', ')}.`}`)
+  if (!found) throw new BadInput(`No file "${startOf(name, 200)}" hangs on this entry. ${files.length === 0 ? 'It has none.' : `It has ${files.slice(0, 50).map((one) => `"${one.FileName}"`).join(', ')}.`}`)
   return found
 }
 const readItemFile: AppFunction = async (parts) => {
@@ -386,7 +387,7 @@ const addItemFile: AppFunction = async (parts) => {
   const { input, known, writeDown } = parts
   const file = parts.file(String(input.content))
   const name = (isText(input.name) ? input.name : file.name).trim()
-  if (name === '' || NOT_IN_NAMES.test(name)) throw new BadInput(`SharePoint takes no file with the name "${name.slice(0, 200)}". These signs cannot stand in it: " * : < > ? / \\ |`)
+  if (name === '' || NOT_IN_NAMES.test(name)) throw new BadInput(`SharePoint takes no file with the name "${startOf(name, 200)}". These signs cannot stand in it: " * : < > ? / \\ |`)
   if (file.size > MOST_OF_A_FILE) throw new BadInput(`This file has ${Math.ceil(file.size / 1024 / 1024)} MB, and one at an entry has at most ${MOST_OF_A_FILE / 1024 / 1024} MB here. Put it into a library and write its link into the entry.`)
   const entry = await entryIn(parts)
   if ((await filesAt(parts, entry)).some(({ FileName: one }) => one.toLowerCase() === name.toLowerCase())) {

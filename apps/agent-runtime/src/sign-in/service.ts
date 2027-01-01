@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { directoryIdOf } from '@nexgile/agent-runtime/channels/teams'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { whyHeldBack, wholeText } from '@nexgile/agent-runtime/http'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { SignInSettings } from '../settings.ts'
 
 /** How long an answer of the service may take. */
@@ -294,7 +295,7 @@ export class SignInService {
 
   private identity(all: Record<string, unknown> & { sub: string }, refreshToken: string | null): Identity {
     const { groupsClaim, trustAddresses } = this.settings
-    const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim().slice(0, 300) : null)
+    const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? startOf(value.trim(), 300) : null)
     const given = claimOf(all, groupsClaim)
     const groups = (Array.isArray(given) ? given : [given]).filter((group): group is string => typeof group === 'string' && group !== '')
     const names = all._claim_names

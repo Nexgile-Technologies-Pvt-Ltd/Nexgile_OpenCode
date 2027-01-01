@@ -15,6 +15,7 @@
  *
  * The stock changes with every sale. A change names the number that it was read with, and when somebody was faster it is read again.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, NotDone } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, instant, refusalIn, timeIn } from './asking.ts'
@@ -48,7 +49,7 @@ function refusalsIn(done: Json | undefined, name = 'userErrors'): Refusal | null
   const errors = list(partOf(done, name))
   if (errors.length === 0) return null
   const code = errors.map((one) => one.code).find(isText) ?? null
-  const words = errors.map(({ message }) => String(message)).join(' ').slice(0, 500)
+  const words = startOf(errors.map(({ message }) => String(message)).join(' '), 500)
   if ((code !== null && NOT_OVER.has(code)) || (code === null && /idempoten\w*.*(progress|concurrent)/i.test(words))) throw new TypeError('Shopify is still busy with the same call.')
   return { code, words }
 }

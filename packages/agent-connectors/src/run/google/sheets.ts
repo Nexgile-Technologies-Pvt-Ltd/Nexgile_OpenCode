@@ -6,6 +6,7 @@
  * Sheets knows no key against repeats, but it makes no second mark with the same number. So new rows come together with such a mark, and either
  * both are there or none (https://developers.google.com/workspace/sheets/api/guides/metadata).
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction } from '../index.ts'
@@ -33,7 +34,7 @@ function tabIn(book: Book, name: Json | undefined): Tab {
   const found = isText(name) ? (all.find(({ properties: { title } }) => title === name) ?? all.find(({ properties: { title } }) => title.toLowerCase() === name.trim().toLowerCase())) : all[0]
   if (!found) {
     const titles = all.flatMap(({ properties: { title } }) => (isText(title) ? [`"${title}"`] : [])).slice(0, 20).join(', ')
-    throw new BadInput(`This spreadsheet has no tab${isText(name) ? ` "${name.slice(0, 100)}"` : ' with rows'}.${titles === '' ? '' : ` It has ${titles}.`}`)
+    throw new BadInput(`This spreadsheet has no tab${isText(name) ? ` "${startOf(name, 100)}"` : ' with rows'}.${titles === '' ? '' : ` It has ${titles}.`}`)
   }
   return found
 }

@@ -5,6 +5,7 @@
  * That a name is there is checked in names.ts. Nothing here looks at a row: what the keys really are is asked by the checks of the map
  * (`packages/agent-ontology/src/checks`).
  */
+import { startOf } from '../cut/index.ts'
 import { sayType, typeOfData, type ExprType } from '../expr/index.ts'
 import { keyMaker, ruleOfField, type KeyReading, type KeyRule } from '../key-rules/index.ts'
 import { isNever, rightsOf } from '../meanings/index.ts'
@@ -332,7 +333,7 @@ function checkWords({ pkg }: Known, add: Add): void {
     const first = before.find((other) => other.means !== one.means && (other.language === undefined || one.language === undefined || other.language === one.language))
     // two numbers are compared with each other in questions.ts
     if (first === undefined || (first.means.startsWith('the number') && one.means.startsWith('the number') && !one.file.startsWith('ontology/words/'))) continue
-    const word = one.word.slice(0, 80)
+    const word = startOf(one.word, 80)
     const [, what, id] = /^the (\w+) "(.*)"$/.exec(first.means)!
     add({
       code: 'SAME_WORD', file: one.file, path: one.path,

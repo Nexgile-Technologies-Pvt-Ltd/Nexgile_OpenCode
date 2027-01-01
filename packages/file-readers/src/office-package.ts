@@ -294,7 +294,7 @@ const STATUS_MAX_CHARS = 100
  */
 export function statusLine(bytes: FileBytes): string[] {
   const status = propertyOf(coreOf(bytes), 'contentStatus').replace(/[\p{Cc}\s]+/gu, ' ').trim()
-  return status === '' ? [] : [`Document status: ${status.slice(0, STATUS_MAX_CHARS)}`]
+  return status === '' ? [] : [`Document status: ${status.slice(0, STATUS_MAX_CHARS).replace(/[\ud800-\udbff]$/, '')}`]
 }
 
 type Core = ReturnType<typeof parseXml>['documentElement'] | null

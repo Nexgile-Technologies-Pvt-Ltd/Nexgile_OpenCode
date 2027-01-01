@@ -1,4 +1,5 @@
 /** Tables of a document: cells, rows and columns. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../../calls/fill.ts'
 import type { Json, JsonObject } from '../../../json.ts'
 import { isText } from '../../common.ts'
@@ -34,7 +35,7 @@ export function columnIn(table: Table, value: Json | undefined): number {
   if (same.length === 1) return same[0]!
   const number = /^\d{1,3}$/.test(wanted) ? Number(wanted) : 0
   if (same.length === 0 && number >= 1 && number <= count) return number - 1
-  throw new BadInput(same.length > 1 ? `Several columns have the head "${wanted}". Say the number of the column.` : `The table has no column "${wanted.slice(0, 100)}". It has ${count}: ${heads.map((head, nth) => `${nth + 1} "${head.slice(0, 40)}"`).join(', ')}.`)
+  throw new BadInput(same.length > 1 ? `Several columns have the head "${wanted}". Say the number of the column.` : `The table has no column "${startOf(wanted, 100)}". It has ${count}: ${heads.map((head, nth) => `${nth + 1} "${startOf(head, 40)}"`).join(', ')}.`)
 }
 const isJoined = ({ style }: Cell): boolean => Number(style.rowSpan ?? 1) > 1 || Number(style.columnSpan ?? 1) > 1
 const JOINED = 'Cells of this table are joined there, and Google does not say where the new ones would stand. A person has to do this.'

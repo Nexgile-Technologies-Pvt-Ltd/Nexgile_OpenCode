@@ -1,5 +1,6 @@
 /** The text of a document in its parts, as an agent gets it: each with the page or the chapter where it stands, and its tables as tables. */
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { endOf, startOf } from '@nexgile/agent-spec/cut'
 import { useMoreLines } from '@nexgile/ui/page-search'
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { changedWords } from '@nexgile/agent-spec/words'
@@ -105,9 +106,9 @@ export function Differences({ before, after }: { before: readonly PartOfText[]; 
   const pieces = changedWords(visible(joined(before)), visible(joined(after)))
   if (pieces.every(({ kind }) => kind === 'same')) return <p className="text-secondary">{t('bases.document.sameText')}</p>
   const shortened = (text: string, isFirst: boolean, isLast: boolean): string => {
-    if (isFirst) return text.length > AROUND ? `… ${text.slice(-AROUND)}` : text
-    if (isLast) return text.length > AROUND ? `${text.slice(0, AROUND)} …` : text
-    return text.length > 2 * AROUND ? `${text.slice(0, AROUND)} …\n\n… ${text.slice(-AROUND)}` : text
+    if (isFirst) return text.length > AROUND ? `… ${endOf(text, AROUND)}` : text
+    if (isLast) return text.length > AROUND ? `${startOf(text, AROUND)} …` : text
+    return text.length > 2 * AROUND ? `${startOf(text, AROUND)} …\n\n… ${endOf(text, AROUND)}` : text
   }
   return (
     <p dir="auto" className="break-words whitespace-pre-wrap">

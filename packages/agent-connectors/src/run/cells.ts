@@ -2,6 +2,7 @@
  * Cells of a spreadsheet, the same for Google Sheets and Excel. A cell holds a text, a number or true and false. A date is a number of days with a
  * format, so whoever reads it needs both.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../calls/fill.ts'
 import type { Json, JsonObject } from '../json.ts'
 import { timeIn } from './asking.ts'
@@ -89,7 +90,7 @@ export function columnFinder(titles: readonly string[], { width, from = 0, what,
     if (found.length > 1) throw new BadInput(`Several columns have the name "${name}": ${found.map((at) => columnName(from + at)).join(', ')}. Write the letter of the one that is meant.`)
     const letter = columnNumber(name.trim())
     const column = found[0] ?? (letter === null ? null : letter - from)
-    if (column === null || column < 0 || column >= width) throw new BadInput(`${what} has no column "${name.slice(0, 100)}". ${where} has the names ${titles.filter((title) => title !== '').slice(0, 40).map((title) => `"${title}"`).join(', ') || 'of no column'}.`)
+    if (column === null || column < 0 || column >= width) throw new BadInput(`${what} has no column "${startOf(name, 100)}". ${where} has the names ${titles.filter((title) => title !== '').slice(0, 40).map((title) => `"${title}"`).join(', ') || 'of no column'}.`)
     return column
   }
 }

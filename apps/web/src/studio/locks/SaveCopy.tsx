@@ -2,6 +2,7 @@
  * A save that a lock refused (ORG-4): why, and the way to keep what was changed as a project of its own. Here nothing changes: the locked
  * project stays as it is, and what the person changed stays in this browser until the lock ends or they throw it away.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows, STUDIO_PROJECT_LIMITS as L, type StudioProject, type StudioSave } from '@nexgile/platform-client'
@@ -61,7 +62,7 @@ export function LockedSave({ refused, copy }: { refused: unknown; copy: CopyOf }
 
 function CopyDialog({ client, project, change, orgId, onClose }: CopyOf & { orgId: string; onClose(): void }) {
   const { t } = useTranslation()
-  const [title, setTitle] = useState(() => t('studio.project.copy.name', { name: project.title }).slice(0, L.title))
+  const [title, setTitle] = useState(() => startOf(t('studio.project.copy.name', { name: project.title }), L.title))
   const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const [isMissing, setIsMissing] = useState(false)
   const [busy, setBusy] = useState(false)

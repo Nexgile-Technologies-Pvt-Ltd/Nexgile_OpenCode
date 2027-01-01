@@ -259,8 +259,8 @@ export const runGit: GitRunner = (args, options) => new Promise(resolve => {
     }
     finish({ code: null, stdout, stderr, timedOut: true });
   }, options.timeoutMs);
-  child.stdout?.on('data', (chunk: Buffer) => { stdout = (stdout + chunk.toString('utf8')).slice(-MAX_OUTPUT); });
-  child.stderr?.on('data', (chunk: Buffer) => { stderr = (stderr + chunk.toString('utf8')).slice(-MAX_OUTPUT); });
+  child.stdout?.setEncoding('utf8').on('data', (text: string) => { stdout = (stdout + text).slice(-MAX_OUTPUT); });
+  child.stderr?.setEncoding('utf8').on('data', (text: string) => { stderr = (stderr + text).slice(-MAX_OUTPUT); });
   child.on('error', error => finish({ code: null, stdout, stderr: error.message, timedOut: false }));
   child.on('close', code => finish({ code, stdout, stderr, timedOut: false }));
 });

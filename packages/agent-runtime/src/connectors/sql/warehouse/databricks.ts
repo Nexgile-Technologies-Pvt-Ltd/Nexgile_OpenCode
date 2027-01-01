@@ -7,6 +7,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { changingInDatabricks, databricksVersion, grantFrom, RIGHTS_IN_DATABRICKS } from '@nexgile/agent-ontology/from-sql'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type RowsInto, WAKE_WITHIN_MS } from '../../../contracts/index.ts'
 import { numberThere, saidNumberThere } from '../../../http/number-there.ts'
 import { type AccountReport, type Around, type Column, MAX_CHANGE_MS, type ReadLabel, type Session } from '../driver.ts'
@@ -392,7 +393,7 @@ const MARK = 'nexgile_number'
 const FOUND_LATE_MS = 20_000
 /** A tag is no longer than this. */
 const LONGEST_TAG = 128
-const tagsOf = (label: ReadLabel) => Object.entries(labelParts(label)).map(([key, value]) => ({ key, value: value.slice(0, LONGEST_TAG) }))
+const tagsOf = (label: ReadLabel) => Object.entries(labelParts(label)).map(([key, value]) => ({ key, value: startOf(value, LONGEST_TAG) }))
 
 const isWorking = ({ status, body }: Said): boolean => status === 200 && ['PENDING', 'RUNNING'].includes((body as Statement | undefined)?.status?.state ?? '')
 const lostPart = (): SqlFailure => new SqlFailure('not_known', 'connection_lost', `A part of the answer of ${TITLE} is missing.`)

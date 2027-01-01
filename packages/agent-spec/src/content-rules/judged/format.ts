@@ -3,6 +3,7 @@
  * rules of their own in words. The form as people write it, how two levels are put together, and which of two lets more through. What it does is in the Runtime.
  */
 import { z } from 'zod'
+import { startOf } from '../../cut/index.ts'
 import { LAW_SET_IDS } from '../sets/law-set.ts'
 import { SeveritySchema } from '../severity-schema.ts'
 import { type Severity, severerOf } from '../severity.ts'
@@ -182,7 +183,7 @@ function eachWithItsName(rules: readonly OwnJudgedRule[]): OwnJudgedRule[] {
   const taken = new Set<string>()
   return rules.map((rule) => {
     let { name } = rule
-    for (let number = 2; taken.has(name.toLowerCase()); number++) name = `${rule.name.slice(0, NAME_MOST - 5)} (${number})`
+    for (let number = 2; taken.has(name.toLowerCase()); number++) name = `${startOf(rule.name, NAME_MOST - 5)} (${number})`
     taken.add(name.toLowerCase())
     return name === rule.name ? rule : { ...rule, name }
   })

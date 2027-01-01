@@ -2,6 +2,7 @@
  * "Was that right?" below an answer out of the tables (DAT-6, docs/agents/questions.md). Right: the question and its query wait in the business map for an
  * approval, and later questions like it follow them. Not right: what was wrong goes to whoever answers for the number or the table.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, X } from 'lucide-react'
@@ -135,7 +136,7 @@ function Form({ which, place, question, numbers, tables, isBusy, onSend, onClose
     onClose()
   }
   const { what, words = '' } = typed
-  const says = typed.question ?? question.replace(/\s+/g, ' ').trim().slice(0, STUDIO_ANSWER_LIMITS.question)
+  const says = typed.question ?? startOf(question.replace(/\s+/g, ' ').trim(), STUDIO_ANSWER_LIMITS.question)
   const send = () => {
     if (isBusy) return
     if (which === 'right' ? says.trim() !== '' : isWhat(what)) return onSend(which === 'right' ? { right: true, question: says.trim() } : { right: false, what: what as StudioNotRight, words: words.trim() })

@@ -6,6 +6,7 @@
  * by Electron's macOS sandbox — see issue #697).
  */
 
+import { StringDecoder } from 'node:string_decoder';
 import { CraftMcpClient } from './client.js';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage } from '../managed-settings/match.ts';
@@ -464,8 +465,9 @@ async function runStdioValidation(
     // listener catches early startup output too. Every stderr event resets
     // the idle watchdog — keeps cold-cache installs (`uv`/`uvx`/`npx`) from
     // timing out while they emit reassuring progress noise.
+    const stderrDecoder = new StringDecoder('utf8');
     transport.stderr?.on('data', (data: Buffer | string) => {
-      stderrOutput += typeof data === 'string' ? data : data.toString();
+      stderrOutput += typeof data === 'string' ? data : stderrDecoder.write(data);
       stderrLines.write(data);
       if (stderrOutput.length > 10000) {
         stderrOutput = stderrOutput.slice(-10000);

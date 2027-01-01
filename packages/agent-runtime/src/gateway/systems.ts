@@ -2,6 +2,7 @@
  * The only place that calls a business system. It gives the connector what the package says about the call, takes no answer
  * that does not fit, and lets no call last longer than it may.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import { KINDS_FOR_WORK, type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
@@ -817,7 +818,7 @@ const otherKind = (name: string, is: string, needs: string): string => `The conn
 const MOST_NOTES = 50
 const LONGEST_NOTE = 1_000
 /** The notes of a connector, never more than an agent reads. They can name a field as the system wrote it, and have to be kept beside what was done. */
-const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => madeSaveable(note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE)}…` : note))
+const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => madeSaveable(note.length > LONGEST_NOTE ? `${startOf(note, LONGEST_NOTE)}…` : note))
 
 /** What a system says about a change is worth the moment that its check needs, also when the program ends or the run was stopped: nobody can ask for it again. */
 const unhurried = (asking: Asking): Asking => ({ ...asking, signal: new AbortController().signal })

@@ -2,6 +2,7 @@
  * One test out of a real case, from the draft to Studio: somebody looks through it, replaces what is still of a person, and says what would have been right. Then somebody
  * else agrees or sends it back. It stands beside the runs of an agent, and on a page of its own for whoever is asked to look (docs/agents/case-tests.md).
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -235,7 +236,7 @@ function Draft({ area, known, test, open, isWhole }: TestProps & { open: OpenCas
 
   const marked = (words: string | null): void => {
     setTranslated(words === null)
-    if (words !== null) write({ mark: words.slice(0, LONGEST_MARK) })
+    if (words !== null) write({ mark: startOf(words, LONGEST_MARK) })
     else if (!isTranslated) voice.say(t('caseTests.replace.translated'))
   }
   const isReplaced = (): void => {

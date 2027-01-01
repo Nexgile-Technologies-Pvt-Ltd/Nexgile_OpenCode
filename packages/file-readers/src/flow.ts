@@ -210,7 +210,7 @@ export function flowMarkdown(heading: string, flow: Flow): string {
   return steps.length > 0 ? `${heading}\n\n${steps.map((step) => `- ${step.replace(/^(\d+(?=[.)]\s)|(?=[#>*+-]\s))/, '$1\\')}`).join('\n')}` : ''
 }
 
-const short = (words: string) => (words.length > MAX_WORDS_CHARS ? `${words.slice(0, MAX_WORDS_CHARS).trimEnd()}…` : words)
+const short = (words: string) => (words.length > MAX_WORDS_CHARS ? `${words.slice(0, MAX_WORDS_CHARS).replace(/[\ud800-\udbff]$/, '').trimEnd()}…` : words)
 const byPlace = (a: FlowBox, b: FlowBox) => (a.box?.y ?? 0) - (b.box?.y ?? 0) || (a.box?.x ?? 0) - (b.box?.x ?? 0)
 
 /** From the boxes that nothing leads to along the arrows, so that a process reads from its start. */

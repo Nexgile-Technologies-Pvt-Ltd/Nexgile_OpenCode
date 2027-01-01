@@ -1,4 +1,5 @@
 /** What the review of the map shows (ONT-6), as it stands in the address: the filters of the list, and the entry or the page that is open. */
+import { startOfMaybe } from '@nexgile/agent-spec/cut'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_RISKS, STUDIO_MAP_STATES, STUDIO_TOOL_TEXTS_SHOWN, type StudioMapQuery, type StudioMapRisk, type StudioMapState, type StudioToolTextsSource } from '@nexgile/platform-client'
 import type { MapKey, MapKind } from './map-entry'
 
@@ -67,9 +68,9 @@ export function placeOf(search: string): MapPlace {
       state: among(state, MAP_STATES) ? state : 'open',
       kind: among(kind, STUDIO_MAP_KINDS) ? kind : null,
       risk: among(risk, STUDIO_MAP_RISKS) ? risk : null,
-      owner: query.get('owner')?.slice(0, 300) || null,
-      source: query.get('source')?.slice(0, 1_100) || null,
-      search: query.get('search')?.slice(0, 200) ?? '',
+      owner: startOfMaybe(query.get('owner'), 300) || null,
+      source: startOfMaybe(query.get('source'), 1_100) || null,
+      search: startOfMaybe(query.get('search'), 200) ?? '',
     },
     view: among(view, MAP_VIEWS) ? view : null,
     entry,

@@ -95,7 +95,7 @@ export function convertXlsx(bytes: FileBytes, limits: { maxChars: number; maxCel
 
   const [first, ...others] = cut as [(typeof cut)[number], ...typeof cut]
   const place = ({ sheet, row, cells }: (typeof cut)[number]) => `Sheet "${sheet.name}" from row ${row} (${cells} ${cells === 1 ? 'cell' : 'cells'})`
-  const names = others.map(({ sheet }) => `"${sheet.name}"`).join(', ').slice(0, ENDING_ROOM - 500)
+  const names = others.map(({ sheet }) => `"${sheet.name}"`).join(', ').slice(0, ENDING_ROOM - 500).replace(/[\ud800-\udbff]$/, '')
   const ending = `Reading stopped at row ${first.row} of the sheet "${first.sheet.name}": the workbook holds more than can be read.${names ? ` Nothing was read of these sheets: ${names}.` : ''}`
   return {
     markdown: `${placed.markdown}\n\n${ending}`,

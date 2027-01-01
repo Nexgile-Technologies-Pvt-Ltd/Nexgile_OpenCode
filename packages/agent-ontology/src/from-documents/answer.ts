@@ -4,6 +4,7 @@
  * Nothing in an answer is trusted. A field with another form than the schema asks for is as good as missing, and a word such as
  * "approved" has no field at all.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { textProblem } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { speaksToModel } from '../orders.ts'
@@ -112,7 +113,7 @@ function readingOf(said: Fields, places: ReadonlyMap<number, number>): SaidReadi
 
 /** Reads one answer. `book` is the document of the part. */
 export function checkAnswer(answer: Fields, { document }: DocumentPart, book: QuoteBook, model: string, thrown: ThrownAway): CheckedAnswer {
-  const example = (words: string) => { if (thrown.examples.length < 20) thrown.examples.push(`${document.name}: ${words.replace(/\s+/g, ' ').slice(0, 200)}`) }
+  const example = (words: string) => { if (thrown.examples.length < 20) thrown.examples.push(`${document.name}: ${startOf(words.replace(/\s+/g, ' '), 200)}`) }
   /** The sentence of a quote, or null when it is not in the document. */
   const lookUp = (value: Fields): Statement | null => {
     const found = book.find(textOf(value.quote) ?? '', Number.isInteger(value.block) ? (value.block as number) : undefined)

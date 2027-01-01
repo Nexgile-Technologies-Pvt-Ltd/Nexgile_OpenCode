@@ -4,6 +4,7 @@
  * A text that grows is a message that is changed. Teams has a way of its own for this ("streaming"), and it is not taken: a text there can only be
  * added to, for ten minutes at most, while an answer here can be taken back at any time by a check of its content or by a person who stops it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import { addressOf, fieldName, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
 import { type AnswerFile, type AtOnce, type Channel, ChannelProblem, type ChannelEvent, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
@@ -209,14 +210,14 @@ export class TeamsChannel implements Channel {
     const inWords = { type: 'message', textFormat: 'plain', text: words, ...(agent !== undefined && { entities: [BY_AGENT] }) }
     if (agent === undefined && buttons.length === 0 && !message.card && this.isText(address)) return this.service.call(method, address, inWords)
     // `summary`: what stands in the notice about a new message
-    const activity = { type: 'message', summary: (words || agent || this.bot.name).slice(0, 200), attachments: [message.asksWho ? this.signInCard(message) : { contentType: CARD, content: this.card(message, key) }], ...(agent !== undefined && { entities: [BY_AGENT] }) }
+    const activity = { type: 'message', summary: startOf(words || agent || this.bot.name, 200), attachments: [message.asksWho ? this.signInCard(message) : { contentType: CARD, content: this.card(message, key) }], ...(agent !== undefined && { entities: [BY_AGENT] }) }
     try {
       return await this.service.call(method, address, activity)
     } catch (error) {
       // a card that Teams does not take is said in words, with the addresses of its buttons
       if (!(error instanceof ChannelProblem) || error.code !== 'refused') throw error
       const links = buttons.flatMap((button) => ('link' in button ? [`${button.label}: ${button.link}`] : []))
-      return this.service.call(method, address, { ...inWords, text: [words, ...links].join('\n\n').slice(0, 20_000) || this.bot.name })
+      return this.service.call(method, address, { ...inWords, text: startOf([words, ...links].join('\n\n'), 20_000) || this.bot.name })
     }
   }
 

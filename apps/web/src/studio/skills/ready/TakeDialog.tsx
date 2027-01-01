@@ -2,6 +2,7 @@
  * Takes a ready skill (BLD-6): into a project, or a branch of it (BLD-8), where the person says which agents read it, or into the library, where somebody else approves it first. What comes in is a copy that
  * belongs to them. The dialog says what an agent of the project cannot do yet and the skill needs, and afterwards where it is and how to use it.
  */
+import { startOf as textStart } from '@nexgile/agent-spec/cut'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { lookedFor, written } from '@nexgile/agent-spec/signs'
@@ -172,7 +173,7 @@ export function TakeDialog({ client, skill, one, words, language: first, from, o
   const intoProject = async (to: StudioBranch, base: number) => {
     const body: StudioReadyTakeInto = {
       readyId: skill.id, version: skill.version, language, base, agents, always, ...(wanted !== skill.id && { name: wanted }),
-      message: t('studio.skills.ready.take.message', { title: skill.words[language].title, version: skill.version }).slice(0, STUDIO_PROJECT_LIMITS.message),
+      message: textStart(t('studio.skills.ready.take.message', { title: skill.words[language].title, version: skill.version }), STUDIO_PROJECT_LIMITS.message),
     }
     const saved = await once({ to: to.id, ...body }, (idempotencyKey) => client.call('studio.readySkills.takeInto', { params: { orgId, projectId: to.id }, body }, { idempotencyKey }))
     setDone({ in: 'project', project: project!, branch: to, version: saved.version.version, readers: readers.filter((reader) => agents.includes(reader.id) || always.includes(reader.id)).map(({ id: agent, title: called }) => ({ id: agent, title: called })) })

@@ -1,3 +1,4 @@
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AskedSource } from '@nexgile/agent-spec/studio-link'
 import type { RunEvent } from '../contracts/index.ts'
@@ -15,12 +16,12 @@ const UNKNOWN = { rows: null, bytes: null, readBytes: null, times: null, keys: n
 export function sourcesAsked(pkg: Pick<AgentPackage, 'connections' | 'objects'> | null, asked: readonly Asked[], together: Together | null): AskedSource[] {
   const last = new Map(asked.flatMap((event) => (event.part === undefined ? [] : [[event.part, event] as const])))
   const titled = <T extends { title?: string }>(all: Record<string, T> | undefined, id: string): string => (all && Object.hasOwn(all, id) ? all[id]!.title : undefined) ?? id
-  const connection = (id: string): AskedSource['connection'] => ({ id, title: titled(pkg?.connections?.connections, id).slice(0, 1_000) })
+  const connection = (id: string): AskedSource['connection'] => ({ id, title: startOf(titled(pkg?.connections?.connections, id), 1_000) })
   const sent = (part: string): Pick<AskedSource, 'system' | 'sql' | 'values'> => {
     const event = last.get(part)
     return event ? { system: event.system, sql: event.sql, values: event.values } : { system: null, sql: null, values: null }
   }
-  if (!together) return [...last.values()].filter(({ part }) => !givesNoRow(part!)).sort((a, b) => numberOf(a.part!) - numberOf(b.part!)).map(({ part, connection: id, tables }) => ({ part: part!, connection: connection(id), title: tables.map((table) => titled(pkg?.objects, table)).join(', ').slice(0, 1_000), ...sent(part!), ...UNKNOWN }))
+  if (!together) return [...last.values()].filter(({ part }) => !givesNoRow(part!)).sort((a, b) => numberOf(a.part!) - numberOf(b.part!)).map(({ part, connection: id, tables }) => ({ part: part!, connection: connection(id), title: startOf(tables.map((table) => titled(pkg?.objects, table)).join(', '), 1_000), ...sent(part!), ...UNKNOWN }))
   return together.sources.filter(({ id }) => !givesNoRow(id)).map(({ id, connection: name, title, rows, bytes, readBytes, times, keys, ms }) => ({ part: id, connection: connection(name), title, ...sent(id), rows, bytes, readBytes, times, keys, ms }))
 }
 const numberOf = (part: string): number => Number(part.slice(1))

@@ -10,6 +10,7 @@
  * - There is no tool that approves, that changes a source, or that sends something somewhere. A tool gives a `Deed` back, and whoever runs the agent does it, or not.
  * - Comments and names of a source were written by anybody. They are data, and a comment that speaks to a program is not shown at all (`commentForModel`).
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { linkAcross } from '../across/links-across.ts'
 import type { ThingProposal } from '../across/propose.ts'
 import { sayAgainst, sayFor } from '../across/say-proposal.ts'
@@ -180,7 +181,7 @@ Rules:
     const same = tables.filter((table) => [table.name, placeOf(table)].some((one) => one.toLowerCase() === name.toLowerCase()))
     return same.length === 1 ? this.pool.table(refOf(connection, placeOf(same[0]!))) ?? same[0]! : null
   }
-  noSource = (name: string): Deed => no(`There is no source "${name.slice(0, 60)}". There are: ${[...this.pool.sources.keys()].join(', ')}.`)
+  noSource = (name: string): Deed => no(`There is no source "${startOf(name, 60)}". There are: ${[...this.pool.sources.keys()].join(', ')}.`)
 
   /** A sentence that a page may show, or null. `about`: where its names and numbers have to stand, beside the names of all tables and sources. */
   sentence(value: unknown, max: number, about: readonly (TableDescription | string)[] = [], lines: 'one' | 'many' = 'one'): string | null {
@@ -207,7 +208,7 @@ Rules:
     let room = ANSWER_ROOM
     for (const name of names) {
       const table = this.tableNamed(connection, name)
-      if (!table) { not.push(`${name.slice(0, 100)}: there is no such table`); continue }
+      if (!table) { not.push(`${startOf(name, 100)}: there is no such table`); continue }
       const state = this.pool.stateOf(refOf(connection, placeOf(table)))
       const one = { ...this.shown(table, connection), ...(state !== 'free' && { state: state === 'not_looked' ? 'left out, or nobody looked at it: bring_in takes it in' : STATE[state] }) }
       const size = JSON.stringify(one).length
@@ -234,7 +235,7 @@ Rules:
     for (const words of listOf(args.tables).slice(0, MOST_TABLES)) {
       const name = said(words, 'table')
       const table = this.tableNamed(connection, name)
-      if (!table) { pool.decisions.thrown.invented++; problems.push(`"${name.slice(0, 100)}": there is no such table`); continue }
+      if (!table) { pool.decisions.thrown.invented++; problems.push(`"${startOf(name, 100)}": there is no such table`); continue }
       const ref = refOf(connection, placeOf(table))
       const state = pool.stateOf(ref)
       if (state !== 'free') { problems.push(`${placeOf(table)}: ${STATE[state]}`); continue }
@@ -291,7 +292,7 @@ Rules:
     for (const words of listOf(args.things).slice(0, MOST_TABLES)) {
       const name = said(words, 'thing')
       const thing = pool.thing(name) ?? pool.things.find((one) => [one.name, one.title].some((called) => called?.toLowerCase() === name.toLowerCase()))
-      if (!thing) { pool.decisions.thrown.invented++; problems.push(`"${name.slice(0, 100)}": no such thing was found. There are: ${some(pool.things.map(pool.leadOf))}`); continue }
+      if (!thing) { pool.decisions.thrown.invented++; problems.push(`"${startOf(name, 100)}": no such thing was found. There are: ${some(pool.things.map(pool.leadOf))}`); continue }
       const lead = pool.leadOf(thing)
       if (pool.hasThing(thing)) { problems.push(`${lead}: ${STATE.in_map}`); continue }
       const tables = thing.parts.map(({ table }) => table)
@@ -331,7 +332,7 @@ Rules:
     let out = 0
     for (const words of listOf(args.tables).slice(0, 2 * MOST_TABLES)) {
       const table = this.tableNamed(connection, said(words, 'table'))
-      if (!table) { problems.push(`"${said(words, 'table').slice(0, 100)}": there is no such table`); continue }
+      if (!table) { problems.push(`"${startOf(said(words, 'table'), 100)}": there is no such table`); continue }
       const ref = refOf(connection, placeOf(table))
       if (pool.stateOf(ref) !== 'free') { problems.push(`${placeOf(table)}: ${STATE[pool.stateOf(ref)]}`); continue }
       const why = this.sentence(words.why, 200, [table])
@@ -347,7 +348,7 @@ Rules:
     const problems: string[] = []
     const places = names.flatMap((name) => {
       const table = this.tableNamed(connection, name)
-      if (!table) { problems.push(`"${name.slice(0, 100)}": there is no such table`); return [] }
+      if (!table) { problems.push(`"${startOf(name, 100)}": there is no such table`); return [] }
       const [place, ref] = [placeOf(table), refOf(connection, placeOf(table))]
       const out = this.pool.leftOut.find((one) => one.connection === connection && one.table === place)
       if (this.pool.stateOf(ref) === 'free' || this.pool.stateOf(ref) === 'in_map') { problems.push(`${place}: ${STATE[this.pool.stateOf(ref)]}`); return [] }
@@ -376,7 +377,7 @@ Rules:
     for (const { ref, table } of [from, to]) if (!['free', 'in_map'].includes(pool.stateOf(ref))) return no(`${placeOf(table)}: ${STATE[pool.stateOf(ref)]}.`)
     const [fromColumns, toColumns] = (['from_columns', 'to_columns'] as const).map((name) => (Array.isArray(args[name]) ? args[name] : []).filter((one) => typeof one === 'string'))
     const missing = [...fromColumns!.filter((name) => !columnOf(from.table, name)), ...toColumns!.filter((name) => !columnOf(to.table, name))]
-    if (missing.length > 0 || fromColumns!.length === 0) { pool.decisions.thrown.invented += missing.length; return no(missing.length > 0 ? `There is no column ${missing.map((name) => `"${name.slice(0, 100)}"`).join(', ')}.` : 'Give columns in from_columns.') }
+    if (missing.length > 0 || fromColumns!.length === 0) { pool.decisions.thrown.invented += missing.length; return no(missing.length > 0 ? `There is no column ${missing.map((name) => `"${startOf(name, 100)}"`).join(', ')}.` : 'Give columns in from_columns.') }
     const key = toColumns!.length > 0 ? toColumns! : to.table.primaryKey ?? []
     if (key.length !== fromColumns!.length) return no('Both sides need the same number of columns.')
     return from.connection === to.connection ? this.tryInside(from, to, fromColumns!, key) : this.tryAcross(from, to, fromColumns!, key)

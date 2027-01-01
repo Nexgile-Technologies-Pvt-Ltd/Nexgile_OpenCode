@@ -2,6 +2,7 @@
  * The last look at a pipeline before it goes to the database (KNW-6): it holds the stages and the operators of these lists, and nothing else. None of them writes, runs a
  * program, reads a collection that the question does not name, or says something about the account. Whoever adds one to `pipeline.ts` has to add it here too.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { Beside, type Part } from './documents.ts'
 
 export const STAGES: ReadonlySet<string> = new Set(['$match', '$project', '$set', '$unwind', '$lookup', '$group', '$sort', '$limit'])
@@ -19,7 +20,7 @@ const VARIABLES = /^\$\$(?:t\d+|i\d*|d|f|n|p|s|w|this|value)(?:\.|$)/
 export class NotAllowed extends Error {
   override name = 'NotAllowed'
 }
-const refused = (what: string): never => { throw new NotAllowed(`A question to documents does not have ${what.slice(0, 100)}.`) }
+const refused = (what: string): never => { throw new NotAllowed(`A question to documents does not have ${startOf(what, 100)}.`) }
 
 /** `collections`: the ones that it may read beside its own. */
 export function onlyAsks(stages: ReadonlyArray<{ [name: string]: Part }>, collections: readonly string[]): void {

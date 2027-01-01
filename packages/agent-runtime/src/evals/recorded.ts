@@ -5,6 +5,7 @@
  * What a run asks can be another thing than what was asked in the real case, because the release is another one. So an answer is looked for by
  * what was asked and by when, and what nobody recorded is said in the result of the test.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { example } from '@nexgile/agent-spec/make-tests'
 import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import { type Action, type AgentPackage, answeringConnectionsOf, type DataSchema, durationMs, fitData, HELD_KINDS, type ObjectData, type PackageTest, type Read, type Recorded, sentData } from '@nexgile/agent-spec/schema'
@@ -223,5 +224,5 @@ function likeBefore({ with: asked = {}, gave = null }: Recorded, input: JsonObje
 
 const short = (input: JsonObject): string => {
   const text = JSON.stringify(input)
-  return text.length > LONGEST_NOTE ? `${text.slice(0, LONGEST_NOTE)}…` : text
+  return text.length > LONGEST_NOTE ? `${startOf(text, LONGEST_NOTE)}…` : text
 }

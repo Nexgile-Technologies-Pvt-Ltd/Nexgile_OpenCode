@@ -1,4 +1,5 @@
 /** The functions that read and write texts of other programs: JSON, CSV, base64, addresses, numbers of a language, and the hash of a text. */
+import { startOf } from '../cut/index.ts'
 import { fromBase64, textOf as textOfBytes, toBase64 } from '../release/bytes.ts'
 import { SEPARATORS, readCsvText, writeCsvLine } from './csv-text.ts'
 import { parseDay, parseMoment } from './dates.ts'
@@ -45,7 +46,7 @@ function wantLanguage(arg: CheckedArg | undefined, complain: Complain): void {
   const name = quoted(arg)
   if (name === null || isLanguage(name)) return
   const near = languageLike(name)
-  complain('wrong_arguments', `The numbers of the language "${name.slice(0, 20)}" are not known here. The languages are ${LANGUAGE_NAMES.join(', ')}.${near ? ` Did you mean "${near}"?` : ''}`, arg)
+  complain('wrong_arguments', `The numbers of the language "${startOf(name, 20)}" are not known here. The languages are ${LANGUAGE_NAMES.join(', ')}.${near ? ` Did you mean "${near}"?` : ''}`, arg)
 }
 
 function languageOf(value: Value | undefined, tools: Tools): string {
@@ -73,8 +74,8 @@ function readColumns(source: string, withTypes: boolean): Column[] | { problem: 
     const [, field = '', heading, type = 'text', may] = /^\s*([^=:]*?)\s*(?:=\s*([^:]*?)\s*)?(?::\s*(\w*)\s*(\?)?\s*)?$/.exec(one) ?? []
     if (field === '' || heading === '') return { problem: `The columns are written with a comma between them: ${EXAMPLE}.` }
     if (!withTypes && one.includes(':')) return { problem: 'The type of a column is known here. Write only its name.' }
-    if (!Object.hasOwn(CELLS, type)) return { problem: `"${type.slice(0, 20)}" is no type of a cell. Write one of ${Object.keys(CELLS).join(', ')}.` }
-    if (columns.some((other) => other.field === field || other.heading === (heading ?? field))) return { problem: `The column "${field.slice(0, 60)}" is there twice.` }
+    if (!Object.hasOwn(CELLS, type)) return { problem: `"${startOf(type, 20)}" is no type of a cell. Write one of ${Object.keys(CELLS).join(', ')}.` }
+    if (columns.some((other) => other.field === field || other.heading === (heading ?? field))) return { problem: `The column "${startOf(field, 60)}" is there twice.` }
     columns.push({ field, heading: heading ?? field, type: CELLS[type]!, mayBeEmpty: may === '?' })
   }
   return columns
@@ -209,7 +210,7 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       if (language) wantLanguage(language, complain)
       const read = columnsOf(columns, true, complain) ?? []
       const wrong = read.find(({ field }) => !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(field))
-      if (wrong) complain('wrong_arguments', `"${wrong.field.slice(0, 60)}" cannot be the name of a field. Write a short name and the heading behind it: "part = ${wrong.field.slice(0, 60)}".`, columns)
+      if (wrong) complain('wrong_arguments', `"${startOf(wrong.field, 60)}" cannot be the name of a field. Write a short name and the heading behind it: "part = ${startOf(wrong.field, 60)}".`, columns)
       return { kind: 'list', of: rowOf(read) }
     },
     run: ([value, columns, separator, language], tools) => {

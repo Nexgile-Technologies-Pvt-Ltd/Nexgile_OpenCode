@@ -60,7 +60,7 @@ export interface GitRunning {
 export function gitStream(dir: string, args: readonly string[], call: GitCall = {}): GitRunning {
   const child = start(dir, args, call)
   let stderr = ''
-  child.stderr.on('data', chunk => { if (stderr.length < 64_000) stderr += String(chunk) })
+  child.stderr.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64_000) stderr += text })
   const timer = setTimeout(() => child.kill('SIGKILL'), call.timeoutMs ?? TIMEOUT_MS)
   const done = new Promise<void>((resolve, reject) => {
     child.on('error', error => {

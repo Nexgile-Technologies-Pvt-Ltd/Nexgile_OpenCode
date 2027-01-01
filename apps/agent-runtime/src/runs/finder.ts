@@ -6,6 +6,7 @@ import { PROOFS, PROOFS_OF_RUNS, SEVERITIES, type Severity } from '@nexgile/agen
 import { isSeenLine } from '@nexgile/agent-spec/signs'
 import { startOfDay, endOfDay, windowOf, dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { type AreaTx, LONGEST_TAG, oldestRunAt, type PartOfPackage, RUN_HAS, type RunAsk, type RunChoice, type RunFinder, type RunHas, type RunState, type StarterKind } from '@nexgile/agent-runtime/store'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -42,7 +43,7 @@ const several = <Out>(one: z.ZodType<Out, string>, between: ',' | '\n' = ',') =>
   const parts = [...new Set(text.split(between))]
   const read = parts.map((part) => one.safeParse(part))
   const wrong = read.findIndex(({ success }) => !success)
-  if (wrong >= 0) ctx.addIssue({ code: 'custom', message: `${parts.length > 1 ? `has "${parts[wrong]!.slice(0, 60)}", which ` : ''}${read[wrong]!.error!.issues[0]!.message}` })
+  if (wrong >= 0) ctx.addIssue({ code: 'custom', message: `${parts.length > 1 ? `has "${startOf(parts[wrong]!, 60)}", which ` : ''}${read[wrong]!.error!.issues[0]!.message}` })
   if (parts.length > MOST_VALUES) ctx.addIssue({ code: 'custom', message: `has more than ${MOST_VALUES} values` })
   return read.flatMap(({ data }) => (data === undefined ? [] : [data]))
 })

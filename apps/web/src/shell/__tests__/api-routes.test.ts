@@ -99,8 +99,8 @@ describe('the routes the shell starts with', () => {
 
   test('Studio starts without the checker of its projects: 1.8 MB, which one small function brought before every page', () => {
     const brought = [...loadedWith('studio/routes.tsx')].flatMap(([name, text]) => [...text.matchAll(/^import\s+(?!type\b)[^'";]*\sfrom\s+'@nexgile\/agent-spec(?:\/([\w-]+))?'/gm)].map(([, part = 'all of it']) => `${part} in ${name}`))
-    // the marks around a word that somebody wrote, and nothing that reads a file
-    expect(brought.filter((one) => !one.startsWith('signs in '))).toEqual([])
+    // the marks around a word that somebody wrote, the beginning of a text, and nothing that reads a file
+    expect(brought.filter((one) => !/^(?:signs|cut) in /.test(one))).toEqual([])
     expect(brought).not.toEqual([])
   })
 

@@ -10,6 +10,7 @@
  * The cloud takes the names and the state in two calls. The names go first and the state comes after them, so that a program that is ended between the two
  * leaves the page as narrow as before, or narrower, and never open to somebody whom nobody has named.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, KeptClosed, NotYet } from '../../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { inAnswer, isText, NOTHING_BEGUN, textOrNull } from '../common.ts'
@@ -33,7 +34,7 @@ const groupsById = async (parts: Asks, ids: readonly string[]): Promise<Map<stri
   return [id, (status === 200 ? textOrNull((value as JsonObject).name) : null) ?? id]
 })))
 async function groupCalled(way: Way, parts: Asks, name: string): Promise<Named> {
-  const none = () => new BadInput(`Confluence has no group "${name.slice(0, 200)}", or the account may not see it.`)
+  const none = () => new BadInput(`Confluence has no group "${startOf(name, 200)}", or the account may not see it.`)
   if (way.isCloud) {
     const all = await some<{ id: string; name: string }>(parts, { path: '/rest/api/group/picker', query: { query: name }, each: 200 }, 1, (one) => one.name.toLowerCase() === name.toLowerCase())
     if (!all[0]) throw none()
@@ -51,7 +52,7 @@ const userNamed = ({ userKey, username, displayName }: User): Named => {
 }
 const groupNamed = (name: string): Named => ({ id: `${GROUP}${name}`, name, isGroup: true, key: name })
 async function personCalled(way: Way, parts: Asks, id: string): Promise<Named> {
-  const none = () => new BadInput(`"${id.slice(0, 200)}" is nobody in Confluence. Give the number of a person from "find-people", or a group as "${GROUP}Finance".`)
+  const none = () => new BadInput(`"${startOf(id, 200)}" is nobody in Confluence. Give the number of a person from "find-people", or a group as "${GROUP}Finance".`)
   if (!/^[\w:-]{1,128}$/.test(id)) throw none()
   if (way.isCloud) {
     const name = (await way.named(parts, [{ id, name: null }])).get(id)

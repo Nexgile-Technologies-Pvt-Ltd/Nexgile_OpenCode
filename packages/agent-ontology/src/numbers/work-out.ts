@@ -5,6 +5,7 @@
  * A group that one of them does not have stays: no claims are 0 claims, and an average of nothing is no number. Divided by zero there is no number either,
  * and the line says why.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { backFrom, daysOfPart, linesBack, MOST_LINES_BACK, WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
 import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.ts'
@@ -37,7 +38,7 @@ const keyOf = (keys: readonly (string | null)[]): string => JSON.stringify(keys)
 const read = (text: string | null | undefined): Exact | null => {
   if (text === null || text === undefined) return null
   const exact = exactOf(text)
-  if (exact === null) throw new NoNumber(`A source has answered "${text.slice(0, 40)}" where a number should be.`, 'not_possible', true)
+  if (exact === null) throw new NoNumber(`A source has answered "${startOf(text, 40)}" where a number should be.`, 'not_possible', true)
   return exact
 }
 /** What a function gives over no rows. */

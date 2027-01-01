@@ -6,6 +6,7 @@
  * A worker is one branch of the run with a key of its own, which counts through the whole step: what is done keeps its result after a restart, and
  * nobody does it again.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { PlanStep } from '@nexgile/agent-spec/schema'
 import { formDetails, formShape, USUAL_PLANS } from '@nexgile/agent-spec/schema'
 import {
@@ -417,7 +418,7 @@ class PlannedWork {
   }
 
   private allMissing(stopped: StopOfPlan): string[] {
-    return [...new Set([...this.missing, ...missingIn(this.plan), ...(stopped === 'planner' ? ['Nobody has looked whether this is enough: the last look at the plan has failed.'] : [])])].map((line) => line.slice(0, 2_000)).slice(0, 1_000)
+    return [...new Set([...this.missing, ...missingIn(this.plan), ...(stopped === 'planner' ? ['Nobody has looked whether this is enough: the last look at the plan has failed.'] : [])])].map((line) => startOf(line, 2_000)).slice(0, 1_000)
   }
 
   /** Puts together what is there. When that fails, a person can let it go again, and no worker does anything twice. */

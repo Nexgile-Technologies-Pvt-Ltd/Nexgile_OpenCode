@@ -12,6 +12,7 @@
  * in the same request, and nobody sees it on a page. The search of the cloud is behind by some seconds or minutes. So a new issue is also looked for
  * by its key: Jira counts them, and the next ones are read without the search.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere, KeptClosed, NotAllowed } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
@@ -350,7 +351,7 @@ async function historyOf({ ask, run }: Pick<FunctionParts, 'ask' | 'run'>, issue
 const movedIssues = (way: Way): AppFunction => changes(way, ({ items }) => items.filter(({ field }) => field === 'status').map(({ fromString, toString }) => ({ from: fromString, state: toString })))
 const changedIssues = (way: Way): AppFunction => changes(way, ({ items }) => [{ changes: items.map(({ field, fromString, toString }) => ({ field, from: shortened(fromString), to: shortened(toString) })) }])
 const MOST_OF_A_CHANGE = 2_000
-const shortened = (value: string | null): string | null => (value !== null && value.length > MOST_OF_A_CHANGE ? `${value.slice(0, MOST_OF_A_CHANGE)}…` : value)
+const shortened = (value: string | null): string | null => (value !== null && value.length > MOST_OF_A_CHANGE ? `${startOf(value, MOST_OF_A_CHANGE)}…` : value)
 
 const newComments = (way: Way): AppFunction => async (parts) => {
   const { run, limit } = parts

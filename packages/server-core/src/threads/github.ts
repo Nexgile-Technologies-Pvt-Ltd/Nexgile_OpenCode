@@ -21,6 +21,7 @@
  */
 
 import { spawn } from 'node:child_process'
+import { StringDecoder } from 'node:string_decoder'
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path'
 import type { CheckAt } from '@nexgile/shared/threads/check-at'
 import type { LogReader } from '@nexgile/shared/threads/check-logs'
@@ -93,14 +94,16 @@ export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs
       child.kill('SIGTERM')
       finish({ code: null, stdout, stderr: `${stderr}\nTimed out after ${Math.round(timeoutMs / 1000)} s.`.trim() })
     }, timeoutMs)
+    // an umlaut can lie on the border of two chunks
+    const decoder = new StringDecoder('utf8')
     child.stdout.on('data', (chunk: Buffer) => {
-      if (!onStdout) stdout += chunk.toString()
+      if (!onStdout) stdout += decoder.write(chunk)
       else if (!settled && !onStdout(chunk)) {
         child.kill('SIGTERM')
         finish({ code: 0, stdout, stderr })
       }
     })
-    child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
+    child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text })
     child.on('error', (error: NodeJS.ErrnoException) => {
       const { missing, message } = startFailure(error, cwd)
       finish({ code: null, stdout, stderr: message, missing })

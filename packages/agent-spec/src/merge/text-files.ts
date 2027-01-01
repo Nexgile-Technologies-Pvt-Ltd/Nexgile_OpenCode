@@ -1,6 +1,7 @@
 /** The pieces of the files that are not YAML: a policy file's statements, and the paragraphs of a text for people. */
 
 /** The paragraphs of a text, each with the blank lines before it. A fenced block (``` or ~~~) is one piece, with the blank lines in it. */
+import { startOf } from '../cut/index.ts'
 export function paragraphs(text: string): string[] {
   const pieces: string[] = []
   let piece = ''
@@ -62,5 +63,5 @@ export function statementName(statement: string): string {
   const id = /@id\(\s*"((?:[^"\\]|\\.)*)"\s*\)/.exec(statement)?.[1]
   if (id !== undefined) return id
   const line = lines(statement).find(text => text.trim() !== '' && !text.trimStart().startsWith('//'))
-  return (line ?? statement).trim().slice(0, 120)
+  return startOf((line ?? statement).trim(), 120)
 }

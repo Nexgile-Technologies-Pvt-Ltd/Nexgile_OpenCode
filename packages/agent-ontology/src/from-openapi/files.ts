@@ -3,6 +3,7 @@
  * stand there as they are (`format: binary`, or in 3.1 a `contentMediaType` alone), as Base64 inside of a text (`format: byte`, in 3.1
  * `contentEncoding: base64`), or the whole body has a kind that is no text, such as `application/pdf`.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { PACKAGE_LIMITS, type DataSchema, type TextData } from '@nexgile/agent-spec/schema'
 import { field, textOf, type Fields } from './file.ts'
 import { wordsOf } from './words.ts'
@@ -39,7 +40,7 @@ export function heldBy(schema: Fields, name: string): Held | null {
   const [format, kind, encoding] = [textOf(field(schema, 'format')), textOf(field(schema, 'contentMediaType'))?.toLowerCase() ?? null, textOf(field(schema, 'contentEncoding'))?.toLowerCase() ?? null]
   if (format === 'binary') return { as: 'bytes' }
   if (format === 'byte' || format === 'base64' || encoding === 'base64') {
-    if (kind !== null) return { as: 'base64', why: `The file names its kind, ${kind.slice(0, 100)}.` }
+    if (kind !== null) return { as: 'base64', why: `The file names its kind, ${startOf(kind, 100)}.` }
     const words = wordsOf(name)
     if (words.some((word) => OF_OTHERS.has(word))) return { as: 'text' }
     if (words.some((word) => OF_FILE.has(word))) return { as: 'base64', why: 'It is Base64, and its name says so.' }

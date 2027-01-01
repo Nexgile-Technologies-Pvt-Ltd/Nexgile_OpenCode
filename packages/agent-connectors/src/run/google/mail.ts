@@ -4,6 +4,7 @@
  * Gmail knows no key against repeats. So a mail goes out as a draft first, which only its owner sees: a draft can be sent once, and then it is
  * gone. A line in the head of the mail holds our number, by which a draft and a sent mail are found again.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, AppFile, FunctionParts } from '../index.ts'
@@ -46,7 +47,7 @@ async function labelsNamed(parts: Asks, asked: readonly string[]): Promise<Array
     const found = there.find((one) => one.id === name || one.name.toLowerCase() === name.trim().toLowerCase())
     if (found) return found
     const own = there.filter(({ type }) => type === 'user').map((one) => `"${one.name}"`)
-    throw new BadInput(`This mailbox has no label "${name.slice(0, 100)}". ${own.length === 0 ? 'It has only those of Gmail itself, such as INBOX.' : `It has ${own.slice(0, 50).join(', ')}, and those of Gmail itself, such as INBOX.`}`)
+    throw new BadInput(`This mailbox has no label "${startOf(name, 100)}". ${own.length === 0 ? 'It has only those of Gmail itself, such as INBOX.' : `It has ${own.slice(0, 50).join(', ')}, and those of Gmail itself, such as INBOX.`}`)
   })
 }
 
@@ -168,7 +169,7 @@ async function filesFor(parts: Pick<FunctionParts, 'input' | 'file'>): Promise<A
 /** What an answer needs to stand in the conversation: https://developers.google.com/workspace/gmail/api/guides/threads */
 async function answerTo(parts: Asks, id: string): Promise<{ thread: string; subject: string; head: Array<[string, string]> }> {
   const mail = await mailWith(parts, id, 'metadata')
-  if (mail === null) throw new BadInput(`There is no mail "${id.slice(0, 40)}" to answer.`)
+  if (mail === null) throw new BadInput(`There is no mail "${startOf(id, 40)}" to answer.`)
   const [subject, own] = [headOf(mail, 'Subject') ?? '', headOf(mail, 'Message-ID')]
   const before = headOf(mail, 'References')?.match(/<[^<>\s]+>/g) ?? []
   return {

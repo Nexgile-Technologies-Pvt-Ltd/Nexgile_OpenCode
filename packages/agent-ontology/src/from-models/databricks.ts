@@ -7,6 +7,7 @@
  * A view counts the rows of one table. What is joined to it as `many_to_one` is looked up for each of these rows, so a sum over it is another number than
  * the sum over its own table, and stays out. A table that is joined as `one_to_many` is counted by itself.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { wordsOf } from '../from-sql/names.ts'
 import { addField, columnBehind, lazy, madeBy, onlyDay, Spellings, withRoles, type Field } from './fields.ts'
@@ -126,7 +127,7 @@ export function readDatabricks(files: readonly ModelFile[]): ReadModel {
       const root = groupOf(read.value)
       if (!root || (root.source === undefined && !Array.isArray(root.measures))) { model.left.push({ kind: 'other', name: file.path, place: { file: file.path, at: 'file' }, why: { code: 'no_part' } }); continue }
       const version = filled(root.version)
-      if (version !== undefined && Number(version) >= 2) return refuse('other_version', `"${file.path}" is a metric view of version ${version.slice(0, 20)}, and versions 0.1 and 1.1 are known here.`, { file: file.path })
+      if (version !== undefined && Number(version) >= 2) return refuse('other_version', `"${file.path}" is a metric view of version ${startOf(version, 20)}, and versions 0.1 and 1.1 are known here.`, { file: file.path })
       written.push({ file: file.path, name, isNamed: isSql, before: given.length > 1 ? `${name}: ` : '', root })
     }
   }

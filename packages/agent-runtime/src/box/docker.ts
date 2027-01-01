@@ -4,6 +4,7 @@
  *
  * Whoever reaches a Docker Engine is an administrator of its machine. So only the service of the boxes speaks to it, and never the Runtime.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { connect, isIPv6, type Socket } from 'node:net'
 import { type BoxMaker, BOX_USER, GVISOR_THREADS, type MadeFor, type MakerOptions, memoryOf, NoBox, type OpenBox, OWN_PROCESSES, SHARED, TEMPORARY } from './maker.ts'
 import { SECCOMP, SECCOMP_OF_WORKBENCH } from './seccomp.ts'
@@ -183,7 +184,7 @@ class EngineError extends NoBox {
     } catch {
       // it said nothing that can be read
     }
-    super(/no space left on device/i.test(message) ? 'The disk of Docker is full, so it makes no new box.' : `Docker refused it (${status}): ${message.slice(0, 300)}`)
+    super(/no space left on device/i.test(message) ? 'The disk of Docker is full, so it makes no new box.' : `Docker refused it (${status}): ${startOf(message, 300)}`)
   }
 }
 

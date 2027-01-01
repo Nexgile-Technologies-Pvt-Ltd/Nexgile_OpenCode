@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { Finding } from '@nexgile/agent-spec/check'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { READY } from '@nexgile/agent-spec/judges'
 import { written } from '@nexgile/agent-spec/signs'
@@ -90,7 +91,7 @@ export function JudgesPage({ client, params, place, hrefOf, onMove, onShown, hea
   const titleOf = (name: string) => written(has?.find((one) => one.name === name)?.title ?? judges?.find((one) => one.name === name)?.title ?? name)
 
   const send = async (take: Take, title: string) => {
-    const words = t(take.version !== undefined ? 'studio.judges.message.version' : take.on ? 'studio.judges.message.on' : 'studio.judges.message.off', { title, version: take.version ?? 0 }).slice(0, STUDIO_PROJECT_LIMITS.message)
+    const words = startOf(t(take.version !== undefined ? 'studio.judges.message.version' : take.on ? 'studio.judges.message.on' : 'studio.judges.message.off', { title, version: take.version ?? 0 }), STUDIO_PROJECT_LIMITS.message)
     const body: StudioJudgeTake = { ...take, base: ofProject.value!.version, message: words }
     await once(body, (idempotencyKey) => client.call('studio.judges.use', { params: { orgId, projectId }, body }, { idempotencyKey }))
     setSaid(t(take.version !== undefined ? 'studio.judges.did.version' : take.on ? 'studio.judges.did.on' : 'studio.judges.did.off', { title, version: take.version ?? 0 }))

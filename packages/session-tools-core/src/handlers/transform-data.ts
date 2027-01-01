@@ -120,8 +120,8 @@ export async function handleTransformData(
         child.kill('SIGKILL');
       }, TRANSFORM_DATA_TIMEOUT_MS);
 
-      child.stdout.on('data', (data: Buffer) => { stdout += data.toString(); });
-      child.stderr.on('data', (data: Buffer) => { stderr += data.toString(); });
+      child.stdout.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
+      child.stderr.setEncoding('utf8').on('data', (text: string) => { stderr += text; });
 
       child.on('close', (code) => {
         clearTimeout(killTimer);

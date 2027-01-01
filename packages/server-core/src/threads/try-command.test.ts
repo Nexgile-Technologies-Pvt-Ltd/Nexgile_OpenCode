@@ -32,6 +32,12 @@ describe.skipIf(process.platform === 'win32')('try_command', () => {
     expect(asked[0]).toMatchObject({ command: 'echo out; echo err >&2; exit 3', shell: true, purpose: 'script', cwdReadOnly: true, network: 'blocked', readable: [cwd], sessionId: 'try-1' })
   })
 
+  it('keeps a letter whose bytes come in two pieces', async () => {
+    plain()
+    const ran = await run(String.raw`printf 'Gr\303'; sleep 0.2; printf '\274\303\237e '; printf '\360\237' >&2; sleep 0.2; printf '\221\215' >&2`)
+    expect(ran.output).toBe('Grüße 👍')
+  })
+
   it('ends one that never ends, with everything that it started', async () => {
     plain()
     const began = Date.now()

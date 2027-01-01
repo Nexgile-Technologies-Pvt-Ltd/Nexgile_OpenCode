@@ -1,4 +1,5 @@
 /** Makes a project: its name, and what it begins with, which is nothing, a template (STU-4, TMS-2) or a file (FLW-8). */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { Suspense, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS, type StudioProjectAccessKind, type StudioTextInfo } from '@nexgile/platform-client'
@@ -121,7 +122,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
     setFile(next)
     setReading(isBeingRead)
     setFileProblem(null)
-    const name = nameOf(next?.title ?? '').slice(0, STUDIO_PROJECT_LIMITS.title)
+    const name = startOf(nameOf(next?.title ?? ''), STUDIO_PROJECT_LIMITS.title)
     if (name === '') return
     // The state is set later than this line, and the last suggestion is another one by then
     const last = suggested.current
@@ -149,7 +150,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
         return setBusy(false)
       }
       const files = beginning === 'file' ? file!.files(wanted) : await filesOf(beginning, wanted)
-      const message = beginning === 'file' ? t('studio.asFile.take.message', { name: file!.name }).slice(0, 500) : beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
+      const message = beginning === 'file' ? startOf(t('studio.asFile.take.message', { name: file!.name }), 500) : beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
       const texts = proposed.filter(({ id }) => !without.has(id)).map(({ id, version, proposed: read }) => ({ textId: id, version, read }))
       const body = { title: wanted, files, message, ...(access && { access }), ...(unitId !== undefined && { unitId }), ...(texts.length > 0 && { texts }) }
       const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))

@@ -3,6 +3,7 @@
  * case and what is remembered already. A program then finds the sentence that says each fact, and `AgentMemory.propose` says what becomes of it.
  * Nothing in here can change the answer or let the run fail: without facts, the record says why.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
 import type { AgentMemory, KnownBefore, FoundFact, ProposedAs } from '../agent-memory/index.ts'
 import { type CaseText, hasItsNumbers, saysNo, sentenceWith } from '../agent-memory/facts.ts'
@@ -165,7 +166,7 @@ export function readFacts(answer: string, { kinds, asks }: Pick<StepProposals, '
   const all = (reading.value as unknown as { facts: Array<Omit<SaidFact, 'kind' | 'sort'> & { kind: string | number; sort?: string | number | null }> }).facts
   return all.slice(0, MOST_FACTS).map(({ kind: named, sort, ...rest }): ReadFact => {
     const kind = kindOf(named, kinds)
-    const said: SaidFact = { ...rest, kind: kind ?? String(named).slice(0, 200), text: inOneLine(rest.text), quote: rest.quote.slice(0, 1_000) }
+    const said: SaidFact = { ...rest, kind: kind ?? startOf(String(named), 200), text: inOneLine(rest.text), quote: startOf(rest.quote, 1_000) }
     const leftOut = (why: ReadFact['why']): ReadFact => ({ said, fact: null, why })
     if (kind === null) return leftOut('other_kind')
     if (said.text === '' || said.text.length > LONGEST_FACT) return leftOut('no_text')

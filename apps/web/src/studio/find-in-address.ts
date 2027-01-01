@@ -1,10 +1,11 @@
 /** What somebody looks for in a list stands in the address: it is still there after a reload, and when they come back from what they found (#2215). */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { navigateShell, useShellSearch } from '../shell/router'
 
 /** As long as the fields let a person type. */
 const MOST = 200
-export const wordsIn = (search: string, name: string): string => (new URLSearchParams(search).get(name) ?? '').slice(0, MOST)
+export const wordsIn = (search: string, name: string): string => startOf(new URLSearchParams(search).get(name) ?? '', MOST)
 /** The query with these words in it, and without the name when there are none. Nothing else of it changes. */
 export function withWords(search: string, name: string, words: string): string {
   const query = new URLSearchParams(search)

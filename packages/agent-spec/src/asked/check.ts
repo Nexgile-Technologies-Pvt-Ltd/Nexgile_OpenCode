@@ -2,6 +2,7 @@
  * Holds a query of the model against the map of the company: each table, column, function and link of it. What comes out holds no word of the model that
  * could be anything but a value, a title or the name of something that the map knows, and a program writes the query of the database from it.
  */
+import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import { allOf, type AskedNumber, columnsIn, partsOf } from '../meanings/index.ts'
 import type { Missing } from '../schema/missing.ts'
@@ -441,7 +442,7 @@ class Check {
   }
 
   private column({ expr, as }: AskedQuery['items'][number], isGrouped: boolean, isOpen: boolean): CheckedColumn {
-    const title = as === null ? null : (as.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, 80) || null)
+    const title = as === null ? null : (startOf(as.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim(), 80) || null)
     if (expr.kind === 'all') return this.fail('unexpected', `Name the columns that you need, and not all of them. ${this.scope.used.map((one) => `${one.called} has ${listOf(Object.keys(one.table.fields).filter((name) => (one.table.fields[name]!.agents_may as readonly string[] | undefined)?.includes('show')))}`).join('. ')}.`, expr)
     if (isGrouped && this.isOverRows(expr)) {
       const made = this.outside(expr)
@@ -458,7 +459,7 @@ class Check {
   /** What nobody has a name for is called what it is. */
   private written({ from, to }: Spot): string {
     const words = this.text.slice(from, to).replace(/\s+/g, ' ').trim()
-    return words.length > 60 ? `${words.slice(0, 57)}...` : words
+    return words.length > 60 ? `${startOf(words, 57)}...` : words
   }
   private isPersonal(expr: Expr): boolean {
     // how many there are says nothing about one of them

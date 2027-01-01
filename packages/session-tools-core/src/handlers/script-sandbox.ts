@@ -122,12 +122,12 @@ export async function handleScriptSandbox(
         child.kill('SIGKILL');
       }, timeoutMs);
 
-      child.stdout.on('data', (chunk: Buffer) => {
-        stdout += chunk.toString();
+      child.stdout.setEncoding('utf8').on('data', (text: string) => {
+        stdout += text;
       });
 
-      child.stderr.on('data', (chunk: Buffer) => {
-        stderr += chunk.toString();
+      child.stderr.setEncoding('utf8').on('data', (text: string) => {
+        stderr += text;
       });
 
       child.on('close', (code) => {

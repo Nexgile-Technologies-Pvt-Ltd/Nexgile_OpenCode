@@ -2,6 +2,7 @@
  * "Let an agent ask" (docs/agents/questions.md): somebody chooses an agent and the tables that it may ask, and the project gets the read and the policy for it as
  * one new version. Without this page nobody but who knows the files could let an agent ask the tables of a database.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
@@ -74,7 +75,7 @@ export function AskersPage({ client, params, files, model, version, asked, tryHr
     changed()
     if (!made.ok) return setProblem('tooMany' in made ? t('studio.map.questions.asking.tooMany', { max: formatNumber(made.tooMany) }) : made.problem.message)
     const words = new TextDecoder()
-    const body = { base: version, message: t('studio.map.questions.asking.message', { agent: agent.title }).slice(0, 200), files: news.map(([path, bytes]) => ({ path, content: words.decode(bytes) })), deleted: [] }
+    const body = { base: version, message: startOf(t('studio.map.questions.asking.message', { agent: agent.title }), 200), files: news.map(([path, bytes]) => ({ path, content: words.decode(bytes) })), deleted: [] }
     const now = press()
     setBusy(true)
     try {

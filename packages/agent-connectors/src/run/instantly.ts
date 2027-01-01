@@ -8,6 +8,7 @@
 import { asText } from '../calls/html.ts'
 import { BadInput, ChangedThere, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { LeftOut } from '@nexgile/agent-spec/shown-before'
 import { each, got, isAddress, isSameJson, type Query, sent, textsIn, timeIn } from './asking.ts'
 import { type ChoicesOf, eachOnce, meant, nameOrNumber } from './choices.ts'
@@ -155,7 +156,7 @@ export function zoneFor(zone: string, now: Date): string {
   const same = ALSO_CALLED.find(([, ours]) => ours.toLowerCase() === asked.toLowerCase())?.[0] ?? ZONES.find((one) => one.toLowerCase() === asked.toLowerCase())
   if (same !== undefined) return same
   const clocks = clocksOf(asked, now)
-  if (clocks === null) throw new BadInput(`There is no time zone "${asked.slice(0, 60)}". One is such as Europe/Berlin.`)
+  if (clocks === null) throw new BadInput(`There is no time zone "${startOf(asked, 60)}". One is such as Europe/Berlin.`)
   const other = ZONES.find((one) => clocksOf(one, now) === clocks)
   if (other === undefined) throw new BadInput(`Instantly has no time zone whose clocks show the same as those of ${asked}.`)
   return other
@@ -209,7 +210,7 @@ async function sendersOf(parts: Asks, addresses: readonly string[]): Promise<Acc
   const missing = all.filter((one) => !found.some(({ email }) => email.toLowerCase() === one.toLowerCase()))
   if (missing.length === 0) return found
   const there = (await accountsBy(parts, {}, 20)).all.map(({ email }) => email)
-  throw new BadInput(`Instantly has no mailbox ${missing.map((one) => `"${one.slice(0, 100)}"`).join(', ')}. ${there.length === 0 ? 'There is none yet.' : `There is ${there.join(', ')}.`}`)
+  throw new BadInput(`Instantly has no mailbox ${missing.map((one) => `"${startOf(one, 100)}"`).join(', ')}. ${there.length === 0 ? 'There is none yet.' : `There is ${there.join(', ')}.`}`)
 }
 const isBroken = ({ status = 1 }: Account): boolean => status < 0
 const noteBroken = (parts: Pick<FunctionParts, 'note'>, senders: readonly Account[]): void => {
@@ -377,7 +378,7 @@ const personFrom = (one: JsonObject): JsonObject => {
   const own = (one.fields as Array<{ name: string; value: string }> | undefined) ?? []
   const wrong = own.find(({ name }) => IN_TEXTS.includes(name))
   if (wrong) throw new BadInput(`"${wrong.name}" is no field of your own: Instantly has it already. Give it by its name here, such as "firstName".`)
-  if (!isAddress(String(one.mail).trim())) throw new BadInput(`"${String(one.mail).slice(0, 100)}" is no mail address.`)
+  if (!isAddress(String(one.mail).trim())) throw new BadInput(`"${startOf(String(one.mail), 100)}" is no mail address.`)
   return { email: String(one.mail).trim(), ...Object.fromEntries(OF_LEAD.flatMap(([ours, theirs]) => (isText(one[ours]) ? [[theirs, String(one[ours]).trim()]] : []))), ...(own.length > 0 && { custom_variables: Object.fromEntries(own.map(({ name, value }) => [name.trim(), value])) }) }
 }
 async function peopleToCome(parts: ShowParts): Promise<ShownBefore> {
@@ -458,7 +459,7 @@ async function answerToCome(parts: ShowParts): Promise<ShownBefore> {
   if (kindOf(mail) !== 'came_in' || to === null) throw new BadInput('Only a mail that came in can be answered, and this one went out.')
   const cc = textsIn(input.cc).map((one) => one.trim())
   const wrong = cc.find((one) => !isAddress(one))
-  if (wrong !== undefined) throw new BadInput(`"${wrong.slice(0, 100)}" is no mail address.`)
+  if (wrong !== undefined) throw new BadInput(`"${startOf(wrong, 100)}" is no mail address.`)
   const subject = isText(input.subject) ? input.subject.trim() : /^\s*(re|aw)\s*:/i.test(mail.subject ?? '') ? mail.subject!.trim() : `Re: ${mail.subject ?? ''}`.trim()
   const raw: Reply = { mail: mail.id, talk: textOf(mail.thread_id), to, sender: mail.eaccount, subject }
   return { as: { name: mail.eaccount }, parts: [{ to: [to, ...cc].join(', '), title: subject, text: String(input.text), raw: raw as unknown as JsonObject }], people: 1 + cc.length }
@@ -678,7 +679,7 @@ export const RUN: AppFunctions[string] = {
   async 'check-address'(parts) {
     const { input, known: before, writeDown, now } = parts
     const mail = String(input.mail).trim().toLowerCase()
-    if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+    if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
     const old = await checkBefore(parts, mail)
     // what a try before has paid for is no old check
     if (old) return checkFrom(mail, old, before === null)
@@ -733,7 +734,7 @@ export const SHOW: AppShows[string] = {
   'answer-to-come': answerToCome,
   async 'what-a-check-costs'(parts) {
     const mail = String(parts.input.mail).trim()
-    if (!isAddress(mail)) throw new BadInput(`"${mail.slice(0, 100)}" is no mail address.`)
+    if (!isAddress(mail)) throw new BadInput(`"${startOf(mail, 100)}" is no mail address.`)
     return { parts: [{ to: mail }], facts: [{ kind: 'costs', value: parts.known === null && (await checkBefore(parts, mail.toLowerCase())) !== null ? '0 credits' : '1 credit' }] }
   },
 }

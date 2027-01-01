@@ -173,7 +173,7 @@ function gitWithFile(dir: string, args: string[], fd: number, way: 'in' | 'out',
       closeSync(fd)
       done({ ok: code === 0, code, stderr: stderr.trim() || problem })
     }
-    child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk })
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { if (stderr.length < 64 * 1024) stderr += text })
     child.on('error', error => finish(null, error.message))
     child.on('close', (code, signal) => finish(code, signal ? `git ${args[0]} was stopped (${signal})` : code === 0 ? '' : `git ${args[0]} failed`))
   })
@@ -686,12 +686,12 @@ export class ThreadWorktrees {
         done({ state: 'failed', output, at: new Date().toISOString() })
         return
       }
-      const add = (chunk: Buffer) => {
-        output += chunk.toString()
+      const add = (text: string) => {
+        output += text
         if (output.length > 4 * 16_000) output = output.slice(-2 * 16_000)
       }
-      child.stdout?.on('data', add)
-      child.stderr?.on('data', add)
+      child.stdout?.setEncoding('utf8').on('data', add)
+      child.stderr?.setEncoding('utf8').on('data', add)
       const kill = () => {
         try {
           if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
@@ -707,7 +707,7 @@ export class ThreadWorktrees {
         setTimeout(() => finish('timed_out'), SETUP_KILL_GRACE_MS).unref?.()
       }, timeoutMs)
       child.on('error', (error) => {
-        add(Buffer.from(`${childStartFailure(error, cwd)}\n`))
+        add(`${childStartFailure(error, cwd)}\n`)
         finish('failed')
       })
       child.on('close', (code) => {

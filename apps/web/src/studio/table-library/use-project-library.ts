@@ -1,3 +1,4 @@
+import { startOf } from '@nexgile/agent-spec/cut'
 import { useCallback, useRef } from 'react'
 import { STUDIO_PROJECT_LIMITS, type StudioDecisionTableInfo, type StudioDecisionTableTake, type StudioProjectDecisionTable, type StudioProjectDecisionTables } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
@@ -37,7 +38,7 @@ export function useProjectLibrary(client: StudioClient, { orgId, projectId }: { 
 
 export type TakeInto = (table: Pick<StudioDecisionTableInfo, 'id' | 'title'> & { version: number }, conflicts?: StudioDecisionTableTake['conflicts'], onRefused?: (error: unknown) => void) => void
 
-const messageOf = (t: TFunction, name: string, version: number) => t('studio.tableLibrary.take.message', { name, version }).slice(0, STUDIO_PROJECT_LIMITS.message)
+const messageOf = (t: TFunction, name: string, version: number) => startOf(t('studio.tableLibrary.take.message', { name, version }), STUDIO_PROJECT_LIMITS.message)
 
 /** After a press that nobody answered: the project has this version by now, and after `replace` nothing of its own in it. */
 export const hasTaken = (tables: readonly StudioProjectDecisionTable[], { tableId, version, conflicts }: Pick<StudioDecisionTableTake, 'tableId' | 'version' | 'conflicts'>): boolean =>

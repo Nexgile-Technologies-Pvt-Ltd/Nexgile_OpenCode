@@ -3,6 +3,7 @@
  * administrator has said which labels, relations and properties agents may see, and what they are called. Nothing else of it is ever read, and nothing
  * is written. A thing of ours and a node of theirs are the same one when the administrator has said that their kinds are the same, and both have one name.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { GraphReads } from './said.ts'
 import type { Json } from '../../contracts/index.ts'
 import type { GraphLine } from '../../search/stores/index.ts'
@@ -66,7 +67,7 @@ export interface TheirParts {
 /** More names than what one step may look for. */
 export class TooMany extends Error {}
 
-const written = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value)).slice(0, LONGEST)
+const written = (value: unknown): string => startOf(typeof value === 'string' ? value : typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value), LONGEST)
 const shown = (names: readonly string[], values: unknown): Shown => Object.fromEntries((values as unknown[]).flatMap((value, at) => (value === null || value === undefined ? [] : [[names[at]!, written(value)]])))
 const listed = (item: string, names: readonly string[]): string => `[${names.map((name) => `${item}.${quoted(name)}`).join(', ')}]`
 

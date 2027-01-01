@@ -7,6 +7,7 @@
  * whatever ends in the middle, the step goes on with the folder as it was after the last finished command, and no finished one is done again. When the box
  * itself has ended in the middle of a command, the agent hears that, and decides.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { packageNameProblem, type PackagesFrom, USUAL_WORKBENCH, type Workbench } from '@nexgile/agent-spec/schema'
 import { markAsData } from '../agent-step/data-text.ts'
 import type { WroteFile } from '../agent-step/write-step.ts'
@@ -645,7 +646,7 @@ export class StoredWorkbenches {
     for (const [nth, id] of numbers.entries()) {
       const file = found.get(id)
       if (!file) {
-        left.push(`There is no file with the number ${id.slice(0, 100)} in this case.`)
+        left.push(`There is no file with the number ${startOf(id, 100)} in this case.`)
         continue
       }
       if (isHiddenFromAgents(file)) {
@@ -1074,7 +1075,7 @@ export class StoredWorkbenches {
         const says = texts?.[String(one.number)] ?? (why === null ? `${one.repository} lies in /work/${one.folder}.` : `${one.repository} could not be fetched.`)
         // it holds the last words of Git, and those of the server in them
         told.push(why === null ? says : `${one.repository} could not be fetched. What was said about it:\n${markAsData('Git', says)}`)
-        await keepRepository(tx, at, why === null ? one : { ...one, why: texts === null ? 'It could not be fetched.' : says.slice(0, 1_000) }, caseKey)
+        await keepRepository(tx, at, why === null ? one : { ...one, why: texts === null ? 'It could not be fetched.' : startOf(says, 1_000) }, caseKey)
         now.acts++
         await this.write(tx, scope, `workbench.did:${at.step}:fetch:${times}:${one.number}`, SYSTEM, {
           type: 'workbench.did', v: 1, step: at.step, number: now.acts, act: 'fetch_repository', on: one.repository, with: null, folder: `/work/${one.folder}`, end: why === null ? 'done' : 'failed', code: null, says, output: null, outputBytes: 0, receipt: null,
@@ -1617,7 +1618,7 @@ function netWords(net: readonly BenchNet[]): { reached: string[]; refused: Array
     if (one.kind === 'repository_refused') refused.set(one.repository, one.why)
   }
   const loaded = new Map(net.flatMap((one) => (one.kind === 'package' ? [[`${one.of} ${one.name} ${one.version}`, { from: one.of, name: one.name, version: one.version, digest: one.digest, bytes: one.bytes, because: one.because }] as const] : [])))
-  const all = [...refused].slice(0, MOST_NAMED).map(([what, why]) => ({ what: what.slice(0, 300), why: why.slice(0, 300) }))
+  const all = [...refused].slice(0, MOST_NAMED).map(([what, why]) => ({ what: startOf(what, 300), why: startOf(why, 300) }))
   return {
     reached, refused: all, loaded: [...loaded.values()],
     sentences: [

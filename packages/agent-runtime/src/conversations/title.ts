@@ -1,4 +1,5 @@
 /** The title of a conversation, made from its first message by a program. */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { signsIn } from '../content-checks/signs.ts'
 
 const LONGEST = 60
@@ -16,7 +17,7 @@ export function titleOf(message: string): string {
   const signs = signsIn(line)
   /** The same place, or the beginning of the sign in which it is. */
   const outside = (at: number): number => signs.find(({ start, end }) => start < at && at < end)?.start ?? at
-  const whole = line.slice(0, outside(letters.length))
+  const whole = startOf(line, outside(letters.length))
   const space = whole.length < letters.length ? whole.length : outside(whole.lastIndexOf(' '))
   // a word that is longer than half of the title is cut in the middle, as in a language without spaces
   return `${(space > LONGEST / 2 ? whole.slice(0, space) : whole).replace(/[\s,;:.–-]+$/, '')}…`

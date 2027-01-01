@@ -5,6 +5,7 @@
  * The model proposes and code decides. A new number is taken only from a column that leads to another row of its own table and of which a sentence or the words of the column speak, because a column
  * that names the parent company looks the same. Several rows are one only when a sentence of the company says so.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { idOfName, type MapForNumbers } from '@nexgile/agent-spec/meanings'
 import { keyFields, type BusinessObject, type MapThing, type ObjectField, type Source, type ThingPart } from '@nexgile/agent-spec/schema'
 import { sentenceOf } from '../../across/with-model.ts'
@@ -95,7 +96,7 @@ export function readRows(json: Record<string, unknown>, given: RowsGiven, data: 
   const { map } = given
   const names = shownNames(map)
   const said = new Map(given.sentences.map(({ id, text: words, word }) => [id, `${word}. ${words}`]))
-  const wordOf = (value: unknown): string => (typeof value === 'string' ? value.trim().slice(0, 200) : '')
+  const wordOf = (value: unknown): string => (typeof value === 'string' ? startOf(value.trim(), 200) : '')
   const sentencesOf = (value: unknown): string[] => (Array.isArray(value) ? value.slice(0, 10).flatMap((id) => said.get(wordOf(id)) ?? []) : [])
   const columnOf = (object: BusinessObject, value: unknown): string | null => { const name = wordOf(value); const field = names.field(object, name.slice(name.lastIndexOf('.') + 1)); return field !== null && isShown(object.fields[field]!) ? field : null }
   const own = ownLinks(given)

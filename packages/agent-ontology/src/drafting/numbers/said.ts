@@ -9,6 +9,7 @@
  *
  * What could not be taken goes back to the model once, each with its reason.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { closest, parseExpression, type Expr } from '@nexgile/agent-spec/expr'
 import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, nameOfId, objectPlace, placeId, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
 import { isSeveralRows, keyFields, leadingPart, type BusinessObject, type MapThing, type ObjectField, type PackageNumber } from '@nexgile/agent-spec/schema'
@@ -87,7 +88,7 @@ const CURRENCY = /^[A-Z]{3}$/
 /** They change how a number is written and not what it counts: a percent, hours in place of days, cents. */
 const SCALES: ReadonlySet<number> = new Set([0, 1, 7, 12, 24, 60, 100, 1_000, 3_600, 1_000_000])
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
-const wordOf = (value: unknown, most = 600): string => (typeof value === 'string' ? value.trim().slice(0, most) : '')
+const wordOf = (value: unknown, most = 600): string => (typeof value === 'string' ? startOf(value.trim(), most) : '')
 /** `order_line.product.cost`. What stands in quotes stays. */
 const CHAIN = /"(?:[^"\\]|\\.)*"|(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){2,}/g
 /** `is_test == "yes"`, as people of other programs write it. */
@@ -321,7 +322,7 @@ class Reader {
     }
     if (!isFormula) this.isAsked(parsed(now), home)
     const read = parseExpression(now, { inRows: true, ofTables: home.thing !== null })
-    if (!read.ok) return stop(`${isFormula ? '"formula"' : '"where"'}: ${read.problem.message.slice(0, 300)}`)
+    if (!read.ok) return stop(`${isFormula ? '"formula"' : '"where"'}: ${startOf(read.problem.message, 300)}`)
     return { text: now, expr: read.expr, names: namesInText(now, { over: home.thing ? 'thing' : 'object', isFormula }) ?? [] }
   }
   /**

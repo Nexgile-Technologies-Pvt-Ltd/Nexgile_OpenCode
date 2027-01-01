@@ -3,6 +3,7 @@
  * package before and after with the way that did best. Everything that is known is told as soon as it is, so whoever goes on after a stop pays for
  * nothing twice, and a try whose money is used up shows what is there.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { applyEdits, differs, IMPROVE_LIMITS as L, type ImproveOrder, type ImproveReport, type ImproveState, type TriedRun, type TriedTest, type Way, worthOf } from '@nexgile/agent-spec/improve'
 import { JUDGE_ROLE, type JudgeResult, toldTo } from '@nexgile/agent-spec/judges'
@@ -278,7 +279,7 @@ class Try {
   }
 }
 
-const titleOf = (title: string): string => title.slice(0, 200)
+const titleOf = (title: string): string => startOf(title, 200)
 /** From 0 to 100, on whatever scale it was said. */
 const shareOf = ({ result, least, most }: { result: number; least: number; most: number }): number => Math.round(((result - least) / (most - least)) * 1000) / 10
 

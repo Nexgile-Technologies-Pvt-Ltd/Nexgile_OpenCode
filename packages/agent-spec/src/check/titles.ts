@@ -2,6 +2,7 @@
  * SAME_TITLE: what a person tells apart by its title has the same one: two choices of a field, two fields beside each other, two ways of a
  * step, and two actions, agents or workflows. The ids are different, so for a program everything is right.
  */
+import { startOf } from '../cut/index.ts'
 import { filePath, type DataSchema, type FormField, type ProblemPath } from '../schema/index.ts'
 import { asRead } from '../signs/index.ts'
 import { type Add, HERE } from './finding.ts'
@@ -28,7 +29,7 @@ export function checkTitles(known: Known, add: Add): void {
       }
       add({
         code: 'SAME_TITLE', file, path,
-        message: `The ${what} "${first.id}" and "${id}" are both called "${title.slice(0, 80)}". ${who} cannot tell them apart.`,
+        message: `The ${what} "${first.id}" and "${id}" are both called "${startOf(title, 80)}". ${who} cannot tell them apart.`,
         fix: `Give "${id}" another title ${HERE}, or "${first.id}"${first.file === file ? '' : ` in ${first.file}`}: the words by which a person knows which one is meant.`,
       })
     }

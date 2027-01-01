@@ -168,13 +168,13 @@ export async function executeScriptAction(
     let settled = false;
     let abortKillTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const capture = (current: string, chunk: Buffer): string =>
+    const capture = (current: string, text: string): string =>
       current.length >= OUTPUT_CAPTURE_MAX_BYTES
         ? current
-        : (current + chunk.toString('utf-8')).slice(0, OUTPUT_CAPTURE_MAX_BYTES);
+        : (current + text).slice(0, OUTPUT_CAPTURE_MAX_BYTES);
 
-    child.stdout?.on('data', (chunk: Buffer) => { stdout = capture(stdout, chunk); });
-    child.stderr?.on('data', (chunk: Buffer) => { stderr = capture(stderr, chunk); });
+    child.stdout?.setEncoding('utf8').on('data', (text: string) => { stdout = capture(stdout, text); });
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { stderr = capture(stderr, text); });
 
     // SIGTERM at timeout; SIGKILL if the process traps it and lingers.
     const termTimer = setTimeout(() => {

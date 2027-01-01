@@ -2,6 +2,7 @@
  * The words of the email with a report of the use (SEE-4, #2197). It goes to people who may see the use of the area, so it says the numbers of the whole
  * at once; the lines are in its file. In the language that the settings name for this report.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { UseSums } from '../store/index.ts'
 import type { CsvLanguage } from './csv.ts'
 import type { PlannedReport } from './planned.ts'
@@ -106,5 +107,5 @@ export function letterOf(about: LetterAbout): { subject: string; text: string } 
     `${words.page}\n${link}`,
     isTest ? words.test : `${words[each](at)} ${words.why}`,
   ].join('\n\n')
-  return { subject: `${name}: ${inWords}`.slice(0, 250), text: `${text}\n` }
+  return { subject: startOf(`${name}: ${inWords}`, 250), text: `${text}\n` }
 }

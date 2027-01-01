@@ -4,6 +4,7 @@
  */
 import type { GroupBy, GraphFilter, GraphKind } from '@nexgile/agent-ontology/graph'
 import { FIRST_KINDS, GRAPH_KINDS } from '@nexgile/agent-ontology/graph'
+import { startOf } from '@nexgile/agent-spec/cut'
 
 export const STATES = ['draft', 'tested', 'approved', 'outdated'] as const
 export type GraphState = (typeof STATES)[number]
@@ -62,7 +63,7 @@ export function wantedOf(search: string, usual: GroupBy | null = null): Wanted {
     isAlone: given.get('alone') === '1',
     way: from && to && KEY.test(from) && KEY.test(to) ? { from, to } : null,
     isList: given.get('view') === 'list',
-    words: (given.get('q') ?? '').slice(0, 200),
+    words: startOf(given.get('q') ?? '', 200),
   }
 }
 /** The same as text, without what is as at the beginning. */

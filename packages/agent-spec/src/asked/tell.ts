@@ -3,6 +3,7 @@
  * question. A company has more columns than a model reads, so the others stand there by their names, and the model can look one of them up. Everything here
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
+import { startOf } from '../cut/index.ts'
 import { rightsOf, splitsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
@@ -259,7 +260,7 @@ function tellLink({ tables }: Askable, { from, to, many, when }: AskableLink): s
 /** What is known of a table that is not told in full. */
 function nameLine(askable: Askable, { id, name, title, description, also: words }: AskableTable): string {
   const numbers = [...askable.numbers.filter((one) => one.table === id), ...acrossOf(askable, id)].map((one) => one.title)
-  const short = description === null ? '' : ` ${description.length > 160 ? `${description.slice(0, 157)}...` : description}`
+  const short = description === null ? '' : ` ${description.length > 160 ? `${startOf(description, 157)}...` : description}`
   return `${name}: ${title}.${short}${also(words)}${numbers.length > 0 ? ` Numbers: ${numbers.join(', ')}.` : ''}`
 }
 

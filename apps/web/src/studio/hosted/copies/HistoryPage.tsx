@@ -2,6 +2,7 @@
  * Every backup, restore, update and export of a hosted Runtime, `/o/:orgSlug/studio/runtimes/hosted/copies` (RDY-7, docs/agents/hosted-runtime.md#backups-and-restore): four lists with the newest first, each searched by a
  * day, a name, a reason or a version. What was deleted stays in the list with the time at which nothing of it was left: that is the proof. Everybody who sees Studio may read it.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Search } from 'lucide-react'
@@ -159,7 +160,7 @@ const historyPath = (orgSlug: string, of: StudioHostedHistoryOf, find = ''): str
 }
 export const askedList = (search: string): { of: StudioHostedHistoryOf; find: string } => {
   const query = new URLSearchParams(search)
-  return { of: STUDIO_HOSTED_HISTORY.find((one) => one === query.get('of')) ?? 'copies', find: (query.get('find') ?? '').slice(0, 100) }
+  return { of: STUDIO_HOSTED_HISTORY.find((one) => one === query.get('of')) ?? 'copies', find: startOf(query.get('find') ?? '', 100) }
 }
 
 export function HistoryView({ client, orgId, orgSlug, of, find }: { client: StudioClient; orgId: string; orgSlug: string; of: StudioHostedHistoryOf; find: string }) {

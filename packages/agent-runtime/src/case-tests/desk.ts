@@ -6,6 +6,7 @@
  * - Restart: everything stands in the database. A test that was on its way goes again, and Studio knows it by its number.
  * - Cancel: rejects with the reason of `signal`, and nothing was changed.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { randomUUID } from 'node:crypto'
 import { type AgentPackage, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/input-files.ts'
@@ -384,7 +385,7 @@ const plainRight = (right: Right, { state: { pieces } }: MadeUpCase): Right => {
 const titleOf = (pkg: AgentPackage, { shape, state: { pieces } }: MadeUpCase, { isAsItWas, text }: Right): string => {
   const plain = partsOf(text).map((part) => (typeof part === 'string' ? part : pieces[part]!.made)).join('').replace(/\s+/g, ' ').trim()
   const [sentence = ''] = /^.*?[.!?](?=\s|$)/.exec(plain) ?? [plain]
-  return isAsItWas || sentence === '' ? titleOfCase(pkg, shape.workflow) : sentence.length <= 120 ? sentence.replace(/\.$/, '') : `${sentence.slice(0, 119).replace(/\s+\S*$/, '')}…`
+  return isAsItWas || sentence === '' ? titleOfCase(pkg, shape.workflow) : sentence.length <= 120 ? sentence.replace(/\.$/, '') : `${startOf(sentence, 119).replace(/\s+\S*$/, '')}…`
 }
 
 /** Whether what a person says can be said of this case. */

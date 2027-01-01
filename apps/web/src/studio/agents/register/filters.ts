@@ -7,6 +7,7 @@
  * A to Z, so the same filters are always the same address. The addresses of the page before it go on working: `?stage=works` says the same as
  * `?state=works`.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import { manyOf, noteFilterOf, registryKeyOf, STUDIO_REGISTRY_LIMITS as L, STUDIO_VALUES_LIMITS as V, StudioRegistryFilters, type StudioRegistryColumn, type StudioRegistryItem } from '@nexgile/platform-client'
 import { studioAgentsPath } from '../../paths'
 
@@ -30,7 +31,7 @@ export function filtersOf(query: string): Filters {
   const params = new URLSearchParams(query)
   if (!params.has('state') && params.has('stage')) params.set('state', params.get('stage')!)
   const { search: _search, sort, columns, ...rest } = StudioRegistryFilters.shape
-  const found: Array<[string, unknown]> = [['search', (params.get('search') ?? '').slice(0, 200)]]
+  const found: Array<[string, unknown]> = [['search', startOf(params.get('search') ?? '', 200)]]
   const order = sort.safeParse(params.get('sort') ?? undefined)
   if (order.success) found.push(['sort', order.data])
   const seen = new Set(params.getAll('columns').filter((column) => columns.safeParse(column).success))
