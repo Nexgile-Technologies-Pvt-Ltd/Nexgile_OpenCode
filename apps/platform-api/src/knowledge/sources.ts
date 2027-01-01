@@ -456,6 +456,8 @@ export async function renameSource(tx: OrgTx, ctx: KnowledgeContext, actor: Know
  */
 export async function deleteSource(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string): Promise<void> {
   await lockKnowledge(tx)
+  // before its files, as whoever lists their readers does: that one names the source and then changes the files
+  await tx.named('knowledge.sources.delete_lock')`select 1 from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for update`
   const source = await requireSource(tx, sourceId)
   if (source.state !== 'disconnected') requireApiSource(source.kind)
   if (source.kind !== API_SOURCE && ruleOf(source.readersRule) !== 'everyone') {
@@ -610,7 +612,7 @@ export async function filePushed(tx: OrgTx, sourceId: string, externalId: string
       left join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
       left join objects o on o.id = v.object_id and o.org_id = v.org_id
     where f.org_id = ${tx.orgId} and f.source_id = ${sourceId} and f.external_id = ${externalId} and f.status <> 'deleted'
-    for update of f`
+    for no key update of f`
   return row ?? null
 }
 

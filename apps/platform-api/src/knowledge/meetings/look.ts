@@ -32,6 +32,7 @@ import { BusyProblem, ConnectionProblem } from '../connections/kinds.ts'
 import type { ConnectionDeps } from '../connections/service.ts'
 import { findConnection } from '../connections/store.ts'
 import type { KnowledgeContext } from '../files.ts'
+import { lockKnowledge } from '../lock.ts'
 import { enqueueMeetingsLook, MEETINGS_DUE_JOB, MEETINGS_LOOK_JOB } from '../queue.ts'
 import { SignInNeeded } from '../systems/people.ts'
 import { digestOf, type MeetingsOfPerson, type MeetingThere, type Participant, type TranscriptPart } from './place.ts'
@@ -368,6 +369,7 @@ export async function lookFor(deps: LookDeps, who: Who, signal: AbortSignal): Pr
     return deps.db.withOrg(
       orgId,
       async (tx) => {
+        await lockKnowledge(tx)
         const row = await lockArrival(tx, userId, meeting.id)
         if (row?.state !== meeting.state || row.isPrivate) return 'not_taken'
         const refused = await tx.readFilesAs('platform', () => takeIntoProject(tx, deps.knowledge, actor, place, row, url, now()))

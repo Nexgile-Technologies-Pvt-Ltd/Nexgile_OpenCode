@@ -72,7 +72,7 @@ export async function goneOriginals(tx: OrgTx, run: SyncRun, limit: number): Pro
 export async function withdrawGone(tx: OrgTx, run: SyncRun & { confirmed?: boolean }, why: ReadonlyMap<string, KnowledgeWithdrawalReason>, now: Date): Promise<WithdrawalOutcome> {
   const { runId, sourceId } = run
   const [source] = await tx.named('knowledge.sync.question')<{ open: boolean }>`
-    select withdrawal_id is not null as open from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for update`
+    select withdrawal_id is not null as open from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for no key update`
   const back = await tx.named('knowledge.sync.back')`
     update knowledge_files f set source_missing = null, withdrawn_reason = case when f.withdrawn_at is not null then f.withdrawn_reason end
     where f.org_id = ${tx.orgId} and f.source_id = ${sourceId} and f.source_missing is not null
@@ -113,7 +113,7 @@ async function askedFiles(tx: OrgTx, sourceId: string): Promise<number> {
 export async function answerWithdrawal(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeWithdrawalBody, may: SourceRights = {}): Promise<{ source: KnowledgeSource; files: number }> {
   await lockKnowledge(tx)
   const [source] = await tx.named('knowledge.sync.question')<{ projectId: string | null; withdrawalId: string | null }>`
-    select project_id as "projectId", withdrawal_id as "withdrawalId" from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for update`
+    select project_id as "projectId", withdrawal_id as "withdrawalId" from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for no key update`
   if (!source) throw new ApiError('not_found')
   if (source.withdrawalId === null) throw new ApiError('conflict', 'Nothing is asked about this source.', { details: { reason: 'withdrawal_answered' } })
   if (source.withdrawalId !== body.id.toLowerCase()) throw new ApiError('conflict', 'The files the question is about changed. Read it again.', { details: { reason: 'withdrawal_changed' } })

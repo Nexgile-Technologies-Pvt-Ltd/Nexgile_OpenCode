@@ -123,7 +123,7 @@ async function candidates(tx: OrgTx, after: string, limit: number, sourceId: str
 async function lockUnchanged(tx: OrgTx, file: Candidate): Promise<{ projectId: string | null; report: unknown; personalData: string | null } | null> {
   const [row] = await tx.named('knowledge.reconvert.lock')<{ status: string; currentVersion: number; documentId: string | null; projectId: string | null }>`
     select status, current_version as "currentVersion", document_id as "documentId", project_id as "projectId"
-    from knowledge_files where id = ${file.fileId} and org_id = ${tx.orgId} for update`
+    from knowledge_files where id = ${file.fileId} and org_id = ${tx.orgId} for no key update`
   if (!row || row.status !== 'ready' || row.currentVersion !== file.version || row.documentId !== null) return null
   const [version] = await tx.named('knowledge.reconvert.version')<{ converterVersion: number | null; report: unknown; personalData: string | null }>`
     select converter_version as "converterVersion", reading_report as report, personal_data as "personalData"

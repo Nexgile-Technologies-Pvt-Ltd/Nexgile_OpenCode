@@ -40,7 +40,7 @@ const PLAN = (tx: OrgTx) => tx.fragment`
 
 export async function readPlan(tx: OrgTx, projectId: string, planId: string, opts: { lock?: boolean } = {}): Promise<PlanRow | null> {
   const rows = await tx.named('specs.parity.plan')<PlanRow>`
-    select ${PLAN(tx)} from parity_plans p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${planId} ${opts.lock ? tx.fragment`for update` : tx.fragment``}`
+    select ${PLAN(tx)} from parity_plans p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = ${planId} ${opts.lock ? tx.fragment`for no key update` : tx.fragment``}`
   return rows[0] ?? null
 }
 

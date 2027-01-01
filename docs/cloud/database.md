@@ -3174,6 +3174,13 @@ Channels in use:
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The
   cure is the order: whoever changes several rows takes them in the order in which everybody else does.
+- A row that is read first and changed later is held `for no key update`. `for update` is for a row that **goes** in this transaction, and for one
+  that nobody may name meanwhile: with it everybody waits who stores a row that refers to it, such as the source of a requirement that an
+  agent writes while the file is only read again. In Knowledge, `knowledge/__tests__/holds.test.ts` names the few places that hold a file or
+  a source `for update`, each with its reason.
+- The order in Knowledge: `knowledge.lock` (the organisation's files and bytes), then the source, its run, the run's items, the file, its versions,
+  and the count of the storage last. A job that changes only its run and later the source holds the source first (`holdSource`), and bytes for a file that
+  is here are stored with `lockKnowledgeOf(fileId)`: storing them counts first and looks at the file afterwards.
 - Each transaction sets `jit` to `off`, whatever the server's setting is. PostgreSQL has it on by default and then
   compiles each statement whose estimated cost is above 100,000. A statement with row policies, such as
   `knowledge.search`, is above that also with a handful of rows: compiling took 1 to 4 s, the search itself 20 to

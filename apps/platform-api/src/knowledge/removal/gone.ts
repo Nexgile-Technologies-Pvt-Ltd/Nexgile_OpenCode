@@ -39,7 +39,7 @@ export async function setDeleteAfter(tx: OrgTx, ctx: KnowledgeContext, actor: Kn
   await lockKnowledge(tx)
   const [source] = await tx.named('knowledge.removal.rule')<{ projectId: string | null; kind: string; connected: boolean; days: number | null }>`
     select project_id as "projectId", kind, connection_id is not null and state in ('active', 'paused') as connected, delete_after_days as days
-    from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for update`
+    from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for no key update`
   if (!source) throw new ApiError('not_found')
   if (source.kind === API_SOURCE) throw new ApiError('conflict', 'A script deletes its files itself.', { details: { reason: 'source_not_synced' } })
   // without its connection nobody says any more what is gone; a rule can still be taken away
@@ -65,7 +65,7 @@ async function removeSome(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, sourc
     select s.delete_after_days as days, s.synced_at as "syncedAt" from knowledge_sources s
     where s.id = ${sourceId} and s.org_id = ${tx.orgId} and s.delete_after_days is not null and s.connection_id is not null and s.state in ('active', 'paused')
       and not exists (select 1 from knowledge_sync_runs r where r.org_id = s.org_id and r.source_id = s.id and r.finished_at is null and not (r.preview and r.confirmed_at is null))
-    for update of s`
+    for no key update of s`
   if (!source) return 0
   const days = Number(source.days)
   // the day it was gone is the database's clock: the later of the two decides

@@ -70,7 +70,7 @@ export interface PictureFile {
 /** The live file, or null; a note that people write in the editor has no pictures. */
 export async function pictureFile(tx: OrgTx, fileId: string, opts: { lock?: boolean } = {}): Promise<PictureFile | null> {
   // the file alone is locked: its versions are written under this lock
-  if (opts.lock) await tx.named('knowledge.pictures.lock')`select id from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for update`
+  if (opts.lock) await tx.named('knowledge.pictures.lock')`select id from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} for no key update`
   const rows = await tx.named('knowledge.pictures.file')<Omit<PictureFile, 'pictures'> & { pictures: unknown }>`
     select f.id, f.project_id as "projectId", f.name, f.status, v.version, v.content_type as "contentType",
       case when f.document_id is null then v.pictures else '[]'::jsonb end as pictures

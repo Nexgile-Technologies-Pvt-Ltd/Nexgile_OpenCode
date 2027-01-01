@@ -54,7 +54,7 @@ export async function storeLanguages(tx: OrgTx, fileId: string, languages: reado
 /** Reads the file's stored chunks again; answers how many changed, or null when the file is gone. */
 export async function rereadFile(tx: OrgTx, fileId: string): Promise<number | null> {
   // the ingest job, a person's change and this one wait for each other
-  const locked = await tx.named('knowledge.languages.lock')`select 1 from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for update`
+  const locked = await tx.named('knowledge.languages.lock')`select 1 from knowledge_files where id = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' for no key update`
   if (locked.length === 0) return null
   const chunks = await tx.named('knowledge.languages.chunks')<{ id: string; headingText: string; text: string; configs: string[] | null }>`
     select id::text as id, heading_text as "headingText", text, search_configs as configs from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId} order by ordinal`

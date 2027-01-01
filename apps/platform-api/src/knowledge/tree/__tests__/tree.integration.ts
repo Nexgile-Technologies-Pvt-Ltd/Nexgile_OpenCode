@@ -16,6 +16,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { KNOWLEDGE_NAME_MAX_CHARS, KnowledgeTreeLevel, KnowledgeTreeMoved, KnowledgeTreePage } from '@nexgile/platform-client'
+import { lockKnowledge } from '../../lock.ts'
 import { checkMove } from '../place.ts'
 import { treeWorld, type Ref, type TreeWorld } from './world.ts'
 
@@ -377,6 +378,26 @@ describe('two at once', () => {
     const got = await Promise.all([t.move(at(page.file.id), inside(box)), t.move(at(page.file.id), inside(box)), t.move(at(page.file.id), inside(box), undefined, 'eddie')])
     expect(got.map((r) => r.status)).toEqual([200, 200, 200])
     expect(await t.names(box)).toEqual(['Moved twice'])
+  })
+
+  test('a page is deleted while somebody changes its folder: it waits with nothing in its hands that the change goes on to', async () => {
+    const page = await t.page('Goes at once')
+    const below = await t.page('Stays below', at(page.file.id))
+    let gone: ReturnType<TreeWorld['call']> | undefined
+    await t.w.t.db.withOrg(t.A, async (tx) => {
+      await lockKnowledge(tx)
+      await tx.named('test.changes_folder')`select 1 from knowledge_folders where id = ${below.folderId} for no key update`
+      gone = t.call('pia', 'DELETE', t.org(`/knowledge/${page.file.id}`))
+      for (let i = 0; ; i++) {
+        const [waiting] = (await t.w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }]
+        if (waiting.n > 0) break
+        if (i > 400) throw new Error('the page did not wait')
+        await Bun.sleep(25)
+      }
+      expect(await tx.named('test.changes_page')`select 1 from knowledge_files where id = ${page.file.id} for no key update`).toHaveLength(1)
+    }, { files: 'platform' })
+    expect((await gone!).status).toBe(204)
+    expect(await t.names(below.folderId)).toEqual(['Stays below'])
   })
 
   test('a move that fails in the middle changes nothing', async () => {

@@ -47,7 +47,7 @@ export async function setOriginals(
 ): Promise<OriginalsChange> {
   await lockKnowledge(tx)
   const [source] = await tx.named('knowledge.originals.source')<{ id: string; projectId: string | null; kind: string; state: string; originals: KnowledgeOriginals }>`
-    select id, project_id as "projectId", kind, state, originals from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for update`
+    select id, project_id as "projectId", kind, state, originals from knowledge_sources where id = ${sourceId} and org_id = ${tx.orgId} for no key update`
   if (!source || source.kind === API_SOURCE) throw new ApiError('not_found')
   const answer = async (more: Omit<OriginalsChange, 'source'>): Promise<OriginalsChange> => ({ source: await getSource(tx, sourceId, { connects: true, decides: true }), ...more })
   if (source.originals === originals) return answer({ changed: false, files: 0, bytes: 0 })

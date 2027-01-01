@@ -960,7 +960,7 @@ export async function updateRepository(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const at = new Date(ctx.now())
   const [row] = await tx.named('specs.repository.lock')<{ gitRepositoryId: string; agentReads: AgentReads | null }>`
     select git_repository_id as "gitRepositoryId", agent_reads as "agentReads" from spec_project_repositories
-    where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId} for update`
+    where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId} for no key update`
   if (!row) throw new ApiError('not_found')
   if (row.agentReads === input.agentReads) return
   if (input.agentReads === 'kept_open') {
