@@ -13,7 +13,10 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statfsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type PlatformClient, PlatformApiError, PluginRulesToHold, type Routes } from '@nexgile/platform-client'
+// The whole client, with the shapes of all its answers, comes only when the cloud is asked
+import type { PlatformClient, Routes } from '@nexgile/platform-client'
+import { PlatformApiError } from '@nexgile/platform-client/errors'
+import { PluginRulesToHold } from '@nexgile/platform-client/schemas/org-plugins'
 import { repositoryKey } from '@nexgile/shared/chat-moves/addresses'
 import { alignListedPlugins, getPluginRecord, hasPluginRules, joinPluginRules, listOwnPluginFolders, type PluginRules, type PluginRuleSource } from '@nexgile/shared/plugins'
 import { PluginCopies, type PluginToHold, removeCopies } from '@nexgile/shared/plugins/copies'
