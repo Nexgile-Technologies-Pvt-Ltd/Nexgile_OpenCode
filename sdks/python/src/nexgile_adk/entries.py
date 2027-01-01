@@ -509,7 +509,8 @@ def ask_tables(
     adds to a conversation can be asked too, by that person alone: ``about`` may then be ``[]``.
 
     With ``across`` one question may ask several sources: these connections beside ``connection``. ``things`` are those of
-    ``nexgile_adk.things`` that it can be about, and of each one the parts come along that lie in these connections.
+    ``nexgile_adk.things`` that it can be about, with the numbers over them, and of each one the parts come along that lie in
+    these connections. A thing can lie in ``connection`` alone: then ``across`` is not needed.
     """
     used = Used()
     asked: Json = written(

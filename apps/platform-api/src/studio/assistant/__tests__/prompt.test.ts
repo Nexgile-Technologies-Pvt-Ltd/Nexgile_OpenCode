@@ -147,7 +147,7 @@ describe('what a new session of the assistant is told', () => {
   test('one thing in several systems and the words of the company are written only where the company map is offered, or where the package has some (CMP-2)', () => {
     const [on, off] = [PROJECT, without('map')].map((project) => assistantPrompt(project, [person('The customer of the CRM is the one of the ERP.')])) as [string, string]
     for (const words of ['  - things: ', 'it is one thing: a file in ontology/things/', 'never make up a rule for a key']) expect([words, on.includes(words), off.includes(words)]).toEqual([words, true, false])
-    expect(off).toContain('files in ontology/things/ and ontology/words/, the field "thing" of a link and of a number, and "key_rule" of a link. propose_package_change does not take a file that has one.\n')
+    expect(off).toContain('files in ontology/things/, ontology/matches/ and ontology/words/, the field "thing" of a link and of a number, and "key_rule" of a link. propose_package_change does not take a file that has one.\n')
     expect(assistantPrompt({ ...without('map'), files: [...PROJECT.files, 'ontology/things/customer.yaml'] }, [person('Hi')])).toContain('  - things: ')
   })
 

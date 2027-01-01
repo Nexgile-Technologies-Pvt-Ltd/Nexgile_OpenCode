@@ -719,7 +719,7 @@
                 "pattern": "^[a-z0-9][a-z0-9-]*$",
                 "maxLength": 64
               },
-              "description": "Only beside \"across\": the things of several sources that a question can be about, such as [customer]. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked."
+              "description": "The things that a question can be about, such as [customer], with the numbers over them. Of each one the parts come along that lie in the connections of this read. What lies in another source is not asked."
             },
             "given_tables": {
               "type": "boolean",

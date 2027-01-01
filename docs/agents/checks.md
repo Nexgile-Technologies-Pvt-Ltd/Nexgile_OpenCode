@@ -1898,6 +1898,27 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** Nobody has said one right answer of the number "turnover", so nothing shows when it is worked out in a wrong way.
 - **Repair:** Add "known" to ontology/numbers/turnover.yaml: the days of a time that is over ("from" and "to"), and the answer that finance or its owner has for them ("is").
 
+### NUMBER_NOT_ASKED
+
+**A warning.** A number is worked out over a thing of the map, and no read names this thing. No agent is told that the number is there. Whoever asks for it gets a sum that the model made up by itself, with other rows than those that count, and the answer does not look wrong.
+
+`ontology/numbers/bills.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: bills
+-title: Number of bills
+-thing: bill
+-formula: count()
+-known: { is: "12" }
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** The number "bills" is worked out over the thing "bill", and no read names this thing. So no agent has the number, also not with the read "ask-company", which can ask its table.
+- **Repair:** Add "bill" to "things" in ontology/reads/ask-company.yaml, or delete the number when nobody asks for it.
+
 ### EXAMPLE_NOT_USED
 
 **A warning.** The query of an example names something that agents may not ask about, or that is not there any more. An example is a pattern for later questions. One that cannot be asked is told to no agent, so the questions that it answered well can go wrong again, and nobody sees why.

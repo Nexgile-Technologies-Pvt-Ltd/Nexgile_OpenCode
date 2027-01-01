@@ -593,7 +593,7 @@ interface QueryCall {
 interface QuestionCall {
   /** The business objects that a question can be about. Each of them says in "questions" which rows a role sees. `[]` beside `givenTables`. */
   question: readonly Ref<ObjectEntry>[]
-  /** Beside `across`: the things of several sources that a question can be about. Of each one the parts come along that lie in the connections of this read. */
+  /** The things that a question can be about, with the numbers over them. They can lie in `connection` alone. Of each one the parts come along that lie in the connections of this read. */
   things?: readonly Ref<ThingEntry>[]
   /** The other connections that one question may ask, by their names. Without it a question goes to one database. */
   across?: readonly string[]
