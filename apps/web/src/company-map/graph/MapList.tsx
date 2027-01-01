@@ -124,16 +124,17 @@ export function MapList({ graph, folded, by, words, more, all, chosen, near, nam
   )
 }
 
+/** A finger presses all of the row: the name reaches over it, and the links in it lie above that. */
 function ListRow({ row: { key, entry, line, isPart, sources, about }, signs, joined, isOpen, boxes, names, hrefOf }: { row: Row; signs: readonly string[]; joined: Joined | undefined; isOpen: boolean; boxes: ReadonlyMap<string, GraphBox>; names: Names | undefined; hrefOf(key: string): string }) {
   const { t } = useTranslation()
   const Icon = KIND_ICON[entry.kind]
   const id = useId()
   const end = (of: string): { key: string; title: string; state: GraphEntry['state'] } => ({ key: of, title: nameOf(boxes.get(of)!.entry), state: boxes.get(of)!.state })
   return (
-    <li className={`flex min-w-0 items-start gap-2.5 px-4 py-2 data-[open]:bg-accent-tint ${isPart ? 'ps-10' : ''}`} data-list-row={key} data-open={isOpen || undefined}>
+    <li className={`relative flex min-w-0 items-start gap-2.5 px-4 py-2 data-[open]:bg-accent-tint ${isPart ? 'ps-10' : ''}`} data-list-row={key} data-open={isOpen || undefined}>
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
       <div className="min-w-0 flex-1">
-        <ShellLink dir="auto" href={hrefOf(key)} aria-describedby={`${id}what ${id}state`} aria-current={isOpen ? 'true' : undefined} className="text-label font-medium hover:text-accent wrap-anywhere">{nameOf(entry)}</ShellLink>
+        <ShellLink dir="auto" href={hrefOf(key)} aria-describedby={`${id}what ${id}state`} aria-current={isOpen ? 'true' : undefined} className="text-label font-medium hover:text-accent wrap-anywhere pointer-coarse:after:absolute pointer-coarse:after:inset-0">{nameOf(entry)}</ShellLink>
         <p id={`${id}what`} className="text-label-sm text-secondary wrap-anywhere">{[kindWord(t, entry.kind), ...sources.map((source) => among(sourceWord(source, names))), ...joinedWords(t, joined)].join(', ')}</p>
         {signs.length > 0 && <p dir="auto" className="text-label-sm text-accent wrap-anywhere" data-list-signs="">{signs.join(', ')}</p>}
         {line && <p className="text-label-sm"><Sentence line={{ ...line, entry: undefined }} from={end(line.from)} to={end(line.to)} at={null} hrefOf={hrefOf} /></p>}
