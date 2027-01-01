@@ -317,7 +317,8 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined)
     type: isMade ? String(row.base ?? 'a type of the company') : `${base}${sized ? `(${length ?? 'max'})` : base === 'decimal' || base === 'numeric' ? `(${asNumber(row.precision)},${scale})` : ''}`,
     nullable: row.nullable !== false,
     ...(kind === 'text' && length !== null ? { maxLength: length } : {}),
-    ...(kind === 'text' && row.letter_order && isAnyCaseOnSqlServer(String(row.letter_order)) ? { anyCase: true as const } : {}),
+    // a text without a limit has no index, and the two old types of it not even an equal sign
+    ...(kind === 'text' && length !== null && row.letter_order && isAnyCaseOnSqlServer(String(row.letter_order)) ? { anyCase: true as const } : {}),
     ...(base === 'bigint' || (kind === 'integer' && ['decimal', 'numeric'].includes(base)) ? { big: true } : {}),
     ...(base === 'decimal' || base === 'numeric' ? digitsOf(kind, scale) : {}),
     ...(row.counted === true || /^\(*next value for/i.test(String(row.filled ?? '')) ? { counted: true } : {}),

@@ -18,6 +18,8 @@ const ID = '00000000-0000-4000-8abc-'
 const SAME = { whole: 'bigint', padded: 'char(12)', short: 'varchar(40)' }
 /** Whose row it is. */
 const MAIL = { mysql: 'varchar(80)', mariadb: 'varchar(80)', sqlserver: 'nvarchar(80)', postgresql: 'varchar(80)', oracle: 'varchar2(80)' } as const
+/** A text of any length. Such a type can have no index, and in the old ones of SQL Server not even an equal sign. */
+const MEMO = { mysql: 'longtext', mariadb: 'longtext', sqlserver: 'ntext', postgresql: 'text', oracle: 'clob' } as const
 /** The columns with the number of a row, and their types. */
 const TYPES: Record<Engine, Record<string, string>> = {
   // the type in which capitals do not count stands in a schema, and no question looks there by itself
@@ -56,7 +58,7 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
   const name = columnIn(engine, 'numbered')
   let own = Object.keys(TYPES[engine])
   const column = (field: string): string => columnIn(engine, field)
-  const fields = Object.fromEntries(['row_no', 'mail', ...own].map((field) => [field, { type: field === 'row_no' ? 'integer' : 'string', column: column(field), nullable: true, agents_may: ['show', 'group', 'join'] }]))
+  const fields = Object.fromEntries(['row_no', 'mail', 'memo', ...own].map((field) => [field, { type: field === 'row_no' ? 'integer' : 'string', column: column(field), nullable: true, agents_may: ['show', 'group', 'join'] }]))
   const objects = { numbered: { title: 'Numbered', table: `x.${name}`, key: ['row_no'], fields, questions: { connection: 'c', time_zone: 'UTC', rows: [{ who: 'all', all: true }] } } }
   const OWN_ROWS = rowsFor({ ...objects.numbered, questions: { ...objects.numbered.questions, rows: [{ who: 'role:rep', where: 'mail == ${person.email}' }] } } as never, ['rep'])!.where
   const askable = askableOf({ objects, links: {}, numbers: {}, examples: {} } as never, ['numbered'], () => true)
@@ -79,8 +81,8 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
     values.loose = values.short!
     const mail = engine === 'oracle' || engine === 'postgresql' ? "'Rep_' || i || '@Acme.test'" : "concat('Rep_', i, '@Acme.test')"
     const [wide, filler] = engine === 'oracle' ? ['varchar2(900)', "rpad('x', 900, 'x')"] : ['varchar(900)', engine === 'sqlserver' ? "replicate('x', 900)" : "repeat('x', 900)"]
-    await server.run(`create table ${place} (${sql.quoted(column('row_no'))} int, ${own.map((field) => `${sql.quoted(column(field))} ${TYPES[engine][field]!}`).join(', ')}, ${sql.quoted(column('mail'))} ${MAIL[engine]}, ${sql.quoted(column('filler'))} ${wide})`)
-    await server.run(`insert into ${place} select i, ${own.map((field) => values[field]!).join(', ')}, ${mail}, ${filler} from ${COUNTED[engine]}`)
+    await server.run(`create table ${place} (${sql.quoted(column('row_no'))} int, ${own.map((field) => `${sql.quoted(column(field))} ${TYPES[engine][field]!}`).join(', ')}, ${sql.quoted(column('mail'))} ${MAIL[engine]}, ${sql.quoted(column('memo'))} ${MEMO[engine]}, ${sql.quoted(column('filler'))} ${wide})`)
+    await server.run(`insert into ${place} select i, ${own.map((field) => values[field]!).join(', ')}, ${mail}, ${mail}, ${filler} from ${COUNTED[engine]}`)
     await server.run(`insert into ${place} (${sql.quoted(column('row_no'))}) values (0)`)
     for (const field of own) await server.run(`create index ${engine === 'oracle' ? `"${server.schema}".` : ''}by_${field} on ${place} (${sql.quoted(column(field))})`)
     // where capitals count in a column, the company makes the index for the small letters
@@ -182,6 +184,8 @@ export function byNumberTests(engine: Engine, start: () => Promise<MeaningsServe
       for (const person of ['repx17@acme.test', 'rep_17@acme', 'rep_17@acme.tests', 'rép_17@acme.test', '%', 'rep_17 @acme.test']) expect([person, firstOf(await opened.connection.query(...asked(write('row_no < 5000', undefined, person))))]).toEqual([person, []])
       // and whoever asks for a name in small letters finds it in the same way
       expect(await rowsOf("lower(mail) in ('rep_17@acme.test', 'rep_18@acme.test')")).toEqual([17, 18])
+      // the same words in a text of any length, where no index helps
+      expect([await rowsOf("lower(memo) = 'rep_17@acme.test'"), await rowsOf("memo = 'Rep_17@Acme.test'"), await rowsOf("memo = 'rep_17@acme.test'")]).toEqual([[17], [17], await plainly('memo', 'rep_17@acme.test')])
       if (engine !== 'postgresql') return
       const loose = write("lower(loose) = 'zug-17'")
       expect(firstOf(await opened.connection.query(...asked(loose)))).toEqual([17])
