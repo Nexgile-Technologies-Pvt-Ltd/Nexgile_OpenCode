@@ -2,7 +2,7 @@
 import { PERMISSION_MODE_ORDER, type PermissionMode } from '@nexgile/shared/agent/mode-types'
 import { THINKING_LEVEL_IDS, type ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 
-export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'setup', 'doctor', 'cloud', 'update', 'help', 'version'] as const
+export const COMMANDS = ['resume', 'sessions', 'login', 'logout', 'config', 'mcp', 'acp', 'setup', 'doctor', 'cloud', 'update', 'help', 'version'] as const
 export type CommandName = (typeof COMMANDS)[number]
 
 export interface Args {
@@ -170,6 +170,7 @@ const pages: Record<string, string[]> = {
     'nexgile logout [provider]      Sign out of Nexgile Cloud, or take the key of a provider away',
     'nexgile config                 Look at the settings, or change one',
     'nexgile mcp                    The sources: list, add, remove, test',
+    'nexgile acp                    Speak the Agent Client Protocol to an editor (Zed, Neovim, JetBrains …)',
     'nexgile setup                  Take over what you have in other tools',
     'nexgile doctor                 Look whether everything works on this computer',
     'nexgile cloud                  Threads in Nexgile Cloud: start, watch, answer, and bring their change here',
