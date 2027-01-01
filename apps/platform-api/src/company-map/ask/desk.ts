@@ -68,7 +68,7 @@ const COUNT_WITH_MAP: Tool = {
       value_column: textOrNull('The column with the number, as it is called in query. null: there is only one.'),
       label_column: textOrNull('The column that says what each row is. null: the one by which query groups.'),
       series_column: textOrNull('Only when query groups by two columns: the one that gets a colour, which is the one with fewer values.'),
-      row: { type: 'string', enum: ['last', 'first', 'all'], description: 'Which row has the number: the last (the newest period), the first (the largest), or all when several numbers were asked for. One row: last.' },
+      row: { type: 'string', enum: ['last', 'first', 'all', 'how_many'], description: 'Which row has the number: the last (the newest period), the first (the largest), or all when several numbers were asked for. One row: last. how_many: the number is how many rows come back, such as one row for each customer that HAVING leaves.' },
       check_column: textOrNull('The column of check_query with the number. null: there is only one.'),
       unit: textOrNull('What is counted, as one or two words in the language of the question, when the map says no unit. Without a number.'),
       period: textOrNull('The time that the number is about, in the language of the question, for example "November 2026". null: it is about now, or each row says it.'),
@@ -144,6 +144,7 @@ People of the organisation have written down and approved what their words and n
 4. Use count, with the SQL of one source, only for what the map does not have. The card then says that the number is not out of the company map.
 5. When a count is refused, you are told why. Put it right and count again. When the map says that two meanings are possible, or the question can mean two of its numbers, use ask_back.
 6. What the map names as giving no answer now: call count_with_map with it all the same, or cannot_answer with stopped. The app then says why there is no number. Never work it out in another way.
+7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
 What follows about notes, statements and a second way is for count, and for what you add up yourself.`
 
 const about = (hasMap: boolean): string => [

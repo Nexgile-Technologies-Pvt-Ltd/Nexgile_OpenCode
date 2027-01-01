@@ -16,6 +16,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, compare, day, not, Rows, typeOf } from './rows.ts'
 import { found, listOf, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { objectsOf, openNote, placeOf } from './things.ts'
+import { wordsFor } from './words.ts'
 
 /** So many sums are asked for one question. Each of them is a question to a source, and some are two. */
 const MOST_SUMS = 24
@@ -340,7 +341,7 @@ class Numbers {
     this.keyColumns.push({ ...column, how: null, digits: null, number: null, from: { key: this.keys.length } })
     return this.keys.push({ ...made, spot: expr }) - 1
   }
-  private keyOf(expr: AskedExpr): Omit<Key, 'spot'> & { column: Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal'> } {
+  private keyOf(expr: AskedExpr): Omit<Key, 'spot'> & { column: Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal' | 'words'> } {
     const ofOwnDay = (part: DaySplit): ReturnType<Numbers['keyOf']> => {
       this.needsDays(expr)
       return { key: { kind: 'part', part, field: OWN_DAY }, of: 'own day', column: { title: `${part[0]!.toUpperCase()}${part.slice(1)}`, kind: part, unit: null, isPersonal: false } }
@@ -360,7 +361,7 @@ class Numbers {
     const type = typeOf(column.field, column.used) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
     if (type.is === 'day') return ofDay('day', column)
     const at = this.fieldAt(column)
-    return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is === 'number' ? (type.money?.currency ?? null) : null, isPersonal: column.field.personal === true } }
+    return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is === 'number' ? (type.money?.currency ?? null) : null, isPersonal: column.field.personal === true, ...wordsFor(column.field) } }
   }
 
   private column({ expr, as, from, to }: AskedQuery['items'][number], isOpen: boolean): CheckedColumn {

@@ -286,7 +286,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   /** The same through the map: as many sources as it needs, each with the rights of this person. */
   async function countMapPlan(plan: asked.Plan, { isAgain, mark }: { isAgain: boolean; mark: string }) {
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: null, plan, notes: mark }))
-    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain }, signal), { forMs: OUTAGE_MS })
+    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain }, signal), { forMs: OUTAGE_MS })
     signal.throwIfAborted()
     if (!('card' in counted)) return counted
     q.onPart?.(counted.part)
@@ -519,7 +519,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       }
       const named = new Set((Array.isArray(args.notes) ? args.notes : []).flatMap((one) => (typeof one === 'string' ? [shortId(one)] : [])))
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)
-      const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true }
+      const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true, ...(args.row === 'how_many' && { isCount: true as const }) }
       q.emit({ step: { do: 'count', source: null } })
       const counted = await countMapPlan(plan, { isAgain: false, mark })
       if ('no' in counted) {
@@ -533,7 +533,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       }
       const { card, numbers, days } = counted
       if (numbers.length === 0 && check === null && said('no_check') === null) return { tell: 'No number of the company stands in query: you count by yourself. Count it in a second way too, in check_query. When there is none, say in no_check why.' }
-      if (isWrittenDown(countsOf(query, numbers), card.value, null)) { isUnsure = true; return { tell: 'The number stands in your query itself, so nothing was counted. Let the sources count it.' } }
+      if (isWrittenDown(plan.isCount ? `select count(*) from (${query})` : countsOf(query, numbers), card.value, null)) { isUnsure = true; return { tell: 'The number stands in your query itself, so nothing was counted. Let the sources count it.' } }
       const unseen = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? unseenIn(query.replace(/\bduring\s*\([^)]*\)/gi, ' '), seen) : []
       if (unseen.length > 0) {
         isToldOfZero = true

@@ -42,6 +42,14 @@ describe('a query about a number over several sources', () => {
     expect([keys, isGrouped, tables.map(({ id }) => id), used.numbers, order]).toEqual([[{ kind: 'field', field: 't0.region' }], true, ['customer'], ['claims-per-thousand', 'turnover', 'orders'], [{ by: { key: 0 }, isDescending: false }]])
   })
 
+  test('brings what people call each value of the column that splits it', () => {
+    const map = company()
+    const { account } = map.objects
+    const field = { ...account!.fields.region!, value_words: [{ word: 'The north', values: ['North'] }, { word: 'Everywhere', values: ['North', 'South'] }] } as typeof account.fields.region
+    const question = checkQuestion('SELECT region, turnover FROM customer GROUP BY region', askable({ ...map, objects: { ...map.objects, account: { ...account!, fields: { ...account!.fields, region: field } } } }), TODAY)
+    expect(question.ok && question.question.columns.map(({ words }) => words)).toEqual([{ North: 'The north' }, undefined])
+  })
+
   test('has months by the own day of each sum, and days in words', () => {
     expect(wanted("SELECT date_trunc('month'), claims_per_thousand FROM customer WHERE during('last quarter', 'last quarter, a year before') GROUP BY 1")).toEqual([{ id: 'claims-per-thousand', day: 'month', days: ['2026-07-01/2026-09-30', '2025-07-01/2025-09-30'] }])
     // of a single sum the column with its day is that day

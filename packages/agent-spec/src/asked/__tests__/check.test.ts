@@ -7,6 +7,17 @@ const where = (text: string, today = TODAY) => read(asked(`select count(*) from 
 const columns = (text: string) => asked(text).columns.map(({ title, kind, unit, how }) => [title, kind, unit, how])
 const formulas = (text: string) => asked(text).columns.map(({ from }) => ('formula' in from ? read(from.formula) : `key ${from.key}`))
 
+test('a column that groups brings what people call each of its values, and no word for several of them', () => {
+  const of = (query: string, map = ASKABLE) => asked(query, map).columns.map(({ words }) => words)
+  expect(of('select region, count(*) from order group by region')).toEqual([{ DE: 'Germany', AT: 'Austria', CH: 'Switzerland', FR: 'France', IT: 'Italy', NL: 'the Netherlands' }, undefined])
+  expect(of('select state, count(*) from order group by state')).toEqual([undefined, undefined])
+  const { order } = FIGURES.objects
+  const value_words = [{ word: 'Austria', values: ['AT'] }, { word: 'The Alps', values: ['AT'] }, { word: 'Nobody', values: ['__proto__'] }]
+  const own = askableOf({ ...FIGURES, objects: { ...FIGURES.objects, order: { ...order!, fields: { ...order!.fields, region: { ...order!.fields.region!, value_words } } } } } as typeof FIGURES, TABLES, TODAY)
+  const [words] = of('select region, count(*) from order group by region', own)
+  expect(Object.entries(words!).sort()).toEqual([['AT', 'Austria'], ['__proto__', 'Nobody']])
+})
+
 describe('what may be asked', () => {
   test('is approved and valid on this day, and has "questions"', () => {
     expect(ASKABLE.tables.map(({ name }) => name)).toEqual(['order', 'order_line', 'customer', 'product', 'invoice', 'complaint'])
@@ -317,7 +328,9 @@ describe('groups and order', () => {
 test('nothing of the query stands in what comes out but values, titles and names of the map', () => {
   const question = asked("select o.region as r, turnover from \"sales orders\" as o join clients c where c.name = 'zz1' group by o.market")
   const texts: string[] = []
-  JSON.stringify(question, (key, value: unknown) => { if (typeof value === 'string' && key !== 'value' && key !== 'title' && key !== 'today') texts.push(value); return value })
+  JSON.stringify(question, (key, value: unknown) => { if (typeof value === 'string' && key !== 'value' && key !== 'title' && key !== 'today') texts.push(value); return key === 'words' ? undefined : value })
+  // what people call the values of a column comes out of the map too
+  expect(question.columns[0]!.words).toEqual(Object.fromEntries(FIGURES.objects.order!.fields.region!.value_words!.toReversed().flatMap(({ word, values }) => (values.length === 1 ? [[values[0], word]] : []))))
   for (const one of texts) expect(one).toMatch(/^(t\d(\.[a-z_]+)?|[a-z-]+|==|!=|>=|<=|and|EUR)$/)
 })
 

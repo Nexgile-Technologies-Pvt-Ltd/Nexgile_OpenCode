@@ -12,6 +12,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
+import { wordsFor } from './words.ts'
 
 export type DayPart = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarter_of_year' | 'month_of_year' | 'weekday' | 'day_of_month'
 /** What each row has, or each group of rows. */
@@ -42,6 +43,8 @@ export interface CheckedColumn {
   number: string | null
   /** The place of a key, or a formula over the functions `sum`, `average`, `min`, `max`, `count` and `count_different`. */
   from: { key: number } | { formula: Expr }
+  /** What people call its values, where the map has a word for one value alone: `web` for 10. For whoever reads the answer, and never for whoever works on with it. */
+  words?: Readonly<Record<string, string>>
 }
 export interface CheckedTable {
   /** `t0`, `t1`, … */
@@ -414,7 +417,7 @@ class Check {
     return this.keys.push(key) - 1
   }
 
-  private keyOf(expr: AskedExpr, isGroup: boolean): { key: CheckedKey } & Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal'> {
+  private keyOf(expr: AskedExpr, isGroup: boolean): { key: CheckedKey } & Pick<CheckedColumn, 'title' | 'kind' | 'unit' | 'isPersonal' | 'words'> {
     const right = isGroup ? 'group' : 'show'
     if (expr.kind === 'case') return { key: this.choice(expr), title: '', kind: 'text', unit: null, isPersonal: false }
     const part = dayPartOf(this.rows, expr)
@@ -428,7 +431,7 @@ class Check {
       const type = typeOf(field, used) ?? this.fail('not_allowed', `"${name}" holds several values in one row, and a line of an answer has one.`, expr)
       const kind = type.is === 'day' ? (field.type === 'string' && field.format === 'date-time' && !isGroup ? 'time' : 'day') : type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is
       const unit = type.is === 'number' ? (type.money?.currency ?? (type.money?.holder != null ? (this.fixed.get(type.money.holder) ?? null) : null)) : null
-      return { key: kind === 'day' ? { kind: 'part', part: 'day', field: path } : { kind: 'field', field: path }, title: field.title ?? name, kind, unit, isPersonal: field.personal === true }
+      return { key: kind === 'day' ? { kind: 'part', part: 'day', field: path } : { kind: 'field', field: path }, title: field.title ?? name, kind, unit, isPersonal: field.personal === true, ...wordsFor(field) }
     }
     if (isGroup) return this.fail('not_allowed', 'A line stands for a column, for a part of a day such as date_trunc(\'month\', order_day), or for a CASE with texts.', expr)
     const { expr: made, type } = this.rows.numberIn(expr)

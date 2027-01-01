@@ -8,7 +8,7 @@ import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/
 import { addMember, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { HERE } from '../../../data-connections/__tests__/data-world.ts'
 import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
-import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
+import { type AcrossWorld, acrossWorld, BY_REGION, COMPLAINTS, CUSTOMERS, euros, INVOICES, openTurnover, regionOf } from '../../across/__tests__/across-world.ts'
 import { countAgain } from '../../quality/known.ts'
 import { askTheMap, type MapAsking } from '../answer.ts'
 import { type Call, first, MODEL } from './ask-world.ts'
@@ -108,6 +108,53 @@ describe('a question over two systems', () => {
     expect(points!.labels.toSorted()).toEqual(['North', "South's"])
     const of = (region: string, state: string): string => points!.series.find(({ name }) => name === state)!.values[points!.labels.indexOf(region)]!
     for (const region of ['North', "South's"]) for (const state of ['open', 'closed']) expect(of(region, state)).toBe(String(COMPLAINTS.filter((one) => regionOf(one.customer) === region && one.state === state).length))
+  })
+
+  test('a value of a system has the word of the map, where each of them has one', async () => {
+    const query = 'SELECT t.state, count(*) AS n FROM complaint t GROUP BY t.state'
+    const { content } = await w.map(w.editor, 'GET', '/entries/object/complaint')
+    const states = async (...words: object[]) => { await w.change('object/complaint', { fields: { ...content.fields, state: { ...content.fields.state, ...(words.length > 0 && { value_words: words }) } } }) }
+    const labels = async () => { model.reset(first([withMap({ query, row: 'all', no_check: 'There is only one way.' })])); return (await ask('Complaints by state')).answer!.card!.points!.labels.toSorted() }
+    expect(await labels()).toEqual(['closed', 'open'])
+    try {
+      await states({ word: 'Settled', values: ['closed'] }, { word: 'Not settled yet', values: ['open'] }, { word: 'Any', values: ['open', 'closed'] })
+      expect(await labels()).toEqual(['Not settled yet', 'Settled'])
+      // half of a list in words would look like two kinds of things
+      await states({ word: 'Settled', values: ['closed'] })
+      expect(await labels()).toEqual(['closed', 'open'])
+    } finally { await states() }
+  })
+
+  test('the three largest are all that was asked for, and a list that the program cut says so', async () => {
+    const three = 'SELECT c.name, sum(i.amount) AS n FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.name ORDER BY n DESC'
+    model.reset(first([withMap({ query: `${three} LIMIT 3`, row: 'all', no_check: 'There is only one way.' })]))
+    expect((await ask('Who are our three largest customers?')).answer!.card!.points).toMatchObject({ labels: { length: 3 }, isCut: false })
+    model.reset(first([withMap({ query: three, row: 'all', no_check: 'There is only one way.' })]))
+    const { points } = (await ask('Turnover of each customer')).answer!.card!
+    expect([points!.isCut, points!.labels.length < CUSTOMERS]).toEqual([points!.labels.length < CUSTOMERS, points!.isCut])
+  })
+
+  test('how many customers fit: the number is how many rows come back, and never one that the query brings itself', async () => {
+    const query = 'SELECT c.name FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.name HAVING sum(i.amount) > 50'
+    const owes = new Map<number, number>()
+    for (const { customer, cents } of INVOICES) owes.set(customer, (owes.get(customer) ?? 0) + cents)
+    const right = String([...owes.values()].filter((cents) => cents > 5_000).length)
+    expect(Number(right)).toBeGreaterThan(1)
+    const how = (more: object = {}) => withMap({ query, row: 'how_many', unit: 'customers', no_check: 'There is only one way.', ...more })
+    model.reset(first([how()]))
+    const { answer } = await ask('How many customers were sent more than 50 euros?')
+    expect(answer!.card).toMatchObject({ kind: 'number', value: right, unit: 'customers', points: null, check: { state: 'none' } })
+    // the same question, without a model
+    model.reset()
+    expect((await ask('How many customers were sent more than 50 euros?')).answer).toMatchObject({ isAgain: true, card: { value: right } })
+    const second = 'SELECT i.customer_no FROM invoice i GROUP BY i.customer_no HAVING sum(i.amount) > 50'
+    model.reset(first([how({ check_query: second, no_check: null, checked_how: 'by the numbers of the debtors' })]))
+    expect((await ask('And how many customers were sent more than 50 euros, in two ways?')).answer!.card).toMatchObject({ value: right, check: { state: 'same' } })
+    for (const made of [`${query} LIMIT 2`, "SELECT CASE WHEN c.region = 'North' THEN 'a' ELSE 'b' END AS of, count(*) AS n FROM customer c GROUP BY 1"]) {
+      model.reset(first([how({ query: made })], [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]]))
+      expect((await ask(`How many, if the query says it itself: ${made.length}?`)).answer!.result).toBe('none')
+      expect(told()).toContain('how many come back says nothing')
+    }
   })
 
   test('the time on the card is that of the days which the program took', async () => {

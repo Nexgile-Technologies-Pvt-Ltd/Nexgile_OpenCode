@@ -3,6 +3,12 @@ import type { ObjectField } from '../schema/objects.ts'
 
 export const fold = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss').trim()
 export const wordsOf = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
+/** `words` of a column of an answer: the word of each value that has one for itself. Of several the first one that somebody wrote counts. */
+export function wordsFor(field: ObjectField): { words?: Record<string, string> } {
+  const own = ('value_words' in field ? (field.value_words ?? []) : []).flatMap(({ word, values }) => (values.length === 1 ? [[String(values[0]), word] as const] : []))
+  return own.length === 0 ? {} : { words: Object.fromEntries(own.reverse()) }
+}
+
 /** The same word in another form: "orders" and "order", "Umsätze" and "Umsatz", and "Quartalsumsatz" with "Umsatz" at its end. */
 export function isWordFor(a: string, b: string): boolean {
   if (a === b) return true

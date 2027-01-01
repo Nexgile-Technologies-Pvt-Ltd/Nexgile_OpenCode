@@ -15,6 +15,8 @@ export interface Plan {
   isMap?: true
   /** With `isMap`: the days that the words of its time stood for ("last month"), as the program took them. What was said about the time holds only for these. */
   days?: string
+  /** With `isMap`: the number is how many rows come back, such as the customers with more than one site. */
+  isCount?: true
 }
 export interface AskedRow {
   id: string
