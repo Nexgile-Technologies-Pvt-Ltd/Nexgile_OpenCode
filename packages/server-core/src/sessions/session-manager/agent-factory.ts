@@ -1203,6 +1203,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
           await releaseBrowserOwnershipOnForcedStop(
             (sid) => this.getBrowserPaneManagerForSession(sid),
             managed.id,
+            error => sessionLog.warn(`The browser of ${managed.id} keeps its marks:`, error),
           )
 
           // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
@@ -1262,6 +1263,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         void releaseBrowserOwnershipOnForcedStop(
           (sid) => this.getBrowserPaneManagerForSession(sid),
           managed.id,
+          error => sessionLog.warn(`The browser of ${managed.id} keeps its marks:`, error),
         )
 
         // Send complete event so renderer knows processing stopped (include tokenUsage for real-time updates)
