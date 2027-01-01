@@ -60,11 +60,35 @@ export function withoutWaiting(code: string, theirs = wordsIn(code), texts = eng
   return (text) => (short.has(text) ? '' : long.reduce((left, one) => left.replace(one, ' '), text).trim())
 }
 
+/** Whether a text is still English, for a language: each text is judged once in a run, because a walk reads the same page many times. */
+const judges = new Map<string, (shown: string) => boolean>()
+function isLeft(code: string): (shown: string) => boolean {
+  const before = judges.get(code)
+  if (before) return before
+  const theirs = wordsIn(code)
+  const known = new Set(Object.entries(english).filter(([key, text]) => theirs[key] !== undefined && theirs[key] !== text && /[A-Za-z]{2}/.test(text) && !text.includes('{{')).map(([, text]) => text.trim()))
+  const same = new Set(Object.values(theirs).map((text) => text.trim()))
+  const told = withoutWaiting(code)
+  const judge = (shown: string): boolean => {
+    if (same.has(shown)) return false
+    const text = told(shown)
+    if (known.has(text)) return true
+    const words = text.toLowerCase().match(/[\p{L}'’]+/gu) ?? []
+    const isEnglish = words.filter((word) => ENGLISH_WORDS.includes(word)).length
+    return isEnglish >= (words.length > 3 ? 2 : 1)
+  }
+  const said = new Map<string, boolean>()
+  const once = (shown: string) => {
+    const known = said.get(shown) ?? judge(shown)
+    said.set(shown, known)
+    return known
+  }
+  judges.set(code, once)
+  return once
+}
+
 /** The texts that somebody sees or hears on the page now and that are still in English. `except`: places with what people, agents and programs wrote. */
 export async function englishLeft(page: Page, code: string, except = ''): Promise<string[]> {
-  const theirs = wordsIn(code)
-  const whole = [...new Set(Object.entries(english).filter(([key, text]) => theirs[key] !== undefined && theirs[key] !== text && /[A-Za-z]{2}/.test(text) && !text.includes('{{')).map(([, text]) => text.trim()))]
-  const same = new Set(Object.values(theirs).map((text) => text.trim()))
   const seen = await page.evaluate(({ except }) => {
     // `translate="no"`: a name that is the same in every language (a mode, a server of the directory)
     const skip = `script, style, noscript, code, pre, [lang="en"], [translate="no"], [data-user-text], .monaco-editor, .xterm${except ? `, ${except}` : ''}`
@@ -83,14 +107,5 @@ export async function englishLeft(page: Page, code: string, except = ''): Promis
     }
     return [...found]
   }, { except })
-  const known = new Set(whole)
-  const told = withoutWaiting(code)
-  return seen.filter((shown) => {
-    if (same.has(shown)) return false
-    const text = told(shown)
-    if (known.has(text)) return true
-    const words = text.toLowerCase().match(/[\p{L}'’]+/gu) ?? []
-    const isEnglish = words.filter((word) => ENGLISH_WORDS.includes(word)).length
-    return isEnglish >= (words.length > 3 ? 2 : 1)
-  })
+  return seen.filter(isLeft(code))
 }
