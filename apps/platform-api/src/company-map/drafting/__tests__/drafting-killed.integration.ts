@@ -97,13 +97,19 @@ afterAll(async () => {
 
 test(`${KILLS} kills while a map is drafted: the other program goes on, and the map is the same as without them`, async () => {
   const next = numbersFrom(Number(process.env.KILLS_FROM ?? 2446))
-  // how it is, and how long it takes, when nobody is killed
-  const first = await w.start({ model: SCRIPTED })
-  const begun = performance.now()
-  expect(await goesToItsEnd(first.id, 60_000)).toBe(true)
-  const takes = performance.now() - begun
+  // how it is, and how long it takes, when nobody is killed. The first one of a program takes longer than all that come after it, and a kill that waited so long would hit nothing
+  const undisturbedRun = async () => {
+    await w.empty()
+    asked = 0
+    const begun = performance.now()
+    const { id } = await w.start({ model: SCRIPTED })
+    expect(await goesToItsEnd(id, 60_000)).toBe(true)
+    return { id, takes: performance.now() - begun }
+  }
+  await undisturbedRun()
+  const { id: first, takes } = await undisturbedRun()
   const rounds = asked
-  const undisturbed = await seen(first.id)
+  const undisturbed = await seen(first)
   expect(undisturbed).toMatchObject({ state: 'done', why: null })
   expect(undisturbed.entries.map(({ key }) => key)).toContain('thing/customer')
   expect(rounds).toBeGreaterThanOrEqual(STEPS.length + 1)
@@ -118,6 +124,8 @@ test(`${KILLS} kills while a map is drafted: the other program goes on, and the 
     const end = goesToItsEnd(id, 90_000)
     await comesAbout(isTaken, 60_000)
     await Bun.sleep(next() * takes * 0.8)
+    // between an answer and the next step nobody has it, and a kill would hit nothing
+    if (!(await isTaken())) { await Promise.race([end, comesAbout(isTaken, 60_000)]); await Bun.sleep(next() * 300) }
     await killsOne()
     programs.push(begins())
     // what the killed one had waits until nobody has heard of it for a minute
@@ -131,7 +139,7 @@ test(`${KILLS} kills while a map is drafted: the other program goes on, and the 
     await Promise.all(programs)
   }
   console.info(`[drf-1] ${KILLS} kills in drafts of ${Math.round(takes)} ms: ${cut} were gone on with by the other program, ${more} questions to the model were asked a second time`)
-  expect(cut).toBeGreaterThan(KILLS / 5)
+  expect(cut).toBeGreaterThan(KILLS / 2)
 }, 120_000 + KILLS * 20_000)
 
 test('the database of the platform is away in the middle of a draft: both programs live on, and the draft ends once', async () => {

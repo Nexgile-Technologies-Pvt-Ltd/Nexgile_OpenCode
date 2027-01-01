@@ -137,9 +137,8 @@ function targetsFor(groups: readonly Group[], things: readonly ThingProposal[], 
   })
   const alone = looked.filter((profile) => !inThings.has(profile) && !beside.has(profile.table) && profile.keys.length > 0 && profile.about.things.length > 0 && profile.about.parts.length === 0 && profile.about.notReal === null && profile.belongsTo === null)
     .sort((a, b) => b.namedBy - a.namedBy || (b.table.rows.count ?? 0) - (a.table.rows.count ?? 0)).map((profile): Target => ({ profile, key: profile.keys[0]!.place.columns, sources: new Set([profile.source.name]) }))
-  // a source that has such things itself needs no link to those of another one
   const has = Map.groupBy([...leading, ...alone], ({ profile }) => profile.about.things[0]!)
-  return [...leading, ...alone].map((target) => ({ ...target, sources: new Set(has.get(target.profile.about.things[0]!)!.flatMap(({ sources }) => [...sources])) }))
+  return [...leading, ...alone].map((target) => ({ ...target, named: new Set(has.get(target.profile.about.things[0]!)!.flatMap(({ sources }) => [...sources])) }))
 }
 const sideOf = ({ source, table }: Profile) => ({ source: source.name, table: placeOf(table) })
 /**

@@ -83,9 +83,9 @@ export async function lookInside(source: DraftSource, { today, known = new Set()
   return { drafts, leftOut: leftOut.sort((a, b) => (a.table < b.table ? -1 : 1)), doubles: open, compared: doubles, later }
 }
 
-/** A source without some of its tables, as `proposeThings` takes it, with the links that were found inside of it. */
+/** A source without some of its tables, as `proposeThings` takes it, with the links that were found inside of it. A column that leads to a table which is gone leads to no other source either. */
 export function without(source: DraftSource, { drafts }: Pick<Inside, 'drafts'>, out: ReadonlySet<string>): DraftSource {
   const isIn = (table: { schema: string; name: string }) => !out.has(placeOf(table))
   const keys = new Map(drafts.tables.map((table) => [tableKey(table), table]))
-  return { ...source, tables: source.tables.flatMap((table) => (isIn(table) && keys.has(tableKey(table)) ? [keys.get(tableKey(table))!] : [])), links: drafts.links.filter(({ from, to }) => isIn(from) && isIn(to)) }
+  return { ...source, tables: source.tables.flatMap((table) => (isIn(table) && keys.has(tableKey(table)) ? [keys.get(tableKey(table))!] : [])), links: drafts.links.filter(({ from }) => isIn(from)) }
 }

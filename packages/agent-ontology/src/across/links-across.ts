@@ -1,6 +1,7 @@
 /**
  * Columns of one source that hold the key of a thing which only another source has: the tickets name a customer, and the customers are in the CRM. A source that has a table of
- * these things itself needs no such link: its own one leads there.
+ * these things itself needs no such link: its own one leads there. When its own links were looked for and a column has none, the numbers in it may still be those of the other source: a
+ * CRM with a table of its own orders keeps with each call the number of an order in the ERP.
  */
 import { canonicalText } from '../entry/canonical.ts'
 import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.ts'
@@ -20,6 +21,8 @@ export interface Target {
   rule?: SideRule
   /** The sources that have a part of this thing. */
   sources: ReadonlySet<string>
+  /** Other sources with a table that is called so. */
+  named?: ReadonlySet<string>
 }
 export interface LinkEnd { source: string; table: TableDescription; columns: string[]; rule: SideRule }
 export interface LinkProposal {
@@ -64,13 +67,14 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
   const [main, others] = [Map.groupBy(targets, ({ profile }) => profile.about.things[0] ?? -1), Map.groupBy(targets, ({ profile }) => profile.about.things[1] ?? -1)]
   const tries = profiles.flatMap((from) => {
     const inside = new Set(from.table.foreignKeys.flatMap(({ columns }) => columns))
+    const isOpen = ({ sources, named }: Target) => !sources.has(from.source.name) && (from.source.links !== undefined || !named?.has(from.source.name))
     const own = new Set((from.source.links ?? []).filter((link) => placeOf(link.from) === placeOf(from.table)).flatMap((link) => link.from.columns))
     return from.table.columns.filter((column) => (looksLikeKey(column) || holdsShortWords(column)) && !inside.has(column.name) && !own.has(column.name) && from.table.primaryKey?.join() !== column.name).flatMap((column) => {
       const groups = pointsTo(column.name)
       // a table about the same thing has its own key there
-      return groups.some((group) => from.about.things[0] === group) ? [] : groups.flatMap((group) => [...(main.get(group) ?? []), ...(others.get(group) ?? [])].filter(({ sources }) => !sources.has(from.source.name)).slice(0, 1)).map((target) => ({ from, column, target }))
+      return groups.some((group) => from.about.things[0] === group) ? [] : groups.flatMap((group) => [...(main.get(group) ?? []), ...(others.get(group) ?? [])].filter(isOpen).slice(0, 1)).map((target) => ({ from, column, target, isNamed: target.named?.has(from.source.name) ?? false }))
     })
-  }).sort((a, b) => Number(looksLikeKey(b.column)) - Number(looksLikeKey(a.column)) || b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
+  }).sort((a, b) => Number(a.isNamed) - Number(b.isNamed) || Number(looksLikeKey(b.column)) - Number(looksLikeKey(a.column)) || b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
 
   const found = new Map<LinkProposal, { from: Profile; target: Target }>()
   await inTurns(tries, atOnce, async ({ from, column, target }) => {

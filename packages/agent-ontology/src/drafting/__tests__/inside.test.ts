@@ -91,12 +91,13 @@ describe('what the programs find in one source', () => {
     await Bun.sleep(5)
     expect(source.asked.length).toBe(asked)
   })
-  test('without a table that does not count, nothing leads to it or from it', async () => {
+  test('without a table that does not count nothing leads from it, and a column that led to it is known to lead somewhere', async () => {
     const source = sourceOf(erp())
     const inside = await look(source)
     const rest = without(source, inside, new Set(['dbo.KNA1']))
     expect(rest.tables.map(({ name }) => name).sort()).toEqual(['CUST_ALL', 'VBAK'])
-    expect(rest.links).toEqual([])
+    expect(rest.links!.map(({ from, to }) => [from.name, to.name])).toEqual([['VBAK', 'KNA1']])
+    expect(without(source, inside, new Set(['dbo.VBAK'])).links).toEqual([])
   })
 })
 
