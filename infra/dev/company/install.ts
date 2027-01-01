@@ -4,6 +4,7 @@
  */
 import pg from 'pg'
 import { notThisMachine } from '../fake-business/stockly.ts'
+import { createUnicodeDatabase } from '../unicode-database.ts'
 import { fromSources, SOURCES, TRUTH, truthTables, truthViews } from './clean.ts'
 import { crmRowRights, crmTables } from './crm.ts'
 import { erpRowRights, erpTables, erpViews } from './erp.ts'
@@ -133,8 +134,7 @@ export async function installInPostgres({ adminUrl, database, company, systems =
   // a name cannot be a parameter of these statements; `isName` has looked at it
   // nosemgrep: sql-built-from-strings
   if (before !== null) await ask(adminUrl, `drop database ${database} with (force)`)
-  // nosemgrep: sql-built-from-strings
-  await ask(adminUrl, `create database ${database} encoding 'UTF8' locale 'C.UTF-8' template template0`)
+  await createUnicodeDatabase((statement) => ask(adminUrl, statement), database)
   // nosemgrep: sql-built-from-strings
   await ask(adminUrl, `comment on database ${database} is '${UNFINISHED}'`)
   const url = addressOf(adminUrl, database)
