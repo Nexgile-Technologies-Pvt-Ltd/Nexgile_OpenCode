@@ -5443,6 +5443,28 @@ function studioMapFixture(request: { entry?: true; query?: Record<string, string
   }
 }
 
+/**
+ * CMP-1: a fixture of a route of A's company map, with one entry about a source of A, whose words only A knows. Each call has an entry and a source of its own. `namesNothing`: no id of the map
+ * is in the address. An id in a body is a word that each organisation gives by itself, and the answer says it back (who-sees-what.integration.ts: the same answer as for what nobody has).
+ */
+function companyMapFixture(request: { entry?: true; namesNothing?: true; query?: Record<string, string>; body?: (entry: { id: string; digest: string; revision: number; source: string }) => unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const { key: source, ids: ofSource } = await aCompanySource(ctx)
+      const words = [`a-secret-thing-${++n}`, `a secret title of A ${n}`, 'a_secret_table']
+      const made = await ctx.world.call(ctx.members.A.editor, 'POST', `/api/v1/orgs/${A(ctx)}/company-map/entries`, {
+        kind: 'object', content: { id: words[0], title: words[1], table: words[2], key: ['id'], fields: { id: { type: 'integer' } }, source: { kind: 'database', ref: source }, owner: 'role:finance-head' },
+      })
+      if (made.status !== 201) throw new Error(`an entry of the company map of A: ${made.status} ${made.text.slice(0, 300)}`)
+      const { entry } = made.body as { entry: { digest: string; revision: number } }
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.entry && { kind: 'object', entryId: words[0]! }) }, ...(request.query && { query: request.query }), ...(request.body && { body: request.body({ id: words[0]!, source, digest: entry.digest, revision: entry.revision }) }),
+      })
+      return { input: make(A(ctx)), ids: [...ofSource, ...words, entry.digest], ...(!request.namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** TOL-3: a call out of a service in the map of A, with a round of better texts whose one proposal is open. */
 function studioToolTextsFixture(request: { round?: true; query?: (ref: string) => Record<string, string>; body?: (source: { kind: string; ref: string }, id: string, roundId: string) => unknown } = {}): IsolationFixture {
   return {
@@ -11209,6 +11231,19 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.git.make': studioGitFixture({ connect: true, body: (_, { folder, connectionId, owner }) => ({ connectionId, owner, name: 'made-by-b', folder }) }),
   'studio.git.decide': studioGitFixture({ body: (commit) => ({ commit, version: 2, take: 'studio' }) }),
 
+  'companyMap.list': companyMapFixture({ namesNothing: true }),
+  'companyMap.settings': companyMapFixture({ namesNothing: true, body: () => ({ peopleForFinal: 1 }) }),
+  'companyMap.events': companyMapFixture({ namesNothing: true }),
+  'companyMap.create': companyMapFixture({ namesNothing: true, body: () => ({ kind: 'object', content: { title: 'Written by B', table: 'b', key: ['id'], fields: { id: { type: 'integer' } } } }) }),
+  'companyMap.get': companyMapFixture({ entry: true }),
+  'companyMap.change': companyMapFixture({ entry: true, body: ({ revision }) => ({ revision, content: { title: 'Changed by B' } }) }),
+  'companyMap.decide': companyMapFixture({ entry: true, body: ({ digest, revision }) => ({ decision: 'approve', seen: digest, revision }) }),
+  'companyMap.history': companyMapFixture({ entry: true, query: { before: '01a2ac83-0000-7000-8000-000000000000' } }),
+  'companyMap.tryEntry': companyMapFixture({ entry: true, body: ({ revision }) => ({ revision }) }),
+  'companyMap.try': companyMapFixture({ namesNothing: true, body: ({ id, source }) => ({ kind: 'link', content: { title: 'Tried by B', from: { object: id, field: 'id' }, to: { object: id, field: 'id' }, source: { kind: 'database', ref: source } } }) }),
+  'companyMap.decideMany': companyMapFixture({ namesNothing: true, body: ({ id, digest, revision }) => ({ decision: 'approve', entries: [{ kind: 'object', id, seen: digest, revision }] }) }),
+  'companyMap.drafts': companyMapFixture({ namesNothing: true, body: () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'document', ref: 'b' } } }] }) }),
+  'companyMap.compare': companyMapFixture({ namesNothing: true, body: ({ source }) => ({ from: 'from-openapi', entries: [{ kind: 'object', content: { title: 'Found by B', source: { kind: 'database', ref: source } } }] }) }),
   'studio.map.list': studioMapFixture(),
   'studio.map.settings': studioMapFixture({ body: () => ({ peopleForFinal: 1 }) }),
   'studio.map.reviewers': studioMapFixture(),

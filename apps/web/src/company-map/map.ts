@@ -34,10 +34,13 @@ export function companyMap(client: MapClient, orgId: string): CompanyMapCalls {
     name: `company.${orgId}`,
     list: (filters, page) => client.call('companyMap.list', { params, query: { ...queryOf(filters), ...page } }),
     get: (key, signal) => client.call('companyMap.get', { params: of(key) }, signal && { signal }),
-    decide: (key, body, idempotencyKey) => client.call('companyMap.decide', { params: of(key), body: body as CompanyMapDecide }, { idempotencyKey }),
+    decide: async (key, body, idempotencyKey) => {
+      const { entry, version } = await client.call('companyMap.decide', { params: of(key), body: body as CompanyMapDecide }, { idempotencyKey })
+      return { entry, version: version?.number ?? null }
+    },
     approve: async ({ entries, note }, idempotencyKey) => {
       const { decided, version } = await client.call('companyMap.decideMany', { params, body: { decision: 'approve', entries: entries as (CompanyKey & { seen: string; revision: number })[], ...(note !== undefined && { note }) } }, { idempotencyKey })
-      return { approved: decided, version }
+      return { approved: decided, version: version?.number ?? null }
     },
     create: (body, idempotencyKey) => client.call('companyMap.create', { params, body }, { idempotencyKey }),
     tryIt: (kind, id, content, signal) => client.call('companyMap.try', { params, body: { kind, ...(id !== null && { id }), content } }, { signal }),

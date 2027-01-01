@@ -173,6 +173,12 @@ export const NOT: readonly NotByCode[] = [
     routes: [],
     starts: ['companySources.'],
   },
+  {
+    name: 'How many people have to approve an action of the company map that cannot be taken back',
+    page: null,
+    why: 'whoever approves in the map answers for what these people approve, and the number is changed where they read what waits for them',
+    routes: ['companyMap.settings'],
+  },
   { name: 'Exporting all data of the organisation', page: 'data', why: 'there is nothing to set, and an owner or admin who has just signed in asks for it', routes: ['orgs.exports.create'] },
 ]
 

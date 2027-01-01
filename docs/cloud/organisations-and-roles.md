@@ -52,6 +52,9 @@ These are the built-in roles. Roles that an organisation puts together itself, f
 | `studio.people.manage` (groups, who sees new Studio projects, access to a project that is shut to them; ORG-1) | ✓ | ✓ | | |
 | `studio.store.approve` (approve what is put in the app store, take it out again; #1775, [App store](../agents/app-store.md)) | ✓ | ✓ | approver | approver |
 | `studio.skill.approve` (approve a version of a skill for all projects, never of one that they wrote something in; LIB-2, [Skills](../agents/skills.md)) | ✓ | ✓ | approver | approver |
+| `company_map.read` (read what counts in the company map, of the sources that the person may ask; CMP-1, [company-map.md](company-map.md)) | ✓ | ✓ | ✓ | ✓ |
+| `company_map.write` (write drafts, take over what a program found, set areas; CMP-1) | ✓ | ✓ | ✓ | |
+| `company_map.approve` (approve an entry that somebody else wrote, reject, stop and take one out; only a signed-in person; CMP-1) | ✓ | ✓ | | |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.repository.allow` (let a person use a repository of a workspace that they may not read at its Git host; CTL-5, [repository-rights.md](repository-rights.md)) | ✓ | | | |

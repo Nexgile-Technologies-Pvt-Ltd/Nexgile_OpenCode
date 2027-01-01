@@ -141,7 +141,7 @@ export class CompanyServer {
       case 'companyMap.history': return { decisions: [], more: false }
       case 'companyMap.try': { const { kind, content } = body as { kind: CompanyMapKind; content: EntryContent }; return { problems: this.problemsOf(kind, content), checks: [], risk: riskOf(asEntry(kind, content)), alone: aloneBecause(asEntry(kind, content)) } }
       case 'companyMap.create': return this.create(who, body as Created)
-      case 'companyMap.decide': return { entry: this.entryOf(who, this.decide(who, this.seen(who, key), body as CompanyMapDecide)), version: this.version }
+      case 'companyMap.decide': return { entry: this.entryOf(who, this.decide(who, this.seen(who, key), body as CompanyMapDecide)), version: { at: NOW, number: this.version } }
       case 'companyMap.decideMany': return this.together(who, body as Together)
       default: throw new Error(`The map in memory has no answer for ${id}.`)
     }
@@ -223,7 +223,7 @@ export class CompanyServer {
       return [...counts].map(([value, number]) => ({ value, count: number })).sort((a, b) => b.count - a.count)
     }
     return {
-      version: this.version, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states,
+      version: { at: NOW, number: this.version }, entries: left.slice(from, from + query.limit), next: from + query.limit < left.length ? String(from + query.limit) : null, total: left.length, states,
       facets: { kinds: count(({ kind }) => [kind]), risks: count(({ risk }) => [risk]), owners: count(({ owner }) => [owner]), sources: count(({ sources }) => sources), areas: count(({ area }) => [area]) },
       settings: { peopleForFinal: this.peopleForFinal, approvers: this.people.filter(({ approve }) => approve).length, alone: this.isAlone() },
       may: { write: who.write, approve: who.approve }, approvedByYou: { total: 0, keys: [] },
@@ -250,7 +250,7 @@ export class CompanyServer {
     if (decision !== 'approve') throw new Error(`The map in memory does not decide "${decision}" together.`)
     if (no.length > 0) throw new Refused(409, 'conflict', { reason: 'some', entries: no } satisfies CompanyMapConflict)
     for (const { kind, id, seen, revision } of entries) this.decide(who, this.row(kind, id), { decision, seen: seen!, revision, note: note ?? '' })
-    return { decided: entries.map(({ kind, id }) => ({ kind, id })), version: this.version }
+    return { decided: entries.map(({ kind, id }) => ({ kind, id })), version: { at: NOW, number: this.version } }
   }
 
   /** A decision as the service makes it: the right, then what the person saw, then what it does. */
@@ -318,7 +318,7 @@ export class CompanyServer {
 
   private wrote(who: Person, row: Row, decision: CompanyMapDecisionKind, note: string): void {
     this.count++
-    row.history.unshift({ id: `00000000-0000-4000-8000-${String(this.count).padStart(12, '0')}`, decision, person: { id: who.id, name: who.name }, at: NOW, note, digest: digestOf(row.content), version: row.state === 'approved' ? this.version : null })
+    row.history.unshift({ id: `00000000-0000-4000-8000-${String(this.count).padStart(12, '0')}`, decision, person: { id: who.id, name: who.name }, at: NOW, note, digest: digestOf(row.content), version: row.state === 'approved' ? { at: NOW, number: this.version } : null })
     this.tell({ type: 'entry', kind: row.kind, id: row.content.id, change: decision === 'write' || decision === 'change' ? 'written' : 'decided', revision: row.revision, by: who.id })
   }
 

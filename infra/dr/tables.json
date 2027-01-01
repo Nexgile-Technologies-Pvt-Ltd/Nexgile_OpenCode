@@ -2738,6 +2738,21 @@
   "cowork_tasks": {
     "optional": true
   },
+  "company_map_decisions": {
+    "optional": true
+  },
+  "company_map_entries": {
+    "optional": true
+  },
+  "company_map_texts": {
+    "optional": true
+  },
+  "company_map_versions": {
+    "optional": true
+  },
+  "company_maps": {
+    "optional": true
+  },
   "company_source_keys": {
     "optional": true
   },

@@ -2,11 +2,13 @@
 import type { OrgTx } from '@nexgile/db'
 import { DATA_FLAG, type DataEnv, dataEnv } from '../../data-connections/env.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import type { Viewer } from '../access.ts'
+import { entriesPerSource } from '../counting.ts'
 
 export const COMPANY_MAP_FLAG = 'cloud.company_map'
 
-/** How many entries of the map stand on each of these keys. */
-export type CountEntries = (tx: OrgTx, keys: readonly string[]) => Promise<Map<string, number>>
+/** How many entries of the map rest on each of these keys, as far as this person sees them. `viewer` null: all there are, for the audit log. */
+export type CountEntries = (tx: OrgTx, keys: readonly string[], viewer: Viewer | null) => Promise<Map<string, number>>
 
 export interface SourcesEnv extends Pick<DataEnv, 'db' | 'now' | 'log' | 'audit' | 'encryptForOrg' | 'decryptForOrg'> {
   /** The company map. */
@@ -18,5 +20,5 @@ export interface SourcesEnv extends Pick<DataEnv, 'db' | 'now' | 'log' | 'audit'
 
 export function sourcesEnv(deps: AppDeps): SourcesEnv {
   const { db, now, log, audit, encryptForOrg, decryptForOrg } = dataEnv(deps)
-  return { db, now, log, audit, encryptForOrg, decryptForOrg, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }), isDataOn: (orgId) => deps.flags.isEnabled(DATA_FLAG, { orgId }), countEntries: null }
+  return { db, now, log, audit, encryptForOrg, decryptForOrg, isOn: (orgId) => deps.flags.isEnabled(COMPANY_MAP_FLAG, { orgId }), isDataOn: (orgId) => deps.flags.isEnabled(DATA_FLAG, { orgId }), countEntries: entriesPerSource }
 }

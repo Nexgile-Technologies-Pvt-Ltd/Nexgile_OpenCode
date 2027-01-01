@@ -66,6 +66,7 @@ export const KNOWLEDGE_REMOVAL_PLACE_KINDS = [
   'skill',
   'studio_project',
   'studio_store',
+  'company_map',
   'studio_given',
   'studio_text',
   'studio_judge',

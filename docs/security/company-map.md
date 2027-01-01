@@ -89,7 +89,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 and A2 look at every place where a name could stand: lists, one entry, counts ("214 entries"), search, filters with their numbers, the order of a list, the cursor of the next page, history, versions and what changed between them, uses, errors, events, mails, the picture of the graph and its file, the offers behind `@`, the export.
 - **What holds it back:** one function says which sources this person may ask, and every read of the map goes through it in the database query, before anything is counted, sorted or cut into pages. A thing in three sources is cut down to the parts that may be seen. "There is more that you may not see" is said only to people who may write.
 - **Built by:** CMP-1 (#2433), CMP-3 (#2435), CMP-4 (#2436), CMP-7 (#2439), GRF-1 (#2451), GRF-5 (#2455), USE-1 (#2465)
-- **Test:** waits for #2433
+- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "finds nothing of it in a list, a count or a part of something that they may see", [events](../../apps/platform-api/src/company-map/__tests__/events.integration.ts) "of an entry from a closed source its people hear, and nobody else: not its name, not that something is there"
 - **Left:** who may write learns that something is there, and not what.
 
 #### S2. That something exists, told by the way in which we say no
@@ -97,7 +97,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1, A2 and A3 compare answers: 404 and 403, two sentences, 2 ms and 40 ms, "this id is taken", "somebody else changed it", a link that may not be made because its other end is not there.
 - **What holds it back:** what one may not see is answered like what nobody has, letter by letter: the same status, the same sentence, no number. An id that is taken by something unseen gives a free one instead of an error. Checks run on what this person may see, and a check that needs more says only "somebody who sees all sources has to look at it".
 - **Built by:** CMP-1 (#2433), CMP-2 (#2434), GRF-2 (#2452), DRF-4 (#2449)
-- **Test:** waits for #2433
+- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "gets for everything that is hidden the answer that they get for what nobody has", [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "a name that is taken by something hidden is given with a number behind it, and nothing is said"
 - **Left:** a difference in time of a few milliseconds over the network.
 
 #### S3. A row of a source that this person may not ask, through a link
@@ -171,7 +171,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A7 and a fooled agent: a personal token, a service token, a tool over MCP, the API for settings, Terraform, a file from Git, the drafting agent, a job. They call the route that approves, or one that ends in the same place: bring back, go back to a version, "it is the same", take the other side of a join, decide fifty at once.
 - **What holds it back:** approving needs a signed-in person in a browser session with the right to approve. One function makes an entry count, every route uses it, and it takes the person from the session. A test goes through all routes that write and fails for a new one that nobody put into its list.
 - **Built by:** CMP-1 (#2433), CMP-7 (#2439), CMP-8 (#2440), DRF-1 (#2446), USE-8 (#2472), USE-9 (#2473)
-- **Test:** waits for #2433
+- **Test:** [rules](../../apps/platform-api/src/company-map/__tests__/rules.test.ts) "every route that decides is for a person with a session, and a new one that is not says why", [rules](../../apps/platform-api/src/company-map/__tests__/rules.test.ts) "the one function that makes a text count is called from one place, which needs somebody who is signed in, or stops an entry", [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "a token of somebody who writes gets what counts and never a draft, and decides nothing"
 - **Left:** who steals a browser session of an Admin can approve. The audit log names the session.
 
 #### C2. Approving what one wrote oneself
@@ -179,7 +179,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 with the right to approve: writes and approves; lets somebody change a comma and approves then; writes as a token and approves as a person; takes their own draft over from Studio, from Git or from a file; goes back to a version that they wrote.
 - **What holds it back:** everybody who wrote a part of the version that is approved counts as its writer, also through a token, a file, a project or an import, whose person is kept. The one exception is an organisation with one person, looked up at the moment of the approval.
 - **Built by:** CMP-1 (#2433), CMP-5 (#2437), CMP-7 (#2439), USE-9 (#2473), GRF-2 (#2452)
-- **Test:** waits for #2433
+- **Test:** [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "somebody else who wrote only a part of the text cannot approve it either", [drafts](../../apps/platform-api/src/company-map/__tests__/drafts.integration.ts) "what a person wrote or approved stays, and the find waits beside it"
 - **Left:** two people who agree with each other.
 
 #### C3. Approving something else than one saw
@@ -187,7 +187,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 changes the draft in the second between reading and pressing, or hides one with a high risk or an objection among fifty sure ones.
 - **What holds it back:** an approval names the digest of what was shown. Another one gives 409 with what is there now. Many at once: at most 50, none with a high risk, none with something against it, each with its digest, looked at again by the server.
 - **Built by:** CMP-1 (#2433), CMP-4 (#2436), GRF-3 (#2453)
-- **Test:** waits for #2433
+- **Test:** [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "something is missing, no source, nobody responsible, the last day is over, other words than were read", [company-map](../../apps/platform-api/src/company-map/__tests__/company-map.integration.ts) "what can do much harm, and what somebody guessed, is approved one by one"
 - **Left:** somebody who approves without reading. Who was very fast is marked, as in Studio.
 
 #### C4. An answer out of a draft, an outdated entry or one that was taken out
@@ -195,7 +195,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 writes a draft and asks the agent to use it; an entry is taken out while a question runs; a source changed on Sunday.
 - **What holds it back:** questions read approved entries only, by one function, at the moment of the question, and the version stands in the answer. A tool that lists entries for a model names drafts to nobody.
 - **Built by:** CMP-1 (#2433), CMP-8 (#2440), ACR-3 (#2458), USE-1 (#2465), USE-8 (#2472), USE-9 (#2473)
-- **Test:** waits for #2433
+- **Test:** [counting](../../apps/platform-api/src/company-map/__tests__/counting.integration.ts) "an answer rests on approved entries alone, whoever asks: no draft, no outdated one, none that was taken out"
 - **Left:** a Runtime answers with the version in its release. Studio says that a newer one is there.
 
 #### C5. The map as a way to write SQL
@@ -219,7 +219,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A1 and A6: who may write in the map and ask the one source; who may connect a database and approve; who may keep the fields of people and ask; who may edit a project in Studio and take an entry with the names of a source that others of the project may not see.
 - **What holds it back:** the rights are looked at where the thing happens: an entry needs the right to ask each source that it names, for writing as for reading. Taking an entry into a project says which sources it names. Changing the region of a person is an action of its own in the audit log.
 - **Built by:** CMP-1 (#2433), CMP-5 (#2437), ACR-5 (#2460), USE-5 (#2469)
-- **Test:** waits for #2433
+- **Test:** [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "gets for everything that is hidden the answer that they get for what nobody has"
 - **Left:** an Owner can do everything that an Owner can do, and it is written down.
 
 ### Orders in texts
@@ -287,7 +287,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A2 and A9, later: the switch goes off in the middle of a question or a draft; a person, a source or the organisation is deleted.
 - **What holds it back:** the switch is asked at each route, tool, job and schedule, and again in the middle of long work. Entries, versions, pairs, questions and drafts go with the organisation, and pairs with their source. The lists of tables for deletion, export and backup name each new table.
 - **Built by:** CMP-1 (#2433), CMP-7 (#2439), ONE-3 (#2443), DRF-1 (#2446), USE-3 (#2467), USE-6 (#2470)
-- **Test:** waits for #2433
+- **Test:** [privacy](../../apps/platform-api/src/company-map/__tests__/privacy.integration.ts) "nothing is left when the organisation goes, and the map of another one stays", [who-sees-what](../../apps/platform-api/src/company-map/__tests__/who-sees-what.integration.ts) "another organisation has a map of its own, and the switch closes every door", [events](../../apps/platform-api/src/company-map/__tests__/events.integration.ts) "whoever may ask another source from now on reads the map again, and whoever lost the right to read hears nothing more"
 - **Left:** backups, until they are over.
 
 #### K5. What people asked
@@ -381,7 +381,7 @@ behind it is the issue that brings it. `scripts/__tests__/company-map-threats.te
 - **Who and how:** A6 looks at rows "as somebody", opens the values of pairs, gives themselves a region, turns a rule off for an hour, or takes an entry out on a Friday.
 - **What holds it back:** each change, each approval, each look as somebody else, and each question with its parts stands in the audit log or the record, in the same transaction as what it is about, with who and when. Nobody can turn that off, and nothing in it holds a value of a source.
 - **Built by:** CMP-1 (#2433), ACR-3 (#2458), ACR-5 (#2460), ONE-4 (#2444), USE-7 (#2471)
-- **Test:** waits for #2433
+- **Test:** [busy](../../apps/platform-api/src/company-map/__tests__/busy.integration.ts) "20 people make 500 changes of 10 entries at once: none is lost, and nobody writes over somebody else"
 - **Left:** what somebody does in a source with an account of their own.
 
 #### Z2. Something is done twice, or half

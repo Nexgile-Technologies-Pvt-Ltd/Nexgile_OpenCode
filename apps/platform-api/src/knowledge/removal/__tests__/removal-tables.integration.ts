@@ -158,6 +158,7 @@ const HOLDS_NONE: Record<string, string> = {
       pull_request_repairs`,
   'the wiki of a repository: words made from its code, and what people wrote about the code, and no knowledge file':
     `repository_wikis repository_wiki_pages repository_wiki_sections repository_wiki_runs`,
+  'the versions of the company map, whose notes are those of their decisions, which are read': `company_map_versions`,
   'the databases that a chat can ask: where they are, the names of what is in them and the record of the questions, and no knowledge file':
     `data_connections data_tables data_questions data_notes data_pages data_schedules data_schedule_runs`,
   'what a person asked the company map and how it was counted, and no knowledge file': `company_map_asked`,
@@ -617,6 +618,10 @@ describe('what the report reads', () => {
     studio_files: 'path sha256',
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
+    // the title, the owner, the names of the sources and the words for the search are in the content too
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
     studio_map_decisions: 'kind entry_id decision digest digest_after',
     // TOL-3: the id of the call is in what it said before too

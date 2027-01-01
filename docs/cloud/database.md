@@ -2717,7 +2717,6 @@ The base tables:
   version of a repository whose packages are read; `security_package_files`, each file there that names packages; `security_packages`, one package in one version; and
   `security_package_notices`, which weakness the owners were told of. Three tables have no tenant: `advisories`, `advisory_ranges` and `advisory_reads` hold the open database of
   weaknesses, the same for everybody; the request role only reads them. Expand only: new tables.
-
 - `0777_company_sources.sql` (CMP-3, [the sources of the company map](company-map-sources.md)) adds nine tables on the tenant convention with `guest_limit`. `company_sources`: a system of the
   company, whoever reaches it; one that somebody joined with another keeps its row, and `into_id` and `root_id` say whose part it is. `company_source_people`, who sees it; `company_source_keys`,
   by which the entries of the map name it, where a key stays without a source so that it is never given twice; `company_source_ways`, the database of Cowork or the connection of a Runtime, without
@@ -2733,6 +2732,10 @@ The base tables:
 - `0783_company_map_places.sql` (GRF-1, [the company map as a graph](company-map-graph.md)) adds `company_map_places`, on the tenant convention with `guest_limit`: where each box of the graph
   stands, for each way to group it, the same for everybody in the organisation. It has no reference to the entries, because a group is none: a place whose entry is gone, or that a person may not
   see, is given to nobody. Expand only: a new table.
+- `0784_company_map.sql` (CMP-1, [the company map](company-map.md)) adds five tables on the tenant convention with `guest_limit`. `company_maps`: the map of an organisation with its
+  version, and the row that every write locks. `company_map_entries`: the entries as they are written now, with what the lists search and which sources somebody has to be allowed to
+  ask. `company_map_texts`: every text that counted, from which version to which. `company_map_versions` and `company_map_decisions`: who decided what, when and why. All of them go with
+  the organisation. Expand only: new tables.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

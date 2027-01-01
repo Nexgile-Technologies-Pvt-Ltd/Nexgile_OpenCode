@@ -778,6 +778,10 @@ const ReleaseDigest = z.string().max(64).regex(/^[0-9a-f]{64}$/)
 const FINDING_CHAT = { kind: z.enum(['teams', 'slack', 'webhook']), title: z.string().max(80), host: z.string().max(253), tells: z.array(z.enum(['critical', 'back', 'digest'])).max(3), isOn: z.boolean() }
 const SAMPLE_RELEASE_DIGEST = SAMPLE_MAP_DIGEST.slice('sha256:'.length)
 const MapEntryChanged = z.strictObject({ entry: MapEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
+/** An entry of the company map (CMP-1), which has two kinds more: `thing/customer`. */
+const CompanyEntryName = z.string().max(80).regex(/^(?:object|link|number|example|read|rule|action|thing|word)\/.{1,64}$/)
+const CompanyEntryChanged = z.strictObject({ entry: CompanyEntryName, digest: MapDigest.nullable(), digestAfter: MapDigest.nullable(), version: Count.nullable() })
+const ProgramOfMap = z.string().max(64).regex(/^[a-z0-9][a-z0-9-]*$/)
 
 /** MCH-10: the rule of a pool of machines. */
 const MachinePoolRule = z.strictObject({ used_by: z.enum(POOL_USED_BY), only_here: z.boolean(), when_full: z.enum(POOL_WHEN_FULL), repositories: Count, people: Count })
@@ -10697,6 +10701,97 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ chatId: Uuid, messages: z.number().int().min(0) }),
     description: "A person deleted a chat of theirs with Studio's assistant, together with the draft in it. It is gone for good a day later.",
     sample: { chatId: '01934f5e-7a1b-7c3d-8e9f-000000001001', messages: 6 },
+  },
+  // CMP-1: the company map. An entry is its kind and its id, and the digest that of the text which the person saw. Never a text, a note or an area.
+  'company_map.entry_written': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person added an entry to the company map by hand. It is a draft until somebody else approves it.',
+    sample: { entry: 'thing/customer', digest: null, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
+  'company_map.entry_changed': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person changed an entry of the company map, or took what a program had found for it. What was approved counts until somebody else approves the new text.',
+    sample: { entry: 'thing/customer', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST.replace('9f', '1b'), version: null },
+  },
+  'company_map.entry_given': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person made somebody else, or a role, responsible for an entry of the company map. It has to be approved again.',
+    sample: { entry: 'number/net-sales', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST.replace('9f', '1b'), version: null },
+  },
+  'company_map.entry_area_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ entry: CompanyEntryName }),
+    description: 'A person said to which part of the company an entry of the company map belongs. What it says is the same.',
+    sample: { entry: 'number/net-sales' },
+  },
+  'company_map.proposal_turned_down': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person turned down what a program had found for an entry of the company map that a person wrote or approved.',
+    sample: { entry: 'object/invoice', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
+  'company_map.entry_approved': {
+    targetType: 'organization',
+    details: z.strictObject({ entry: CompanyEntryName, digest: MapDigest, version: Count.nullable(), people: Count, needed: Count, together: Count }),
+    description: 'A person approved an entry of the company map, exactly in the words that they saw. `people` of `needed` have approved it now; `version` is the version of the map in which it counts, or null while somebody else still has to approve it. `together`: how many entries this person approved with the same click.',
+    sample: { entry: 'number/net-sales', digest: SAMPLE_MAP_DIGEST, version: 42, people: 1, needed: 1, together: 1 },
+  },
+  'company_map.entry_rejected': {
+    targetType: 'organization',
+    details: z.strictObject({ entry: CompanyEntryName, digest: MapDigest, version: Count.nullable(), back: z.boolean() }),
+    description: 'A person rejected an entry of the company map: it is out, or (`back`) it says again what was approved before.',
+    sample: { entry: 'link/order-buyer', digest: SAMPLE_MAP_DIGEST, version: null, back: false },
+  },
+  'company_map.entry_stopped': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person took the approval of an entry of the company map back. Nobody gets an answer out of it until it is approved again.',
+    sample: { entry: 'number/net-sales', digest: SAMPLE_MAP_DIGEST, digestAfter: SAMPLE_MAP_DIGEST, version: 43 },
+  },
+  'company_map.entry_outdated': {
+    targetType: 'organization',
+    details: z.strictObject({ entry: CompanyEntryName, digest: MapDigest, version: Count.nullable(), from: ProgramOfMap }),
+    description: 'A program (`from`) found that a source is not as an entry of the company map says any more. Nobody gets an answer out of the entry until it is approved again.',
+    sample: { entry: 'number/net-sales', digest: SAMPLE_MAP_DIGEST, version: 44, from: 'watch' },
+  },
+  'company_map.entry_taken_out': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person took an entry out of the company map. It does not count any more and can be brought back.',
+    sample: { entry: 'object/invoice', digest: SAMPLE_MAP_DIGEST, digestAfter: null, version: 45 },
+  },
+  'company_map.entry_brought_back': {
+    targetType: 'organization',
+    details: CompanyEntryChanged,
+    description: 'A person brought an entry back that was out of the company map. It is a draft again.',
+    sample: { entry: 'object/invoice', digest: null, digestAfter: SAMPLE_MAP_DIGEST, version: null },
+  },
+  'company_map.entry_tried': {
+    targetType: 'organization',
+    details: z.strictObject({ entry: CompanyEntryName, from: ProgramOfMap, passed: Count, failed: Count, notKnown: Count }),
+    description: 'An entry of the company map was checked by a person who pressed Try it (`from` is `try`) or by a program: how many checks passed, failed, and could not be made. No value of a source is kept.',
+    sample: { entry: 'number/net-sales', from: 'try', passed: 3, failed: 0, notKnown: 1 },
+  },
+  'company_map.drafts_put': {
+    targetType: 'organization',
+    details: z.strictObject({ from: ProgramOfMap, added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),
+    description: 'A person or a program put drafts into the company map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. None of them counts before a person approves it.',
+    sample: { from: 'dbt', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
+  },
+  'company_map.settings_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ peopleForFinal: z.strictObject({ from: Count, to: Count }) }),
+    description: 'A person changed how many people have to approve an entry of the company map about an action that cannot be taken back.',
+    sample: { peopleForFinal: { from: 2, to: 3 } },
+  },
+  'company_map.approved_fast': {
+    targetType: 'organization',
+    details: z.strictObject({ count: Count, seconds: Count }),
+    description: 'A person approved very many entries of the company map in a very short time.',
+    sample: { count: 50, seconds: 120 },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

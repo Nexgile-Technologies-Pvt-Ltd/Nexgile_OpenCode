@@ -23,7 +23,7 @@ import {
   DATA_DEFAULTS,
   COMPANY_SOURCE_LIMITS,
   DATA_LIMITS,
-  DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS,
+  COMPANY_MAP_LIMITS, DATA_NOTE_LIMITS, DATA_PAGE_LIMITS, MAP_ASK_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
@@ -324,6 +324,7 @@ import { CHAT_EVENTS_PER_MINUTE } from '../../apps/platform-api/src/cowork/chat/
 import { TURN_WAIT_MS } from '../../apps/platform-api/src/handoff/turns.ts'
 import { WAITING_PER_CALLER, WAITING_PER_PROGRAM } from '../../apps/platform-api/src/cowork/threads/api/follow.ts'
 import { READ_LIMITS as WIKI_READ_LIMITS } from '../../apps/platform-api/src/wiki/choose.ts'
+import { EVENTS_AT_ONCE as COMPANY_MAP_EVENTS_AT_ONCE } from '../../apps/platform-api/src/company-map/events.ts'
 import { PERSON_AT_ONCE } from '../../apps/platform-api/src/data-connections/ask.ts'
 import { bytesInWords } from '../../packages/shared/src/databases/index.ts'
 import { AT_ONCE, WAKE_MS } from '../../apps/platform-api/src/data-connections/sessions.ts'
@@ -545,6 +546,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['data.deleteNote', 'WIS-5'],
   ['companySources.*', 'CMP-3'],
   ['data.*', 'WIS-4'],
+  ['companyMap.*', 'CMP-1'],
   ['threads.*', 'DOR-2'],
   ['callbackHosts.*', 'DOR-2'],
   ['orgs.personalData.*', 'DSI-6'],
@@ -2751,6 +2753,27 @@ function sourcesArea(): LimitArea {
   }
 }
 
+/** CMP-1: the company map (docs/cloud/company-map.md). */
+function companyMapArea(): LimitArea {
+  const m = COMPANY_MAP_LIMITS
+  const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'CMP-1' })
+  const invalid = '400 `validation_failed`'
+  return {
+    title: 'The company map',
+    intro: 'CMP-1 ([company-map.md](company-map.md)): what the map of an organisation takes, and what one request may ask for.',
+    limits: [
+      row('Entries, without those that somebody took out', 'organisation', num(m.entries), '422 `limit_reached` (`details.limit`: `company_map_entries`)'),
+      row('The size of an entry, and of everything that a program sends at once', 'request', `${bytes(m.entryBytes)} and ${bytes(m.draftBytes)}`, '413 `payload_too_large`; an entry of a program that is larger is left out and counted'),
+      row('Entries on one page of the list', 'request', num(m.page), invalid),
+      row('Entries that are decided together', 'request', num(m.together), invalid),
+      row('Decisions of the past in one answer', 'request', num(m.history), 'the answer says that there are more'),
+      row('Open pages that hear what changes', 'person and instance', num(m.streams), '429 `limit_reached` (`details.limit`: `company_map_streams`)'),
+      row('Changes that an open page is told one by one', 'moment', num(COMPANY_MAP_EVENTS_AT_ONCE), 'it is told to read the map again'),
+      row('The length of a reason, of the name of an area and of a search', 'request', `${num(m.note)}, ${num(m.areaChars)} and ${num(m.searchChars)} characters`, invalid),
+    ],
+  }
+}
+
 /** DOR-1 and DOR-2: threads that somebody starts from outside the app. Money and threads at once are those of cloud runs, counted together. */
 function threadsArea(c: PlatformConfig): LimitArea {
   const [t, a, h] = [COWORK_THREAD_LIMITS, COWORK_THREAD_API_LIMITS, c.handoff]
@@ -3638,6 +3661,7 @@ export function limitAreas(routes: readonly RouteLimits[] = routeLimits(), count
     wikiArea(),
     dataArea(),
     sourcesArea(),
+    companyMapArea(),
     threadsArea(config),
     studioArea(),
   ]

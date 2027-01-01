@@ -3968,8 +3968,8 @@ Off by default until the owner turns it on (`set cloud.data_agent --enabled true
 Off by default until the owner turns it on (`set cloud.company_map --enabled true`, or `--allow-org <slug>` for some organisations). It is off as well where
 `cloud.ai` is, and its questions need `cloud.data_agent` too.
 
-- **When**: the [company map](../cloud/company-map-graph.md) or its line [Ask](../cloud/company-map-ask.md) shows somebody what they may not see, a draft counts as an answer, its numbers are wrong, it costs more than it
-  should, or its lists make the database slow.
+- **When**: the [company map](../cloud/company-map.md) or its [graph](../cloud/company-map-graph.md) shows somebody an entry of a source that they may not ask, a draft counts as an answer, its numbers
+  are wrong, a [question](../cloud/company-map-ask.md) costs more than it should, or its lists make the database slow.
 - **Command and back on**: `set cloud.company_map --enabled false`, or `set cloud.company_map --deny-org <slug>` for one organisation, then
   `set cloud.company_map --enabled true`. It counts at the next flag read (10 seconds).
 - **What people see**: Map is not in the top row, Home has no line to ask, and its addresses answer as if they were not there. Programs get 403 `feature_disabled`.

@@ -204,6 +204,7 @@ import { studioTestsHandlers } from './studio/tests/routes.ts'
 import { studioTryPlaceHandlers } from './studio/tries/place.ts'
 import { studioTriesHandlers } from './studio/tries/routes.ts'
 import { opsHandlers } from './admin/ops-handlers.ts'
+import { companyMapHandlers } from './company-map/routes.ts'
 import { dataHandlers } from './data-connections/handlers.ts'
 import { sourceHandlers } from './company-map/sources/handlers.ts'
 import { allPullRequestHandlers } from './pull-requests/index.ts'
@@ -357,6 +358,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...computerHandlers(deps),
     ...dataHandlers(deps),
     ...sourceHandlers(deps),
+    ...companyMapHandlers(deps),
     ...allPullRequestHandlers(deps),
     ...withPlaces(deps.packagePlaces, {
       ...studioHandlers(deps),

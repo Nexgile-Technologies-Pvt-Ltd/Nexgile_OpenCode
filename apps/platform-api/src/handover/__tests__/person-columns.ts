@@ -44,6 +44,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'change_requests.sent_by',
     'code_import_versions.created_by',
     'code_imports.created_by',
+    'company_map_decisions.person_id',
+    'company_map_versions.made_by',
     'config_table_versions.imported_by',
     'contract_scope_marks.marked_by',
     'control_proofs.created_by',

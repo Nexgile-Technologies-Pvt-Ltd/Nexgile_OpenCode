@@ -29,7 +29,7 @@ describe('one list, whoever reaches them', () => {
   test('a database of Cowork is a source at once, and the same one of a Runtime becomes its second way when somebody says so', async () => {
     const connection = await m.connect('Sales database', CRM, { more: { about: 'Customers and offers' } })
     const first = await m.source('sales-database')
-    expect(first).toMatchObject({ key: 'sales-database', otherKeys: [], name: 'Sales database', about: 'Customers and offers', system: 'postgresql', owner: null, state: 'ready', tables: 1, entries: null, audience: 'cowork', version: 1, may: { manage: true } })
+    expect(first).toMatchObject({ key: 'sales-database', otherKeys: [], name: 'Sales database', about: 'Customers and offers', system: 'postgresql', owner: null, state: 'ready', tables: 1, entries: 0, audience: 'cowork', version: 1, may: { manage: true } })
     expect(first.ways).toMatchObject([{ kind: 'cowork', name: 'Sales database', state: 'ready', connectionId: connection, tables: 1, runtime: null, part: null }])
     expect(await m.found()).toEqual([])
 

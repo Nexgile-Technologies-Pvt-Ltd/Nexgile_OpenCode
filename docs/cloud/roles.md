@@ -68,6 +68,8 @@ A right opens actions of `authorize()`; each action belongs to one right, to eve
 | `knowledge.erase` | Erase knowledge for good | Delete a document with every copy of it |  | admin |
 | `data.ask` | Ask databases | Ask the databases of the organisation that are open for one, in a chat |  | admin, editor |
 | `data.manage` | Connect databases | Connect databases and warehouses, and say what of them may be seen, by whom and how much | `data.ask` | admin |
+| `company_map.write` | Write in the company map | Add entries to the company map and change them. They count once somebody else has approved them |  | admin, editor |
+| `company_map.approve` | Approve in the company map | Say that an entry of the company map counts. Nobody approves what they wrote themselves |  | admin |
 | `skills.publish` | Publish skills | Put a skill or a new version into the library |  | admin, editor |
 | `skills.review` | Review skills | Approve or refuse skills, and change the rules of the library |  | admin |
 | `studio.build` | Build in Studio | Make projects, agents and tests in Studio, and share them |  | admin, editor |

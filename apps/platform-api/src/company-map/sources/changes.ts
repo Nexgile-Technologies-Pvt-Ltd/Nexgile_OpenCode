@@ -212,7 +212,7 @@ export async function deleteSource(env: Pick<SourcesEnv, 'audit' | 'countEntries
     if (connectionId !== null && (await connectionById(tx, connectionId))) throw conflict('of_cowork', 'Cowork has this database, so it is in the list. Delete the database under Settings, Databases, and then the source here.')
   }
   const keys = [row.key, ...row.otherKeys]
-  const entries = env.countEntries ? [...(await env.countEntries(tx, keys)).values()].reduce((sum, n) => sum + n, 0) : 0
+  const entries = env.countEntries ? [...(await env.countEntries(tx, keys, null)).values()].reduce((sum, n) => sum + n, 0) : 0
   if (entries > 0) throw conflict('has_entries', `${entries === 1 ? 'One entry' : `${entries} entries`} of the map ${entries === 1 ? 'stands' : 'stand'} on this source. Take them out, or join the source with the one that has its data now.`, { entries })
   await store.deleteSource(tx, row.id)
   await noted(env, tx, by, 'company_source.deleted', row.id, { source: row.key, ways: ways.map(({ kind }) => kind) })
