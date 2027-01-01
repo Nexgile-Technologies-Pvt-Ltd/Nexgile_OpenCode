@@ -611,6 +611,27 @@ describe('taken back', () => {
     expect((await phases(s)).map((p) => p.name)).toEqual(['Growth'])
   })
 
+  test('what somebody writes at the moment it is taken back stays, or is refused: nothing that was stored goes', async () => {
+    const s = await small()
+    for (let round = 0; round < 12; round++) {
+      await takenOver(s)
+      const all = await items(s)
+      const key = (part: string) => titled(all, part).workItem!.key
+      const write = (part: string, what: string, body: object) => app.call(P.editor, 'POST', `${org()}/work-items/${key(part)}/${what}`, body)
+      const [said, waits] = [() => write('Keep', 'comments', { body: 'It rounds down.' }), () => write('Share', 'dependencies', { waitsFor: key('Prices') })]
+      const back = async () => {
+        if (round % 3) await Bun.sleep(round)
+        return takeBack(s)
+      }
+      const [comment, , link] = await Promise.all([said(), back(), waits()])
+      const left = (await workItems(s)).map((i) => i.title)
+      const written = [...(comment.status < 300 ? ['Keep a basket'] : []), ...(link.status < 300 ? ['Share a basket', 'Prices with tax'] : [])]
+      expect({ round, statuses: [comment.status, link.status].filter((status) => status >= 300 && status !== 404), left: written.filter((title) => !left.includes(title)) }).toEqual({ round, statuses: [], left: [] })
+      await takenBack(s, { changedToo: true }, P.admin)
+      expect(await workItems(s)).toEqual([])
+    }
+  })
+
   test('the reading is not deleted while something of it is a work item', async () => {
     const s = await small()
     await takenOver(s)
