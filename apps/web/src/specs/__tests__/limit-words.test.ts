@@ -44,6 +44,7 @@ const ONE_LIMIT: Readonly<Record<string, readonly string[]>> = {
   'cloud/data/words.ts': ['data_connections'],
   'cloud/previews/share-model.ts': ['previews_per_workspace'],
   'cloud/security/problems.ts': ['findings_per_take'],
+  'company-map/quality/problem.ts': ['company_map_questions'],
   'company-map/sources/words.ts': ['company_sources'],
   'roles/model.ts': ['own_roles'],
   'rule-sets/model.ts': ['rule_sets'],
