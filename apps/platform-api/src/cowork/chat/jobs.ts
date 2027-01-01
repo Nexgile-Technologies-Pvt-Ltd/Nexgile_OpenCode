@@ -14,6 +14,7 @@ import { holdLines } from './lines.ts'
 import { chatFetch, chatSocket } from './network.ts'
 import { CHECK_JOB, DATA_JOB, enqueueData, enqueueHear, enqueueSend, HEAR_JOB, LIVES_JOB, SEND_JOB, SWEEP_JOB, TIDY_JOB } from './queue.ts'
 import { sendPlace } from './say.ts'
+import { KEPT_MS } from './store.ts'
 import { chatThreadListener } from './threads.ts'
 import { registerWorkstreamNews } from './workstreams/news.ts'
 import { reportsDue } from './workstreams/report.ts'
@@ -58,8 +59,6 @@ export const watchWorkstreams = (deps: AppDeps): (() => void) => registerWorkstr
 export const holdChatLines = (deps: AppDeps): (() => Promise<void>) => holdLines(chatEnvOf(deps)).stop
 
 const DAY_MS = 86_400_000
-/** A chat program may send the same event again until then, and its button may be pressed. */
-export const KEPT_MS = 30 * DAY_MS
 /** What waited so long for a link or an answer goes on no more: its words go. */
 export const WORDS_KEPT_MS = 2 * DAY_MS
 /** Longer than any job: what is due since then has nobody who works on it. */

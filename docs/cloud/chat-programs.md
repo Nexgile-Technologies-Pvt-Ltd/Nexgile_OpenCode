@@ -137,8 +137,8 @@ Then the message says who pressed what. When two people press at the same moment
 | What happens | What the bot does |
 | --- | --- |
 | Two people write at once, and one of them may not work in the workspace | Passes the one on, and tells the other that it cannot |
-| Somebody changes a message | Before the thread has it, the new words count. After that the bot says once that a new message is needed |
-| Somebody deletes a message | Before the thread has it, it is gone. After that nothing changes |
+| Somebody changes a message | Before the thread has it, the new words count, also when the chat program brings the change before the message. After that the bot says once that a new message is needed |
+| Somebody deletes a message | Before the thread has it, it is gone, also when the chat program brings that before the message. After that nothing changes |
 | The bot is taken out of a channel | The thread goes on in the app, and whoever began it is told in their own chat |
 | A channel is renamed or archived | The settings stay with it. In an archived one the bot says nothing more |
 | A message arrives late, twice or in the wrong order | Each one counts once. What was written before a `stop` is not passed on after it, and the bot says so. A message that arrives more than an hour late does nothing, and the bot says so |
