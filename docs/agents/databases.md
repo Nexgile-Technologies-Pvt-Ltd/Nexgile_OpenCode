@@ -516,6 +516,21 @@ grant view definition on object::rules.tickets to agent_reader;
 
 SQL Server compares in its own way in a rule or a query, and can take a letter for a similar one. So a person whose name has other signs than those of English gets such a read refused. With `person: { column: owner }` it works for every name.
 
+## The newest rows of a large table
+
+A read such as "the newest 50 tickets" (`order: [{ column: created_at, direction: down }]`, `limit: 50`) is there in a few thousandths of a second when the table has an index on this column. Without
+one the database sorts the whole table, and after five seconds it ends the read. The same index helps a [question in plain language](questions.md#how-a-question-runs).
+
+Rows with nothing in this column stand at the end of an answer, in both directions. An index has them where its system puts them, so this is what each one needs:
+
+| System | The newest first (`down`) | The oldest first (`up`) |
+| --- | --- | --- |
+| PostgreSQL | An index on the column. Are there fewer rows than the read asks for, it is asked once more with the empty ones | An index on the column |
+| SQL Server, MySQL, MariaDB | An index on the column | An index, and the column is `not null` or the read has a condition on it |
+| Oracle | An index, and the column is `not null` or the read has a condition on it | The same |
+
+A condition on the column is one such as `{ column: created_at, is: at_least, value: 2027-01-01 }`. It leaves out the empty rows, so nobody has to look for them.
+
 ## Times
 
 `time_zone` is the zone of times that the database keeps without one, and of a day in a condition: `at_least: 2027-07-01` begins at midnight there. A condition with a time and a zone, such as `2027-07-01T10:00:00Z`, is compared as this moment, whatever the column keeps. A column with days takes only days.

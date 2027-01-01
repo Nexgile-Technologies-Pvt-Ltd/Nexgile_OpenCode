@@ -850,7 +850,9 @@ describe('SQL Server', () => {
 
     test('a table that another program holds does not hold the agent for ever', async () => {
       const holding = shop.run("begin transaction; update shop.countries set name = 'x'; waitfor delay '00:00:01.5'; rollback transaction")
-      await Bun.sleep(200)
+      // on a busy machine the other program begins later than one would think
+      const held = "select count(*) as n from sys.dm_tran_locks where request_mode = 'X' and resource_database_id = db_id()"
+      while (Number((await server.script(shop.settings.database, held))[0]!.n) === 0) await Bun.sleep(20)
       expect(codeOf(await read({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 }, {}, { timeoutMs: 500 }))).toBe('not_known timeout')
       await holding
       expect(idsOf(await read({ table: 'shop.countries', columns: { id: 'code' }, limit: 5 }))).toEqual(['DE'])
