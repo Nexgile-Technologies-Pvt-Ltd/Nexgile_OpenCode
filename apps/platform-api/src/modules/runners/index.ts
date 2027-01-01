@@ -143,6 +143,8 @@ export interface RunnerServices {
   require(): { provider: RunnerProvider; reconciler: Reconciler }
   /** MCH-10: the graphics card of the size `gpu` in our cloud; null: this installation has none, or its switch `cloud.gpu_size` is off for the organisation. */
   cardOfCloud(orgId: string): GraphicsCardKind | null
+  /** Whether anything runs workspaces for the organisation that nobody placed: our cloud, or its own machines where the installation has no cloud. */
+  runsFor(orgId: string): boolean
   /** Queue the on-demand reconcile of one workspace (and run it here with `inProcess`). Call after the change commits. */
   kick(orgId: string, workspaceId: string): Promise<void>
   /**
@@ -401,6 +403,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   /** Where nothing runs workspaces of our cloud, those on machines of organisations still do. */
   const isOnMachine = async (orgId: string, workspaceId: string): Promise<boolean> => {
     if (!machines) return false
+    if (machines.isOnlyPlace(orgId)) return true
     const rows = await db.withOrg(orgId, (tx) => tx.named('runners.on_machine')`select 1 from workspaces where org_id = ${orgId} and id = ${workspaceId} and (own_machine_id is not null or own_machine_pool_id is not null)`, { name: 'runners.on_machine' })
     return rows.length > 0
   }
@@ -571,6 +574,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       return { provider, reconciler }
     },
     cardOfCloud,
+    runsFor: (orgId) => provider !== null || machines?.isOnlyPlace(orgId) === true,
     async kick(orgId, workspaceId) {
       if (!provider && !config.runners.sharedFly && !(await isOnMachine(orgId, workspaceId))) return
       // Many calls at once make one job. A job that has begun may have read the workspace before this change (started and stopped
@@ -671,7 +675,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       return setAgentWorkspaceRepositories(agentDeps, orgId, workspaceId, repositoryIds, readingIds)
     },
     async renewAgentNetwork(orgId, workspaceId, waitMs = AGENT_NETWORK_WAIT_MS) {
-      if (!provider || !reconciler) return 'current'
+      if (!provider && !(await isOnMachine(orgId, workspaceId))) return 'current'
       listenForStates()
       const deadline = Date.now() + waitMs
       for (;;) {

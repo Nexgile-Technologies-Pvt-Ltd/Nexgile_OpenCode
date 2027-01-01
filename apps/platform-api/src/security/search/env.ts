@@ -66,7 +66,7 @@ export interface SearchEnv {
   runnerCalls: RunnerCallDeps
   runners: Pick<RunnerServices, 'createSearchWorkspace' | 'retireSearchWorkspaces' | 'retireUnusedSearchWorkspaces'> & Partial<Pick<RunnerServices, 'line'>>
   /** Whether a workspace can be made at all. */
-  hasRunners: boolean
+  hasRunners(orgId: string): boolean
   /** The files of a repository at its Git host, for what a search will cost and whether something changed. */
   source: SourceEnv
   /** What an organisation's agents may cost in a day when it set no limit of its own. */
@@ -88,7 +88,7 @@ export function searchEnv(deps: AppDeps): SearchEnv {
     findings: findingsEnv(deps),
     runnerCalls: deps.runnerCalls,
     runners: deps.runners,
-    hasRunners: deps.runners.provider !== null,
+    hasRunners: (orgId) => deps.runners.runsFor(orgId),
     source: { db: deps.db, host: repoSyncHost(deps, 'repository_read'), isHostOn: hostOn(deps) },
     orgDailyCostUsd: deps.config.specsAgent.orgDailyCostUsd,
     limits: SEARCH_LIMITS,

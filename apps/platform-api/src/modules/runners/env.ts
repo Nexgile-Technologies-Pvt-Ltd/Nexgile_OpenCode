@@ -136,8 +136,15 @@ export interface RunnerEnvContext {
 /** A runner that reaches the hosts of its workspace and nothing else (search-workspace.ts). */
 const reachesOnlyItsOwn = (kind: WorkspaceKind): boolean => kind === 'search_agent' || kind === 'code_index'
 
-/** The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. Of a search: its workspace's alone. */
-export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>, starting: readonly string[] = STARTING_EGRESS_HOSTS): string[] {
+/**
+ * The allow-list of one runner: starting list, organisation, kind and workspace hosts, de-duplicated in that order. Of a search: its workspace's alone.
+ * `reached`: a host of its kind as the runner reaches it. It is this service, to which a thread pushes in a person's name.
+ */
+export function egressAllowList(
+  ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEgressHosts' | 'workspaceEgressHosts'>,
+  starting: readonly string[] = STARTING_EGRESS_HOSTS,
+  reached: (host: string) => string = (host) => host,
+): string[] {
   const out: string[] = []
   const seen = new Set<string>()
   const add = (host: string) => {
@@ -148,7 +155,7 @@ export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEg
   }
   if (!reachesOnlyItsOwn(ctx.workspace.kind)) for (const h of [...starting, ...ctx.orgEgressHosts]) add(h)
   // A thread's machine reaches what its workspace reaches.
-  for (const hosts of kindHosts.get(ctx.workspace.kind === 'thread' ? 'interactive' : ctx.workspace.kind) ?? []) for (const h of hosts()) add(h)
+  for (const hosts of kindHosts.get(ctx.workspace.kind === 'thread' ? 'interactive' : ctx.workspace.kind) ?? []) for (const h of hosts()) add(reached(h))
   for (const h of ctx.workspaceEgressHosts) add(h)
   return out
 }
@@ -158,18 +165,18 @@ export function egressAllowList(ctx: Pick<RunnerEnvContext, 'workspace' | 'orgEg
  * becomes `host.docker.internal` for a Docker runner); any other host is returned as it was, port and all.
  */
 export function reachableHost(provider: Pick<RunnerProvider, 'reachableFromRunner'>, host: string): string {
-  let url: URL
-  try {
-    url = new URL(`https://${host}/`)
-  } catch {
-    return host
+  // a list names no protocol, and this service is plain on a developer's computer
+  for (const address of [`http://${host}/`, `https://${host}/`]) {
+    if (!URL.canParse(address)) return host
+    const seen = new URL(provider.reachableFromRunner(address))
+    // MCH-9: on a customer's machine the address of this service has another port too
+    if (seen.hostname !== new URL(address).hostname) return seen.host
   }
-  const seen = new URL(provider.reachableFromRunner(url.href))
-  // MCH-9: on a customer's machine the address of this service has another port too
-  return seen.hostname === url.hostname ? host : seen.host
+  return host
 }
 
 export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx: RunnerEnvContext): Record<string, string> {
+  const reached = (host: string) => reachableHost(provider, host)
   const env: Record<string, string> = {
     TZ: ctx.workspace.timeZone,
     NEXGILE_RUNNER_MODE: 'platform',
@@ -181,7 +188,7 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_SOURCE_OAUTH_CALLBACK_URL: `${config.publicUrl.replace(/\/+$/, '')}${SOURCE_CALLBACK_PATH}`,
     NEXGILE_MANAGED_SETTINGS_FILE: '/run/nexgile/managed-settings.json',
     NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
-    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList({ ...ctx, workspaceEgressHosts: ctx.workspaceEgressHosts.map((h) => reachableHost(provider, h)) }, usualHosts(config).map((h) => reachableHost(provider, h))).join(','),
+    NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList({ ...ctx, workspaceEgressHosts: ctx.workspaceEgressHosts.map(reached) }, usualHosts(config).map(reached), reached).join(','),
     GITHUB_API_URL: provider.reachableFromRunner(config.github.apiUrl),
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
     NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),

@@ -78,6 +78,9 @@ export class OwnMachineServices {
   /** Our cloud as this organisation finds it; null: workspaces cannot run in it. deps.ts says so once the provider is known. */
   cloudFor: (tx: OrgTx) => Promise<CloudPlace | null> = async () => ({ card: null })
 
+  /** Whether the installation runs workspaces itself. Where it does not, every one is on a machine of its organisation. */
+  hasCloud: () => boolean = () => true
+
   constructor(readonly o: OwnMachinesOptions) {
     const { db, logger, config, now } = o
     this.port = config.internalPort
@@ -100,9 +103,11 @@ export class OwnMachineServices {
     this.hub.peers = this.peers
     this.bridge = new LoopbackBridge(this.hub)
     const requireOn = (orgId: string) => this.service.requireOn(orgId)
-    this.placement = new Placement({ now, enabled: o.enabled, requireOn })
+    const hasCloud = () => this.hasCloud()
+    this.placement = new Placement({ now, enabled: o.enabled, requireOn, hasCloud })
     this.runners = new OwnMachineRunners({
       placement: this.placement,
+      hasCloud,
       enabled: o.enabled,
       requireOn,
       db,
