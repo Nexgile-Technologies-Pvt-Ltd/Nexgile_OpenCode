@@ -1,7 +1,7 @@
 /** When something was changed, in a list. The days are those of the area, also on the two nights in which its clocks change. */
 import { expect, test } from 'bun:test'
 import { timesIn } from '../../runs/times.ts'
-import { agoIn, aheadIn, changedDayIn, dayOf, endOfDay, momentIn, sinceIn } from '../time.ts'
+import { agoIn, aheadIn, changedDayIn, dayOf, endOfDay, momentIn, nearDayIn, sinceIn } from '../time.ts'
 
 const BERLIN = 'Europe/Berlin'
 const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
@@ -69,4 +69,13 @@ test('what happened this moment was a second ago, and never "0 seconds ago"', ()
   expect([-3000, 0, 400, 1600, 59_000, 61_000].map((ms) => agoIn('en', ms))).toEqual(['1 second ago', '1 second ago', '1 second ago', '2 seconds ago', '59 seconds ago', '1 minute ago'])
   expect(agoIn('de', 0)).toBe('vor 1 Sekunde')
   expect(aheadIn('en', 0)).toBe('in 1 second')
+})
+
+test('a day of another year has its year, before and after this one', () => {
+  const near = (day: string, today: string) => [nearDayIn('en', day, today), nearDayIn('de', day, today)]
+  expect(near('2026-12-31', '2026-12-31T23:59:59.999Z')).toEqual(['31 Dec', '31. Dez.'])
+  expect(near('2026-12-31', '2027-01-01')).toEqual(['31 Dec 2026', '31.12.2026'])
+  expect(near('2027-01-01', '2026-12-31')).toEqual(['1 Jan 2027', '01.01.2027'])
+  // without a day, it is the one of now
+  expect(nearDayIn('en', new Date().toISOString().slice(0, 10))).not.toMatch(/\d{4}/)
 })

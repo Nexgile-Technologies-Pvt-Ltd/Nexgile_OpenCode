@@ -33,6 +33,9 @@ export const isOnlyDay = (moment: string): boolean => /^\d{4}-\d{2}-\d{2}(T00:00
 /** `4 Dec`, for such a day too. */
 export const shortDayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(Date.parse(day))
 
+/** `4 Dec`, and of another year than now `4 Dec 2025`: in a sentence or a list, where nothing else says the year. */
+export const nearDayIn = (language: Language, day: string, today = new Date().toISOString()): string => (day.slice(0, 4) === today.slice(0, 4) ? shortDayIn : dayIn)(language, day)
+
 /** `Monday` */
 export const weekdayIn = (language: Language, day: string): string => new Intl.DateTimeFormat(tagOf(language), { weekday: 'long', timeZone: 'UTC' }).format(Date.parse(day))
 
@@ -40,7 +43,7 @@ export const weekdayIn = (language: Language, day: string): string => new Intl.D
 export function sinceIn(language: Language, at: number, now: number, timeZone?: string): string {
   const day = (moment: number): string => new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(moment)
   const ago = Math.round((Date.parse(day(now)) - Date.parse(day(at))) / 86_400_000)
-  if (ago !== 0 && ago !== 1) return day(at).slice(0, 4) === day(now).slice(0, 4) ? shortDayIn(language, day(at)) : dayIn(language, day(at))
+  if (ago !== 0 && ago !== 1) return nearDayIn(language, day(at), day(now))
   const word = new Intl.RelativeTimeFormat(tagOf(language), { numeric: 'auto' }).format(-ago, 'day')
   return `${word.charAt(0).toLocaleUpperCase(tagOf(language))}${word.slice(1)}${ago === 0 ? `, ${clockIn(language, at, timeZone)}` : ''}`
 }

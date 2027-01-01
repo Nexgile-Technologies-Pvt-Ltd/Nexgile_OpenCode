@@ -6,7 +6,7 @@ import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import type { WhyOf } from './form.ts'
 import { nounsOf, type WorkKind } from './kinds.ts'
-import { shortDayIn, weekdayIn } from '../ui/time.ts'
+import { nearDayIn, shortDayIn, weekdayIn } from '../ui/time.ts'
 
 export type AgentScore = Answer<'quality.list'>['agents'][number]
 /** Whether a test can be made out of a run in this area. */
@@ -74,16 +74,16 @@ export function badgesOf(texts: Texts, { change, critical, warnings, setting }: 
 }
 
 /** `Monday`, and longer ago `12 Dec` */
-const sinceIn = (language: Texts['language'], day: string, today: string): string => (day > daysLater(today, -7) ? weekdayIn(language, day) : shortDayIn(language, day))
+const sinceIn = (language: Texts['language'], day: string, today: string): string => (day > daysLater(today, -7) ? weekdayIn(language, day) : nearDayIn(language, day, today))
 
 /** `Warning sent on 21 Dec: …`. Somebody was told on the morning after the day that has the mark. */
-export function warningText({ t, language }: Texts, warning: Warning, days: readonly ScoreDay[]): string {
+export function warningText({ t, language }: Texts, warning: Warning, days: readonly ScoreDay[], today?: string): string {
   const marked = days.findLast(({ warned }) => warned === warning.why)?.day
   const what = warning.why === 'under'
     ? t('quality.warned.under', { days: warning.days, score: scoreIn(language, warning.average), limit: scoreIn(language, warning.limit) })
     : t('quality.warned.fell', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.version) })
   const told = warning.toolTitle === null ? what : t('quality.warned.ofTool', { tool: visible(warning.toolTitle), what })
-  return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: shortDayIn(language, daysLater(marked, 1)), what: told })
+  return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: nearDayIn(language, daysLater(marked, 1), today), what: told })
 }
 
 /** Why there is no result, or not yet. */

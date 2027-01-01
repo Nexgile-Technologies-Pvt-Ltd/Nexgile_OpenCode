@@ -8,7 +8,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
-import { agoIn, dayOf, shortDayIn } from '../../ui/time.ts'
+import { agoIn, dayOf, nearDayIn } from '../../ui/time.ts'
 import { sourcePath } from '../address.ts'
 import { lastLook, type News, newsPill, untilFound, whatCameIn, whenIn, whyNoNews } from '../news.ts'
 import { LOOK_MINUTES, senderOf } from '../notices.ts'
@@ -139,7 +139,7 @@ function How({ area, base, source, known }: OfNews) {
     return (
       <dl className="divide-y divide-subtle">
         <Line name={t('bases.sources.news.notice')}>{noticeAt === null ? t('bases.sources.news.notice.none') : agoIn(language, now - Date.parse(noticeAt))}</Line>
-        {renewsAt !== null && <Line name={t('bases.sources.news.ends')}>{t('bases.sources.news.renews', { day: shortDayIn(language, dayOf(Date.parse(renewsAt), base.timeZone)) })}</Line>}
+        {renewsAt !== null && <Line name={t('bases.sources.news.ends')}>{t('bases.sources.news.renews', { day: nearDayIn(language, dayOf(Date.parse(renewsAt), base.timeZone)) })}</Line>}
         <Line name={t('bases.sources.news.without')}>{lookedAt === null ? repeatText(texts, source.repeats) : t('bases.sources.news.without.last', { repeats: repeatText(texts, source.repeats), at: at(lookedAt) })}</Line>
         <Line name={t('bases.sources.news.rights')}>
           {source.system.rights === 'base' ? t('bases.sources.news.rights.base') : rightsAt === null ? t('bases.sources.news.rights.same') : t('bases.sources.news.rights.last', { at: at(rightsAt) })}
