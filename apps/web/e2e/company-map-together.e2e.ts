@@ -99,7 +99,7 @@ test('each sees who else looks and what they have open; both change something at
       await expect(box(adam, 'word/takings')).toHaveAttribute('aria-label', /^Takings of today,/, { timeout: 10_000 })
       const took = Date.now() - then
       console.log(`[company map] a change of somebody else is seen after ${took} ms`)
-      if (budgetCounts) expect(took).toBeLessThan(2_000)
+      if (await budgetCounts(page)) expect(took).toBeLessThan(2_000)
     })
     await expect(who(adam)).toHaveCount(0, SOON)
     // another page of the map is not the graph: nobody is seen there
