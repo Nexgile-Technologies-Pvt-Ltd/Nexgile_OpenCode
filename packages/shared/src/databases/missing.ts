@@ -38,6 +38,11 @@ export interface AnswerMissing {
 export interface AnswerNotCounted extends Pick<AnswerMissing, 'of' | 'in' | 'partner' | 'partnerIn'> {
   why: 'rights' | 'too_large' | 'not_possible' | 'failed';
 }
+/** What can be asked where there is no number. `missing`: so many rows without a partner are why. `alone`: what each of the other sources holds of the question. */
+export interface AnswerInstead {
+  missing?: AnswerMissing | undefined;
+  alone: ReadonlyArray<Pick<AnswerMissing, 'of' | 'in'>>;
+}
 export const MISSING_LIMITS = { from: 20, missing: 20, nameChars: 300 } as const;
 
 /** In percent of the rows. */
@@ -96,6 +101,15 @@ export function restsInWords({ from = [], missing = [], notCounted = [], says = 
   };
 }
 
+/** What to read where there is no number, in the language of whoever reads. Empty: nothing of it has one. */
+export function insteadInWords({ missing, alone }: AnswerInstead, language: string, t: Translate): string[] {
+  const things = new Intl.ListFormat(language).format(alone.map(({ of, in: where }) => t('dataAnswer.instead.of', { of, in: where })));
+  return [
+    ...(missing ? [t('dataAnswer.instead.tooMany', missingWords(missing, language).values)] : []),
+    ...(alone.length === 0 ? [] : [t(missing ? 'dataAnswer.instead.alone' : 'dataAnswer.instead.without', { things })]),
+  ];
+}
+
 const named = (name: string): string => `"${name.replace(/\s+/g, ' ').trim()}"`;
 /** For an agent, and for a program of somebody else, in English. */
 export function missingText(one: AnswerMissing): string {
@@ -114,6 +128,10 @@ const WHY: Readonly<Record<AnswerNotCounted['why'], string>> = {
 };
 export const notCountedText = (all: readonly AnswerNotCounted[]): string[] => byWhy(all).map(([why, some]) =>
   `Nobody counted ${new Intl.ListFormat('en-US').format(some.map(({ of, in: where, partner, partnerIn }) => `how many rows of ${named(of)} in ${named(where)} have no ${named(partner)} in ${named(partnerIn)}`))}, ${WHY[why]}. They would not be seen in this answer.`);
+
+/** The same for an agent, where a source is away. Null: nothing of the question is left. */
+export const withoutText = ({ alone }: AnswerInstead): string | null =>
+  (alone.length === 0 ? null : `Without it can be asked: ${new Intl.ListFormat('en-US').format(alone.map(({ of, in: where }) => `${named(of)} in ${named(where)}`))}.`);
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= 2_000;
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;

@@ -66,7 +66,9 @@ describe('a question over two systems', () => {
       : Reflect.get(target, key)) }) }
     model.reset(first([withMap({ unit: 'EUR' })]))
     const { answer, id } = await ask(QUESTION, { by: away })
-    expect(answer).toMatchObject({ result: 'no', card: null, no: { why: 'away', source: 'ERP' } })
+    expect(answer).toMatchObject({ result: 'no', card: null, no: { why: 'away', source: 'ERP', instead: { alone: [{ of: 'Complaint', in: 'CRM' }, { of: 'Account', in: 'CRM' }] } } })
+    // what it offers in its place has an answer now
+    expect([answer!.closest.length > 0, answer!.closest.filter(({ connection }) => connection === 'ERP')]).toEqual([true, []])
     await w.x.halfAMinute()
     expect((await ask(QUESTION, { id })).answer).toMatchObject({ result: 'card', card: { value: openTurnover() } })
   })

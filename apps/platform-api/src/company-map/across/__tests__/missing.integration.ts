@@ -93,7 +93,8 @@ describe('the border', () => {
     expect([answer!.partners.missing.map(({ without, level }) => [without, level]), answer!.rows.length]).toEqual([[[30, 'beside']], 2])
   }), 30_000)
   test('of 20 percent: there is no number, no row reaches anybody, and the sentence says what can be asked', () => withStrangers(400, async () => {
-    const { answer, question } = await a.ask(BY_REGION)
+    const { answer, question, instead } = await a.ask(BY_REGION)
+    expect(instead).toEqual({ missing: { ...INVOICE, kind: 'lost', rows: 1_600, without: 400, keys: 2, level: 'no_number' }, alone: [{ of: 'Invoice', in: 'ERP' }] })
     expect([answer, question.state, question.reason, question.rows]).toEqual([null, 'refused', 'no_partner', null])
     expect(question.message).toStartWith(`Only 1,200 of 1,600 rows of "Invoice" in "ERP" have a "Customer" in "CRM". 25% would be missing, which is more than the 20% that the company map allows, so there is no number`)
     for (const way of ['the same about "Invoice" alone', 'which rows of "Invoice" have no "Customer"', 'So there is no number: say this']) expect(question.message).toContain(way)

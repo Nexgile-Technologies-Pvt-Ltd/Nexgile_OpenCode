@@ -22,6 +22,7 @@ import { askForAnswer, noAnswerNow } from '../../data-connections/answers.ts'
 import { ask, type RowsPart } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { KeptNote } from '../../data-connections/notes.ts'
+import * as store from '../../data-connections/store.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../../modules/ai-settings/cowork.ts'
 import { usualModel } from '../quality/usual-model.ts'
@@ -36,7 +37,7 @@ import type { ToldMap } from '../across/told.ts'
 import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
-import { exampleOf, inNamesOfMap, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
+import { exampleOf, inNamesOfMap, isReady, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, thisOneIn, timeIn, unseenIn } from '@nexgile/shared/databases/model-words'
@@ -127,6 +128,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   const until = () => new Date(deps.now() + HOLD_MS)
   const took: Took = { model: null, rounds: 0, usd: 0 }
   let isHeld = false
+  /** What can be asked, the closest to this question first. */
+  let offered: readonly Offer[] = []
+  let asks: readonly Source[] = []
 
   const beat = setInterval(() => {
     if (!isHeld) return
@@ -137,11 +141,18 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     // a number is given to whoever may have it at this moment
     if (!(await throughOutage(q.mayGoOn, { forMs: OUTAGE_MS }))) return fail({ error: 'access' })
     isHeld = false
-    const ended = await inOrg('end', (tx) => asked.endAsked(tx, id, by, { state: ending.result, reasons: ending.reasons ?? [], ...took, at: now() }))
+    const { ended, open } = await inOrg('end', async (tx) => ({
+      ended: await asked.endAsked(tx, id, by, { state: ending.result, reasons: ending.reasons ?? [], ...took, at: now() }),
+      // what is offered in the place of a number names a source only to somebody who may ask it at this moment
+      open: ending.no || ending.closest ? new Set((await store.connectionsFor(tx, asker)).filter(isReady).map(({ name }) => name)) : new Set<string>(),
+    }))
     if (!ended) throw new Lost()
+    const closest = (ending.closest ?? (ending.no ? await closestOf(asks, besideNo(ending.no, ending.connection?.name)) : [])).filter(({ connection }) => open.has(connection))
     deps.logger.info('A question to the company map was answered', { event: 'company_map.asked', org_id: orgId, question_id: id, result: ending.result, rounds: took.rounds, is_again: ending.isAgain === true, ms: Math.round(performance.now() - begun) })
-    q.emit({ answer: answerOf(row, ending) })
+    q.emit({ answer: answerOf(row, { ...ending, closest }) })
   }
+  /** What has an answer where this question has none: nothing of the source that is away. */
+  const besideNo = ({ why, source }: NonNullable<MapAnswer['no']>, asked: string | undefined) => (why === 'away' ? nearest(offered.filter(({ connection }) => connection !== (source ?? asked))) : nearest(offered))
   const answerOf = ({ question, follows }: Pick<asked.AskedRow, 'question' | 'follows'>, ending: Ending): MapAnswer => ({
     id, question, follows, card: null, connection: null, reasons: [], closest: [], which: null, no: null, isAgain: false, ...ending, usd: took.usd, seconds: Math.round((performance.now() - begun) / 100) / 10,
   })
@@ -213,6 +224,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       return { map: await toldOfMap(env, tx, askingMap, { words }, chosen), mark: await markOfMap(tx, sources, q.mapAt, chosen) }
     })
     const offers = await inOrg('offers', (tx) => offersFor(tx, asker, sources, row.question))
+    ;[offered, asks] = [offers, sources]
 
     // CMP-8: what gives no answer now says why, and no model looks for another way to it
     const stopped = stoppedIn(sources, row.question)

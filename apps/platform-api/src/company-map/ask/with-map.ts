@@ -116,10 +116,10 @@ export function countedIn(query: string, isOfRows: boolean): { query: string; is
 }
 
 /** Why there is no number, in the words of Ask. What a model wrote wrongly is for the model; what stands in the way of everybody ends the question. */
-function noNumber({ question: { state, reason, message, parts } }: AskedAcross): MapAnswered {
-  const no = (why: DataNoAnswer['why']): DataNoAnswer => ({ why, message: message ?? '' })
+function noNumber({ question: { state, reason, message, parts }, instead }: AskedAcross): MapAnswered {
+  const no = (why: DataNoAnswer['why']): DataNoAnswer => ({ why, message: message ?? '', ...(instead && { instead: instead as DataNoAnswer['instead'] }) })
   // CMP-8: it was asked for by its right name, and gives no answer now. The person reads why, and no model looks for another way
-  if (message?.endsWith(SAY_SO)) return { no: { why: 'stopped', message: message.slice(0, -SAY_SO.length) }, isForModel: false }
+  if (message?.endsWith(SAY_SO)) return { no: { ...no('stopped'), message: message.slice(0, -SAY_SO.length) }, isForModel: false }
   switch (reason) {
     case 'not_understood': case 'not_possible': return { no: no('other'), isForModel: true }
     case 'too_much': return { no: no('limit'), isForModel: true, isTooMuch: true }

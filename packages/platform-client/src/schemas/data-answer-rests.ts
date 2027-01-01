@@ -38,3 +38,11 @@ export type AnswerMissing = z.infer<typeof AnswerMissing>
 /** Nobody counted it, and why. */
 export const AnswerNotCounted = z.strictObject({ ...Sides, why: z.enum(['rights', 'too_large', 'not_possible', 'failed']) })
 export type AnswerNotCounted = z.infer<typeof AnswerNotCounted>
+/** Beside why there is no number: what has one. */
+export const AnswerInstead = z.strictObject({
+  /** So many rows without a partner that there is none. */
+  missing: AnswerMissing.optional(),
+  /** What the same question can be asked about by itself: what each of the others holds of it. */
+  alone: z.array(z.strictObject({ of: Name, in: Name })).max(20),
+})
+export type AnswerInstead = z.infer<typeof AnswerInstead>

@@ -3,7 +3,7 @@
  * out of `@nexgile/data-across`; here stands what becomes of it. Of too many without a partner there is no number, and the sentence says what can be asked in its place.
  */
 import type { PartnersFound } from '@nexgile/data-across/run'
-import { type AnswerFrom, type AnswerMissing, type AnswerNotCounted, MISSING_LIMITS, missingText, notCountedText, shareInWords, shareOf } from '@nexgile/shared/databases/missing'
+import { type AnswerFrom, type AnswerInstead, type AnswerMissing, type AnswerNotCounted, MISSING_LIMITS, missingText, notCountedText, shareInWords, shareOf } from '@nexgile/shared/databases/missing'
 import type { PartRecord } from './asked.ts'
 
 export interface Missing {
@@ -36,15 +36,21 @@ const RANK: Readonly<Record<AnswerMissing['level'], number>> = { below: 0, besid
 export const sayMissing = ({ missing, notCounted }: Missing): string[] => [...missing.map(missingText), ...notCountedText(notCounted)]
 
 /** Why there is no number, and the nearest thing that has one. Null: there is one. */
-export function noNumber({ missing }: Missing, found: readonly PartnersFound[]): string | null {
+export function noNumber({ missing }: Missing, found: readonly PartnersFound[]): { message: string; instead: AnswerInstead } | null {
   const [one] = missing.filter(({ level }) => level === 'no_number')
   if (!one) return null
   const border = Math.min(...found.flatMap((each) => (each.notCounted === undefined && each.level === 'no_number' ? [each.missing.no_number] : [])))
   const without = one.without === one.rows ? 'None' : `Only ${(one.rows - one.without).toLocaleString('en-US')}`
-  return [
+  const message = [
     `${without} of ${one.rows.toLocaleString('en-US')} rows of "${one.of}" in "${one.in}" ${one.without === one.rows ? 'has' : 'have'} a "${one.partner}" in "${one.partnerIn}". ${shareInWords(one, 'en-US')} would be missing, which is more than the ${border}% that the company map allows, so there is no number: it would look right and be wrong.`,
     `What can be answered is the same about "${one.of}" alone, without anything of "${one.partner}", or which rows of "${one.of}" have no "${one.partner}". Whoever looks after the map can correct how the two are linked, or allow more.`,
   ].join(' ')
+  return { message, instead: { missing: one, alone: [{ of: one.of, in: one.in }] } }
+}
+/** What the other sources hold of a question for which one source gave nothing. Each once, in the order in which they are asked. */
+export function aloneOf(parts: ReadonlyArray<Pick<PartRecord, 'connectionId' | 'name' | 'title' | 'isExtra' | 'isFirstDay'>>, broken: string | undefined): AnswerInstead['alone'] {
+  const all = parts.filter(({ connectionId, isExtra, isFirstDay, title }) => connectionId !== broken && !isExtra && !isFirstDay && title !== '').map(({ name, title }) => ({ of: cut(title), in: cut(name) }))
+  return [...new Map(all.map((one) => [JSON.stringify(one), one])).values()].slice(0, MISSING_LIMITS.missing)
 }
 
 /** Each source with what it was asked about: once, also when several sums asked it. */

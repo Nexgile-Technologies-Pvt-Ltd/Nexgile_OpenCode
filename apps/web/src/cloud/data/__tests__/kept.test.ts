@@ -97,10 +97,17 @@ describe('words', () => {
     expect([said('sent', 'no_rows', '2027-01-04T08:20:00.000Z'), said('left_out', 'late', null)]).toEqual([en['web.data.clock.run.noNumber'], en['web.data.clock.run.left_out.late']])
   })
   test('why there is no number: what the database said stands beside it only where it helps', () => {
-    expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t).more).toBeNull()
+    expect(noAnswerWords({ why: 'away', message: 'connect ECONNREFUSED 10.0.0.1:5432' }, t, 'en').more).toBeNull()
     // of several sources it says which one, and not what the network said
-    expect(noAnswerWords({ why: 'away', message: '"ERP" gave no answer. connect ECONNREFUSED 10.0.0.1:5432', source: 'ERP' }, t)).toEqual({ said: '“ERP” does not answer now. Try again in a few minutes.', more: null })
-    expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t)).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
+    expect(noAnswerWords({ why: 'away', message: '"ERP" gave no answer. connect ECONNREFUSED 10.0.0.1:5432', source: 'ERP' }, t, 'en')).toEqual({ said: '“ERP” does not answer now. Try again in a few minutes.', more: null })
+    // ACR-6: what the other sources hold of the question, and too many rows without a partner, in the words of the app
+    const alone = [{ of: 'Complaint', in: 'Support' }, { of: 'Account', in: 'CRM' }]
+    expect(noAnswerWords({ why: 'away', message: 'x', source: 'ERP', instead: { alone } }, t, 'en')).toEqual({ said: '“ERP” does not answer now. Try again in a few minutes.', more: 'Without it you can ask about “Complaint” (Support) and “Account” (CRM).' })
+    const missing = { kind: 'lost', of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 100, without: 40, keys: 12, level: 'no_number' } as const
+    expect(noAnswerWords({ why: 'stopped', message: 'Only 60 of 100 …', instead: { missing, alone: alone.slice(0, 1) } }, t, 'en')).toEqual({
+      said: '40 of 100 rows of “Complaint” in Support (40%) have no “Customer” in ERP. That is too many for a number: it would look right and be wrong.', more: 'What can be answered is the same about “Complaint” (Support) alone.',
+    })
+    expect(noAnswerWords({ why: 'limit', message: 'It would read 40 GB.' }, t, 'en')).toEqual({ said: 'This question is over a limit, so it was not asked.', more: 'It would read 40 GB.' })
     for (const why of ['away', 'limit', 'closed', 'changed', 'stopped', 'no_rows', 'no_value', 'other'] as const) expect(Object.hasOwn(en, `web.data.no.${why}`)).toBe(true)
   })
 })

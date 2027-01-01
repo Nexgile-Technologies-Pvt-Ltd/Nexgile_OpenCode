@@ -16,7 +16,7 @@ import { CallFailure, outcomeOf } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { questionAnswer, smallerWords } from '../question-answer.ts'
 import type { AskedOperation, AskedTable } from '../sql/operation.ts'
-import { EXTRA_PARTS, EXTRA_PARTS_OF_SUM, foundOf, noNumberOf, notesOf } from './partners.ts'
+import { EXTRA_PARTS, EXTRA_PARTS_OF_SUM, foundOf, noNumberOf, notesOf, withoutOf } from './partners.ts'
 import { Pieces } from './pieces.ts'
 
 /** `isOurs`: a rule here said no, and no source was asked. Everything else can hold words of a source. */
@@ -242,7 +242,11 @@ class Round {
       const isLate = signal.reason instanceof DOMException && signal.reason.name === 'TimeoutError'
       return this.no({ kind: 'not_known', ...(isLate ? { code: 'timeout', message: `The question took too long. ${smallerWords(this.all.question)}` } : { code: 'canceled', message: 'The question was canceled.' }) })
     }
-    if (error instanceof NoRows) return this.no(error.outcome, error.connection)
+    if (error instanceof NoRows) {
+      const { outcome, connection } = error
+      const rest = withoutOf([...this.first, ...this.plans.flatMap(({ parts }) => parts)], connection)
+      return this.no(rest === null ? outcome : { ...outcome, message: `${outcome.message} ${rest}` }, connection)
+    }
     if (error instanceof NoAnswer) return this.no(error.outcome)
     throw error
   }

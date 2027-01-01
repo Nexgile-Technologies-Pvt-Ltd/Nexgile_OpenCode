@@ -41,6 +41,17 @@ things behind it. When one of these entries is changed while the question runs, 
 One part without an answer, and there is no number. The sentence names the source and its reason: "ERP" gave no answer, so there is none to the whole question. What the other sources gave
 is gone. There is never a part of a sum, and never a 0 in place of a reason.
 
+A refusal says what has an answer in its place, and a program finds it, not a model:
+
+- **A source is away, its day is used up or it would be too large**: what each of the other sources holds of the question. "ERP does not answer now. Without it you can ask about Complaint
+  (Support) and Account (CRM)."
+- **Too many rows have no partner**: how many, and that the same about the one thing alone has a number. "40 of 100 rows of Complaint in Support (40 %) have no Customer in ERP. That is too many for a
+  number: it would look right and be wrong. What can be answered is the same about Complaint (Support) alone."
+- **Each of them** names up to three pages, words or tables that are closest to the question and have an answer now ([Ask](company-map-ask.md)). Nothing of the source that is away is among them.
+
+Only somebody who may still ask all of these sources hears their names. In a channel of Slack or Teams the reason stands without the name of a source, because others read it too. A program gets the
+same in words in the message of the refusal, and the pages get it as fields (`instead` and `closest`).
+
 ## In a chat
 
 An agent of Cowork has three more tools while the person it works for may ask something of the company map, next to those for [single databases](data-connections.md):

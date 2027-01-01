@@ -132,6 +132,9 @@ describe('what it ends with', () => {
   it('5: a source, the model or the platform does not answer now', async () => {
     instead({ result: 'no', no: { why: 'away', message: 'ERP does not answer.' } })
     expect(await ends(ask('x'))).toEqual(['5 away', 'ERP does not answer.'])
+    // what the other source holds has an answer now
+    instead({ result: 'no', no: { why: 'away', message: '"ERP" gave no answer. Without it can be asked: "Complaint" in "Support".', source: 'ERP', instead: { alone: [{ of: 'Complaint', in: 'Support' }] } }, closest: [{ kind: 'page', text: 'Complaints by month', connection: 'Support' }] })
+    expect(await asNo(ask('x'))).toMatchObject({ end: 'away', message: '"ERP" gave no answer. Without it can be asked: "Complaint" in "Support".', instead: ['Complaints by month'] })
     for (const error of ['limited', 'timeout', 'rules', 'unavailable', 'provider']) { map.answers = () => [{ error }]; expect((await ends(ask('x')))[0]).toBe(`5 ${error}`) }
     // A reason that this program does not know yet
     map.answers = () => [{ error: 'constructor' }]

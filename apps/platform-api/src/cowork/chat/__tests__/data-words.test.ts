@@ -70,9 +70,9 @@ describe('no answer', () => {
   })
 
   test('tells the channel nothing of what is somewhere else', () => {
-    const none = { result: 'none', reasons: [{ why: 'missing', of: 'weather' }, { why: 'future', of: null }], no: null } as unknown as MapAnswer
+    const none = { result: 'none', reasons: [{ why: 'missing', of: 'weather' }, { why: 'future', of: null }], no: null, closest: [] } as unknown as MapAnswer
     expect(noNumber(none, shown({ isLess: true }))).toMatchObject({ text: '**I have no number for this.**\n\nNo source that may be asked here has anything about “weather”. The sources know what was, not what will be.' })
-    const no = { result: 'no', reasons: [], no: { why: 'limit', message: 'sales.orders is over the limit of the day.' } } as unknown as MapAnswer
+    const no = { result: 'no', reasons: [], no: { why: 'limit', message: 'sales.orders is over the limit of the day.' }, closest: [] } as unknown as MapAnswer
     expect(plain(noNumber(no, shown()))).not.toContain('sales.orders')
     expect(plain(noNumber(no, shown({ to: 'me' })))).toContain('sales.orders')
     expect(labelsOf(noNumber({ ...no, no: { why: 'away', message: '' } }, shown()))).toEqual(['Try again'])
@@ -80,6 +80,20 @@ describe('no answer', () => {
     const stopped = { ...no, no: { why: 'stopped' as const, message: '“Turnover”: The column "total" of the table "sales.orders" is gone.' } }
     expect(plain(noNumber(stopped, shown()))).toContain('has changed in its source or was stopped')
     expect([plain(noNumber(stopped, shown())).includes('sales.orders'), plain(noNumber(stopped, shown({ to: 'me' }))).includes('sales.orders')]).toEqual([false, true])
+  })
+
+  test('says what can be answered in its place: whoever asked alone hears of what is somewhere else (#2461)', () => {
+    const away = { result: 'no', reasons: [], closest: [{ kind: 'term', text: 'Open complaint', connection: 'Support' }], no: { why: 'away', message: 'x', source: 'ERP', instead: { alone: [{ of: 'Complaint', in: 'Support' }] } } } as unknown as MapAnswer
+    expect(plain(noNumber(away, shown({ to: 'me' })))).toContain('“ERP” does not answer now. Try it again in a moment. Without it you can ask about “Complaint” (Support).')
+    expect(plain(noNumber(away, shown({ to: 'me' })))).toContain('Closest that can be answered: “Open complaint”.')
+    for (const word of ['ERP', 'Complaint', 'complaint', 'Closest']) expect([word, plain(noNumber(away, shown())).includes(word)]).toEqual([word, false])
+    // how much is missing stands on the card of a channel too, so it is said here
+    const missing = { kind: 'lost', of: 'Complaint', in: 'Support', partner: 'Customer', partnerIn: 'ERP', rows: 100, without: 40, keys: 12, level: 'no_number' }
+    const many = { ...away, closest: [], no: { why: 'stopped', message: 'x', instead: { missing, alone: [{ of: 'Complaint', in: 'Support' }] } } } as unknown as MapAnswer
+    for (const to of ['me', 'all'] as const) {
+      expect(plain(noNumber(many, shown({ to })))).toContain('That is too many for a number: it would look right and be wrong. What can be answered is the same about “Complaint” (Support) alone.')
+      expect(plain(noNumber(many, shown({ to })))).not.toContain('nobody has put it right')
+    }
   })
 })
 

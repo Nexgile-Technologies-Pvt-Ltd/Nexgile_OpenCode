@@ -8,6 +8,7 @@ import { type Button, type Chart, CHART_LIMITS, type Message, plain } from '@nex
 import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { changeOf, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { insteadInWords } from '@nexgile/shared/databases/missing'
 import type { RowsPart } from '../../../data-connections/ask.ts'
 import { checkInWords, restsSaid, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
 import { emailTranslator } from '../../../notifications/email/templates/layout.ts'
@@ -233,11 +234,12 @@ const NO: Readonly<Record<DataNoAnswer['why'], string>> = {
   other: 'The source was asked, and it could not be counted.',
 }
 /** There is no number. In a channel nothing is said of what is somewhere else, because nobody there knows it from here. */
-export function noNumber({ result, reasons, no }: Pick<MapAnswer, 'result' | 'reasons' | 'no'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
+export function noNumber({ result, reasons, no, closest }: Pick<MapAnswer, 'result' | 'reasons' | 'no' | 'closest'>, { id, agent, to, link, aside, isLess }: Pick<Shown, 'id' | 'agent' | 'to' | 'link' | 'aside' | 'isLess'>): Message {
+  const instead = no?.instead && (to === 'me' || no.instead.missing) ? insteadInWords(no.instead, 'en', (key, values) => String(emailTranslator()(key, values))).map((one) => said(one, 700)).join(' ') : ''
   const why = result === 'none' ? reasons.map((one) => REASON[one.why](one.of === null ? null : `“${said(one.of, 100)}”`)).join(' ') 
-    : no === null ? null : no.why === 'away' && no.source !== undefined && to === 'me' ? `“${said(no.source, 100)}” does not answer now. Try it again in a moment.` : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
+    : no === null ? null : no.instead?.missing ? instead : no.why === 'away' && no.source !== undefined && to === 'me' ? [`“${said(no.source, 100)}” does not answer now. Try it again in a moment.`, instead].filter(Boolean).join(' ') : `${NO[no.why]}${to === 'me' && ['changed', 'stopped', 'limit', 'other'].includes(no.why) ? ` ${said(no.message, 400)}` : ''}`
   return {
-    text: lines(aside, '**I have no number for this.**', why),
+    text: lines(aside, '**I have no number for this.**', why, to === 'me' && closest.length > 0 ? `Closest that can be answered: ${closest.map(({ text }) => `“${said(text, 200)}”`).join(', ')}.` : null),
     agent,
     buttons: [...(to === 'all' && isLess ? [meButton(id)] : []), ...(result === 'no' && no?.why === 'away' ? [{ label: AGAIN_LABEL, choice: `dr:${id}` }] : []), ...(to === 'me' ? [openButton(link)] : [])],
   }

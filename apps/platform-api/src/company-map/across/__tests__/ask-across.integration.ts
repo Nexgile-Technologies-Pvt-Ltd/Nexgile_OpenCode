@@ -295,7 +295,11 @@ describe('a source that gives no answer', () => {
     await a.sql`update data_questions set read_bytes = ${a.erp.limits.personDayBytes} where connection_id = ${a.erp.id}`
     const no = await a.ask(TURNOVER_OF_OPEN)
     expect(ended(no)).toEqual({ state: 'over_limit', reason: 'part', answer: null })
-    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC/)
+    expect(no.question.message).toMatch(/^"ERP" gave no answer, so there is none to the whole question\. .*midnight UTC.* Without it can be asked: "Complaint" in "CRM" and "Account" in "CRM"\.$/s)
+    expect(no.instead).toEqual({ alone: [{ of: 'Complaint', in: 'CRM' }, { of: 'Account', in: 'CRM' }] })
+    // of a question to one source nothing is left
+    const alone = await a.ask(ONE_SOURCE)
+    expect([alone.question.reason, alone.question.message!.includes('Without it'), alone.instead]).toEqual(['part', false, undefined])
     expect(await a.sent(no.question.id)).toEqual([])
     expect(forIt(no).map(({ name, state, reason }) => [name, state, reason])).toEqual([['CRM', 'waiting', null], ['CRM', 'waiting', null], ['ERP', 'over_limit', 'day']])
   })

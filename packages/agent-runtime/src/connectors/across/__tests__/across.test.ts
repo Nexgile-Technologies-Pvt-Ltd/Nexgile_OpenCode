@@ -67,8 +67,9 @@ describe('a source that gives no rows', () => {
       const message = (outcome as { message: string }).message
       expect([outcome.kind, (outcome as { code: string }).code, failed, told!.rows, told!.together, told!.code]).toEqual([kind, code, from, null, null, code])
       expect(message).toStartWith(`"${from === 'crm' ? 'Customers' : 'Orders'}" in the connection "${from}": It says no.`)
-      // only one that had too much to do is told how to ask for less
-      expect([code, message.endsWith('It says no.')]).toEqual([code, !isTooMuch])
+      // what the other one holds of the question is named, and only for one that had too much to do how to ask for less
+      const rest = ` Without it can be asked: "${from === 'crm' ? 'Orders' : 'Customers'}" in the connection "${from === 'crm' ? 'warehouse' : 'crm'}".`
+      expect([code, message.endsWith(rest), message.endsWith(`It says no.${rest}`)]).toEqual([code, true, !isTooMuch])
     }
   })
 
