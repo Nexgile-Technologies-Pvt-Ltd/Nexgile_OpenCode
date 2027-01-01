@@ -10,8 +10,7 @@ import type { Columns } from '@nexgile/agent-spec/meanings'
 import type { CheckedColumn, CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, type QuestionTable, writeQuestion, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
-import { duckdbKey } from './key.ts'
+import { canBeKey, commonKeySql, NotWritten, type QuestionTable, writeQuestion, type WrittenQuestion } from '@nexgile/agent-ontology/questions'
 import { askClosed, type ClosedFailure, type ClosedProcess, type ClosedTable, type ClosedUse, type ClosedWork, type ColumnType, type TableFacts } from './process.ts'
 import { duckdbSql, hasLongNumber, LANGUAGE, LETTERS, type Letters, TooManyDivisions } from './sql.ts'
 
@@ -19,7 +18,7 @@ import { duckdbSql, hasLongNumber, LANGUAGE, LETTERS, type Letters, TooManyDivis
 export interface MadeKey {
   /** The field of the part that holds it. It is a text. */
   field: string
-  /** The fields that it is made of, in the order of the key. Each holds a text or a number. */
+  /** The fields that it is made of, in the order of the key. Each holds a text, a number or a day. */
   of: readonly string[]
   rule: KeyReading
 }
@@ -124,10 +123,10 @@ function tableOf(part: Part, at: number, letters: Letters): { closed: ClosedTabl
     },
     first: [...made].flatMap(([field, { of, rule }]) => {
       const values: string[] = []
-      const key = duckdbKey(of.map((one) => {
-        const kind = types.get(one)?.column.kind
-        if (made.has(one) || (kind !== 'text' && kind !== 'decimal')) throw new Error(`The key "${field}" of ${part.id} is made of "${one}", which is no text and no number of its rows.`)
-        return { field: one, sql: places.get(one)!, isNumber: kind === 'decimal' }
+      const key = commonKeySql('duckdb', of.map((one) => {
+        const sort = types.get(one)?.column
+        if (made.has(one) || !sort || !canBeKey(sort)) throw new Error(`The key "${field}" of ${part.id} is made of "${one}", which is no text, no number and no day of its rows.`)
+        return { field: one, name: places.get(one)!, sort }
       }), rule, (value) => `$${values.push(value)}`)
       const own = places.get(field)!
       return [{ sql: `alter table ${named} add column ${own} ${types.get(field)!.type}` }, { sql: `update ${named} set ${own} = ${key}`, values }]

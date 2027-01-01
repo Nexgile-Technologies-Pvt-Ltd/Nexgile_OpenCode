@@ -1,9 +1,9 @@
-/** A key rule of the map gives the same key here as where the map is checked (`@nexgile/agent-spec/key-rules`), for keys and rules by chance and for the awkward ones. */
+/** A key rule of the map gives the same key in the closed process, with columns as it makes them, as where the map is checked. `key-sql.test.ts` tries the SQL alone with more keys. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import type { KeyReading, KeyRule } from '@nexgile/agent-spec/schema'
 import { BLANKS, commonKeyMaker, OTHER_DIGITS, SIGNS, SMALL_LETTERS, UNSEEN } from '@nexgile/agent-spec/key-rules'
 import { closedProcess, type ColumnType } from '../index.ts'
-import { duckdbKey } from '../key.ts'
+import { commonKeySql } from '@nexgile/agent-ontology/questions'
 
 const closed = closedProcess({ ready: 0 })
 afterAll(() => closed.rest())
@@ -19,7 +19,7 @@ async function made(fields: readonly string[], rows: ReadonlyArray<ReadonlyArray
     tables: [{ name: 't', columns: [{ name: 'line', type: 'bigint' }, ...columns], rows: [rows.map((row, at) => [String(at), ...row])] }],
     statements: asked.map(({ rule, numbers = [] }) => {
       const values: string[] = []
-      const key = duckdbKey(fields.map((field) => ({ field, sql: field, isNumber: numbers.includes(field) })), rule, (value) => `$${values.push(value)}`)
+      const key = commonKeySql('duckdb', fields.map((field) => ({ field, name: field, sort: numbers.includes(field) ? { kind: 'decimal' as const, type: 'number' } : { kind: 'text' as const, type } })), rule, (value) => `$${values.push(value)}`)
       return { sql: `select ${key} from t order by line`, values, limit: rows.length }
     }),
   })
@@ -55,11 +55,11 @@ function ruleOf(next: (most: number) => number): KeyRule {
     before: may(['-', '/', '*', '[']),
     only: may(['digits', 'letters_and_digits'] as const),
     zeros: may(['none', 2, 10, 18] as const),
-    values: may([[{ from: '4711', to: '北' }, { from: '0', to: "no'ne" }, { from: '', to: 'never' }, { from: 'X', to: '' }]]),
+    values: may([[{ from: '4711', to: '北' }, { from: '0', to: "no'ne" }, { from: 'DE', to: 'never' }, { from: 'X', to: '' }]]),
   }
 }
 
-describe('a key rule in DuckDB', () => {
+describe('a key rule in the closed process', () => {
   test('300 rules by chance and 500 keys by chance: the same key for each, or none in both places', async () => {
     const next = chance(2_457)
     const rows = [...keysOf(next, 498), '', null].map((key) => [key])
@@ -93,9 +93,15 @@ describe('a key rule in DuckDB', () => {
     expect(await different(['a'], rows, rules.map((rule) => ({ rule })), 'varchar collate nocase')).toEqual([])
   })
 
+  test('a text that is too long is no key, and its length counts letters as where the map is checked', async () => {
+    const rows = [199, 200, 201, 5_000].flatMap((many) => ['7', '0', 'é', '👩'].flatMap((sign) => [[sign.repeat(many)], [` ${sign.repeat(many)}  `], [`C-${sign.repeat(many)}`], [`${sign.repeat(many)}\u200b`]]))
+    const rules: KeyRule[] = [{}, { capitals: true }, { strip: 'C-' }, { zeros: 'none' }, { zeros: 10 }, { only: 'digits' }]
+    expect(await different(['a'], rows, rules.map((rule) => ({ rule })))).toEqual([])
+  })
+
   test('no text of a rule stands in the SQL', () => {
-    const columns = [{ field: 'a', sql: 'a', isNumber: false }, { field: 'b', sql: 'b', isNumber: true }]
+    const columns = [{ field: 'a', name: 'a', sort: { kind: 'text' as const, type: 'varchar' } }, { field: 'b', name: 'b', sort: { kind: 'decimal' as const, type: 'number' } }]
     const rule: KeyReading = { strip: 'PLANTED', strip_end: 'PLANTED', after: '§', before: '§', values: [{ from: 'PLANTED', to: 'PLANTED' }], join: 'PLANTED', by_field: { b: { strip: 'PLANTED' } } }
-    expect(duckdbKey(columns, rule, () => '$1')).not.toMatch(/PLANTED|§/)
+    expect(commonKeySql('duckdb', columns, rule, () => '$1')).not.toMatch(/PLANTED|§/)
   })
 })

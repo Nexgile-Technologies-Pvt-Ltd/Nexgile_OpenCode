@@ -26,7 +26,7 @@ Who asks, and which rows of each source this person may see, comes with every qu
 | Division | Exact to 15 digits behind the point, then rounded. Divided by zero it is nothing |
 | Days and times | From the year 1 to 9999. A day begins at midnight of the zone that the map names, also when the clock changes |
 | Texts | Any sign. Without a word in the map, each letter counts as it is and the order is that of the signs. A question can name a language for the order (`de`), and say that capitals do not count: then `ac100` and `AC100` are one key |
-| Keys written in two ways | A [key rule](package-format.md#key-rules) of the map makes the common key here when the source cannot do it, the same one sign by sign as where the map is checked |
+| Keys written in two ways | A [key rule](package-format.md#key-rules) of the map makes the common key here when the source cannot do it, the same one sign by sign as where the map is checked and as in each database. A text of more than 200 characters is no key |
 
 200 questions put together by chance have the same answer here and in PostgreSQL, line by line, over rows with empty keys, blanks, 34 digits, the years 1900 and 9999 and the days on which a clock changes.
 
@@ -95,7 +95,7 @@ if (!answer.ok) return answer.message                // one sentence for whoever
 - `rows` is a list or an async iterable of pieces of rows. Each value is a text, as the connectors give it, or null.
 - `seen` is a condition of the map, or `null` for all rows. It has no default.
 - `timesBy` names the clock of the times when it is not `zone`.
-- `keys: [{ field: 'customer_key', of: ['kunnr'], rule }]` makes a key out of fields of the part, with a key rule of the map (`KeyReading` of `@nexgile/agent-spec/schema`). `field` is one of `fields`, and the rows have no value for it. For a source that gives the common key by itself, leave it out.
+- `keys: [{ field: 'customer_key', of: ['kunnr'], rule }]` makes a key out of fields of the part (texts, numbers and days), with a key rule of the map (`KeyReading` of `@nexgile/agent-spec/schema`). `field` is one of `fields`, and the rows have no value for it. For a source that gives the common key by itself, leave it out.
 - It rejects when the signal ends it, and with the error of a source whose rows do not come.
 
 **`askClosed`** is the process alone, for a program that has SQL of its own, such as one that works out a statement over the rows of a system that knows no SQL. It takes tables with any names, types out of a closed list, and statements in the SQL of DuckDB. Values go beside them (`$1`). `closedProcess({ … })` makes one with other limits, and its `problem()` says in a sentence why it cannot work on a machine, for example because there is no library for its processor.

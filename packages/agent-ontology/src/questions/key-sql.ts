@@ -261,7 +261,8 @@ const redshift = usual({
   length: 'len', trim: 'btrim',
 })
 const duckdb = usual({
-  text: (name, { kind }) => (kind === 'date' ? `strftime(${name}, '%Y-%m-%d')` : `cast(${name} as varchar)`),
+  // a column for which capitals do not count says so to each step that reads it
+  text: (name, { kind }) => (kind === 'date' ? `strftime(${name}, '%Y-%m-%d')` : `(cast(${name} as varchar) collate "binary")`),
   number: (name, { kind, type }) => (kind === 'integer' ? `cast(${name} as varchar)` : isFloat(type) ? wholeOnly(name, `cast(cast(${name} as bigint) as varchar)`) : withoutZeros(name, `cast(cast(${name} as decimal(38, 0)) as varchar)`, `cast(${name} as varchar)`)),
   digits: "'', 'g'", withNothing: true,
 })
