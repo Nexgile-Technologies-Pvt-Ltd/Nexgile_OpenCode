@@ -360,6 +360,9 @@ Conventions for web pages, on top of the desktop's above:
 - **A press means what stood there a third of a second ago.** When a line comes into a list by itself, a colleague takes one away, or a button
   turns into another one in that moment, `packages/ui/src/lib/moved-under.ts` drops the press of a mouse, a finger or the keyboard. It is off where
   `navigator.webdriver` says that a program presses, as in our browser tests; the tests for it take that away.
+- **A press whose button goes away while it is held counts.** Whoever goes from a field straight to **Save** leaves the field, which then says what is
+  wrong with it, and its words push the button from under the mouse. The browser then counts the press for whatever lies around the button, and nothing
+  happens. `packages/ui/src/lib/press-that-moved.ts` gives it to the button, where the pointer stood still, in the web app, the Console and the desktop app.
 - **A shortcut asks for the letter of a key with `latinOf(event)`** (`packages/ui/src/lib/letter-key.ts`), never with `event.key === 'j'`, which nobody
   with a Russian or Greek keyboard can press. `letter-key.test.ts` finds a bare comparison in the web app, the Console and Cowork.
 - **Whoever opens an entry and goes Back stands where they stood**: as far down, with the keyboard at the link that was pressed. A list that grows
