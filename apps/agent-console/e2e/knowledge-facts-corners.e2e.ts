@@ -148,7 +148,10 @@ test('somebody ends a reading that has come to its amount: what it has found sta
     await dialog(page).getByLabel('The most that it may cost, in US dollars').fill(usd)
     await dialog(page).getByRole('button', { name: 'Begin' }).click()
   }
-  await begin('0.0001')
+  await begin('1,500')
+  await expect(dialog(page)).toContainText('This can be read in two ways. Write 1250 or 1.25')
+  await dialog(page).getByLabel('The most that it may cost, in US dollars').fill('0.0001')
+  await dialog(page).getByRole('button', { name: 'Begin' }).click()
   const reading = main(page).locator('[data-reading]')
   await expect(reading).toHaveAttribute('data-state', 'paused')
   // one reading at a time

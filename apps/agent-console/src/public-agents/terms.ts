@@ -1,4 +1,5 @@
 /** What an administrator says when they open an agent for people without an account: where it stands, how much it may do and cost in a day (#2177). */
+import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { MOST_TERMS, PUBLIC_NAME, siteOf } from '@nexgile/agent-spec/public-window'
 import type { ApiError, CallInput } from '../api/client.ts'
 import type { TextKey, TextValues } from '../i18n/index.ts'
@@ -22,7 +23,7 @@ export const newDraft = (usual: Opened['usual'], choice: Choice | undefined, tak
   perVisitor: String(usual.perVisitor), perNetwork: String(usual.perNetwork), forAll: '', dayUsd: usual.dayUsd, keepDays: String(Math.min(usual.keepDays, choice?.keepDays ?? usual.keepDays)),
 })
 export const draftOf = ({ name, byLink, byWindow, byA2a, sites, perVisitor, perNetwork, forAll, dayUsd, keepDays }: OpenedAgent): TermsDraft => ({
-  name, byLink, byWindow, byA2a, sites: sites.join('\n'), perVisitor: String(perVisitor), perNetwork: String(perNetwork), forAll: forAll === null ? '' : String(forAll), dayUsd, keepDays: String(keepDays),
+  name, byLink, byWindow, byA2a, sites: sites.join('\n'), perVisitor: String(perVisitor), perNetwork: String(perNetwork), forAll: forAll === null ? '' : String(forAll), dayUsd: clearOf(dayUsd), keepDays: String(keepDays),
 })
 
 /** Two packages can have an agent of the same name. */
@@ -62,7 +63,8 @@ export function termsIn(draft: TermsDraft): { terms: Body } | { problems: Proble
   const [perVisitor, perNetwork, keepDays] = [whole('perVisitor'), whole('perNetwork'), whole('keepDays')]
   const forAll = draft.forAll.trim() === '' ? null : whole('forAll')
   const dayUsd = amountIn(draft.dayUsd)
-  if (dayUsd === null) problems.dayUsd = { text: 'public.wrong.amount' }
+  if (isUnclear(draft.dayUsd.trim())) problems.dayUsd = { text: 'inbox.field.unclear' }
+  else if (dayUsd === null) problems.dayUsd = { text: 'public.wrong.amount' }
   if (Object.keys(problems).length > 0) return { problems }
   // what somebody typed for a window that they do not want is not kept, and what is wrong in it holds nothing up
   return { terms: { name, byLink: draft.byLink, byWindow: draft.byWindow, byA2a: draft.byA2a, sites: draft.byWindow ? sites : [], perVisitor, perNetwork, forAll, dayUsd: dayUsd!, keepDays } }

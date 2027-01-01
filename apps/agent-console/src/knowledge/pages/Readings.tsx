@@ -1,4 +1,5 @@
 /** A model reads documents for facts (KBS-9): which ones nobody has read yet, the most that it may cost, how far it is, and what stands in its way. */
+import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { useId, useRef, useState } from 'react'
 import { dollarsIn } from '../../agents/words.ts'
 import { type Shown, useConsole, useTexts } from '../../state/console.tsx'
@@ -153,7 +154,7 @@ function Amount({ id, label, value, isWrong, onWrite }: { id: string; label: str
       </label>
       {isWrong && (
         <p id={`${id}-usd`} role="alert" className="mt-1 text-label font-medium text-destructive">
-          {t('bases.facts.reading.wrongUsd')}
+          {t(isUnclear(value.trim()) ? 'inbox.field.unclear' : 'bases.facts.reading.wrongUsd')}
         </p>
       )}
     </div>
@@ -168,7 +169,7 @@ function OneReading({ area, base, reading, known }: { area: string; base: OneBas
   const act = useAct(known)
   const id = useId()
   const { number, state, why, documents, documentsRead, parts, partsRead, usd, mostUsd, found, approved, known: again, dropped, keptBack, unread } = reading
-  const [more, setMore] = useState(String(Number(mostUsd) * 2))
+  const [more, setMore] = useState(clearOf(String(Number(mostUsd) * 2)))
   const [isWrong, setWrong] = useState(false)
   const text = (value: number): string => new Intl.NumberFormat(language).format(value)
   const params = { area, base: base.id, number }

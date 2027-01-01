@@ -230,6 +230,11 @@ test('the whole way with the keyboard: a filter, another one, other days, two ru
   await page.getByLabel('Slower than, in seconds').fill('abc')
   await page.keyboard.press('Enter')
   await expect(main(page).getByText(/^Write a number, such as /)).toBeVisible()
+  // fifteen hundred to one person, and one and a half to another
+  await page.getByLabel('Slower than, in seconds').fill('1,500')
+  await page.keyboard.press('Enter')
+  await expect(main(page).getByText('This can be read in two ways.')).toBeVisible()
+  await expect(page.getByLabel('Slower than, in seconds')).toBeFocused()
   await page.getByLabel('Slower than, in seconds').fill('1.5')
   await page.keyboard.press('Enter')
   await expect.poll(() => asked(page).longerThanMs).toBe('1500')

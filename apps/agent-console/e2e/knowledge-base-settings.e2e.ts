@@ -272,4 +272,7 @@ test('what an area lacks is said beside the setting: no model for the meaning, n
   await main(page).getByLabel('At most for drafts in a day, in US dollars').fill('0')
   await main(page).getByRole('button', { name: 'Keep these settings' }).click()
   await expect(main(page)).toContainText('Write an amount from 0.01 to 1,000.')
+  await main(page).getByLabel('At most for drafts in a day, in US dollars').fill('1.000')
+  await main(page).getByRole('button', { name: 'Keep these settings' }).click()
+  await expect(main(page)).toContainText('This can be read in two ways.')
 })

@@ -2,6 +2,7 @@
  * Entries from before the area had kinds (docs/agents/memory.md, "Kinds for entries from before"): how many nobody has looked at, what it costs at the
  * most to let a model say it, and how far that is. Nothing stands here when there are none.
  */
+import { isUnclear } from '@nexgile/agent-spec/answers'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import { type AreaOfMe, maySee } from '../../pages/index.ts'
@@ -108,7 +109,7 @@ function NotYet({ area, old, known, mayGive }: PartProps & { known: Shown<Old> }
         >
           <p className="text-label">{t('oldKinds.how')}</p>
           <p className="text-label">{t('oldKinds.rights')}</p>
-          {seen.why === null ? <Amount label={t('oldKinds.most')} hint={t('oldKinds.most.more', { usd: dollarsIn(language, seen.mostUsd ?? '0') })} value={usd} wrong={isWrong ? t('oldKinds.wrongUsd', { most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setUsd} /> : <Notice>{t(`oldKinds.only.${seen.why}`)}</Notice>}
+          {seen.why === null ? <Amount label={t('oldKinds.most')} hint={t('oldKinds.most.more', { usd: dollarsIn(language, seen.mostUsd ?? '0') })} value={usd} wrong={isWrong ? isUnclear(usd.trim()) ? t('inbox.field.unclear') : t('oldKinds.wrongUsd', { most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setUsd} /> : <Notice>{t(`oldKinds.only.${seen.why}`)}</Notice>}
         </ReasonDialog>
       )}
     </section>
@@ -182,7 +183,7 @@ function UnderWay({ area, old, job, act, mayGive }: PartProps & { job: Work; act
       )}
       {job.why && <p className="font-medium">{t(WHY[job.why])}</p>}
       {mayGive && isOfMoney && (
-        <Amount label={t('oldKinds.newMost')} hint={t('oldKinds.newMost.more', { usd: dollarsIn(language, job.usd) })} value={written} wrong={isWrong ? t('oldKinds.wrongMore', { least: dollarsIn(language, job.mostUsd), most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setMore} />
+        <Amount label={t('oldKinds.newMost')} hint={t('oldKinds.newMost.more', { usd: dollarsIn(language, job.usd) })} value={written} wrong={isWrong ? isUnclear(written.trim()) ? t('inbox.field.unclear') : t('oldKinds.wrongMore', { least: dollarsIn(language, job.mostUsd), most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setMore} />
       )}
       {mayGive && (
         <div className="flex flex-wrap gap-2">
