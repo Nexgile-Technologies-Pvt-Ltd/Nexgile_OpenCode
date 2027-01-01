@@ -4,6 +4,7 @@
  * - O4: a name or a sentence with markup, a link or signs that turn a line around is text, and does nothing where it is shown.
  * - C3: what was shown is what is approved. Somebody changed it in the same second: nothing is approved, and the page shows what is there now.
  * - A draft that somebody has typed is in no address and no title, and whoever signs in next in the same browser does not find it.
+ * - With the keyboard, "New entry" goes on at the kinds, and a kind at the first field of its form.
  *
  * Who sees what, and that the routes behind a button refuse it too: `company-map.e2e.ts`.
  */
@@ -115,4 +116,23 @@ test('what somebody has typed is in no address and no title, and whoever signs i
   await expect(field(page, 'title')).toHaveValue('')
   await expect(page.getByRole('main')).not.toContainText(secret)
   await expect(page.getByText(en('studio.map.change.olderText'))).toHaveCount(0)
+})
+
+test('with the keyboard, "New entry" goes on at the kinds and not behind the list, and a kind at its first field', async ({ page, org }) => {
+  await send(org, [{ id: 'net', title: 'Net', description: 'Without tax.' }])
+  await openEntries(page, org)
+  await expect(row(page, 'word/net')).toBeVisible()
+  await page.locator('[data-map-new]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: en('companyMap.write.choose') })).toBeFocused()
+  await page.keyboard.press('Tab')
+  const first = page.locator('[data-make]').first()
+  await expect(first).toBeFocused()
+  await page.locator('[data-make="word"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(field(page, 'title')).toBeFocused()
+  // whoever opened the address is not led past the top of the page
+  await page.goto(entriesPath(org, 'page=new'))
+  await expect(first).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByRole('heading', { name: en('companyMap.write.choose') })).not.toBeFocused()
 })
