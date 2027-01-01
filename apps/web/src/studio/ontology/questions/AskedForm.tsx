@@ -1,7 +1,8 @@
 /** The part of the form of an entry that is about questions (DAT-4): the columns and roles of a table, or what a number is. */
-import type { StudioAsked, StudioMapKind } from '@nexgile/platform-client'
+import type { StudioAsked } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../../pages/page-parts'
 import type { MapCalls } from '../map-calls'
+import type { MapKind } from '../map-entry'
 import { useMapText } from '../map-text'
 import { fieldsOf, textOf, TEXT_BUTTON, withField, type Fields } from './form-parts'
 import { NumberFields } from './NumberFields'
@@ -14,11 +15,11 @@ const NOTHING: ReadonlySet<string> = new Set()
 const isAskedTable = (content: Fields): boolean => content.questions !== undefined
 
 /** The fields that have their place in `AskedForm`, and so none among the single values. */
-export const drawnFields = (kind: StudioMapKind, content: Fields, hasForm: boolean): ReadonlySet<string> =>
+export const drawnFields = (kind: MapKind, content: Fields, hasForm: boolean): ReadonlySet<string> =>
   (!hasForm ? NOTHING : kind === 'number' ? OF_NUMBER : kind === 'object' && isAskedTable(content) ? OF_TABLE : NOTHING)
 
 export interface AskedFormProps {
-  kind: StudioMapKind
+  kind: MapKind
   content: Fields
   disabled: boolean
   asked: StudioAsked | null

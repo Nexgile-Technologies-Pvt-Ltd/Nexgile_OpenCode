@@ -2,14 +2,15 @@
  * The list of the review (ONT-6): the entries that the filters leave, page by page, and which one comes next. A decision changes its row at
  * once, so the person goes on without waiting for the list; the numbers beside the filters follow with the next read.
  */
-import type { StudioMapEntry, StudioMapItem, StudioMapKey, StudioMapList, StudioMapState } from '@nexgile/platform-client'
+import type { StudioMapState } from '@nexgile/platform-client'
 import type { MapCalls } from './map-calls'
+import type { MapEntries, MapEntry, MapItem, MapKey } from './map-entry'
 import { keyText, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
 
 export interface MapSnapshot<Filters extends MapFilters = MapFilters> {
   /** What the service said last about the whole list. Its own `entries` are the first page only. */
-  about: Omit<StudioMapList, 'entries' | 'next'> | null
-  entries: readonly StudioMapItem[]
+  about: Omit<MapEntries, 'entries' | 'next'> | null
+  entries: readonly MapItem[]
   next: string | null
   filters: Filters
   error: unknown
@@ -24,10 +25,10 @@ const SOON = 10
 
 const WAITS: readonly StudioMapState[] = ['draft', 'tested', 'outdated']
 /** Whether an entry waits for a decision. */
-export const waits = ({ state }: Pick<StudioMapItem, 'state'>): boolean => WAITS.includes(state)
+export const waits = ({ state }: Pick<MapItem, 'state'>): boolean => WAITS.includes(state)
 /** Nothing is in the way of an approval by this person. */
-export const canApprove = ({ state, blocks, digest }: Pick<StudioMapEntry, 'state' | 'blocks' | 'digest'>): boolean => WAITS.includes(state) && blocks.length === 0 && digest !== null
-const inState = (item: StudioMapItem, state: MapState): boolean => state === 'all' || (state === 'open' ? waits(item) : item.state === state)
+export const canApprove = ({ state, blocks, digest }: Pick<MapEntry, 'state' | 'blocks' | 'digest'>): boolean => WAITS.includes(state) && blocks.length === 0 && digest !== null
+const inState = (item: MapItem, state: MapState): boolean => state === 'all' || (state === 'open' ? waits(item) : item.state === state)
 
 /** `Filters`: what this map can be asked for. The company map has more than that of a project. */
 export class MapStore<Filters extends MapFilters = MapFilters> {
@@ -71,8 +72,8 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
     this.set({ ...this.snapshot, filters, reading: true })
     const wanted = Math.max(this.atFirst, isSame ? Math.min(this.snapshot.entries.length, MOST_AGAIN) : 0)
     try {
-      const entries: StudioMapItem[] = []
-      let list: StudioMapList
+      const entries: MapItem[] = []
+      let list: MapEntries
       do {
         list = await this.page(filters, entries.length > 0 ? list!.next : null, wanted > PAGE ? 100 : PAGE)
         if (turn !== this.turn) return
@@ -112,11 +113,11 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
   }
 
   /** The entry to look at after this one: the one behind it, or else the first that the person has not decided about yet. Null: that was all. */
-  async nextAfter(key: StudioMapKey): Promise<StudioMapKey | null> {
+  async nextAfter(key: MapKey): Promise<MapKey | null> {
     // The person has just chosen other filters: the next one is one of those that they leave
     while (this.isOfOthers) await this.last
     this.passed.add(keyText(key))
-    const waiting = (items: readonly StudioMapItem[]) => items.find((item) => waits(item) && !this.passed.has(keyText(item)))
+    const waiting = (items: readonly MapItem[]) => items.find((item) => waits(item) && !this.passed.has(keyText(item)))
     for (;;) {
       const { entries, next, error } = this.snapshot
       const found = waiting(entries.slice(entries.findIndex((item) => sameKey(item, key)) + 1)) ?? (next === null || error !== null ? waiting(entries) : undefined)
@@ -128,7 +129,7 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
   }
 
   /** What an entry says now, after a decision of this person. `waitsForOthers`: they approved it, and somebody else has to as well. */
-  changed(item: StudioMapItem, waitsForOthers = false): void {
+  changed(item: MapItem, waitsForOthers = false): void {
     const { about, entries, next, filters } = this.snapshot
     const index = entries.findIndex((one) => sameKey(one, item))
     // One that these filters do not show, such as an entry that was just brought back: only the service knows the numbers now
@@ -150,7 +151,7 @@ export class MapStore<Filters extends MapFilters = MapFilters> {
     else if (next !== null && entries.length - index <= SOON) void this.more()
   }
 
-  private page(filters: Filters, after: string | null, limit = PAGE): Promise<StudioMapList> {
+  private page(filters: Filters, after: string | null, limit = PAGE): Promise<MapEntries> {
     return this.calls.list(filters, { limit, ...(after !== null && { after }) })
   }
 

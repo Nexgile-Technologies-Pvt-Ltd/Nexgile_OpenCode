@@ -1,10 +1,10 @@
 /** What was decided about an entry, the last decision first (ONT-6): the newest ones come with the entry, older ones after a press (#1663). */
 import { useCallback, useMemo } from 'react'
-import type { StudioMapEntry } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { MoreButton } from '../changes/parts'
 import { useOlder } from '../changes/use-pages'
 import type { MapCalls } from './map-calls'
+import type { MapEntry } from './map-entry'
 import { useMapText } from './map-text'
 import { Problem, Section } from './parts'
 import { keyText } from './place'
@@ -12,7 +12,7 @@ import { keyText } from './place'
 export interface EntryHistoryProps {
   calls: Pick<MapCalls, 'history'>
   /** Give the component the entry's `key`: what was read of one entry is not shown with the next. */
-  entry: Pick<StudioMapEntry, 'kind' | 'id' | 'history' | 'olderHistory'>
+  entry: Pick<MapEntry, 'kind' | 'id' | 'history' | 'olderHistory'>
 }
 
 export function EntryHistory({ calls, entry }: EntryHistoryProps) {

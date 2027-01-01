@@ -4,7 +4,7 @@ import { Bot } from 'lucide-react'
 import { SUMMARY } from '../layout'
 import { written } from '@nexgile/agent-spec/signs'
 import { headsOf, partId } from '@nexgile/agent-spec/tables'
-import type { StudioAsked, StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
+import type { StudioAsked, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatDateTime, formatPercent } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -14,6 +14,7 @@ import { useKeptOpen } from '../kept-place'
 import { changeLines, withSide } from './entry-changes'
 import { approveWords, checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
+import type { MapDecide, MapEntry, MapKey } from './map-entry'
 import { useMapText } from './map-text'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 import { canApprove, waits } from './map-store'
@@ -27,7 +28,7 @@ import './rule-pair.css'
 const MOST_LINES = 15
 
 /** Every field of the entry. How a program does it is a part of what somebody approves, so it is there too, folded in. */
-export function Says({ entry }: { entry: Pick<StudioMapEntry, 'kind' | 'content'> }) {
+export function Says({ entry }: { entry: Pick<MapEntry, 'kind' | 'content'> }) {
   const t = useMapText()
   const rows = useMemo(() => rowsOf(t, entry.kind, entry.content), [t, entry])
   const technical = rows.filter((row) => row.technical)
@@ -98,7 +99,7 @@ export function Origin({ source }: { source: StudioMapSource }) {
 }
 
 /** What nobody knows yet stands out, because the agent does not guess it. `onAnswer`: where the person can write the answer, at the field that it is about. */
-export function Points({ points, entry, onAnswer }: { points: readonly StudioMapPoint[]; entry: Pick<StudioMapEntry, 'kind'>; onAnswer?: (field: string | null) => void }) {
+export function Points({ points, entry, onAnswer }: { points: readonly StudioMapPoint[]; entry: Pick<MapEntry, 'kind'>; onAnswer?: (field: string | null) => void }) {
   const t = useMapText()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2">
@@ -117,11 +118,11 @@ export function Points({ points, entry, onAnswer }: { points: readonly StudioMap
 }
 
 /** The variants of a table, each of which is an entry of its own. */
-const variantsNamedIn = ({ kind, content }: Pick<StudioMapEntry, 'kind' | 'content'>): { id: string; title: string | null }[] =>
+const variantsNamedIn = ({ kind, content }: Pick<MapEntry, 'kind' | 'content'>): { id: string; title: string | null }[] =>
   (kind !== 'rule' ? [] : headsOf(content)).map(({ id, title }) => ({ id: String(id), title: typeof title === 'string' ? title : null }))
 
-type CheckResults = NonNullable<StudioMapEntry['checks']>['results']
-export const failedChecks = ({ checks }: Pick<StudioMapEntry, 'checks'>): CheckResults => (checks?.results ?? []).filter(({ outcome }) => outcome === 'failed')
+type CheckResults = NonNullable<MapEntry['checks']>['results']
+export const failedChecks = ({ checks }: Pick<MapEntry, 'checks'>): CheckResults => (checks?.results ?? []).filter(({ outcome }) => outcome === 'failed')
 
 export function CheckLines({ results }: { results: CheckResults }) {
   const t = useMapText()
@@ -138,9 +139,9 @@ export function CheckLines({ results }: { results: CheckResults }) {
 }
 
 export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
-  entry: StudioMapEntry
+  entry: MapEntry
   /** The entry as the person saw it a moment ago, when somebody else changed it since. */
-  was: StudioMapEntry | null
+  was: MapEntry | null
   /** Why the last decision did not go through. */
   refused: unknown
   busy: boolean
@@ -149,7 +150,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
   uses: ReactNode
   /** At the end, where the entry is kept, such as its file. */
   keptIn?: ReactNode
-  hrefOf(key: StudioMapKey): string
+  hrefOf(key: MapKey): string
   /** Where the table of a rule can be tried and changed. */
   tableHref?: string
   /** Better texts for this call of a service (TOL-3). */
@@ -160,7 +161,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
   notRight?: ReactNode
   /** Beside the results of the checks of a table or a number: the way to compare it with its database now. */
   checkNow?: ReactNode
-  onDecide(body: StudioMapDecide): void
+  onDecide(body: MapDecide): void
   onSeen(): void
   /** Opens the form to change the entry, at this field. */
   onAnswer?(field: string | null): void

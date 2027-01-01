@@ -4,7 +4,7 @@
  * they come back to the entry, also when it says something else by then.
  */
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
-import { STUDIO_MAP_LIMITS, type StudioAsked, type StudioMapDecide, type StudioMapEntry } from '@nexgile/platform-client'
+import { STUDIO_MAP_LIMITS, type StudioAsked } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { useKeptBar } from '../kept-bar'
@@ -12,6 +12,7 @@ import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
 import { ChangeForm } from './ChangeForm'
 import { isUnsavedChange, type UnsavedChange } from './change-values'
 import { approveWords } from './entry-words'
+import type { MapDecide, MapEntry } from './map-entry'
 import { canApprove, waits } from './map-store'
 import type { MapCalls } from './map-calls'
 import { useMapText } from './map-text'
@@ -37,8 +38,8 @@ function isUnsent(kept: unknown): kept is Unsent {
 }
 
 export interface DecisionsProps {
-  entry: StudioMapEntry
-  sending: StudioMapDecide['decision'] | null
+  entry: MapEntry
+  sending: MapDecide['decision'] | null
   calls: Pick<MapCalls, 'name' | 'get'>
   client: StudioClient
   orgId: string
@@ -48,7 +49,7 @@ export interface DecisionsProps {
   asked?: StudioAsked | null
   /** The button that approves stands above, beside the name of the entry. */
   hasApprove?: boolean
-  onDecide(body: StudioMapDecide): void
+  onDecide(body: MapDecide): void
   /** Saves a change, and approves it when the person wants that. */
   onChange(content: Record<string, unknown>, approve: boolean): void
   onLater(): void
@@ -72,7 +73,7 @@ function Reason({ id, isAgain, label, hint, value, onChange, isMissing, disabled
 
 const NOT_GIVEN: Given = { to: NOBODY, note: '' }
 
-function Give({ entry, client, orgId, roles, busy, isAgain, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: StudioMapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; isAgain: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
+function Give({ entry, client, orgId, roles, busy, isAgain, first: { to: firstTo, note: firstNote }, onWrite, onGive, onCancel }: { entry: MapEntry; client: StudioClient; orgId: string; roles: readonly string[]; busy: boolean; isAgain: boolean; first: Given; onWrite(given: Given | null): void; onGive(owner: string, note: string): void; onCancel(): void }) {
   const t = useMapText()
   const id = useId()
   const [given, setGiven] = useState<Given>({ to: firstTo, note: firstNote })

@@ -6,7 +6,7 @@ import { useId, useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { Check, TriangleAlert } from 'lucide-react'
 import { KNOWN_ANSWER } from '@nexgile/agent-ontology/entry'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioAsked, StudioAskedNumber, StudioMapEntry, StudioMapKey } from '@nexgile/platform-client'
+import type { StudioAsked, StudioAskedNumber } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDay, formatNumber } from '../../../format'
 import { ShellLink } from '../../../shell/ShellLink'
@@ -14,6 +14,7 @@ import { MoreButton } from '../../changes/parts'
 import { useKeptOpen } from '../../kept-place'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { entryName, titlesOfColumns } from '../entry-words'
+import type { MapEntry, MapKey } from '../map-entry'
 import { useMapText } from '../map-text'
 import { LINK } from '../parts'
 import { isWaiting } from './asked-store'
@@ -26,10 +27,10 @@ const HEAD = 'px-3 py-2 text-start text-label-sm font-medium text-secondary'
 const CELL = 'px-3 py-2.5 align-top'
 
 export interface CardsProps {
-  entry: StudioMapEntry
+  entry: MapEntry
   asked: StudioAsked | null
   heading: Ref<HTMLHeadingElement>
-  hrefOf(key: StudioMapKey): string
+  hrefOf(key: MapKey): string
   /** The state of the entry and the button that approves it. */
   beside: ReactNode
   /** Opens the form at this field. Missing for whoever may not change the entry. */
@@ -88,7 +89,7 @@ export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: 
 }
 
 /** Who answers for the table, since when, and by which clock its days begin. A number says it with its other words. */
-function Standing({ content, owner }: Pick<StudioMapEntry, 'content' | 'owner'>) {
+function Standing({ content, owner }: Pick<MapEntry, 'content' | 'owner'>) {
   const t = useMapText()
   const { from } = (content.valid ?? {}) as { from?: unknown }
   const clock = clockWords(t, content)
@@ -139,7 +140,7 @@ function Column({ column: { name, column, title, may, isPersonal, links, says, o
   )
 }
 
-function Roles({ entry, titles }: { entry: StudioMapEntry; titles: ReadonlyMap<string, string> }) {
+function Roles({ entry, titles }: { entry: MapEntry; titles: ReadonlyMap<string, string> }) {
   const t = useMapText()
   const id = useId()
   const roles = rolesOf(t, entry.content, titles)

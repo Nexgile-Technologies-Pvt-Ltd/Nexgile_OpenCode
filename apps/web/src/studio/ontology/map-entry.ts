@@ -1,0 +1,45 @@
+/**
+ * What the business map of a Studio project and the company map say of an entry (CMP-4). Both have the same states, risks and decisions, and the
+ * parts of this folder show both. Where only one of the two knows something, it may be missing here.
+ */
+import type {
+  CompanyMapDecide, CompanyMapDecision, CompanyMapEntry, CompanyMapItem, CompanyMapKind, CompanyMapList, StudioMapDecide, StudioMapDecision, StudioMapEntry, StudioMapItem, StudioMapKind, StudioMapList,
+} from '@nexgile/platform-client'
+
+/** `variant` is in a project only, `thing` and `word` are in the company map only. */
+export type MapKind = StudioMapKind | CompanyMapKind
+export interface MapKey { kind: MapKind; id: string }
+
+type OfProject = Pick<StudioMapItem, 'inPackage'>
+type OfCompany = Pick<CompanyMapItem, 'area' | 'counts'>
+export interface MapItem extends Omit<StudioMapItem, 'kind' | 'id' | keyof OfProject>, MapKey, Partial<OfProject>, Partial<OfCompany> {}
+
+export interface MapName extends MapKey { title: string | null; state: MapItem['state'] | null }
+export type MapDecision = Omit<StudioMapDecision, 'decision'> & { decision: StudioMapDecision['decision'] | CompanyMapDecision['decision'] }
+export interface MapHistory { decisions: MapDecision[]; more: boolean }
+
+type OfProjectEntry = Pick<StudioMapEntry, 'file' | 'approvalNotKnown' | 'rule'>
+type OfCompanyEntry = Pick<CompanyMapEntry, 'more' | 'may'>
+type Same = Omit<StudioMapEntry, keyof StudioMapItem | keyof OfProjectEntry | 'names' | 'blocks' | 'history' | 'decides'>
+export interface MapEntry extends MapItem, Same, Partial<OfProjectEntry>, Partial<OfCompanyEntry> {
+  names: MapName[]
+  blocks: (StudioMapEntry['blocks'][number] | CompanyMapEntry['blocks'][number])[]
+  history: MapDecision[]
+  decides: StudioMapEntry['decides']
+}
+
+type Facets = StudioMapList['facets']
+export interface MapEntries extends Omit<StudioMapList, 'entries' | 'facets' | 'settings' | 'mayDecide' | 'approvedByYou'> {
+  entries: MapItem[]
+  facets: Omit<Facets, 'kinds'> & { kinds: { value: MapKind; count: number }[]; areas?: CompanyMapList['facets']['areas'] }
+  settings: StudioMapList['settings'] & { alone?: boolean }
+  mayDecide?: boolean
+  may?: CompanyMapList['may']
+  approvedByYou: { total: number; keys: MapKey[] }
+}
+
+export type MapDecide = StudioMapDecide | CompanyMapDecide
+export type MapDecided<Entry extends MapEntry = MapEntry> = { entry: Entry; version: number | null }
+/** Several entries that are approved at once: all of them, or none. */
+export interface MapApprove { entries: (MapKey & { seen: string; revision: number })[]; note?: string }
+export interface MapApproved { approved: MapKey[]; version: number | null }

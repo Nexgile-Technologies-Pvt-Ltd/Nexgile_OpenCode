@@ -9,7 +9,7 @@ import { Map as MapIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
-import type { StudioMapEntry, StudioMapKey } from '@nexgile/platform-client'
+import type { StudioMapEntry } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { useGap } from '../gaps'
@@ -33,6 +33,7 @@ import { EntryView } from './EntryView'
 import { FilePage } from './FilePage'
 import { InFile, Uses } from './InPackage'
 import { projectMap } from './map-calls'
+import type { MapKey } from './map-entry'
 import { MapList } from './MapList'
 import { MapStore } from './map-store'
 import { LINK, Problem } from './parts'
@@ -85,9 +86,9 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   useKeepPlace('map', listed.about ? listed.entries.length : keptCount('map'))
 
   const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, work: null, ...to })), [org.slug, project.id, place])
-  const hrefOf = useCallback(({ kind, id }: StudioMapKey) => path({ entry: { kind, id } }), [path])
+  const hrefOf = useCallback(({ kind, id }: MapKey) => path({ entry: { kind, id } }), [path])
   const { rules } = read.package.model
-  const tableHrefOf = ({ kind, id: name }: StudioMapKey) => {
+  const tableHrefOf = ({ kind, id: name }: MapKey) => {
     const { rule: id, variant = null } = (kind === 'variant' ? partOfId(name) : null) ?? { rule: name }
     return (kind === 'rule' || kind === 'variant') && Object.hasOwn(rules, id) && rules[id]!.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id, variant }) : undefined
   }
@@ -123,7 +124,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     list, one, openKey, hasPage: page !== null, hrefOf,
     inAddress: () => placeOf(window.location.search).entry,
     onOpen: (next) => navigateShell(path({ filters: placeOf(window.location.search).filters, entry: next }), { replace: true }),
-    ...(view === 'questions' && asked && { nextAfter: (key: StudioMapKey) => nextAsked(asked, key) }),
+    ...(view === 'questions' && asked && { nextAfter: (key: MapKey) => nextAsked(asked, key) }),
     // Whoever corrects or approves a table or a number sees it as it is now. The next one looks much the same, and has the same button at the same place
     staysAfter: (decision) => view === 'questions' && (decision === 'change' || decision === 'approve'),
     onDecided: (_entry, made) => {
@@ -272,7 +273,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           <TogetherPage
             items={[...chosen.values()]} calls={calls} hrefOf={hrefOf} onTakeOut={(some) => choose(some, false)}
             onApproved={({ approved, version: made }) => {
-              own.current.add(made)
+              if (made !== null) own.current.add(made)
               choose([...chosen.values()].filter((item) => approved.some((key) => sameKey(key, item))), false)
               setDone({ words: t('studio.map.done.together', { count: approved.length }), key: null })
               void list.read(list.getSnapshot().filters)

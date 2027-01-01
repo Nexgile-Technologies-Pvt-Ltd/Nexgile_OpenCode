@@ -6,9 +6,9 @@ import { useMemo, useState } from 'react'
 import { PACKAGE_PARTS, readPart, type Rule } from '@nexgile/agent-spec/schema'
 import { besideBasis, columnsOf, draftOf, partOfId, variantInFile, viewOf, withOnly, type BesideBasis, type TableColumn, type VariantPart } from '@nexgile/agent-spec/tables'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioMapEntry } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { isGroup } from '../unsent'
+import type { MapEntry } from './map-entry'
 import { useMapText } from './map-text'
 
 interface Shown {
@@ -19,7 +19,7 @@ interface Shown {
 }
 
 /** Null for a draft that nobody can read as a table yet: then its lines say what it has. */
-export function tableOfVariant({ id, content, rule }: Pick<StudioMapEntry, 'id' | 'content' | 'rule'>): Shown | null {
+export function tableOfVariant({ id, content, rule }: Pick<MapEntry, 'id' | 'content' | 'rule'>): Shown | null {
   const variant = partOfId(id)?.variant
   if (!rule || !variant || !isGroup(rule.table)) return null
   const read = readPart(PACKAGE_PARTS.rules.schema, { ...withOnly(rule, variantInFile(content as VariantPart['content'], 'draft')), state: 'draft', source: { kind: 'person', ref: 'x' } })
@@ -35,7 +35,7 @@ export function tableOfVariant({ id, content, rule }: Pick<StudioMapEntry, 'id' 
   }
 }
 
-export function VariantTable({ entry }: { entry: Pick<StudioMapEntry, 'id' | 'title' | 'content' | 'rule'> }) {
+export function VariantTable({ entry }: { entry: Pick<MapEntry, 'id' | 'title' | 'content' | 'rule'> }) {
   const t = useMapText()
   const table = useMemo(() => tableOfVariant(entry), [entry])
   const [isWhole, setIsWhole] = useState(false)

@@ -1,24 +1,24 @@
 /** Small pieces that the pages of the review share (ONT-6). */
 import { useId, type ReactNode } from 'react'
-import { Box, Calculator, CircleHelp, Eye, Gavel, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, Zap, type LucideIcon } from 'lucide-react'
+import { Blocks, Box, Calculator, CircleHelp, Eye, Gavel, Link2, MessageCircleQuestionMark, Split, TriangleAlert, UserRoundCheck, UsersRound, WholeWord, Zap, type LucideIcon } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import { partOfId } from '@nexgile/agent-spec/tables'
-import type { StudioMapItem, StudioMapKind } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { ChangeLine } from './entry-changes'
 import { kindWord } from './entry-words'
+import type { MapItem, MapKind } from './map-entry'
 import { useMapText } from './map-text'
 import { mapProblem } from './map-words'
 
-export const KIND_ICON: Readonly<Record<StudioMapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark }
+export const KIND_ICON: Readonly<Record<MapKind, LucideIcon>> = { action: Zap, rule: Gavel, variant: Split, link: Link2, read: Eye, object: Box, number: Calculator, example: MessageCircleQuestionMark, thing: Blocks, word: WholeWord }
 
 export const LABEL = 'text-label-sm font-medium text-secondary'
 export const FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
 export const LINK = 'font-medium text-accent hover:text-foreground'
 
 /** The kind, the risk when there is one to look at, and the state when the list holds more than one. */
-export function Marks({ item, withState = true, isWithOthers = false }: { item: StudioMapItem; withState?: boolean; /** Whoever looks has approved it, and somebody else has to do so too. */ isWithOthers?: boolean }) {
+export function Marks({ item, withState = true, isWithOthers = false }: { item: MapItem; withState?: boolean; /** Whoever looks has approved it, and somebody else has to do so too. */ isWithOthers?: boolean }) {
   const t = useMapText()
   const Icon = KIND_ICON[item.kind]
   return (

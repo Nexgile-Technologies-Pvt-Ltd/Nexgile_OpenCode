@@ -1,11 +1,12 @@
 /** Changing an entry (ONT-6): its single values in a form, or all of it as the text of its file. What is saved is a draft of this person. */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import type { StudioAsked, StudioMapEntry } from '@nexgile/platform-client'
+import type { StudioAsked } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { hasPlace, placeWords, valueGroups, withNewValues, type EntryValue, type NewValue, type UnsavedChange, type ValuePath } from './change-values'
 import { fieldLabel } from './entry-words'
 import type { MapCalls } from './map-calls'
+import type { MapEntry } from './map-entry'
 import { useMapText } from './map-text'
 import { FIELD, LABEL } from './parts'
 import { AskedForm, drawnFields } from './questions/AskedForm'
@@ -21,7 +22,7 @@ const KEPT_IN_SIGHT = '[@media(min-height:40rem)]:sticky [@media(min-height:40re
 const CLEAR_OF_IT = '[&_:is(input,select,textarea,button,summary)]:scroll-mb-24'
 
 export interface ChangeFormProps {
-  entry: StudioMapEntry
+  entry: MapEntry
   busy: boolean
   /** What the person wrote before and did not save. */
   first?: UnsavedChange | null
@@ -58,7 +59,8 @@ export function ChangeForm({ entry, busy, first, about = null, asked, calls, isO
   const isAll = entry.decides === 'all'
   const drawn = drawnFields(entry.kind, content, hasForm)
   const groups = useMemo(() => valueGroups(entry.kind, content), [entry.kind, content]).filter(({ field }) => !drawn.has(field) && (isAll || field !== 'values'))
-  const file = entry.file
+  /** Only its ending counts here: how the text is written. */
+  const file = entry.file ?? `${entry.kind}.yaml`
 
   const form = useRef<HTMLFormElement>(null)
   const isText = text !== null

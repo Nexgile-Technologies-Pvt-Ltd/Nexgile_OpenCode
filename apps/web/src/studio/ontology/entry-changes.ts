@@ -13,10 +13,12 @@ import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/plat
 import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
 import { fieldLabel, valueWords } from './entry-words'
+import type { MapKind } from './map-entry'
 
 type Content = Readonly<Record<string, unknown>>
 
-export const PART: Readonly<Record<StudioMapKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
+/** In which folder of a package an entry of this kind stands, where it has one. */
+export const PART: Readonly<Record<StudioMapKind, PartName> & Partial<Record<MapKind, PartName>>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', variant: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 
 export type ChangeLine =
   /** `inside`: which field of the entry the sentence is about, as the comparison of two versions says it. */
@@ -52,7 +54,7 @@ const UNSAID = { owner: 'role:x', valid: { from: '2026-01-01', until: null } }
 type RuleOfVariant = Readonly<Record<string, unknown>> | null
 
 /** An entry as the file of a package has it. A variant is one that stands alone in its table; a rule only names its variants. */
-function asInFile(kind: StudioMapKind, content: Content, rule: RuleOfVariant): Content | null {
+function asInFile(kind: MapKind, content: Content, rule: RuleOfVariant): Content | null {
   if (kind === 'rule') return wholeRuleOf(content, () => null)
   if (kind !== 'variant') return content
   const table = rule && isGroup(rule.table) && isGroup(rule.table.variants) ? rule.table : null
@@ -60,10 +62,12 @@ function asInFile(kind: StudioMapKind, content: Content, rule: RuleOfVariant): C
   return withOnly({ ...rule, table: { ...table, variants: { ...(table.variants as object), by: content.by } } }, variantInFile(content as VariantPart['content'], 'draft'))
 }
 
-function described(kind: StudioMapKind, beforeAsEntry: Content, afterAsEntry: Content, rule: RuleOfVariant): readonly Change[] | null {
+function described(kind: MapKind, beforeAsEntry: Content, afterAsEntry: Content, rule: RuleOfVariant): readonly Change[] | null {
   const [before, after] = [asInFile(kind, beforeAsEntry, rule), asInFile(kind, afterAsEntry, rule)]
   if (!before || !after) return null
-  const path = filePath(PART[kind], String(after.id))
+  const part = PART[kind]
+  if (!part) return null
+  const path = filePath(part, String(after.id))
   const unsaid = Object.fromEntries(Object.entries(UNSAID).filter(([field]) => before[field] === undefined && after[field] === undefined))
   const version = (content: Content) => {
     const { package: open } = readPackage(new Map([[path, new TextEncoder().encode(JSON.stringify({ ...content, ...unsaid, ...ALIKE }))]]))
@@ -77,7 +81,7 @@ function described(kind: StudioMapKind, beforeAsEntry: Content, afterAsEntry: Co
 const ORDER: readonly Risk[] = ['riskier', 'unclear', 'neutral', 'safer']
 
 /** `rule`: of a variant, what its rule says now. */
-export function changeLines(t: TFunction, kind: StudioMapKind, before: Content, after: Content, rule: RuleOfVariant = null): ChangeLine[] {
+export function changeLines(t: TFunction, kind: MapKind, before: Content, after: Content, rule: RuleOfVariant = null): ChangeLine[] {
   const changes = described(kind, before, after, rule)
   if (changes) {
     return [...changes]

@@ -4,7 +4,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LoadingStatus } from '../../shell/LoadingState'
-import { type StudioMapApproved, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { usePress } from '../meanwhile'
@@ -14,6 +13,7 @@ import { useNameInTitle } from '../project/title'
 import { entryName, ownerWords } from './entry-words'
 import { CheckLines, failedChecks, Origin, Says } from './EntryView'
 import type { MapCalls } from './map-calls'
+import type { MapApproved, MapEntry, MapItem, MapKey } from './map-entry'
 import { useMapText } from './map-text'
 import { conflictOf, mapProblem } from './map-words'
 import { LINK, Marks, Problem } from './parts'
@@ -23,17 +23,17 @@ import { keyText } from './place'
 const AT_ONCE = 6
 
 export interface TogetherPageProps {
-  items: readonly StudioMapItem[]
+  items: readonly MapItem[]
   calls: Pick<MapCalls, 'get' | 'approve'>
-  hrefOf(key: StudioMapKey): string
-  onTakeOut(items: readonly StudioMapItem[]): void
-  onApproved(answer: StudioMapApproved): void
+  hrefOf(key: MapKey): string
+  onTakeOut(items: readonly MapItem[]): void
+  onApproved(answer: MapApproved): void
 }
 
 export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: TogetherPageProps) {
   const t = useMapText()
   const barRef = useKeptBar()
-  const [read, setRead] = useState<ReadonlyMap<string, StudioMapEntry>>(new Map())
+  const [read, setRead] = useState<ReadonlyMap<string, MapEntry>>(new Map())
   /** Why nothing was approved, and why an entry could not be read. */
   const [error, setError] = useState<unknown>(null)
   const [failed, setFailed] = useState<unknown>(null)
@@ -51,7 +51,7 @@ export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: To
   }, [])
   /** Reads these entries. One that could not be read is asked for again with the next try. */
   const asked = useRef(new Set<string>())
-  const load = useCallback(async (keys: readonly StudioMapKey[]) => {
+  const load = useCallback(async (keys: readonly MapKey[]) => {
     const left = [...keys]
     for (const key of left) asked.current.add(keyText(key))
     const worker = async () => {
@@ -78,10 +78,10 @@ export function TogetherPage({ items, calls, hrefOf, onTakeOut, onApproved }: To
   const isRead = entries.every((entry) => entry !== undefined)
   const refused = useMemo(() => new Map((conflictOf(error)?.entries ?? []).map((one) => [keyText(one), one.reason])), [error])
   /** Why it was not or cannot be approved: the service said so for all of them, or for this entry when it was read. */
-  const whyNot = (item: StudioMapItem) => refused.get(keyText(item)) ?? read.get(keyText(item))?.blocks[0]
+  const whyNot = (item: MapItem) => refused.get(keyText(item)) ?? read.get(keyText(item))?.blocks[0]
   // One that changed was read again, so the person can approve what it says now
   const blocked = items.filter((item) => read.get(keyText(item))?.blocks.length || !['changed', 'decided', undefined].includes(refused.get(keyText(item))))
-  const takeOut = (some: readonly StudioMapItem[]) => {
+  const takeOut = (some: readonly MapItem[]) => {
     onTakeOut(some)
     // the button of the entry goes away with it
     heading.current?.focus()
