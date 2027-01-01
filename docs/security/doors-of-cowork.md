@@ -276,10 +276,10 @@ an old version of a call; two at the same moment; too much of everything; and th
 - **Switch:** `specs.feedback_button`
 - **Who may come:** everybody who has the address of a form, or sees the page of a customer. The key of a sender is public.
 - **What is behind it:** the inbox of one project; an agent reads it later.
-- **The worst:** floods, files that are not what they say, and orders to the agent that reads them.
+- **The worst:** floods, files that are not what they say, a text that keeps the service busy, and orders to the agent that reads them.
 - **What holds it:** counts by address, by sender and by day; a file has the size and the kind that was announced; the text goes to agents as data. More in [feedback-senders.md](feedback-senders.md).
-- **Tests:** [`feedback.integration.ts`](../../apps/platform-api/src/feedback/__tests__/feedback.integration.ts), [`send.integration.ts`](../../apps/platform-api/src/feedback/__tests__/send.integration.ts), [`alarms.integration.ts`](../../apps/platform-api/src/feedback/alarms/__tests__/alarms.integration.ts)
-- **Tried:** dev223, 1 January 2027: ran `feedback`, `send` and `alarms` against a local database — feedback is counted by address, by sender and by day; a file matches the size and kind that was announced; the text reaches agents as data. 126 checks, 0 failures.
+- **Tests:** [`feedback.integration.ts`](../../apps/platform-api/src/feedback/__tests__/feedback.integration.ts), [`send.integration.ts`](../../apps/platform-api/src/feedback/__tests__/send.integration.ts), [`alarms.integration.ts`](../../apps/platform-api/src/feedback/alarms/__tests__/alarms.integration.ts), [`texts-from-outside.test.ts`](../../apps/platform-api/src/http/__tests__/texts-from-outside.test.ts) (a slow text holds nobody up)
+- **Tried:** dev223, 1 January 2027: ran `feedback`, `send` and `alarms` against a local database — feedback is counted by address, by sender and by day; a file matches the size and kind that was announced; the text reaches agents as data. 126 checks, 0 failures. dev200, 1 January 2027: read the way of a message as a stranger and sent texts that are slow to read — one message of 128 KB with the public key held the whole service up for 8 seconds, and a text file of 10 MB would have for hours, because the search for credentials looked at the same signs again from each of them; the header of an email could do the same. Repaired here and at 18 more readers of issues, chats and emails.
 - **Open:** nothing
 
 ### Payments, the waiting list and lists of emails

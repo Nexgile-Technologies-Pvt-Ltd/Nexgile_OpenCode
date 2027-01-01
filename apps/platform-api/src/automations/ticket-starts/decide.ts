@@ -443,7 +443,7 @@ export function createTicketHearHandler(deps: TicketAgentDeps, options: HearOpti
         text = text.replace(start, '')
         // read as text, a mention is the bare name: it is taken away where a comment begins with it, and may stay inside a sentence
         for (const a of accounts) if (text.startsWith(a.name) && !/^[\p{L}\p{N}]/u.test(text.slice(a.name.length))) text = text.slice(a.name.length).replace(start, '')
-        return maskSecretLines(redactSecretsInMarkdown(text.replace(/[ \t]+\n/g, '\n').trim())).text.slice(0, 20_000)
+        return maskSecretLines(redactSecretsInMarkdown(text.replace(/(?<![ \t])[ \t]+\n/g, '\n').trim())).text.slice(0, 20_000)
       }
 
       async function contextOf(t: ReadTicket): Promise<Array<{ title: string; text: string }>> {

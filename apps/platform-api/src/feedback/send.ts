@@ -95,8 +95,11 @@ function said(value: string | undefined, max: number): string | undefined {
   return (line && cutTo(maskSecretLines(line, undefined, { named: true }).text, max)) || undefined
 }
 
-/** An address in a text without what stands behind `?` or `#`, but with the line and column a script's place ends with. */
-export const withoutQueries = (text: string): string => text.replace(/((?:https?|wss?):\/\/[^\s?#]+)[?#][^\s:)]*(?::(?!\d)[^\s:)]*)*/gi, '$1')
+/**
+ * An address in a text without what stands behind `?` or `#`, but with the line and column a script's place ends with. It looks back from each `?`
+ * to the address, so that a megabyte of `http://http://…` is read once and not from each of them.
+ */
+export const withoutQueries = (text: string): string => text.replace(/[?#](?<=(?:https?|wss?):\/\/[^\s?#]+[?#])[^\s:)]*(?::(?!\d)[^\s:)]*)*/gi, '')
 
 export function errorsOf(errors: SendFeedbackBody['errors']): SentError[] | null {
   const out = (errors ?? []).flatMap((e) => {

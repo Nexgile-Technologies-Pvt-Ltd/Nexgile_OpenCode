@@ -8,7 +8,7 @@ import { markdownHere } from './azure/texts.ts'
 import { cut } from './jira/fields.ts'
 
 /** A block of code: the text between two of them is every third part of a split. */
-const CODE = /(^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S])))/m
+const CODE = /(^ {0,3}(`{3,}(?!`)|~{3,}(?!~))[^\n]*\n[\s\S]*?(?:^ {0,3}\2[`~]*[ \t]*$|(?![\s\S])))/m
 const PICTURE = /<img\b[^>]{0,2000}>/gi
 /** GitLab writes the size of a picture behind it. */
 const SIZE = /(!\[[^\]\n]{0,1000}\]\([^()\n]{1,2000}\))\{[^{}\n]{1,200}\}/g
@@ -40,7 +40,7 @@ export function issueTextHere(value: unknown, max: number = TRACKER_LIMITS.bodyC
   return cut(text.trim(), max)
 }
 /** As `markdownHere`, with the empty lines round it, which stand between it and a block of code. */
-const trimmedInside = (words: string): string => (words.trim() === '' ? words : `${/^\s*/.exec(words)![0]}${markdownHere(words)}${/\s*$/.exec(words)![0]}`)
+const trimmedInside = (words: string): string => (words.trim() === '' ? words : `${words.slice(0, words.length - words.trimStart().length)}${markdownHere(words)}${words.slice(words.trimEnd().length)}`)
 
 /** Ours, as it is sent. */
 export const issueTextThere = (markdown: string): string => markdown.replace(/[^\P{Cc}\t\n\r]+/gu, '').toWellFormed()
