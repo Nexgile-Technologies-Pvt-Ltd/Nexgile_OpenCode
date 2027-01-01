@@ -107,6 +107,12 @@ describe('preload bridge', () => {
     await expect(handlers.get(C.CALLBACK_WAIT)!({ sender: sender(2) }, id)).rejects.toThrow('Unknown callback server')
 
     const waiting = handlers.get(C.CALLBACK_WAIT)!(win, id)
+    // Nothing is taken before the window said which sign-in it waits for, and another window cannot say it
+    expect((await fetch(`${url}/callback?code=theirs&state=xyz`)).status).toBe(400)
+    expect(() => handlers.get(C.CALLBACK_EXPECT)!({ sender: sender(2) }, id, 'theirs')).toThrow('Unknown callback server')
+    expect(() => handlers.get(C.CALLBACK_EXPECT)!(win, id, '')).toThrow('state must be a string')
+    handlers.get(C.CALLBACK_EXPECT)!(win, id, 'xyz')
+    expect((await fetch(`${url}/callback?code=theirs`)).status).toBe(400)
     const response = await fetch(`${url}/callback?code=abc&state=xyz`)
     expect(response.status).toBe(200)
     expect(await waiting).toEqual({ query: { code: 'abc', state: 'xyz' } })

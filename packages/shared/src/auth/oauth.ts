@@ -5,6 +5,7 @@ import { NO_SIGN_IN_FOUND } from '../mcp-config/server-error.ts';
 import { openUrl } from '../utils/open-url.ts';
 import { isWebPage } from '../utils/url-safety.ts';
 import { generateCallbackPage } from './callback-page.ts';
+import { answerOfSignIn } from './callback-server.ts';
 import { type OAuthSessionContext, buildOAuthDeeplinkUrl } from './types.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult } from './oauth-flow-types.ts';
 
@@ -371,9 +372,18 @@ export class CraftOAuth {
         const url = new URL(req.url || '/', `http://localhost:${port}`);
 
         if (url.pathname === CALLBACK_PATH) {
-          const code = url.searchParams.get('code');
-          const state = url.searchParams.get('state');
-          const error = url.searchParams.get('error');
+          // Any page can open this address. An answer that is not this sign-in's own is told so, and the wait goes on
+          const answer = answerOfSignIn(Object.fromEntries(url.searchParams), expectedState);
+          if (!answer) {
+            res.writeHead(400, { 'Content-Type': 'text/html' });
+            res.end(generateCallbackPage({
+              title: 'Security Error',
+              isSuccess: false,
+              errorDetail: 'State mismatch - possible CSRF attack.',
+            }));
+            return;
+          }
+          const { code, error } = answer;
 
           if (error) {
             res.writeHead(400, { 'Content-Type': 'text/html' });
@@ -385,19 +395,6 @@ export class CraftOAuth {
             clearTimeout(timeout);
             this.stopServer();
             rejectCode(new Error(`OAuth error: ${error}`));
-            return;
-          }
-
-          if (state !== expectedState) {
-            res.writeHead(400, { 'Content-Type': 'text/html' });
-            res.end(generateCallbackPage({
-              title: 'Security Error',
-              isSuccess: false,
-              errorDetail: 'State mismatch - possible CSRF attack.',
-            }));
-            clearTimeout(timeout);
-            this.stopServer();
-            rejectCode(new Error('OAuth state mismatch'));
             return;
           }
 
