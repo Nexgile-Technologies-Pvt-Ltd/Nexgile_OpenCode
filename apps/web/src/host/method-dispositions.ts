@@ -256,6 +256,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'screen.frameAck': RUNNER,
   'screen.input': RUNNER,
   'screen.onStateChanged': RUNNER,
+  'screen.onThreadStateChanged': RUNNER,
   'screen.onFrame': RUNNER,
   // Docker and the system packages (MCH-5), in the Environment of a project's settings
   'containers.state': RUNNER,

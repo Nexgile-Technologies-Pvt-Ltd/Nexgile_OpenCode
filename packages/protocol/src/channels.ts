@@ -1232,6 +1232,8 @@ export const RPC_CHANNELS = {
     FRAME_ACK: 'screen:frame-ack',
     INPUT: 'screen:input',
     STATE_CHANGED: 'screen:state-changed',
+    /** MCH-2: of the screen of a thread's own machine. A name of its own, or a page would take it for the workspace's */
+    THREAD_STATE_CHANGED: 'screen:thread-state-changed',
     FRAME: 'screen:frame',
   },
   /** The phones of a cloud workspace for the apps that it builds (MCH-8): the runner serves these; the desktop has none */

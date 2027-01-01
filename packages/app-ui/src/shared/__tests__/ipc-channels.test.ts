@@ -708,6 +708,7 @@ const EXPECTED_CHANNELS: string[] = [
   'screen:state-changed',
   'screen:stop',
   'screen:takeover',
+  'screen:thread-state-changed',
   'screen:unwatch',
   'screen:watch',
   'security:readCode',

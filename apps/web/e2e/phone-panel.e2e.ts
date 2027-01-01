@@ -76,7 +76,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
     await page.goto(`/o/${org.slug}/settings/workspaces`)
     const card = page.locator('section', { has: page.locator('#settings-workspaces-phones') }).last()
     await expect(card).toContainText(en('web.settings.workspaces.phones.whereIphone'))
-    await expect(card.getByRole('link')).toHaveAttribute('href', 'https://developer.android.com/studio/terms')
+    await expect(card.getByRole('link').and(page.locator('a:not([data-settings-guide])'))).toHaveAttribute('href', 'https://developer.android.com/studio/terms')
     const accept = card.getByRole('button', { name: en('web.settings.workspaces.phones.accept') })
     await expect(accept).toBeDisabled()
     await card.getByRole('checkbox').check()

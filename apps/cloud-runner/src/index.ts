@@ -2128,6 +2128,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
             isBusy: (withinMs = THREAD_USED_MS) => Date.now() - usedAt < Math.min(withinMs, THREAD_USED_MS) * cfg.timeScale || terminals.activeShells() > 0 || editorServices.liveDebugSessions() > 0,
             releaseClient: clientId => { releaseClient(clientId) },
             browsers: () => browserHost.manager.listInstances(),
+            screen,
             describeApp: args => previews.describe(args),
             used,
             orgId: session!.registration.workspace.orgId,

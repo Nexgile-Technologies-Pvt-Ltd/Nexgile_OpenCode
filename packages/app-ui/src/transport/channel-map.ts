@@ -919,6 +919,7 @@ export const CHANNEL_MAP = {
   'screen.frameAck': invoke(RPC_CHANNELS.screen.FRAME_ACK),
   'screen.input': invoke(RPC_CHANNELS.screen.INPUT),
   'screen.onStateChanged': listener(RPC_CHANNELS.screen.STATE_CHANGED),
+  'screen.onThreadStateChanged': listener(RPC_CHANNELS.screen.THREAD_STATE_CHANGED),
   'screen.onFrame': listener(RPC_CHANNELS.screen.FRAME),
   // The phones of a cloud workspace (MCH-8); the desktop answers none
   'phone.state': invoke(RPC_CHANNELS.phone.STATE),

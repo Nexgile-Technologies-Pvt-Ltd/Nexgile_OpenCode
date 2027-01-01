@@ -497,6 +497,8 @@ export class SessionManager implements ISessionManager {
   setComputerUseHost(host: ComputerUseHost): void {
     this.computerUseHost = host
     setComputerUsePlace(host.place ?? 'computer')
+    // A cloud workspace has its screen only when its switch is known, and the agent of a thread on a machine of its own (MCH-2) is at work by then
+    for (const managed of this.sessions.values()) if (managed.agent) this.registerComputerUseFns(managed)
     // An app taken off "Always allowed" in Settings asks again in open sessions too.
     this.stopRevokingComputerUseGrants ??= onComputerUseAllowedAppsRemoved((apps) => {
       for (const controller of this.computerUseControllers.values()) controller.revokeAppGrants(apps)

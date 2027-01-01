@@ -45,6 +45,7 @@ import { chatSharesOfHost, ownUseOfHost, threadMachinesOfHost, useChatShareOffer
 import { useShowStep } from '@/hooks/useLookBackPane'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useReconnectCount } from '@/hooks/useReconnectCount'
+import { useThreadScreen } from '@/hooks/useWorkspaceScreenSync'
 import { hasOpenOverlay } from '@/lib/overlay-detection'
 import { navigate, routes } from '@/lib/navigate'
 import ChatPage from '@/pages/ChatPage'
@@ -245,6 +246,17 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
   // long list scrolls on its own). Once it started they go to its chat (`transcriptTop`): at the top
   // of its chat's column while its browser is beside it, so the browser takes the pane's whole height.
   const Machine = threadMachinesOfHost()
+  const beside = useThreadScreen(Machine ? thread.sessionId : undefined)
+  // It stands beside the chat, on a phone over it, where the chat has the whole window
+  const isChatHere = view === 'chat' && !isPhone
+  const screen = beside && {
+    isShown: beside.isShown && isChatHere,
+    toggle: () => {
+      if (isPhone) navigate(routes.view.allSessions(thread.sessionId!))
+      else setView('chat')
+      if (isChatHere || !beside.isShown) beside.toggle()
+    },
+  }
   const asksYou = (
     <>
       {/* THR-22: the question it put to you: Suggested answers, Your answer, Send. */}
@@ -258,7 +270,7 @@ export function ThreadPane({ workspaceId, projectSlug, thread, threads, threadsC
       {/* What it asks stands above all else, which would push Send and Approve out of sight: a message on a phone leads here. */}
       {asksYou}
       {/* MCH-1: the machine that it has for itself, in a cloud workspace. */}
-      {Machine && <Machine.Card threadId={thread.id} />}
+      {Machine && <Machine.Card threadId={thread.id} {...(screen ? { screen } : {})} />}
       {/* MCH-2: where it will work, until it starts; the app that runs on its machine; what it wants to remember. */}
       <ThreadWorksOn thread={thread} workspaceId={workspaceId} projectSlug={projectSlug} readOnly={!!runningElsewhere} />
       <ThreadRunsApp thread={thread} />

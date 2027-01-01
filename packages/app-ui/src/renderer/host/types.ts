@@ -252,13 +252,19 @@ export interface HostTaskStarts {
   CameIn: ComponentType<{ taskId: string; onOpenRun(run: HostTaskRun): void }>
 }
 
+/** The screen of a thread's own machine beside its chat (MCH-7): whether it is shown, and the press that shows or hides it. */
+export interface HostThreadScreen {
+  isShown: boolean
+  toggle(): void
+}
+
 /**
  * MCH-1: the machine that a thread has for itself, drawn by the host that knows the machines (a cloud workspace on the web). Each draws nothing for a
  * thread that works where its workspace does.
  */
 export interface HostThreadMachines {
-  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. */
-  Card: ComponentType<{ threadId: string }>
+  /** Above the thread's chat: its size, what of it is in use, how soon it was ready, what it cost, or why it waits. `screen`: it has a screen, which stands beside the chat. */
+  Card: ComponentType<{ threadId: string; screen?: HostThreadScreen }>
   /** At the end of the thread's pane: what becomes of the machine and its disk when the thread is over. */
   End: ComponentType<{ threadId: string }>
 }
