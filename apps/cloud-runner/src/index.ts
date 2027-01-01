@@ -1599,7 +1599,7 @@ if (github && !building) {
 
 // RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
 /** Sends a heartbeat shortly (what it reports changed); null until the heartbeat runs. */
-let beatSoon: (() => void) | null = null
+let beatSoon: ((isOnce?: boolean) => void) | null = null
 const activity = new ActivityTracker({
   personActiveMs: Math.max(1_000, Math.round(PERSON_ACTIVE_MS * cfg.timeScale)),
   pollMs: Math.max(200, Math.round(ACTIVITY_POLL_MS * cfg.timeScale)),
@@ -1619,7 +1619,8 @@ const reporter = new StatusReporter({
     runnerState.draining = true
     void health.refresh()
     holdSchedules()
-    beatSoon?.()
+    // a runner that stops a second later has no other beat for it
+    beatSoon?.(true)
   },
 })
 // RUN-08 step 6: threads a stop cut off are resumed by themselves (at most 3 times a day each)
@@ -2629,7 +2630,7 @@ if (platformApi && session) {
   void heartbeat.beat()
   const beats = heartbeat
   beatNow = () => beats.beat()
-  beatSoon = () => beats.beatSoon()
+  beatSoon = isOnce => beats.beatSoon(isOnce)
 }
 
 const loopback = cfg.rpcHost === '127.0.0.1' || cfg.rpcHost === 'localhost' || cfg.rpcHost === '::1'

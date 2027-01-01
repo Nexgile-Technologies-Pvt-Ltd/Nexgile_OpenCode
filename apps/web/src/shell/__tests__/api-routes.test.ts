@@ -10,6 +10,7 @@ import { COMPANY_SOURCE_ROUTES, GUEST_ROUTES, NOTIFICATION_ROUTES, ROUTES, SKILL
 import { COMPANY_MAP_AREA_ROUTES } from '@nexgile/platform-client/company-map-routes'
 import { STUDIO_PROGRESS_ROUTES } from '@nexgile/platform-client/schemas/studio-progress'
 import { STUDIO_AREA_ROUTES } from '@nexgile/platform-client/studio-routes'
+import '../../company-map/watched/tasks'
 import { SHELL_API_ROUTES } from '../api-routes'
 import { addRouteParts, createWebPlatformClient } from '../platform'
 import { fakeFetch, meBody } from './fake-fetch'
@@ -247,6 +248,10 @@ describe('the routes the shell starts with', () => {
       const known = (id: string) => Object.hasOwn(SHELL_API_ROUTES, id) || Object.hasOwn(COMPANY_MAP_AREA_ROUTES, id) || Object.hasOwn(COMPANY_SOURCE_ROUTES, id) || Object.hasOwn(STUDIO_AREA_ROUTES, id)
       for (const [, id] of (await Bun.file(join(root, file)).text()).matchAll(/\.(?:call|download)\('([\w.]+)'/g)) if (!known(id!)) others.push(`${file.replaceAll('\\', '/')} ${id}`)
     }
-    expect(others.toSorted()).toEqual(['quality/QuestionDialog.tsx data.pages', 'sources/SourceRows.tsx data.list', 'sources/SourceRows.tsx data.update'])
+    expect(others.toSorted()).toEqual([
+      'quality/QuestionDialog.tsx data.pages', 'sources/SourceRows.tsx data.list', 'sources/SourceRows.tsx data.update',
+      // each of them comes with a part of its own: the routes of the data, and those that watched/tasks.ts names
+      'watched/Tells.tsx data.places', 'watched/WatchForm.tsx tasks.triggers.add', 'watched/WatchForm.tsx tasks.triggers.remove', 'watched/tasks.ts tasks.list', 'watched/tasks.ts workspaces.list',
+    ])
   })
 })
