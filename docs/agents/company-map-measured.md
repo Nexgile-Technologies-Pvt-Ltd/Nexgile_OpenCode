@@ -141,6 +141,12 @@ Written by hand: what was built or repaired between two measurements, and what i
 
 **2027-01-01, rights on single rows (#2460).** The CRM and the ERP of the made-up company are connected with the account of which the database decides whose rows it gives. Nobody gets too much any more: `running-contracts` gives the editor and the member the contracts of their regions, 116 of 199 of what each person may and may not see is right (114 before), and 0 saw too much (2 before).
 
+**2027-01-01, the same things in several systems (#2441).** 83 of 100 proposals are right before a person looks; it was 79, and the goal is 80.
+
+- Between systems nothing that is proposed is wrong any more: 2 of 2 things, 4 of 4 rules of their keys, 6 of 6 links. A return is found by its own number and not by the one of the order, and a parcel that names an order is a link to it and no order. An export in which nothing changes any more is no part of a thing.
+- Two links are still not proposed, `account-region` and `target-region`: the region is `N` in one system and `NORTH` in the other, and only a person knows which letter means which.
+- What is wrong is inside one system: eight tables that somebody made for one day, for themselves or for each month, and two links of them. [How proposals are made](../cloud/company-map-same-things.md).
+
 **2027-01-01, the first day.** Nothing of the map is used for answers yet, so this is where the plan starts from.
 
 - The programs answer what one source can tell, and nothing else: 10 of 10. The other 90 questions need several sources, and Ask has no way to them yet (#2456, #2458). No wrong number, and every one of the 20 was refused.
