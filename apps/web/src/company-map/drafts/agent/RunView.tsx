@@ -2,7 +2,7 @@
  * One piece of work of the agent (DRF-1): what it did step by step, what it cost, what it asks, and what it drafted, in groups that belong together. Stop stands in the head of the page, as
  * long as there is something to stop.
  */
-import { Bot, Check, Circle, Clock, LoaderCircle, Square } from 'lucide-react'
+import { Bot, Check, Circle, Clock, LoaderCircle, Minus, Square } from 'lucide-react'
 import { startTransition, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CompanyMapDraftGroup, type CompanyMapDraftQuestion, type CompanyMapDraftRun, MAP_DRAFT_UNKNOWN, memberAllows } from '@nexgile/platform-client'
@@ -61,7 +61,7 @@ function toQuestion(id: string): void {
 }
 function Words({ of }: { of: string }) { return <>{useTranslation().t(of)}</> }
 
-const STEP_ICON = { done: Check, now: LoaderCircle, later: Clock } as const
+const STEP_ICON = { done: Check, now: LoaderCircle, later: Clock, not: Minus } as const
 function RunCard({ run, stopError, isFirst }: { run: CompanyMapDraftRun; stopError: unknown; isFirst: boolean }) {
   const { t } = useTranslation()
   const id = useId()
@@ -96,7 +96,7 @@ function Step({ line: { do: what, is, text }, isPaused }: { line: StepLine; isPa
   const { t } = useTranslation()
   const Icon = is === 'now' && isPaused ? Clock : STEP_ICON[is]
   return (
-    <li className={`flex min-w-0 items-start gap-2 ${is === 'later' ? 'text-secondary' : ''}`} data-run-step={what} data-is={is}>
+    <li className={`flex min-w-0 items-start gap-2 ${is === 'later' || is === 'not' ? 'text-secondary' : ''}`} data-run-step={what} data-is={is}>
       <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${is === 'done' ? 'text-success' : is === 'now' && !isPaused ? 'text-accent motion-safe:animate-spin' : 'text-secondary'}`} />
       <span className="min-w-0 wrap-anywhere">{text}<span className="sr-only"> ({t(`companyMap.agent.step.is.${is}`)})</span></span>
     </li>
