@@ -373,6 +373,9 @@ Conventions for web pages, on top of the desktop's above:
   sum, as the web app's policy does; any other script in a document stays refused. What is lost later is for `fetchCode` and `OpenPage`.
 - **A field that changes what somebody types**, such as into capitals, waits until an input method is done: `afterComposing()` of
   `@nexgile/ui/after-composing`. A comma that means a point is read as one, and stays in the field as it was typed.
+- **Ctrl+Z brings a person's own words back after a press that wrote over them.** A browser forgets what was typed in a field as soon as the page writes
+  there. `packages/ui/src/lib/take-back.ts` remembers it for every field of the web app, the Console and the desktop app; a form needs nothing for it. A
+  field of several lines for a secret says so with `data-is-secret`, or its text would come back after it was sent.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the

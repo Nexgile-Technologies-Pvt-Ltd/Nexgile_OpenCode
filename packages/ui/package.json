@@ -81,6 +81,7 @@
     "./number-wheel": "./src/lib/number-wheel.ts",
     "./letter-key": "./src/lib/letter-key.ts",
     "./moved-under": "./src/lib/moved-under.ts",
+    "./take-back": "./src/lib/take-back.ts",
     "./first-files": "./src/lib/first-files.ts",
     "./second-click": "./src/lib/second-click.ts",
     "./key-field": "./src/lib/key-field.ts",

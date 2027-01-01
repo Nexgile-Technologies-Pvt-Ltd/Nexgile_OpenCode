@@ -172,7 +172,7 @@ function KeyCells({ parts, given, give, wrong, isAlone }: KeyFieldsProps & { wro
             <Field field={`keys.${part}`} label={t('connect.part.label', { part: words ? t(words.label) : visible(part) })} hint={words?.hint && t(words.hint)} error={wrong.get(`keys.${part}`) ?? null}>
               {(shared) =>
                 isLong(part) ? (
-                  <LongText given={shared} value={value} set={(text) => give(part, text)} hasFile />
+                  <LongText given={shared} value={value} set={(text) => give(part, text)} hasFile isSecret />
                 ) : (
                   <input {...shared} type="password" autoComplete="new-password" spellCheck={false} maxLength={10_000} value={value} onChange={(event) => give(part, event.target.value)} />
                 )

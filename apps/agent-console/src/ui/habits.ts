@@ -13,6 +13,7 @@ import { installOneLinePaste } from '@nexgile/ui/one-line-paste'
 import { installPlainCopy } from '@nexgile/ui/plain-copy'
 import { watchSecondClick } from '@nexgile/ui/second-click'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
+import { installTakeBack } from '@nexgile/ui/take-back'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
 import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import type { Address } from '../state/address.ts'
@@ -34,6 +35,8 @@ export function lookAfterHabits(address: Address, cut: (characters: number, max:
   installInputMethodKeys()
   // and writes 12 as １２, or in Arabic as ١٢
   installUsualDigits()
+  // Ctrl+Z brings somebody's own words back after a press that wrote over them
+  installTakeBack()
   // The wheel of the mouse moves the page, and not the number that the pointer stands on
   installNumberWheel()
   // A file that falls beside its field stays out, instead of taking the place of the page with everything that was written
