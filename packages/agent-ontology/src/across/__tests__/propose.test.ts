@@ -1,34 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { SqlFailed } from '../../from-sql/connection.ts'
-import { ConnectionLost, type ColumnDescription, type TableDescription } from '../../from-sql/describe.ts'
+import { ConnectionLost } from '../../from-sql/describe.ts'
 import { LEAST_SURE, WITH_A_WARNING } from '../judge.ts'
 import { proposeThings, type Proposals, type ProposeLimits } from '../propose.ts'
 import type { Source } from '../profile.ts'
 import { sayLink, sayNot, sayNotLooked, sayRun, sayThing } from '../say-proposal.ts'
-import { chance } from '../shape.ts'
-import { memorySource, world, type MemoryTable, type Row } from './worlds.ts'
+import { all, companies, crm, erp, inCrm, inErp, table, WORDS, type Company } from './tables.ts'
+import { memorySource, world, type Row } from './worlds.ts'
 
-const next = chance(11)
-const WORDS = ['Nordlicht', 'Lumen', 'Kranz', 'Berger', 'Tallinn', 'Vidar', 'Solaris', 'Morgen', 'Falken', 'Ostsee', 'Rhein', 'Alster']
-const CITIES = ['Berlin', 'Hamburg', 'Kiel', 'Bonn', 'Essen', 'Graz', 'Wien', 'Basel']
-interface Company { number: number; name: string; city: string; since: string }
-const companies = (from: number, count: number): Company[] => Array.from({ length: count }, (_, at) => ({ number: from + at, name: `${WORDS[next(12)]} ${WORDS[next(12)]} ${next(900)}`, city: CITIES[next(8)]!, since: `202${next(6)}-0${1 + next(9)}-1${next(9)}` }))
-
-/** A table with its rows. The first column is its key. */
-function table(name: string, rows: Row[], more: Partial<TableDescription> & { types?: Record<string, Partial<ColumnDescription>> } = {}): MemoryTable {
-  const { types = {}, ...described } = more
-  const columns = Object.keys(rows[0] ?? { id: null }).map((column): ColumnDescription => ({ name: column, kind: /since|ERDAT|changed|LAST/.test(column) ? 'date' : 'text', type: 'varchar(80)', nullable: true, ...types[column] }))
-  return { rows, table: { schema: 'public', name, kind: 'table', columns, primaryKey: [columns[0]!.name], uniqueKeys: [], foreignKeys: [], rows: { count: rows.length, how: 'counted' }, readable: true, ...described } }
-}
-const inCrm = (list: readonly Company[]): Row[] => list.map(({ number, name, city, since }) => ({ account_no: `C-${String(number).padStart(6, '0')}`, name, city, customer_since: since }))
-const inErp = (list: readonly Company[], key = 'KUNNR'): Row[] => list.map(({ number, name, city, since }) => ({ [key]: String(number).padStart(10, '0'), NAME1: name.toUpperCase(), ORT01: city, ERDAT: since }))
 const propose = (sources: readonly Source[], limits: ProposeLimits & { now?: () => number } = {}) => proposeThings(sources, { today: '2026-12-31', ...limits })
 const pairsIn = ({ things }: Proposals) => things.map(({ parts }) => parts.map(({ source, table: { name } }) => `${source}.${name}`).sort().join(' = ')).sort()
 const signsOf = ({ things }: Proposals, name: string) => things.find(({ parts }) => parts.some((part) => part.table.name === name))?.parts.flatMap(({ judged }) => judged?.against.map(({ sign }) => sign) ?? [])
-
-const all = companies(1_000, 600)
-const crm = all.slice(0, 560)
-const erp = all.slice(20)
 
 describe('things in several sources', () => {
   test('the accounts of the CRM and the customers of the ERP, with the rule, the leading part and the fields', async () => {
@@ -45,7 +27,7 @@ describe('things in several sources', () => {
     expect(said.leads).toBe('accounts of CRM leads: 1 table of its system names it.')
     expect(said.parts[1]!.key).toBe('KUNNR, no zeros in front')
     expect(said.fields).toContain('name: name in CRM, NAME1 in ERP (200 of 200 rows say the same)')
-    expect(sayRun(found)).toContain('by programs alone, without a model')
+    expect(sayRun(found)).toContain('Programs alone found them, without a model.')
   })
 
   test('customers and suppliers with one range of numbers: all keys agree, and it is still no proposal', async () => {
@@ -130,6 +112,23 @@ describe('things in several sources', () => {
     const own = await propose([memorySource('CRM', [table('accounts', inCrm(crm))]), memorySource('HELP', [tickets, table('customers', crm.map(({ number, name }) => ({ customer_no: `K${number}`, name })))])])
     expect(own.links).toEqual([])
     expect(pairsIn(own)).toEqual(['CRM.accounts = HELP.customers'])
+  })
+
+  test('each link to a thing goes by the one rule of its key, also where another one would be shorter', async () => {
+    const parcels = table('parcels', crm.slice(0, 400).map(({ number }, at) => ({ parcel_no: `P${7_000 + at}`, customer_no: `C-${String(number).padStart(6, '0')}` })))
+    const [orders, asked] = [Array.from({ length: 500 }, (_, at) => 40_000 + at * 3), (every: number) => Array.from({ length: 300 }, (_, at) => 40_000 + ((at * every) % 500) * 3)]
+    const sources = [
+      memorySource('CRM', [table('accounts', inCrm(crm))]), memorySource('ERP', [table('KNA1', inErp(erp)), table('orders', orders.map((number) => ({ order_no: String(number).padStart(10, '0'), total: String(number % 97) })))]),
+      // the parcels write both numbers as their systems do, and the tickets write the order without its zeros
+      memorySource('STOCK', [parcels, table('pallets', asked(7).map((number, at) => ({ id: `L${at}`, order_no: String(number).padStart(10, '0') })))]), memorySource('HELP', [table('tickets', asked(11).map((number, at) => ({ id: `T${at}`, order_no: `#${number}` })))]),
+    ]
+    const { things, links } = await propose(sources)
+    const to = Object.fromEntries(links.map((link) => [`${link.from.table.name} ${link.from.columns.join()}`, link]))
+    expect(Object.keys(to).sort()).toEqual(['pallets order_no', 'parcels customer_no', 'tickets order_no'])
+    expect(to['parcels customer_no']!.to.rule).toEqual(things[0]!.parts[0]!.rule)
+    expect(to['pallets order_no']!.to.rule).toEqual(to['tickets order_no']!.to.rule)
+    // the first 20 customers are in the CRM alone, and the ERP leads
+    expect(links.map(({ meeting: { proof: { other } } }) => other.looked - other.one).sort()).toEqual([0, 0, 20])
   })
 
   test('the same answer each time', async () => {

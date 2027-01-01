@@ -146,7 +146,7 @@ async function withWhole(meeting: Extract<Meeting, { ok: true }>, lead: Side, ot
 }
 const changesNothing = ({ columns: _, numbers: _numbers, join: _join, by_field, ...rule }: SideRule): boolean => Object.values(rule).every((one) => one === undefined) && Object.keys(by_field ?? {}).length === 0
 
-const sideOf = ({ keys }: SomeKeys, { end, count: { isKey } }: Side): KeySide => ({ keys: keys.map(({ key }) => key), isKey, numbers: numbersIn(end), ...(end.rule === undefined ? {} : { rule: { ...end.rule, numbers: numbersIn(end) } }), ...(end.day === undefined ? {} : { days: keys.map(({ day }) => day ?? null) }) })
+const sideOf = ({ keys }: SomeKeys, { end, count: { isKey } }: Side): KeySide => ({ keys: keys.map(({ key }) => key), isKey, numbers: numbersIn(end), ...(end.rule === undefined ? {} : { rule: { ...end.rule, ...(numbersIn(end).length > 0 ? { numbers: numbersIn(end) } : {}) } }), ...(end.day === undefined ? {} : { days: keys.map(({ day }) => day ?? null) }) })
 
 /** Of a number a database gives a text, and `4711.00` is `4711`. */
 const numbersIn = ({ table, columns }: KeyEnd): number[] => columns.flatMap((name, at) => (['integer', 'decimal'].includes(columnOf(table, name)?.kind ?? '') ? [at] : []))

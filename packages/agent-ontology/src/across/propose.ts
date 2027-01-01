@@ -14,6 +14,7 @@ import { keysToTry, pairsByKeys, pairsByName, type Pair } from './pairs.ts'
 import { inTurns, lookAtKeys, placeIn, tablesThatCount, type KeyColumn, type NotLooked, type Profile, type Source } from './profile.ts'
 import { pairsByRows } from './rows-alike.ts'
 import { columnsToCompare, compareRows, type FieldPair, type SameRows } from './same-rows.ts'
+import type { ModelRun, ModelSays } from './with-model.ts'
 import { fieldOf, nameOfThing, sameField } from './words.ts'
 
 export interface ProposeLimits {
@@ -40,10 +41,14 @@ export interface Part {
   /** What speaks for it and against it, and which two tables are its left and its right one. */
   judged?: Judged
   sides?: Names
+  /** What a model said about it, when one was asked. */
+  said?: ModelSays
 }
 /** One thing that several sources know, each with a part. The first part leads. */
 export interface ThingProposal {
   name: string
+  /** As a model calls it, in the language of the company. */
+  title?: string
   parts: Part[]
   /** Why the first part leads. */
   leads: LeadReason[]
@@ -68,6 +73,8 @@ export interface Proposals {
   links: LinkProposal[]
   not: NotTheSame[]
   notLooked: NotLooked[]
+  /** What a model had to do with it. Absent: none was asked. */
+  model?: ModelRun
   /** What was done for it. */
   tried: { tables: number; looked: number; pairs: number; questions: number; milliseconds: number; inTime: boolean }
 }
@@ -123,9 +130,9 @@ export async function proposeThings(sources: readonly Source[], { today, now = (
 function targetsFor(groups: readonly Group[], things: readonly ThingProposal[], looked: readonly Profile[], beside: ReadonlySet<TableDescription>): Target[] {
   const inThings = new Set(groups.flatMap((group) => [...group.keys()]))
   const leading = things.flatMap(({ parts }): Target[] => {
-    const [{ source, table, key }] = parts as [Part]
+    const [{ source, table, key, rule }] = parts as [Part]
     const profile = looked.find((one) => one.table === table && one.source.name === source)
-    return profile ? [{ profile, key, sources: new Set(parts.map((part) => part.source)) }] : []
+    return profile ? [{ profile, key, rule, sources: new Set(parts.map((part) => part.source)) }] : []
   })
   const alone = looked.filter((profile) => !inThings.has(profile) && !beside.has(profile.table) && profile.keys.length > 0 && profile.about.things.length > 0 && profile.about.parts.length === 0 && profile.about.notReal === null && profile.belongsTo === null)
     .sort((a, b) => b.namedBy - a.namedBy || (b.table.rows.count ?? 0) - (a.table.rows.count ?? 0)).map((profile): Target => ({ profile, key: profile.keys[0]!.place.columns, sources: new Set([profile.source.name]) }))
