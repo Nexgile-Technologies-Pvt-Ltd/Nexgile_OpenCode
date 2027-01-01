@@ -33,7 +33,7 @@ import { isPlatformApiError, type InvitableRole, type PlatformClient } from '@ne
 import { withJumps } from '@nexgile/ui/jumps'
 import { lateAnswers, withLateAnswers } from '@nexgile/ui/late-answers'
 import { lateDrawing, withLateDrawing } from '@nexgile/ui/late-drawing'
-import { looksAtEnd } from '@nexgile/ui/looks-at-end'
+import { looksAtEnd, withLooksAtEnd } from '@nexgile/ui/looks-at-end'
 import { withWideText } from '@nexgile/ui/wide-text'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
 import { spawnSync } from 'node:child_process'
@@ -527,7 +527,7 @@ export async function pageEnds(page: Page): Promise<void> {
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts). NEXGILE_E2E_WIDE_TEXT: what gets lost with wider spaces (wide-text). NEXGILE_E2E_JUMPS: what moves by itself (jumps)
-  browser: [async ({ browser }, use) => use(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain()))))), { scope: 'worker' }],
+  browser: [async ({ browser }, use) => use(withLooksAtEnd(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), () => base.info().title)), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({ hasForItself }, use) => {

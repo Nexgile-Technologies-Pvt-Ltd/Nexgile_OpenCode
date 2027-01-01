@@ -33,3 +33,28 @@ export async function looksAtEnd(pages: readonly Page[], title: string): Promise
     }
   }
 }
+
+/** What is needed of Playwright's `Browser`. */
+interface OpensContexts {
+  newContext(...options: never[]): Promise<{ pages(): readonly Page[]; close(...options: never[]): Promise<void> }>
+}
+
+/**
+ * The browser of a worker: each window that a test opens is looked at before it closes, also the one of a colleague or of a test without an
+ * organisation of its own. A page that was left for `about:blank` before has been looked at already.
+ */
+export function withLooksAtEnd<Browser extends OpensContexts>(browser: Browser, titleOf: () => string): Browser {
+  const { NEXGILE_E2E_CONTRAST_THEME: contrast, NEXGILE_E2E_PALE_PARTS: pale } = process.env
+  if (!contrast && !pale) return browser
+  const { newContext } = browser
+  browser.newContext = async (...options) => {
+    const context = await newContext.apply(browser, options)
+    const { close } = context
+    context.close = async (...why) => {
+      await looksAtEnd(context.pages(), titleOf())
+      await close.apply(context, why)
+    }
+    return context
+  }
+  return browser
+}

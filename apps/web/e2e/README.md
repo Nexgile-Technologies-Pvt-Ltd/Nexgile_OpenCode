@@ -158,7 +158,8 @@ before and is wrong with them, twice in a row, is a line of the file: `cut` (a b
 `out` (a text reaches out of its button), `on` (two texts or two controls lie on each other) and `sideways` (the whole page scrolls sideways).
 With the second one each page that a test leaves is looked at with a contrast theme of Windows, where the browser leaves out backgrounds and shadows
 (`@nexgile/ui/high-contrast`), in the state to which the test has brought it. `NEXGILE_E2E_PALE_PARTS=/tmp/pale.jsonl` looks there in light and
-in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). All three work for the tests of the Console too
+in dark at what has no words and is too pale (`@nexgile/ui/pale-parts`). Each window that a test closes counts as one that it leaves, with all its
+tabs; one that a test never closes is not looked at. All three work for the tests of the Console too
 (`cd apps/agent-console && … bun run test:e2e budgets.e2e.ts --project=chromium`).
 
 ## Fixtures
