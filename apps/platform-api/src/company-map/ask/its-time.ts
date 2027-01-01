@@ -1,5 +1,5 @@
 import { parseQuery } from '@nexgile/agent-spec/asked'
-import { daysIn } from '@nexgile/shared/databases/model-words'
+import { daysIn, withPlainNames } from '@nexgile/shared/databases/model-words'
 
 const namesDays = (text: string): boolean => /\bduring\s*\(/i.test(text) || daysIn(text) !== ''
 
@@ -7,7 +7,9 @@ const namesDays = (text: string): boolean => /\bduring\s*\(/i.test(text) || days
  * Whether the time of a query is the one of this column: `turnover FILTER (WHERE during('2026-12')) AS december, complaints` is of December only in its first one. What stands in WHERE holds for
  * all of them. `at`: the place of the column behind SELECT. What nobody can read is of some time when the query names one.
  */
-export function isOfSomeTime(query: string, at: number | null = null): boolean {
+export function isOfSomeTime(asked: string, at: number | null = null): boolean {
+  // `turnover AS turnover_2022` is of no time
+  const query = withPlainNames(asked)
   const parsed = at === null ? null : parseQuery(query, { mayChoose: true })
   if (!parsed?.ok) return namesDays(query)
   const { items } = parsed.query

@@ -17,7 +17,7 @@ import * as store from '../../data-connections/store.ts'
 import { columnsOf, noteFor, notesFor, type Offer, rowsOf, type Source, wordsOf } from './sources.ts'
 import type { AskedAcross } from '../across/ask.ts'
 import { answerFor } from '../across/runner-routes.ts'
-import type { ToldMap } from '../across/told.ts'
+import type { LooksFor, ToldMap } from '../across/told.ts'
 import type { Known } from '@nexgile/shared/databases/model-words'
 
 /** Characters of columns that the model gets before it asks for them. */
@@ -127,8 +127,8 @@ const LOOKS: readonly Tool[] = [
 
 const LOOKS_WITH_MAP: readonly Tool[] = [
   {
-    name: 'read_map', description: 'Shows tables of the company map in full, with their columns, numbers and links. Only for tables of which your instructions have the name alone.',
-    parameters: { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The names of the tables.' } }, required: ['names'] },
+    name: 'read_map', description: 'Shows tables of the company map in full, with their columns, numbers and links: by names, for tables of which your instructions have the name alone, or by words, to find those that your instructions do not name.',
+    parameters: { type: 'object', properties: { names: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The names of the tables.' }, words: text('In place of names: a few words for what is asked about, in the language of the map.') } },
   },
   {
     name: 'look_with_map', description: 'Asks one small question with the names of the company map and shows you the rows, such as which values a column has. Only when you cannot write the count without it.',
@@ -152,6 +152,7 @@ People of the organisation have written down and approved what their words and n
 - what share of the parcels had a complaint: 100 * parcels FILTER (WHERE EXISTS (…)) / parcels, where parcels is a number of the company
 Use cannot_answer with missing or meaning only when no column of the map holds it.
 9. What a line is called is a name that people use, and not a code: when a table has the names, JOIN it and group by them.
+10. The question can be written in another language than the map. Translate it for yourself first, word by word, and then do exactly what you would do had it been asked in the language of the map: the same names, and ask_back or cannot_answer where a word leaves several numbers open or nobody has said what it means. What you write for the person is in the language of the question.
 What follows about notes, statements and a second way is for count, and for what you add up yourself.`
 
 const about = (hasMap: boolean): string => [
@@ -193,7 +194,7 @@ export interface DeskOptions {
   /** What the company map says that fits the question. Null: there is none for this person. */
   map: ToldMap | null
   /** More of the map, by the names of its tables. */
-  readMap(names: readonly string[]): Promise<ToldMap | null>
+  readMap(looksFor: LooksFor): Promise<ToldMap | null>
   /** Asks with the names of the map, with the rights of the person. */
   askMap(title: string, query: string): Promise<AskedAcross>
   /** Asks a source, with the rights of the person. */
@@ -203,7 +204,7 @@ export interface DeskOptions {
   /** Signs in a statement become the values again. */
   putBack(text: string): Promise<string>
 }
-const mapForModel = ({ notes, ...map }: ToldMap): string => mapText({ ...map, notes: { ...notes, items: notes.items.map((note) => noteFor(note, true)) } }, { ask: 'count_with_map', finds: 'Look at the names that you were told.' })
+const mapForModel = ({ notes, ...map }: ToldMap): string => mapText({ ...map, notes: { ...notes, items: notes.items.map((note) => noteFor(note, true)) } }, { ask: 'count_with_map', finds: 'Look at the names that you were told, or give words to read_map.' })
 
 export type LookedUp = { text: string; isError?: boolean } | 'rules'
 
@@ -295,10 +296,11 @@ export class Desk {
   private async lookAtMap(name: string, args: Record<string, unknown>): Promise<LookedUp> {
     if (name === 'read_map') {
       const names = Array.isArray(args.names) ? args.names.filter((one) => typeof one === 'string').slice(0, 10) : []
-      const found = names.length === 0 ? null : await this.o.readMap(names)
-      if (!found) return { text: 'Give the names of tables of the company map in names.', isError: true }
+      const words = asked(args, 'words').slice(0, MAP_ASK_LIMITS.questionChars)
+      const found = names.length > 0 ? await this.o.readMap({ names }) : words === '' ? null : await this.o.readMap({ words })
+      if (!found) return { text: 'Give the names of tables of the company map in names, or what you look for in words.', isError: true }
       this.sawMap(found)
-      return this.said(mapForModel(found), found.unknown.length === names.length)
+      return this.said(mapForModel(found), names.length > 0 && found.unknown.length === names.length)
     }
     const query = await this.o.putBack(asked(args, 'query'))
     if (query === '' || query.length > DATA_LIMITS.statementChars) return { text: 'Give one SELECT in query.', isError: true }

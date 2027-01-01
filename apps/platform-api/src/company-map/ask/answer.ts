@@ -355,7 +355,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         return answer
       },
       map,
-      readMap: (names) => inOrg('read_map', (tx) => toldOfMap(env, tx, askingMap, { names })),
+      readMap: (looksFor) => inOrg('read_map', (tx) => toldOfMap(env, tx, askingMap, looksFor)),
       async askMap(title, query) {
         const answer = await lookInMap(env, askingMap, { title: title.replace(/\s+/g, ' '), query }, signal)
         given.add(...(answer.answer?.rows.slice(0, 50).flat() ?? []))

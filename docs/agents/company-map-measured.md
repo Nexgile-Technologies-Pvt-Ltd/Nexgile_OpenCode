@@ -21,7 +21,8 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | `--runs 3` | How often. With a real model three times, if you say nothing |
 | `--people all` | Asks also as the two people who may not see everything. The programs are always measured with all three |
 | `--only open-claims,stars-2026` | Only these questions, while you repair something. Such a run is not written down |
-| `--show` | Below each answer that is not right: the question that was asked, what came and what is known |
+| `--language de` | The same questions as somebody asks them in German, over the same English map. Also `fr`, `hi`, `ja` and `ar`, with 30 and 10 of them over all kinds. They stand in `infra/dev/company/other-languages.yaml`. Needs a real model |
+| `--show` | Below each answer that is not right: the question that was asked, what came and what is known. In another language also the words that the agent wrote itself |
 | `--number 8` | Another made-up company of the same shape |
 | `--most 5` | Starts no run that would bring it over so many US dollars |
 | `--preset openai` | Whose model it is, by the name that the connection for AI has in the settings. Without it `deepseek`. No other one was tried yet |

@@ -98,7 +98,14 @@ It takes at most nine questions to the model and two and a half minutes. All lim
 What asks for something that is [stopped](company-map-changes.md), such as a number whose column is gone, gets the reason before a model is asked: a word of the question is the name of the entry, or
 one of its other words. The model hears the same of every other question. When it goes by a stopped number all the same, nothing is asked and the reason is shown.
 
-**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose.
+**A time that was forgotten.** When the question names one ("2026", "last quarter") and nothing in what the model wrote chooses days, the model is told once. The card never names a time that nobody chose. A name is no time: `SELECT turnover AS turnover_2022` counts all years.
+
+**A question in another language than the map.** People ask in their own language, and the map stays as the company wrote it (`packages/shared/src/databases/asked-in.ts`).
+
+- No word of the question stands in the map then. The model hears the names of the words that the company explained, and in a map that is too long to be told in full it can look for entries by words of the map (`read_map` with `words`).
+- A month or a day below the number is written by the program in the language of the question, with its digits: "2026年12月", "ديسمبر ٢٠٢٦". The names of things and the unit of a number of the company stay as the map has them.
+- A time in the question ("le mois dernier", "先月", "पिछले महीने") and a share ("キーアカウントが占める割合") are seen in every language of the app, and in Dutch, Hindi and Arabic.
+- A number in the question may stand in what the model writes, however the person wrote it: "15,000", "15.000", "15 000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख". Any other one is refused, and no digit of any alphabet stands in the words beside a number when nobody gave it.
 
 **What a database takes without a word.** A real model writes questions that run and count something else (`packages/agent-spec/src/asked/slips.ts`). Each of these gave a wrong number that looked right:
 

@@ -679,6 +679,24 @@ describe('what the map does not have', () => {
     expect(answer!.card!.value).toBe(openTurnover())
   })
 
+  test('it can look by words too, and hears which words the company explained when the question is in another language', async () => {
+    await w.write('word/house-customer', { title: 'House customer', description: 'A customer whom the management looks after itself.', language: 'en' })
+    await w.approve('word/house-customer')
+    model.reset(first([['read_map', { words: 'complaint open' }], ['read_map', {}]], [withMap()]))
+    const { steps } = await ask('未払いの請求書の合計はいくらですか？')
+    expect(steps).toEqual(['read -', 'read -', 'count -'])
+    const [found, nothing] = told(model.asked[1]!).split('\n===\n') as [string, string]
+    expect(found).toContain('## complaint: ')
+    expect(nothing).toContain('or what you look for in words')
+    const other = model.asked[0]!.instructions
+    const names = /The company has also explained these words, in another language than that of the question\. Look one up by words before you go by it: ([^.]+)\./.exec(other)?.[1]
+    expect(names?.split(', ')).toContain('House customer')
+    // a question in the language of the map hears those that it names, with what they mean
+    model.reset(first([withMap()]))
+    await ask('What is the turnover of all our customers in the North?')
+    expect(model.asked[0]!.instructions).not.toContain('The company has also explained these words')
+  })
+
   test('without a map nothing is different from before', async () => {
     await w.flag('cloud.company_map', false)
     try {

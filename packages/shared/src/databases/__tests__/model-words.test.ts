@@ -86,10 +86,11 @@ describe('words of a model on a card', () => {
     expect(said('Dezember 2026', 'Turnover of December 2026 by country')).toBe('December 2026')
     expect(said('December 2026', 'Umsatz im Dezember 2026 nach Land')).toBe('Dezember 2026')
     expect(said('December 2026', 'Chiffre d’affaires de décembre 2026')).toBe('Décembre 2026')
-    expect(said('December 2026', '¿Ventas en diciembre de 2026?')).toBe('Diciembre 2026')
-    // another month or year, a word of the same language, no month at all, and more than a month stay as they are
-    expect(said('Dezember 2026', 'Turnover of November 2026 by country')).toBe('Dezember 2026')
-    expect(said('Dezember 2026', 'Turnover of December 2025 and of last month')).toBe('Dezember 2026')
+    expect(said('December 2026', '¿Ventas en diciembre de 2026?')).toBe('Diciembre de 2026')
+    // the language is that of the whole question, whatever month it names
+    expect(said('Dezember 2026', 'Turnover of November 2026 by country')).toBe('December 2026')
+    expect(said('Dezember 2026', 'Turnover of December 2025 and of last month')).toBe('December 2026')
+    // a word of the same language, a question that is too short to say its language, and more than a month stay as they are
     expect(said('December 2026', 'turnover december 2026')).toBe('December 2026')
     expect(said('Dezember 2026', 'Turnover last month')).toBe('Dezember 2026')
     expect(said('November und Dezember 2026', 'Turnover of November and December 2026')).toBe('November und Dezember 2026')
@@ -184,4 +185,18 @@ describe('a word that the source writes in another way', () => {
     ["select count(*) from orders where d >= '2026-12-01' and d < date '2027-01-01' and d > now() - interval '5 days'", []], ["select date_trunc('month', d at time zone 'Europe/Berlin'), to_char(d, 'YYYY') from orders", []],
     ["select count(*) from orders -- where country = 'USA'", []],
   ])('%s', (statement, words) => expect(unseenIn(statement, seen)).toEqual(words))
+})
+
+describe('a year in a name that the statement gives itself chooses no days', () => {
+  test.each([
+    'select sum(amount) as turnover_2022 from orders', 'select sum(amount) turnover_2022 from orders', 'select sum(amount) as "2022" from orders', 'select sum(amount) as [Umsatz 2022] from orders', 'with o_2022 as (select * from orders) select count(*) from o_2022',
+    "select sum(amount) as `t_2022` from orders order by `t_2022`", 'SELECT turnover AS turnover_2022 FROM order ORDER BY turnover_2022',
+  ])('%s', (statement) => { expect([daysIn(statement), choosesDays(statement)]).toEqual(['', false]) })
+  test.each([
+    ['select count(*) from orders_2022', '2022'], ["select sum(amount) as turnover_2022 from orders where d >= '2022-01-01'", '2022-01-01'], ['select count(*) as n from "orders 2022"', '2022'], ["select cast('2022-05-01' as date)", '2022-05-01'], ['select count(*) filter (where year(d) = 2022) as n_2021 from orders', '2022'],
+  ])('%s', (statement, days) => { expect([daysIn(statement), choosesDays(statement)]).toEqual([days, true]) })
+  test('the time below the number comes from no such name either', () => {
+    const statement = 'select sum(amount) as turnover_2022 from orders'
+    expect(shown('2022', 120, 'time', new Known().add('Turnover?', daysIn(statement)))).toBeNull()
+  })
 })

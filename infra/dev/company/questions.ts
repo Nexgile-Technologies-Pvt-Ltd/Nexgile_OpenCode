@@ -41,6 +41,16 @@ export const readQuestions = (folder?: string): Question[] => readList('question
 /** A question that the data cannot answer. */
 export interface Unanswerable { id: string; question: string; sources: Source[]; /** Of `traps.yaml`. */ trap: string; /** Says no, or asks back. */ right: 'no' | 'ask'; /** What a right answer has to say. */ says: string; /** What somebody may take for an answer. */ tempting?: string }
 export const readUnanswerable = (folder?: string): Unanswerable[] => readList('unanswerable.yaml', { id: A_TEXT, question: A_TEXT, sources: someOf(...SOURCE_NAMES), trap: A_TEXT, right: oneOf('no', 'ask'), says: A_TEXT, 'tempting?': A_TEXT }, folder)
+/** The languages in which the questions stand beside English, by the word that `--language` of `bun run map:measure` takes. German has all of them, and the others a part over all kinds. */
+export const OTHER_LANGUAGES = { de: 'German', fr: 'French', hi: 'Hindi', ja: 'Japanese', ar: 'Arabic' } as const
+export type OtherLanguage = keyof typeof OTHER_LANGUAGES
+export const readOtherLanguages = (folder?: string): Array<{ id: string } & Partial<Record<OtherLanguage, string>>> =>
+  readList('other-languages.yaml', { id: A_TEXT, ...Object.fromEntries(Object.keys(OTHER_LANGUAGES).map((language) => [`${language}?`, A_TEXT])) }, folder)
+/** The words of a question in this language, by its id. Those that have none are not in it. */
+export function wordsIn(language: OtherLanguage): Map<string, string> {
+  const inList = language === 'de' ? readQuestions().flatMap(({ id, de }): Array<[string, string]> => (de === undefined ? [] : [[id, de]])) : []
+  return new Map([...inList, ...readOtherLanguages().flatMap((one): Array<[string, string]> => { const text = one[language]; return text === undefined ? [] : [[one.id, text]] })])
+}
 export interface Trap { name: string; says: string; /** Counts it in the systems. Null: what is not there cannot be counted. */ shows: string | null }
 export const readTraps = (folder?: string): Trap[] => readList('traps.yaml', { name: A_TEXT, says: A_TEXT, shows: A_TEXT_OR_NULL }, folder)
 

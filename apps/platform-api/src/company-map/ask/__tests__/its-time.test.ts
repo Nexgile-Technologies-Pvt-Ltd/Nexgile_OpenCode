@@ -23,3 +23,9 @@ test('without any time there is none, and what nobody can read is of one when it
   expect(isOfSomeTime('SELECT turnover FROM customer', 0)).toBe(false)
   expect([isOfSomeTime("SELECT (((FROM during('2026')", 0), isOfSomeTime('SELECT (((', 0)]).toEqual([true, false])
 })
+test('a name that the query gives itself is no time, and a table of the source that is called like a year is one', () => {
+  for (const query of ['SELECT turnover AS turnover_2022 FROM order', 'SELECT turnover AS "Turnover 2022" FROM order ORDER BY "Turnover 2022"', 'SELECT name, turnover AS t2022 FROM customer GROUP BY name ORDER BY t2022 DESC']) expect([query, isOfSomeTime(query), isOfSomeTime(query, 0)]).toEqual([query, false, false])
+  expect(isOfSomeTime("SELECT turnover FILTER (WHERE during('2026')) AS turnover_2026, complaints AS complaints_2026 FROM customer", 0)).toBe(true)
+  expect(isOfSomeTime("SELECT turnover FILTER (WHERE during('2026')) AS turnover_2026, complaints AS complaints_2026 FROM customer", 1)).toBe(false)
+  expect(isOfSomeTime('SELECT count(*) FROM orders_2022')).toBe(true)
+})

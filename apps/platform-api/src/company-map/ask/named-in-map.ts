@@ -3,7 +3,7 @@
  * other things than the question does, and that it asks back in another language than the person wrote in.
  */
 import { wordsOf } from '@nexgile/agent-spec/asked'
-import { detectLanguage } from '@nexgile/spec-model/text-language'
+import { languageOf } from '@nexgile/shared/databases/asked-in'
 import type { KeptNote } from '../../data-connections/notes.ts'
 import type { TableNames } from '../across/told.ts'
 
@@ -70,6 +70,6 @@ export function notChosen(tables: readonly TableNames[], question: string, query
 const LANGUAGES = new Intl.DisplayNames('en', { type: 'language' })
 /** The words of a map can be German, and then an English question was asked back in German. The language of the person, in English. Null: both are the same, or one of them is too short to say. */
 export function otherLanguage(said: string, question: string): string | null {
-  const [own, theirs] = [detectLanguage(said), detectLanguage(question)]
+  const [own, theirs] = [languageOf(said), languageOf(question)]
   return own === null || theirs === null || own === theirs ? null : LANGUAGES.of(theirs)!
 }

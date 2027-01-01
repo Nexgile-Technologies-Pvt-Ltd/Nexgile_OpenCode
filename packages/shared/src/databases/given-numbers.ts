@@ -31,9 +31,9 @@ const DAY_MS = 86_400_000;
 
 // ── what is written ─────────────────────────────────────────────────────────
 
-/** A digit of any alphabet as the one that we know. The sets of ten stand one behind the other, each from nought to nine. */
-function plainDigits(text: string): string {
-  return text.replace(/(?![0-9])\p{Nd}/gu, (sign) => {
+/** A digit of any alphabet as the one that we know, and the two signs that Arabic has between them. The sets of ten stand one behind the other, each from nought to nine. */
+export function plainDigits(text: string): string {
+  return text.replace(/(?<=\p{Nd})[٫٬](?=\p{Nd})/gu, (sign) => (sign === '٫' ? '.' : ',')).replace(/(?![0-9])\p{Nd}/gu, (sign) => {
     const at = sign.codePointAt(0)!;
     let before = 0;
     while (before < 50 && /\p{Nd}/u.test(String.fromCodePoint(at - before - 1))) before += 1;
@@ -133,6 +133,8 @@ const IN_HALVES = /(?<!\p{L})(?:first|second|last|erste[ns]?|zweite[ns]?|premiè
 const HAN = /[〇零一二三四五六七八九十百千万萬億亿兆两兩]+/g;
 const HAN_DIGITS: Readonly<Record<string, number>> = { 〇: 0, 零: 0, 一: 1, 二: 2, 两: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const HAN_TIMES: Readonly<Record<string, number>> = { 十: 10, 百: 100, 千: 1000, 万: 1e4, 萬: 1e4, 億: 1e8, 亿: 1e8, 兆: 1e12 };
+/** Digits with more than one of these signs, or with one of the small ones: "3千", "1万5千", "2億3000万". */
+const DIGITS_AND_HAN = /\d+(?:[千百]|[万萬億亿](?=\d))(?:\d+[千百万萬億亿]|[万萬億亿])*\d*(?![\d.,])/gu;
 const HAN_COUNTS = /^\s?[个個位名人家件次元円圓年月日回倍割台社店%点]/;
 /** Three letters and more, so that "II" behind a plant and "CD" are none. */
 const ROMAN = /(?<![\p{L}\p{N}])(?=[MDCLXVI]{3,})M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})(?![\p{L}\p{N}])/gu;
@@ -140,7 +142,7 @@ const romanOf = (text: string): number => [...text].reduce((sum, sign, at, all) 
 
 const SPACES = '\\u00a0\\u2007\\u2009\\u202f';
 const RUN = new RegExp(String.raw`\d(?:[\d.,'’_${SPACES}]| (?=\d{3}(?!\d)))*\d|\d`, 'gu');
-const TIMES_BEHIND = /^(?:\s?(?:(thousand|tausend|tsd\.?|mille|mila|mil|duizend)|(million(?:en|s|es)?|millones|milioni|milhões|miljoen|mio\.?|mill\.?|mn)|(billion(?:s)?|milliarden?|milliards?|miliardi|miljard|mrd\.?|mrds?\.?|bn))(?!\p{L})|\s?(k|K)(?![\p{L}])|\s?(M)(?![\p{L}])|\s?(B)(?![\p{L}])|\s?([万萬])|\s?([億亿]))/iu;
+const TIMES_BEHIND = /^(?:\s?(?:(thousand|tausend|tsd\.?|mille|mila|mil|duizend|ألف|آلاف|الاف|हज़ार|हजार)|(million(?:en|s|es)?|millones|milioni|milhões|miljoen|مليون|ملايين|मिलियन|mio\.?|mill\.?|mn)|(billion(?:s)?|milliarden?|milliards?|miliardi|miljard|مليارات?|अरब|mrd\.?|mrds?\.?|bn))(?!\p{L})|\s?(k|K)(?![\p{L}])|\s?(M)(?![\p{L}])|\s?(B)(?![\p{L}])|\s?([万萬만])|\s?([億亿억])|\s?(लाख|lakhs?)(?![\p{L}\p{M}])|\s?(करोड़|crores?)(?![\p{L}\p{M}]))/iu;
 const SHARE_BEHIND = /^\s?(?:%|percent(?:age points?)?|per cent|prozent(?:punkte?n?)?|pour cent|por ciento|procent|pp\b|‰)/iu;
 const OVER = /(?:(?<!\p{L})(?:over|more than|at least|above|just over|über|mehr als|mindestens|gut|plus de|más de|oltre|ruim|au moins)|[>≥])\s*(?:[€$£¥]|[A-Z]{3}\s)?\s*$/iu;
 const UNDER = /(?:(?<!\p{L})(?:under|less than|fewer than|at most|up to|below|almost|nearly|just under|unter|weniger als|höchstens|bis zu|knapp|fast|près de|presque|moins de|casi|menos de|bijna)|[<≤])\s*(?:[€$£¥]|[A-Z]{3}\s)?\s*$/iu;
@@ -168,7 +170,7 @@ function waysToRead(run: string): Reading[][] {
     const isOne = /^\d{1,3}$/.test(first!) && rest.slice(0, -1).every((piece) => /^\d{3}$/.test(piece)) && /^\d{3}(?:[.,]\d+)?$/.test(last);
     const each = pieces.map(waysToRead);
     const apart = each.every((ways) => ways.length > 0) ? [each.flatMap((ways) => ways[0]!)] : [];
-    return isOne ? [...waysToRead(pieces.join('')).slice(-1), ...apart] : apart;
+    return isOne ? [...apart, ...waysToRead(pieces.join('')).slice(-1)] : apart;
   }
   const signs = [...text.matchAll(/[.,]/g)].map(([sign]) => sign);
   const number = (whole: string, rest = ''): Reading => reading(Number(`${whole.replace(/[.,]/g, '')}.${rest || '0'}`), 10 ** -rest.length, meant(whole + rest));
@@ -209,11 +211,12 @@ function germanOf(word: string): number {
 function hanOf(text: string): number {
   if (![...text].some((sign) => sign in HAN_TIMES)) return Number([...text].map((sign) => HAN_DIGITS[sign] ?? 0).join(''));
   let [all, part, digit] = [0, 0, 0];
-  for (const sign of text) {
+  for (const sign of text.match(/\d+|\D/gu) ?? []) {
     const times = HAN_TIMES[sign];
-    if (times === undefined) digit = HAN_DIGITS[sign] ?? 0;
+    if (times === undefined) digit = HAN_DIGITS[sign] ?? (Number(sign) || 0);
     else if (times < 1e4) { part += (digit || 1) * times; digit = 0; }
-    else { all = (all + part + digit || 1) * times; part = 0; digit = 0; }
+    // "二億三千万" is a sum, and "一万億" a product
+    else { all = part + digit === 0 && all > 0 ? all * times : all + (part + digit || 1) * times; part = 0; digit = 0; }
   }
   return all + part + digit;
 }
@@ -258,6 +261,8 @@ export class GivenNumbers {
     if (Number.isFinite(number) && !this.numbers.has(number)) { this.numbers.add(number); this.sorted = null; }
     return this;
   }
+  /** Whether exactly this number was given. */
+  gave = (value: number): boolean => this.numbers.has(value);
   /** A name or a text of a source: what is in it is given as a name, so "Hall 42" is there and "42 halls" is not. */
   name(text: string | null | undefined): this {
     if (!text || this.words.length > LIMITS.textChars) return this;
@@ -434,12 +439,18 @@ function numbersIn(whole: string): Found[] {
     add(index, written, [[reading(Number(part) / Number(of), 0, 3)]]);
     text = text.slice(0, index) + ' '.repeat(written.length) + text.slice(index + written.length);
   }
+  // "1万5千" is one number
+  for (const { 0: written, index } of text.matchAll(DIGITS_AND_HAN)) {
+    const value = hanOf(written);
+    add(index, written, [[reading(value, 1, meant(String(value)))]]);
+    text = text.slice(0, index) + ' '.repeat(written.length) + text.slice(index + written.length);
+  }
   for (const run of text.matchAll(RUN)) {
     const end = run.index + run[0].length;
     const times = TIMES_BEHIND.exec(text.slice(end, end + 20));
     const ways = waysToRead(run[0]);
     if (!times) { add(run.index, run[0], ways); continue; }
-    const by = times[1] || times[4] ? 1e3 : times[2] || times[5] ? 1e6 : times[7] ? 1e4 : times[8] ? 1e8 : 1e9;
+    const by = times[1] || times[4] ? 1e3 : times[2] || times[5] ? 1e6 : times[7] ? 1e4 : times[8] ? 1e8 : times[9] ? 1e5 : times[10] ? 1e7 : 1e9;
     const many = ways.map((way) => way.map((one, at) => (at === way.length - 1 ? reading(one.value * by, one.step * by, one.digits) : one)));
     // "42 m" can be metres, where no currency stands before it
     const isUnit = /^[mb]$/.test(times[0].trim()) && !/[€$£¥]\s?$|[A-Z]{3}\s$/.test(text.slice(Math.max(0, run.index - 5), run.index));

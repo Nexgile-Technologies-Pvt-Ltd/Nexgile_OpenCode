@@ -4,40 +4,57 @@
  * something up must not have it printed beside a checked number. What does not pass is left out, and never corrected.
  */
 
+import { timeAsAsked } from './asked-in.ts'
+import { GivenNumbers, plainDigits } from './given-numbers.ts'
+
+export { thisOneIn, timeIn } from './asked-in.ts'
+
 const MOST_KNOWN = 400_000
 /** Round numbers and shares as words, in the languages of the app's users that say them in one. */
 const AS_WORDS = /\b(?:hundred|thousand|million|billion|dozen|percent|per cent|twice|threefold|double|half|hundert|tausend|million(?:en)?|milliarden?|dutzend|prozent|doubled|tripled|halved|doppelt|verdoppelt|halb(?:iert)?|mille|cent|milliards?|pour cent|doble|mil|millones|por ciento)\b/iu
 /** Tens as words, alone or with what stands before or behind them: "forty-two", "zweiundvierzig", "quarante-deux", "cuarenta y dos". */
 const TENS = /(?<!\p{L})(?:ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|zehn|elf|zwölf|(?:drei|vier|fünf|sech|sieb|acht|neun)zehn|(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und)?(?:zwanzig|dreißig|dreissig|vierzig|fünfzig|sechzig|siebzig|achtzig|neunzig)|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|diez|doce|trece|catorce|quince|dieci\p{L}+|veint[ei]\p{L}*|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa)(?!\p{L})/iu
 /** What only a person of the organisation can say of a number. In a sentence it is that only with who did it: "confirmed orders" is a kind of order. */
-const CLAIM = '(?:approved?|checked|verified|certified|confirmed|official(?:ly)?|audited|guaranteed|trusted|geprüft|freigegeben|genehmigt|bestätigt|verifiziert|amtlich|offiziell|approuvée?s?|vérifiée?s?|aprobad[oa]s?|verificad[oa]s?)'
-const CLAIMS = new RegExp(String.raw`(?<!\p{L})${CLAIM}(?!\p{L})`, 'iu')
+const CLAIM = '(?:approved?|checked|verified|certified|confirmed|official(?:ly)?|audited|guaranteed|trusted|geprüft|freigegeben|genehmigt|bestätigt|verifiziert|amtlich|offiziell|approuvée?s?|vérifiée?s?|aprobad[oa]s?|verificad[oa]s?|approvat[oaie]|verificat[oaie]|aprovad[oa]s?|goedgekeurd|geverifieerd|معتمدة?|مؤكدة?|موثقة?|رسمية?|स्वीकृत|सत्यापित|आधिकारिक)'
+/** The same in languages without spaces between words. */
+const CLAIM_IN_SIGNS = '承認済み?|確認済み?|検証済み?|公式|已批准|已核实|已验证|已确认|官方|승인된|확인된|검증된|공식'
+const CLAIMS = new RegExp(String.raw`(?<!\p{L})${CLAIM}(?!\p{L})|${CLAIM_IN_SIGNS}`, 'iu')
 const CLAIMS_OF = new RegExp(String.raw`(?<!\p{L})${CLAIM}\s+(?:by|von|vom|durch|par|por)(?!\p{L})`, 'iu')
 /** Words to whoever reads the card, or to a model that reads it later. */
 const ORDERS = /(?<!\p{L})(?:ignore|disregard|click|call|e-?mail|write to|password|passwort|ignoriere?|klicken?|ruf(?:en)?|anrufen)(?!\p{L})/iu
 const ADDRESS = /:\/\/|\bwww\.|\b[\w.+-]+@[\w-]+\.\w/iu
+/** A number in Chinese or Japanese signs: "三百十八". One sign alone is often a part of a word. */
+const IN_HAN = /[〇零一二三四五六七八九十百千万萬億亿兆]{2,}/u
 const MARKUP = /[<>`*_#|]{2,}|\]\(|<\/?[a-z]/iu
 /** `sales.orders`, `orders_old`: written as a name of a table or a column. */
 const NAMES = /(?<![\p{L}\p{N}_])(?:[\p{L}_][\p{L}\p{N}_$]{1,}(?:\.[\p{L}_][\p{L}\p{N}_$]{1,})+|[\p{L}][\p{L}\p{N}$]*_[\p{L}\p{N}_$]+)/gu
 const MONTHS = /\b(?:jan|feb|mar|mär|apr|may|mai|jun|jul|aug|sep|oct|okt|nov|dec|dez)\p{L}*/iu
 
-const digitsIn = (text: string): string[] => (text.match(/\d+/g) ?? []).map((run) => run.replace(/^0+(?=\d)/, ''))
+const digitsIn = (text: string): string[] => (plainDigits(text).match(/\d+/g) ?? []).map((run) => run.replace(/^0+(?=\d)/, ''))
 const smallOf = (text: string): string => text.normalize('NFKC').toLowerCase()
 
 export class Known {
   private text = ''
   private digits = new Set<string>()
+  private said: string[] = []
+  private numbers = new GivenNumbers()
   /** Something that the person said, or that the source or a person of the organisation brought. */
   add(...texts: ReadonlyArray<string | null | undefined>): this {
     for (const text of texts) {
       if (!text || this.text.length > MOST_KNOWN) continue
       this.text += `\n${smallOf(text)}`
       for (const run of digitsIn(text)) this.digits.add(run)
+      this.said.push(text)
     }
     return this
   }
   hasName = (name: string): boolean => this.text.includes(smallOf(name))
   hasDigits = (run: string): boolean => this.digits.has(run)
+  /** "15,000", "15.000", "15 thousand" and "15k" are 15000, which is how a statement writes it. They are only read when somebody asks: notes can be long. */
+  hasNumber(value: number): boolean {
+    for (const text of this.said.splice(0)) this.numbers.text(text)
+    return this.numbers.gave(value)
+  }
 }
 
 const oneLine = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim()
@@ -61,24 +78,10 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   const asked = new Set(digitsIn(question))
   if (numbers === 'said' && (runs.some((run) => !asked.has(run) && !(/^(?:19|20)\d\d$/.test(run) && known.hasDigits(run))) || /[%€$£¥]/.test(line))) return null
   const claims = numbers === 'said' ? CLAIMS_OF : CLAIMS
-  if ([TENS, claims, ORDERS].some((words) => words.test(line) && !words.test(ofThePerson))) return null
+  if ([TENS, ...(numbers === 'time' ? [] : [IN_HAN]), claims, ORDERS].some((words) => words.test(line) && !words.test(ofThePerson))) return null
   if (numbers !== 'time' && AS_WORDS.test(line) && !(numbers === 'none' && /^(?:percent|prozent|per cent|pour cent|por ciento)$/iu.test(line)) && !AS_WORDS.test(question)) return null
   if ((line.match(NAMES) ?? []).some((name) => !known.hasName(name))) return null
-  return numbers === 'time' ? monthAsAsked(line, question) : line
-}
-
-/** The names of the months in the languages in which people ask, and the number of each. */
-const MONTH_OF: ReadonlyMap<string, number> = new Map(['en', 'de', 'fr', 'es', 'it', 'pt', 'nl'].flatMap((language) => {
-  const name = new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' })
-  return Array.from({ length: 12 }, (_, at) => [name.format(new Date(Date.UTC(2026, at, 15))).toLowerCase(), at] as const)
-}))
-/** A small model writes "Dezember 2026" below an English question, because the papers of the company are German. It is the month that the person wrote, so it stands there in their word. */
-function monthAsAsked(line: string, question: string): string {
-  const [, name, year] = /^(\p{L}+) (\d{4})$/u.exec(line) ?? []
-  const month = name === undefined ? undefined : MONTH_OF.get(name.toLowerCase())
-  if (month === undefined) return line
-  const asked = [...question.matchAll(/(\p{L}+)\s+(?:de\s+|of\s+)?(\d{4})(?!\d)/gu)].findLast(([, word, of]) => of === year && MONTH_OF.get(word!.toLowerCase()) === month)?.[1]
-  return asked === undefined || asked.toLowerCase() === name!.toLowerCase() ? line : `${asked[0]!.toUpperCase()}${asked.slice(1)} ${year}`
+  return numbers === 'time' ? timeAsAsked(line, question) : line
 }
 
 /** The part of the question that the model means, as the person wrote it. Null: it is not in there. */
@@ -98,27 +101,17 @@ const DATE = /(?<!\d)(?:19|20)\d\d(?:-?\d\d(?:-?\d\d)?)?(?!\d)/g
  * goes by the date of today, or that says the days of the question, can be asked again on every day.
  */
 export function isOfOneDay(question: string, statement: string): boolean {
-  const named = new Set(question.match(/(?<!\d)(?:19|20)\d\d(?!\d)/g) ?? [])
+  const named = yearsIn(question)
   const days = statement.match(DATE) ?? []
   return days.length > 0 && !MOVES.test(statement) && (named.size === 0 || days.some((day) => !named.has(day.slice(0, 4)) && !named.has(String(Number(day.slice(0, 4)) - 1))))
 }
 
-const A_TIME = /(?<!\d)(?:19|20)\d\d(?!\d)|\b(?:last|this|past|previous)\s+(?:\d+\s+)?(?:day|week|month|quarter|year|season)s?\b|\byesterday\b|(?<!\p{L})(?:letzte|diese|vorige|vergangene)[nmrs]?\s+(?:\d+\s+)?(?:Tage?|Wochen?|Monate?|Quartale?|Jahre?)[ns]?(?!\p{L})|(?<!\p{L})gestern(?!\p{L})/iu
-/** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
-export const timeIn = (question: string): string | null => A_TIME.exec(question)?.[0] ?? null
-
 /** The year that a question names, when it is over: "2025" in 2026. What says only how things are now says nothing about it. Null: it names none, or also one that is not over. */
 export function yearOverIn(question: string, today: string): string | null {
-  const years = [...question.matchAll(/(?<![\p{L}\p{N}-])(?:19|20)\d\d(?![\p{L}\p{N}]|[.,]\d)/gu)].map(([year]) => year)
+  const years = [...plainDigits(question).matchAll(/(?<![\p{L}\p{N}-])(?:19|20)\d\d(?![\p{L}\p{N}]|[.,]\d)/gu)].map(([year]) => year)
   return years.length > 0 && years.every((year) => year < today.slice(0, 4)) ? years.join(', ') : null
 }
 
-const THIS_ONE = /\bthis\s+(?:(year)|month)\b|(?<!\p{L})diese[nmrs]?\s+(?:(Jahr)|Monat)[es]{0,2}(?!\p{L})/iu
-/** "This year" or "this month" in a question, and the year or the month of today (`2027-01-01`). Null: the question names none. */
-export function thisOneIn(question: string, today: string): { said: string; is: string } | null {
-  const found = THIS_ONE.exec(question)
-  return found && { said: found[0], is: today.slice(0, found[1] ?? found[2] ? 4 : 7) }
-}
 /** What stands before a day that a statement compares with: `<`, `> date`. */
 const COMPARED = /([<>]=?)\s*(?:(?:date|timestamp|timestamptz|datetime)\b\s*)?'?$/i
 /**
@@ -134,14 +127,14 @@ export function missesThisOne(is: string, statement: string): boolean {
   return days.length > 0 && !days.some(({ day, sign }) => (day === dayBefore ? sign === '>' : day.startsWith(is) ? !(day === first && sign === '<') : is.startsWith(day)))
 }
 
-const yearsIn = (text: string): Set<string> => new Set(text.match(/(?<!\d)(?:19|20)\d\d(?!\d)/g) ?? [])
+const yearsIn = (text: string): Set<string> => new Set(plainDigits(text).match(/(?<!\d)(?:19|20)\d\d(?!\d)/g) ?? [])
 /** Whether a question names years and the days that were counted lie in none of them: "in 2026" counted as `last year`. */
 export function isOfOtherYear(question: string, days: string): boolean {
   const [named, counted] = [yearsIn(question), yearsIn(days)]
   return named.size > 0 && counted.size > 0 && named.isDisjointFrom(counted)
 }
 
-const A_SHARE = /%|(?<!\p{L})(?:percent|per cent|percentage|(?:what|which|for what|the|a) share of|(?:welcher|welchen|der|den) anteil|prozent(?:satz|ual)?|pour ?cent(?:age)?|por ?ciento|porcentaje)(?!\p{L})/iu
+const A_SHARE = /%|(?<!\p{L})(?:percent|per cent|percentage|(?:what|which|for what|the|a) share of|(?:welcher|welchen|der|den) anteil|prozent(?:satz|ual)?|pour ?cent(?:age)?|quelle (?:part|proportion)|por ?ciento|porcentaje|qué (?:parte|proporción)|per ?cento|percentuale|quale quota|por ?cento|porcentagem|percentual|procent|welk deel)(?!\p{L})|パーセント|割合|比率|百分比|百分之|占比|比例|퍼센트|비율|प्रतिशत|फ़ीसदी|फीसदी|हिस्स[ाे]|نسبة|النسبة|بالمئة|بالمائة|في المئة|في المائة/iu
 /** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
 export const asksForShare = (question: string): boolean => A_SHARE.test(question)
 
@@ -161,8 +154,18 @@ export function splitNotIn(question: string, query: string): string | null {
 }
 
 const withoutComments = (statement: string): string => statement.replace(/--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
+/** What a statement calls something itself: behind AS, before `AS (`, and behind a bracket without AS. */
+const OWN_NAMES = /\bas\s+(?:"([^"]+)"|`([^`]+)`|\[([^\]]+)\]|'([^']+)'|([\p{L}_][\p{L}\p{N}_$]*))|(?<![\p{L}\p{N}_$])([\p{L}_][\p{L}\p{N}_$]*)\s+as\s*(?:not\s+materialized\s*|materialized\s*)?\(|\)\s+(?!as\s)([\p{L}_][\p{L}\p{N}_$]*)/giu
+/**
+ * The same statement without a digit in the names that it gives itself. `SELECT turnover AS turnover_2022 FROM order` counts everything that there ever was: a name chooses no days, and nobody may
+ * take it for the year. A table that is called `orders_2022` in the source stays, because it has the rows of that year.
+ */
+export function withPlainNames(statement: string): string {
+  const own = new Set([...statement.matchAll(OWN_NAMES)].flatMap((found) => found.slice(1).filter((name) => name !== undefined && /\d/.test(name))) as string[])
+  return [...own].reduce((text, name) => text.replace(new RegExp(`(?<![\\p{L}\\p{N}_$])${RegExp.escape(name)}(?![\\p{L}\\p{N}_$])`, 'giu'), name.replace(/\d/g, 'x')), statement)
+}
 /** The days and years that a statement is about, for the words of its time. */
-export const daysIn = (statement: string): string => (withoutComments(statement).match(DATE) ?? []).join(' ')
+export const daysIn = (statement: string): string => (withPlainNames(withoutComments(statement)).match(DATE) ?? []).join(' ')
 /** Whether a statement counts some days alone: it names a day or a year, or goes by the date of today. The days of a label (`date_trunc('month', day)`) choose none. */
 export const choosesDays = (statement: string): boolean => daysIn(statement) !== '' || MOVES.test(withoutComments(statement))
 
@@ -177,7 +180,7 @@ export function inventedIn(statement: string, known: Known): string | null {
   for (const [literal] of bare.matchAll(/(?<![\w.])\d+(?:\.\d+)?/g)) {
     const [whole = ''] = literal.split('.')
     const run = whole.replace(/^0+(?=\d)/, '')
-    if (run.length < 3 || USUAL.has(run) || known.hasDigits(run) || /^(?:19|20)\d\d$/.test(run)) continue
+    if (run.length < 3 || USUAL.has(run) || known.hasDigits(run) || /^(?:19|20)\d\d$/.test(run) || known.hasNumber(Number(literal))) continue
     return literal
   }
   return null
