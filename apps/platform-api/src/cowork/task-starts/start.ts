@@ -113,11 +113,14 @@ type Next =
 async function nextStarts(tx: OrgTx, env: TaskStartsEnv, workspaceId: string, me: string, { canCheck }: { canCheck: boolean }): Promise<Next> {
   const nowMs = env.now()
   const now = new Date(nowMs)
-  const late = await tx.named('cowork.task_messages_expired')<{ taskId: string }>`
+  // which ones first, and then what is done with them: dropOldSkipped of store.ts says why
+  const over = await tx.named('cowork.task_messages_over_time')<{ id: string }>`
+    select id from cowork_task_messages
+    where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and state = 'waiting' and coalesce(decided_at, received_at) < ${new Date(nowMs - TASK_START_LIMITS.waitingHours * HOUR_MS)}
+    order by id for update`
+  const late = over.length === 0 ? [] : await tx.named('cowork.task_messages_expired')<{ taskId: string }>`
     update cowork_task_messages set state = 'expired', reason = 'waited_too_long', ended_at = ${now}
-    where org_id = ${tx.orgId} and state = 'waiting' and id in (
-      select id from cowork_task_messages where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and state = 'waiting' and coalesce(decided_at, received_at) < ${new Date(nowMs - TASK_START_LIMITS.waitingHours * HOUR_MS)}
-      order by id for update)
+    where org_id = ${tx.orgId} and state = 'waiting' and id = any(${`{${over.map((m) => m.id).join(',')}}`}::uuid[])
     returning task_id as "taskId"`
   const settle = async (rows: readonly WaitingRow[], state: 'refused' | 'skipped', reason: 'task_gone' | 'task_off' | 'rights') => {
     if (rows.length === 0) return
