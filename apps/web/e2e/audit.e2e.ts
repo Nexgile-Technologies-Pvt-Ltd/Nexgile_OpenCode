@@ -248,6 +248,8 @@ test('export failures keep the filters and save nothing: a 500 names its request
   await page.locator('[data-audit-apply]').click()
   const exportRoute = `**/api/v1/orgs/${org.id}/audit-events/export`
   const failed = page.locator('[data-audit-export-failed]')
+  const reported = () => page.evaluate(() => (window as unknown as { __nexgileSettingsReports?: Array<{ message: string; extra: Record<string, string> }> }).__nexgileSettingsReports ?? [])
+  const reports: Awaited<ReturnType<typeof reported>> = []
 
   // 500 before the stream
   await page.route(exportRoute, r => r.fulfill({ status: 500, contentType: 'application/json', headers: { 'x-request-id': 'req_e2e_export_500' }, body: JSON.stringify({ error: { code: 'internal', message: 'Something failed.', requestId: 'req_e2e_export_500' } }) }))
@@ -271,6 +273,8 @@ test('export failures keep the filters and save nothing: a 500 names its request
         const policy = headers['content-security-policy']?.replace("connect-src 'self'", `connect-src 'self' http://127.0.0.1:${port}`)
         await route.fulfill({ response, headers: { ...headers, ...(policy && { 'content-security-policy': policy }) } })
       })
+      // the page keeps its reports until it is loaded anew
+      reports.push(...await reported())
       await page.goto(auditPage(org))
       await page.locator('[data-audit-family]').selectOption('org')
       await page.locator('[data-audit-apply]').click()
@@ -297,7 +301,7 @@ test('export failures keep the filters and save nothing: a 500 names its request
   // No download in Firefox and WebKit: nothing partial was saved
   expect(downloads).toBe(0)
   // The two unexpected failures were reported to the CrashReporter, by request id only
-  const reports = await page.evaluate(() => (window as unknown as { __nexgileSettingsReports?: Array<{ message: string; extra: Record<string, string> }> }).__nexgileSettingsReports ?? [])
+  reports.push(...await reported())
   // the built app keeps no list of its reports (`SETTINGS_REPORTS_GLOBAL`)
   if (await isDevelopmentVersion(page)) expect(reports.map(r => r.message)).toEqual(['Settings page audit: internal (500)', 'Settings page audit: ExportStreamFailed'])
 })
