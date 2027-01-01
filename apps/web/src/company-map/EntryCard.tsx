@@ -13,7 +13,7 @@ import { entryName, kindWord, rowsOf } from '../studio/ontology/entry-words'
 import type { MapCalls } from '../studio/ontology/map-calls'
 import type { MapEntry, MapKey, MapKind } from '../studio/ontology/map-entry'
 import { useMapText } from '../studio/ontology/map-text'
-import { LINK } from '../studio/ontology/parts'
+import { LINK_ALONE } from '../studio/ontology/parts'
 import { keyText } from '../studio/ontology/place'
 import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
@@ -162,9 +162,9 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
       {entry.more === true && <p className="text-label-sm text-secondary" data-entry-more="">{t('companyMap.card.more')}</p>}
       {kind === 'object' && Object.keys((content.fields ?? {}) as object).length > 0 && <Columns entry={entry} asked={null} hrefOf={hrefOf} onAnswer={onAnswer} />}
       {kind !== 'object' && entry.names.length > 0 && (
-        <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-label-sm" data-entry-builds-on="">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-entry-builds-on="">
           <span className="text-secondary">{t('studio.map.part.names')}</span>
-          {entry.names.filter(({ state }) => state !== null).map((one) => <ShellLink key={keyText(one)} href={hrefOf(one)} dir="auto" className={`${LINK} min-w-0 wrap-anywhere`}>{entryName(one)}</ShellLink>)}
+          {entry.names.filter(({ state }) => state !== null).map((one) => <ShellLink key={keyText(one)} href={hrefOf(one)} dir="auto" className={`${LINK_ALONE} min-w-0 wrap-anywhere`}>{entryName(one)}</ShellLink>)}
         </p>
       )}
     </section>

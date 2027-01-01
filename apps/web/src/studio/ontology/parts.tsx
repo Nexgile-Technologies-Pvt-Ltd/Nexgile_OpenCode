@@ -16,6 +16,8 @@ export const KIND_ICON: Readonly<Record<MapKind, LucideIcon>> = { action: Zap, r
 export const LABEL = 'text-label-sm font-medium text-secondary'
 export const FIELD = 'min-w-0 rounded-lg border border-border bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
 export const LINK = 'font-medium text-accent hover:text-foreground'
+/** A link that stands by itself, and not in the middle of a sentence: on a phone it is as high as a thumb. */
+export const LINK_ALONE = `${LINK} pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`
 
 /** The kind, the risk when there is one to look at, and the state when the list holds more than one. */
 export function Marks({ item, withState = true, isWithOthers = false }: { item: MapItem; withState?: boolean; /** Whoever looks has approved it, and somebody else has to do so too. */ isWithOthers?: boolean }) {

@@ -64,7 +64,7 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, children }:
           {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
             ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
             : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
-          {facts?.mayWrite && hasEntries && !tab.hasButton && <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto min-h-8 gap-1.5 pointer-coarse:min-h-11`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>}
+          {facts?.mayWrite && hasEntries && !tab.hasButton && <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ms-auto min-h-9 gap-1.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>}
           <div ref={setHead} className="ms-auto flex min-w-0 flex-wrap gap-2 empty:hidden" data-map-head="" />
         </div>
         {children}

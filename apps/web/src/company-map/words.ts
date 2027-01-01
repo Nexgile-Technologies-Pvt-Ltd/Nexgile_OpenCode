@@ -11,6 +11,8 @@ export const COMPANY_WORDS: OtherWords = {
   'studio.map.kind.object': 'companyMap.kind.object',
   'studio.map.kind.number': 'companyMap.kind.number',
   'studio.map.kind.example': 'companyMap.kind.example',
+  'studio.map.field.title': 'companyMap.write.nameField',
+  'studio.map.field.description': 'companyMap.write.meaningField',
   'studio.map.field.object': 'companyMap.kind.object',
   'studio.map.field.connection': 'studio.map.field.source',
   'studio.map.say.asked': 'companyMap.say.asked',

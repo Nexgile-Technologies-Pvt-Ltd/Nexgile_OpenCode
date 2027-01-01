@@ -9,6 +9,7 @@ import { formAt } from '@nexgile/agent-spec/forms'
 import type { Json, StepPath } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
+import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FieldForm } from '../../studio/form/FieldForm'
 import { SECTION_TITLE } from '../../studio/layout'
@@ -28,6 +29,7 @@ import { problemWords, valueAt } from '../problem-words'
 import { fieldsIn, useRead } from '../read'
 import { useSourceName } from '../sources'
 import { MatchFields } from '../matches/MatchFields'
+import type { Both } from './both'
 import { EntryCombo, EntryPicker } from './EntryPicker'
 import { dataFieldsOf } from './data-fields'
 import { DataFields } from './DataFields'
@@ -84,6 +86,8 @@ export interface EntryFormProps {
   about?: { field: string | null } | null
   /** The entry says something else than when they began to write. */
   isOlder?: boolean
+  /** What somebody else changed in it since then, which stands in the form beside what this person wrote. */
+  meanwhile?: Pick<Both, 'theirs' | 'both'> | null
   /** The person is alone, and so may approve what they wrote. */
   mayApprove: boolean
   /** Of an object: the source whose table it is, by its key. */
@@ -102,7 +106,7 @@ export interface EntryFormProps {
   onCancel(): void
 }
 
-export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
+export function EntryForm({ kind, id, was, first, names, sources, busy, calls, tryIt, about = null, isOlder = false, meanwhile = null, mayApprove, source, onSource, children, problem, words, onWrite, onSave, onCancel }: EntryFormProps) {
   const t = useMapText()
   const place = useId()
   const form = useRef<HTMLFormElement>(null)
@@ -246,7 +250,20 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   return (
     <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save(false) }} aria-label={t(id === null ? 'companyMap.write.titleNew' : 'studio.map.change.title')} className="flex min-w-0 flex-col gap-4" data-write-entry={isText ? 'text' : 'form'} data-write-kind={kind}>
       {id !== null && !words && <h3 className={SECTION_TITLE}>{t('studio.map.change.title')}</h3>}
-      {isOlder && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
+      {isOlder && meanwhile === null && <Notice tone="info"><p data-written-before="">{t('studio.map.change.olderText')}</p></Notice>}
+      {meanwhile !== null && meanwhile.theirs.length + meanwhile.both.length > 0 && (
+        <Notice tone="info">
+          <div className="flex min-w-0 flex-col gap-1 wrap-anywhere" data-written-meanwhile="">
+            {meanwhile.theirs.length > 0 && <p data-only-theirs="">{t('companyMap.write.meanwhile.theirs', { fields: formatList(meanwhile.theirs.map((name) => fieldLabel(t, kind, name))) })}</p>}
+            {meanwhile.both.length > 0 && <p data-of-both="">{t('companyMap.write.meanwhile.both', { fields: formatList(meanwhile.both.map(({ name }) => fieldLabel(t, kind, name))) })}</p>}
+            {meanwhile.both.some(({ wrote }) => wrote !== null) && (
+              <ul className="flex min-w-0 list-disc flex-col ps-5">
+                {meanwhile.both.map(({ name, wrote }) => wrote !== null && <li key={name}>{t('companyMap.write.meanwhile.wrote', { field: fieldLabel(t, kind, name), value: wrote })}</li>)}
+              </ul>
+            )}
+          </div>
+        </Notice>
+      )}
       {isText ? (
         <Labelled label={t('studio.map.change.text')}>
           {(ids) => <textarea {...ids} dir="ltr" spellCheck={false} rows={18} value={shownText} disabled={busy} aria-invalid={unread.length > 0 || undefined} onChange={({ target }) => { setUnread([]); write({ content, text: target.value }) }} className={`${FIELD} py-1.5 font-mono text-label-sm`} data-write="text" />}

@@ -47,6 +47,7 @@ import type { ValuesSeen } from './versions/Values'
 import { WhatItChanges } from './versions/WhatItChanges'
 import { THUMB, versionsQuery } from './versions/place'
 import { COMPANY_WORDS, READER_WORDS } from './words'
+import { bothOf } from './write/both'
 import { EntryForm, type Writing } from './write/EntryForm'
 import { fromPerson } from './write/new'
 import { ChooseKind, NewEntry } from './write/NewEntry'
@@ -130,6 +131,16 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
   const waiting = about ? waitingOf(about) : 0
   useSayFacts(about && { entries: waiting + about.states.approved - (about.leaving ?? 0), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   const isBeside = openKey !== null || page !== null || isFinished
+  // on a phone the entry lies in the place of the list: whoever goes back finds the list where they left it
+  const last = useRef<MapKey | null>(null)
+  useEffect(() => {
+    if (openKey !== null) last.current = openKey
+    if (isBeside || last.current === null) return
+    const row = listing.current?.querySelector(`[data-map-row="${CSS.escape(keyText(last.current))}"]`)
+    last.current = null
+    const { top = 0, bottom = 0 } = row?.getBoundingClientRect() ?? {}
+    row?.scrollIntoView({ block: top < 0 || bottom > window.innerHeight ? 'center' : 'nearest' })
+  }, [openKey, isBeside])
   const first = entries.find(waits) ?? entries[0]
   const back = <ShellLink href={path({})} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-map-back="">{t('companyMap.back')}</ShellLink>
   // whoever may decide has to know what their yes does, and whose yes it needs
@@ -192,13 +203,17 @@ function Entries({ org, client, matches, versions, pathOf, isExample = false }: 
             {(may.approve || may.write) && (
               <Decisions
                 ref={decisions} key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} calls={calls} client={client} orgId={org.orgId} roles={roles} may={may} sure={sure} about={decisionAbout} onOpen={(isForm) => setWrites(isForm ? openText : null)}
-                formOf={({ entry, first: before, about: wanted, onWrite, ...props }) => isCompanyKind(entry.kind) && (
-                  <EntryForm
-                    {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
-                    first={before ? { content: { ...(before.whole ?? entry.content) }, text: before.text } : null}
-                    onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text })}
-                  />
-                )}
+                formOf={({ entry, first: before, about: wanted, onWrite, ...props }) => {
+                  if (!isCompanyKind(entry.kind)) return null
+                  const both = props.isOlder && before?.whole && before.from && before.text === null ? bothOf(before.from, entry.content, before.whole) : null
+                  return (
+                    <EntryForm
+                      {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
+                      first={before ? { content: both?.content ?? { ...(before.whole ?? entry.content) }, text: before.text } : null} meanwhile={both}
+                      onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text, from: entry.content })}
+                    />
+                  )
+                }}
                 onDecide={(body) => void decide(shown.entry!, body)} onChange={(content, approve) => void change(shown.entry!.sources.length === 0 ? { ...content, source: fromPerson(sessionStore.snapshot().session?.user) } : content, approve)} onLater={later}
               />
             )}
