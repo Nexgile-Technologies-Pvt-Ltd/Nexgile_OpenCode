@@ -353,6 +353,35 @@ describe('folder confinement (CW-41)', () => {
     expect(see(`gh api /repos/acme/shop > "${join(homeOutside, 'a.json')}"`)).toMatchObject({ access: 'write', folder: homeOutside });
   });
 
+  // Seen in a workspace: a thread that served its site in a container waited on the person for the folder `/site` of that container
+  it('takes the folders in a container for no folders of this machine, and those that it gets from here for what they are', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const outside = resolve(systemOutside).replaceAll('\\', '/');
+    const own = homeOutside.replaceAll('\\', '/');
+    const see = (command: string) => getFolderScopeViolation('Bash', { command }, ctx);
+    for (const command of [
+      'docker run -d --name web -p 8080:8080 -v "$PWD/site:/site" -w /site shop:test -m http.server 8080 > id.txt', 'docker run --rm -v "$(pwd)":/app -w /app node:22 npm test',
+      'docker run --rm -itv ${PWD}:/app --entrypoint /bin/sh node:22 -c "ls /app"', 'docker run -v data:/var/lib/data --tmpfs /run db:17', 'docker create --workdir=/srv web /srv/start',
+      'docker --context test run -e HOME=/home/app web cat /etc/hosts', 'docker exec -it -w /srv web cat /etc/nginx/nginx.conf', 'podman exec web ls /etc',
+      'docker compose -f compose.yaml exec -T web pytest /app/tests', 'docker-compose run --rm web ls /app', 'docker-compose -f compose.yaml exec web ls /app', 'docker cp web:/var/log/web.log out/web.log',
+      'docker run --mount type=bind,source=./site,target=/site,readonly web', 'docker run --mount type=volume,src=data,dst=/data web', `docker cp "${outside}/hosts" web:/etc/hosts`,
+      'docker run --env-file .env web', 'sudo docker container run web ls /etc', 'docker ps -a',
+    ]) expect({ command, asked: see(command) }).toEqual({ command, asked: null });
+    for (const command of [
+      `docker run -v "${outside}:/x" web`, `docker run -v ${outside}:/x:ro web`, `docker run -v${outside}:/x web`, `docker run -v=${outside}:/x web`, `docker run --volume=${outside}:/x web ls`,
+      `docker run -dv ${outside}:/x web`, `docker run --mount type=bind,source=${outside},target=/x web`, `docker run --mount "type=volume,src=data,dst=/x,volume-opt=o=bind,volume-opt=device=${outside}" web`,
+      `docker run --device=${outside}:/dev/x web`, `docker run --cidfile ${outside}/id web`, `docker run -w /app web ls > ${outside}/a.txt`, `docker compose run -v ${outside}:/x web`,
+      `docker cp web:/etc/hosts ${outside}/hosts`, `docker cp web:/etc/hosts ./hosts > ${outside}/a.txt`, 'docker run -v ..:/x web', 'docker run -v "$PWD/../..:/x" web', 'docker run -v "$(pwd)/..":/x web',
+      // An option that is not known: every word counts again
+      `podman run --rootfs ${outside} ls`, `docker run --new-option x -w ${outside} web`,
+    ]) expect({ command, asked: see(command)?.access }).toEqual({ command, asked: 'write' });
+    for (const command of ['docker cp / web:/x', `docker cp "${own}" web:/x`, `docker cp "${own}/secret.txt" web:/x`, `docker run --env-file "${own}/secret.txt" web`]) {
+      expect({ command, asked: see(command) }).toMatchObject({ command, asked: { access: 'read' } });
+    }
+    for (const command of [`docker run -v "${own}:/x" web`, 'docker run -v "$HOME":/x web', 'docker run -v ~:/x web']) expect({ command, asked: see(command)?.access }).toEqual({ command, asked: 'write' });
+    expect(shellPaths('docker run -v "D:\\data:/x" -v "D:\\more":C:\\more web', 'C:\\work', 'win32')).toEqual(['D:\\data', 'D:\\more'].map(path => ({ path, access: 'write' })));
+  });
+
   // Seen in a workspace: a thread that downloaded with its company's certificate was asked to allow a write to it
   it('counts the files curl and wget only read as read, and what they write as written', () => {
     const ctx = { workingDirectory: project, workspaceRootPath };
