@@ -408,6 +408,9 @@ test('by the keyboard alone, on a phone, in German, and when the changes cannot 
   await expect(button).toHaveAccessibleDescription(/KNA1\.LAND1/)
   await page.keyboard.press('Enter')
   await expect(said(page)).toBeFocused()
+  // the table that is gone has no name yet, so the agent can be asked about it; after that the source can be read again
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-ask-repair]')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.locator('[data-look-again]')).toBeFocused()
 })
