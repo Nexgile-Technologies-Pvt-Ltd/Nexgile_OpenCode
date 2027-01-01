@@ -6,7 +6,7 @@ import type { KeyServices } from '../../modules/keys/index.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { DomainTxtResolver } from '../../modules/sso/dns.ts'
 import { resolverFor } from '../../modules/sso/dns.ts'
-import { FINDINGS_FLAG } from '../findings/index.ts'
+import { FINDINGS_FLAG, findingsEnv, type FindingsEnv } from '../findings/index.ts'
 import type { AttackTestCheck } from '@nexgile/platform-client'
 import type { AttackModel as AttackRunModel, Probe as AttackProbe, ProbeResponse as AttackProbeResponse } from './engine.ts'
 import { ATTACK_MODEL_USE, attackModelFor } from './model.ts'
@@ -36,6 +36,8 @@ export interface AttackTestEnv {
   /** Both switches, for the organisation: without the list of findings there is nowhere to write a finding. */
   enabled(orgId: string): boolean
   reach: TargetReach
+  /** The list that the holes of a run go into. */
+  findings: FindingsEnv
   /** Whether a workspace can be made at all; without one a run stands still. */
   hasRunners: boolean
   /**
@@ -69,6 +71,7 @@ export function attackTestEnv(deps: AppDeps, reach: Partial<TargetReach> = deps.
         }),
       txt,
     },
+    findings: findingsEnv(deps),
     hasRunners: deps.runners.provider !== null,
     attackModel: (run) => attackModelFor(models, { orgId: run.orgId, checks: run.checks, target: run.address }),
     attackFetch: async (probe) => {

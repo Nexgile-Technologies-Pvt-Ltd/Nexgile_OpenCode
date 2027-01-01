@@ -1,6 +1,6 @@
 /** The rows of attack tests (SCN-6, migration "attack_tests"). Every function works in a transaction of the organisation. */
 import type { OrgTx } from '@nexgile/db'
-import type { AttackTestCheck, AttackTestOwnership, AttackTestProof, AttackTestReason, AttackTestRefusal, AttackTestStatus } from '@nexgile/platform-client'
+import type { AttackTestCheck, AttackTestOwnership, AttackTestProof, AttackTestReason, AttackTestRefusal, AttackTestStatus, CodeFindingSeverity } from '@nexgile/platform-client'
 
 export const RUN_JOB = 'attack_test.run'
 export const RUN_MAX_ATTEMPTS = 5
@@ -14,6 +14,8 @@ export interface TargetRow {
   ownership: AttackTestOwnership
   refusal: AttackTestRefusal | null
   repositoryId: string | null
+  /** Null: no repository, or none that is there and that whoever asks may see. */
+  repositoryName: string | null
   checkedAt: Date | null
   version: number
   createdBy: string | null
@@ -73,6 +75,7 @@ export interface RunRow {
 
 const targetCols = (tx: OrgTx) => tx.fragment`
   t.org_id as "orgId", t.id, t.address, t.proof, t.proof_at as "proofAt", t.ownership, t.refusal, t.repository_id as "repositoryId",
+  (select r.full_name from repositories r where r.org_id = t.org_id and r.id = t.repository_id and r.removed_at is null) as "repositoryName",
   t.checked_at as "checkedAt", t.version, t.created_by as "createdBy", t.created_at as "createdAt", t.changed_at as "changedAt",
   exists (select 1 from attack_test_agreements a where a.org_id = t.org_id and a.target_id = t.id and a.accepted_at is not null) as "hasAgreement"`
 
@@ -94,13 +97,31 @@ export function targetsAt(tx: OrgTx, addresses: readonly string[]): Promise<Targ
     where t.org_id = ${tx.orgId} and lower(t.address) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb)))`
 }
 
+/** Holds the targets of these addresses until the transaction ends, always in one order, so that two starts with an address in common come one after the other. */
+export async function holdTargets(tx: OrgTx, addresses: readonly string[]): Promise<void> {
+  await tx.named('attack_test.targets_hold')`
+    select id from attack_test_targets
+    where org_id = ${tx.orgId} and lower(address) = any(array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb))) order by id for update`
+}
+
+/** A run that is not over and may reach one of these addresses. */
+export async function runAt(tx: OrgTx, addresses: readonly string[]): Promise<string | null> {
+  const [row] = await tx.named('attack_test.run_at')<{ id: string }>`
+    select id from attack_tests where org_id = ${tx.orgId} and status in ('queued', 'running', 'stopping')
+      and allowed_addresses && array(select jsonb_array_elements_text(${JSON.stringify(addresses)}::text::jsonb)) limit 1`
+  return row?.id ?? null
+}
+
+/** False: the organisation has a target at this address. */
 export async function insertTarget(
   tx: OrgTx,
   row: { id: string; address: string; proof: AttackTestProof; proofAt: string; token: Uint8Array; repositoryId: string | null; createdBy: string | null; now: Date },
-): Promise<void> {
-  await tx.named('attack_test.target_insert')`
+): Promise<boolean> {
+  const rows = await tx.named('attack_test.target_insert')`
     insert into attack_test_targets (org_id, id, address, proof, proof_at, token, repository_id, created_by, created_at, changed_at)
-    values (${tx.orgId}, ${row.id}, ${row.address}, ${row.proof}, ${row.proofAt}, ${row.token}, ${row.repositoryId}, ${row.createdBy}, ${row.now}, ${row.now})`
+    values (${tx.orgId}, ${row.id}, ${row.address}, ${row.proof}, ${row.proofAt}, ${row.token}, ${row.repositoryId}, ${row.createdBy}, ${row.now}, ${row.now})
+    on conflict (org_id, lower(address)) do nothing returning id`
+  return rows.length > 0
 }
 
 export async function setTargetProof(tx: OrgTx, id: string, ownership: AttackTestOwnership, refusal: AttackTestRefusal | null, now: Date): Promise<void> {
@@ -108,6 +129,14 @@ export async function setTargetProof(tx: OrgTx, id: string, ownership: AttackTes
     update attack_test_targets set ownership = ${ownership}, refusal = ${refusal}, checked_at = ${now}, changed_at = ${now}, version = version + 1
     where org_id = ${tx.orgId} and id = ${id}`
 }
+
+export async function setTargetRepository(tx: OrgTx, id: string, repositoryId: string | null, now: Date): Promise<void> {
+  await tx.named('attack_test.target_repository')`
+    update attack_test_targets set repository_id = ${repositoryId}, changed_at = ${now}, version = version + 1 where org_id = ${tx.orgId} and id = ${id}`
+}
+
+export const isRepositoryThere = async (tx: OrgTx, id: string): Promise<boolean> =>
+  (await tx.named('attack_test.repository')`select 1 from repositories where org_id = ${tx.orgId} and id = ${id} and removed_at is null`).length > 0
 
 export async function removeTarget(tx: OrgTx, id: string): Promise<void> {
   await tx.named('attack_test.target_remove')`delete from attack_test_targets where org_id = ${tx.orgId} and id = ${id}`
@@ -266,4 +295,37 @@ export async function addRunFinding(
     values (${tx.orgId}, ${row.runId}, ${row.id}, ${row.checkKind}, ${row.severity}, ${row.title}, ${row.detail}, ${row.isTrap}, ${row.requestSeq}, ${row.findingId}, ${row.now})`
   await tx.named('attack_test.finding_count')`
     update attack_tests set findings = findings + ${row.isTrap ? 0 : 1}, traps_touched = traps_touched + ${row.isTrap ? 1 : 0}, changed_at = ${row.now} where org_id = ${tx.orgId} and id = ${row.runId}`
+}
+
+export interface HoleRow {
+  id: string
+  checkKind: AttackTestCheck
+  severity: CodeFindingSeverity
+  title: string
+  detail: string
+  isTrap: boolean
+  /** The finding in the list, when the target has a repository. */
+  findingId: string | null
+  /** The repository of that finding; null when it is not in the list any more. */
+  listedIn: string | null
+  foundAt: Date
+  /** The request that shows it. */
+  request: RequestRow | null
+}
+
+/** What a run showed, in the order it did. */
+export async function holesOf(tx: OrgTx, runId: string): Promise<HoleRow[]> {
+  const rows = await tx.named('attack_test.holes')<Omit<HoleRow, 'request'> & { [K in keyof RequestRow as `r_${K}`]: RequestRow[K] | null }>`
+    select f.id, f.check_kind as "checkKind", f.severity, f.title, f.detail, f.is_trap as "isTrap", f.finding_id as "findingId",
+      (select l.repository_id from security_findings l where l.org_id = f.org_id and l.id = f.finding_id) as "listedIn", f.created_at as "foundAt",
+      q.at as r_at, q.method as r_method, q.host as r_host, q.path as r_path, q.purpose as r_purpose, q.allowed as r_allowed, q.refused as r_refused, q.status as r_status, q.seq as r_seq
+    from attack_test_findings f left join attack_test_requests q on q.org_id = f.org_id and q.run_id = f.run_id and q.seq = f.request_seq
+    where f.org_id = ${tx.orgId} and f.run_id = ${runId} order by f.created_at, f.request_seq nulls last, f.id limit 1000`
+  return rows.map(({ r_at, r_method, r_host, r_path, r_purpose, r_allowed, r_refused, r_status, r_seq, ...hole }) => ({
+    ...hole, request: r_seq === null ? null : { at: r_at!, method: r_method!, host: r_host!, path: r_path!, purpose: r_purpose!, allowed: r_allowed!, refused: r_refused, status: r_status, seq: r_seq },
+  }))
+}
+
+export async function linkHole(tx: OrgTx, runId: string, id: string, findingId: string): Promise<void> {
+  await tx.named('attack_test.hole_link')`update attack_test_findings set finding_id = ${findingId} where org_id = ${tx.orgId} and run_id = ${runId} and id = ${id}`
 }

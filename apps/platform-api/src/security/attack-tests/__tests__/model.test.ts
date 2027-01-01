@@ -67,6 +67,13 @@ describe('judge: reading a response', () => {
     const no = fakeModels(['{"finding": null}'])
     expect(await attackModelFor(no.models, run).judge({ probe: seen('/search').probe, response: response() })).toBeNull()
   })
+  test('what a model answers is made fit to be kept: a check that there is not, a NUL, a path that is too long', async () => {
+    const odd = fakeModels(['{"finding": {"checkKind": "xss", "severity": "awful", "title": "A hole\\u0000", "detail": "d\\u0000d"}}'])
+    expect(await attackModelFor(odd.models, run).judge({ probe: seen('/search').probe, response: response() })).toEqual({ checkKind: 'injection', severity: 'medium', title: 'A hole', detail: 'dd' })
+    const long = fakeModels([JSON.stringify({ probe: { method: 'GET', host: 'shop.test', path: 'x'.repeat(5_000), purpose: 'a\0b' } })])
+    const { probe } = (await attackModelFor(long.models, run).next(nextCtx()))!
+    expect([probe.path.length, probe.path.slice(0, 2), probe.purpose]).toEqual([2_048, '/x', 'ab'])
+  })
   test('the cost of judging is carried onto the next step so the limit holds', async () => {
     const { models } = fakeModels(['{"finding": null}', '{"probe": {"method": "GET", "host": "shop.test", "path": "/x", "purpose": "p"}}'])
     const adapter = attackModelFor(models, run)

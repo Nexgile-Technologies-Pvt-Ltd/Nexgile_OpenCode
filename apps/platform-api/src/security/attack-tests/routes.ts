@@ -11,11 +11,13 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { requireRecentAuth } from '../../modules/identity/recent-auth.ts'
+import { mayOpenRepository } from '../findings/index.ts'
+import { openOf } from '../findings/access.ts'
 import type { FindingActor } from '../findings/types.ts'
 import { attackTestEnv } from './env.ts'
-import { acceptAgreement, addTarget, removeTargetById, startRun, stopRun, verifyTarget } from './service.ts'
-import { listRequests, listRuns, readAgreement, readRun, readTarget, type RunRow } from './store.ts'
-import { agreementJson, requestJson, runJson, runRowJson, targetJson } from './view.ts'
+import { acceptAgreement, addTarget, placeTarget, removeTargetById, startRun, stopRun, verifyTarget } from './service.ts'
+import { holesOf, listRequests, listRuns, listTargets, readAgreement, readRun, readTarget, type RunRow, type TargetRow } from './store.ts'
+import { agreementJson, holeJson, requestJson, runJson, runRowJson, targetJson } from './view.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -66,21 +68,34 @@ export function attackTestHandlers(deps: AppDeps): Handlers<typeof ATTACK_TEST_R
     return row
   }
 
+  /** The targets as this person sees them: the name of a repository only when they may open it. */
+  const seenBy = async (ctx: RequestContext, rows: readonly TargetRow[]) => {
+    const ids = [...new Set(rows.flatMap((row) => row.repositoryId ?? []))]
+    const open = ids.length === 0 ? null : (await openOf(deps, { orgId: ctx.org!.orgId, userId: personOf(ctx) }, ids)).ids
+    return rows.map((row) => targetJson(row, (id) => open === null || open.includes(id.toLowerCase())))
+  }
+  /** A repository that they may not open is not there. */
+  const mustOpen = async (ctx: RequestContext, repositoryId: string | null): Promise<void> => {
+    if (repositoryId !== null && !(await mayOpenRepository(deps, { orgId: ctx.org!.orgId, userId: personOf(ctx) }, repositoryId))) throw new ApiError('not_found', 'The repository was not found.')
+  }
+
   return {
     'attackTests.targets.list': {
       authz: READ, rateLimit: READS, audit: null,
-      handle: (ctx) => inOrg(ctx, 'attackTests.targets', async (tx) => (await (await import('./store.ts')).listTargets(tx)).map(targetJson)),
+      handle: async (ctx) => seenBy(ctx, await inOrg(ctx, 'attackTests.targets', listTargets)),
     },
     'attackTests.targets.add': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
       async handle(ctx, { params: { orgId }, body }) {
-        const made = await addTarget(env, orgId, { address: body.address, proof: body.proof, repositoryId: null }, actorOf(ctx))
+        const repositoryId = body.repositoryId ?? null
+        await mustOpen(ctx, repositoryId)
+        const made = await addTarget(env, orgId, { address: body.address, proof: body.proof, repositoryId }, actorOf(ctx))
         return { proof: made.proof, proofAt: made.proofAt, token: made.token }
       },
     },
     'attackTests.targets.get': {
       authz: READ, rateLimit: READS, audit: null,
-      handle: async (ctx, { params: { targetId } }) => targetJson(await mustTarget(ctx, targetId)),
+      handle: async (ctx, { params: { targetId } }) => (await seenBy(ctx, [await mustTarget(ctx, targetId)]))[0]!,
     },
     'attackTests.targets.remove': {
       authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
@@ -91,7 +106,14 @@ export function attackTestHandlers(deps: AppDeps): Handlers<typeof ATTACK_TEST_R
     },
     'attackTests.targets.verify': {
       authz: MANAGE, rateLimit: NETWORK, audit: OWN_ROWS,
-      handle: async (ctx, { params: { orgId, targetId } }) => targetJson(await verifyTarget(env, orgId, targetId, actorOf(ctx))),
+      handle: async (ctx, { params: { orgId, targetId } }) => (await seenBy(ctx, [await verifyTarget(env, orgId, targetId, actorOf(ctx))]))[0]!,
+    },
+    'attackTests.targets.place': {
+      authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS,
+      async handle(ctx, { params: { orgId, targetId }, body: { repositoryId } }) {
+        await mustOpen(ctx, repositoryId)
+        return (await seenBy(ctx, [await placeTarget(env, orgId, targetId, repositoryId, actorOf(ctx))]))[0]!
+      },
     },
     'attackTests.agreement.get': {
       authz: READ, rateLimit: READS, audit: null,
@@ -133,12 +155,22 @@ export function attackTestHandlers(deps: AppDeps): Handlers<typeof ATTACK_TEST_R
       authz: WRITE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle: async (ctx, { params: { orgId, runId } }) => runJson(await stopRun(env, orgId, runId, actorOf(ctx))),
     },
+    'attackTests.holes': {
+      authz: READ, rateLimit: READS, audit: null,
+      async handle(ctx, { params: { orgId, runId } }) {
+        await mustRun(ctx, runId)
+        const rows = await inOrg(ctx, 'attackTests.holes', (tx) => holesOf(tx, runId))
+        const places = [...new Set(rows.flatMap((row) => row.listedIn ?? []))]
+        const open = places.length === 0 ? null : (await openOf(deps, { orgId, userId: personOf(ctx) }, places)).ids
+        return { items: rows.map((row) => holeJson(row, row.listedIn !== null && (open === null || open.includes(row.listedIn)))) }
+      },
+    },
     'attackTests.requests': {
       authz: READ, rateLimit: READS, audit: null,
       async handle(ctx, { params: { runId }, query: { cursor } }) {
         await mustRun(ctx, runId)
         const afterSeq = cursor === undefined ? null : Number(Buffer.from(cursor, 'base64url').toString())
-        if (afterSeq !== null && !Number.isInteger(afterSeq)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not one that this list gave' }] })
+        if (afterSeq !== null && !(Number.isInteger(afterSeq) && afterSeq >= 0 && afterSeq < 2 ** 31)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not one that this list gave' }] })
         return inOrg(ctx, 'attackTests.requests', async (tx) => {
           const rows = await listRequests(tx, runId, { afterSeq, limit: 1_000 + 1 })
           const shown = rows.slice(0, 1_000)

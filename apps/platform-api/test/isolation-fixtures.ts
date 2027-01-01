@@ -5739,9 +5739,10 @@ function attackTestFixture(request: (ids: { targetId: string; runId: string; add
       const token = `nexgile-attack-test=secret${n}`
       const db = ctx.world.t.admin
       const sealed = await ctx.world.t.db.withOrg(ctx.orgA.id, async (tx) => packEncrypted(await ctx.world.deps.keys.encryptForOrg(tx, { label: 'attack-test-proof', id: targetId }, token)))
+      const { repoId, fullName } = await aInstallation(ctx)
       await db`
-        insert into attack_test_targets (org_id, id, address, proof, proof_at, token, ownership, created_by, created_at, changed_at)
-        values (${A(ctx)}, ${targetId}, ${address}, 'dns', ${`_nexgile-attack-test.${address} TXT`}, ${sealed}, 'proven', ${ctx.members.A.editor.userId}, now(), now())`
+        insert into attack_test_targets (org_id, id, address, proof, proof_at, token, ownership, repository_id, created_by, created_at, changed_at)
+        values (${A(ctx)}, ${targetId}, ${address}, 'dns', ${`_nexgile-attack-test.${address} TXT`}, ${sealed}, 'proven', ${repoId}, ${ctx.members.A.editor.userId}, now(), now())`
       await db`
         insert into attack_test_agreements (org_id, target_id, addresses, window_days, window_from_hour, window_to_hour, window_time_zone, rate_per_second, accounts, contact, accepted_by, accepted_at, created_at, changed_at)
         values (${A(ctx)}, ${targetId}, ${[address]}, ${[1, 2, 3, 4, 5]}, 0, 23, 'UTC', 5, ${['owner@a-secret.test']}, 'A secret contact', ${ctx.members.A.owner.userId}, now(), now(), now())`
@@ -5751,9 +5752,12 @@ function attackTestFixture(request: (ids: { targetId: string; runId: string; add
       await db`
         insert into attack_test_requests (org_id, run_id, seq, at, method, host, path, purpose, allowed, refused, status)
         values (${A(ctx)}, ${runId}, 0, now(), 'GET', ${address}, '/a-secret-path', 'a secret purpose', true, null, 200)`
+      await db`
+        insert into attack_test_findings (org_id, run_id, id, check_kind, severity, title, detail, request_seq, created_at)
+        values (${A(ctx)}, ${runId}, ${Bun.randomUUIDv7()}, 'injection', 'high', 'A secret hole', 'How to use a secret hole', 0, now())`
       const { namesNothing, params, ...rest } = request({ targetId, runId, address })
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...params }, ...rest })
-      return { input: make(A(ctx)), ids: [targetId, runId, address, 'a secret purpose', 'A secret contact'], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+      return { input: make(A(ctx)), ids: [targetId, runId, address, 'a secret purpose', 'A secret contact', 'A secret hole', 'How to use a secret hole', fullName], ...(!namesNothing && { mixed: make(B(ctx)) }) }
     },
   }
 }
@@ -8705,6 +8709,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'attackTests.targets.get': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
   'attackTests.targets.remove': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
   'attackTests.targets.verify': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
+  'attackTests.targets.place': attackTestFixture(({ targetId }) => ({ params: { targetId }, body: { repositoryId: null } })),
   'attackTests.agreement.get': attackTestFixture(({ targetId }) => ({ params: { targetId } })),
   'attackTests.agreement.accept': attackTestFixture(({ targetId }) => ({ params: { targetId }, body: AGREEMENT_BY_B })),
   'attackTests.list': attackTestFixture(),
@@ -8712,6 +8717,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'attackTests.get': attackTestFixture(({ runId }) => ({ params: { runId } })),
   'attackTests.stop': attackTestFixture(({ runId }) => ({ params: { runId } })),
   'attackTests.requests': attackTestFixture(({ runId }) => ({ params: { runId } })),
+  'attackTests.holes': attackTestFixture(({ runId }) => ({ params: { runId } })),
   'security.findings.list': codeFindingFixture(() => ({ namesNothing: true, query: { state: 'all' } })),
   'security.findings.get': codeFindingFixture(({ findingId }) => ({ params: { findingId } })),
   'security.findings.state': codeFindingFixture(({ findingId }) => ({ body: { findings: [{ id: findingId, version: 1 }], state: 'confirmed' } })),

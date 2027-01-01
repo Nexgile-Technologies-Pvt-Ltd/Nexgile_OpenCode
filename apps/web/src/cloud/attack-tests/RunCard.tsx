@@ -1,15 +1,16 @@
 /** One run of the attack tests (SCN-6): what it tried, what it cost, what it found and what it could not reach, and the report for people who decide. */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AttackTest, AttackTestRow } from '@nexgile/platform-client'
+import type { AttackTest, AttackTestHole, AttackTestRow } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { amount } from '../amount'
 import { CARD, LINK } from '../looks'
+import { Holes } from './Holes'
 import { StatusMark } from './parts'
+import { isAtWork } from './use-attack-tests'
 import { checkWords, reasonWords, statusWords } from './words'
 
-const canStop = (status: AttackTestRow['status']): boolean => status === 'queued' || status === 'running' || status === 'stopping'
 
 /** The numbers the run has reached so far, each said only when it is not nothing (findings and touched traps are always said). */
 function Counts({ counts }: { counts: AttackTest['counts'] }) {
@@ -24,8 +25,10 @@ function Counts({ counts }: { counts: AttackTest['counts'] }) {
   )
 }
 
-export function RunCard({ run, busy, mayStop, requestsHref, onStop, refused }: {
+export function RunCard({ run, holes, findingHref, busy, mayStop, requestsHref, onStop, refused }: {
   run: AttackTest
+  holes: readonly AttackTestHole[]
+  findingHref(findingId: string): string
   busy: boolean
   mayStop: boolean
   /** Where every request the gateway saw can be downloaded. */
@@ -56,6 +59,8 @@ export function RunCard({ run, busy, mayStop, requestsHref, onStop, refused }: {
 
       {ended && <p className="text-label-sm text-secondary">{t(run.endedAt ? 'web.attackTests.endedAt' : 'web.attackTests.startedAt', { at: formatDate(ended) })}</p>}
 
+      <Holes holes={holes} hrefOf={findingHref} />
+
       {run.report && (
         <details className="min-w-0 rounded-lg border border-border bg-sunken px-3 py-2 text-label-sm" data-report="">
           <summary className="cursor-pointer font-medium">{t('web.attackTests.report')}</summary>
@@ -65,7 +70,7 @@ export function RunCard({ run, busy, mayStop, requestsHref, onStop, refused }: {
 
       <div className="flex flex-wrap items-center gap-4">
         {run.counts.requests > 0 && <a href={requestsHref} className={LINK} data-requests="">{t('web.attackTests.requests.download')}</a>}
-        {mayStop && canStop(run.status) && <PrimaryButton onClick={onStop} disabled={busy} className="min-h-9" data-stop="">{t('web.attackTests.stop')}</PrimaryButton>}
+        {mayStop && isAtWork(run) && <PrimaryButton onClick={onStop} disabled={busy} className="min-h-9" data-stop="">{t('web.attackTests.stop')}</PrimaryButton>}
       </div>
 
       {refused}

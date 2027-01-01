@@ -16,6 +16,7 @@ import { memberAllows } from '../../authz/policy.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { AttackGateway } from './gateway.ts'
 import { runAttackEngine } from './engine.ts'
+import { takeHoles } from './holes.ts'
 import type { AttackTestEnv } from './env.ts'
 import { addRunFinding, readRun, RUN_JOB, RUN_MAX_ATTEMPTS, setRunStatus, type RunRow } from './store.ts'
 import { recordProbe, unprovenOf, windowOpen } from './service.ts'
@@ -42,6 +43,15 @@ async function haltOf(env: AttackTestEnv, tx: OrgTx, run: RunRow): Promise<Attac
   if (!isInHours(run, new Date(env.now()))) return 'window_closed'
   const who = run.createdBy ? await memberNow(tx, run.createdBy) : null
   return who && memberAllows(who, 'security.manage') ? null : 'person_left'
+}
+
+/** What was shown goes into the list. A mistake there does not keep the run from ending: its holes stand on its own page too. */
+async function listHoles(env: AttackTestEnv, orgId: string, run: RunRow): Promise<void> {
+  try {
+    await env.db.withOrg(orgId, (tx) => takeHoles(tx, env.findings, run), { name: 'attack_test.run_holes' })
+  } catch (err) {
+    env.logger.error('The holes of an attack test were not taken into the list', { event: 'attack_test_holes_failed', run_id: run.id, err })
+  }
 }
 
 /** Carries out one queued run. Idempotent: a run that is not `queued` is left alone. */
@@ -124,11 +134,13 @@ export async function executeRun(env: AttackTestEnv, orgId: string, runId: strin
       await env.db.withOrg(orgId, (tx) => setRunStatus(tx, runId, { status: 'queued', reason: 'model_unavailable', now: nowDate() }), { name: 'attack_test.run_no_model' })
       return
     }
-    env.logger.error('an attack-test run failed', { event: 'attack_test_run_failed', runId, error: error instanceof Error ? error.name : 'error' })
+    env.logger.error('An attack test failed', { event: 'attack_test_run_failed', run_id: runId, err: error })
+    await listHoles(env, orgId, run)
     await env.db.withOrg(orgId, (tx) => setRunStatus(tx, runId, { status: 'failed', reason: 'internal', endedAt: nowDate(), now: nowDate() }), { name: 'attack_test.run_failed' })
     return
   }
   clearInterval(poll)
+  await listHoles(env, orgId, run)
 
   const status = result.status === 'stopped' ? 'stopped' : result.status === 'too_long' || result.status === 'target_down' ? 'failed' : 'completed'
   const reason = result.status === 'stopped' ? (ended.by ?? 'person_stopped') : result.status === 'limit_reached' ? 'limit_reached' : result.status === 'target_down' ? 'target_down' : result.status === 'too_long' ? 'internal' : null

@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldCheck, ShieldAlert, ShieldX } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
 import type { AttackTestAgreement, AttackTestOwnership, AttackTestTarget } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { CARD } from '../looks'
@@ -34,8 +35,10 @@ function AgreementSummary({ agreement }: { agreement: AttackTestAgreement }) {
   )
 }
 
-export function TargetCard({ target, proofToken, agreement, busy, mayManage, mayAgree, onVerify, onAgreement, onStart, refused }: {
+export function TargetCard({ target, repository, proofToken, agreement, busy, mayManage, mayAgree, onVerify, onAgreement, onStart, refused }: {
   target: AttackTestTarget
+  /** Where its repository is chosen, for those who may. */
+  repository?: ReactNode
   /** Shown once, right after the target is added. */
   proofToken: string | null
   agreement: AttackTestAgreement | null
@@ -71,6 +74,15 @@ export function TargetCard({ target, proofToken, agreement, busy, mayManage, may
           {mayManage && <SecondaryButton onClick={onVerify} disabled={busy} className="min-h-9 self-start" data-verify="">{t('web.attackTests.verify')}</SecondaryButton>}
         </div>
       )}
+
+      <div className="flex min-w-0 flex-col gap-1">
+        {repository}
+        {(!repository || target.isRepositoryHidden) && (
+          <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-repository-name="">
+            {target.repository ? t('web.attackTests.repository.of', { repository: written(target.repository.fullName) }) : t(target.isRepositoryHidden ? 'web.attackTests.repository.hidden' : 'web.attackTests.repository.none')}
+          </p>
+        )}
+      </div>
 
       <div className="flex min-w-0 flex-col gap-2">
         <h3 className="text-label font-medium">{t('web.attackTests.agreement.title')}</h3>

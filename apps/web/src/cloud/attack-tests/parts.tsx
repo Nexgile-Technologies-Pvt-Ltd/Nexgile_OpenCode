@@ -29,6 +29,10 @@ export function attackRefusal(error: unknown): AttackRefusal {
     if (field === 'checks') return { key: 'web.attackTests.start.pickOne' }
     return { key: 'web.attackTests.refused.invalid' }
   }
+  const reason = detailString(error, 'reason')
+  if (reason === 'address_taken') return { key: 'web.attackTests.refused.addressTaken' }
+  if (reason === 'run_open') return { key: 'web.attackTests.refused.runOpen' }
+  if (code === 'precondition_failed') return { key: 'web.attackTests.refused.notReady', isOld: true }
   if (code === 'conflict' || status === 409) return { key: 'web.attackTests.refused.changed', isOld: true }
   if (code === 'forbidden' || status === 403) return { key: 'web.attackTests.refused.notAllowed' }
   if (code === 'not_found' || status === 404) return { key: 'web.attackTests.refused.gone', isOld: true }

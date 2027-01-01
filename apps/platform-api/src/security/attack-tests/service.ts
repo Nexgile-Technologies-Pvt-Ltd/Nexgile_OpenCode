@@ -16,16 +16,20 @@ import {
   addRunFinding,
   type AgreementRow,
   insertRun,
+  holdTargets,
   insertTarget,
+  isRepositoryThere,
   readAgreement,
   readRun,
   readTarget,
   removeTarget,
   RUN_JOB,
   RUN_MAX_ATTEMPTS,
+  runAt,
   type RunRow,
   setRunStatus,
   setTargetProof,
+  setTargetRepository,
   type TargetRow,
   targetsAt,
   tokenOf,
@@ -42,6 +46,11 @@ const IN_TX = createJobQueue(
   }),
 )
 
+/** Whoever asks may open the repository: the routes looked at it. Here it has to be there. */
+async function assertRepository(tx: OrgTx, repositoryId: string | null): Promise<void> {
+  if (repositoryId !== null && !(await isRepositoryThere(tx, repositoryId))) throw new ApiError('not_found', 'The repository was not found.')
+}
+
 const byWhom = (actor: FindingActor) => ({ actor: actor.audit })
 
 /** A fresh target, with the place and token the organisation must put to prove it owns the address. */
@@ -57,13 +66,32 @@ export async function addTarget(
   await env.db.withOrg(
     orgId,
     async (tx) => {
+      await assertRepository(tx, input.repositoryId)
       const sealed = packEncrypted(await env.keys.encryptForOrg(tx, { label: PROOF_KEY_LABEL, id }, token))
-      await insertTarget(tx, { id, address: input.address.trim().toLowerCase(), proof: input.proof, proofAt: proofPlace(input.proof, input.address.trim().toLowerCase()), token: sealed, repositoryId: input.repositoryId, createdBy: actor.userId, now })
-      await env.audit.record({ action: 'attack_test.target_added', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: { proof: input.proof } }, tx)
+      const isNew = await insertTarget(tx, { id, address: input.address.trim().toLowerCase(), proof: input.proof, proofAt: proofPlace(input.proof, input.address.trim().toLowerCase()), token: sealed, repositoryId: input.repositoryId, createdBy: actor.userId, now })
+      if (!isNew) throw new ApiError('conflict', 'This address is a target already.', { details: { reason: 'address_taken' } })
+      await env.audit.record({ action: 'attack_test.target_added', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: { proof: input.proof, ...(input.repositoryId && { repository_id: input.repositoryId }) } }, tx)
     },
     { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.add' },
   )
   return { id, proof: input.proof, proofAt: proofPlace(input.proof, input.address.trim().toLowerCase()), token }
+}
+
+/** Which repository the app at this address is built from: the holes of the next runs go into the list as findings of it. Null: none. */
+export async function placeTarget(env: AttackTestEnv, orgId: string, id: string, repositoryId: string | null, actor: FindingActor): Promise<TargetRow> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const target = await readTarget(tx, id, { lock: true })
+      if (!target) throw new ApiError('not_found', 'The target was not found.')
+      if (target.repositoryId === repositoryId) return target
+      await assertRepository(tx, repositoryId)
+      await setTargetRepository(tx, id, repositoryId, new Date(env.now()))
+      await env.audit.record({ action: 'attack_test.target_placed', orgId, ...byWhom(actor), target: { type: 'attack_test_target', id }, outcome: 'success', details: { from: target.repositoryId, to: repositoryId } }, tx)
+      return (await readTarget(tx, id))!
+    },
+    { ...(actor.userId ? { userId: actor.userId } : {}), name: 'attack_test.place' },
+  )
 }
 
 export async function removeTargetById(env: AttackTestEnv, orgId: string, id: string, actor: FindingActor): Promise<void> {
@@ -195,6 +223,7 @@ export async function startRun(env: AttackTestEnv, orgId: string, input: { targe
   return env.db.withOrg(
     orgId,
     async (tx) => {
+      if (agreed) await holdTargets(tx, agreed.addresses)
       const target = await readTarget(tx, input.targetId, { lock: true })
       if (!target) throw new ApiError('not_found', 'The target was not found.')
       if (target.ownership !== 'proven') throw new ApiError('precondition_failed', 'The target has not proven it is owned.')
@@ -204,10 +233,13 @@ export async function startRun(env: AttackTestEnv, orgId: string, input: { targe
         throw new ApiError('precondition_failed', 'The time window of the agreement is not open now.')
       // the proofs were looked at a moment ago for the agreement of then
       if (agreement.version !== agreed?.version) throw new ApiError('version_conflict', 'The agreement changed just now. Start the run again.')
+      // the agreed pace is that of the address: two runs beside each other would double it
+      const other = await runAt(tx, agreement.addresses)
+      if (other) throw new ApiError('conflict', 'Another attack test of this address is not over yet.', { details: { reason: 'run_open', runId: other } })
       await insertRun(tx, {
         id,
         targetId: input.targetId,
-        checks: input.checks,
+        checks: [...new Set(input.checks)],
         allowedAddresses: agreement.addresses,
         ratePerSecond: agreement.ratePerSecond,
         windowDays: agreement.windowDays,
@@ -237,7 +269,9 @@ export async function stopRun(env: AttackTestEnv, orgId: string, id: string, act
       const run = await readRun(tx, id, { lock: true })
       if (!run) throw new ApiError('not_found', 'The run was not found.')
       const open = run.status === 'running' || run.status === 'queued' || run.status === 'stopping'
-      if (open) await setRunStatus(tx, id, { status: run.status === 'running' ? 'stopping' : 'stopped', reason: 'person_stopped', stoppedBy: actor.userId, ...(run.status === 'running' ? {} : { endedAt: now }), now })
+      // a run at work ends by itself within a second and says then why (jobs.ts); pressed once more, or while it waits, it is over at once
+      if (run.status === 'running') await setRunStatus(tx, id, { status: 'stopping', stoppedBy: actor.userId, now })
+      else if (open) await setRunStatus(tx, id, { status: 'stopped', reason: 'person_stopped', stoppedBy: run.stoppedBy ?? actor.userId, endedAt: now, now })
       await env.audit.record({ action: 'attack_test.stopped', orgId, ...byWhom(actor), target: { type: 'attack_test', id }, outcome: 'success', details: {} }, tx)
       const row = await readRun(tx, id)
       return row!

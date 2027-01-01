@@ -5,7 +5,7 @@
  * stands still with `model_unavailable`, so nothing ever leaves without a model to judge what comes back.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { ATTACK_TEST_LIMITS, type AttackTest } from '@nexgile/platform-client'
+import { ATTACK_TEST_LIMITS, type AttackTest, type AttackTestHole, type AttackTestTarget } from '@nexgile/platform-client'
 import { changeFlag } from '../../../flags/store.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { AttackTestEnv } from '../env.ts'
@@ -69,9 +69,10 @@ beforeAll(async () => {
 afterAll(() => w?.close())
 
 /** Sets up a queued run through the routes and returns its id and its agreed address. */
-async function queuedRun(hours: { toHour?: number } = {}, by: Person = owner): Promise<{ runId: string; address: string }> {
+async function queuedRun(hours: { toHour?: number } = {}, by: Person = owner, repositoryId: string | null = null): Promise<{ runId: string; address: string; targetId: string }> {
   const address = `shop-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6)}.acme.test`
-  const added = await app.call(owner, 'POST', at('/targets'), { address, proof: 'file' })
+  const added = await app.call(owner, 'POST', at('/targets'), { address, proof: 'file', repositoryId })
+  expect(added.status).toBe(201)
   servedToken = added.body.token
   const list = await app.call(owner, 'GET', at('/targets'))
   const targetId = (list.body as Array<{ id: string; address: string }>).find((t) => t.address === address)!.id
@@ -80,7 +81,7 @@ async function queuedRun(hours: { toHour?: number } = {}, by: Person = owner): P
   await app.call(owner, 'PUT', at(`/targets/${targetId}/agreement`), { addresses: [address], window: { days: [0, 1, 2, 3, 4, 5, 6], fromHour: 0, toHour: hours.toHour ?? 23, timeZone: 'UTC' }, ratePerSecond: ATTACK_TEST_LIMITS.maxRatePerSecond, accounts: ['tester@acme.test'], contact: 'the team', version: 0 })
   const started = await app.call(by, 'POST', at(''), { targetId, checks: ['files', 'rights_between_accounts', 'sign_in', 'addresses'], limitUsd: ATTACK_TEST_LIMITS.usd })
   expect(started.status).toBe(202)
-  return { runId: started.body.id as string, address }
+  return { runId: started.body.id as string, address, targetId }
 }
 
 const envWith = (over: Partial<AttackTestEnv>): AttackTestEnv => ({ ...attackTestEnv(app.deps), ...over })
@@ -156,5 +157,98 @@ describe('a run is carried out and everything is written', () => {
     await executeRun(envWith({ attackModel: () => null, attackFetch: fetchThrough }), A, runId)
     const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
     expect([run.status, run.reason]).toEqual(['queued', 'model_unavailable'])
+  })
+})
+
+describe('what a run shows is in the list of findings', () => {
+  let n = 0
+  async function aRepository(): Promise<{ id: string; fullName: string }> {
+    const [installation, id, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `acme/shop-${++n}`]
+    await w.t.admin`
+      insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+      values (${installation}, ${A}, 'github', ${String(700_000 + n)}, ${`made-up-${n}`}, 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${owner.userId}, now(), now())`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+      values (${id}, ${A}, ${installation}, 'github', ${String(800_000 + n)}, ${name}, 'main', true, ${`https://github.com/${name}`}, ${`https://github.com/${name}.git`}, now(), now())`
+    return { id, fullName: name }
+  }
+  const holes = async (runId: string, by = owner) => ((await app.call(by, 'GET', at(`/${runId}/holes`))).body as { items: AttackTestHole[] }).items
+  const listed = async (repositoryId: string) => w.t.admin`select id, title, severity, state, source_kinds from (
+      select f.id, f.title, f.severity, f.state, array(select distinct p.source_kind from security_finding_places p where p.org_id = f.org_id and p.finding_id = f.id) as source_kinds
+      from security_findings f where f.org_id = ${A} and f.repository_id = ${repositoryId}) x order by title` as unknown as Promise<Array<{ id: string; title: string; severity: string; state: string; source_kinds: string[] }>>
+  const again = async (targetId: string) => {
+    const started = await app.call(owner, 'POST', at(''), { targetId, checks: ['files'], limitUsd: 5 })
+    expect(started.status).toBe(202)
+    return started.body.id as string
+  }
+
+  test('each hole is a finding of the repository, with the request that shows it, and the next run adds none twice', async () => {
+    shop.reset()
+    const repository = await aRepository()
+    const { runId, address, targetId } = await queuedRun({}, owner, repository.id)
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, runId)
+    const shown = await holes(runId)
+    expect(shown.map(({ title }) => title).sort()).toEqual(['A database backup is served', "Another account's order is readable", 'Sign-in SQL injection', 'The source repository is served'])
+    const backup = shown.find(({ title }) => title === 'A database backup is served')!
+    expect(backup.request).toMatchObject({ method: 'GET', host: address, path: '/backup.sql', status: 200, purpose: 'a served backup' })
+    const rows = await listed(repository.id)
+    expect(rows.map(({ id }) => id).sort()).toEqual(shown.map(({ findingId }) => findingId!).sort())
+    expect(rows.every(({ source_kinds, state }) => source_kinds.join() === 'attack_test' && state === 'new')).toBe(true)
+    const one = await app.call(owner, 'GET', `/api/v1/orgs/${A}/security/findings/${backup.findingId}`)
+    expect(one.status).toBe(200)
+    expect(one.body.steps).toEqual([`GET https://${address}/backup.sql → 200`, 'a served backup'])
+
+    const second = await again(targetId)
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, second)
+    expect((await holes(second)).map(({ findingId }) => findingId).sort()).toEqual(shown.map(({ findingId }) => findingId).sort())
+    expect((await listed(repository.id)).length).toBe(4)
+  })
+
+  test('the same hole with another value is one, and what was shown before a stop is in the list', async () => {
+    shop.reset()
+    const repository = await aRepository()
+    const { runId, address } = await queuedRun({}, owner, repository.id)
+    const paths = ['/api/orders/o2', '/api/orders/o3', '/backup.sql', '/never']
+    let i = 0
+    const model: AttackModel = {
+      async next() { return { probe: { checkKind: 'rights_between_accounts', method: 'GET', host: address, path: paths[i++]!, purpose: 'of somebody else' }, costUsd: 0 } },
+      async judge({ probe }) {
+        if (probe.path === '/backup.sql') { expect((await app.call(owner, 'POST', at(`/${runId}/stop`))).status).toBe(200); await Bun.sleep(700) }
+        return probe.path === '/never' ? null : sev('high', probe.checkKind, probe.path === '/backup.sql' ? 'A backup is served' : 'The order of another person')
+      },
+    }
+    await executeRun(envWith({ attackModel: () => model, attackFetch: fetchThrough }), A, runId)
+    const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
+    expect([run.status, run.reason, run.counts.findings]).toEqual(['stopped', 'person_stopped', 2])
+    expect((await listed(repository.id)).map(({ title }) => title)).toEqual(['A backup is served', 'The order of another person'])
+  })
+
+  test('without a repository the holes stand on the run alone; one that is chosen later holds for the next run', async () => {
+    shop.reset()
+    const { runId, address, targetId } = await queuedRun()
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, runId)
+    expect((await holes(runId)).map(({ findingId }) => findingId)).toEqual([null, null, null, null])
+
+    const repository = await aRepository()
+    expect((await app.call(owner, 'PUT', at(`/targets/${targetId}/repository`), { repositoryId: Bun.randomUUIDv7() })).status).toBe(404)
+    const placed = await app.call(owner, 'PUT', at(`/targets/${targetId}/repository`), { repositoryId: repository.id })
+    expect((placed.body as AttackTestTarget).repository).toEqual(repository)
+    expect(await w.t.admin`select details->>'to' as "to" from audit_events where org_id = ${A} and action = 'attack_test.target_placed' and target_id = ${targetId}`).toEqual([{ to: repository.id }] as never)
+    const second = await again(targetId)
+    await executeRun(envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough }), A, second)
+    expect((await holes(second)).every(({ findingId }) => findingId !== null)).toBe(true)
+    expect((await holes(runId)).every(({ findingId }) => findingId === null)).toBe(true)
+  })
+
+  test('the list is away: the run ends as it would, and its holes stand on its page', async () => {
+    shop.reset()
+    const repository = await aRepository()
+    const { runId, address } = await queuedRun({}, owner, repository.id)
+    const env = envWith({ attackModel: () => smallModel(address), attackFetch: fetchThrough })
+    await executeRun({ ...env, findings: { ...env.findings, tell: async () => { throw new Error('not now') } } }, A, runId)
+    const run = (await app.call(owner, 'GET', at(`/${runId}`))).body as AttackTest
+    expect([run.status, run.counts.findings]).toEqual(['completed', 4])
+    expect((await holes(runId)).every(({ findingId }) => findingId === null)).toBe(true)
+    expect(await listed(repository.id)).toEqual([])
   })
 })

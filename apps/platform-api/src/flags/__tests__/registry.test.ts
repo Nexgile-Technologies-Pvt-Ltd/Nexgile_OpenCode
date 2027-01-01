@@ -1053,6 +1053,7 @@ describe('the registry', () => {
       'attackTests.agreement.accept',
       'attackTests.agreement.get',
       'attackTests.get',
+      'attackTests.holes',
       'attackTests.list',
       'attackTests.requests',
       'attackTests.start',
@@ -1060,6 +1061,7 @@ describe('the registry', () => {
       'attackTests.targets.add',
       'attackTests.targets.get',
       'attackTests.targets.list',
+      'attackTests.targets.place',
       'attackTests.targets.remove',
       'attackTests.targets.verify',
       // SEE-6: what stands above the audit log; the log itself, its export and following it are not gated

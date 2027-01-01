@@ -10,7 +10,7 @@
  * own logic — the prompts, the parsing, and what it does when the model is missing or refuses — is covered by
  * `__tests__/model.test.ts` with a made-up model.
  */
-import type { AttackTestCheck } from '@nexgile/platform-client'
+import { ATTACK_TEST_CHECKS, type AttackTestCheck } from '@nexgile/platform-client'
 import type { AttackModel, EngineFinding, ModelStep, Probe, ProbeResponse, SeenStep } from './engine.ts'
 import { ModelRefused, type WikiModels } from '../../wiki/model.ts'
 import type { ModelUse } from '../../wiki/model.ts'
@@ -66,18 +66,19 @@ function parse(text: string): Record<string, unknown> | null {
   }
 }
 
-const str = (value: unknown, max: number): string => (typeof value === 'string' ? value.slice(0, max) : '')
+/** A text of a model, cut to what is kept. PostgreSQL keeps no NUL, and half a sign is none. */
+const str = (value: unknown, max: number): string => (typeof value === 'string' ? value.replaceAll('\0', '').slice(0, max).toWellFormed() : '')
 
 function probeOf(value: unknown, checks: readonly AttackTestCheck[]): Probe | null {
   if (value === null || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
   const method = str(raw.method, 16).toUpperCase() || 'GET'
   const host = str(raw.host, 253).trim()
-  const path = str(raw.path, 2_048) || '/'
+  const way = str(raw.path, 2_047) || '/'
   const checkKind = (checks.includes(raw.checkKind as AttackTestCheck) ? raw.checkKind : checks[0]) as AttackTestCheck
   if (!host || !METHODS.has(method)) return null
   const headers = raw.headers !== null && typeof raw.headers === 'object' ? Object.fromEntries(Object.entries(raw.headers as Record<string, unknown>).filter(([k, v]) => typeof v === 'string' && !OWN_HEADERS.has(k.trim().toLowerCase())).map(([k, v]) => [k.slice(0, 128), String(v).slice(0, 2_048)])) : undefined
-  return { checkKind, method, host, path: path.startsWith('/') ? path : `/${path}`, purpose: str(raw.purpose, 300) || 'probe', ...(headers && Object.keys(headers).length > 0 && { headers }), ...('body' in raw && raw.body !== undefined && { body: raw.body }) }
+  return { checkKind, method, host, path: way.startsWith('/') ? way : `/${way}`, purpose: str(raw.purpose, 300) || 'probe', ...(headers && Object.keys(headers).length > 0 && { headers }), ...('body' in raw && raw.body !== undefined && { body: raw.body }) }
 }
 
 function findingOf(value: unknown, fallback: AttackTestCheck): EngineFinding | null {
@@ -86,8 +87,8 @@ function findingOf(value: unknown, fallback: AttackTestCheck): EngineFinding | n
   const title = str(raw.title, 200).trim()
   if (!title) return null
   const severity = (SEVERITIES.has(raw.severity as string) ? raw.severity : 'medium') as EngineFinding['severity']
-  const checkKind = raw.checkKind as AttackTestCheck
-  return { checkKind: checkKind ?? fallback, severity, title, detail: str(raw.detail, 2_000) }
+  const checkKind = ATTACK_TEST_CHECKS.find((one) => one === raw.checkKind) ?? fallback
+  return { checkKind, severity, title, detail: str(raw.detail, 2_000) }
 }
 
 const historyText = (history: readonly SeenStep[]): string =>

@@ -1,8 +1,10 @@
 /** The rows of attack tests as the API gives them (SCN-6). */
-import type { AttackTest, AttackTestAgreement, AttackTestRequest, AttackTestRow as AttackTestRowJson, AttackTestTarget } from '@nexgile/platform-client'
-import type { AgreementRow, RequestRow, RunRow, TargetRow } from './store.ts'
+import type { AttackTest, AttackTestAgreement, AttackTestHole, AttackTestRequest, AttackTestRow as AttackTestRowJson, AttackTestTarget } from '@nexgile/platform-client'
+import type { AgreementRow, HoleRow, RequestRow, RunRow, TargetRow } from './store.ts'
 
-export function targetJson(row: TargetRow): AttackTestTarget {
+/** `mayOpen`: whether the person may open a repository. One that they may not is said to be there, without its name. */
+export function targetJson(row: TargetRow, mayOpen: (repositoryId: string) => boolean): AttackTestTarget {
+  const repository = row.repositoryId !== null && row.repositoryName !== null && mayOpen(row.repositoryId) ? { id: row.repositoryId, fullName: row.repositoryName } : null
   return {
     id: row.id,
     address: row.address,
@@ -14,6 +16,8 @@ export function targetJson(row: TargetRow): AttackTestTarget {
     createdAt: row.createdAt.toISOString(),
     createdBy: row.createdBy,
     hasAgreement: row.hasAgreement,
+    repository,
+    isRepositoryHidden: row.repositoryId !== null && repository === null,
   }
 }
 
@@ -62,4 +66,12 @@ export function runJson(row: RunRow): AttackTest {
 
 export function requestJson(row: RequestRow): AttackTestRequest {
   return { at: row.at.toISOString(), method: row.method, host: row.host, path: row.path, purpose: row.purpose, allowed: row.allowed, refused: row.refused, status: row.status }
+}
+
+/** `isListed`: whether the person may open the finding in the list. */
+export function holeJson(row: HoleRow, isListed: boolean): AttackTestHole {
+  return {
+    id: row.id, check: row.checkKind, severity: row.severity, title: row.title, detail: row.detail, foundAt: row.foundAt.toISOString(),
+    request: row.request && requestJson(row.request), findingId: isListed ? row.findingId : null,
+  }
 }

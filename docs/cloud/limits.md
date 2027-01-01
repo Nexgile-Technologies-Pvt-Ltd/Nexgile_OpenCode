@@ -42,6 +42,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `attackTests.agreement.accept` (PUT /api/v1/orgs/:orgId/attack-tests/targets/:targetId/agreement) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.agreement.get` (GET /api/v1/orgs/:orgId/attack-tests/targets/:targetId/agreement) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.get` (GET /api/v1/orgs/:orgId/attack-tests/:runId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
+| `attackTests.holes` (GET /api/v1/orgs/:orgId/attack-tests/:runId/holes) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.list` (GET /api/v1/orgs/:orgId/attack-tests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.requests` (GET /api/v1/orgs/:orgId/attack-tests/:runId/requests) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.start` (POST /api/v1/orgs/:orgId/attack-tests) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
@@ -49,6 +50,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `attackTests.targets.add` (POST /api/v1/orgs/:orgId/attack-tests/targets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.get` (GET /api/v1/orgs/:orgId/attack-tests/targets/:targetId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.list` (GET /api/v1/orgs/:orgId/attack-tests/targets) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
+| `attackTests.targets.place` (PUT /api/v1/orgs/:orgId/attack-tests/targets/:targetId/repository) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.remove` (DELETE /api/v1/orgs/:orgId/attack-tests/targets/:targetId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `attackTests.targets.verify` (POST /api/v1/orgs/:orgId/attack-tests/targets/:targetId/verify) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SCN-6 |
 | `audit.export` (POST /api/v1/orgs/:orgId/audit-events/export) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |

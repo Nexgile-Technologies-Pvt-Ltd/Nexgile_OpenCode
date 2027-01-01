@@ -5826,9 +5826,15 @@ export const AUDIT_ACTIONS = {
   // SCN-6: attack tests on a running app
   'attack_test.target_added': {
     targetType: 'attack_test_target',
-    details: z.strictObject({ proof: z.enum(['file', 'dns']) }),
-    description: 'A target for an attack test was added: an address in a test environment, and whether ownership is proven by a file or a DNS entry.',
+    details: z.strictObject({ proof: z.enum(['file', 'dns']), repository_id: Uuid.optional() }),
+    description: 'A target for an attack test was added: an address in a test environment, whether ownership is proven by a file or a DNS entry, and the repository that its app is built from.',
     sample: { proof: 'dns' },
+  },
+  'attack_test.target_placed': {
+    targetType: 'attack_test_target',
+    details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'Another repository was chosen for a target, or none: what an attack test shows becomes a finding of it.',
+    sample: { from: null, to: '01a2cd2d-7436-7123-93dd-347db070fbb9' },
   },
   'attack_test.target_removed': {
     targetType: 'attack_test_target',

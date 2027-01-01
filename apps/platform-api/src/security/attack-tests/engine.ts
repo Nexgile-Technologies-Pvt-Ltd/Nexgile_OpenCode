@@ -14,6 +14,7 @@
 import type { AttackTestCheck } from '@nexgile/platform-client'
 import type { AttackGateway, RefusedReason } from './gateway.ts'
 import type { TargetReach } from './env.ts'
+import { holeKey } from './hole-key.ts'
 
 /** One request the model wants to make. `host` must be one of the agreed addresses, or the gateway refuses it. */
 export interface Probe {
@@ -97,6 +98,7 @@ export async function runAttackEngine(
 ): Promise<EngineResult> {
   const history: SeenStep[] = []
   const found: EngineFinding[] = []
+  const known = new Set<string>()
   let seq = 0
   let requests = 0
   let refused = 0
@@ -143,7 +145,9 @@ export async function runAttackEngine(
 
     if (fx.stopped()) { status = 'stopped'; break }
     const finding = await model.judge({ probe, response })
-    if (finding) { found.push(finding); await fx.onFinding(finding, seq) }
+    // the same weakness at the same place, tried with another value, is one hole
+    const key = finding && holeKey(finding, probe)
+    if (finding && !known.has(key!)) { known.add(key!); found.push(finding); await fx.onFinding(finding, seq) }
   }
 
   return { requests, refused, findings: found.length, spentUsd, status, report: buildReport(run, { requests, refused, found, spentUsd, status }) }
