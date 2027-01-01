@@ -1289,6 +1289,26 @@ describe('tasks.md', () => {
     expect(four).toMatchObject({ status: 'in_progress', version: 4 })
   })
 
+  test('#2487: an item is canceled with its sub-tasks in the moment in which somebody changes two of them together: neither waits for the other for good', async () => {
+    const s = await aPlan()
+    await generate(s.planId)
+    const [k2, k5] = [`${s.key}-2`, `${s.key}-5`]
+    // a line went under one that came after it, so that the sub-task is the older item
+    await w.t.admin`update work_items set parent_id = ${(await getItem(k5)).id} where id = ${(await getItem(k2)).id}`
+    const items = await Promise.all([k2, k5].map(async (key) => ({ key, version: (await getItem(key)).version })))
+    const begun: Array<Promise<{ status: number }>> = []
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from work_items where id = ${(await getItem(k5)).id} for update`
+      for (const go of [() => api(P.editor, 'POST', `${item(k5)}/cancel`, { children: true }), () => api(P.editor, 'PATCH', `${org()}/spec-projects/${s.id}/work-items/bulk`, { items, set: { priority: 'high' } })]) {
+        begun.push(go())
+        await until(async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }])[0].n, (n) => n >= begun.length, 'the change to wait')
+      }
+    })
+    // whoever came second is told that the items changed
+    expect((await Promise.all(begun)).map((r) => r.status)).toEqual([200, 409])
+    expect([(await getItem(k5)).status, (await getItem(k2)).status]).toEqual(['canceled', 'canceled'])
+  })
+
   test('canceling NEX-5 removes its line and the Conductor no longer sees it; restoring puts it back with `_Item: NEX-5_`', async () => {
     const s = await aPlan()
     await generate(s.planId)

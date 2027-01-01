@@ -22,7 +22,7 @@ import { lockKnowledge, type KnowledgeActor, type KnowledgeContext, type SourceA
 import { API_SOURCE } from '../source-kind.ts'
 import { getSource, recordSource, type SourceRights } from '../sources.ts'
 import { enqueueRemoval, enqueueRemoveGone, REMOVALS_DUE_JOB, REMOVE_GONE_JOB } from './queue.ts'
-import { removeFile } from './remove.ts'
+import { holdFiles, removeFile } from './remove.ts'
 import { removalsOn } from './switch.ts'
 
 export const REMOVALS_DUE_EVERY_SECONDS = 600
@@ -74,6 +74,7 @@ async function removeSome(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'>, sourc
       and source_gone_at <= greatest(${now}::timestamptz, now()) - make_interval(days => ${days})
       and (${days} = 0 or source_gone_at <= ${source.syncedAt}::timestamptz - make_interval(days => ${days}))
     order by source_gone_at, id limit ${FILES_PER_TRANSACTION}`
+  await holdFiles(tx, files.map((f) => f.id))
   const gone = new Set<string>()
   for (const file of files) {
     // it went with the file it was attached to

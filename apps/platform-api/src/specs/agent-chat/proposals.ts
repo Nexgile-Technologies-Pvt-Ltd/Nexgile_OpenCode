@@ -66,7 +66,7 @@ import { readCase } from '../../testing/store.ts'
 import { bulkUpdateWorkItems } from '../work-items/bulk.ts'
 import { newDoneWhen, tooMuchDoneWhen, uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
-import { findItem, keyOf, readItem } from '../work-items/records.ts'
+import { findItem, keyOf, lockItems, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { createPhase } from '../work-items/views.ts'
 import { criteriaNow, draftedKeys, rewordedSince } from './drafted-from.ts'
@@ -1002,6 +1002,8 @@ async function withTheirPhases(tx: OrgTx, c: WorkItemsContext, actor: WorkItemAc
  */
 export async function applyItemChanges(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, projectId: string, proposal: ItemChangesProposal): Promise<{ changed: NonNullable<AgentChatApplied['changed']>; before: ItemBefore[]; phases: NonNullable<CardUndo['phases']> }> {
   const { changes, phases: made } = await withTheirPhases(tx, c, actor, projectId, proposal)
+  // all at once and by id: below they come phase by phase, in which another change of several items would meet them in another order
+  await lockItems(tx, changes.flatMap((ch) => [ch.item.id, ...(ch.duplicateOf ? [ch.duplicateOf.id] : [])]))
   const [items, phases] = await Promise.all([planItems(tx, projectId), projectPhases(tx, projectId)])
   const byId = new Map(items.map((i) => [i.id, i]))
   const phaseIds = new Set(phases.map((p) => p.id))

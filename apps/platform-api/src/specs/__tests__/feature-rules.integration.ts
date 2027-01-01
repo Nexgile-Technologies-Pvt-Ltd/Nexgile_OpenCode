@@ -23,7 +23,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, FeatureRuleList, ProjectDocumentSummary, RequirementSourceList, Spec, SpecRuleChange, SpecRuleChangeList } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
@@ -44,7 +44,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../agent-jobs/dispatche
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
-import { startFeatureRules } from '../feature-rules.ts'
+import { rulesForDrafting, startFeatureRules, syncProjectRules, type PromptRule } from '../feature-rules.ts'
 import { FEATURE_FINISH_SUBSCRIBER, FEATURE_UPDATE_JOB, registerFeatureUpdateJobs, startFeatureUpdates, type FeatureUpdatesEnv } from '../feature-updates.ts'
 import { codeSource, conclusionSource, insertSources } from '../requirement-sources.ts'
 import { indexDocument } from '../search/indexer.ts'
@@ -574,6 +574,27 @@ describe('IMP-3: the state of each rule', () => {
     expect(w.lines.filter((l) => l.includes('deadlock'))).toEqual([])
     expect(ruleOf(await rules(feature), 'REQ-PAY-001')).toMatchObject({ state: 'live', text: expect.stringContaining('500 euros'), changes: [] })
     expect((await changes(spec.id)).items.map((i) => i.landedAt)).toEqual([expect.any(String)])
+  })
+
+  test('#2487: two people who read the rules of the same features, one by their titles and one by their place: neither waits for the other for good', async () => {
+    const projectId = await aProject()
+    const [older, newer] = [await aFeature(projectId, FEATURE, 'zebra'), await aFeature(projectId, FEATURE, 'apple')]
+    const spec = await aSpec(projectId, 'Raise the card limit', [older, newer], [LIMIT_500])
+    // both pages are newer than their rules, and by its title the one that was made later comes first
+    await w.t.admin`update spec_documents set title = name, rules_revision = 0 where id in (${older}, ${newer})`
+    const inOrg = (work: (tx: OrgTx) => Promise<unknown>) => w.t.db.withOrg(A, work, { userId: P.editor.userId })
+    const at = new Date(w.clock.now)
+    const begun: Array<Promise<unknown>> = []
+    await w.t.admin.begin(async (held) => {
+      await held`select 1 from spec_documents where id = ${newer} for update`
+      for (const go of [() => inOrg((tx) => rulesForDrafting(tx, spec.id, at, 50, { certainty: false })), () => inOrg((tx) => syncProjectRules(tx, projectId, at))]) {
+        begun.push(go())
+        await waitingFor(begun.length)
+      }
+    })
+    const [read] = await Promise.all(begun)
+    expect(w.lines.filter((l) => l.includes('deadlock'))).toEqual([])
+    expect([...new Set((read as PromptRule[]).map((r) => r.feature))]).toEqual(['apple', 'zebra'])
   })
 
   test('a criterion linked after the finish: it waits while the suggestion waits, and is live at once when the feature says it', async () => {

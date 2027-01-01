@@ -366,6 +366,11 @@ export async function markedRules(tx: OrgTx, projectId: string, at: Date): Promi
   return isMarked(rules.counts) ? rules : null
 }
 
+/** `syncFeatureRules` for several features: by id, as everybody who reads several takes them, so that no two readings wait for each other. */
+export async function syncRulesOf(tx: OrgTx, documentIds: readonly string[], at: Date): Promise<void> {
+  for (const id of [...new Set(documentIds)].sort()) await syncFeatureRules(tx, id, at)
+}
+
 /**
  * Bring the rows of a feature document's rules up to its text, when it has a newer revision than they were read at (or
  * with `force`, when a spec's finish may have made a change land). Null for a document that is gone or not a feature.
@@ -887,9 +892,9 @@ export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max:
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
     where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by lower(d.title), d.id`
   const out: PromptRule[] = []
+  await syncRulesOf(tx, documents.map((d) => d.id), at)
   for (const d of documents) {
     if (out.length >= max) break
-    if (!(await syncFeatureRules(tx, d.id, at))) continue
     const reasons = opts.certainty ? await uncertainRules(tx, d.id) : new Map<string, Uncertain>()
     for (const r of await ruleRows(tx, d.id)) {
       if (r.goneAt === null && out.length < max) out.push({ id: r.id, ref: r.ref, text: r.text, feature: d.title, ...(r.kind === 'requirement' || r.kind === 'criterion' ? { kind: r.kind } : {}), ...reasons.get(r.id) })
