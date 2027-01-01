@@ -124,15 +124,20 @@ export async function settleAll(env: WrongEnv, orgId: string): Promise<number> {
   return settled
 }
 
-export async function lookForWrong(env: WrongEnv): Promise<{ again: number; settled: number; dropped: number }> {
+export async function lookForWrong(env: WrongEnv, most = IN_A_LOOK): Promise<{ again: number; settled: number; dropped: number }> {
   const at = new Date(env.now())
-  const { waiting, orgs, dropped } = await env.db.system('company_map.wrong_due', async (tx) => ({
-    waiting: await store.waiting(tx, at, IN_A_LOOK), orgs: await store.orgsWithChange(tx, 1_000), dropped: await store.dropOld(tx, new Date(at.getTime() - MAP_WRONG_LIMITS.keptDays * 86_400_000), 1_000),
-  }), { name: 'map_wrong.clock' })
   const isOn = (orgId: string): boolean => env.isOn(orgId) && env.mapOn(orgId)
-  const due = waiting.filter(({ orgId }) => isOn(orgId))
+  const { due, orgs, dropped } = await env.db.system('company_map.wrong_due', async (tx) => {
+    const { waiting, withChange } = await store.orgsAtWork(tx)
+    // what waits in an organisation without the map waits on: it must not stand before the others
+    const on = waiting.filter(isOn)
+    return {
+      due: on.length === 0 ? [] : await store.waiting(tx, on, at, most), orgs: withChange.filter(isOn),
+      dropped: await store.dropOld(tx, new Date(at.getTime() - MAP_WRONG_LIMITS.keptDays * 86_400_000), 1_000),
+    }
+  }, { name: 'map_wrong.clock' })
   for (const { orgId, id } of due) await env.db.withOrg(orgId, (tx) => enqueue(env, tx, id, at), { name: 'map_wrong.again' })
   let settled = 0
-  for (const orgId of orgs.filter(isOn)) settled += await settleAll(env, orgId)
+  for (const orgId of orgs) settled += await settleAll(env, orgId)
   return { again: due.length, settled, dropped }
 }

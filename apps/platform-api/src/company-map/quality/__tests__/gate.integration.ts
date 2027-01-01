@@ -5,7 +5,7 @@ import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { GotByModel } from '../../../../test/helpers/scripted-chat.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { askTheMap } from '../../ask/answer.ts'
-import { RESTS_MS, WAITS_MS } from '../gate.ts'
+import { lookAtGates, RESTS_MS, WAITS_MS } from '../gate.ts'
 import { type Call, MODEL } from '../../ask/__tests__/ask-world.ts'
 import { count, type QualityWorld, qualityWorld } from './quality-world.ts'
 
@@ -293,6 +293,18 @@ describe('what nobody can measure counts, and the page says why', () => {
     await q.clock()
     await work()
     expect((await q.quality()).notMeasured).toBeNull()
+  })
+  test('a gate of an organisation without the map does not stand before the others, however long nobody looked at it', async () => {
+    const [sql, B] = [q.w.w.t.admin, q.w.x.c.orgB.id]
+    const looks = async (isOn: (orgId: string) => boolean): Promise<string[]> => {
+      await sql`delete from company_map_gates`
+      for (const [org, days] of [[B, 30], [q.w.A, 1]] as const) await sql`insert into company_map_gates (org_id, looked_at) values (${org}, ${new Date(q.w.w.clock.now - days * 86_400_000)})`
+      await lookAtGates(q.env({ mapOn: isOn }), 1)
+      return ((await sql`select org_id as id from company_map_gates where looked_at = ${new Date(q.w.w.clock.now)}`) as unknown as Array<{ id: string }>).map(({ id }) => id)
+    }
+    expect(await looks(() => true)).toEqual([B])
+    expect(await looks((orgId) => orgId !== B)).toEqual([q.w.A])
+    await sql`delete from company_map_gates`
   })
   test('databases are switched off', async () => {
     await rightSoFar()

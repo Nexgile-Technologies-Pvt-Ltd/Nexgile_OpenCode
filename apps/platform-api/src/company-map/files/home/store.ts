@@ -93,14 +93,14 @@ export async function askForLook(tx: OrgTx, at: Date, place?: Pick<HomePlace, 'r
     returning 1`).length > 0
 }
 
-/** What is to be looked at: in its turn, because somebody asked, or because the map says something else than at the last look. Where something has to be repaired first, only the first two: reading thousands of files again costs the host as many calls. */
-export async function homesDue(tx: Tx, { at, mapSince, most }: { at: Date; /** Somebody who approves ten entries in a row makes one commit, not ten. */ mapSince: Date; most: number }): Promise<string[]> {
+/** What is to be looked at, in every organisation: in its turn, because somebody asked, or because the map says something else than at the last look. Where something has to be repaired first, only the first two: reading thousands of files again costs the host as many calls. */
+export async function homesDue(tx: Tx, { at, mapSince }: { at: Date; /** Somebody who approves ten entries in a row makes one commit, not ten. */ mapSince: Date }): Promise<string[]> {
   const rows = await tx.named('company_map_home.due')<{ orgId: string }>`
     select h.org_id as "orgId" from company_map_homes h left join company_maps m on m.org_id = h.org_id
     where (h.lease_until is null or h.lease_until < ${at})
       and (h.next_at <= ${at} or (coalesce(m.changes, 0) <> h.changes and coalesce(h.began_at < ${mapSince}, true) and h.problem is null))
       and ${isOpenOrg(tx, tx.fragment`h.org_id`)}
-    order by h.next_at, h.org_id limit ${most}`
+    order by h.next_at, h.org_id`
   return rows.map(({ orgId }) => orgId)
 }
 

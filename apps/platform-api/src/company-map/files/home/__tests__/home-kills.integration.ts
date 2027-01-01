@@ -166,7 +166,7 @@ test('two programs at the same moment: one works, and the other one leaves it al
 })
 
 test('another program that comes while one is at work does not take it over, and what somebody asks for meanwhile is looked at next', async () => {
-  const due = () => h.w.t.db.system('company_map.home_due', (tx) => homesDue(tx, { at: new Date(h.w.clock.now), mapSince: new Date(0), most: 10 }))
+  const due = () => h.w.t.db.system('company_map.home_due', (tx) => homesDue(tx, { at: new Date(h.w.clock.now), mapSince: new Date(0) }))
   for (const asks of [false, true]) {
     h.w.clock.now += 60_000
     const program = standingStill((name) => name === 'before getBranchHead')
