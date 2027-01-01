@@ -79,6 +79,10 @@ const LOOKED_AT: Record<string, string> = {
   'chatPrograms.lookAtLink': 'what the link from a chat program is for: asks for org.read like the page of the chat programs and lets no guest in, whatever the link is',
   'chatPrograms.claimLink': 'the same link, taken for an account: the same',
   'specs.cloudRuns.publicPicture': 'public: the first picture of a run in a pull request, for whoever has its address of 32 random bytes; the routes that would tell a guest the address answer them 404',
+  'installation.get': 'what an installation for one organisation lets out: asks for org.installation.manage and lets no guest in (installation.integration.ts)',
+  'installation.switch': 'the same',
+  'installation.look': 'the same',
+  'installation.update': 'the same',
   'specs.feedback.publicForm': 'public: a feedback form for whoever has its link',
   'specs.feedback.publicSubmit': 'public: the same form sent in',
 }
