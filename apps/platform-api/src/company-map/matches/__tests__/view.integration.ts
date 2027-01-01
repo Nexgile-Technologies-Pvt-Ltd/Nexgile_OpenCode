@@ -5,7 +5,7 @@ import { ApiError } from '../../../http/errors.ts'
 import { digestOf } from '../resolve.ts'
 import type { MatchOf } from '../run.ts'
 import * as store from '../store.ts'
-import { keepMatch, matchView, pairsView, startMatch, stopMatch, type Viewer } from '../view.ts'
+import { answerPair, keepMatch, lookView, matchView, pairsView, startMatch, stopMatch, takeAnswerBack, type Viewer } from '../view.ts'
 import { NoMatch } from '../why.ts'
 import { MATCH_JOB, type MatchEnv, workOnMatch } from '../work.ts'
 import { type ListsWorld, listsWorld } from './lists-world.ts'
@@ -154,6 +154,31 @@ describe('who gets only some rows of a list (ACR-5)', () => {
     } finally {
       await w.bindRows(null)
     }
+  }, 30_000)
+})
+
+describe('a draft that names other lists', () => {
+  test('opens no pair of the approved match for somebody who may not ask its lists as a whole (ONE-4)', async () => {
+    await keep(true)
+    await work()
+    const { pairs: found } = await pairs({ result: 'look' }, adam)
+    const { from, to } = found[0]!
+    const never = new AbortController().signal
+    const each = () => [
+      () => pairs({ result: 'look' }, adam), () => lookView(env, adam, ENTRY, { has: [], later: false }, never),
+      () => inOrg((tx) => answerPair(env, tx, adam, ENTRY, { from, to, answer: 'same', instead: null }, BY)), () => inOrg((tx) => takeAnswerBack(env, tx, adam, ENTRY, Bun.randomUUIDv7(), BY)),
+    ]
+    // whoever wrote the draft could choose two lists that everybody sees
+    map = { counts: w.match, now: { ...w.match, to: { ...w.match.from, title: 'Clients again' } } }
+    await w.bindRows(['DE'])
+    try {
+      for (const what of each()) expect(await refused(what())).toMatchObject({ code: 'conflict', details: { reason: 'not_kept' } })
+      expect((await w.x.w.t.admin`select count(*)::int as n from company_match_answers`)[0]).toEqual({ n: 0 })
+    } finally {
+      await w.bindRows(null)
+    }
+    for (const what of each()) await what()
+    await keep(false)
   }, 30_000)
 })
 
