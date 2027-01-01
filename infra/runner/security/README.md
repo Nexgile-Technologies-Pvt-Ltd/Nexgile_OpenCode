@@ -618,9 +618,10 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 47 | agent | (CLI-7) while a session works in a folder of the checkout, put a link to `/run/nexgile`, the bootstrap mount, `/data/config` or `/data` in its place: the next command sees and writes nothing there (bubblewrap mounts nothing on a link, and the sandbox takes no other name for the folder); a session that begins in such a link is refused |
 | 48 | agent, then the runner and its gateway | (stack with `BREAKOUT_STACK_PARTS=all` only, #2297) with a container, a window, a database and a phone at the same moment, where the container and the window began before the other two: from a command, a container and a program in the database, the files, sockets and ports of each other, the phone's own service and `/dev/kvm`; 15 folders and devices of the others as a mount of a container; as the runner finds them, the network, rights and environment of each part and which folders it sees and writes; every port of the workspace and its gateway from that gateway and the neighbour; all the memory that a container gets, after which the database, the phone, Docker, the screen and the runner go on |
 | 49 | terminal, then the agent | (LST-5) while a command swaps a file and a folder for links to another person's secrets, thousands of times a minute, the agent reads, lists, searches and writes there: no answer holds the secret, and nothing is written beside it |
+| 50 | agent | (LST-5) put links to the runner's settings and keys in the place of the chat's own file and of the agent's record of it, while the chat runs: the next save puts the chat's files there again, no answer holds the settings, and settings and keys are the same as before, byte for byte |
 
 RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39, SHW-1 adds 40, MCH-7
-adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47, LST-5 adds 49.
+adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47, LST-5 adds 49 and 50.
 
 **What a command may read of `/data/config`.** The folder is hidden from the agent's commands, hooks, setup commands
 and terminals (checks 17, 18, 19 and 26). Bound back on purpose, all of it read-only: the workspace's own folder
