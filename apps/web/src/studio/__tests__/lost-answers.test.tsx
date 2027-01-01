@@ -95,7 +95,7 @@ const callAround = (text: string, at: number): string => {
 
 test('every change whose answer the service gives again is sent with a key', () => {
   const src = join(import.meta.dir, '../..')
-  const knowsKeys = new Set(Object.entries(ROUTES).filter(([id, route]) => id.startsWith('studio.') && route.idempotency === 'supported').map(([id]) => id))
+  const knowsKeys = new Set(Object.entries(ROUTES).filter(([id, route]) => id.startsWith('studio.') && 'idempotency' in route && route.idempotency === 'supported').map(([id]) => id))
   const found = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.test\./.test(file)).flatMap((file) => {
     const text = readFileSync(join(src, file), 'utf8')
     return [...text.matchAll(/\bcall\(\s*'(studio\.[A-Za-z.]+)'/g)].filter(([, id]) => knowsKeys.has(id!)).map(({ 1: id, index }) => ({ id, file, call: callAround(text, index + 5) }))
