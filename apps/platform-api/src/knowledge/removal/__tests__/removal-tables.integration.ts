@@ -669,7 +669,8 @@ describe('what the report reads', () => {
     studio_git_links: 'folder branch mode place request others decision pushed_commit start start_commit outside',
     // the title, the owner and the names of the sources are in the content too
     // the title, the owner, the names of the sources and the words for the search are in the content too
-    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before',
+    // of each change that waits beside an entry, `beside` has the sources and the names of other entries, as `own` and `names` have them of the entry itself
+    company_map_entries: 'kind entry_id state digest title owner risk alone sources words names own beside needs needs_before',
     company_map_texts: 'kind entry_id state digest title owner risk alone sources words names own needs needs_before meaning',
     company_map_decisions: 'kind entry_id decision digest digest_after needs',
     studio_map_entries: 'kind entry_id state digest title owner risk alone sources',
