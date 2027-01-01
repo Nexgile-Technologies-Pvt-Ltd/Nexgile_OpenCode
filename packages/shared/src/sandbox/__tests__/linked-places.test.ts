@@ -19,7 +19,7 @@ describe.skipIf(!isLinuxSandbox)('in a real sandbox (bubblewrap)', () => {
   beforeAll(() => {
     // Not under /tmp: the sandbox has a folder of its own there
     home = mkdtempSync('/var/tmp/nx-linked-')
-    for (const folder of ['dotfiles/ssh', 'dotfiles/aws', '.kube', 'work/repo', 'disk/code', 'disk/app/workspaces/w/sessions/s']) mkdirSync(at(folder), { recursive: true })
+    for (const folder of ['dotfiles/ssh', 'dotfiles/aws', '.kube', 'work/repo', 'disk/app/workspaces/w/sessions/s']) mkdirSync(at(folder), { recursive: true })
     for (const file of ['dotfiles/ssh/id', 'dotfiles/aws/credentials', 'dotfiles/npmrc', '.kube/config', 'disk/app/keys.enc']) writeFileSync(at(file), `KEY ${file}\n`)
     writeFileSync(at('dotfiles/vimrc'), 'set number\n')
     symlinkSync(at('dotfiles/ssh'), at('.ssh'))
@@ -27,7 +27,6 @@ describe.skipIf(!isLinuxSandbox)('in a real sandbox (bubblewrap)', () => {
     symlinkSync(at('dotfiles/npmrc'), at('.npmrc'))
     symlinkSync('/dev/null', at('.netrc'))
     symlinkSync(at('disk/app'), at('.app'))
-    symlinkSync(at('disk/code'), at('code'))
   })
   afterAll(() => rmSync(home, { recursive: true, force: true }))
 
@@ -70,9 +69,7 @@ describe.skipIf(!isLinuxSandbox)('in a real sandbox (bubblewrap)', () => {
     expect(await run('cat id', { cwd: 'dotfiles/ssh' })).toBe('KEY dotfiles/ssh/id\n')
   })
 
-  it('works in a folder that is a link, and with the folder of the app on another disk', async () => {
-    expect(await run('echo written > new && cat new', { cwd: 'code' })).toBe('written\n')
-    expect(existsSync(at('disk/code/new'))).toBe(true)
+  it('works with the folder of the app on another disk', async () => {
     const said = await run(`echo kept > ${at('.app/workspaces/w/sessions/s/note')} && cat ${at('disk/app/workspaces/w/sessions/s/note')}; cat ${at('.app/keys.enc')} ${at('disk/app/keys.enc')}`, { app: '.app' })
     expect([said.startsWith('kept\n'), said.includes('KEY'), existsSync(at('disk/app/workspaces/w/sessions/s/note'))]).toEqual([true, false, true])
   })
@@ -82,12 +79,32 @@ const input: SandboxPlanInput = {
   backend: 'bwrap', file: 'bash', args: ['-c', 'true'], cwd: '/home/me/project', tmpDir: '/tmp/own', network: 'open', readable: [], writable: ['/home/me/project'], hidden: [],
 }
 const folder = (path: string) => ({ path, isDirectory: true })
-const leadsTo = (links: Record<string, string>) => (path: string) => {
+const leadsTo = (links: Record<string, string>) => function resolve(path: string): string {
   const link = Object.keys(links).find((one) => path === one || path.startsWith(`${one}/`) || path.startsWith(`${one}\\`))
-  return link ? links[link] + path.slice(link.length) : path
+  return link ? resolve(links[link] + path.slice(link.length)) : path
 }
 
 describe('the plan', () => {
+  it('follows no link in the place of a folder that it binds, wherever it leads: bubblewrap refuses it then', () => {
+    const resolve = leadsTo({ '/home/me/project/sub': '/home/me/Documents', '/home/me/.app': '/disk/app', '/disk/app/sessions/s': '/home/me/Documents' })
+    const args = (writable: string[]) => buildSandboxPlan({ ...input, writable, hidden: [folder('/home/me/.app')] }, resolve).args.join(' ')
+    expect(args(['/home/me/project/sub'])).toContain('--bind /home/me/project/sub /home/me/project/sub')
+    // only the way to the folder of the app is the real one
+    expect(args(['/home/me/.app/sessions/s'])).toContain('--bind /disk/app/sessions/s /disk/app/sessions/s')
+    const inHiddenHome = buildSandboxPlan({ ...input, readable: ['/home/me/.app/docs'], hidden: [folder('/home/me'), folder('/home/me/.app')] }, resolve).args.join(' ')
+    expect(inHiddenHome).toContain('--ro-bind /disk/app/docs /disk/app/docs')
+    for (const one of ['/home/me/project/sub', '/home/me/.app/sessions/s']) expect(args([one])).not.toContain('Documents')
+  })
+
+  it('leaves out a folder that is a link from one part of a hidden folder to another, which an older bubblewrap would follow', () => {
+    const resolve = leadsTo({ '/home/me/.app': '/disk/app', '/disk/app/worktrees/one/sub': '/disk/app' })
+    const args = (said: string) => buildSandboxPlan({ ...input, writable: [], readable: [said], hidden: [folder('/home/me/.app')] }, resolve).args.join(' ')
+    for (const app of ['/home/me/.app', '/disk/app']) {
+      expect(args(`${app}/worktrees/one/sub`)).not.toContain('--ro-bind /disk/app')
+      expect(args(`${app}/worktrees/one`)).toContain('--ro-bind /disk/app/worktrees/one /disk/app/worktrees/one')
+    }
+  })
+
   it('shows no name of what lies in a folder that is hidden as a whole', () => {
     const args = (readable: string[]) => buildSandboxPlan({ ...input, readable, hidden: [folder('/home/me'), folder('/home/me/.ssh'), { path: '/home/me/notes/.netrc', isDirectory: false }] }, (path) => path).args.join(' ')
     expect(args([])).not.toMatch(/\.ssh|\.netrc/)

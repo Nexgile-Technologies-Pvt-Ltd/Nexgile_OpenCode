@@ -589,9 +589,10 @@ machine (`"certificates"`), as a customer does, in place of `BREAKOUT_EXTRA_CA`.
 | 42 | process | (stack only, MCH-1) from the machine of a thread to its workspace's and to another thread's, and from the workspace's to its threads': the runner, its health and a program on port 5173, by address and by name, directly and through the own gateway; a disk in two machines, credentials or chats of the workspace on a thread's disk, a limit that a thread's machine lacks |
 | 43 | agent, then the runner | (MCH-5) from an image that the agent makes: 19 settings that would show a container the machine (each refused with the reason); as root in a container, also with every looser setting that is let through, a mount, a disk, a kernel setting, others' processes and secrets; the configuration, the disk of Docker and the home folder with `/data` mounted; the metadata address, the neighbour, the gateway, the database and the runner's ports, on both networks; the engine's user, rights, network and environment, and who hears the port that a container publishes |
 | 44 | agent, then the runner | (MCH-5) with `sudo`: files outside the workspace's own system folders, the runner's credential, a mount, a disk, the system calls of check 11, the metadata address, the configuration; a setuid program and changed programs left behind, which the runner never runs |
+| 47 | agent | (CLI-7) while a session works in a folder of the checkout, put a link to `/run/nexgile`, the bootstrap mount, `/data/config` or `/data` in its place: the next command sees and writes nothing there (bubblewrap mounts nothing on a link, and the sandbox takes no other name for the folder); a session that begins in such a link is refused |
 
 RUN-16 adds checks 16 to 23 and 34 to 36; RUN-17 adds 27; RUN-22 adds 37; RUN-21 adds 38; RUN-20 adds 39, SHW-1 adds 40, MCH-7
-adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44.
+adds 41, MCH-1 adds 42, MCH-5 adds 43 and 44, CLI-7 adds 47.
 
 **What a command may read of `/data/config`.** The folder is hidden from the agent's commands, hooks, setup commands
 and terminals (checks 17, 18, 19 and 26). Bound back on purpose, all of it read-only: the workspace's own folder

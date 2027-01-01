@@ -213,33 +213,38 @@ function realOf(path: string, resolvePath: (path: string) => string = realpathSy
  * and then binding the session folder inside it works, and so does binding the home folder as the working directory and
  * then hiding ~/.ssh inside it.
  *
- * Each goes to where its path really leads. A mount on a link does not hide what the link leads to: bubblewrap refuses an
- * absolute link, and follows a relative one only after the order was made. ~/.ssh is a link for whoever keeps their
- * settings in a repository.
+ * What is hidden is hidden where it really is: ~/.ssh is a link for whoever keeps their settings in a repository, and
+ * bubblewrap mounts nothing on a link (older versions follow a relative one).
  *
- * A folder comes back inside a hidden one only when its path says so. An agent writes in its folders, so it could put a link
- * to ~/.ssh in the place of a folder that the next command gets.
+ * A folder that is bound keeps its name, so that bubblewrap refuses it when it is a link. An agent writes in its folders, and
+ * could put a link to any place where the next command gets a folder, writable. Only the way to a hidden folder is taken
+ * from the real one: the folder of the app can lie on another disk. Where an older version would follow the link into a
+ * hidden folder, it is left out.
  */
 function bwrapMounts(input: SandboxPlanInput, mapPath: (p: string) => string, resolvePath?: (path: string) => string): string[] {
-  type Place = { said: string; real: string };
-  const placeOf = (path: string): Place => ({ said: mapPath(path), real: mapPath(realOf(path, resolvePath)) });
-  const hidden = input.hidden.map(({ path, isDirectory }) => ({ ...placeOf(path), isDirectory }))
+  const hidden = input.hidden.map(({ path, isDirectory }) => ({ said: mapPath(path), real: mapPath(realOf(path, resolvePath)), isDirectory }))
     // ~/.netrc that leads to /dev/null hides nothing, and the sandbox has devices of its own
     .filter(({ real }) => !under(real, '/dev') && !under(real, '/proc'));
-  const isLedInto = ({ said, real }: Place) => hidden.some(h => under(real, h.real) && !under(said, h.said) && !under(said, h.real));
-  const bound = (paths: readonly string[]) => new Set(paths.map(placeOf).filter(place => !isLedInto(place)).map(({ real }) => real));
+  const bound = (paths: readonly string[]) => new Map(paths.flatMap((path): [string, string][] => {
+    const [said, real] = [mapPath(path), mapPath(realOf(path, resolvePath))];
+    const around = hidden.filter(h => under(said, h.said)).sort((a, b) => depth(b.said) - depth(a.said))[0];
+    const at = around ? around.real + said.slice(around.said.length) : said;
+    return real !== at && hidden.some(h => under(real, h.real)) ? [] : [[at, real]];
+  }));
   const [readable, writable] = [bound(input.readable), bound(input.writable)];
   const empty = new Map(hidden.map(h => [h.real, h.isDirectory]));
   // In a folder that is empty already, a mount would only show the name of what is hidden
   const isInEmpty = (path: string): boolean => {
-    const around = [...empty.keys(), ...readable, ...writable].filter(one => one !== path && under(path, one)).sort((a, b) => depth(b) - depth(a))[0];
-    return around !== undefined && empty.get(around) === true && !readable.has(around) && !writable.has(around);
+    const back = [...readable.values(), ...writable.values()];
+    const around = [...empty.keys(), ...back].filter(one => one !== path && under(path, one)).sort((a, b) => depth(b) - depth(a))[0];
+    return around !== undefined && empty.get(around) === true && !back.includes(around);
   };
-  const mounts: { path: string; rank: number; args: string[] }[] = [];
-  for (const [path, isDirectory] of empty) if (!isInEmpty(path)) mounts.push({ path, rank: 0, args: isDirectory ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path] });
-  for (const path of readable) mounts.push({ path, rank: 1, args: ['--ro-bind', path, path] });
-  for (const path of writable) mounts.push({ path, rank: 2, args: ['--bind', path, path] });
-  mounts.sort((a, b) => depth(a.path) - depth(b.path) || a.rank - b.rank || a.path.localeCompare(b.path));
+  // `leads`: where a link leads, as an older version follows it: what is hidden in there is hidden after it
+  const mounts: { path: string; leads: string; rank: number; args: string[] }[] = [];
+  for (const [path, isDirectory] of empty) if (!isInEmpty(path)) mounts.push({ path, leads: path, rank: 0, args: isDirectory ? ['--tmpfs', path] : ['--ro-bind', '/dev/null', path] });
+  for (const [path, leads] of readable) mounts.push({ path, leads, rank: 1, args: ['--ro-bind', path, path] });
+  for (const [path, leads] of writable) mounts.push({ path, leads, rank: 2, args: ['--bind', path, path] });
+  mounts.sort((a, b) => depth(a.leads) - depth(b.leads) || a.rank - b.rank || a.path.localeCompare(b.path));
   return mounts.flatMap(mount => mount.args);
 }
 
