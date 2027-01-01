@@ -52,7 +52,7 @@ function Waiting({ findings }: { findings: readonly Finding[] }) {
   const { t } = useTranslation()
   if (findings.length === 0) return null
   return (
-    <div className={`${PLACE} flex flex-[3] basis-96 flex-wrap items-start gap-x-4 gap-y-1 has-[[open]]:basis-full`} data-package-waiting={findings.length}>
+    <div className={`${PLACE} flex flex-[3] basis-96 flex-wrap items-start gap-x-4 gap-y-1 has-[details[open]]:basis-full`} data-package-waiting={findings.length}>
       <details className="min-w-0 flex-1 basis-60">
         <summary className={SUMMARY}>{t('studio.canvas.waiting', { count: findings.length, number: formatNumber(findings.length) })}</summary>
         <ul role="list" tabIndex={0} aria-label={t('studio.canvas.waitingList')} className={LIST}>
