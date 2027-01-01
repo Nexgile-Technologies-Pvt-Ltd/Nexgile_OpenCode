@@ -41,7 +41,7 @@ function End({ title, version, comes }: { title: string | null; version: StudioV
     <div className="min-w-0 flex-1 basis-60" data-end={version?.version ?? 0}>
       {title && <p className="text-label-sm font-semibold">{title}</p>}
       {version && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{makerWords(t, version)}, {formatDateTime(version.at)}</p>}
-      {!version && comes && <p aria-hidden="true" className="text-label-sm" data-waits="">&nbsp;</p>}
+      {!version && comes && <p aria-hidden="true" className="text-label-sm" data-answer-waits="">&nbsp;</p>}
       {version?.message && <p dir="auto" className="text-label-sm wrap-anywhere">{version.message}</p>}
     </div>
   )

@@ -64,7 +64,7 @@ export interface SettingDraft<Value> extends About<Value> {
 export function WhyNoForm({ isLocked, error }: Omit<ReturnType<typeof useSettingDraft>, 'form'>) {
   const { t } = useTexts()
   if (isLocked) return <p className="mt-2 text-label text-secondary">{t('content.change.locked')}</p>
-  return error ? <Failed error={error} /> : <div data-waits="" />
+  return error ? <Failed error={error} /> : <div data-answer-waits="" />
 }
 
 /** Null: the setting cannot be changed here, or nobody knows it yet. */

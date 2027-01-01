@@ -74,7 +74,7 @@ export function Overview({ client, params, place, hrefOf, checkHref, runHref, on
           <Waiting client={client} params={params} hrefOf={hrefOf} onMove={onMove} />
           <Section title={t('studio.judges.title')} name="judges">
             <p className="text-secondary">{t('studio.judges.overview')}</p>
-            <Suspense fallback={<div data-waits="" />}><FitHint client={client} params={params} version={version} /></Suspense>
+            <Suspense fallback={<div data-answer-waits="" />}><FitHint client={client} params={params} version={version} /></Suspense>
             <ShellLink href={hrefOf({ page: 'judges' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-judges="">{t('studio.judges.toJudges')}</ShellLink>
           </Section>
           <Section title={t('studio.rounds.users')} name="simulate">

@@ -25,7 +25,7 @@ export function Waiting({ client, params, hrefOf, onMove }: WaitingProps) {
   return (
     <Section title={t('studio.proposed.title')} name="proposed">
       <p className="text-secondary">{t('studio.proposed.overview')}</p>
-      {!value && error === null && <div data-waits="" />}
+      {!value && error === null && <div data-answer-waits="" />}
       <SaidHere>{value && <p data-proposed-waiting={value.open.length}>{value.open.length === 0 ? t('studio.proposed.noneWaits') : t('studio.proposed.waits', { count: value.open.length, number: formatNumber(value.open.length) })}</p>}</SaidHere>
       <ShellLink href={hrefOf({ page: 'proposed' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-proposed="">{t('studio.proposed.open')}</ShellLink>
     </Section>

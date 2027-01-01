@@ -41,7 +41,7 @@ async function moves(page: Page, path: string, order: number): Promise<string[]>
     })
     await other.goto(path)
     await expect(other.locator('main h1').first()).toBeVisible()
-    await expect(other.locator('main [data-waits]')).toHaveCount(0)
+    await expect(other.locator('main [data-answer-waits]')).toHaveCount(0)
     await expect.poll(() => open.size === 0 && Date.now() - last > 700, { message: `what ${path} still waits for`, timeout: 30_000 }).toBe(true)
   } finally {
     await other.close()

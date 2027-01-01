@@ -4,14 +4,14 @@
  * place, asks for its own answer, can have the focus, and is read aloud. It appears when nothing above it waits any more, after `MOST_MS`, and as soon as the
  * person does something. What was seen once never goes away again.
  *
- * What stands in the place of an answer carries `data-waits`. What is not seen yet gets `data-below`, for which each application has a style:
- * `[data-below] { opacity: 0 !important; pointer-events: none }`.
+ * What stands in the place of an answer carries `data-answer-waits`. What is not seen yet gets `data-comes-below`, for which each application has a style:
+ * `[data-comes-below] { opacity: 0 !important; pointer-events: none }`.
  */
 
 /** On a slow line an answer may take longer than that. Then the page jumps, and nobody has to wait for what is there. */
 export const MOST_MS = 2_000
-const WAITS = '[data-waits]'
-const BELOW = 'data-below'
+const WAITS = '[data-answer-waits]'
+const BELOW = 'data-comes-below'
 /** It has a place to measure, and nobody sees it. */
 const CLOSED = 'details:not([open]) > :not(summary)'
 /** It lies over the page. */
@@ -88,7 +88,7 @@ export function fillsFromAbove(page: HTMLElement): () => void {
     look()
   })
   look()
-  watcher.observe(page, { subtree: true, childList: true, attributeFilter: ['data-waits', 'open'] })
+  watcher.observe(page, { subtree: true, childList: true, attributeFilter: ['data-answer-waits', 'open'] })
   for (const act of ACTS) window.addEventListener(act, showAll, { capture: true, passive: true })
   return () => {
     watcher.disconnect()

@@ -77,7 +77,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
           </div>
           {list && list.runtimes.length > 0 && (connect || byUs) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{byUs}{connect}</div>}
         </div>
-        {whatIsSent !== 'off' && <div className="mt-4" data-waits={whatIsSent === 'wait' ? '' : undefined}>{whatIsSent === 'on' && <WhatIsSent />}</div>}
+        {whatIsSent !== 'off' && <div className="mt-4" data-answer-waits={whatIsSent === 'wait' ? '' : undefined}>{whatIsSent === 'on' && <WhatIsSent />}</div>}
       </header>
       {error !== null && <Problem error={error} onRetry={onRetry} />}
       {!list && error === null && <LoadingRows label={t('studio.runtimes.loading')} />}

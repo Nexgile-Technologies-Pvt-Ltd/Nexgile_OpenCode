@@ -33,9 +33,9 @@ async function moves(page: Page, address: string, order: number): Promise<string
     })
     await other.goto(address)
     await expect(other.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(other.locator('[data-waits]')).toHaveCount(0)
+    await expect(other.locator('[data-answer-waits]')).toHaveCount(0)
     await expect.poll(() => open.size === 0 && Date.now() - last > 700, { message: `what ${address} still waits for`, timeout: 30_000 }).toBe(true)
-    await expect(other.locator('[data-below]'), 'everything is seen at the end').toHaveCount(0)
+    await expect(other.locator('[data-comes-below]'), 'everything is seen at the end').toHaveCount(0)
   } finally {
     await other.close()
   }

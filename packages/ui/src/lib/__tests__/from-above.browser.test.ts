@@ -22,11 +22,11 @@ const browser = await launch()
 if (typeof browser === 'string') console.warn(`[from-above.browser.test] skipped: Chromium is not installed (${browser})`)
 const script = await (await Bun.build({ entrypoints: [join(import.meta.dir, '../from-above.ts')], format: 'esm', target: 'browser' })).outputs[0]!.text()
 
-const WAITS = (id: string) => `<p id="${id}" data-waits="">Loading</p>`
+const WAITS = (id: string) => `<p id="${id}" data-answer-waits="">Loading</p>`
 /** A page with these parts, from the moment in which they come. `#page` is there before them, as that of an application is. */
 async function opened(parts: string, style = ''): Promise<Page> {
   const page = await (browser as Browser).newPage({ viewport: { width: 800, height: 600 } })
-  await page.setContent(`<style>[data-below] { opacity: 0 !important; pointer-events: none } p, section { margin: 0 } ${style}</style><main id="page"></main>`)
+  await page.setContent(`<style>[data-comes-below] { opacity: 0 !important; pointer-events: none } p, section { margin: 0 } ${style}</style><main id="page"></main>`)
   await page.addScriptTag({ type: 'module', content: `${script}
     window.moved = 0
     new PerformanceObserver((list) => { for (const { value } of list.getEntries()) window.moved += value }).observe({ type: 'layout-shift', buffered: true })
@@ -46,6 +46,27 @@ const seen = (page: Page, ...ids: string[]) => page.evaluate((all) => all.filter
 const moved = (page: Page) => page.evaluate(() => (window as never as { moved: number }).moved)
 const soon = (page: Page) => page.waitForTimeout(120)
 
+/** Every source file of both applications and of what they share, without the tests. */
+async function* sources(): AsyncGenerator<[string, string]> {
+  const root = join(import.meta.dir, '../../../../..')
+  for (const where of ['apps/web/src', 'apps/agent-console/src', 'packages/ui/src', 'packages/app-ui/src', 'packages/spec-editor/src']) {
+    for await (const file of new Bun.Glob('**/*.{ts,tsx,css}').scan(join(root, where))) {
+      if (!file.includes('__tests__')) yield [`${where}/${file.replaceAll('\\', '/')}`, await Bun.file(join(root, where, file)).text()]
+    }
+  }
+}
+
+test('its two marks are its own: whatever else carried one would not be seen, or would hide what stands below it', async () => {
+  const [hides, waits]: [string[], string[]] = [[], []]
+  for await (const [file, text] of sources()) {
+    if (text.includes('data-comes-below')) hides.push(file)
+    // it waits or it does not: a value, such as a number of things that wait, is the mark of something else
+    for (const [, value] of text.matchAll(/data-answer-waits=("[^"]*"|\{[^}]*\})/g)) if (!/^(""|\{.+ \? '' : undefined\})$/.test(value!)) waits.push(`${file}: ${value}`)
+  }
+  expect(hides.sort()).toEqual(['apps/agent-console/src/style.css', 'apps/web/src/index.css', 'packages/ui/src/lib/from-above.ts'])
+  expect(waits).toEqual([])
+}, 30_000)
+
 describe.skipIf(typeof browser === 'string')('a page that fills from the top down', () => {
   afterAll(async () => {
     await (browser as Browser).close()
@@ -59,7 +80,7 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     await soon(page)
     expect(await seen(page, 'title', 'next', 'make')).toEqual(['title', 'next', 'make'])
     expect(await moved(page)).toBe(0)
-    expect(await page.locator('[data-below]').count()).toBe(0)
+    expect(await page.locator('[data-comes-below]').count()).toBe(0)
     await page.close()
   })
 
@@ -137,7 +158,7 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
     )
     await soon(page)
     expect(await seen(page, 'left', 'right')).toEqual([])
-    await put(page, '#page', `<div class="grid"><section id="one"><div data-waits=""></div></section><section id="two">Beside</section><section id="three">In the next row</section></div>`)
+    await put(page, '#page', `<div class="grid"><section id="one"><div data-answer-waits=""></div></section><section id="two">Beside</section><section id="three">In the next row</section></div>`)
     await soon(page)
     expect(await seen(page, 'two', 'three')).toEqual(['two'])
     await page.close()
@@ -187,7 +208,7 @@ describe.skipIf(typeof browser === 'string')('a page that fills from the top dow
 
   test('a part that waits no longer, because nothing comes, holds nothing; and when it is over, everything is seen', async () => {
     const page = await opened(`${WAITS('list')}<section id="next">Below</section>`)
-    await page.evaluate(() => document.getElementById('list')!.removeAttribute('data-waits'))
+    await page.evaluate(() => document.getElementById('list')!.removeAttribute('data-answer-waits'))
     await soon(page)
     expect(await seen(page, 'next')).toEqual(['next'])
     await put(page, '#page', `${WAITS('list')}<section id="next">Below</section>`)

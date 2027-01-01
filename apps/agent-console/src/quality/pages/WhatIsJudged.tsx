@@ -133,7 +133,7 @@ function Entry({ area, one, name, settings, comes, choices }: EntryProps) {
           )}
         </div>
       )}
-      {comes && !locked && <div data-waits="" />}
+      {comes && !locked && <div data-answer-waits="" />}
       {settings && ofSettings && !locked && (
         <div className="mt-3 flex flex-wrap gap-2">
           <ChangeEntry of={head} one={one} name={name} setting={ofSettings} rest={settings} choices={choices} />

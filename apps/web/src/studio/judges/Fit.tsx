@@ -120,7 +120,7 @@ export function FitHint({ client, params: { orgId, projectId }, version }: HintP
   const ask = useCallback((signal: AbortSignal) => client.call('studio.judges.ofProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId, version])
   const { value, error } = useKept(ask)
   const isOn = useGap('qua', orgId)
-  if (isOn && !value && error === null) return <div data-waits="" />
+  if (isOn && !value && error === null) return <div data-answer-waits="" />
   if (!isOn || !value) return null
   const open = value.proposal.filter(({ state, isTaken }) => state === 'offered' && !isTaken)
   const fresh = open.filter(({ isNew }) => isNew)
