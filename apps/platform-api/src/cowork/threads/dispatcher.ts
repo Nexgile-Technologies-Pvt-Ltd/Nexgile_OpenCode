@@ -74,7 +74,7 @@ import {
   type CoworkThreadsEnv,
   type EndInput,
 } from './service.ts'
-import { forgetTask, hasEnded, heldThreads, isUuid, readFiles, readTask, readThreadRow, ROOM_JOB, settleMessage, threadsWaitingForTrust, waitingMessages, waitsForTrust, wasTrusted, type MessageRow, type ThreadFile, type ThreadRow } from './store.ts'
+import { forgetTask, hasEnded, heldThreads, isTokenRevoked, isUuid, readFiles, readTask, readThreadRow, ROOM_JOB, settleMessage, threadsWaitingForTrust, waitingMessages, waitsForTrust, wasTrusted, type MessageRow, type ThreadFile, type ThreadRow } from './store.ts'
 import { PERSON_OFF_JOB } from './person-off.ts'
 import { applyChange, type OutsideChange } from './sync.ts'
 
@@ -140,11 +140,12 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
     await loseAccess(env, tx, row)
     return { kind: 'none' }
   }
+  if (isNew && (await isTokenRevoked(tx, row.tokenId))) return end({ state: 'stopped', code: 'access_lost', message: 'The API token that asked for it was revoked before it began.' })
   const flag = ([START_OUTSIDE_FLAG, 'cloud.tasks.start'] as const).find((key) => !env.flagEnabled(key, { orgId: tx.orgId, userId: row!.actsFor! }))
   if (flag) return end({ state: 'failed', code: 'feature_disabled', message: 'Work from outside the app is switched off.' })
   const held = { workJob: jobId, workJobAt: new Date(env.now()) }
   if (message) {
-    if (!message.sentBy || !(await mayWork(tx, row.workspaceId, message.sentBy))) {
+    if (!message.sentBy || !(await mayWork(tx, row.workspaceId, message.sentBy)) || (await isTokenRevoked(tx, message.tokenId))) {
       await settleMessage(tx, message.id, { state: 'refused', errorCode: 'access_lost' }, new Date(env.now()))
       return nextStep(env, tx, threadId, jobId)
     }

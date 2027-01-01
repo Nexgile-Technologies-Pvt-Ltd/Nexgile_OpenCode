@@ -217,6 +217,17 @@ describe('pairing', () => {
     expect((await new MadeUpRuntime(w, w.clock).pair(code, {}, '10.1.0.9')).status).toBe(200)
   })
 
+  test('a code of somebody who is no Admin any more does not work either', async () => {
+    const admin = await w.signIn(`admin-${crypto.randomUUID().slice(0, 8)}@runtimes.test`)
+    await addMember(w, A, admin, 'admin')
+    const { pairing } = await made(undefined, A, admin)
+    const role = (to: string) => w.call(c.members.A.owner, 'PATCH', `/api/v1/orgs/${A}/members/${admin.userId}`, { role: to })
+    expect((await role('editor')).status).toBe(200)
+    expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.10')).status).toBe(400)
+    expect((await role('admin')).status).toBe(200)
+    expect((await new MadeUpRuntime(w, w.clock).pair(pairing.code, {}, '10.1.0.10')).status).toBe(200)
+  })
+
   test('another code replaces the Runtime: the old one is refused from the moment that the new one is there, and what it took is not given to the new one', async () => {
     const old = await connected()
     const orderId = await order(old)

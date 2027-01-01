@@ -41,7 +41,7 @@ describe('a host', () => {
   })
 
   test('that is not on the internet is refused, on production also the ones of a developer', () => {
-    const never = ['', ' ', 'intranet', 'printer.local', 'db.internal', 'x.localhost', '10.0.0.1', '0x7f.1', '2130706433', '127.1', '169.254.169.254', '[fd00::1]', '[::ffff:127.0.0.1]', '*.example.org', 'http://ci.example.com', 'ftp://ci.example.com', 'https://a:b@ci.example.com', 'https://a@ci.example.com', 'ci example.com', 'https://']
+    const never = ['', ' ', 'intranet', 'printer.local', 'db.internal', 'db.internal.', 'localhost.', 'x.localhost', '10.0.0.1', '0x7f.1', '2130706433', '127.1', '169.254.169.254', '[fd00::1]', '[::ffff:127.0.0.1]', '*.example.org', 'http://ci.example.com', 'ftp://ci.example.com', 'https://a:b@ci.example.com', 'https://a@ci.example.com', 'ci example.com', 'https://']
     for (const typed of never) expect([typed, refused('production', typed)]).toEqual([typed, 'validation_failed'])
     for (const typed of ['localhost', 'localhost:9000', 'http://localhost:9000', '127.0.0.1', '[::1]:80', 'https://127.0.0.1']) expect([typed, refused('production', typed)]).toEqual([typed, 'validation_failed'])
     expect(refused('test', 'localhost:9000')).toBe('localhost:9000')

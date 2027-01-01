@@ -197,7 +197,8 @@ replaced on purpose.
 
 1. Revoke it: `DELETE …/me/api-tokens/:tokenId`, or an admin's `DELETE …/api-tokens/:tokenId`. The next request
    with it answers 401.
-2. Look at what it did: the audit log filtered by `actor_type = api_token` and its id.
+2. Look at what it did: the audit log filtered by `actor_type = api_token` and its id. A thread or a message that it asked for
+   and that had not begun is refused (`access_lost`). A thread that works already goes on for its person: stop it in the app.
 3. Look for its use after the revocation: `auth.api_token_rejected` rows and `api_token_auth_failed` log lines with
    its id.
 4. Make a new token with the scopes the script really needs.

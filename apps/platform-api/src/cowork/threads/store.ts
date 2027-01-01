@@ -300,6 +300,7 @@ export interface MessageRow {
   sentBy: string | null
   sentByName: string | null
   isService: boolean
+  tokenId: string | null
   fromName: string | null
   /** Null once the thread has it. */
   text: string | null
@@ -311,13 +312,20 @@ export interface MessageRow {
 }
 
 const MESSAGE = (tx: OrgTx) => tx.fragment`
-  m.id, m.thread_id as "threadId", m.n, m.door, m.sent_by as "sentBy", u.display_name as "sentByName", m.is_service as "isService", m.from_name as "fromName", m.text, m.state, m.how,
+  m.id, m.thread_id as "threadId", m.n, m.door, m.sent_by as "sentBy", u.display_name as "sentByName", m.is_service as "isService", m.token_id as "tokenId", m.from_name as "fromName", m.text, m.state, m.how,
   m.error_code as "errorCode", m.created_at as "createdAt", m.taken_at as "takenAt"`
 
 export async function messageOfKey(tx: OrgTx, threadId: string, door: string, key: string): Promise<MessageRow | null> {
   const rows = await tx.named('cowork.threads.message_of_key')<MessageRow>`
     select ${MESSAGE(tx)} from cowork_thread_messages m left join users u on u.id = m.sent_by where m.org_id = ${tx.orgId} and m.thread_id = ${threadId} and m.door = ${door} and m.door_key = ${key}`
   return rows[0] ?? null
+}
+
+/** A token is revoked because somebody else may have it, so nothing begins any more that it asked for. One that came to its end was nobody else's. */
+export async function isTokenRevoked(tx: OrgTx, tokenId: string | null): Promise<boolean> {
+  if (!tokenId) return false
+  const [token] = await tx.named('cowork.threads.token_revoked')<{ isRevoked: boolean }>`select revoked_at is not null as "isRevoked" from api_tokens where org_id = ${tx.orgId} and id = ${tokenId}`
+  return token?.isRevoked === true
 }
 
 /** The messages that the thread does not have yet, the first one first. */

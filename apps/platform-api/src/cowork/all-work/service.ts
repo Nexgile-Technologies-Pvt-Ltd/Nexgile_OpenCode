@@ -7,6 +7,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
+  type AllWorkEntry,
   ALL_WORK_LIMITS, ALL_WORK_THREAD_WORDS, mayThere,
   type AllWorkAnswerRequest, AllWorkAnswerResult, type AllWorkKind, type AllWorkList, type AllWorkQuery,
 } from '@nexgile/platform-client'
@@ -90,13 +91,15 @@ async function askThere(deps: Deps, at: At, userId: string, channel: 'allWork:an
 
 const unreadable = () => new ApiError('unavailable', 'The workspace did not answer. Try again.', { details: { reason: 'runner_answer_invalid' } })
 
-/** A person's answer goes to the workspace that asks; the first one counts there. */
-export async function answerWork(deps: Deps, at: At, by: Mover, request: AllWorkAnswerRequest, yes?: SaidYes): Promise<AllWorkAnswerResult> {
+/** A person's answer goes to the workspace that asks; the first one counts there. `look` may refuse it for what is asked, once it is sure that the person may answer. */
+export async function answerWork(deps: Deps, at: At, by: Mover, request: AllWorkAnswerRequest, yes?: SaidYes, look?: (entry: AllWorkEntry | null) => void): Promise<AllWorkAnswerResult> {
   const right = request.askId.startsWith(ALL_WORK_THREAD_WORDS) ? 'cowork.threads.start' : 'cowork.approve'
-  const checked = await deps.db.withOrg(at.orgId, async (tx) => ({
-    name: await nameOfAllowed(tx, at, by.userId, right, 'You may not answer the agents of this workspace. Ask its owner.'),
-    isAsked: (await askNow(tx, at.workspaceId, request.kind, request.id)) === request.askId,
-  }), { userId: by.userId, name: 'all_work.answer_check' })
+  const checked = await deps.db.withOrg(at.orgId, async (tx) => {
+    const name = await nameOfAllowed(tx, at, by.userId, right, 'You may not answer the agents of this workspace. Ask its owner.')
+    const isAsked = (await askNow(tx, at.workspaceId, request.kind, request.id)) === request.askId
+    if (isAsked && look) look(await readEntry(tx, { workspaceId: at.workspaceId, kind: request.kind, id: request.id }))
+    return { name, isAsked }
+  }, { userId: by.userId, name: 'all_work.answer_check' })
 
   // What is over already wakes no workspace
   if (!checked.isAsked) return { result: 'over' }

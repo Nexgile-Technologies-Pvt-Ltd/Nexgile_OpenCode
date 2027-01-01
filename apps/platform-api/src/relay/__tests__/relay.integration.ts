@@ -106,6 +106,17 @@ describe('pairing', () => {
     expect((await new MadeUpRelay(app, w.clock).pair(await codeOf(id))).status).toBe(200)
   })
 
+  test('a code of somebody who is no Admin any more does not work either', async () => {
+    const admin = await w.signIn(`admin-${crypto.randomUUID().slice(0, 8)}@relay.test`)
+    await addMember(w, A, admin, 'admin')
+    const { id } = await create()
+    const { code } = ok(await call('POST', `/knowledge-connections/${id}/pairing-code`, undefined, admin))
+    ok(await w.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/members/${admin.userId}`, { role: 'editor' }))
+    expect(reasonOf(await new MadeUpRelay(app, w.clock).pair(code))).toEqual([400, 'code_invalid'])
+    ok(await w.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/members/${admin.userId}`, { role: 'admin' }))
+    expect((await new MadeUpRelay(app, w.clock).pair(code)).status).toBe(200)
+  })
+
   test('only the last code works, and a code of a removed connection does not', async () => {
     const { id } = await create()
     const [first, second] = [await codeOf(id), await codeOf(id)]

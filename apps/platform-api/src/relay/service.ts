@@ -58,7 +58,7 @@ import { textArray } from '../modules/oauth/clients.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Logger } from '../observability/logger.ts'
-import { hashOfCode, isMakerHere, newPairingCode } from '../signed-link/pairing.ts'
+import { codeOrgs, hashOfCode, isMakerHere, newPairingCode } from '../signed-link/pairing.ts'
 import type { TrackerRelayPort } from './asked.ts'
 import { GIT_RELAY_FLAG, GitRelay } from './git.ts'
 import { GitStreams, type Part } from './git-stream.ts'
@@ -248,9 +248,10 @@ export class RelayService implements RelayPort {
     const paired = await db.system(
       'relay',
       async (tx) => {
+        await codeOrgs(tx, await tx.named('relay.code_org')<{ orgId: string }>`select org_id as "orgId" from relays where code_hash = ${hashOfCode(body.code)}`)
         const [found] = await tx.named('relay.by_code')<{ orgId: string; id: string }>`
           select r.org_id as "orgId", r.id from relays r join organizations o on o.id = r.org_id
-          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx)} for update of r`
+          where r.code_hash = ${hashOfCode(body.code)} and r.code_expires_at > ${at} and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and ${isMakerHere(tx, 'knowledge.connect')} for update of r`
         if (!found) return null
         this.requireOn(found.orgId)
         const [row] = await tx.named('relay.pair')<{ connectionId: string; again: boolean }>`
